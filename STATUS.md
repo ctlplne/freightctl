@@ -581,6 +581,15 @@ using the retained peer certificate and verification time. Independent
 OpenSSL verified the recovered MIME. A failed retention leaves ambiguity
 and no resend. Native Linux and independent stock AS2 proof remain due.
 
+[F574](docs/qualification/evidence/F574-as2-https-inbound-custody.json)
+accepts a pinned sender's encrypted AS2 POST through `serve-as2`. The
+decoded payload and signed acknowledgment commit together under ordinary
+namespace and intake rules. Parallel stock OpenSSL clients and a restarted
+listener recovered one exact receipt. Changed Date, ciphertext and
+Message-ID bindings were refused. Held files stayed unreadable and a
+revoked writer could not replay the receipt. Native Linux and stock AS2
+application proof remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

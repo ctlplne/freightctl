@@ -199,7 +199,61 @@ on standard output carries receipt metadata and the capture digest. This
 operation opens no connection to the peer. Schema-70 receipts keep the
 metadata observed at delivery time and have no retained MIME file.
 
-Independent stock AS2 application qualification, receiving into custody,
-asynchronous MDNs, explicit resend under a receiver deduplication contract,
+## Receive directly into custody
+
+`serve-as2` listens on a numeric loopback address over TLS 1.3. It serves
+`POST /as2` for one explicitly configured trading pair and uses the same
+PostgreSQL and storage as the ordinary custody service. The tenant, partner
+and writer come from the listening process configuration. The request
+selects the configured AS2 pair and authenticates the sender through the
+exact pinned CMS signing certificate.
+
+Prepare an owner-only JSON request for the listener with these fields.
+
+- `schema_version` is `1`. `as2_from` and `as2_to` are the peer's sender ID
+  and this receiver's ID. `directory` is the existing absolute virtual
+  directory where the route account can write.
+- Set `sender_certificate_reference`, `recipient_certificate_reference` and
+  `receipt_certificate_reference` to the absolute protected DER certificate
+  paths. Pin their exact bytes in `sender_certificate_sha256`,
+  `recipient_certificate_sha256` and `receipt_certificate_sha256`.
+- Set `recipient_key_reference` to the absolute protected PKCS#8 DER
+  decryption key and `receipt_key_reference` to the separate MDN signing key.
+
+```sh
+freightctl serve-as2 --listen 127.0.0.1:28454 \
+  --tenant "$tenant_id" --partner "$partner_id" \
+  --dsn-file .private/pg-runtime.dsn --token-file .private/as2-writer.token \
+  --storage .private/custody --request-file .private/as2-receiver.json \
+  --cert .private/receiver-tls.pem --key .private/receiver-tls.key
+```
+
+Use a root-scoped account with `write` so the configured directory controls
+placement. The listener accepts the bounded authenticated envelope profile
+above, with a single signed binary MIME payload, a valid Date and Message-ID,
+and a synchronous signed SHA-256 MDN request. It verifies the inner sender
+signature before reading the payload for acceptance. There are two active
+requests per listener and the configured file and storage limits apply.
+The route fixes the filename to `as2-in-<message-binding-hash>.bin` and sets
+mode 0600. The peer cannot select a path.
+
+The sender's MIC covers the original signed MIME entity, including its
+headers. The custody file contains the exact binary body. When intake checks
+apply, the normal policy holds the file and publication waits for release.
+The signed response records durable custody and reports a hold when one
+applies. Business acceptance stays unknown.
+
+The receiver persists the signed response body together with file
+acceptance, its request binding and the journal events. An exact retry
+recovers the same response body, Message-ID, Date and media type. A retry
+still verifies the incoming envelope and checks current writer authority.
+The stored reply can be returned while the original MDN signing key is
+unavailable. Reusing a Message-ID with changed request fields or giving
+the same ciphertext a different Message-ID is refused. An unconfirmed
+commit can leave an unreferenced sealed object for custody reconciliation.
+[RFC 4130, section 5.5](https://www.rfc-editor.org/rfc/rfc4130.html#section-5.5)
+
+Independent stock AS2 application qualification, authenticated asynchronous
+MDNs, signed failure responses, receiver-contracted sender retries,
 certificate rollover and larger streams remain required.
 [AS2 acceptance contract](../qualification/protocol-profiles.json)

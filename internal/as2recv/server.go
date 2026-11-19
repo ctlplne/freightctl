@@ -1,0 +1,237 @@
+package as2recv
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/ctlplne/freightctl/internal/as2"
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/vpath"
+)
+
+var ErrConfiguration = errors.New("invalid protected AS2 receive configuration")
+
+const ReceivePath = "/as2"
+
+type Config struct {
+	Schema        int    `json:"schema_version"`
+	From          string `json:"as2_from"`
+	To            string `json:"as2_to"`
+	Directory     string `json:"directory"`
+	SenderCert    string `json:"sender_certificate_reference"`
+	SenderPin     string `json:"sender_certificate_sha256"`
+	RecipientCert string `json:"recipient_certificate_reference"`
+	RecipientKey  string `json:"recipient_key_reference"`
+	RecipientPin  string `json:"recipient_certificate_sha256"`
+	ReceiptCert   string `json:"receipt_certificate_reference"`
+	ReceiptKey    string `json:"receipt_key_reference"`
+	ReceiptPin    string `json:"receipt_certificate_sha256"`
+}
+
+type Handler struct {
+	custody   *custody.Service
+	scope     store.Scope
+	actor     string
+	authority int64
+	cfg       Config
+	slots     chan struct{}
+}
+
+func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg Config) (*Handler, error) {
+	directory, err := vpath.Canonical(cfg.Directory)
+	if cfg.Schema != 1 || !as2.ValidParty(cfg.From) || !as2.ValidParty(cfg.To) || cfg.From == cfg.To ||
+		err != nil || directory != cfg.Directory || len(directory) > 768 || vpath.ControlPath(directory) || service == nil || service.DB == nil || service.Disk == nil {
+		return nil, ErrConfiguration
+	}
+	for _, ref := range []string{cfg.SenderCert, cfg.RecipientCert, cfg.RecipientKey, cfg.ReceiptCert, cfg.ReceiptKey} {
+		if !secure.ValidAS2CertificateReference(ref) {
+			return nil, ErrConfiguration
+		}
+	}
+	for _, pin := range []string{cfg.SenderPin, cfg.RecipientPin, cfg.ReceiptPin} {
+		if !validPin(pin) {
+			return nil, ErrConfiguration
+		}
+	}
+	t, err := service.DB.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if t.Root != "/" || !t.Has("write") {
+		return nil, store.ErrForbidden
+	}
+	if err = t.Tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &Handler{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg, slots: make(chan struct{}, 2)}, nil
+}
+
+func validPin(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	for i := range len(value) {
+		b := value[i]
+		if !(b >= '0' && b <= '9') && !(b >= 'a' && b <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.URL.EscapedPath() != ReceivePath || r.URL.RawQuery != "" || r.URL.ForceQuery || r.TLS == nil || r.TLS.Version < secure.TLSConfig().MinVersion {
+		http.Error(w, "AS2 endpoint unavailable", http.StatusNotFound)
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, "AS2 requires POST", http.StatusMethodNotAllowed)
+		return
+	}
+	headers, err := as2.ReadReceiveHeaders(r.Header)
+	if err != nil {
+		http.Error(w, "unsupported AS2 request", http.StatusBadRequest)
+		return
+	}
+	if headers.From != h.cfg.From || headers.To != h.cfg.To {
+		http.Error(w, "AS2 peer refused", http.StatusForbidden)
+		return
+	}
+	if r.ContentLength > secure.MaxAS2Envelope {
+		http.Error(w, "AS2 message exceeds the receive limit", http.StatusRequestEntityTooLarge)
+		return
+	}
+	select {
+	case h.slots <- struct{}{}:
+		defer func() { <-h.slots }()
+	default:
+		http.Error(w, "AS2 receiver busy", http.StatusServiceUnavailable)
+		return
+	}
+	body := http.MaxBytesReader(w, r.Body, secure.MaxAS2Envelope)
+	defer body.Close()
+	envelope, err := io.ReadAll(body)
+	defer secure.Clear(envelope)
+	if err != nil {
+		var limit *http.MaxBytesError
+		if errors.As(err, &limit) {
+			http.Error(w, "AS2 message exceeds the receive limit", http.StatusRequestEntityTooLarge)
+		} else {
+			http.Error(w, "incomplete AS2 request", http.StatusBadRequest)
+		}
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+	signed, observed, err := h.open(envelope)
+	if err != nil {
+		if errors.Is(err, as2.ErrEncryptedMessage) {
+			http.Error(w, "AS2 peer refused", http.StatusForbidden)
+		} else {
+			http.Error(w, "AS2 verification unavailable", http.StatusServiceUnavailable)
+		}
+		return
+	}
+	defer signed.Close()
+	payload, err := as2.BinaryPayload(signed.Bytes)
+	if err != nil {
+		http.Error(w, "unsupported AS2 payload", http.StatusBadRequest)
+		return
+	}
+	if int64(len(payload)) > h.custody.MaxFile {
+		http.Error(w, "AS2 file exceeds the custody limit", http.StatusRequestEntityTooLarge)
+		return
+	}
+	reply, err := h.accept(ctx, headers, observed, payload)
+	if err != nil {
+		rejectAcceptance(w, err)
+		return
+	}
+	defer secure.Clear(reply.Body)
+	w.Header().Set("AS2-Version", "1.0")
+	w.Header().Set("AS2-From", h.cfg.To)
+	w.Header().Set("AS2-To", h.cfg.From)
+	w.Header().Set("Message-ID", "<"+reply.Receipt.ObjectID+"@freightctl.invalid>")
+	w.Header().Set("Date", reply.Receipt.Date)
+	w.Header().Set("MIME-Version", "1.0")
+	w.Header().Set("Content-Type", reply.Receipt.ContentType)
+	w.Header().Set("Content-Length", strconv.FormatInt(reply.Receipt.Size, 10))
+	w.Write(reply.Body)
+}
+
+func (h *Handler) open(envelope []byte) (*secure.Secret, as2.MessageObservation, error) {
+	sender, err := secure.ReadSecret(h.cfg.SenderCert, secure.MaxAS2Certificate)
+	if err != nil {
+		return nil, as2.MessageObservation{}, err
+	}
+	defer sender.Close()
+	recipient, err := secure.ReadSecret(h.cfg.RecipientCert, secure.MaxAS2Certificate)
+	if err != nil {
+		return nil, as2.MessageObservation{}, err
+	}
+	defer recipient.Close()
+	key, err := secure.ReadSecret(h.cfg.RecipientKey, secure.MaxAS2PrivateKey)
+	if err != nil {
+		return nil, as2.MessageObservation{}, err
+	}
+	defer key.Close()
+	return as2.OpenEncryptedMessage(as2.MessageRequest{Schema: 1, RecipientPin: h.cfg.RecipientPin, SignerPin: h.cfg.SenderPin},
+		envelope, recipient.Bytes, key.Bytes, sender.Bytes, time.Now())
+}
+
+func (h *Handler) accept(ctx context.Context, headers as2.ReceiveHeaders, observed as2.MessageObservation, payload []byte) (*custody.AS2InboundReply, error) {
+	wire, err := json.Marshal(struct {
+		Profile      string
+		Headers      as2.ReceiveHeaders
+		EnvelopeHash string
+	}{as2.ReceiveProfile, headers, observed.EnvelopeSHA})
+	if err != nil {
+		return nil, err
+	}
+	id, _ := as2.MessageIDIdentity(headers.MessageID)
+	binding := store.AS2InboundBinding{Profile: as2.ReceiveProfile, From: headers.From, To: headers.To, RequestDate: headers.Date, MessageIDHash: secure.Digest([]byte(id)),
+		RequestHash: secure.Digest(wire), EnvelopeHash: observed.EnvelopeSHA, MIChash: observed.EntitySHA,
+		SenderPin: observed.SignerPin, RecipientPin: observed.RecipientPin, ReceiptPin: h.cfg.ReceiptPin,
+		StorageID: h.custody.Disk.Identity(), Authority: h.authority}
+	binding.Target, err = vpath.Resolve(h.cfg.Directory, "/"+binding.Key()+".bin")
+	if err != nil {
+		return nil, err
+	}
+	expect := as2.ExpectedMDN{Schema: 1, OriginalMessageID: headers.MessageID, FinalRecipient: headers.To, ContentMIC: observed.EntitySHA, SignerPin: h.cfg.ReceiptPin}
+	return h.custody.AcceptAS2(ctx, h.scope, h.actor, binding, int64(len(payload)), secure.Digest(payload), bytes.NewReader(payload),
+		func(now time.Time, held bool) (string, []byte, error) {
+			cert, err := secure.ReadSecret(h.cfg.ReceiptCert, secure.MaxAS2Certificate)
+			if err != nil {
+				return "", nil, err
+			}
+			defer cert.Close()
+			key, err := secure.ReadSecret(h.cfg.ReceiptKey, secure.MaxAS2PrivateKey)
+			if err != nil {
+				return "", nil, err
+			}
+			defer key.Close()
+			return as2.SignProcessedMDN(expect, cert.Bytes, key.Bytes, now, held)
+		})
+}
+
+func rejectAcceptance(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrRevision), errors.Is(err, store.ErrExists):
+		http.Error(w, "AS2 message conflicts with a committed request or custody path", http.StatusConflict)
+	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrUnauthorized):
+		http.Error(w, "AS2 peer refused", http.StatusForbidden)
+	default:
+		http.Error(w, "AS2 durable acceptance unavailable", http.StatusServiceUnavailable)
+	}
+}

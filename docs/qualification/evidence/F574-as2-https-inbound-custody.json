@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "id": "F574",
+  "observed_at": "2026-11-19",
+  "base_candidate": "7ec29c92211038eae229dd70bb3a444c9ba74c1e",
+  "qualification_claim": false,
+  "scope": "Native direct inbound TLS 1.3 AS2 authenticated-encrypted, binary MIME and synchronous durable signed MDN profile.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "native_log": {
+      "sha256": "79908aeb415dc166736adf47256be9a83108a48556683e9b8cdf330d6cd63ce2",
+      "bytes": 40
+    },
+    "first_failure": "The prior native binary refused serve-as2 as an unknown command."
+  },
+  "green": {
+    "environment": {
+      "host": "darwin/arm64",
+      "go": "1.27.4",
+      "openssl_tls_and_cms": "4.0.3",
+      "postgres": "16.15-alpine",
+      "postgres_loopback": true,
+      "postgres_memory_bytes": 201326592,
+      "postgres_cpus": 1
+    },
+    "schema_before": {
+      "version": 71,
+      "metadata_tables": 81,
+      "forced_rls_tables": 80
+    },
+    "schema_after": {
+      "version": 72,
+      "metadata_tables": 82,
+      "forced_rls_tables": 81
+    },
+    "native_race_log": {
+      "sha256": "5726551ad513a99664ade972012dc094541ba7afa0ff042e3773f366c2f0c33d",
+      "bytes": 2255
+    },
+    "native_binary": {
+      "sha256": "36f39f7804994e2c760a279a17beff2b826288de08685c83439284521dd10a63",
+      "bytes": 36574242
+    },
+    "assertions": [
+      "Schema 72 preserves prior migration checksums and original synthetic account and journal digests. The installed migration digest and forced RLS on inbound metadata match source.",
+      "Stock OpenSSL independently signed and encrypted the original binary MIME and submitted it over certificate-verified TLS 1.3 to the native CLI process. It verified the signed MDN, whose MIC matched the original signed MIME. Ordinary freightctl custody returned the exact extracted payload.",
+      "The configured writer remains write-only. Two parallel stock TLS clients received the same committed receipt. A new native listener recovered the same body, Date, Message-ID and Content-Type with the receipt signing key file unavailable.",
+      "Changed Date, changed ciphertext, changed Message-ID framing and re-labeled ciphertext were refused. A different signed sender, wrong recipient selector, asynchronous callback header, and duplicate selector produced no receipt or file.",
+      "A signing-key failure on new work produced no metadata acceptance or reply. Reconciliation counted the unreferenced stage separately from two committed files and two committed receipt objects.",
+      "The active CSV check policy held the incoming file and denied read. The signed receipt described custody while business acceptance stayed unknown. Revoking the writer stopped replay.",
+      "Prior native sender, receipt recovery, offline MDN, encrypted MIME and durable preparation journeys all passed again."
+    ]
+  },
+  "affected_race_log": {
+    "sha256": "2baf0b1bc2327468d59de0f5c90ed92fbbf89a9f98e009f92e6860a1c43e2f3f",
+    "bytes": 478
+  },
+  "source_vulnerability": {
+    "tool": "govulncheck 1.9.0",
+    "report": {
+      "sha256": "f87c26c331ed6cf11d31cd3fa5e01c65da660ac4b2e956d383f2c9c7345449b7",
+      "bytes": 704637
+    },
+    "symbol_findings": 0,
+    "package_findings": 0,
+    "module_findings": [
+      "GO-2026-5932"
+    ]
+  },
+  "static_checks": [
+    "tagged Go vet",
+    "architecture import boundary",
+    "native workflow lint",
+    "current and retained metadata contracts",
+    "qualification records and diff whitespace"
+  ],
+  "sources": {
+    ".github/workflows/native-linux.yml": "0f07e2054eaaf80fbd02a80f6182ff3137be25196f481884170ffb4293b2534a",
+    "cmd/freightctl/as2_mdn_native_test.go": "4a377432a92a19aef800ac2cb2f47be30a00388f8d15d3c86a733a300ec85403",
+    "cmd/freightctl/as2_receive.go": "91061d9dfa77d2761befb6cd13fb87f5df2424af3e6c9d6fc862b2a57cba93d7",
+    "cmd/freightctl/as2_receive_integration_test.go": "668277f4b57950ae068593d1afa0d80d41cad7f5bb23116cb8572573baa32209",
+    "cmd/freightctl/main.go": "b0761e0e9c62c0a96bca049da6ff475e883539908b4581cb01d86cde34e0a6b2",
+    "internal/as2/message.go": "bba5ad63241c207f1b26cbfe219ed1ca32128f3303370dfff98ebc834e69b10c",
+    "internal/as2/receive.go": "54019f94c78243e9512990c79e39486cd4102acdc1302aec8c8df36cf5957eec",
+    "internal/as2recv/server.go": "3fac1dce1455b2ac1c21099d62641d4ef77e31c7be8a9d9ef44062af48fa2405",
+    "internal/custody/as2_inbound.go": "f79b574f020e388d0606c746c0a6b84446f30c4cfe0d3bbc499905fa9cf381b9",
+    "internal/custody/reconcile.go": "99fb397dbff0991a69160fc5a826e25aab3017fd744c7a1b199677ea9e63eb1c",
+    "internal/custody/service.go": "4378d482e229325dbb4eb04e5fbeceed6bb3cc5c9b739c08dd90f1ed60d8edfa",
+    "internal/store/072_as2_inbound.sql": "38012ceced6eccd0334fa44d332c0d00f198930664878aea5a832f589780a3c2",
+    "internal/store/as2_inbound.go": "879094684652a25787a8fb524adad1ad24ede6ab6a360da75cd49ce0e4989e4c",
+    "internal/store/exchange_copy.go": "1b637019c875baa2d4b8150ce3c57f3f0aaeb2e0dc0639c9f9a5253c6b786626",
+    "internal/store/store.go": "6250c0a76b9c28abafea92ed40314e976931546af016f6c6161b1f60f7b0c813",
+    "scripts/metadata_contract.py": "123952b24c35c37a2999db0be6f4fa9f4ce45e36b859a77c61b9190cafa9628c",
+    "scripts/test-ci-metadata-summary.py": "3ae934c411dfa756b7c0727470bfde3104a3c0b34031ee5611b27ef3fb9bc9b9"
+  },
+  "remaining": "Guarded source push and native Linux both remain due. Complete stock AS2 application qualification, asynchronous MDNs, signed failure responses, explicit safe sender resend, certificate rollover and larger streams."
+}

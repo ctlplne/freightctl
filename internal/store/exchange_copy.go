@@ -46,7 +46,7 @@ func (t *Transaction) AcceptExchangeCopy(ctx context.Context, key, meaning strin
 	if !ValidID(storageID) || !ValidID(origin.ExchangeID) || !browserSecretHash.MatchString(origin.RequestHash) || origin.Artifact.ID == f.ID || origin.Artifact.Size != f.Size || origin.Artifact.SHA256 != f.SHA256 {
 		return ErrIsolation
 	}
-	return t.accept(ctx, key, meaning, f, "", storageID, &origin)
+	return t.accept(ctx, key, meaning, f, "", storageID, &origin, nil)
 }
 
 type ExchangeCopyLineage struct {

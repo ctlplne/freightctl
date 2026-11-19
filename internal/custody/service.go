@@ -45,6 +45,7 @@ type acceptanceOptions struct {
 	sealed     *sealedAcceptance
 	copySource *receivedCopy
 	recovery   *portability.RecoverySource
+	as2        *as2Acceptance
 }
 
 func (s *Service) accept(ctx context.Context, scope store.Scope, key string, size int64, digest string, body io.Reader, options acceptanceOptions) (*store.File, bool, error) {
@@ -63,6 +64,12 @@ func (s *Service) accept(ctx context.Context, scope store.Scope, key string, siz
 	if target == nil && t.Root != "/" {
 		return nil, false, store.ErrForbidden
 	}
+	inbound := options.as2
+	if inbound != nil {
+		if err = inbound.authorize(ctx, t, s); err != nil {
+			return nil, false, err
+		}
+	}
 	meaning := store.Meaning(size, digest)
 	if target != nil {
 		actual, err := vpath.Resolve(t.Root, target.Path)
@@ -79,6 +86,9 @@ func (s *Service) accept(ctx context.Context, scope store.Scope, key string, siz
 	}
 	if recovery != nil {
 		meaning = recovery.BindMeaning(meaning)
+	}
+	if inbound != nil {
+		meaning = inbound.binding.BindMeaning(meaning)
 	}
 	prior, err := t.Replay(ctx, key, meaning)
 	if err != nil {
@@ -107,6 +117,11 @@ func (s *Service) accept(ctx context.Context, scope store.Scope, key string, siz
 		}
 		if err = t.FileReceiptAccessible(ctx, prior.ID); err != nil {
 			return nil, false, err
+		}
+		if inbound != nil {
+			if err = inbound.recover(ctx, t, s, prior); err != nil {
+				return nil, false, err
+			}
 		}
 		return prior, true, t.Tx.Commit(ctx)
 	}
@@ -156,6 +171,8 @@ func (s *Service) accept(ctx context.Context, scope store.Scope, key string, siz
 	// Once synced, retain bytes even if SQL commit is uncertain. A retry reconciles by request key.
 	if copySource != nil {
 		err = t.AcceptExchangeCopy(ctx, key, meaning, f, s.Disk.Identity(), copySource.request.ExchangeCopyOrigin)
+	} else if inbound != nil {
+		err = t.AcceptAS2File(ctx, key, meaning, f, inbound.binding)
 	} else {
 		err = t.Accept(ctx, key, meaning, f)
 	}
@@ -178,6 +195,11 @@ func (s *Service) accept(ctx context.Context, scope store.Scope, key string, siz
 	}
 	if sealed != nil {
 		if err = sealed.bind(ctx, t, f, held); err != nil {
+			return nil, false, err
+		}
+	}
+	if inbound != nil {
+		if err = inbound.finish(ctx, t, s, f, held); err != nil {
 			return nil, false, err
 		}
 	}

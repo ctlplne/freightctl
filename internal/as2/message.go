@@ -66,22 +66,13 @@ func SealEncryptedMessage(request MessageRequest, entity, recipient, privateKey,
 		return nil, MessageObservation{}, ErrEncryptedMessage
 	}
 	boundary := "freightctl-as2-" + secure.NewID()
-	marker := []byte("--" + boundary)
-	if bytes.HasPrefix(entity, marker) || bytes.Contains(entity, []byte("\r\n--"+boundary)) {
-		return nil, MessageObservation{}, ErrEncryptedMessage
-	}
 	var signed bytes.Buffer
 	signed.Grow(len(entity) + base64.StdEncoding.EncodedLen(len(signature)) + 2048)
-	fmt.Fprintf(&signed, "MIME-Version: 1.0\r\nContent-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\"%s\"\r\n\r\n--%s\r\n", boundary, boundary)
-	signed.Write(entity)
-	fmt.Fprintf(&signed, "\r\n--%s\r\nContent-Type: application/pkcs7-signature\r\nContent-Transfer-Encoding: base64\r\n\r\n", boundary)
-	for encoded := base64.StdEncoding.AppendEncode(nil, signature); len(encoded) != 0; {
-		width := min(64, len(encoded))
-		signed.Write(encoded[:width])
-		signed.WriteString("\r\n")
-		encoded = encoded[width:]
+	fmt.Fprintf(&signed, "MIME-Version: 1.0\r\nContent-Type: %s\r\n\r\n", signedContentType(boundary))
+	if err = writeSignedBody(&signed, boundary, entity, signature); err != nil {
+		secure.Clear(signed.Bytes())
+		return nil, MessageObservation{}, ErrEncryptedMessage
 	}
-	fmt.Fprintf(&signed, "--%s--\r\n", boundary)
 	signedBuffer := secure.ProtectBytes(signed.Bytes())
 	defer signedBuffer.Close()
 	envelope, err := secure.SealAS2Envelope(signedBuffer.Bytes, recipient, request.RecipientPin, now)
@@ -89,6 +80,28 @@ func SealEncryptedMessage(request MessageRequest, entity, recipient, privateKey,
 		return nil, MessageObservation{}, ErrEncryptedMessage
 	}
 	return envelope, observeEncryptedMessage(request, envelope, entity), nil
+}
+
+func signedContentType(boundary string) string {
+	return fmt.Sprintf("multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\"%s\"", boundary)
+}
+
+func writeSignedBody(signed *bytes.Buffer, boundary string, entity, signature []byte) error {
+	marker := []byte("--" + boundary)
+	if bytes.HasPrefix(entity, marker) || bytes.Contains(entity, []byte("\r\n--"+boundary)) {
+		return ErrSignedMDN
+	}
+	fmt.Fprintf(signed, "--%s\r\n", boundary)
+	signed.Write(entity)
+	fmt.Fprintf(signed, "\r\n--%s\r\nContent-Type: application/pkcs7-signature\r\nContent-Transfer-Encoding: base64\r\n\r\n", boundary)
+	for encoded := base64.StdEncoding.AppendEncode(nil, signature); len(encoded) != 0; {
+		width := min(64, len(encoded))
+		signed.Write(encoded[:width])
+		signed.WriteString("\r\n")
+		encoded = encoded[width:]
+	}
+	fmt.Fprintf(signed, "--%s--\r\n", boundary)
+	return nil
 }
 
 func validMessageRequest(request MessageRequest) bool {
