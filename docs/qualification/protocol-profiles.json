@@ -343,6 +343,7 @@
         "F571 adds approved direct TLS 1.3 HTTPS POST of the prepared envelope and bounded synchronous signed MDN observation. Real PostgreSQL retained approval, POST intent and receipt evidence, and independent OpenSSL verified and answered the loopback HTTP fixture. Stock AS2 application and asynchronous interoperability remain open.",
         "F573 retains exact synchronous receipt MIME and its historical verification identity before committing the delivery outcome. Positive and warning captures were recovered and independently verified with OpenSSL. A missing capture cannot be represented as success.",
         "F574 adds the direct receiving role for the pinned TLS 1.3 authenticated-encrypted and synchronous signed SHA-256 MDN profile. Independent OpenSSL sent exact bytes and verified the persisted reply. Duplicate requests recovered one receipt across native process restart and intake holds remained effective.",
+        "F575 recovers an ambiguous outbound attempt through a separate certificate-verified HTTPS POST carrying a positive authenticated MDN. The exact transition and MIME capture commit together. Exact replay and raw export work after restart. Configured asynchronous requests and receiver callback delivery remain open.",
         "Pin the HTTP and encrypted CMS transport profiles, callback authority, identifier rollover and canonicalization for both complete HTTP roles. Qualify sync and async MDNs with a stock AS2 application."
       ],
       "qualification": {}

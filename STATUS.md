@@ -590,6 +590,14 @@ Message-ID bindings were refused. Held files stayed unreadable and a
 revoked writer could not replay the receipt. Native Linux and stock AS2
 application proof remain due.
 
+[F575](docs/qualification/evidence/F575-as2-late-signed-receipt.json)
+adds `serve-as2-mdn` for an exact ambiguous delivery. A positive signed
+receipt on a separate HTTPS request can settle the original attempt
+without another send. PostgreSQL requires the receipt capture in the same
+commit and the restarted listener returns the same acknowledgment for an
+exact replay. Configured asynchronous requests and callback sending remain
+due, along with native Linux and independent stock AS2 application proof.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

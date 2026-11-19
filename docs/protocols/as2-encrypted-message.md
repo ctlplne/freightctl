@@ -199,6 +199,45 @@ on standard output carries receipt metadata and the capture digest. This
 operation opens no connection to the peer. Schema-70 receipts keep the
 metadata observed at delivery time and have no retained MIME file.
 
+## Receive a separate signed receipt after an ambiguous delivery
+
+`serve-as2-mdn` opens `POST /as2/mdn` over TLS 1.3 on numeric loopback.
+Start it with the original delivery owner's credential, exact delivery ID
+and definition hash from `delivery-status`, and the same custody directory.
+
+```sh
+freightctl serve-as2-mdn --listen 127.0.0.1:28455 \
+  --tenant "$tenant_id" --partner "$partner_id" \
+  --dsn-file .private/pg-runtime.dsn --token-file .private/sender.token \
+  --storage .private/custody --delivery-id "$delivery_id" \
+  --definition-hash "$delivery_sha256" \
+  --cert .private/localhost.crt --key .private/localhost.key
+```
+
+The peer sends the signed MIME receipt as a separate HTTPS POST with the
+AS2 party names reversed, its own receipt Message-ID and an HTTP Date.
+The signed report must say `processed` and match the original Message-ID
+and signed MIME SHA-256 digest. The verifier uses the exact pinned receipt
+certificate from the delivery definition. The listener checks current source
+release, execution authority and dispatch approval before accepting it.
+
+Once PostgreSQL commits the capture and advances the ambiguous delivery
+to `succeeded`, the listener returns HTTP 204. An exact repeat of the
+accepted AS2 headers and MIME body returns HTTP 204 after checking the same
+stored capture. A changed receipt returns HTTP 409. A bad signature, wrong
+message or MIC, or signed warning or failure returns HTTP 422 without
+resolving the delivery. Each request has a 128 KiB body limit and the
+listener handles up to two in-flight callbacks. Use `as2-mdn-export` to
+recover the original signed MIME after either receipt transport.
+
+A callback during publication receives HTTP 503 and `Retry-After`. Wait
+for the worker to settle or use `delivery-reconcile` after a lost worker's
+lease expires. The listener resolves a previously unconfirmed delivery
+with a matching positive receipt. It opens no connection and makes no
+second send. The original outbound POST still requests a synchronous
+receipt. Configured asynchronous requests and the receiver's callback
+sender remain open for [RFC 4130 section 7.2](https://www.rfc-editor.org/rfc/rfc4130.html#section-7.2).
+
 ## Receive directly into custody
 
 `serve-as2` listens on a numeric loopback address over TLS 1.3. It serves

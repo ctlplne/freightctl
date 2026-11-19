@@ -126,12 +126,14 @@ type as2ReceiptObservation struct {
 	PreparedID     string          `json:"prepared_id"`
 	EnvelopeSHA256 string          `json:"envelope_sha256"`
 	MDN            as2.VerifiedMDN `json:"mdn"`
+	CallbackSHA256 string          `json:"callback_request_sha256,omitempty"`
 }
 
 func canonicalAS2Receipt(d *store.Delivery, spec *AS2Definition) (json.RawMessage, error) {
 	var o as2ReceiptObservation
 	if d.State != "succeeded" || json.Unmarshal(d.Observation, &o) != nil ||
-		o.Code != "as2_signed_mdn_observed" || o.PreparedID != spec.Message.PreparedID || o.EnvelopeSHA256 != spec.Message.EnvelopeSHA256 {
+		o.Code != "as2_signed_mdn_observed" || o.PreparedID != spec.Message.PreparedID || o.EnvelopeSHA256 != spec.Message.EnvelopeSHA256 ||
+		(o.CallbackSHA256 != "" && !as2SHA256.MatchString(o.CallbackSHA256)) {
 		return nil, store.ErrState
 	}
 	m := o.MDN

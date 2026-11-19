@@ -132,7 +132,7 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 		if change != nil {
 			change(headers)
 		}
-		response, data, err := as2OpenSSLTLS(ctx, server, path("server.pem"), headers, wire)
+		response, data, err := as2OpenSSLTLS(ctx, server, path("server.pem"), "/as2", headers, wire)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -191,7 +191,7 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 	same := make(chan outcome, 2)
 	for range 2 {
 		go func() {
-			response, body, err := as2OpenSSLTLS(ctx, server, path("server.pem"), headersFor(id, len(envelope)), envelope)
+			response, body, err := as2OpenSSLTLS(ctx, server, path("server.pem"), "/as2", headersFor(id, len(envelope)), envelope)
 			same <- outcome{response, body, err}
 		}()
 	}
@@ -293,9 +293,9 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 	stop()
 }
 
-func as2OpenSSLTLS(ctx context.Context, address, ca string, headers http.Header, wire []byte) (*http.Response, []byte, error) {
+func as2OpenSSLTLS(ctx context.Context, address, ca, path string, headers http.Header, wire []byte) (*http.Response, []byte, error) {
 	request := new(bytes.Buffer)
-	fmt.Fprintf(request, "POST /as2 HTTP/1.1\r\nHost: %s\r\n", address)
+	fmt.Fprintf(request, "POST %s HTTP/1.1\r\nHost: %s\r\n", path, address)
 	if err := headers.Write(request); err != nil {
 		return nil, nil, err
 	}
