@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "id": "F570",
+  "observed_at": "2026-11-19",
+  "candidate": "41e56a3b51dd3ff93cbee34d18d222b72a0617e4",
+  "qualification_claim": false,
+  "workflow": 44431037047,
+  "attempt": 1,
+  "job": 135248167883,
+  "condition": "completed success",
+  "scope": "Exact original native Linux Chrome recipient and authority replay after the opaque revocation correction.",
+  "source_job_metadata": {
+    "sha256": "013efecf4b6a66dfd6530324c30ed4838e8ccce89ab5380b1b6e68258d7859fd",
+    "bytes": 3675
+  },
+  "exact_steps": [
+    {
+      "name": "Actual native runner and locked browser client",
+      "conclusion": "success"
+    },
+    {
+      "name": "Exact browser-fixture upload route and egress boundary",
+      "conclusion": "success"
+    },
+    {
+      "name": "Task-owned loopback PostgreSQL",
+      "conclusion": "success"
+    },
+    {
+      "name": "Actual recipient UI, exact bytes, unrelated user and endpoint revocation",
+      "conclusion": "success"
+    },
+    {
+      "name": "Generated artifact lineage in separate sender and recipient browser sessions",
+      "conclusion": "success"
+    },
+    {
+      "name": "Verify saved artifact in the browser and recover the original integrity report",
+      "conclusion": "success"
+    }
+  ],
+  "related": [
+    "docs/qualification/evidence/F566-opaque-revoked-receive-discovery.json",
+    "docs/qualification/evidence/F568-terminal-as2-and-revocation-fast-forward.json"
+  ],
+  "remaining": "Other original runs, independent stock DAV and FTPS, broader artifact-exchange qualification and external prerequisites remain open."
+}

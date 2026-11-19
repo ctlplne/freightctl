@@ -552,6 +552,11 @@ the original ciphertext, Message-ID and Date with signing references
 unavailable. The real schema-68 upgrade preserved its fixture and added
 one forced-RLS table. Approved HTTP delivery and receipts remain due.
 
+[F570](docs/qualification/evidence/F570-native-recipient-revocation-replay.json)
+records the original native Linux Chrome recipient run passing on
+`41e56a3`. The revoked endpoint check, unrelated-user refusal,
+generated-artifact lineage and integrity recovery all passed.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

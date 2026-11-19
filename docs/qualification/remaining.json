@@ -2103,7 +2103,8 @@
         "docs/qualification/evidence/F561-guarded-as2-restore-and-exchange-batch.json",
         "docs/qualification/evidence/F566-opaque-revoked-receive-discovery.json",
         "docs/qualification/evidence/F567-original-as2-receipt-and-restore.json",
-        "docs/qualification/evidence/F568-terminal-as2-and-revocation-fast-forward.json"
+        "docs/qualification/evidence/F568-terminal-as2-and-revocation-fast-forward.json",
+        "docs/qualification/evidence/F570-native-recipient-revocation-replay.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -2317,7 +2318,8 @@
         "F561 records the guarded fast-forward to 7a74bc2 after all 19 prior originals finished. The pinned Gitleaks hook found zero leaks across ten owner-authored and owner-committed commits. The new exact source started 19 original first-attempt workflows.",
         "F566 reproduces the failed browser revocation check against real PostgreSQL and HTTPS. Discovery now returns the same opaque 404 for revoked and absent endpoints. Both cookie and bearer proofs passed, and revocation still stops an already-open reader. The original Linux Chrome replay is owed.",
         "F567 records the passing original schema-68 metadata restore, the detached AS2 receipt check, and the full PostgreSQL integration step on native x86 and ARM at 7a74bc2. The larger original batch and later local changes still need exact runtime evidence.",
-        "F568 records all 19 original workflows and 43 terminal jobs at 7a74bc2. Stock FTPS, stock DAV and recipient browser revocation still failed. The guarded fast-forward to 41e56a3 carries the local revocation fix and both AS2 envelope directions to 18 applicable original workflows."
+        "F568 records all 19 original workflows and 43 terminal jobs at 7a74bc2. Stock FTPS, stock DAV and recipient browser revocation still failed. The guarded fast-forward to 41e56a3 carries the local revocation fix and both AS2 envelope directions to 18 applicable original workflows.",
+        "F570 records the native Linux Chrome recipient replay on 41e56a3. The previously failed revocation step, unrelated-user refusal, generated-artifact lineage and integrity recovery passed in the original job."
       ],
       "current_item": {
         "id": "F425",
