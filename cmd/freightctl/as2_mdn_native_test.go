@@ -321,6 +321,7 @@ func TestAS2CommandProcess(t *testing.T) {
 	}
 	switch os.Args[index+1] {
 	case "as2-mdn-verify", "as2-message-open", "as2-message-seal", "as2-outbound-prepare", "as2-outbound-export":
+	case "delivery-create", "delivery-approve", "delivery-work", "delivery-reconcile", "delivery-receipt-export", "delivery-status":
 	default:
 		return
 	}

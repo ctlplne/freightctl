@@ -63,15 +63,18 @@ func NewDAVDeliveryClient(ctx context.Context, d HTTPSReadDestination, stage, fi
 // Close does not take the operation mutex:it must interrupt a blocked response.
 func (c *DAVDeliveryClient) Close() error { return c.read.Close() }
 
-type davDeliverySource struct {
+type guardedDeliverySource struct {
 	ctx    context.Context
 	check  func() error
 	source *io.SectionReader
 	read   atomic.Int64
+	mu     sync.Mutex
 	closed atomic.Bool
 }
 
-func (s *davDeliverySource) Read(data []byte) (int, error) {
+func (s *guardedDeliverySource) Read(data []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.closed.Load() {
 		return 0, io.ErrClosedPipe
 	}
@@ -94,7 +97,7 @@ func (s *davDeliverySource) Read(data []byte) (int, error) {
 	return n, err
 }
 
-func (s *davDeliverySource) Close() error { s.closed.Store(true); return nil }
+func (s *guardedDeliverySource) Close() error { s.closed.Store(true); return nil }
 
 func davDeliveryHeaders() http.Header {
 	return http.Header{"Cache-Control": {"no-cache, no-store"}, "Pragma": {"no-cache"}}
@@ -141,7 +144,7 @@ func (c *DAVDeliveryClient) PutStage(ctx context.Context, file *os.File) error {
 		return ErrDAVDelivery
 	}
 	c.stageAttempted = true
-	source := &davDeliverySource{ctx: ctx, check: c.read.check, source: io.NewSectionReader(file, 0, c.size)}
+	source := &guardedDeliverySource{ctx: ctx, check: c.read.check, source: io.NewSectionReader(file, 0, c.size)}
 	headers := c.mutationHeaders(http.MethodPut)
 	headers.Set("If-None-Match", "*")
 	headers.Set("Content-Type", "application/octet-stream")

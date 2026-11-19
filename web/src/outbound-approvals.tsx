@@ -34,16 +34,53 @@ export function DispatchDetails({
         <code>{d.source.policy}</code>.
       </p>
       <p>
-        {e.protocol === "webdav"
-          ? "WebDAV"
-          : e.protocol === "ftps"
-            ? "FTPS"
-            : "SFTP"}{" "}
+        {e.protocol === "as2"
+          ? "AS2 over HTTPS"
+          : e.protocol === "webdav"
+            ? "WebDAV"
+            : e.protocol === "ftps"
+              ? "FTPS"
+              : "SFTP"}{" "}
         <code>{e.user ? `${e.user}@${e.address}` : e.address}</code>.{" "}
-        {e.ftps || e.dav ? "Exact final path" : "Exact reserved final path"}{" "}
+        {e.as2
+          ? "Exact POST path"
+          : e.ftps || e.dav
+            ? "Exact final path"
+            : "Exact reserved final path"}{" "}
         <code>{e.final_path}</code>.
       </p>
-      {e.dav ? (
+      {e.as2 ? (
+        <>
+          <p>
+            Sender <code>{e.as2.as2_from}</code>, recipient{" "}
+            <code>{e.as2.as2_to}</code>. TLS 1.3 hostname{" "}
+            <code>{e.as2.server_name}</code>, CA SHA-256{" "}
+            <code>{e.as2.ca_sha256}</code>, CA reference SHA-256{" "}
+            <code>{e.as2.ca_reference_sha256}</code>.
+          </p>
+          <p>
+            Preparation <code>{e.as2.message.prepared_id}</code>, definition
+            SHA-256 <code>{e.as2.message.preparation_sha256}</code>. Message-ID{" "}
+            <code>{e.as2.message.message_id}</code>, Date{" "}
+            <code>{e.as2.message.date}</code>.
+          </p>
+          <p>
+            Encrypted envelope {e.as2.message.envelope_size_bytes} bytes,
+            SHA-256 <code>{e.as2.message.envelope_sha256}</code>. Signed MIME
+            SHA-256 <code>{e.as2.message.signed_entity_sha256}</code>.
+          </p>
+          <p>
+            Signing certificate SHA-256{" "}
+            <code>{e.as2.signer_certificate_sha256}</code>, encryption
+            certificate SHA-256{" "}
+            <code>{e.as2.recipient_certificate_sha256}</code>. Receipt signing
+            certificate SHA-256{" "}
+            <code>{e.as2.receipt_signer_certificate_sha256}</code>, receipt
+            certificate reference SHA-256{" "}
+            <code>{e.as2.receipt_signer_reference_sha256}</code>.
+          </p>
+        </>
+      ) : e.dav ? (
         <>
           <p>
             TLS 1.3 with approved certificate hostname{" "}
@@ -112,7 +149,7 @@ export function DispatchDetails({
           key path is shared.
         </p>
       )}
-      {e.encryption ? (
+      {e.as2 ? null : e.encryption ? (
         <p>
           Recipient encryption <code>{e.encryption.profile}</code>, key{" "}
           <code>{e.encryption.key.id}</code> version {e.encryption.key.version},
@@ -134,7 +171,14 @@ export function DispatchDetails({
           <code>{e.workflow_binding.connection_hash}</code>.
         </p>
       )}
-      {e.ftps || e.dav ? (
+      {e.as2 ? (
+        <p>
+          Approval permits a POST of the sealed envelope. A signed MDN confirms
+          the peer reported the matching message and MIME digest. Missing or
+          invalid replies keep the result ambiguous and stop automatic resend.
+          Receiver persistence and business acceptance remain unknown.
+        </p>
+      ) : e.ftps || e.dav ? (
         <p>
           Up to eight connection attempts are allowed before a write intent is
           committed. Once upload may begin, a missing reply blocks automatic

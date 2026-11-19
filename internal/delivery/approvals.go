@@ -210,7 +210,9 @@ func (s *Service) dispatchSource(ctx context.Context, t *store.Transaction, id s
 }
 func dispatchEffect(ctx context.Context, t *store.Transaction, d *store.Delivery, spec *Definition) (*store.OutboundDispatchEffect, error) {
 	var effect *store.OutboundDispatchEffect
-	if spec.DAV != nil {
+	if spec.AS2 != nil {
+		effect = as2Effect(spec.AS2)
+	} else if spec.DAV != nil {
 		effect = davEffect(d, spec)
 	} else if spec.FTPS != nil {
 		effect = ftpsEffect(d, spec)

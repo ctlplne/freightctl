@@ -181,7 +181,7 @@ jobs:
           openssl version
           sh scripts/go.sh test -tags=cmspeer -count=1 -p 1 -race -v \
             -run '^TestNativeAS2(MDNVerification|EncryptedMessage)$' ./cmd/freightctl
-      - name: Durable AS2 preparation across native CLI processes and independent OpenSSL
+      - name: Durable AS2 CLI preparation and approved HTTPS delivery with independent OpenSSL
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:
           FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
@@ -190,7 +190,7 @@ jobs:
           umask 077
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,cmspeer -count=1 -p 1 -race -v \
-            -run '^TestNativeAS2DurablePreparation$' ./cmd/freightctl
+            -run '^TestNativeAS2(DurablePreparation|HTTPDelivery)$' ./cmd/freightctl
       - name: Encrypted FTPS workflow with independent OpenPGP recipient
         if: ${{ !cancelled() && steps.aead_peer.outcome == 'success' }}
         env:

@@ -32,6 +32,31 @@ type OutboundDispatchEffect struct {
 	Workflow             *ExecutionBinding   `json:"workflow_binding,omitempty"`
 	FTPS                 *OutboundFTPSEffect `json:"ftps,omitempty"`
 	DAV                  *OutboundDAVEffect  `json:"dav,omitempty"`
+	AS2                  *OutboundAS2Effect  `json:"as2,omitempty"`
+}
+
+type AS2DispatchMessage struct {
+	PreparedID         string `json:"prepared_id"`
+	PreparationSHA256  string `json:"preparation_sha256"`
+	MessageID          string `json:"message_id"`
+	Date               string `json:"date"`
+	SignedEntitySHA256 string `json:"signed_entity_sha256"`
+	EnvelopeSHA256     string `json:"envelope_sha256"`
+	EnvelopeSize       int64  `json:"envelope_size_bytes"`
+}
+
+type OutboundAS2Effect struct {
+	Profile              string             `json:"profile"`
+	Message              AS2DispatchMessage `json:"message"`
+	From                 string             `json:"as2_from"`
+	To                   string             `json:"as2_to"`
+	ServerName           string             `json:"server_name"`
+	CASHA256             string             `json:"ca_sha256"`
+	CAReferenceHash      string             `json:"ca_reference_sha256"`
+	SignerPin            string             `json:"signer_certificate_sha256"`
+	RecipientPin         string             `json:"recipient_certificate_sha256"`
+	ReceiptPin           string             `json:"receipt_signer_certificate_sha256"`
+	ReceiptReferenceHash string             `json:"receipt_signer_reference_sha256"`
 }
 
 // FTPSReceiverContract records an explicitly approved receiver promise. The
@@ -181,6 +206,12 @@ func (t *Transaction) OutboundDispatchReview(ctx context.Context, id string, loc
 }
 
 func validOutboundDispatchProtocol(schema int, effect OutboundDispatchEffect) bool {
+	if schema == 4 {
+		return effect.Protocol == "as2" && effect.AS2 != nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+	}
+	if effect.AS2 != nil {
+		return false
+	}
 	if schema == 3 {
 		return effect.Protocol == "webdav" && effect.DAV != nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
 	}

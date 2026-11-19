@@ -129,6 +129,19 @@ func usableAS2Certificate(peer *x509.Certificate, keyUsage x509.KeyUsage, now ti
 	return nil
 }
 
+// ValidateAS2SigningCertificate checks a pinned signing leaf before dispatch
+// spends an effect attempt on a peer whose signed reply could not be verified.
+func ValidateAS2SigningCertificate(certificate []byte, pin string, now time.Time) error {
+	if len(certificate) == 0 || len(certificate) > MaxAS2Certificate || Digest(certificate) != pin {
+		return ErrAS2Signature
+	}
+	leaf, err := x509.ParseCertificate(certificate)
+	if err != nil || usableAS2Certificate(leaf, x509.KeyUsageDigitalSignature, now) == nil {
+		return ErrAS2Signature
+	}
+	return nil
+}
+
 // Check the envelope before passing it to the library's BER decoder. The
 // receipt profile admits finite DER only, with no embedded content or CRLs.
 func as2DetachedAttributes(signature []byte) ([]byte, bool) {

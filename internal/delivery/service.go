@@ -33,6 +33,7 @@ type Request struct {
 	KeyPublicFile  string          `json:"key_public_file"`
 	FTPS           *FTPSDefinition `json:"ftps,omitempty"`
 	DAV            *DAVDefinition  `json:"dav,omitempty"`
+	AS2            *AS2Selection   `json:"as2,omitempty"`
 }
 type Definition struct {
 	Schema         int                          `json:"schema_version"`
@@ -49,6 +50,7 @@ type Definition struct {
 	Transfer       *store.DeliveryCiphertext    `json:"-"`
 	FTPS           *FTPSDefinition              `json:"ftps,omitempty"`
 	DAV            *DAVDefinition               `json:"dav,omitempty"`
+	AS2            *AS2Definition               `json:"as2,omitempty"`
 }
 type Result struct {
 	Delivery *store.Delivery `json:"delivery"`
@@ -75,6 +77,9 @@ func require(t *store.Transaction, management bool) error {
 	return nil
 }
 func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r Request) (*Result, error) {
+	if r.AS2 != nil {
+		return s.createAS2Delivery(ctx, scope, key, r)
+	}
 	if !keyPattern.MatchString(key) || !store.ValidID(r.FileID) || !namePattern.MatchString(r.Filename) {
 		return nil, ErrInput
 	}
@@ -118,6 +123,10 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 		copy := *r.DAV
 		definition.Schema, definition.DAV = 3, &copy
 	}
+	return s.saveDraft(ctx, t, key, definition)
+}
+
+func (s *Service) saveDraft(ctx context.Context, t *store.Transaction, key string, definition Definition) (*Result, error) {
 	encoded, err := json.Marshal(definition)
 	if err != nil {
 		return nil, err
@@ -145,8 +154,11 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 	if err != nil {
 		return nil, err
 	}
-	d := &store.Delivery{ID: secure.NewID(), FileID: file.ID, Definition: encoded, DefinitionHash: hash, State: "draft", Revision: 1, NextAt: now, Observation: json.RawMessage(`{}`)}
+	d := &store.Delivery{ID: secure.NewID(), FileID: definition.Source.ID, Definition: encoded, DefinitionHash: hash, State: "draft", Revision: 1, NextAt: now, Observation: json.RawMessage(`{}`)}
 	if err = t.SaveDelivery(ctx, d, 0); err != nil {
+		if definition.AS2 != nil && as2DeliveryDuplicate(err) {
+			return nil, store.ErrConflict
+		}
 		return nil, err
 	}
 	if err = t.DeliveryReceipt(ctx, key, meaning, d); err != nil {
@@ -414,6 +426,11 @@ func (s *Service) transition(ctx context.Context, scope store.Scope, id, owner s
 			return nil, err
 		}
 	}
+	if spec.AS2 != nil && (next == "publishing" || next == "succeeded") {
+		if err = recheckAS2Authority(ctx, t, d.FileID); err != nil {
+			return nil, err
+		}
+	}
 	if err = s.storage(spec); err != nil {
 		return nil, err
 	}
@@ -475,6 +492,11 @@ func (s *Service) checkLease(ctx context.Context, scope store.Scope, id, owner s
 	}
 	if err = t.CheckOutboundDispatch(ctx, id); err != nil {
 		return err
+	}
+	if spec.AS2 != nil {
+		if err = t.FileAvailable(ctx, d.FileID); err != nil {
+			return err
+		}
 	}
 	now, err := t.DatabaseTime(ctx)
 	if err != nil {

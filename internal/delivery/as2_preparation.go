@@ -7,7 +7,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -55,14 +54,13 @@ type AS2PreparationResult struct {
 	Replayed    bool                  `json:"replayed"`
 }
 
-var as2PathPattern = regexp.MustCompile(`^/[A-Za-z0-9/._-]{0,255}$`)
 var as2SHA256 = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func validAS2Preparation(r AS2PreparationRequest) bool {
 	if r.Schema != 1 || !store.ValidID(r.FileID) || !namePattern.MatchString(r.From) || !namePattern.MatchString(r.To) ||
 		len(r.MediaType) > 256 || !as2SHA256.MatchString(r.SignerPin) || !as2SHA256.MatchString(r.RecipientPin) ||
-		!secure.ValidHTTPSPeer(r.Target.Address, r.Target.ServerName) || !as2PathPattern.MatchString(r.Target.Path) ||
-		path.Clean(r.Target.Path) != r.Target.Path || !as2SHA256.MatchString(r.Target.CASHA256) {
+		!secure.ValidHTTPSPeer(r.Target.Address, r.Target.ServerName) || !secure.ValidAS2HTTPSPath(r.Target.Path) ||
+		!as2SHA256.MatchString(r.Target.CASHA256) {
 		return false
 	}
 	mediaType, params, err := mime.ParseMediaType(r.MediaType)

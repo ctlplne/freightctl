@@ -1,0 +1,210 @@
+package delivery
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"reflect"
+	"time"
+
+	"github.com/ctlplne/freightctl/internal/as2"
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+const as2DeliveryProfile = "freightctl-as2-https-sync-mdn-v1"
+
+type AS2Selection struct {
+	PreparedID        string `json:"prepared_id"`
+	PreparationSHA256 string `json:"preparation_sha256"`
+	CAReference       string `json:"ca_reference"`
+	ReceiptReference  string `json:"receipt_signer_certificate_reference"`
+	ReceiptPin        string `json:"receipt_signer_certificate_sha256"`
+}
+
+type AS2Definition struct {
+	Profile          string                   `json:"profile"`
+	Message          store.AS2DispatchMessage `json:"message"`
+	Target           AS2Target                `json:"target"`
+	From             string                   `json:"as2_from"`
+	To               string                   `json:"as2_to"`
+	SignerPin        string                   `json:"signer_certificate_sha256"`
+	RecipientPin     string                   `json:"recipient_certificate_sha256"`
+	CAReference      string                   `json:"ca_reference"`
+	ReceiptReference string                   `json:"receipt_signer_certificate_reference"`
+	ReceiptPin       string                   `json:"receipt_signer_certificate_sha256"`
+}
+
+func (a *AS2Definition) postRequest() secure.AS2PostRequest {
+	m := a.Message
+	return secure.AS2PostRequest{
+		Address: a.Target.Address, ServerName: a.Target.ServerName, Target: a.Target.Path,
+		CARef: a.CAReference, CASHA256: a.Target.CASHA256, From: a.From, To: a.To,
+		MessageID: m.MessageID, Date: m.Date, EnvelopeSHA256: m.EnvelopeSHA256, EnvelopeSize: m.EnvelopeSize,
+	}
+}
+
+func (a *AS2Definition) valid() bool {
+	return a != nil && a.Profile == as2DeliveryProfile && a.postRequest().Valid() &&
+		store.ValidID(a.Message.PreparedID) && a.Message.MessageID == "<"+a.Message.PreparedID+"@freightctl.invalid>" &&
+		as2SHA256.MatchString(a.Message.PreparationSHA256) && as2SHA256.MatchString(a.Message.SignedEntitySHA256) &&
+		as2SHA256.MatchString(a.SignerPin) && as2SHA256.MatchString(a.RecipientPin) &&
+		secure.ValidAS2CertificateReference(a.ReceiptReference) && as2SHA256.MatchString(a.ReceiptPin)
+}
+
+func (s *Service) createAS2Delivery(ctx context.Context, scope store.Scope, key string, r Request) (*Result, error) {
+	selected := r.AS2
+	if !keyPattern.MatchString(key) || !store.ValidID(r.FileID) || !store.ValidID(selected.PreparedID) ||
+		!as2SHA256.MatchString(selected.PreparationSHA256) || !as2SHA256.MatchString(selected.ReceiptPin) ||
+		!secure.ValidAS2CertificateReference(selected.CAReference) || !secure.ValidAS2CertificateReference(selected.ReceiptReference) ||
+		r.FTPS != nil || r.DAV != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.Filename != "" ||
+		r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" {
+		return nil, ErrInput
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	t, err := s.Custody.DB.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(context.Background())
+	if err = require(t, true); err != nil {
+		return nil, err
+	}
+	record, err := t.AS2Preparation(ctx, selected.PreparedID)
+	if err != nil {
+		return nil, err
+	}
+	if record.DefinitionSHA256 != selected.PreparationSHA256 {
+		return nil, store.ErrRevision
+	}
+	var original as2PreparationDefinition
+	if json.Unmarshal(record.Definition, &original) != nil || original.Schema != 1 ||
+		!validAS2Preparation(original.Request) || original.Request.FileID != r.FileID || original.Source.ID != r.FileID {
+		return nil, store.ErrState
+	}
+	if original.Source.Size > s.Custody.MaxFile {
+		return nil, store.ErrLimit
+	}
+	if err = s.verifyAS2Preparation(ctx, t, record, original); err != nil {
+		return nil, err
+	}
+	wire := &AS2Definition{
+		Profile: as2DeliveryProfile,
+		Message: store.AS2DispatchMessage{PreparedID: record.ID, PreparationSHA256: record.DefinitionSHA256,
+			MessageID: record.MessageID, Date: record.Date, EnvelopeSize: record.EnvelopeSize,
+			EnvelopeSHA256: record.EnvelopeSHA256, SignedEntitySHA256: record.SignedEntitySHA256},
+		Target: original.Request.Target, From: original.Request.From, To: original.Request.To,
+		SignerPin: original.Request.SignerPin, RecipientPin: original.Request.RecipientPin,
+		CAReference: selected.CAReference, ReceiptReference: selected.ReceiptReference, ReceiptPin: selected.ReceiptPin,
+	}
+	if !wire.valid() {
+		return nil, store.ErrState
+	}
+	draft := Definition{Schema: 4, Source: original.Source, StorageID: original.StorageID, Root: t.Root, Authority: t.AuthorityRevision, AS2: wire}
+	return s.saveDraft(ctx, t, key, draft)
+}
+
+func as2DeliveryDuplicate(err error) bool {
+	var sql *pgconn.PgError
+	return errors.As(err, &sql) && sql.Code == "23505" && sql.ConstraintName == "delivery_as2_one_intent_per_message"
+}
+
+func as2Effect(a *AS2Definition) *store.OutboundDispatchEffect {
+	return &store.OutboundDispatchEffect{Protocol: "as2", Address: a.Target.Address, FinalPath: a.Target.Path, AS2: &store.OutboundAS2Effect{
+		Profile: a.Profile, Message: a.Message, From: a.From, To: a.To, ServerName: a.Target.ServerName,
+		CASHA256: a.Target.CASHA256, CAReferenceHash: secure.Digest([]byte(a.CAReference)), SignerPin: a.SignerPin,
+		RecipientPin: a.RecipientPin, ReceiptPin: a.ReceiptPin, ReceiptReferenceHash: secure.Digest([]byte(a.ReceiptReference)),
+	}}
+}
+
+type as2ReceiptObservation struct {
+	Code           string          `json:"code"`
+	PreparedID     string          `json:"prepared_id"`
+	EnvelopeSHA256 string          `json:"envelope_sha256"`
+	MDN            as2.VerifiedMDN `json:"mdn"`
+}
+
+func canonicalAS2Receipt(d *store.Delivery, spec *AS2Definition) (json.RawMessage, error) {
+	var o as2ReceiptObservation
+	if d.State != "succeeded" || json.Unmarshal(d.Observation, &o) != nil ||
+		o.Code != "as2_signed_mdn_observed" || o.PreparedID != spec.Message.PreparedID || o.EnvelopeSHA256 != spec.Message.EnvelopeSHA256 {
+		return nil, store.ErrState
+	}
+	m := o.MDN
+	if m.Profile != as2.DispositionProfile || m.Disposition != "processed" ||
+		m.MessageIDSHA256 != secure.Digest([]byte(spec.Message.MessageID)) || m.SignerSHA256 != spec.ReceiptPin ||
+		m.ContentMICStatus != "matched" || m.ContentMIC != spec.Message.SignedEntitySHA256 || m.ErrorCode != "" ||
+		!as2SHA256.MatchString(m.ReportSHA256) || !as2SHA256.MatchString(m.SignatureSHA256) ||
+		m.ReceiverDurability != "unknown" || m.BusinessAcceptance != "unknown" {
+		return nil, store.ErrState
+	}
+	// Stored JSONB may reorder fields. Compare the same parsed values to
+	// exclude unrecognized fields before copying into the operator's export.
+	canonical, err := json.Marshal(o)
+	if err != nil {
+		return nil, err
+	}
+	var actual, expected any
+	if json.Unmarshal(d.Observation, &actual) != nil || json.Unmarshal(canonical, &expected) != nil {
+		return nil, store.ErrState
+	}
+	if !reflect.DeepEqual(actual, expected) {
+		return nil, store.ErrState
+	}
+	return canonical, nil
+}
+
+func (s *Service) workAS2(ctx context.Context, scope store.Scope, d *store.Delivery, spec *AS2Definition, owner string, fence int64, check func() error) (*store.Delivery, error) {
+	message := spec.Message
+	f, err := s.Custody.Disk.VerifiedContext(ctx, custody.Name(scope.Tenant, scope.Partner, message.PreparedID), message.EnvelopeSize, message.EnvelopeSHA256)
+	if err != nil {
+		return s.transition(ctx, scope, d.ID, owner, fence, "blocked", observation("as2_envelope_not_verified"))
+	}
+	defer f.Close()
+	envelope := secure.ProtectBytes(make([]byte, int(message.EnvelopeSize)))
+	defer envelope.Close()
+	if _, err = io.ReadFull(f, envelope.Bytes); err != nil || secure.Digest(envelope.Bytes) != message.EnvelopeSHA256 {
+		return s.transition(ctx, scope, d.ID, owner, fence, "blocked", observation("as2_envelope_not_verified"))
+	}
+	certificate, err := secure.ReadSecret(spec.ReceiptReference, secure.MaxAS2Certificate)
+	if err != nil {
+		return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation("as2_receipt_signer_unavailable"))
+	}
+	defer certificate.Close()
+	if err = secure.ValidateAS2SigningCertificate(certificate.Bytes, spec.ReceiptPin, time.Now()); err != nil {
+		return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation("as2_receipt_signer_unavailable"))
+	}
+	post, err := secure.NewAS2Post(spec.postRequest(), check)
+	if err != nil {
+		return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation("as2_https_identity_unavailable"))
+	}
+	if err = check(); err != nil {
+		return nil, err
+	}
+	if _, err = s.transition(ctx, scope, d.ID, owner, fence, "publishing", observation("as2_post_intent_committed")); err != nil {
+		return nil, err
+	}
+	contentType, body, err := post.Post(ctx, envelope.Bytes, as2.MaxSignedMDN)
+	if err != nil {
+		return s.transition(ctx, scope, d.ID, owner, fence, "ambiguous", observation("as2_http_reply_unconfirmed"))
+	}
+	defer secure.Clear(body)
+	want := as2.ExpectedMDN{Schema: 1, OriginalMessageID: message.MessageID, FinalRecipient: spec.To, ContentMIC: message.SignedEntitySHA256, SignerPin: spec.ReceiptPin}
+	proof, err := as2.VerifySignedMDN(as2.DispositionProfile, want, contentType, body, certificate.Bytes, time.Now())
+	if err != nil {
+		return s.transition(ctx, scope, d.ID, owner, fence, "ambiguous", observation("as2_signed_mdn_unconfirmed"))
+	}
+	obs, err := json.Marshal(as2ReceiptObservation{Code: "as2_signed_mdn_observed", PreparedID: message.PreparedID, EnvelopeSHA256: message.EnvelopeSHA256, MDN: proof})
+	if err != nil {
+		return nil, err
+	}
+	state := "ambiguous"
+	if proof.Disposition == "processed" {
+		state = "succeeded"
+	}
+	return s.transition(ctx, scope, d.ID, owner, fence, state, obs)
+}

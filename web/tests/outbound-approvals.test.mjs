@@ -77,6 +77,80 @@ const preview = (f) =>
     f.selection,
     asDispatchView(f.view, f.view.id),
   );
+test("AS2 review binds the prepared wire effect and renders the signed receipt limit", () => {
+  const f = fresh("direct");
+  const d = f.preview.definition;
+  const prepared = "000000a4-1111-4111-8111-111111111111";
+  d.schema_version = 4;
+  d.effect = {
+    protocol: "as2",
+    address: "127.0.0.1:9443",
+    user: "",
+    directory: "",
+    filename: "",
+    final_path: "/as2/inbox",
+    host_fingerprint: "",
+    key_fingerprint: "",
+    key_reference_sha256: "",
+    recipient_fingerprint: "",
+    as2: {
+      profile: "freightctl-as2-https-sync-mdn-v1",
+      message: {
+        prepared_id: prepared,
+        preparation_sha256: "1".repeat(64),
+        message_id: `<${prepared}@freightctl.invalid>`,
+        date: "Thu, 19 Nov 2026 00:00:00 GMT",
+        signed_entity_sha256: "2".repeat(64),
+        envelope_sha256: "3".repeat(64),
+        envelope_size_bytes: 3511,
+      },
+      as2_from: "freightctl-sender",
+      as2_to: "stock-receiver",
+      server_name: "peer.example",
+      ca_sha256: "4".repeat(64),
+      ca_reference_sha256: "5".repeat(64),
+      signer_certificate_sha256: "6".repeat(64),
+      recipient_certificate_sha256: "7".repeat(64),
+      receipt_signer_certificate_sha256: "8".repeat(64),
+      receipt_signer_reference_sha256: "9".repeat(64),
+    },
+  };
+  f.view.effect = structuredClone(d.effect);
+  f.preview.definition_hash =
+    "3d05b7f6480df8a376a4fa5b9ff842e8c96b87557654c60884e892782f2f77f0";
+  const decoded = preview(f).definition;
+  assert.equal(dispatchHash(decoded), f.preview.definition_hash);
+  const html = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: decoded }),
+  );
+  for (const expected of [
+    "AS2 over HTTPS",
+    "/as2/inbox",
+    prepared,
+    d.effect.as2.message.date,
+    d.effect.as2.message.envelope_sha256,
+    d.effect.as2.receipt_signer_certificate_sha256,
+    "Receiver persistence and business acceptance remain unknown.",
+  ])
+    assert.ok(html.includes(expected), expected);
+  assert.ok(!html.includes("No recipient encryption"));
+  for (const mutate of [
+    (copy) => (copy.schema_version = 3),
+    (copy) => (copy.effect.dav = {}),
+    (copy) => (copy.effect.final_path = "/as2/../different"),
+    (copy) => (copy.effect.as2.message.date = "later"),
+    (copy) => (copy.effect.as2.message.message_id = "<another@peer>"),
+    (copy) =>
+      (copy.effect.as2.receipt_signer_certificate_reference = "/private/path"),
+  ]) {
+    const copy = structuredClone(d);
+    mutate(copy);
+    assert.throws(() => asDispatchDefinition(copy));
+  }
+  f.preview.definition.effect.as2.message.envelope_sha256 = "4".repeat(64);
+  f.preview.definition_hash = dispatchHash(f.preview.definition);
+  assert.throws(() => preview(f));
+});
 test("DAV review decodes the distinct exact non-overwriting receiver profile", () => {
   const f = fresh("direct");
   const d = f.preview.definition;

@@ -36,6 +36,10 @@ type PortableReceipt struct {
 }
 
 func canonicalPortableObservation(d *store.Delivery, spec *Definition) (string, json.RawMessage, error) {
+	if spec.AS2 != nil {
+		receipt, err := canonicalAS2Receipt(d, spec.AS2)
+		return "as2", receipt, err
+	}
 	protocol := "sftp"
 	var historical struct {
 		Reconciled *bool `json:"reconciled"`
@@ -86,8 +90,10 @@ func (s *Service) PreparePortableReceipt(ctx context.Context, scope store.Scope,
 			return nil, err
 		}
 	}
-	if err = verifyCompletedReadback(d, spec, artifact); err != nil {
-		return nil, err
+	if spec.AS2 == nil {
+		if err = verifyCompletedReadback(d, spec, artifact); err != nil {
+			return nil, err
+		}
 	}
 	wire := spec
 	if artifact != nil {

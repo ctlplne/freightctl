@@ -206,11 +206,17 @@ func NewHTTPSReadClient(ctx context.Context, d HTTPSReadDestination, check func(
 		return nil, err
 	}
 	root, cancel := context.WithCancel(ctx)
+	transport := pinnedHTTPTransport(trust, d.Address)
+	return &HTTPSReadClient{ctx: root, cancel: cancel, transport: transport, dest: d, check: check,
+		client: &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+}
+
+func pinnedHTTPTransport(trust *tls.Config, peer string) *http.Transport {
 	transport := &http.Transport{Proxy: nil, TLSClientConfig: trust, DisableCompression: true,
 		MaxConnsPerHost: 1, MaxIdleConns: 1, MaxIdleConnsPerHost: 1, IdleConnTimeout: 10 * time.Second,
 		TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 10 * time.Second, MaxResponseHeaderBytes: 64 << 10}
 	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
-		if network != "tcp" || address != d.Address {
+		if network != "tcp" || address != peer {
 			return nil, ErrHTTPSRead
 		}
 		socket, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, network, address)
@@ -219,8 +225,7 @@ func NewHTTPSReadClient(ctx context.Context, d HTTPSReadDestination, check func(
 		}
 		return httpsReadConn{socket}, nil
 	}
-	return &HTTPSReadClient{ctx: root, cancel: cancel, transport: transport, dest: d, check: check,
-		client: &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return transport
 }
 
 func (c *HTTPSReadClient) Close() error {

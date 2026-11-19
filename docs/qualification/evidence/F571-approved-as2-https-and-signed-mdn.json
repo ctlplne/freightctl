@@ -1,0 +1,162 @@
+{
+  "schema_version": 1,
+  "id": "F571",
+  "observed_at": "2026-11-19",
+  "base_candidate": "6fe28906dc840be7de280dbf1f3aebc9e198fd27",
+  "qualification_claim": false,
+  "scope": "Direct TLS 1.3 AS2 sender, committed prepared-envelope delivery intent, exact independent dispatch review and bounded synchronous signed MDN evidence.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "log": {
+      "sha256": "9dd01cf24af8f3c7103e97205ce997388b5aa7901f8bd026d75af493bcc68603",
+      "bytes": 250
+    },
+    "observation": "The old delivery CLI rejected the typed prepared AS2 selection."
+  },
+  "guard_regression": {
+    "log": {
+      "sha256": "1c2ec03d36c52c55d3e9cfef81c0f9a52eb56cc3466f0c45eaa74c019fcbf5ac",
+      "bytes": 484
+    },
+    "observation": "The test initially imported crypto/tls directly. It now uses the established TLS boundary and the architecture guard passed without modification."
+  },
+  "green": {
+    "environment": {
+      "host": "darwin/arm64",
+      "go": "1.27.4",
+      "openssl": "4.0.3",
+      "postgres": "16.15-alpine",
+      "postgres_loopback": true,
+      "postgres_memory_bytes": 201326592,
+      "postgres_cpus": 1
+    },
+    "schema_before": {
+      "version": 69,
+      "metadata_tables": 80,
+      "forced_rls_tables": 79
+    },
+    "schema_after": {
+      "version": 70,
+      "metadata_tables": 80,
+      "forced_rls_tables": 79
+    },
+    "schema_and_native_race_log": {
+      "sha256": "7cdf57ceef341a63c5f3caffc58043284efa72fa61104950df742884f69e80be",
+      "bytes": 2071
+    },
+    "native_binary": {
+      "sha256": "8fba57359b4c4c9ab8bd202e099881226e3f4289018d34fd38985f5c6058a480",
+      "bytes": 36449650
+    },
+    "assertions": [
+      "The actual schema-69 upgrade preserved prior migration digests and a synthetic account and journal digest. The exact schema-70 checksum and valid single-intent index were present.",
+      "An independently authenticated reviewer approved the exact prepared ciphertext and HTTPS target. Work was refused prior to review, and a second idempotency key could not create a second intent for the same Message-ID.",
+      "An independent loopback TLS fixture observed PostgreSQL publishing state and its POST intent before consuming bytes. OpenSSL decrypted the exact ciphertext, verified the pinned sender signature and recovered the original binary MIME.",
+      "Changed trust material returned to retry before any HTTP contact. Restoring the original trust material under the same reviewed definition sent the original ciphertext, Date and Message-ID.",
+      "The exact positive signed MDN produced durable receipt metadata and a protected portable export. The signed warning kept its disposition. Wrong MIC, lost reply and redirect left an ambiguous result. Repeated Work and read-only reconciliation sent no extra request.",
+      "PostgreSQL rejected a file-readback claim as a replacement AS2 success after reply loss.",
+      "The prior durable preparation, encrypted message and detached MDN native proofs passed again."
+    ]
+  },
+  "browser": {
+    "node": "26.13.0",
+    "exact_go_review_hash": "3d05b7f6480df8a376a4fa5b9ff842e8c96b87557654c60884e892782f2f77f0",
+    "affected_contract_tests": 16,
+    "bundle_manifest": {
+      "sha256": "2d9a7db0ae9c008dcdc5d05a19a3b5ec80ff324d01969854b640aa54ba73bb14",
+      "bytes": 14561
+    }
+  },
+  "affected_race_log": {
+    "sha256": "e3ed6a62c03e976425e5cb8331f612cdec573db24b437aa75db0e13da403707f",
+    "bytes": 296
+  },
+  "source_vulnerability": {
+    "tool": "govulncheck 1.9.0",
+    "report": {
+      "sha256": "1cfefd12602bc959cb003526e94f4ac2094c6516b18bdc30fb09274f3fab5948",
+      "bytes": 704585
+    },
+    "symbol_findings": 0,
+    "package_findings": 0,
+    "module_findings": [
+      "GO-2026-5932"
+    ]
+  },
+  "prior_original_batch_at_observation": {
+    "candidate": "41e56a3b51dd3ff93cbee34d18d222b72a0617e4",
+    "attempt": 1,
+    "original_workflow_metadata": {
+      "sha256": "24ebdc52f29f65efa1bc59ae4a77a890a0f1107f16820f6e763f30fe0b21cbf7",
+      "bytes": 220722
+    },
+    "conclusions": {
+      "success": 15,
+      "failure": 2,
+      "in_progress": 1
+    },
+    "stock_dav_failures": [
+      {
+        "job": 135248167539,
+        "log": {
+          "sha256": "3e319a0917f3705f83fbdcba9eff2883fb9fead7a9522d0ef87de45daa89cef2",
+          "bytes": 72273
+        },
+        "assertions": [
+          "stock lsjson discovery command failure",
+          "stock peer overwrote an existing exclusive stage"
+        ]
+      },
+      {
+        "job": 135248168040,
+        "log": {
+          "sha256": "d22d6302df0c45b6a1919b7b26a4696ac1d6ffa5f96ea4442bcb4f8aa5588453",
+          "bytes": 71804
+        },
+        "assertions": [
+          "stock lsjson discovery command failure",
+          "stock peer overwrote an existing exclusive stage"
+        ]
+      }
+    ],
+    "stock_ftps_failed_x86_jobs": [
+      135248167177,
+      135248167579
+    ],
+    "current_native_linux_workflow": 44431037106
+  },
+  "static_checks": [
+    "tagged Go vet",
+    "core import boundary",
+    "earlier delivery and dispatch review SQL bodies preserved",
+    "browser typecheck and embedded asset verification",
+    "metadata and retained profile checks",
+    "native workflow lint",
+    "qualification record validation and diff whitespace"
+  ],
+  "sources": {
+    ".github/workflows/native-linux.yml": "5e3ed804b8fcc3f57cc877eca1d017198953d7a86ba21ec84e943639560a7e06",
+    "cmd/freightctl/as2_delivery_integration_test.go": "3a1f560f1e017211cc71b93e03b260bc3de411fcebf459ab5d7423adb1d5dd20",
+    "cmd/freightctl/as2_mdn_native_test.go": "58c8a8c3b9af1c7e9adc7cf7b93c42de548422fa07043edc03c8884692dd39b1",
+    "cmd/freightctl/delivery_input_test.go": "79f624fc0f5833581b07779b2d31a8ffc79c6318cea7dafc093a450d5cc81715",
+    "internal/crypto/as2_cms.go": "6d75162997a913869a0a07ef915ace1077146b6b8e3f0939a991a0e5ccb5123d",
+    "internal/crypto/as2_http.go": "5780219246e38d832380003cd2796035ae2755f7554d5078feddbda07e6e9662",
+    "internal/crypto/dav_delivery.go": "7382ffab68b019968bbf9effc53a65d545fbfd81e64aadbc35a74cbf0fa771af",
+    "internal/crypto/https_read.go": "3b8a4494fba6f4b2e6fddeb2e0f69d43f74d1f9fa56375392c27ec59c3072174",
+    "internal/delivery/approvals.go": "54ce6a7caaf612105119e96b04488d20e3483c195b3fdfe4c537330922c5f75f",
+    "internal/delivery/as2_delivery.go": "8587683976899dc1255cb6e0512226771ae9b0a57f3f731b204cd65f2fc57625",
+    "internal/delivery/as2_preparation.go": "60c534db2eb12bedd0dd5874aee4cf1f8a9b25bcab4f8e731b69f39440a63eea",
+    "internal/delivery/ftps.go": "036c5e11f6dd83fbdeacb9ab084ec50a7a6661b09d0b6e7b15c0df5e15dd87e0",
+    "internal/delivery/portable_receipt.go": "0d65f24dd9078bd70d97acec90a8689c9cdcda75be037a98312ab1e52f457cdc",
+    "internal/delivery/service.go": "197eb1a7c0c795a64eebfd0f5f5cd6c9ffcc2dc3a1b4862b4c2a2a8876b69b4e",
+    "internal/delivery/worker.go": "e9fdc87fe58544daa3582504f2358190e317d8edd893a45e07af8a16a83db5c7",
+    "internal/store/070_as2_delivery.sql": "9d8aad987ab8a911149de8f1e6d6d6d104cb4f4bd24a28fe0a37373f4d82a2c5",
+    "internal/store/outbound_approvals.go": "4b8af5f8059a989e01c2668880401c8c43d4cf3151d5f4c9ff0ffc098b81bcc8",
+    "internal/store/store.go": "9c8457c0dcf501a2147c31f9f21358eb97a3cd64b7cb82eb4087d7244c57c5ac",
+    "scripts/metadata_contract.py": "f17bb6e7445b8b25ad72a37e31af8b90d69d73dc0137150d5ed18726aa095a0f",
+    "web/src/outbound-approvals-types.ts": "fd9a61a2d0cbabbb3adcb61264d25f953a2782617f9f0b8029183f12b8599859",
+    "web/src/outbound-approvals.tsx": "4837899f1f24765ea85398870fe20736fa6049a0db15f7d5072c4cc6374dd6f7",
+    "web/tests/outbound-approvals.test.mjs": "a1e6ecac3f21f6c908fbb9e0a31b01cdd727cc9d6b9e3f2a0443d4222b2e85f4"
+  },
+  "remaining": "Run native Linux replay after the current original batch. Complete stock AS2 application proof, receiver custody, authenticated asynchronous MDNs, raw receipt retention and recovery, explicit same-message resend under a receiver contract, certificate rollover and larger streams."
+}

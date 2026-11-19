@@ -25,7 +25,7 @@ export interface WorkflowBinding {
   connection_hash: string;
 }
 export interface DispatchEffect {
-  protocol: "sftp" | "ftps" | "webdav";
+  protocol: "sftp" | "ftps" | "webdav" | "as2";
   address: string;
   user: string;
   directory: string;
@@ -39,6 +39,28 @@ export interface DispatchEffect {
   workflow_binding?: WorkflowBinding;
   ftps?: FTPSReviewEffect;
   dav?: DAVReviewEffect;
+  as2?: AS2ReviewEffect;
+}
+export interface AS2ReviewEffect {
+  profile: "freightctl-as2-https-sync-mdn-v1";
+  message: {
+    prepared_id: string;
+    preparation_sha256: string;
+    message_id: string;
+    date: string;
+    signed_entity_sha256: string;
+    envelope_sha256: string;
+    envelope_size_bytes: number;
+  };
+  as2_from: string;
+  as2_to: string;
+  server_name: string;
+  ca_sha256: string;
+  ca_reference_sha256: string;
+  signer_certificate_sha256: string;
+  recipient_certificate_sha256: string;
+  receipt_signer_certificate_sha256: string;
+  receipt_signer_reference_sha256: string;
 }
 export interface DAVReviewEffect {
   profile: "freightctl-webdav-delivery-v1";
@@ -82,7 +104,7 @@ export interface DispatchSelection {
   reviewer_id: string;
 }
 export interface DispatchDefinition {
-  schema_version: 1 | 2 | 3;
+  schema_version: 1 | 2 | 3 | 4;
   author_id: string;
   authority_revision: number;
   reviewer_id: string;
@@ -330,6 +352,30 @@ function ftpsEffect(
     },
   };
 }
+function validatePinnedHTTPSAddress(address: string): void {
+  const endpoint = /^(\[[0-9a-f:]+\]|[0-9.]+):([0-9]+)$/.exec(address);
+  if (
+    !endpoint ||
+    String(Number(endpoint[2])) !== endpoint[2] ||
+    Number(endpoint[2]) < 1 ||
+    Number(endpoint[2]) > 65535
+  )
+    bad();
+  try {
+    if (new URL(`https://${address}`).hostname !== endpoint[1]) bad();
+  } catch {
+    bad();
+  }
+  if (
+    endpoint[1] === "0.0.0.0" ||
+    endpoint[1] === "[::]" ||
+    /^\[ff/.test(endpoint[1]) ||
+    (Number(endpoint[1].split(".")[0]) >= 224 &&
+      Number(endpoint[1].split(".")[0]) <= 239)
+  )
+    bad();
+}
+
 function davEffect(
   o: Record<string, unknown>,
   deliveryID: string,
@@ -405,27 +451,7 @@ function davEffect(
     c.receipt !== "exact-readback"
   )
     bad();
-  const endpoint = /^(\[[0-9a-f:]+\]|[0-9.]+):([0-9]+)$/.exec(address);
-  if (
-    !endpoint ||
-    String(Number(endpoint[2])) !== endpoint[2] ||
-    Number(endpoint[2]) < 1 ||
-    Number(endpoint[2]) > 65535
-  )
-    bad();
-  try {
-    if (new URL(`https://${address}`).hostname !== endpoint[1]) bad();
-  } catch {
-    bad();
-  }
-  if (
-    endpoint[1] === "0.0.0.0" ||
-    endpoint[1] === "[::]" ||
-    /^\[ff/.test(endpoint[1]) ||
-    (Number(endpoint[1].split(".")[0]) >= 224 &&
-      Number(endpoint[1].split(".")[0]) <= 239)
-  )
-    bad();
+  validatePinnedHTTPSAddress(address);
   return {
     protocol: "webdav",
     address,
@@ -484,8 +510,113 @@ function asWorkflowBinding(v: unknown): WorkflowBinding {
     connection_hash: hash(b, "connection_hash"),
   };
 }
+function as2Effect(o: Record<string, unknown>): DispatchEffect {
+  const empty = [
+    "user",
+    "directory",
+    "filename",
+    "host_fingerprint",
+    "key_fingerprint",
+    "key_reference_sha256",
+    "recipient_fingerprint",
+  ];
+  exact(o, ["protocol", "address", "final_path", "as2", ...empty]);
+  if (empty.some((field) => o[field] !== "")) bad();
+  const address = text(o, "address", 128),
+    final = text(o, "final_path", 256),
+    a = object(o.as2),
+    m = object(a.message),
+    from = text(a, "as2_from"),
+    to = text(a, "as2_to"),
+    name = text(a, "server_name", 253),
+    prepared = id(m, "prepared_id"),
+    messageID = text(m, "message_id"),
+    date = text(m, "date"),
+    size = num(m, "envelope_size_bytes");
+  exact(a, [
+    "profile",
+    "message",
+    "as2_from",
+    "as2_to",
+    "server_name",
+    "ca_sha256",
+    "ca_reference_sha256",
+    "signer_certificate_sha256",
+    "recipient_certificate_sha256",
+    "receipt_signer_certificate_sha256",
+    "receipt_signer_reference_sha256",
+  ]);
+  exact(m, [
+    "prepared_id",
+    "preparation_sha256",
+    "message_id",
+    "date",
+    "signed_entity_sha256",
+    "envelope_sha256",
+    "envelope_size_bytes",
+  ]);
+  const partner = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+  if (
+    a.profile !== "freightctl-as2-https-sync-mdn-v1" ||
+    !partner.test(from) ||
+    !partner.test(to) ||
+    !/^[a-z0-9:.-]+$/.test(name) ||
+    !/^\/[A-Za-z0-9/._-]{0,255}$/.test(final) ||
+    (final !== "/" &&
+      final
+        .slice(1)
+        .split("/")
+        .some((segment) => !segment || segment === "." || segment === "..")) ||
+    messageID !== `<${prepared}@freightctl.invalid>` ||
+    new Date(date).toUTCString() !== date ||
+    size > 8536064
+  )
+    bad();
+  validatePinnedHTTPSAddress(address);
+  return {
+    protocol: "as2",
+    address,
+    user: "",
+    directory: "",
+    filename: "",
+    final_path: final,
+    host_fingerprint: "",
+    key_fingerprint: "",
+    key_reference_sha256: "",
+    recipient_fingerprint: "",
+    as2: {
+      profile: "freightctl-as2-https-sync-mdn-v1",
+      message: {
+        prepared_id: prepared,
+        preparation_sha256: hash(m, "preparation_sha256"),
+        message_id: messageID,
+        date,
+        signed_entity_sha256: hash(m, "signed_entity_sha256"),
+        envelope_sha256: hash(m, "envelope_sha256"),
+        envelope_size_bytes: size,
+      },
+      as2_from: from,
+      as2_to: to,
+      server_name: name,
+      ca_sha256: hash(a, "ca_sha256"),
+      ca_reference_sha256: hash(a, "ca_reference_sha256"),
+      signer_certificate_sha256: hash(a, "signer_certificate_sha256"),
+      recipient_certificate_sha256: hash(a, "recipient_certificate_sha256"),
+      receipt_signer_certificate_sha256: hash(
+        a,
+        "receipt_signer_certificate_sha256",
+      ),
+      receipt_signer_reference_sha256: hash(
+        a,
+        "receipt_signer_reference_sha256",
+      ),
+    },
+  };
+}
 function effect(v: unknown, deliveryID: string): DispatchEffect {
   const o = object(v);
+  if (o.protocol === "as2") return as2Effect(o);
+  if (o.as2 !== undefined) bad();
   if (o.protocol === "webdav") return davEffect(o, deliveryID);
   if (o.dav !== undefined) bad();
   if (o.protocol === "ftps") return ftpsEffect(o, deliveryID);
@@ -544,7 +675,7 @@ export function asDispatchDefinition(v: unknown): DispatchDefinition {
     reviewer = id(o, "reviewer_id"),
     schema = o.schema_version,
     fx = effect(o.effect, deliveryID);
-  if (schema === 3)
+  if (schema === 3 || schema === 4)
     exact(o, [
       "schema_version",
       "author_id",
@@ -562,9 +693,10 @@ export function asDispatchDefinition(v: unknown): DispatchDefinition {
       "attempt_limit",
     ]);
   if (
-    (schema !== 1 && schema !== 2 && schema !== 3) ||
+    (schema !== 1 && schema !== 2 && schema !== 3 && schema !== 4) ||
     (schema === 2) !== (fx.protocol === "ftps") ||
     (schema === 3) !== (fx.protocol === "webdav") ||
+    (schema === 4) !== (fx.protocol === "as2") ||
     o.namespace_root !== "/" ||
     o.attempt_limit !== 8 ||
     policy.mode !== "independent" ||

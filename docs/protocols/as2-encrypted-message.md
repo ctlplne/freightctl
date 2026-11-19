@@ -117,11 +117,60 @@ freightctl as2-outbound-export \
 Export checks the same actor, authority revision, source release and definition
 digest. The output must be a new path inside a private directory. The command
 verifies the ciphertext length and digest before publishing the read-only DER
-file. This is the envelope to reuse with the original Message-ID and Date
-after a future dispatch approval.
+file. The delivery worker reopens the same custody object directly.
 
-Approved HTTP dispatch, receiving into custody, durable sync and async
-receipts, ambiguous send recovery, certificate rollover, large-file streaming
-and stock AS2 application qualification remain required. The acceptance matrix
-tracks the encryption suites needed by those peers.
+## Approve and send the exact prepared envelope
+
+Pass a protected request to `delivery-create` with the original `file_id`
+and an `as2` object. Give it the `prepared_id`, `preparation_sha256`, an
+absolute `ca_reference` to the PEM trust bundle and an absolute
+`receipt_signer_certificate_reference` to the peer's pinned signing leaf
+in DER. Set `receipt_signer_certificate_sha256` to the SHA-256 hex digest
+of that DER file. Confirm these bindings with the peer before approval.
+The TLS trust bundle must match the CA digest from preparation. The
+receipt signer can use a different certificate from the envelope recipient.
+
+Use the same tenant, partner, token and custody options as preparation.
+
+1. Run `delivery-create --request-file .private/as2-delivery.json
+   --idempotency-key "$draft_key"`. Keeping the draft key recovers that
+   draft. The prepared Message-ID can select one delivery intent.
+2. Review the exact delivery ID, definition hash and revision. When the
+   partner requires independent approval, use the outbound review controls
+   in the browser or the `dispatch-review-*` commands. The review shows the
+   Message-ID, Date, ciphertext length and digest, identities, TLS endpoint
+   and receipt certificate pin. The reviewer records the approval with their
+   own current account.
+3. Run `delivery-approve --delivery-id "$delivery_id" --definition-hash
+   "$delivery_sha256" --expected-revision "$delivery_revision"
+   --idempotency-key "$approval_key"` to queue the reviewed draft. Run
+   `delivery-work --delivery-id "$delivery_id"` to claim it. Work rechecks
+   release, source access, current dispatch approval and the stored envelope.
+   A PostgreSQL commit records the lease and POST intent before peer contact.
+
+The profile uses TLS 1.3, a numeric socket and the configured TLS name,
+the reviewed POST path, and the original Message-ID, Date and encrypted
+bytes. It requests a synchronous SHA-256 signed MDN. An HTTP 200 is only
+the start of receipt validation. The signed response must match the peer's
+receipt signing certificate, original Message-ID, final recipient and
+signed MIME digest. The response has a 128 KiB limit. The CMS MIME type
+identifies authenticated envelope bytes. [RFC 4130](https://www.rfc-editor.org/rfc/rfc4130.html) · [RFC 8551, section 5.3](https://www.rfc-editor.org/rfc/rfc8551.html#section-5.3)
+
+Only a verified positive disposition with a matching MIC marks the
+delivery succeeded. The recorded evidence includes the report and signature
+digests and the peer's disposition. Receiver persistence and business
+acceptance stay unknown. Run `delivery-status` to read the original result
+and `delivery-receipt-export` with its exact definition hash and completed
+revision to export it to a protected file.
+
+A failure before the POST intent can retry under the same delivery. A
+missing, invalid or negative signed reply after intent leaves the delivery
+ambiguous. A valid signed warning or failure retains its authenticated
+disposition. The worker avoids redirects and automatic resend after peer
+contact. Reconciliation preserves ambiguity through worker restart.
+
+Independent stock AS2 application qualification, receiving into custody,
+asynchronous MDNs, recovery of the raw signed receipt, explicit resend
+under a receiver deduplication contract, certificate rollover and larger
+streams remain required.
 [AS2 acceptance contract](../qualification/protocol-profiles.json)

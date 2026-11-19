@@ -209,6 +209,9 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (*stor
 	if spec.Source.Size > s.Custody.MaxFile {
 		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("file_budget_exceeded"))
 	}
+	if spec.AS2 != nil {
+		return s.workAS2(ctx, scope, d, spec.AS2, owner, fence, check)
+	}
 	var source *os.File
 	if spec.Encryption != nil {
 		spec, source, err = s.prepareCiphertext(ctx, scope, d, spec, check)
@@ -407,6 +410,11 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 	}
 	if err = check(); err != nil {
 		return err
+	}
+	if spec.AS2 != nil {
+		// This profile has no read-only peer receipt query. Preserve an
+		// ambiguous result or the sealed MDN already recorded by Work.
+		return nil
 	}
 	if spec.DAV != nil {
 		err = observeDAV(ctx, d, spec, check)

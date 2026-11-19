@@ -557,6 +557,15 @@ records the original native Linux Chrome recipient run passing on
 `41e56a3`. The revoked endpoint check, unrelated-user refusal,
 generated-artifact lineage and integrity recovery all passed.
 
+[F571](docs/qualification/evidence/F571-approved-as2-https-and-signed-mdn.json)
+uses the existing approval, lease and fence to send one prepared AS2
+envelope over pinned HTTPS. The peer saw the committed POST intent, and
+OpenSSL recovered the exact MIME and signed the reply. Trust-file mismatch
+kept bytes local, and retry used the original body and headers. A valid
+positive MDN records a recoverable observation. Lost, refused and warning
+replies preserve ambiguity. Native Linux and stock AS2 application proof
+remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

@@ -491,7 +491,7 @@ func TestDAVDeliveryRechecksAuthorityCredentialAndSourceBeforeEffects(t *testing
 	if client.VerifyFinal(t.Context()) == nil || hits.Load() != 2 {
 		t.Fatal("changed credential contacted peer under old approval")
 	}
-	guarded := &davDeliverySource{ctx: t.Context(), check: check, source: io.NewSectionReader(davDeliveryFile(t, data), 0, int64(len(data)))}
+	guarded := &guardedDeliverySource{ctx: t.Context(), check: check, source: io.NewSectionReader(davDeliveryFile(t, data), 0, int64(len(data)))}
 	var one [1]byte
 	if n, err := guarded.Read(one[:]); n != 1 || err != nil {
 		t.Fatal("approved custody stream unavailable")
@@ -501,7 +501,7 @@ func TestDAVDeliveryRechecksAuthorityCredentialAndSourceBeforeEffects(t *testing
 		t.Fatal("withdrawn authority kept streaming source bytes")
 	}
 	var checks atomic.Int64
-	duringRead := &davDeliverySource{ctx: t.Context(), check: func() error {
+	duringRead := &guardedDeliverySource{ctx: t.Context(), check: func() error {
 		if checks.Add(1) == 2 {
 			return denied
 		}
