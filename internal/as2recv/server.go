@@ -23,19 +23,27 @@ var ErrConfiguration = errors.New("invalid protected AS2 receive configuration")
 const ReceivePath = "/as2"
 
 type Config struct {
-	Schema        int                           `json:"schema_version"`
-	From          string                        `json:"as2_from"`
-	To            string                        `json:"as2_to"`
-	Directory     string                        `json:"directory"`
-	SenderCert    string                        `json:"sender_certificate_reference"`
-	SenderPin     string                        `json:"sender_certificate_sha256"`
-	RecipientCert string                        `json:"recipient_certificate_reference"`
-	RecipientKey  string                        `json:"recipient_key_reference"`
-	RecipientPin  string                        `json:"recipient_certificate_sha256"`
-	ReceiptCert   string                        `json:"receipt_certificate_reference"`
-	ReceiptKey    string                        `json:"receipt_key_reference"`
-	ReceiptPin    string                        `json:"receipt_certificate_sha256"`
-	AsyncReceipt  *secure.AS2ReceiptDestination `json:"async_receipt,omitempty"`
+	Schema                int                           `json:"schema_version"`
+	From                  string                        `json:"as2_from"`
+	To                    string                        `json:"as2_to"`
+	Directory             string                        `json:"directory"`
+	SenderCert            string                        `json:"sender_certificate_reference"`
+	SenderPin             string                        `json:"sender_certificate_sha256"`
+	RecipientCert         string                        `json:"recipient_certificate_reference"`
+	RecipientKey          string                        `json:"recipient_key_reference"`
+	RecipientPin          string                        `json:"recipient_certificate_sha256"`
+	ReceiptCert           string                        `json:"receipt_certificate_reference"`
+	ReceiptKey            string                        `json:"receipt_key_reference"`
+	ReceiptPin            string                        `json:"receipt_certificate_sha256"`
+	AsyncReceipt          *secure.AS2ReceiptDestination `json:"async_receipt,omitempty"`
+	PreviousReceiptSigner *PreviousReceiptSigner        `json:"previous_receipt_signer,omitempty"`
+}
+
+type PreviousReceiptSigner struct {
+	Certificate string `json:"certificate_reference"`
+	Key         string `json:"key_reference"`
+	Pin         string `json:"certificate_sha256"`
+	SignUntil   string `json:"sign_until"`
 }
 
 type Handler struct {
@@ -44,6 +52,7 @@ type Handler struct {
 	actor     string
 	authority int64
 	cfg       Config
+	signing   as2.ReceiptSigningPolicy
 	callback  *custody.AS2InboundCallbackRoute
 	slots     chan struct{}
 }
@@ -64,6 +73,16 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 			return nil, ErrConfiguration
 		}
 	}
+	signing := as2.ReceiptSigningPolicy{CurrentPin: cfg.ReceiptPin}
+	if previous := cfg.PreviousReceiptSigner; previous != nil {
+		until, parseErr := time.Parse(time.RFC3339, previous.SignUntil)
+		if parseErr != nil || until.IsZero() || until.UTC().Format(time.RFC3339) != previous.SignUntil ||
+			!validPin(previous.Pin) || previous.Pin == cfg.ReceiptPin ||
+			!secure.ValidAS2CertificateReference(previous.Certificate) || !secure.ValidAS2CertificateReference(previous.Key) {
+			return nil, ErrConfiguration
+		}
+		signing.PreviousPin, signing.PreviousUntil = previous.Pin, until
+	}
 	if cfg.AsyncReceipt != nil && !cfg.AsyncReceipt.Valid() {
 		return nil, ErrConfiguration
 	}
@@ -78,10 +97,11 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 	if err = t.Tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	h := &Handler{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg, slots: make(chan struct{}, 2)}
+	h := &Handler{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg,
+		signing: signing, slots: make(chan struct{}, 2)}
 	if cfg.AsyncReceipt != nil {
 		h.callback = &custody.AS2InboundCallbackRoute{Destination: *cfg.AsyncReceipt, Actor: t.Actor, Authority: t.AuthorityRevision,
-			From: cfg.From, To: cfg.To}
+			From: cfg.From, To: cfg.To, Signing: signing}
 	}
 	return h, nil
 }
@@ -242,25 +262,30 @@ func (h *Handler) record(ctx context.Context, headers as2.ReceiveHeaders, observ
 		if callbackRoute == "" {
 			signRejection = func(now time.Time) (string, []byte, error) { return h.signMDN(expect, now, false, true) }
 		}
-		return h.custody.RejectUnsupportedAS2(ctx, h.scope, h.actor, binding, headers.MessageID, signRejection)
+		return h.custody.RejectUnsupportedAS2(ctx, h.scope, h.actor, binding, headers.MessageID, h.signing.PreviousPin, signRejection)
 	}
 	var sign func(time.Time, bool) (string, []byte, error)
 	if callbackRoute == "" {
 		sign = func(now time.Time, held bool) (string, []byte, error) { return h.signMDN(expect, now, held, false) }
 	}
-	return h.custody.AcceptAS2(ctx, h.scope, h.actor, binding, int64(len(payload)), secure.Digest(payload), bytes.NewReader(payload), headers.MessageID, sign)
+	return h.custody.AcceptAS2(ctx, h.scope, h.actor, binding, int64(len(payload)), secure.Digest(payload), bytes.NewReader(payload),
+		headers.MessageID, h.signing.PreviousPin, sign)
 }
 
 func (h *Handler) signMDN(expect as2.ExpectedMDN, now time.Time, held, rejected bool) (string, []byte, error) {
-	if expect.SignerPin != h.cfg.ReceiptPin || expect.FinalRecipient != h.cfg.To {
+	if !h.signing.Allows(expect.SignerPin, now) || expect.FinalRecipient != h.cfg.To {
 		return "", nil, store.ErrRevision
 	}
-	cert, err := secure.ReadSecret(h.cfg.ReceiptCert, secure.MaxAS2Certificate)
+	certificate, privateKey := h.cfg.ReceiptCert, h.cfg.ReceiptKey
+	if expect.SignerPin == h.signing.PreviousPin {
+		certificate, privateKey = h.cfg.PreviousReceiptSigner.Certificate, h.cfg.PreviousReceiptSigner.Key
+	}
+	cert, err := secure.ReadSecret(certificate, secure.MaxAS2Certificate)
 	if err != nil {
 		return "", nil, err
 	}
 	defer cert.Close()
-	key, err := secure.ReadSecret(h.cfg.ReceiptKey, secure.MaxAS2PrivateKey)
+	key, err := secure.ReadSecret(privateKey, secure.MaxAS2PrivateKey)
 	if err != nil {
 		return "", nil, err
 	}

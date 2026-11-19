@@ -390,7 +390,26 @@ cancel a job before publication with `as2-inbound-mdn-cancel` and
 `--expected-revision`. Cancellation preserves the accepted file and releases
 the queue slot. [RFC 4130 section 7.2](https://www.rfc-editor.org/rfc/rfc4130.html#section-7.2)
 
+## Rotate the receiver's receipt-signing certificate
+
+Set the new receipt certificate, private key reference and certificate
+SHA-256 pin as the primary receipt signer in the protected configuration.
+For a planned overlap, add one `previous_receipt_signer` with the previous
+`certificate_reference`, `key_reference`, `certificate_sha256` and an
+absolute UTC `sign_until` in RFC 3339 form. Stop processes using the old
+settings before loading the updated configuration.
+
+New messages pin the primary certificate. A queued job keeps the exact pin
+recorded on admission. It may sign with the configured predecessor before
+`sign_until`. Both certificate validity and the configured cutoff are
+checked against PostgreSQL time. Without that signing authority, the job
+stays ready and produces no callback. A receipt already sealed before
+rotation can be replayed from an exact authenticated request while its
+previous pin remains configured, even when the old private key is
+unavailable. Removing the previous signer from configuration ends that
+overlap for processes that load the new configuration. [RFC 4130 section 8](https://www.rfc-editor.org/rfc/rfc4130.html#section-8)
+
 Independent stock AS2 application qualification, other signed failure cases,
-receiver-contracted retries, certificate rollover and larger streams remain
-required.
+receiver-contracted retries, sender and decryption certificate rollover,
+and larger streams remain required.
 [AS2 acceptance contract](../qualification/protocol-profiles.json)

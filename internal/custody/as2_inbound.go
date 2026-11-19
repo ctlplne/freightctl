@@ -2,6 +2,7 @@ package custody
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"time"
@@ -19,22 +20,23 @@ type AS2InboundReply struct {
 }
 
 type as2Acceptance struct {
-	binding    store.AS2InboundBinding
-	actor      string
-	sign       func(time.Time, bool) (string, []byte, error)
-	originalID string
-	reply      *AS2InboundReply
+	binding     store.AS2InboundBinding
+	actor       string
+	sign        func(time.Time, bool) (string, []byte, error)
+	originalID  string
+	previousPin string
+	reply       *AS2InboundReply
 }
 
 // AcceptAS2 receives the already authenticated payload from the native AS2
 // handler. Custody and the exact reply commit together under ordinary intake,
 // namespace, storage and authority rules.
 func (s *Service) AcceptAS2(ctx context.Context, scope store.Scope, actor string, b store.AS2InboundBinding, size int64, digest string, body io.Reader,
-	originalID string, sign func(time.Time, bool) (string, []byte, error)) (*AS2InboundReply, error) {
-	if !validAS2InboundBinding(b, actor, originalID, sign != nil) || body == nil || s.Disk == nil {
+	originalID, previousPin string, sign func(time.Time, bool) (string, []byte, error)) (*AS2InboundReply, error) {
+	if !validAS2InboundBinding(b, actor, originalID, previousPin, sign != nil) || body == nil || s.Disk == nil {
 		return nil, ErrInput
 	}
-	inbound := &as2Acceptance{binding: b, actor: actor, sign: sign, originalID: originalID}
+	inbound := &as2Acceptance{binding: b, actor: actor, sign: sign, originalID: originalID, previousPin: previousPin}
 	mode := uint32(0600)
 	_, _, err := s.accept(ctx, scope, b.Key(), size, digest, body, acceptanceOptions{target: &UploadTarget{Path: b.Target, Mode: &mode}, as2: inbound})
 	if err != nil {
@@ -49,13 +51,14 @@ func (s *Service) AcceptAS2(ctx context.Context, scope store.Scope, actor string
 	return inbound.reply, nil
 }
 
-func validAS2InboundBinding(b store.AS2InboundBinding, actor, originalID string, inline bool) bool {
+func validAS2InboundBinding(b store.AS2InboundBinding, actor, originalID, previousPin string, inline bool) bool {
 	target, err := vpath.Canonical(b.Target)
 	id, validID := as2.MessageIDIdentity(originalID)
 	synchronous := b.Profile == as2.ReceiveProfile && b.CallbackRoute == "" && inline
 	asynchronous := b.Profile == as2.AsyncReceiveProfile && digestPattern.MatchString(b.CallbackRoute) && !inline
 	return err == nil && target == b.Target && target != "/" && !vpath.ControlPath(target) && store.ValidID(actor) &&
-		(synchronous || asynchronous) && validID && secure.Digest([]byte(id)) == b.MessageIDHash
+		(synchronous || asynchronous) && validID && secure.Digest([]byte(id)) == b.MessageIDHash &&
+		(previousPin == "" || (previousPin != b.ReceiptPin && digestPattern.MatchString(previousPin)))
 }
 
 func (a *as2Acceptance) authorize(ctx context.Context, t *store.Transaction, s *Service, rejection bool) error {
@@ -73,7 +76,27 @@ func (a *as2Acceptance) authorize(ctx context.Context, t *store.Transaction, s *
 			return err
 		}
 	}
-	return t.CheckAS2InboundEnvelope(ctx, a.binding, rejection)
+	if err := t.CheckAS2InboundEnvelope(ctx, a.binding, rejection); err != nil {
+		return err
+	}
+	if a.previousPin == "" {
+		return nil
+	}
+	prior, err := t.AS2Inbound(ctx, a.binding.Key())
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	// Preserve the committed pin only for an exact replay of the original
+	// binding. New work always keeps the current pin.
+	bound := a.binding
+	bound.ReceiptPin = a.previousPin
+	if prior.Binding == bound {
+		a.binding = bound
+	}
+	return nil
 }
 
 func (a *as2Acceptance) recover(ctx context.Context, t *store.Transaction, s *Service, prior *store.File) error {

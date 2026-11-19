@@ -24,6 +24,17 @@ const ReceiveProfile = "as2-https-authenticated-encrypted-sync-mdn-v1"
 const AsyncReceiveProfile = "as2-https-authenticated-encrypted-async-mdn-v1"
 const UnsupportedPayloadCode = "unexpected-processing-error"
 
+// ReceiptSigningPolicy bounds use of a previous signing key for work that
+// was admitted before rotation. The recorded receipt pin selects the key.
+type ReceiptSigningPolicy struct {
+	CurrentPin, PreviousPin string
+	PreviousUntil           time.Time
+}
+
+func (p ReceiptSigningPolicy) Allows(pin string, now time.Time) bool {
+	return pin != "" && (pin == p.CurrentPin || (pin == p.PreviousPin && now.Before(p.PreviousUntil)))
+}
+
 type ReceiveHeaders struct {
 	From, To, MessageID, Date, ContentType, Version       string
 	Notify, Options, TransferEncoding, ContentEncoding    string

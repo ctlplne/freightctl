@@ -66,6 +66,7 @@ func TestNativeAS2InboundCallback(t *testing.T) {
 	generateAS2PeerCertificate(ssl, "request", "digitalSignature")
 	generateAS2PeerCertificate(ssl, "decrypt", "keyEncipherment")
 	generateAS2PeerCertificate(ssl, "receipt", "digitalSignature")
+	generateAS2PeerCertificate(ssl, "successor", "digitalSignature")
 	ssl("req", "-x509", "-newkey", "rsa:2048", "-noenc", "-days", "1", "-subj", "/CN=localhost",
 		"-addext", "subjectAltName=IP:127.0.0.1", "-keyout", "local.key", "-out", "local.pem")
 	const from, to = "stock-async-sender", "freightctl-async-receiver"
@@ -439,6 +440,100 @@ func TestNativeAS2InboundCallback(t *testing.T) {
 	if bytes.Contains(capture, payload) {
 		t.Fatal("callback transported a source payload")
 	}
+	// Queue with the current receipt pin, then switch the receiver to a
+	// successor certificate before either queued or fresh signing.
+	const oldQueued = "<old-signer-job@stock.example>"
+	oldWire := encrypt("old-signer.der")
+	send(oldQueued, callback, oldWire, 202)
+	oldFile := fileID(oldQueued)
+	const inlineID = "<old-inline-rejection@stock.example>"
+	ssl("cms", "-encrypt", "-binary", "-in", "rejected-signed.mime", "-outform", "DER", "-out", "old-inline.der", "-aes-256-gcm",
+		"-recip", "decrypt.pem", "-keyopt", "rsa_padding_mode:oaep", "-keyopt", "rsa_oaep_md:sha256", "-keyopt", "rsa_mgf1_md:sha256")
+	inline := read("old-inline.der")
+	replayInline := func() []byte {
+		t.Helper()
+		headers := make(http.Header)
+		headers.Set("AS2-From", from)
+		headers.Set("AS2-To", to)
+		headers.Set("Message-ID", inlineID)
+		headers.Set("Date", date)
+		headers.Set("Content-Type", "application/pkcs7-mime; smime-type=authEnveloped-data")
+		headers.Set("Disposition-Notification-To", "receipt@stock.example")
+		headers.Set("Disposition-Notification-Options", "signed-receipt-protocol=required,pkcs7-signature; signed-receipt-micalg=required,sha-256")
+		headers.Set("Content-Length", strconv.Itoa(len(inline)))
+		headers.Set("Connection", "close")
+		response, body, err := as2OpenSSLTLS(ctx, server, path("local.pem"), "/as2", headers, inline)
+		if err != nil || response.StatusCode != 200 {
+			t.Fatalf("historical inline rejection failed: %v", err)
+		}
+		return body
+	}
+	inlineBody := replayInline()
+	stop()
+	successor := conf
+	successor.ReceiptCert, successor.ReceiptKey, successor.ReceiptPin = path("successor.der"), path("successor.pkcs8"), secure.Digest(read("successor.der"))
+	setRollover := func(deadline *time.Time) {
+		t.Helper()
+		current := successor
+		if deadline != nil {
+			current.PreviousReceiptSigner = &as2recv.PreviousReceiptSigner{Certificate: conf.ReceiptCert, Key: conf.ReceiptKey,
+				Pin: conf.ReceiptPin, SignUntil: deadline.UTC().Format(time.RFC3339)}
+		}
+		wire, err := json.Marshal(current)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(path("receive.json"), wire, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setRollover(nil)
+	if raw, e := runWork(oldFile); e == nil || !bytes.Contains(raw, []byte(store.ErrRevision.Error())) || len(result) != 0 {
+		t.Fatal("successor signed a queued job bound to the removed signer", e)
+	}
+	expired := time.Now().Add(-time.Minute)
+	setRollover(&expired)
+	if raw, e := runWork(oldFile); e == nil || !bytes.Contains(raw, []byte(store.ErrRevision.Error())) || len(result) != 0 {
+		t.Fatal("previous signer was used after the configured signing deadline", e)
+	}
+	deadline := time.Now().Add(time.Hour)
+	setRollover(&deadline)
+	server, stop = start()
+	defer stop()
+	send(oldQueued, callback, oldWire, 202)
+	if err = os.Rename(conf.ReceiptKey, path("old-retained-signing-key")); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(replayInline(), inlineBody) {
+		t.Fatal("rotation changed the committed inline rejection")
+	}
+	if err = os.Rename(path("old-retained-signing-key"), conf.ReceiptKey); err != nil {
+		t.Fatal(err)
+	}
+	verifyRollover := func(fileID, messageID, cert, pin string) {
+		t.Helper()
+		if raw, e := runWork(fileID); e != nil || !bytes.Contains(raw, []byte(`"state":"acknowledged"`)) || len(result) != 1 {
+			t.Fatalf("rollover did not dispatch exactly one receipt: %v %s", e, raw)
+		}
+		captured := <-result
+		wire, err := as2.CaptureMDN(captured.headers.Get("Content-Type"), captured.body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := cert + "-rollover.mime"
+		writeProtectedCLIReference(t, path(name), wire)
+		ssl("cms", "-verify", "-binary", "-crlfeol", "-inform", "SMIME", "-in", name, "-nointern",
+			"-certfile", cert+".pem", "-CAfile", cert+".pem", "-out", cert+"-rollover-report.mime")
+		expect := as2.ExpectedMDN{Schema: 1, OriginalMessageID: messageID, FinalRecipient: to, ContentMIC: secure.Digest(entity), SignerPin: pin}
+		if _, err = as2.VerifyMDNCapture(as2.DispositionProfile, expect, wire, read(cert+".der"), time.Now()); err != nil {
+			t.Fatal("rollover receipt failed the exact original message and certificate binding", err)
+		}
+	}
+	verifyRollover(oldFile, oldQueued, "receipt", conf.ReceiptPin)
+	const newQueued = "<successor-signer-job@stock.example>"
+	send(newQueued, callback, encrypt("successor-job.der"), 202)
+	verifyRollover(fileID(newQueued), newQueued, "successor", successor.ReceiptPin)
 	t.Log("stock TLS and OpenSSL verified one deferred callback with exact original MIC, restart recovery, held intake, and no unsafe resend")
 	t.Log("the same worker retained an exact signed asynchronous rejection without creating a file")
+	t.Log("receipt signer rollover drained only exact authorized old jobs and assigned the successor to new work")
 }

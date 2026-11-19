@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "id": "F581",
+  "observed_at": "2026-11-19",
+  "base_candidate": "18e01e982c27b7b3bc7ccff26336f80315c63647",
+  "qualification_claim": false,
+  "scope": "Receiver receipt-signing certificate rollover with one explicitly configured predecessor and a signing cutoff for already pinned jobs.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "native_log": {
+      "sha256": "14b5b93b329947322a7b8eac273e1ace4266b03f969b207237f86d0b8e2221b1",
+      "bytes": 305
+    },
+    "first_failure": "The old native receiver rejected a protected configuration containing the previous receipt signer and could not replay or dispatch queued work through the rotated profile."
+  },
+  "green": {
+    "environment": {
+      "host": "darwin/arm64",
+      "go": "1.27.4",
+      "openssl_tls_and_cms": "4.0.3",
+      "postgres": "16.15-alpine",
+      "postgres_loopback": true,
+      "postgres_memory_bytes": 201326592,
+      "postgres_cpus": 1
+    },
+    "database_schema": 78,
+    "native_race_log": {
+      "sha256": "0840e2ef975072ffe177ba27bb3bdc7bb6480b87863a4417950d4b9a8fef0a89",
+      "bytes": 920
+    },
+    "native_binary": {
+      "sha256": "c46e5c52d0a2d793eacc9926136e089704a92701ceb8c00a10842fa77bd1c187",
+      "bytes": 36783426
+    },
+    "assertions": [
+      "A native receiver committed an old-pin asynchronous job and an inline signed rejection. A rotated native worker refused the queued job when the previous signer was removed or its signing cutoff had passed. The push count stayed unchanged.",
+      "A restarted receiver with the permitted predecessor replayed an exact authenticated request to the same old-pin callback job. It also replayed the byte-exact previously signed inline rejection while the old private key was unavailable.",
+      "The worker bound the old queued receipt to the original pinned certificate, message ID and MIME MIC. Stock OpenSSL verified its signature using the previous certificate. Admission after rotation selected the new primary pin and stock OpenSSL verified its separate callback with the successor.",
+      "The configured cutoff uses the same PostgreSQL time used for certificate validation and external publication checks. The cutoff permits replay of already sealed receipts while the previous pin is configured.",
+      "Native authenticated synchronous custody, asynchronous file-backed callbacks and file-free asynchronous format rejection all passed again."
+    ]
+  },
+  "affected_race_log": {
+    "sha256": "29bf7425ed25cfd530064427fc550f80299959f7d6a28ea0d10da08c5ee82d6e",
+    "bytes": 248
+  },
+  "source_vulnerability": {
+    "tool": "govulncheck 1.9.0",
+    "report": {
+      "sha256": "e9478ac5af03d82533beb2070729d21c39b9f8e28e7f2deb5632d2d14ac4e885",
+      "bytes": 704583
+    },
+    "symbol_findings": 0,
+    "package_findings": 0,
+    "module_findings": [
+      "GO-2026-5932"
+    ]
+  },
+  "static_checks": [
+    "tagged Go vet",
+    "architecture import boundary",
+    "native workflow lint",
+    "qualification records and diff whitespace"
+  ],
+  "sources": {
+    ".github/workflows/native-linux.yml": "40a019928f6365265c44ebed5c4a17d4ac2c5e49a77f8f16304940b5b779583c",
+    "cmd/freightctl/as2_inbound_callback_integration_test.go": "5dac7e558207abdf03ec580b00fa69d2ae8ad9704c84d64e996850fc110fc908",
+    "internal/as2/receive.go": "77fc18728d5c32b53a54869b2cbbd0974e1655072fda76e1789bafc97019e91f",
+    "internal/as2recv/server.go": "8b248b5adf0101e221c2ce09a38f054b391e4262ee4792f5cf271241b3cae372",
+    "internal/custody/as2_inbound.go": "357a7a313bc1fa785d4247e9f900da8513de58f90307c8cd98944189d3a78931",
+    "internal/custody/as2_inbound_callback.go": "3bab0f791ef1b926974bd637be2153a040af1dafd46de137b927f076febc4a9b",
+    "internal/custody/as2_inbound_rejection.go": "5010947eeb132668df2afa5fc68deb0a8e0a11fb37e89074a6d010ecff733216"
+  },
+  "remaining": "Retain the guarded source history and native Linux gates. Sender verification and recipient decryption rollover, revocation across live deployments, stock AS2 application interoperability, other signed failure cases, contracted retries and larger streams remain open."
+}

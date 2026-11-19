@@ -637,6 +637,13 @@ retains the response without creating a file. The populated upgrade
 preserved an older ready job and an exact synchronous rejection replay.
 Native Linux and stock AS2 application qualification remain due.
 
+[F581](docs/qualification/evidence/F581-as2-receipt-signer-rollover.json)
+lets the receiver rotate to a new primary receipt signer while queued jobs
+retain their exact recorded pin. The previous key can sign old work only
+during its configured overlap. Removing it or passing the cutoff stops
+signing, and an exact sealed rejection can replay without the old key.
+Sender and decryption rollover and stock AS2 application proof remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

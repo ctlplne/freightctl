@@ -13,8 +13,8 @@ import (
 // RejectUnsupportedAS2 stores the signed processing error for authenticated
 // MIME that cannot be used as a file. Asynchronous responses queue signing.
 func (s *Service) RejectUnsupportedAS2(ctx context.Context, scope store.Scope, actor string, b store.AS2InboundBinding,
-	originalID string, sign func(time.Time) (string, []byte, error)) (*AS2InboundReply, error) {
-	if !validAS2InboundBinding(b, actor, originalID, sign != nil) || s.Disk == nil {
+	originalID, previousPin string, sign func(time.Time) (string, []byte, error)) (*AS2InboundReply, error) {
+	if !validAS2InboundBinding(b, actor, originalID, previousPin, sign != nil) || s.Disk == nil {
 		return nil, ErrInput
 	}
 	t, err := s.DB.Begin(ctx, scope)
@@ -22,7 +22,7 @@ func (s *Service) RejectUnsupportedAS2(ctx context.Context, scope store.Scope, a
 		return nil, err
 	}
 	defer t.Tx.Rollback(ctx)
-	a := as2Acceptance{binding: b, actor: actor, originalID: originalID}
+	a := as2Acceptance{binding: b, actor: actor, originalID: originalID, previousPin: previousPin}
 	if err = a.authorize(ctx, t, s, true); err != nil {
 		return nil, err
 	}
@@ -38,7 +38,7 @@ func (s *Service) RejectUnsupportedAS2(ctx context.Context, scope store.Scope, a
 	}()
 	switch {
 	case err == nil:
-		if record.Binding != b || record.File.ID != "" || record.Rejection == nil || record.Rejection.ErrorCode != as2.UnsupportedPayloadCode {
+		if record.Binding != a.binding || record.File.ID != "" || record.Rejection == nil || record.Rejection.ErrorCode != as2.UnsupportedPayloadCode {
 			return nil, store.ErrConflict
 		}
 		if b.CallbackRoute != "" {

@@ -16,6 +16,7 @@ type AS2InboundCallbackRoute struct {
 	Authority   int64
 	From        string
 	To          string
+	Signing     as2.ReceiptSigningPolicy
 }
 
 func (route AS2InboundCallbackRoute) Digest() string {
@@ -170,6 +171,9 @@ func (s *Service) WorkAS2InboundCallback(ctx context.Context, scope store.Scope,
 	if err != nil {
 		return nil, err
 	}
+	if !route.Signing.Allows(b.ReceiptPin, now) {
+		return nil, store.ErrRevision
+	}
 	expected := as2.ExpectedMDN{Schema: 1, OriginalMessageID: job.OriginalMessageID, FinalRecipient: b.To, ContentMIC: b.MIChash, SignerPin: b.ReceiptPin}
 	contentType, body, err := sign(expected, now, job.Inbound.Held, job.Inbound.Rejection != nil)
 	defer secure.Clear(body)
@@ -205,7 +209,7 @@ func (s *Service) WorkAS2InboundCallback(ctx context.Context, scope store.Scope,
 		if err != nil {
 			return err
 		}
-		if !sameAS2CallbackLease(job, current) || !current.LeaseUntil.After(now) {
+		if !sameAS2CallbackLease(job, current) || !current.LeaseUntil.After(now) || !route.Signing.Allows(b.ReceiptPin, now) {
 			return store.ErrRevision
 		}
 		return currentTx.Tx.Commit(ctx)
