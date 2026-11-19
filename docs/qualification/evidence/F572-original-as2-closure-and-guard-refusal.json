@@ -455,8 +455,27 @@
       "file": "cmd/freightctl/as2_preparation_integration_test.go",
       "line": 107,
       "commit": "fb76c4cbc4fb25ba3bf993ef7d5b8bb8daadc354",
-      "meaning": "Static idempotency value for a synthetic native AS2 preparation integration test. The separate credential parameter is read from a generated protected token file."
+      "meaning": "Public CLI subcommand written as a literal next to a test token variable. The credential is separate and comes from a generated protected token file."
     }
   },
-  "remaining": "Keep the guard enabled. Changing unpublished history requires an explicit owner request. The real stock DAV and FTPS failures remain open. No original run was cancelled or rerun."
+  "remaining": "Keep the guard enabled. Changing unpublished history requires an explicit owner request. The real stock DAV and FTPS failures remain open. No original run was cancelled or rerun.",
+  "fixture_scan_follow_up": {
+    "original_source": "one finding",
+    "corrected_source": "zero findings with the same pinned Gitleaks version",
+    "change": "Pass the public command name from a named constant. Preserve the real token and the same durable idempotency key.",
+    "redacted_logs": {
+      "original": {
+        "sha256": "fa2ae4efefa672d8e54e688d1d3c5ffac2f62382d4f4b98f47d7fb6a66741523",
+        "bytes": 77
+      },
+      "corrected": {
+        "sha256": "b9e82b6c1ba159b12cab98119c38427512932fc2d79b4495416cce3f77bdbd1d",
+        "bytes": 77
+      }
+    },
+    "native_preparation_race_replay": {
+      "sha256": "af49835ade69e87c50f84705cd580ff5c2f176105447bf76394735b1e7c2d6e7",
+      "bytes": 427
+    }
+  }
 }

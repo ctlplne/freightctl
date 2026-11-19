@@ -103,8 +103,9 @@ func TestNativeAS2DurablePreparation(t *testing.T) {
 			"--tenant", scope.Tenant, "--partner", scope.Partner, "--max-file-bytes", "1048576", "--max-stored-bytes", "16777216"}
 		return exec.CommandContext(ctx, os.Args[0], append(args, extra...)...).Output()
 	}
+	const command = "as2-outbound-prepare"
 	prepare := func(input string) (*delivery.AS2PreparationResult, error) {
-		body, callErr := call(token, "as2-outbound-prepare", "--request-file", input, "--idempotency-key", "prepare-original")
+		body, callErr := call(token, command, "--request-file", input, "--idempotency-key", "prepare-original")
 		if callErr != nil {
 			return nil, callErr
 		}

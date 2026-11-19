@@ -570,8 +570,8 @@ remain due.
 records all 18 original workflows and 41 terminal jobs for `41e56a3`.
 Both native AS2/OpenSSL, PostgreSQL integration and metadata restore
 steps passed. Stock FTPS and DAV remain red. The next source fast-forward
-was refused by the enabled Gitleaks guard on one confirmed synthetic test
-idempotency value in an unpublished commit. The remote ref stayed at
+was refused by the enabled Gitleaks guard on a public CLI command literal
+next to a test token variable in an unpublished commit. The remote ref stayed at
 `41e56a3`.
 
 [F573](docs/qualification/evidence/F573-as2-signed-receipt-capture-recovery.json)

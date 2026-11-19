@@ -2325,7 +2325,7 @@
         "F567 records the passing original schema-68 metadata restore, the detached AS2 receipt check, and the full PostgreSQL integration step on native x86 and ARM at 7a74bc2. The larger original batch and later local changes still need exact runtime evidence.",
         "F568 records all 19 original workflows and 43 terminal jobs at 7a74bc2. Stock FTPS, stock DAV and recipient browser revocation still failed. The guarded fast-forward to 41e56a3 carries the local revocation fix and both AS2 envelope directions to 18 applicable original workflows.",
         "F570 records the native Linux Chrome recipient replay on 41e56a3. The previously failed revocation step, unrelated-user refusal, generated-artifact lineage and integrity recovery passed in the original job.",
-        "F572 records all 18 original workflows and 41 terminal jobs at 41e56a3. Both native OpenSSL AS2, full PostgreSQL integration and schema-68 restore steps pass. Stock FTPS and DAV remain red. The enabled pre-push guard refused the outgoing range on one verified synthetic idempotency fixture in unpublished history. The remote ref remains 41e56a3."
+        "F572 records all 18 original workflows and 41 terminal jobs at 41e56a3. Both native OpenSSL AS2, full PostgreSQL integration and schema-68 restore steps pass. Stock FTPS and DAV remain red. The enabled pre-push guard refused the outgoing range on the public AS2 CLI command literal beside a test token variable in unpublished history. The remote ref remains 41e56a3."
       ],
       "current_item": {
         "id": "F425",
