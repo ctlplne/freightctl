@@ -13,7 +13,7 @@ import (
 
 var (
 	ErrAS2CallbackPending = errors.New("AS2 delivery is still publishing")
-	ErrAS2CallbackReceipt = errors.New("AS2 callback did not prove a positive receipt for the selected delivery")
+	ErrAS2CallbackReceipt = errors.New("AS2 callback failed verification for the selected delivery")
 )
 
 type AS2CallbackTarget struct {
@@ -48,8 +48,8 @@ func (s *Service) beginAS2Callback(ctx context.Context, scope store.Scope, targe
 	return t, d, spec, nil
 }
 
-// AcceptAS2Callback resolves one already ambiguous attempt. A separate
-// HTTPS request never takes ownership of the worker's active publication.
+// AcceptAS2Callback records a signed outcome for one already ambiguous
+// attempt. The original worker owns active publication.
 func (s *Service) AcceptAS2Callback(ctx context.Context, scope store.Scope, target AS2CallbackTarget, h as2.CallbackHeaders, body []byte) error {
 	t, d, spec, err := s.beginAS2Callback(ctx, scope, target, true)
 	if err != nil {
@@ -99,7 +99,7 @@ func (s *Service) AcceptAS2Callback(ctx context.Context, scope store.Scope, targ
 	if json.Unmarshal(d.Observation, &prior) != nil {
 		return store.ErrState
 	}
-	if d.State == "succeeded" {
+	if d.State == "succeeded" || prior.CallbackSHA256 != "" {
 		return s.replayAS2Callback(ctx, t, d, prior, callbackHash, digest)
 	}
 	switch prior.Code {
@@ -118,7 +118,7 @@ func (s *Service) AcceptAS2Callback(ctx context.Context, scope store.Scope, targ
 		return err
 	}
 	proof, err := as2.VerifyMDNCapture(as2.DispositionProfile, a.expectedMDN(), wire, signer.Bytes, now)
-	if err != nil || proof.Disposition != "processed" {
+	if err != nil {
 		return ErrAS2CallbackReceipt
 	}
 	obs, err := json.Marshal(as2ReceiptObservation{Code: "as2_signed_mdn_observed", PreparedID: a.Message.PreparedID,
@@ -128,7 +128,10 @@ func (s *Service) AcceptAS2Callback(ctx context.Context, scope store.Scope, targ
 	}
 	previous := d.Revision
 	d.Revision++
-	d.State, d.Observation = "succeeded", obs
+	d.Observation = obs
+	if proof.Disposition == "processed" {
+		d.State = "succeeded"
+	}
 	kept, err := s.stageAS2Receipt(ctx, t, d, wire, proof.SignerSHA256, now)
 	if err != nil {
 		return err

@@ -111,7 +111,7 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 			return
 		}
 		switch attempt.kind {
-		case "async":
+		case "async", "async-warning", "async-error", "async-failure":
 			w.Header().Set("AS2-From", to)
 			w.Header().Set("AS2-To", from)
 			w.WriteHeader(http.StatusAccepted)
@@ -185,7 +185,8 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 	}
 
 	verifiedCaptures := 0
-	for _, kind := range []string{"positive", "trust-retry", "wrong-mic", "warning", "lost", "redirect", "capture-full", "async"} {
+	for _, kind := range []string{"positive", "trust-retry", "wrong-mic", "warning", "lost", "redirect", "capture-full",
+		"async", "async-warning", "async-error", "async-failure"} {
 		t.Run(kind, func(t *testing.T) {
 			start := posts.Load()
 			var req struct {
@@ -208,7 +209,7 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 			}}
 			var reservation net.Listener
 			var receiptURL string
-			if kind == "async" {
+			if strings.HasPrefix(kind, "async") {
 				var err error
 				reservation, err = net.Listen("tcp", "127.0.0.1:0")
 				if err != nil {
@@ -216,10 +217,12 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 				}
 				defer reservation.Close()
 				receiptURL = "https://" + reservation.Addr().String() + as2.CallbackPath
-				draft.AS2.ReceiptURL = receiptURL + "?unexpected=route"
-				invalid := requestPath(t, "async-invalid-route", draft)
-				if _, err = runCLI(owner, "delivery-create", "--request-file", invalid, "--idempotency-key", "async-invalid-route"); !as2CLIError(err, delivery.ErrInput) || posts.Load() != start {
-					t.Fatal("invalid callback URL gained delivery or network authority", err)
+				if kind == "async" {
+					draft.AS2.ReceiptURL = receiptURL + "?unexpected=route"
+					invalid := requestPath(t, "async-invalid-route", draft)
+					if _, err = runCLI(owner, "delivery-create", "--request-file", invalid, "--idempotency-key", "async-invalid-route"); !as2CLIError(err, delivery.ErrInput) || posts.Load() != start {
+						t.Fatal("invalid callback URL gained delivery or network authority", err)
+					}
 				}
 				draft.AS2.ReceiptURL = receiptURL
 			}
@@ -336,7 +339,7 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 				}
 			case "capture-full":
 				wantCode = "as2_receipt_retention_unavailable"
-			case "async":
+			case "async", "async-warning", "async-error", "async-failure":
 				wantCode = "as2_async_receipt_pending"
 			}
 			if worked.State != wantState || observed.Code != wantCode {
@@ -439,7 +442,7 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 					t.Fatal("PostgreSQL accepted a file-readback claim as an AS2 receipt", err)
 				}
 			}
-			if kind == "lost" || kind == "async" {
+			if kind == "lost" || receiptURL != "" {
 				listen := "127.0.0.1:0"
 				if reservation != nil {
 					listen = reservation.Addr().String()
@@ -498,7 +501,15 @@ func testNativeAS2Callback(t *testing.T, ctx context.Context, db *store.Store, d
 		t.Fatal(err)
 	}
 	send(contentType, wire, nil, http.StatusUnprocessableEntity)
-	bad.kind = "warning"
+	if attempt.kind == "async-error" {
+		bad.kind = "negative-wrong-mic"
+		contentType, wire, err = signAS2HTTPSFixture(ctx, dir, &bad, to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		send(contentType, wire, nil, http.StatusUnprocessableEntity)
+	}
+	bad.kind = "wrong-signer"
 	contentType, wire, err = signAS2HTTPSFixture(ctx, dir, &bad, to)
 	if err != nil {
 		t.Fatal(err)
@@ -518,6 +529,15 @@ func testNativeAS2Callback(t *testing.T, ctx context.Context, db *store.Store, d
 	}
 	capture := append([]byte("Content-Type: "+contentType+"\r\n\r\n"), wire...)
 	signerFile := filepath.Join(dir, "receipt.der")
+	wantState, wantDisposition, wantMIC, wantError := "succeeded", "processed", "matched", ""
+	switch attempt.kind {
+	case "async-warning":
+		wantState, wantDisposition = "ambiguous", "processed/warning"
+	case "async-error":
+		wantState, wantDisposition, wantMIC, wantError = "ambiguous", "processed/error", "absent", "decryption-failed"
+	case "async-failure":
+		wantState, wantDisposition, wantMIC = "ambiguous", "failed", "absent"
+	}
 	if err = refuseAS2ReceiptWithoutCapture(ctx, db, scope, attempt, to, readAS2Fixture(t, signerFile), capture, secure.Digest(capture)); err != nil {
 		t.Fatal(err)
 	}
@@ -535,23 +555,47 @@ func testNativeAS2Callback(t *testing.T, ctx context.Context, db *store.Store, d
 	defer stop()
 	send(contentType, wire, nil, http.StatusNoContent)
 	send(contentType, wire, func(h http.Header) { h.Set("Date", time.Now().Add(-time.Hour).UTC().Format(http.TimeFormat)) }, http.StatusConflict)
+	if wantState == "ambiguous" {
+		positive := *attempt
+		positive.kind = "positive"
+		newType, newBody, err := signAS2HTTPSFixture(ctx, dir, &positive, to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		send(newType, newBody, func(h http.Header) { h.Set("Message-ID", "<different-receipt@stock.example>") }, http.StatusConflict)
+	}
 	var resolved store.Delivery
 	if json.Unmarshal(cli(t, "delivery-status", "--delivery-id", d.ID), &resolved) != nil ||
-		resolved.State != "succeeded" || resolved.Fence != d.Fence || resolved.Revision != d.Revision+1 || posts() != before {
-		t.Fatal("callback did not resolve exactly the original delivery without a resend")
+		resolved.State != wantState || resolved.Fence != d.Fence || resolved.Revision != d.Revision+1 || posts() != before {
+		t.Fatal("callback did not record exactly the original delivery outcome without a resend")
 	}
 	raw := filepath.Join(dir, attempt.kind+"-callback-capture.mime")
 	var exported delivery.AS2ReceiptExport
 	output := cli(t, "as2-mdn-export", "--delivery-id", d.ID, "--definition-hash", d.DefinitionHash,
 		"--expected-revision", strconv.FormatInt(resolved.Revision, 10), "--output", raw)
 	if json.Unmarshal(output, &exported) != nil || exported.Capture.CapturedRevision != resolved.Revision ||
-		exported.Capture.Fence != resolved.Fence || !bytes.Equal(readAS2Fixture(t, raw), capture) {
+		exported.Capture.Fence != resolved.Fence || !bytes.Equal(readAS2Fixture(t, raw), capture) ||
+		exported.Receipt.Disposition != wantDisposition || exported.Receipt.ContentMICStatus != wantMIC ||
+		exported.Receipt.ErrorCode != wantError || exported.Receipt.BusinessAcceptance != "unknown" || exported.Receipt.ReceiverDurability != "unknown" {
 		t.Fatal("callback export failed to recover the original signed capture")
+	}
+	report := filepath.Join(dir, attempt.kind+"-callback-report.mime")
+	if err = as2HTTPSOpenSSL(ctx, dir, "cms", "-verify", "-binary", "-crlfeol", "-inform", "SMIME", "-in", raw,
+		"-nointern", "-certfile", "receipt.pem", "-CAfile", "receipt.pem", "-out", report); err != nil {
+		t.Fatal(err)
+	}
+	if secure.Digest(readAS2Fixture(t, report)) != exported.Receipt.ReportSHA256 {
+		t.Fatal("independent OpenSSL recovered a different signed callback report")
+	}
+	var observed store.Delivery
+	if json.Unmarshal(cli(t, "delivery-reconcile", "--delivery-id", d.ID), &observed) != nil ||
+		observed.State != wantState || observed.Revision != resolved.Revision || observed.Fence != d.Fence || posts() != before {
+		t.Fatal("reconciliation changed a signed callback outcome or resent the file")
 	}
 	if err = os.Rename(moved, signerFile); err != nil {
 		t.Fatal(err)
 	}
-	t.Log("a separate stock OpenSSL POST retained the exact signed callback and resolved one ambiguous delivery across restart")
+	t.Logf("a separate stock OpenSSL POST retained the exact signed %s callback across restart with delivery %s", wantDisposition, wantState)
 }
 
 // Exercise the missing-write boundary through the normal runtime role. The
@@ -574,7 +618,10 @@ func refuseAS2ReceiptWithoutCapture(ctx context.Context, db *store.Store, scope 
 	if err != nil {
 		return err
 	}
-	d.State, d.LeaseOwner, d.LeaseUntil = "succeeded", "", nil
+	d.State, d.LeaseOwner, d.LeaseUntil = "ambiguous", "", nil
+	if proof.Disposition == "processed" {
+		d.State = "succeeded"
+	}
 	d.Revision++
 	observed := map[string]any{"code": "as2_signed_mdn_observed",
 		"prepared_id": p.ID, "envelope_sha256": p.EnvelopeSHA256, "mdn": proof}
@@ -668,7 +715,11 @@ func signAS2HTTPSFixture(ctx context.Context, dir string, attempt *as2HTTPAttemp
 	switch attempt.kind {
 	case "warning":
 		disposition = "processed/warning: duplicate-document"
-	case "wrong-mic":
+	case "async-error":
+		disposition = "processed/error: decryption-failed"
+	case "async-failure":
+		disposition = "failed/failure: unsupported format"
+	case "wrong-mic", "negative-wrong-mic":
 		mic = make([]byte, 32)
 	default:
 		if err := as2HTTPSOpenSSL(ctx, dir, "dgst", "-sha256", "-binary", "-out", "http-mic.bin", "http-verified.mime"); err != nil {
@@ -679,6 +730,12 @@ func signAS2HTTPSFixture(ctx context.Context, dir string, attempt *as2HTTPAttemp
 		if err != nil || len(mic) != 32 {
 			return "", nil, errors.New("independent peer could not calculate the new receipt MIC")
 		}
+	}
+	if attempt.kind == "async-warning" {
+		disposition = "processed/warning: duplicate-document"
+	}
+	if attempt.kind == "negative-wrong-mic" {
+		disposition = "processed/error: decryption-failed"
 	}
 	lines := []string{
 		`Content-Type: multipart/report; report-type=disposition-notification; boundary="freightctl-http-mdn"`,
@@ -694,8 +751,12 @@ func signAS2HTTPSFixture(ctx context.Context, dir string, attempt *as2HTTPAttemp
 	if err := os.WriteFile(filepath.Join(dir, "http-mdn.mime"), []byte(report), 0600); err != nil {
 		return "", nil, err
 	}
+	signer := "receipt"
+	if attempt.kind == "wrong-signer" {
+		signer = "sender"
+	}
 	if err := as2HTTPSOpenSSL(ctx, dir, "cms", "-sign", "-binary", "-crlfeol", "-in", "http-mdn.mime",
-		"-signer", "receipt.pem", "-inkey", "receipt.key", "-md", "sha256", "-outform", "SMIME", "-out", "http-mdn-signed.mime"); err != nil {
+		"-signer", signer+".pem", "-inkey", signer+".key", "-md", "sha256", "-outform", "SMIME", "-out", "http-mdn-signed.mime"); err != nil {
 		return "", nil, err
 	}
 	capture, err := os.Open(filepath.Join(dir, "http-mdn-signed.mime"))

@@ -232,26 +232,29 @@ freightctl serve-as2-mdn --listen 127.0.0.1:28455 \
 
 The peer sends the signed MIME receipt as a separate HTTPS POST with the
 AS2 party names reversed, its own receipt Message-ID and an HTTP Date.
-The signed report must say `processed` and match the original Message-ID
-and signed MIME SHA-256 digest. The verifier uses the exact pinned receipt
-certificate from the delivery definition. The listener checks current source
-release, execution authority and dispatch approval before accepting it.
+The signed report must match the original Message-ID, final recipient and
+receipt certificate pinned in the delivery definition. A positive
+`processed` report also requires the SHA-256 MIC of the original signed
+MIME entity. Signed warnings, processing errors and failures may omit
+the MIC. When they include one, it must match. The listener checks current
+source release, execution authority and dispatch approval before acceptance.
 
-Once PostgreSQL commits the capture and advances the ambiguous delivery
-to `succeeded`, the listener returns HTTP 204. An exact repeat of the
-accepted AS2 headers and MIME body returns HTTP 204 after checking the same
-stored capture. A changed receipt returns HTTP 409. A bad signature, wrong
-message or MIC, or signed warning or failure returns HTTP 422 without
-resolving the delivery. Each request has a 128 KiB body limit and the
-listener handles up to two in-flight callbacks. Use `as2-mdn-export` to
-recover the original signed MIME after either receipt transport.
+The listener returns HTTP 204 after PostgreSQL commits the receipt capture
+and journal revision. A positive receipt advances the delivery to
+`succeeded`. A warning, processing error or failure keeps it `ambiguous`
+with the signed disposition recorded at the original fence. An exact repeat
+of the accepted AS2 headers and MIME body returns HTTP 204 after checking
+the stored capture. A changed receipt returns HTTP 409. An invalid
+signature, original Message-ID or MIC returns HTTP 422. Each request has a
+128 KiB body limit and the listener handles up to two in-flight callbacks.
+Use `as2-mdn-export` to recover the original signed MIME after either
+receipt transport.
 
 A callback during publication receives HTTP 503 and `Retry-After`. Wait
 for the worker to settle or use `delivery-reconcile` after a lost worker's
-lease expires. The listener resolves a previously unconfirmed delivery
-with a matching positive receipt. It opens no connection and makes no
-second send. A delivery with an approved callback URL also accepts a
-positive receipt after an unconfirmed initial HTTP reply. Callback sending
+lease expires. The listener can record one signed outcome for the previously
+unconfirmed delivery. A positive outcome can settle it. A recorded outcome
+retains the original wire attempt and its signed evidence. Callback sending
 from freightctl's inbound receiver uses the job described below. [RFC 4130 section 7.2](https://www.rfc-editor.org/rfc/rfc4130.html#section-7.2)
 
 ## Receive directly into custody

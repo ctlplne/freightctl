@@ -614,6 +614,14 @@ HTTPS destination after committing its lease. A restart recovers the job,
 and uncertainty after contact disables automatic resend. Native Linux and
 independent AS2 application qualification remain due.
 
+[F578](docs/qualification/evidence/F578-as2-negative-callback-evidence.json)
+retains independently signed asynchronous warnings, processing errors and
+failures for the original AS2 attempt. Each updates one journal revision
+while the delivery remains ambiguous. Exact replay and raw export recover
+the same signed capture after restart, and contradictory callbacks are
+refused. Receiver-signed rejection generation and stock AS2 application
+qualification remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

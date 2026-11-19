@@ -154,7 +154,7 @@ func (s *Service) ExportAS2Receipt(ctx context.Context, scope store.Scope, ref R
 	}
 	var recorded as2ReceiptObservation
 	if json.Unmarshal(evidence.Observation, &recorded) != nil ||
-		(recorded.CallbackSHA256 != "" && (proof.Disposition != "processed" || !as2SHA256.MatchString(recorded.CallbackSHA256))) {
+		(recorded.CallbackSHA256 != "" && !as2SHA256.MatchString(recorded.CallbackSHA256)) {
 		return nil, store.ErrState
 	}
 	expected := as2ReceiptObservation{Code: "as2_signed_mdn_observed", PreparedID: spec.AS2.Message.PreparedID,

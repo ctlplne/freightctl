@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "id": "F578",
+  "observed_at": "2026-11-19",
+  "base_candidate": "5a95754153211538e9fe4428a2cb143fc71c71cc",
+  "qualification_claim": false,
+  "scope": "Durable signed asynchronous warning, processing error and failure evidence for one already published AS2 attempt.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "native_log": {
+      "sha256": "b69fee66590871a87bb7aa546a64a760c21f8419aece6e94f408f9d8d67f3a0d",
+      "bytes": 709
+    },
+    "first_failure": "The native schema 75 listener returned HTTP 422 for all three valid independently signed negative callbacks."
+  },
+  "green": {
+    "environment": {
+      "host": "darwin/arm64",
+      "go": "1.27.4",
+      "openssl_tls_and_cms": "4.0.3",
+      "postgres": "16.15-alpine",
+      "postgres_loopback": true,
+      "postgres_memory_bytes": 201326592,
+      "postgres_cpus": 1
+    },
+    "schema_before": {
+      "version": 75,
+      "metadata_tables": 83,
+      "forced_rls_tables": 82
+    },
+    "schema_after": {
+      "version": 76,
+      "metadata_tables": 83,
+      "forced_rls_tables": 82
+    },
+    "native_race_log": {
+      "sha256": "46cf630574347fd2617af6a2d5f896c9d3640e7e27c43e60db63f57463b10e25",
+      "bytes": 3750
+    },
+    "native_binary": {
+      "sha256": "7aa1048e91b11067e4739b3f55cc1433f1fc7aecedcb089ef5ac3e34d30bb810",
+      "bytes": 36748194
+    },
+    "assertions": [
+      "Schema 76 preserves earlier migration digests and the seeded credential and journal digests. PostgreSQL recorded the exact migration digest and the metadata and RLS counts stayed the same.",
+      "Stock OpenSSL independently signed three dispositions and submitted them over certificate-verified TLS 1.3 to the exact asynchronous callback URL after the transport-only acknowledgment.",
+      "A signed warning retained its matching MIC. A signed processing error and signed failure recorded an absent MIC. A different MIC, a different original Message-ID or a different certified signer could not be accepted.",
+      "Each valid negative receipt returned HTTP 204 after retaining the exact capture and advancing one journal revision with the same fence, attempts and ambiguous state. PostgreSQL rejected all three candidate transitions without a sealed receipt record.",
+      "A fresh listener acknowledged only the exact repeated capture while the original receipt certificate reference was unavailable. A changed Date and a conflicting positive report could not replace the evidence.",
+      "The export recovered identical signed MIME, and OpenSSL independently verified the report and digest. Reconciliation did not change the captured outcome or resend the original message.",
+      "The prior positive callback, synchronous outcomes, native inbound callback worker, inbound custody, CMS and preparation journeys all passed."
+    ]
+  },
+  "affected_race_log": {
+    "sha256": "be86ddbd0f95fd02922e08ae0677208b98f0808e896e1b9126856e70979a49e0",
+    "bytes": 238
+  },
+  "source_vulnerability": {
+    "tool": "govulncheck 1.9.0",
+    "report": {
+      "sha256": "0ddfaf32b7d17431bbef2f7f83372b84d4087b756bf0da063af372651df2beda",
+      "bytes": 704582
+    },
+    "symbol_findings": 0,
+    "package_findings": 0,
+    "module_findings": [
+      "GO-2026-5932"
+    ]
+  },
+  "static_checks": [
+    "tagged Go vet",
+    "architecture import boundary",
+    "native workflow lint",
+    "current and retained metadata contracts",
+    "qualification records and diff whitespace"
+  ],
+  "sources": {
+    ".github/workflows/native-linux.yml": "40a019928f6365265c44ebed5c4a17d4ac2c5e49a77f8f16304940b5b779583c",
+    "cmd/freightctl/as2_delivery_integration_test.go": "b0758b8f566b55a4fa21c14311e0c42540ce2ef64ebf79bfd50203c1c23dc696",
+    "internal/delivery/as2_callback.go": "075334e9dd9c3c9a65b395ff9118c5821b0258507a4f892dbdbadcf92f6d312a",
+    "internal/delivery/as2_receipts.go": "fbe66afabb7899ec5e11780c91a61be3118332d9f245e804af25b7ca3f7bcac0",
+    "internal/store/076_as2_callback_outcomes.sql": "e72ffdcfbbc51c90f7fc9fda6208f4e70f85d0af868ea2038c476d4a89120275",
+    "internal/store/store.go": "e92e2c4d1223ade276b1a5d9c1bb9e90d94a8bf4f3508dccfe1fa05ac478bd98",
+    "scripts/metadata_contract.py": "e54a91ddb8fc8c919cb16b8a6096af35672ee696ec3761e1b15e114d4d67ea3b",
+    "scripts/test-ci-metadata-summary.py": "2d18bb405dda2f61e6650f4da6345ac324538676ab3eeb8fd5a6a904bf7b85aa"
+  },
+  "remaining": "Guarded source push and native Linux remain due. Receiver-generated signed rejection, safe contracted retries, certificate rollover, larger streams and stock AS2 application qualification remain open."
+}
