@@ -13,28 +13,34 @@ import (
 )
 
 type AS2InboundReply struct {
+	FileID  string
 	Receipt store.AS2InboundReceipt
 	Body    []byte
 }
 
 type as2Acceptance struct {
-	binding store.AS2InboundBinding
-	actor   string
-	sign    func(time.Time, bool) (string, []byte, error)
-	reply   *AS2InboundReply
+	binding    store.AS2InboundBinding
+	actor      string
+	sign       func(time.Time, bool) (string, []byte, error)
+	originalID string
+	reply      *AS2InboundReply
 }
 
 // AcceptAS2 receives the already authenticated payload from the native AS2
 // handler. Custody and the exact reply commit together under ordinary intake,
 // namespace, storage and authority rules.
 func (s *Service) AcceptAS2(ctx context.Context, scope store.Scope, actor string, b store.AS2InboundBinding, size int64, digest string, body io.Reader,
-	sign func(time.Time, bool) (string, []byte, error)) (*AS2InboundReply, error) {
+	originalID string, sign func(time.Time, bool) (string, []byte, error)) (*AS2InboundReply, error) {
 	canonical, err := vpath.Canonical(b.Target)
+	id, validID := as2.MessageIDIdentity(originalID)
+	synchronous := b.Profile == as2.ReceiveProfile && b.CallbackRoute == "" && sign != nil
+	asynchronous := b.Profile == as2.AsyncReceiveProfile && digestPattern.MatchString(b.CallbackRoute) && sign == nil
 	if err != nil || canonical != b.Target || canonical == "/" || vpath.ControlPath(canonical) ||
-		!store.ValidID(actor) || body == nil || sign == nil || s.Disk == nil {
+		!store.ValidID(actor) || body == nil || (!synchronous && !asynchronous) ||
+		!validID || secure.Digest([]byte(id)) != b.MessageIDHash || s.Disk == nil {
 		return nil, ErrInput
 	}
-	inbound := &as2Acceptance{binding: b, actor: actor, sign: sign}
+	inbound := &as2Acceptance{binding: b, actor: actor, sign: sign, originalID: originalID}
 	mode := uint32(0600)
 	_, _, err = s.accept(ctx, scope, b.Key(), size, digest, body, acceptanceOptions{target: &UploadTarget{Path: b.Target, Mode: &mode}, as2: inbound})
 	if err != nil {
@@ -59,6 +65,11 @@ func (a *as2Acceptance) authorize(ctx context.Context, t *store.Transaction, s *
 	if err := t.Reauthorize(ctx); err != nil {
 		return err
 	}
+	if a.binding.CallbackRoute != "" {
+		if err := t.Require("deliver"); err != nil {
+			return err
+		}
+	}
 	return t.CheckAS2InboundEnvelope(ctx, a.binding)
 }
 
@@ -67,7 +78,7 @@ func (a *as2Acceptance) recover(ctx context.Context, t *store.Transaction, s *Se
 	if err != nil {
 		return err
 	}
-	if record.Binding != a.binding || record.File != *prior || record.Receipt.Size < 1 || record.Receipt.Size > as2.MaxSignedMDN {
+	if record.Binding != a.binding || record.File != *prior {
 		return store.ErrState
 	}
 	accepted, err := s.Disk.VerifiedContext(ctx, Name(t.Scope.Tenant, t.Scope.Partner, prior.ID), prior.Size, prior.SHA256)
@@ -76,6 +87,20 @@ func (a *as2Acceptance) recover(ctx context.Context, t *store.Transaction, s *Se
 	}
 	if err = accepted.Close(); err != nil {
 		return err
+	}
+	if a.binding.CallbackRoute != "" {
+		job, err := t.AS2InboundCallback(ctx, prior.ID, false)
+		if err != nil {
+			return err
+		}
+		if job.OriginalMessageID != a.originalID || job.CallbackRoute != a.binding.CallbackRoute || job.State == "cancelled" {
+			return store.ErrConflict
+		}
+		a.reply = &AS2InboundReply{FileID: prior.ID}
+		return t.Reauthorize(ctx)
+	}
+	if record.Receipt.Size < 1 || record.Receipt.Size > as2.MaxSignedMDN {
+		return store.ErrState
 	}
 	f, err := s.Disk.VerifiedContext(ctx, Name(t.Scope.Tenant, t.Scope.Partner, record.Receipt.ObjectID), record.Receipt.Size, record.Receipt.SHA256)
 	if err != nil {
@@ -87,13 +112,24 @@ func (a *as2Acceptance) recover(ctx context.Context, t *store.Transaction, s *Se
 		secure.Clear(body)
 		return ErrIntegrity
 	}
-	a.reply = &AS2InboundReply{Receipt: record.Receipt, Body: body}
+	a.reply = &AS2InboundReply{FileID: prior.ID, Receipt: record.Receipt, Body: body}
 	return t.Reauthorize(ctx)
 }
 
 func (a *as2Acceptance) finish(ctx context.Context, t *store.Transaction, s *Service, f *store.File, held bool) error {
 	if err := t.Reauthorize(ctx); err != nil {
 		return err
+	}
+	record := &store.AS2Inbound{Binding: a.binding, File: *f, Held: held}
+	if a.binding.CallbackRoute != "" {
+		if err := t.SaveAS2Inbound(ctx, record); err != nil {
+			return err
+		}
+		if err := t.QueueAS2InboundCallback(ctx, a.binding, f.ID, a.originalID); err != nil {
+			return err
+		}
+		a.reply = &AS2InboundReply{FileID: f.ID}
+		return nil
 	}
 	now, err := t.DatabaseTime(ctx)
 	if err != nil {
@@ -103,13 +139,28 @@ func (a *as2Acceptance) finish(ctx context.Context, t *store.Transaction, s *Ser
 	if err != nil {
 		return err
 	}
+	// The ordinary file accept transaction already owns the custody lock.
+	receipt, err := s.sealAS2InboundReceipt(ctx, t, typ, body, now)
+	if err != nil {
+		secure.Clear(body)
+		return err
+	}
+	record.Receipt = *receipt
+	if err = t.SaveAS2Inbound(ctx, record); err != nil {
+		secure.Clear(body)
+		return err
+	}
+	a.reply = &AS2InboundReply{FileID: f.ID, Receipt: *receipt, Body: body}
+	return nil
+}
+
+func (s *Service) sealAS2InboundReceipt(ctx context.Context, t *store.Transaction, typ string, body []byte, now time.Time) (*store.AS2InboundReceipt, error) {
 	size := int64(len(body))
 	if size < 1 || size > as2.MaxSignedMDN {
-		return store.ErrLimit
+		return nil, store.ErrLimit
 	}
-	// The ordinary file accept transaction already owns the custody lock.
-	if err = s.Disk.Capacity(size, s.MaxStored); err != nil {
-		return err
+	if err := s.Disk.Capacity(size, s.MaxStored); err != nil {
+		return nil, err
 	}
 	id := secure.NewID()
 	written, digest, err := s.Disk.StageGenerated(ctx, Name(t.Scope.Tenant, t.Scope.Partner, id), size, func(output io.Writer) error {
@@ -117,15 +168,10 @@ func (a *as2Acceptance) finish(ctx context.Context, t *store.Transaction, s *Ser
 		return err
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if written != size || digest != secure.Digest(body) {
-		return ErrIntegrity
+		return nil, ErrIntegrity
 	}
-	receipt := store.AS2InboundReceipt{ObjectID: id, Date: now.Format(http.TimeFormat), ContentType: typ, Size: size, SHA256: digest}
-	if err = t.SaveAS2Inbound(ctx, &store.AS2Inbound{Binding: a.binding, File: *f, Held: held, Receipt: receipt}); err != nil {
-		return err
-	}
-	a.reply = &AS2InboundReply{Receipt: receipt, Body: body}
-	return nil
+	return &store.AS2InboundReceipt{ObjectID: id, Date: now.Format(http.TimeFormat), ContentType: typ, Size: size, SHA256: digest}, nil
 }

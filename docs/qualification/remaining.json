@@ -1187,6 +1187,7 @@
         "docs/qualification/evidence/F574-as2-https-inbound-custody.json",
         "docs/qualification/evidence/F575-as2-late-signed-receipt.json",
         "docs/qualification/evidence/F576-as2-approved-async-receipt-request.json",
+        "docs/qualification/evidence/F577-as2-inbound-callback-dispatch.json",
         "docs/qualification/evidence/F439-dav-delivery-transport.json",
         "docs/qualification/evidence/F442-direct-dav-delivery.json",
         "docs/qualification/evidence/F445-resume-native-terminal.json",
@@ -1198,6 +1199,7 @@
         "docs/qualification/evidence/F465-native-dav-setup-refusal.json"
       ],
       "remaining_details": [
+        "F577 queues an inbound asynchronous receipt with ordinary custody, flushes transport acceptance, and signs and posts the exact receipt through a once-only leased job. Stock OpenSSL verified the independent callback and its MIC. A held file stayed unreadable, concurrent workers made one POST, and a redirect remained ambiguous. Native Linux, negative asynchronous evidence, failure receipts, rollover, contracted retries, larger streams and stock AS2 application qualification remain due.",
         "F576 binds an HTTPS callback URL to the exact selected AS2 delivery and dispatch review. Real PostgreSQL and stock OpenSSL confirmed the original POST and a separate authenticated MDN to that same endpoint. HTTP acceptance alone left the delivery pending. Native Linux, receiver-side callback sending, signed negative asynchronous evidence, rollover, safe sender retry, larger streams and stock AS2 application proof remain due.",
         "F575 accepts a separate positive signed HTTPS receipt for one exact ambiguous AS2 delivery. The listener commits its sealed MIME capture and delivery transition together and supports exact replay across restart. Configured callback requests, receiver callback delivery, signed negative asynchronous evidence, rollover, safe sender retry, larger streams and stock AS2 application proof remain due.",
         "F574 accepts a pinned signed encrypted AS2 HTTPS request through the ordinary namespace and intake transaction, then returns its durably bound synchronous signed receipt. Parallel independent OpenSSL TLS requests and a native process restart recovered one receipt, while changed requests, signing failure and revoked authority were refused. Authenticated asynchronous MDNs, signed failures, rollover, safe sender retry, larger streams and stock AS2 application proof remain due.",

@@ -252,7 +252,7 @@ lease expires. The listener resolves a previously unconfirmed delivery
 with a matching positive receipt. It opens no connection and makes no
 second send. A delivery with an approved callback URL also accepts a
 positive receipt after an unconfirmed initial HTTP reply. Callback sending
-from freightctl's inbound receiver remains open. [RFC 4130 section 7.2](https://www.rfc-editor.org/rfc/rfc4130.html#section-7.2)
+from freightctl's inbound receiver uses the job described below. [RFC 4130 section 7.2](https://www.rfc-editor.org/rfc/rfc4130.html#section-7.2)
 
 ## Receive directly into custody
 
@@ -308,7 +308,68 @@ the same ciphertext a different Message-ID is refused. An unconfirmed
 commit can leave an unreferenced sealed object for custody reconciliation.
 [RFC 4130, section 5.5](https://www.rfc-editor.org/rfc/rfc4130.html#section-5.5)
 
-Independent stock AS2 application qualification, authenticated asynchronous
-MDNs, signed failure responses, receiver-contracted sender retries,
-certificate rollover and larger streams remain required.
+## Send the inbound message's signed receipt on a separate connection
+
+Add an `async_receipt` object to the receiving route's protected JSON file.
+Use the receiving account's `write` and `deliver` permissions at root.
+The same account runs the callback job. The configured URL fixes what value
+the peer may supply as `Receipt-Delivery-Option`. The numeric socket and
+pinned TLS identity fix where the worker may connect. These inputs describe
+one approved receipt destination for this sender. For example, a local
+trading partner could use this configuration.
+
+```json
+{
+  "async_receipt": {
+    "url": "https://127.0.0.1:28455/as2/mdn",
+    "address": "127.0.0.1:28455",
+    "server_name": "127.0.0.1",
+    "ca_reference": "/srv/freightctl/private/callback-ca.pem",
+    "ca_sha256": "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+  }
+}
+```
+
+Use the SHA-256 digest of the exact PEM trust bundle. The numeric port must
+match the URL, and `server_name` must match its hostname. A request with a
+different callback URL is rejected before custody. A request with the header
+omitted uses the synchronous role.
+
+Freightctl commits the verified inbound file and callback intent before
+returning an empty HTTP 202. It marks the job `ready` after flushing that
+response. If acknowledgment cannot be confirmed locally, the job remains
+`awaiting_ack`. The sender can repeat the exact original POST to confirm it.
+Freightctl uses the existing file and job on replay. Each receiving account
+can have up to 256 active callback jobs within a partner.
+
+Use the file UUID from the accepted namespace entry or the held file's
+intake check. The job commands use the same scope, protected configuration
+and storage as `serve-as2`.
+
+```sh
+freightctl as2-inbound-mdn-work \
+  --tenant "$tenant_id" --partner "$partner_id" \
+  --dsn-file .private/pg-runtime.dsn --token-file .private/as2-writer.token \
+  --storage .private/custody --request-file .private/as2-receiver.json \
+  --file-id "$file_id"
+```
+
+The worker verifies the original custody bytes and signs the exact original
+Message-ID and signed MIME digest. It seals the receipt bytes and commits the
+publication lease before opening the pinned HTTPS connection. The callback
+contains the signed receipt and its own Message-ID and Date. The file
+contents stay in custody. A missing signing key or unverified TLS trust bundle
+before publication leaves the job ready. The worker accepts a bare HTTP 200,
+202 or 204 as acknowledgment of the callback transport. A redirect, lost
+response or expired publication lease leaves the job ambiguous. Invoking
+work again on a terminal job returns its recorded state without another POST.
+
+Use `as2-inbound-mdn-status` to read the state and revision. An operator can
+cancel a job before publication with `as2-inbound-mdn-cancel` and
+`--expected-revision`. Cancellation preserves the accepted file and releases
+the queue slot. [RFC 4130 section 7.2](https://www.rfc-editor.org/rfc/rfc4130.html#section-7.2)
+
+Independent stock AS2 application qualification, signed failure responses,
+receiver-contracted retries, certificate rollover and larger streams remain
+required.
 [AS2 acceptance contract](../qualification/protocol-profiles.json)

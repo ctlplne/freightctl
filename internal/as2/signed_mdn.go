@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	MaxSignedMDN  = 128 << 10
+	MaxSignedMDN  = secure.MaxAS2ReceiptBody
 	MaxMDNCapture = MaxSignedMDN + (4 << 10) + 4 // Includes the header/body separator.
 )
 

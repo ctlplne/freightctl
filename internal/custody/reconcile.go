@@ -107,7 +107,9 @@ func (s *Service) Reconcile(ctx context.Context, scope store.Scope) (*Reconcilia
 		UNION ALL SELECT object_id::text,size_bytes,sha256,'ciphertext' FROM delivery_ciphertexts
 		UNION ALL SELECT prepared_id::text,size_bytes,sha256,'ciphertext' FROM as2_prepared_messages
 		UNION ALL SELECT object_id::text,size_bytes,sha256,'receipt' FROM as2_receipt_captures
-		UNION ALL SELECT object_id::text,size_bytes,sha256,'receipt' FROM as2_inbound_messages
+		UNION ALL SELECT object_id::text,size_bytes,sha256,'receipt' FROM as2_inbound_messages WHERE object_id IS NOT NULL
+		UNION ALL SELECT receipt->>'object_id',(receipt->>'size_bytes')::bigint,receipt->>'sha256','receipt'
+			FROM as2_inbound_callbacks WHERE receipt IS NOT NULL
 		ORDER BY 1 LIMIT 10001`)
 	if err != nil {
 		return nil, err

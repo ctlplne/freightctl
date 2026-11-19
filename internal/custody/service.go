@@ -125,6 +125,11 @@ func (s *Service) accept(ctx context.Context, scope store.Scope, key string, siz
 		}
 		return prior, true, t.Tx.Commit(ctx)
 	}
+	if inbound != nil && inbound.binding.CallbackRoute != "" {
+		if err = t.CheckAS2InboundCallbackCapacity(ctx); err != nil {
+			return nil, false, err
+		}
+	}
 	if copySource != nil {
 		reader, openErr := copySource.open(ctx, t, s)
 		if openErr != nil {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -22,18 +23,19 @@ var ErrConfiguration = errors.New("invalid protected AS2 receive configuration")
 const ReceivePath = "/as2"
 
 type Config struct {
-	Schema        int    `json:"schema_version"`
-	From          string `json:"as2_from"`
-	To            string `json:"as2_to"`
-	Directory     string `json:"directory"`
-	SenderCert    string `json:"sender_certificate_reference"`
-	SenderPin     string `json:"sender_certificate_sha256"`
-	RecipientCert string `json:"recipient_certificate_reference"`
-	RecipientKey  string `json:"recipient_key_reference"`
-	RecipientPin  string `json:"recipient_certificate_sha256"`
-	ReceiptCert   string `json:"receipt_certificate_reference"`
-	ReceiptKey    string `json:"receipt_key_reference"`
-	ReceiptPin    string `json:"receipt_certificate_sha256"`
+	Schema        int                           `json:"schema_version"`
+	From          string                        `json:"as2_from"`
+	To            string                        `json:"as2_to"`
+	Directory     string                        `json:"directory"`
+	SenderCert    string                        `json:"sender_certificate_reference"`
+	SenderPin     string                        `json:"sender_certificate_sha256"`
+	RecipientCert string                        `json:"recipient_certificate_reference"`
+	RecipientKey  string                        `json:"recipient_key_reference"`
+	RecipientPin  string                        `json:"recipient_certificate_sha256"`
+	ReceiptCert   string                        `json:"receipt_certificate_reference"`
+	ReceiptKey    string                        `json:"receipt_key_reference"`
+	ReceiptPin    string                        `json:"receipt_certificate_sha256"`
+	AsyncReceipt  *secure.AS2ReceiptDestination `json:"async_receipt,omitempty"`
 }
 
 type Handler struct {
@@ -42,6 +44,7 @@ type Handler struct {
 	actor     string
 	authority int64
 	cfg       Config
+	callback  *custody.AS2InboundCallbackRoute
 	slots     chan struct{}
 }
 
@@ -61,18 +64,25 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 			return nil, ErrConfiguration
 		}
 	}
+	if cfg.AsyncReceipt != nil && !cfg.AsyncReceipt.Valid() {
+		return nil, ErrConfiguration
+	}
 	t, err := service.DB.Begin(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
 	defer t.Tx.Rollback(ctx)
-	if t.Root != "/" || !t.Has("write") {
+	if t.Root != "/" || !t.Has("write") || (cfg.AsyncReceipt != nil && !t.Has("deliver")) {
 		return nil, store.ErrForbidden
 	}
 	if err = t.Tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Handler{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg, slots: make(chan struct{}, 2)}, nil
+	h := &Handler{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg, slots: make(chan struct{}, 2)}
+	if cfg.AsyncReceipt != nil {
+		h.callback = &custody.AS2InboundCallbackRoute{Destination: *cfg.AsyncReceipt, Actor: t.Actor, Authority: t.AuthorityRevision}
+	}
+	return h, nil
 }
 
 func validPin(value string) bool {
@@ -106,6 +116,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if headers.From != h.cfg.From || headers.To != h.cfg.To {
 		http.Error(w, "AS2 peer refused", http.StatusForbidden)
+		return
+	}
+	if headers.ReceiptURL != "" && (h.callback == nil || headers.ReceiptURL != h.callback.Destination.URL) {
+		http.Error(w, "unconfigured AS2 receipt route", http.StatusBadRequest)
 		return
 	}
 	if r.ContentLength > secure.MaxAS2Envelope {
@@ -162,6 +176,18 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("AS2-Version", "1.0")
 	w.Header().Set("AS2-From", h.cfg.To)
 	w.Header().Set("AS2-To", h.cfg.From)
+	if headers.ReceiptURL != "" {
+		w.Header().Set("Content-Length", "0")
+		w.WriteHeader(http.StatusAccepted)
+		if http.NewResponseController(w).Flush() == nil {
+			ack, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer done()
+			if err := h.custody.AcknowledgeAS2Inbound(ack, h.scope, reply.FileID, *h.callback); err != nil {
+				log.Printf("AS2 callback job %s could not confirm its transport acknowledgment", reply.FileID)
+			}
+		}
+		return
+	}
 	w.Header().Set("Message-ID", "<"+reply.Receipt.ObjectID+"@freightctl.invalid>")
 	w.Header().Set("Date", reply.Receipt.Date)
 	w.Header().Set("MIME-Version", "1.0")
@@ -191,38 +217,69 @@ func (h *Handler) open(envelope []byte) (*secure.Secret, as2.MessageObservation,
 }
 
 func (h *Handler) accept(ctx context.Context, headers as2.ReceiveHeaders, observed as2.MessageObservation, payload []byte) (*custody.AS2InboundReply, error) {
+	profile := as2.ReceiveProfile
+	var callbackRoute string
+	if headers.ReceiptURL != "" {
+		profile, callbackRoute = as2.AsyncReceiveProfile, h.callback.Digest()
+	}
 	wire, err := json.Marshal(struct {
 		Profile      string
 		Headers      as2.ReceiveHeaders
 		EnvelopeHash string
-	}{as2.ReceiveProfile, headers, observed.EnvelopeSHA})
+	}{profile, headers, observed.EnvelopeSHA})
 	if err != nil {
 		return nil, err
 	}
 	id, _ := as2.MessageIDIdentity(headers.MessageID)
-	binding := store.AS2InboundBinding{Profile: as2.ReceiveProfile, From: headers.From, To: headers.To, RequestDate: headers.Date, MessageIDHash: secure.Digest([]byte(id)),
+	binding := store.AS2InboundBinding{Profile: profile, From: headers.From, To: headers.To, RequestDate: headers.Date, MessageIDHash: secure.Digest([]byte(id)),
 		RequestHash: secure.Digest(wire), EnvelopeHash: observed.EnvelopeSHA, MIChash: observed.EntitySHA,
 		SenderPin: observed.SignerPin, RecipientPin: observed.RecipientPin, ReceiptPin: h.cfg.ReceiptPin,
-		StorageID: h.custody.Disk.Identity(), Authority: h.authority}
+		StorageID: h.custody.Disk.Identity(), Authority: h.authority, CallbackRoute: callbackRoute}
 	binding.Target, err = vpath.Resolve(h.cfg.Directory, "/"+binding.Key()+".bin")
 	if err != nil {
 		return nil, err
 	}
-	expect := as2.ExpectedMDN{Schema: 1, OriginalMessageID: headers.MessageID, FinalRecipient: headers.To, ContentMIC: observed.EntitySHA, SignerPin: h.cfg.ReceiptPin}
-	return h.custody.AcceptAS2(ctx, h.scope, h.actor, binding, int64(len(payload)), secure.Digest(payload), bytes.NewReader(payload),
-		func(now time.Time, held bool) (string, []byte, error) {
-			cert, err := secure.ReadSecret(h.cfg.ReceiptCert, secure.MaxAS2Certificate)
-			if err != nil {
-				return "", nil, err
-			}
-			defer cert.Close()
-			key, err := secure.ReadSecret(h.cfg.ReceiptKey, secure.MaxAS2PrivateKey)
-			if err != nil {
-				return "", nil, err
-			}
-			defer key.Close()
-			return as2.SignProcessedMDN(expect, cert.Bytes, key.Bytes, now, held)
-		})
+	var sign func(time.Time, bool) (string, []byte, error)
+	if callbackRoute == "" {
+		expect := as2.ExpectedMDN{Schema: 1, OriginalMessageID: headers.MessageID, FinalRecipient: headers.To, ContentMIC: observed.EntitySHA, SignerPin: h.cfg.ReceiptPin}
+		sign = func(now time.Time, held bool) (string, []byte, error) { return h.signReceipt(expect, now, held) }
+	}
+	return h.custody.AcceptAS2(ctx, h.scope, h.actor, binding, int64(len(payload)), secure.Digest(payload), bytes.NewReader(payload), headers.MessageID, sign)
+}
+
+func (h *Handler) signReceipt(expect as2.ExpectedMDN, now time.Time, held bool) (string, []byte, error) {
+	if expect.SignerPin != h.cfg.ReceiptPin || expect.FinalRecipient != h.cfg.To {
+		return "", nil, store.ErrRevision
+	}
+	cert, err := secure.ReadSecret(h.cfg.ReceiptCert, secure.MaxAS2Certificate)
+	if err != nil {
+		return "", nil, err
+	}
+	defer cert.Close()
+	key, err := secure.ReadSecret(h.cfg.ReceiptKey, secure.MaxAS2PrivateKey)
+	if err != nil {
+		return "", nil, err
+	}
+	defer key.Close()
+	return as2.SignProcessedMDN(expect, cert.Bytes, key.Bytes, now, held)
+}
+
+func (h *Handler) ReceiptJob(ctx context.Context, action, fileID string, revision int64) (*store.AS2InboundCallback, error) {
+	if h.callback == nil {
+		return nil, ErrConfiguration
+	}
+	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	switch action {
+	case "as2-inbound-mdn-status":
+		return h.custody.AS2InboundCallbackStatus(ctx, h.scope, fileID, *h.callback)
+	case "as2-inbound-mdn-cancel":
+		return h.custody.CancelAS2InboundCallback(ctx, h.scope, fileID, *h.callback, revision)
+	case "as2-inbound-mdn-work":
+		return h.custody.WorkAS2InboundCallback(ctx, h.scope, fileID, *h.callback, h.signReceipt)
+	default:
+		return nil, ErrConfiguration
+	}
 }
 
 func rejectAcceptance(w http.ResponseWriter, err error) {

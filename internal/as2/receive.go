@@ -21,11 +21,13 @@ var messageIDPattern = regexp.MustCompile(`^[A-Za-z0-9.!#$%&'*+/=?^_` + "`" + `{
 var versionPattern = regexp.MustCompile(`^1\.[0-9]$`)
 
 const ReceiveProfile = "as2-https-authenticated-encrypted-sync-mdn-v1"
+const AsyncReceiveProfile = "as2-https-authenticated-encrypted-async-mdn-v1"
 
 type ReceiveHeaders struct {
 	From, To, MessageID, Date, ContentType, Version       string
 	Notify, Options, TransferEncoding, ContentEncoding    string
 	Subject, MIMEVersion, FromAddress, ContentDisposition string
+	ReceiptURL                                            string `json:",omitempty"`
 }
 
 func ValidParty(value string) bool { return partyPattern.MatchString(value) }
@@ -40,7 +42,7 @@ func MessageIDIdentity(value string) (string, bool) {
 	return value, messageIDPattern.MatchString(value)
 }
 
-// ReadReceiveHeaders selects the bounded direct signed synchronous profile.
+// ReadReceiveHeaders selects the bounded signed receive profile.
 // Header identities are selectors; the authenticated CMS signer is authority.
 func ReadReceiveHeaders(headers http.Header) (ReceiveHeaders, error) {
 	var r ReceiveHeaders
@@ -57,6 +59,7 @@ func ReadReceiveHeaders(headers http.Header) (ReceiveHeaders, error) {
 		{"Content-Transfer-Encoding", &r.TransferEncoding, 32, false}, {"Content-Encoding", &r.ContentEncoding, 32, false},
 		{"Subject", &r.Subject, 998, false}, {"MIME-Version", &r.MIMEVersion, 8, false},
 		{"From", &r.FromAddress, 512, false}, {"Content-Disposition", &r.ContentDisposition, 512, false},
+		{"Receipt-Delivery-Option", &r.ReceiptURL, 275, false},
 	}
 	for _, item := range fields {
 		values := headers.Values(item.name)
@@ -70,7 +73,7 @@ func ReadReceiveHeaders(headers http.Header) (ReceiveHeaders, error) {
 	}
 	if !ValidParty(r.From) || !ValidParty(r.To) || r.From == r.To ||
 		(r.Version != "" && !versionPattern.MatchString(r.Version)) || (r.MIMEVersion != "" && r.MIMEVersion != "1.0") ||
-		len(headers.Values("Receipt-Delivery-Option")) != 0 || len(headers.Values("Content-Range")) != 0 {
+		(r.ReceiptURL != "" && !secure.ValidAS2ReceiptURL(r.ReceiptURL)) || len(headers.Values("Content-Range")) != 0 {
 		return ReceiveHeaders{}, ErrReceiveProfile
 	}
 	matchedDate, err := time.Parse(http.TimeFormat, r.Date)

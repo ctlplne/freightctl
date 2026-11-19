@@ -606,6 +606,14 @@ delivery settles when the pinned signer posts independently verified
 MIME to the exact advertised callback endpoint. Receiver-side callback
 sending, native Linux and independent AS2 application proof remain due.
 
+[F577](docs/qualification/evidence/F577-as2-inbound-callback-dispatch.json)
+persists an asynchronous receipt job with authenticated inbound custody.
+The receiver flushes an empty HTTP 202 before the job can sign and seal a
+receipt. A worker posts that exact receipt once to the configured pinned
+HTTPS destination after committing its lease. A restart recovers the job,
+and uncertainty after contact disables automatic resend. Native Linux and
+independent AS2 application qualification remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

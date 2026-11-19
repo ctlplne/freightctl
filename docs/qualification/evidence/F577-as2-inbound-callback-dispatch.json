@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "id": "F577",
+  "observed_at": "2026-11-19",
+  "base_candidate": "3918a0f677c5fb78b12f1d173754e4f8a4b8281b",
+  "qualification_claim": false,
+  "scope": "Receiver-side AS2 asynchronous HTTPS disposition dispatch for a configured pinned route and exact durable inbound file.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "native_log": {
+      "sha256": "663212796d1483cf2da26c3e848395de2e4d91ec815b6a71e238749306438d6e",
+      "bytes": 303
+    },
+    "first_failure": "Schema 74 and the previous native receive role refused the asynchronous route configuration.",
+    "fixture_replay_log": {
+      "sha256": "17e83f4d6ced5904e6cd7a91b8c459514164af16656eccb6589de9cd533ab1ab",
+      "bytes": 558
+    },
+    "fixture_correction": "The first implemented journey reached custody reconciliation without initializing its verification byte budget. The replay uses the same positive custody quota as the actual receiver."
+  },
+  "green": {
+    "environment": {
+      "host": "darwin/arm64",
+      "go": "1.27.4",
+      "openssl_tls_and_cms": "4.0.3",
+      "postgres": "16.15-alpine",
+      "postgres_loopback": true,
+      "postgres_memory_bytes": 201326592,
+      "postgres_cpus": 1
+    },
+    "schema_before": {
+      "version": 74,
+      "metadata_tables": 82,
+      "forced_rls_tables": 81
+    },
+    "schema_after": {
+      "version": 75,
+      "metadata_tables": 83,
+      "forced_rls_tables": 82
+    },
+    "native_race_log": {
+      "sha256": "8d4bf0c4a6e3dc0cd07c4cccad7dd2a8606c7372a91da0fc72c17cdb6b0bf389",
+      "bytes": 2935
+    },
+    "native_binary": {
+      "sha256": "dbaafccbbe209bc49f7175bc560eabb77948e73e4098c562c88624184eb9236a",
+      "bytes": 36731586
+    },
+    "assertions": [
+      "Schema 75 preserves earlier migration digests and the seeded credential and journal digests. The installed callback migration digest matched source and the added table had forced RLS.",
+      "Stock OpenSSL posted an independently signed and encrypted binary MIME message over TLS 1.3. The accepted file and asynchronous job existed when the independent client received an empty HTTP 202. Admission succeeded with the receipt signing key unavailable.",
+      "A missing key prevented receipt publication and left the original job ready. A new process recovered the same accepted file and job, while changed route, another identity, changed trust reference, re-labelled ciphertext and mode substitution conferred no callback authority.",
+      "Concurrent native workers produced one POST. The independent receiver observed the committed publication lease and exact receipt hash in PostgreSQL before returning HTTP 204. Stock OpenSSL verified the MIME signature and the original Message-ID and MIC.",
+      "The write and delivery account gained no file read. A required intake check held the next file while the signed receipt reported custody pending release and included no artifact bytes.",
+      "The pinned client refused a redirect and retained the ambiguous exact receipt. Re-invocation sent nothing and PostgreSQL refused a direct attempt to reopen the ambiguous job.",
+      "Revision-bound cancellation stopped an unstarted callback and preserved the accepted file. Custody reconciliation verified two published receipt objects. Previous synchronous inbound, outbound, asynchronous receipt intake, encryption and preparation journeys passed."
+    ]
+  },
+  "affected_race_log": {
+    "sha256": "bb0752a8ccf6a55c21987cff92600d085290cc9d1f8747202c49021922c97907",
+    "bytes": 361
+  },
+  "source_vulnerability": {
+    "tool": "govulncheck 1.9.0",
+    "report": {
+      "sha256": "49a346be5f680acaeba0cdc4e758caad2fcd595bd574aa6420cfd94396081746",
+      "bytes": 704692
+    },
+    "symbol_findings": 0,
+    "package_findings": 0,
+    "module_findings": [
+      "GO-2026-5932"
+    ]
+  },
+  "static_checks": [
+    "tagged Go vet",
+    "architecture import boundary",
+    "native workflow lint",
+    "current and retained metadata contracts",
+    "qualification records and diff whitespace"
+  ],
+  "sources": {
+    ".github/workflows/native-linux.yml": "40a019928f6365265c44ebed5c4a17d4ac2c5e49a77f8f16304940b5b779583c",
+    "cmd/freightctl/as2_inbound_callback_integration_test.go": "561262c99c9d24d86197f65f14d679988c8ddb36fb8444c249d2d36452e38dfa",
+    "cmd/freightctl/as2_mdn_native_test.go": "a2004b38235107d3e5add18c97414cf0532491231c396a4c125b2b620a01afc0",
+    "cmd/freightctl/as2_receive.go": "73b2be2527a1c47015ae3f48714083e5e5e09ba1a2443b2e99d6f59262c3aee8",
+    "cmd/freightctl/main.go": "f721a4ff02a77ba17862944512edd9d6fa5fcf25c5588692a40ec82ac909d9ef",
+    "internal/as2/receive.go": "138919a64a80934896dceda8faa596f4d53694e4e0f1b93f63d46748945e6cb1",
+    "internal/as2/signed_mdn.go": "9a51a9e9337a9ccbdebf55c3e972cbad32dd6a6afb8331ba0693ef28a3e4b941",
+    "internal/as2recv/server.go": "1a2862091d39fe91d5a73683491cc433f093264e5d230a0afc6c6850308e3065",
+    "internal/crypto/as2_http.go": "75a19b3952425fa6258af4f8241ea43ae679a21a59e7bdc967150c67f450b500",
+    "internal/crypto/as2_receipt_post.go": "153c4ab4ef3fdd5b9e8dc5a905474d5fba3b6035fa7829dd4f9a49dc89bcc2b8",
+    "internal/custody/as2_inbound.go": "12a06e4049541321ae8919a1e288d871f5e97c9c65d8a39756e8bc95b894f9df",
+    "internal/custody/as2_inbound_callback.go": "89573178935bb3e478e119c486bba3691667f6a37ad1072d1d7affc24091599e",
+    "internal/custody/reconcile.go": "2b56c09674dce5774d5e8a1733fe927d2a7e99efbba9f576857d32f904452b1c",
+    "internal/custody/service.go": "ca886d0c5a1b40a06bd40647b37beed9073efca837dd46f46210e5a0d9e4fa0c",
+    "internal/store/075_as2_inbound_callbacks.sql": "c41905ba93a4287b6e27d135a48974e2c59b72c15ebe99848787d1e74b5c5e54",
+    "internal/store/as2_inbound.go": "169f973e1c10e40142a4ad3118cc32ea0cfcedd1eff64a14f7c5334a06b25a81",
+    "internal/store/as2_inbound_callbacks.go": "b386529cd35ecb0021da79d776488cf9bda071554bf17419f13e015e21c3b915",
+    "internal/store/store.go": "6927687e238b4454acb58150a29648ee038606d0b4d1930d9ca8fc91afe2617e",
+    "scripts/metadata_contract.py": "5e1be063a8a485205e19424e4ca188f0c2f6e8da372959b8d8ee81b5c65a7f69",
+    "scripts/test-ci-metadata-summary.py": "baecefea523d7768e56f17cbb8d57150b05913be70deaeda61166b1c5140ed06"
+  },
+  "remaining": "Guarded source push and native Linux remain due. Full stock AS2 application interoperability, signed failure and negative asynchronous evidence, safe receiver-contracted retry, certificate rollover and larger streams remain open."
+}

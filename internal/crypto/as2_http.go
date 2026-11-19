@@ -89,15 +89,23 @@ func NewAS2Post(r AS2PostRequest, check func() error) (*AS2Post, error) {
 	if !r.Valid() || check == nil {
 		return nil, ErrAS2HTTPS
 	}
-	trust, err := httpsReadTrust(HTTPSReadDestination{CAFile: r.CARef, CASHA256: r.CASHA256, ServerName: r.ServerName})
+	transport, err := newAS2Transport(r.Address, r.ServerName, r.CARef, r.CASHA256)
+	if err != nil {
+		return nil, err
+	}
+	return &AS2Post{request: r, transport: transport, check: check}, nil
+}
+
+func newAS2Transport(address, serverName, ca, caSHA string) (*http.Transport, error) {
+	trust, err := httpsReadTrust(HTTPSReadDestination{CAFile: ca, CASHA256: caSHA, ServerName: serverName})
 	if err != nil {
 		return nil, ErrAS2HTTPS
 	}
-	transport := pinnedHTTPTransport(trust, r.Address)
+	transport := pinnedHTTPTransport(trust, address)
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
 	transport.Protocols, transport.DisableKeepAlives = protocols, true
-	return &AS2Post{request: r, transport: transport, check: check}, nil
+	return transport, nil
 }
 
 // Post returns the exact bounded synchronous MDN or acknowledges an empty
@@ -113,13 +121,7 @@ func (p *AS2Post) Post(ctx context.Context, envelope []byte, maxReceipt int64) (
 	}
 	defer p.transport.CloseIdleConnections()
 	source := &guardedDeliverySource{ctx: ctx, check: p.check, source: io.NewSectionReader(bytes.NewReader(envelope), 0, r.EnvelopeSize)}
-	defer func() {
-		// RoundTrip may close or finish reading the request body on another
-		// goroutine. The caller may clear its buffer as soon as Post returns.
-		source.Close()
-		source.mu.Lock()
-		source.mu.Unlock()
-	}()
+	defer closeAS2Source(source)
 	target := url.URL{Scheme: "https", Host: r.Address, Path: r.Target}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), source)
 	if err != nil {
@@ -149,7 +151,10 @@ func (p *AS2Post) Post(ctx context.Context, envelope []byte, maxReceipt int64) (
 	version := response.Header.Values("AS2-Version")
 	encoding := response.Header.Values("Content-Encoding")
 	if r.ReceiptURL != "" {
-		return "", nil, p.checkAS2TransportAck(response, source.read.Load())
+		if err = checkAS2TransportAck(response, source.read.Load(), r.EnvelopeSize, r.To, r.From); err != nil {
+			return "", nil, err
+		}
+		return "", nil, p.check()
 	}
 	if response.StatusCode != http.StatusOK || source.read.Load() != r.EnvelopeSize ||
 		!as2ResponseParty(response.Header.Values("AS2-From"), r.To) || !as2ResponseParty(response.Header.Values("AS2-To"), r.From) ||
@@ -171,26 +176,33 @@ func (p *AS2Post) Post(ctx context.Context, envelope []byte, maxReceipt int64) (
 	return types[0], body, nil
 }
 
-func (p *AS2Post) checkAS2TransportAck(response *http.Response, sent int64) error {
+func closeAS2Source(source *guardedDeliverySource) {
+	// RoundTrip may finish reading on another goroutine. The caller can
+	// clear the source buffer after Close and the outstanding read.
+	source.Close()
+	source.mu.Lock()
+	source.mu.Unlock()
+}
+
+func checkAS2TransportAck(response *http.Response, sent, size int64, wantFrom, wantTo string) error {
 	switch response.StatusCode {
 	case http.StatusOK, http.StatusAccepted, http.StatusNoContent:
 	default:
 		return ErrAS2HTTPS
 	}
-	r := p.request
 	from, to := response.Header.Values("AS2-From"), response.Header.Values("AS2-To")
 	version := response.Header.Values("AS2-Version")
-	if sent != r.EnvelopeSize || response.ContentLength > 0 ||
+	if sent != size || response.ContentLength > 0 ||
 		len(response.Header.Values("Content-Range")) != 0 || len(response.Header.Values("Content-Encoding")) != 0 ||
 		(len(version) != 0 && (len(version) != 1 || !as2HTTPVersion.MatchString(version[0]))) ||
-		((len(from) != 0 || len(to) != 0) && (!as2ResponseParty(from, r.To) || !as2ResponseParty(to, r.From))) {
+		((len(from) != 0 || len(to) != 0) && (!as2ResponseParty(from, wantFrom) || !as2ResponseParty(to, wantTo))) {
 		return ErrAS2HTTPS
 	}
 	var first [1]byte
 	if n, err := io.ReadFull(response.Body, first[:]); n != 0 || err != io.EOF {
 		return ErrAS2HTTPS
 	}
-	return p.check()
+	return nil
 }
 
 func as2ResponseParty(values []string, want string) bool {

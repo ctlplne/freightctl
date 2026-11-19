@@ -24,6 +24,7 @@ type AS2InboundBinding struct {
 	Target        string `json:"virtual_path"`
 	StorageID     string `json:"storage_id"`
 	Authority     int64  `json:"authority_revision"`
+	CallbackRoute string `json:"callback_route_sha256,omitempty"`
 }
 
 type AS2InboundReceipt struct {
@@ -38,7 +39,7 @@ type AS2Inbound struct {
 	Binding AS2InboundBinding `json:"binding"`
 	File    File              `json:"file"`
 	Held    bool              `json:"held"`
-	Receipt AS2InboundReceipt `json:"receipt"`
+	Receipt AS2InboundReceipt `json:"receipt,omitzero"`
 }
 
 func (b AS2InboundBinding) Key() string {
@@ -95,7 +96,7 @@ func (t *Transaction) SaveAS2Inbound(ctx context.Context, record *AS2Inbound) er
 	r := record.Receipt
 	_, err = t.Tx.Exec(ctx, `INSERT INTO as2_inbound_messages
 		(tenant_id,partner_id,actor_id,request_key,file_id,object_id,size_bytes,sha256,evidence,event_id)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, t.Scope.Tenant, t.Scope.Partner, t.Actor, record.Binding.Key(),
+		VALUES($1,$2,$3,$4,$5,nullif($6,'')::uuid,nullif($7::bigint,0),nullif($8,''),$9,$10)`, t.Scope.Tenant, t.Scope.Partner, t.Actor, record.Binding.Key(),
 		record.File.ID, r.ObjectID, r.Size, r.SHA256, evidence, event)
 	return err
 }

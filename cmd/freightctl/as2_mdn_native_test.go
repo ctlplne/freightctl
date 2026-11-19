@@ -323,7 +323,7 @@ func TestAS2CommandProcess(t *testing.T) {
 	case "as2-mdn-verify", "as2-message-open", "as2-message-seal", "as2-outbound-prepare", "as2-outbound-export":
 	case "delivery-create", "delivery-approve", "delivery-work", "delivery-reconcile", "delivery-receipt-export", "delivery-status":
 	case "as2-mdn-export":
-	case "serve-as2", "serve-as2-mdn":
+	case "serve-as2", "serve-as2-mdn", "as2-inbound-mdn-status", "as2-inbound-mdn-work", "as2-inbound-mdn-cancel":
 	default:
 		return
 	}

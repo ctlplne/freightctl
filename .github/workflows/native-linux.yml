@@ -190,7 +190,7 @@ jobs:
           umask 077
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,cmspeer -count=1 -p 1 -race -v \
-            -run '^TestNativeAS2(DurablePreparation|HTTPDelivery|InboundCustody)$' ./cmd/freightctl
+            -run '^TestNativeAS2(DurablePreparation|HTTPDelivery|InboundCustody|InboundCallback)$' ./cmd/freightctl
       - name: Encrypted FTPS workflow with independent OpenPGP recipient
         if: ${{ !cancelled() && steps.aead_peer.outcome == 'success' }}
         env:

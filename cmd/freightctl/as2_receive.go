@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"os"
 
 	"github.com/ctlplne/freightctl/internal/as2recv"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -12,7 +14,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
-func configureAS2Receiver(ctx context.Context, service *custody.Service, tenant, partner, credentialFile, configFile string) (http.Handler, error) {
+func configureAS2Receiver(ctx context.Context, service *custody.Service, tenant, partner, credentialFile, configFile string) (*as2recv.Handler, error) {
 	data, err := secure.ReadSecret(configFile, 16<<10)
 	if err != nil {
 		return nil, err
@@ -29,6 +31,31 @@ func configureAS2Receiver(ctx context.Context, service *custody.Service, tenant,
 	defer credential.Close()
 	scope := store.Scope{Tenant: tenant, Partner: partner, TokenHash: secure.Digest(credential.Bytes)}
 	return as2recv.New(ctx, service, scope, cfg)
+}
+
+func runAS2InboundReceiptJob(ctx context.Context, action, dsn, storage, tenant, partner, credentialFile, configFile, fileID string, revision, maxStored int64) error {
+	if !store.ValidID(fileID) || maxStored < 1 || (action == "as2-inbound-mdn-cancel" && revision < 1) {
+		return as2recv.ErrConfiguration
+	}
+	db, err := store.Open(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer db.Pool.Close()
+	disk, err := custody.Open(storage)
+	if err != nil {
+		return err
+	}
+	defer disk.Close()
+	h, err := configureAS2Receiver(ctx, &custody.Service{DB: db, Disk: disk, MaxStored: maxStored}, tenant, partner, credentialFile, configFile)
+	if err != nil {
+		return err
+	}
+	job, err := h.ReceiptJob(ctx, action, fileID, revision)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(os.Stdout).Encode(job)
 }
 
 func configureAS2Callback(ctx context.Context, service *custody.Service, tenant, partner, credentialFile, deliveryID, hash string) (http.Handler, error) {
