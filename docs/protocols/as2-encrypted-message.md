@@ -409,7 +409,37 @@ previous pin remains configured, even when the old private key is
 unavailable. Removing the previous signer from configuration ends that
 overlap for processes that load the new configuration. [RFC 4130 section 8](https://www.rfc-editor.org/rfc/rfc4130.html#section-8)
 
+## Rotate the sender verification and recipient decryption certificates
+
+Set the current sender certificate reference and SHA-256 pin, and the
+current recipient certificate reference, private key reference and SHA-256
+pin, in the protected receive configuration. To keep the former pair active
+during a planned overlap, add `previous_message_certificates` with these
+fields.
+
+- `sender_certificate_reference` and `sender_certificate_sha256`
+- `recipient_certificate_reference`, `recipient_key_reference` and `recipient_certificate_sha256`
+- `receive_until` as an absolute RFC 3339 UTC time with a `Z` suffix and whole seconds
+
+Each certificate pin is the SHA-256 of its DER bytes. If you rotate only one
+certificate, carry the other certificate's reference and pin into the
+previous pair. Stop receivers using the former configuration before loading
+the new one, and remove `previous_message_certificates` when the overlap
+ends. Coordinate the pair and cutoff with the trading partner.
+
+The receiver opens the encrypted MIME and verifies its inner signature with
+one complete configured pair. During the overlap, it tries the current pair
+first and can try the former pair once. A message must satisfy both pins
+within the same pair. The committed outcome records the pins that verified
+the message. PostgreSQL time governs the former pair's cutoff. A request
+authenticated before the cutoff must still pass the cutoff check when it
+obtains the custody lock and before the transaction commits. Requests using
+the former pair, including exact replays, lose receive authority at cutoff
+or when the process loads a configuration without that pair. An already
+admitted callback retains its recorded receipt-signing policy and requires
+no sender verification or decryption key to dispatch its receipt.
+
 Independent stock AS2 application qualification, other signed failure cases,
-receiver-contracted retries, sender and decryption certificate rollover,
-and larger streams remain required.
+receiver-contracted retries, sender-side rollover of outbound preparations,
+revocation across live receivers and larger streams remain required.
 [AS2 acceptance contract](../qualification/protocol-profiles.json)

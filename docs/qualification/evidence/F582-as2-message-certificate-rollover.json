@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "id": "F582",
+  "observed_at": "2026-11-19",
+  "base_candidate": "b420d5225fe892c7ff96807359af498e669ad6a5",
+  "qualification_claim": false,
+  "scope": "Inbound AS2 sender verification and recipient decryption rollover with one complete previous certificate pair and a database-enforced receive cutoff.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "native_log": {
+      "sha256": "be97e77ea09e84d7cc8dd8144ac95340627fdea74593b03eed6d3d3f5a2148f8",
+      "bytes": 325
+    },
+    "first_failure": "The native receiver with the old code refused the protected previous-message-certificate setting on restart, before it could replay a message during overlap."
+  },
+  "green": {
+    "environment": {
+      "host": "darwin/arm64",
+      "go": "1.27.4",
+      "openssl_tls_and_cms": "4.0.3",
+      "postgres": "16.15-alpine",
+      "postgres_loopback": true,
+      "postgres_memory_bytes": 201326592,
+      "postgres_cpus": 1
+    },
+    "database_schema": 78,
+    "native_race_log": {
+      "sha256": "4a776a09756178325daf8c9843ed5b0d0a9936e5b08e3f2766db44dea0cd36fb",
+      "bytes": 1410
+    },
+    "native_binary": {
+      "sha256": "8546efda14346ba067d3c9cb1d3a1e10601e9eb23f4624eae4a08d1e0c5eda28",
+      "bytes": 36800770
+    },
+    "assertions": [
+      "Stock OpenSSL sent messages using the previous and current pairs and independently verified their signed receipts. PostgreSQL recorded the two pins that actually authenticated each original message and the exact signed receipt digest.",
+      "A native restart recovered the original receipt bytes, receipt Message-ID and file ID for an exact replay during the overlap. Both crossed sender and recipient pairings were refused without an inbound outcome.",
+      "The current pair still worked with the previous recipient private key unavailable. After expiry, a new previous-pair request and exact replay were refused. Removing the previous pair also refused new work under it.",
+      "An old-pair request reached the real PostgreSQL custody lock before cutoff. Releasing the lock after the PostgreSQL clock reached cutoff returned HTTP 403 without a signed receipt or committed outcome.",
+      "Native synchronous custody, file-backed asynchronous callbacks, receiver receipt-signer rollover and authenticated format rejections passed again under the race detector."
+    ]
+  },
+  "affected_race_log": {
+    "sha256": "0e1e7680371e3c497a490b43d342e1157f6ef81aff613d6a345c5c3fc2b0fa7a",
+    "bytes": 309
+  },
+  "source_vulnerability": {
+    "tool": "govulncheck 1.9.0",
+    "report": {
+      "sha256": "11d00e53fa0f2355a4da2291e816675d05cf4db78aa58c360a6895124ad3bd0c",
+      "bytes": 704637
+    },
+    "symbol_findings": 0,
+    "package_findings": 0,
+    "module_findings": [
+      "GO-2026-5932"
+    ]
+  },
+  "static_checks": [
+    "tagged Go vet",
+    "architecture import boundary",
+    "native workflow lint",
+    "qualification records and diff whitespace"
+  ],
+  "sources": {
+    ".github/workflows/native-linux.yml": "16f877217e533b20745347f454d2ad1c63ba9cfac8e82fa329e8f9ee00c22cae",
+    "cmd/freightctl/as2_message_rollover_integration_test.go": "fe66041f3c34a5ba4905fe2e4f9cc0a6dfec5afdc00fb82c147f5ff703d0d094",
+    "internal/as2recv/message_certificates.go": "7eb1ea2f3359eaaa5148d5f502b06a25e5d72acbdb678d7c00bdce1a17cbf7ad",
+    "internal/as2recv/server.go": "ec549398eb2020618c637772ac58bf6f815f960eaf26b54e20c1886a3ab96728",
+    "internal/custody/as2_inbound.go": "fc3fff06c42a19e4abbd483f72cbce63b0d43fbca15b791399d7722dd54191ea",
+    "internal/custody/as2_inbound_rejection.go": "f9a657980ea9cd63e87b36d45ce12eacd67b639c4145c194f4d37b326081be5e",
+    "internal/custody/service.go": "35fffbfc2c0b9905a09100cb3bc5be3dde75ff091b56315883955d87f62bc2cd"
+  },
+  "remaining": "Native Linux, sender-side rollover, live revocation across receivers, stock AS2 application interoperability, other signed failure cases, contracted retries and larger streams remain open."
+}

@@ -350,6 +350,7 @@
         "F579 generates a signed synchronous processing rejection with the exact verified MIME MIC when the pinned sender's payload format is unsupported. The rejection and its receipt share the inbound Message-ID and ciphertext fences and create no artifact acceptance.",
         "F580 dispatches that authenticated format rejection asynchronously with the existing scoped callback lease. The empty response precedes signing, no artifact is accepted, and the exact signed error binds to the original MIME digest. A populated upgrade preserved the existing file-keyed callback and synchronous rejection.",
         "F581 permits receiver receipt-signer overlap for work pinned before rotation and uses the successor for newly admitted work. The predecessor is limited by the configured signing deadline and the exact recorded certificate pin. Exact sealed evidence remains replayable with the previous pin configured and the old private key unavailable.",
+        "F582 accepts a current or previous complete sender verification and recipient decryption pair on inbound AS2. The exact pins stay bound to the outcome. Mixed pairs, expired previous-pair replays, and work that waits on custody past the database cutoff are refused.",
         "Pin the HTTP and encrypted CMS transport profiles, callback authority, identifier rollover and canonicalization for both complete HTTP roles. Qualify sync and async MDNs with a stock AS2 application."
       ],
       "qualification": {}

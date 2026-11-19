@@ -13,8 +13,8 @@ import (
 // RejectUnsupportedAS2 stores the signed processing error for authenticated
 // MIME that cannot be used as a file. Asynchronous responses queue signing.
 func (s *Service) RejectUnsupportedAS2(ctx context.Context, scope store.Scope, actor string, b store.AS2InboundBinding,
-	originalID, previousPin string, sign func(time.Time) (string, []byte, error)) (*AS2InboundReply, error) {
-	if !validAS2InboundBinding(b, actor, originalID, previousPin, sign != nil) || s.Disk == nil {
+	admission AS2ReceiveAdmission, sign func(time.Time) (string, []byte, error)) (*AS2InboundReply, error) {
+	if !validAS2InboundBinding(b, actor, admission, sign != nil) || s.Disk == nil {
 		return nil, ErrInput
 	}
 	t, err := s.DB.Begin(ctx, scope)
@@ -22,7 +22,7 @@ func (s *Service) RejectUnsupportedAS2(ctx context.Context, scope store.Scope, a
 		return nil, err
 	}
 	defer t.Tx.Rollback(ctx)
-	a := as2Acceptance{binding: b, actor: actor, originalID: originalID, previousPin: previousPin}
+	a := as2Acceptance{binding: b, actor: actor, admission: admission}
 	if err = a.authorize(ctx, t, s, true); err != nil {
 		return nil, err
 	}
@@ -61,6 +61,9 @@ func (s *Service) RejectUnsupportedAS2(ctx context.Context, scope store.Scope, a
 		return nil, err
 	}
 	if err = t.Reauthorize(ctx); err != nil {
+		return nil, err
+	}
+	if err = a.checkReceiveWindow(ctx, t); err != nil {
 		return nil, err
 	}
 	if err = t.Tx.Commit(ctx); err != nil {

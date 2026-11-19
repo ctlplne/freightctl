@@ -122,6 +122,9 @@ func (s *Service) accept(ctx context.Context, scope store.Scope, key string, siz
 			if err = inbound.recover(ctx, t, s, prior); err != nil {
 				return nil, false, err
 			}
+			if err = inbound.checkReceiveWindow(ctx, t); err != nil {
+				return nil, false, err
+			}
 		}
 		return prior, true, t.Tx.Commit(ctx)
 	}
@@ -153,6 +156,11 @@ func (s *Service) accept(ctx context.Context, scope store.Scope, key string, siz
 	// Initial single-storage profile serializes capacity checks and staging across processes.
 	if _, err = t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
 		return nil, false, err
+	}
+	if inbound != nil {
+		if err = inbound.checkReceiveWindow(ctx, t); err != nil {
+			return nil, false, err
+		}
 	}
 	incoming := size
 	if sealed != nil {
@@ -219,6 +227,11 @@ func (s *Service) accept(ctx context.Context, scope store.Scope, key string, siz
 	}
 	if err = t.Reauthorize(ctx); err != nil {
 		return nil, false, err
+	}
+	if inbound != nil {
+		if err = inbound.checkReceiveWindow(ctx, t); err != nil {
+			return nil, false, err
+		}
 	}
 	if copySource != nil {
 		if err = copySource.check(ctx, t, s); err != nil {

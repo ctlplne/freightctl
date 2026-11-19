@@ -642,7 +642,15 @@ lets the receiver rotate to a new primary receipt signer while queued jobs
 retain their exact recorded pin. The previous key can sign old work only
 during its configured overlap. Removing it or passing the cutoff stops
 signing, and an exact sealed rejection can replay without the old key.
-Sender and decryption rollover and stock AS2 application proof remain due.
+Stock AS2 application proof remains due.
+
+[F582](docs/qualification/evidence/F582-as2-message-certificate-rollover.json)
+lets the receiver overlap one former sender verification and recipient
+decryption pair with its current pins. Stock OpenSSL and PostgreSQL confirmed
+that complete pairs work, crossed pairs fail, and exact replay uses the
+original committed outcome during overlap. A request that reached custody
+before cutoff and waited past it was refused before acceptance. Sender-side
+rollover, coordinated live revocation and stock AS2 application proof remain due.
 
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed

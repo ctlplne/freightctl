@@ -23,20 +23,21 @@ var ErrConfiguration = errors.New("invalid protected AS2 receive configuration")
 const ReceivePath = "/as2"
 
 type Config struct {
-	Schema                int                           `json:"schema_version"`
-	From                  string                        `json:"as2_from"`
-	To                    string                        `json:"as2_to"`
-	Directory             string                        `json:"directory"`
-	SenderCert            string                        `json:"sender_certificate_reference"`
-	SenderPin             string                        `json:"sender_certificate_sha256"`
-	RecipientCert         string                        `json:"recipient_certificate_reference"`
-	RecipientKey          string                        `json:"recipient_key_reference"`
-	RecipientPin          string                        `json:"recipient_certificate_sha256"`
-	ReceiptCert           string                        `json:"receipt_certificate_reference"`
-	ReceiptKey            string                        `json:"receipt_key_reference"`
-	ReceiptPin            string                        `json:"receipt_certificate_sha256"`
-	AsyncReceipt          *secure.AS2ReceiptDestination `json:"async_receipt,omitempty"`
-	PreviousReceiptSigner *PreviousReceiptSigner        `json:"previous_receipt_signer,omitempty"`
+	Schema                      int                           `json:"schema_version"`
+	From                        string                        `json:"as2_from"`
+	To                          string                        `json:"as2_to"`
+	Directory                   string                        `json:"directory"`
+	SenderCert                  string                        `json:"sender_certificate_reference"`
+	SenderPin                   string                        `json:"sender_certificate_sha256"`
+	RecipientCert               string                        `json:"recipient_certificate_reference"`
+	RecipientKey                string                        `json:"recipient_key_reference"`
+	RecipientPin                string                        `json:"recipient_certificate_sha256"`
+	ReceiptCert                 string                        `json:"receipt_certificate_reference"`
+	ReceiptKey                  string                        `json:"receipt_key_reference"`
+	ReceiptPin                  string                        `json:"receipt_certificate_sha256"`
+	AsyncReceipt                *secure.AS2ReceiptDestination `json:"async_receipt,omitempty"`
+	PreviousReceiptSigner       *PreviousReceiptSigner        `json:"previous_receipt_signer,omitempty"`
+	PreviousMessageCertificates *PreviousMessageCertificates  `json:"previous_message_certificates,omitempty"`
 }
 
 type PreviousReceiptSigner struct {
@@ -47,14 +48,15 @@ type PreviousReceiptSigner struct {
 }
 
 type Handler struct {
-	custody   *custody.Service
-	scope     store.Scope
-	actor     string
-	authority int64
-	cfg       Config
-	signing   as2.ReceiptSigningPolicy
-	callback  *custody.AS2InboundCallbackRoute
-	slots     chan struct{}
+	custody              *custody.Service
+	scope                store.Scope
+	actor                string
+	authority            int64
+	cfg                  Config
+	signing              as2.ReceiptSigningPolicy
+	previousMessageUntil time.Time
+	callback             *custody.AS2InboundCallbackRoute
+	slots                chan struct{}
 }
 
 func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg Config) (*Handler, error) {
@@ -75,13 +77,21 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 	}
 	signing := as2.ReceiptSigningPolicy{CurrentPin: cfg.ReceiptPin}
 	if previous := cfg.PreviousReceiptSigner; previous != nil {
-		until, parseErr := time.Parse(time.RFC3339, previous.SignUntil)
-		if parseErr != nil || until.IsZero() || until.UTC().Format(time.RFC3339) != previous.SignUntil ||
-			!validPin(previous.Pin) || previous.Pin == cfg.ReceiptPin ||
+		until, ok := utcCutoff(previous.SignUntil)
+		if !ok || !validPin(previous.Pin) || previous.Pin == cfg.ReceiptPin ||
 			!secure.ValidAS2CertificateReference(previous.Certificate) || !secure.ValidAS2CertificateReference(previous.Key) {
 			return nil, ErrConfiguration
 		}
 		signing.PreviousPin, signing.PreviousUntil = previous.Pin, until
+	}
+	var receiveUntil time.Time
+	if previous := cfg.PreviousMessageCertificates; previous != nil {
+		until, ok := utcCutoff(previous.ReceiveUntil)
+		if !ok || !previous.MessageCertificates.valid() ||
+			(previous.SenderPin == cfg.SenderPin && previous.RecipientPin == cfg.RecipientPin) {
+			return nil, ErrConfiguration
+		}
+		receiveUntil = until
 	}
 	if cfg.AsyncReceipt != nil && !cfg.AsyncReceipt.Valid() {
 		return nil, ErrConfiguration
@@ -98,12 +108,17 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 		return nil, err
 	}
 	h := &Handler{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg,
-		signing: signing, slots: make(chan struct{}, 2)}
+		signing: signing, previousMessageUntil: receiveUntil, slots: make(chan struct{}, 2)}
 	if cfg.AsyncReceipt != nil {
 		h.callback = &custody.AS2InboundCallbackRoute{Destination: *cfg.AsyncReceipt, Actor: t.Actor, Authority: t.AuthorityRevision,
 			From: cfg.From, To: cfg.To, Signing: signing}
 	}
 	return h, nil
+}
+
+func utcCutoff(value string) (time.Time, bool) {
+	until, err := time.Parse(time.RFC3339, value)
+	return until, err == nil && !until.IsZero() && until.UTC().Format(time.RFC3339) == value
 }
 
 func validPin(value string) bool {
@@ -169,9 +184,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
-	signed, observed, err := h.open(envelope)
+	signed, observed, receiveUntil, err := h.open(ctx, envelope)
 	if err != nil {
-		if errors.Is(err, as2.ErrEncryptedMessage) {
+		if errors.Is(err, as2.ErrEncryptedMessage) || errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrUnauthorized) {
 			http.Error(w, "AS2 peer refused", http.StatusForbidden)
 		} else {
 			http.Error(w, "AS2 verification unavailable", http.StatusServiceUnavailable)
@@ -184,7 +199,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "AS2 file exceeds the custody limit", http.StatusRequestEntityTooLarge)
 		return
 	}
-	reply, err := h.record(ctx, headers, observed, payload, payloadErr != nil)
+	reply, err := h.record(ctx, headers, observed, payload, payloadErr != nil, receiveUntil)
 	if err != nil {
 		rejectAcceptance(w, err)
 		return
@@ -213,27 +228,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Write(reply.Body)
 }
 
-func (h *Handler) open(envelope []byte) (*secure.Secret, as2.MessageObservation, error) {
-	sender, err := secure.ReadSecret(h.cfg.SenderCert, secure.MaxAS2Certificate)
-	if err != nil {
-		return nil, as2.MessageObservation{}, err
-	}
-	defer sender.Close()
-	recipient, err := secure.ReadSecret(h.cfg.RecipientCert, secure.MaxAS2Certificate)
-	if err != nil {
-		return nil, as2.MessageObservation{}, err
-	}
-	defer recipient.Close()
-	key, err := secure.ReadSecret(h.cfg.RecipientKey, secure.MaxAS2PrivateKey)
-	if err != nil {
-		return nil, as2.MessageObservation{}, err
-	}
-	defer key.Close()
-	return as2.OpenEncryptedMessage(as2.MessageRequest{Schema: 1, RecipientPin: h.cfg.RecipientPin, SignerPin: h.cfg.SenderPin},
-		envelope, recipient.Bytes, key.Bytes, sender.Bytes, time.Now())
-}
-
-func (h *Handler) record(ctx context.Context, headers as2.ReceiveHeaders, observed as2.MessageObservation, payload []byte, rejected bool) (*custody.AS2InboundReply, error) {
+func (h *Handler) record(ctx context.Context, headers as2.ReceiveHeaders, observed as2.MessageObservation, payload []byte, rejected bool, receiveUntil time.Time) (*custody.AS2InboundReply, error) {
 	profile := as2.ReceiveProfile
 	var callbackRoute string
 	if headers.ReceiptURL != "" {
@@ -257,19 +252,20 @@ func (h *Handler) record(ctx context.Context, headers as2.ReceiveHeaders, observ
 		return nil, err
 	}
 	expect := as2.ExpectedMDN{Schema: 1, OriginalMessageID: headers.MessageID, FinalRecipient: headers.To, ContentMIC: observed.EntitySHA, SignerPin: h.cfg.ReceiptPin}
+	admission := custody.AS2ReceiveAdmission{OriginalID: headers.MessageID, PreviousReceiptPin: h.signing.PreviousPin, ReceiveUntil: receiveUntil}
 	if rejected {
 		var signRejection func(time.Time) (string, []byte, error)
 		if callbackRoute == "" {
 			signRejection = func(now time.Time) (string, []byte, error) { return h.signMDN(expect, now, false, true) }
 		}
-		return h.custody.RejectUnsupportedAS2(ctx, h.scope, h.actor, binding, headers.MessageID, h.signing.PreviousPin, signRejection)
+		return h.custody.RejectUnsupportedAS2(ctx, h.scope, h.actor, binding, admission, signRejection)
 	}
 	var sign func(time.Time, bool) (string, []byte, error)
 	if callbackRoute == "" {
 		sign = func(now time.Time, held bool) (string, []byte, error) { return h.signMDN(expect, now, held, false) }
 	}
 	return h.custody.AcceptAS2(ctx, h.scope, h.actor, binding, int64(len(payload)), secure.Digest(payload), bytes.NewReader(payload),
-		headers.MessageID, h.signing.PreviousPin, sign)
+		admission, sign)
 }
 
 func (h *Handler) signMDN(expect as2.ExpectedMDN, now time.Time, held, rejected bool) (string, []byte, error) {
