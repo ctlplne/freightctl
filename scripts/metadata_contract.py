@@ -1,7 +1,7 @@
 """Explicit fresh-CI and retained metadata profiles; no database lifecycle."""
 import hashlib
 
-CURRENT_PROFILE = {"schema": 76, "metadata_tables": 83, "forced_rls_tables": 82}
+CURRENT_PROFILE = {"schema": 77, "metadata_tables": 83, "forced_rls_tables": 82}
 AS2_RECEIPT_CAPTURE_PROFILE = {"schema": 71, "metadata_tables": 81, "forced_rls_tables": 80}
 AS2_DELIVERY_PROFILE = {"schema": 70, "metadata_tables": 80, "forced_rls_tables": 79}
 AS2_PREPARED_PROFILE = {"schema": 69, "metadata_tables": 80, "forced_rls_tables": 79}

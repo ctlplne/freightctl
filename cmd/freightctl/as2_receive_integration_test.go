@@ -26,6 +26,7 @@ import (
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TestNativeAS2InboundCustody(t *testing.T) {
@@ -107,6 +108,15 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 	encrypt("signed.mime", "held.der")
 	sign("other", "wrong-signer.mime")
 	encrypt("wrong-signer.mime", "wrong-signer.der")
+	unsupported := []byte("Content-Type: text/csv\r\nContent-Transfer-Encoding: base64\r\n\r\nY29sdW1uDQo=\r\n")
+	writeProtectedCLIReference(t, path("unsupported.mime"), unsupported)
+	ssl("cms", "-sign", "-binary", "-crlfeol", "-in", "unsupported.mime", "-signer", "upstream.pem", "-inkey", "upstream.key", "-md", "sha256",
+		"-outform", "SMIME", "-out", "unsupported-signed.mime")
+	encrypt("unsupported-signed.mime", "unsupported.der")
+	encrypt("unsupported-signed.mime", "unsupported-retry.der")
+	ssl("cms", "-sign", "-binary", "-crlfeol", "-in", "unsupported.mime", "-signer", "other.pem", "-inkey", "other.key", "-md", "sha256",
+		"-outform", "SMIME", "-out", "untrusted-unsupported.mime")
+	encrypt("untrusted-unsupported.mime", "untrusted-unsupported.der")
 	envelope := read("envelope.der")
 	id := "<first@stock.example>"
 	date := time.Now().UTC().Format(http.TimeFormat)
@@ -217,6 +227,30 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 	if err != nil || !bytes.Equal(exact, payload) {
 		t.Fatal("ordinary custody returned bytes other than the signed payload", err)
 	}
+	rejectedID := "<unsupported@stock.example>"
+	rejectedEnvelope := read("unsupported.der")
+	rejectedResponse, rejectedBody := send(rejectedID, rejectedEnvelope, nil)
+	if rejectedResponse.StatusCode != http.StatusOK || rejectedResponse.Header.Get("AS2-From") != conf.To ||
+		rejectedResponse.Header.Get("AS2-To") != conf.From {
+		t.Fatalf("authenticated unsupported MIME returned HTTP %d instead of a signed MDN", rejectedResponse.StatusCode)
+	}
+	rejection, err := as2.CaptureMDN(rejectedResponse.Header.Get("Content-Type"), rejectedBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeProtectedCLIReference(t, path("rejection.mime"), rejection)
+	ssl("cms", "-verify", "-binary", "-crlfeol", "-inform", "SMIME", "-in", "rejection.mime", "-nointern", "-certfile", "ack.pem",
+		"-CAfile", "ack.pem", "-out", "rejection-report.mime")
+	expected := as2.ExpectedMDN{Schema: 1, OriginalMessageID: rejectedID, FinalRecipient: conf.To, ContentMIC: secure.Digest(unsupported), SignerPin: conf.ReceiptPin}
+	proof, err := as2.VerifyMDNCapture(as2.DispositionProfile, expected, rejection, read("ack.der"), time.Now())
+	rejected := lookup(rejectedID)
+	if err != nil || proof.Disposition != "processed/error" || proof.ErrorCode != "unexpected-processing-error" ||
+		proof.ContentMICStatus != "matched" || proof.ReportSHA256 != secure.Digest(read("rejection-report.mime")) ||
+		rejected == nil || rejected.File.ID != "" || rejected.Receipt.SHA256 != secure.Digest(rejectedBody) ||
+		rejected.Rejection == nil || !store.ValidID(rejected.Rejection.ID) || rejected.Rejection.ErrorCode != proof.ErrorCode ||
+		rejectedResponse.Header.Get("Message-ID") != "<"+rejected.Receipt.ObjectID+"@freightctl.invalid>" {
+		t.Fatal("signed rejection did not retain exact authenticated evidence without admitting a file", err)
+	}
 	stop()
 	if err = os.Rename(conf.ReceiptKey, path("ack.unavailable")); err != nil {
 		t.Fatal(err)
@@ -227,6 +261,13 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 		replayed.Header.Get("Content-Type") != first.Header.Get("Content-Type") || replayed.Header.Get("Message-ID") != first.Header.Get("Message-ID") ||
 		replayed.Header.Get("Date") != first.Header.Get("Date") {
 		t.Fatal("fresh process did not recover exact committed reply with signer key unavailable")
+	}
+	replayed, replayBody = send(rejectedID, rejectedEnvelope, nil)
+	if replayed.StatusCode != http.StatusOK || !bytes.Equal(replayBody, rejectedBody) ||
+		replayed.Header.Get("Content-Type") != rejectedResponse.Header.Get("Content-Type") ||
+		replayed.Header.Get("Message-ID") != rejectedResponse.Header.Get("Message-ID") ||
+		replayed.Header.Get("Date") != rejectedResponse.Header.Get("Date") {
+		t.Fatal("native restart did not recover exact committed rejection with the signer key unavailable")
 	}
 	for _, test := range []struct {
 		name string
@@ -240,16 +281,22 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 		{"changed-message-id-framing", strings.Trim(id, "<>"), envelope, nil, 409},
 		{"relabeled-ciphertext", "<different@stock.example>", envelope, nil, 409},
 		{"alternate-sender", "<wrong@stock.example>", read("wrong-signer.der"), nil, 403},
+		{"untrusted-unsupported-sender", "<untrusted-format@stock.example>", read("untrusted-unsupported.der"), nil, 403},
 		{"unknown-partner", "<scope@stock.example>", envelope, func(h http.Header) { h.Set("AS2-To", "different-receiver") }, 403},
 		{"async-route", "<async@stock.example>", envelope, func(h http.Header) { h.Set("Receipt-Delivery-Option", "https://invalid.example/as2") }, 400},
 		{"duplicate-header", id, envelope, func(h http.Header) { h.Add("AS2-From", conf.From) }, 400},
 		{"new-without-receipt-key", "<unconfirmed@stock.example>", read("unconfirmed.der"), nil, 503},
+		{"changed-rejection-ciphertext", rejectedID, read("unsupported-retry.der"), nil, 409},
+		{"rejected-ciphertext-relabelled", "<relabelled-reject@stock.example>", rejectedEnvelope, nil, 409},
+		{"replacement-for-rejected-message", rejectedID, read("unconfirmed.der"), nil, 409},
+		{"replace-accepted-with-rejection", id, read("unsupported-retry.der"), nil, 409},
+		{"new-rejection-without-receipt-key", "<restart-rejected@stock.example>", read("unsupported-retry.der"), nil, 503},
 	} {
 		response, _ := send(test.id, test.body, test.edit)
 		if response.StatusCode != test.want || response.Header.Get("Message-ID") != "" || strings.Contains(response.Header.Get("Content-Type"), "multipart/signed") {
 			t.Fatalf("%s returned %d or emitted a receipt", test.name, response.StatusCode)
 		}
-		if test.id != id && strings.Trim(test.id, "<>") != strings.Trim(id, "<>") && lookup(test.id) != nil {
+		if test.id != rejectedID && strings.Trim(test.id, "<>") != strings.Trim(id, "<>") && lookup(test.id) != nil {
 			t.Fatalf("%s created durable acceptance", test.name)
 		}
 	}
@@ -273,15 +320,32 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var files, receipts int
-	err = tx.Tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM files),(SELECT count(*) FROM as2_inbound_messages)`).Scan(&files, &receipts)
+	var files, receipts, rejectionEvents int
+	err = tx.Tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM files),(SELECT count(*) FROM as2_inbound_messages),
+		(SELECT count(*) FROM events e JOIN as2_inbound_messages m USING(tenant_id,partner_id,event_id)
+		 WHERE e.kind='AS2InboundRejected' AND e.resource_id=$1 AND m.rejection_id=e.resource_id AND m.file_id IS NULL AND m.evidence=e.payload)`,
+		rejected.Rejection.ID).Scan(&files, &receipts, &rejectionEvents)
 	tx.Tx.Rollback(ctx)
-	if err != nil || files != 2 || receipts != 2 {
+	if err != nil || files != 2 || receipts != 3 || rejectionEvents != 1 {
 		t.Fatal("replay, conflict, or retention failure changed committed cardinality", files, receipts, err)
 	}
+	tx, err = db.Begin(ctx, writerScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tx.Append(ctx, "AS2InboundRejected", secure.NewID(), rejected)
+	if err != nil {
+		tx.Tx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	var refusedWrite *pgconn.PgError
+	if err = tx.Tx.Commit(ctx); !errors.As(err, &refusedWrite) || refusedWrite.Code != "23514" ||
+		refusedWrite.Message != "AS2 inbound rejection requires its matching receipt" {
+		t.Fatal("PostgreSQL committed a signed rejection event without its paired receipt", err)
+	}
 	inspection, err := service.Reconcile(ctx, scope)
-	if err != nil || inspection.Counts["verified_receipt"] != 2 || inspection.Counts["verified"] != 2 || inspection.Counts["unreferenced_bytes"] != 1 {
-		t.Fatal("reconciliation did not distinguish the two receipts and the refused unreferenced stage", err)
+	if err != nil || inspection.Counts["verified_receipt"] != 3 || inspection.Counts["verified"] != 2 || inspection.Counts["unreferenced_bytes"] != 1 {
+		t.Fatal("reconciliation did not distinguish two files, three receipts and the unreferenced stage", err)
 	}
 	if _, err = db.ChangeAccount(ctx, scope, "as2-revoke-writer", store.AccountCommand{Operation: "revoke", ID: writerID, ExpectedRevision: 1}); err != nil {
 		t.Fatal(err)
@@ -290,6 +354,11 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 	if refused.StatusCode != 403 || refused.Header.Get("Message-ID") != "" {
 		t.Fatal("revoked actor could replay an existing receipt")
 	}
+	refused, _ = send(rejectedID, rejectedEnvelope, nil)
+	if refused.StatusCode != 403 || refused.Header.Get("Message-ID") != "" {
+		t.Fatal("revoked actor could replay a persisted rejection")
+	}
+	t.Log("stock OpenSSL verified and replayed a signed processing rejection without creating a file")
 	stop()
 }
 

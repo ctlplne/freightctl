@@ -1189,6 +1189,7 @@
         "docs/qualification/evidence/F576-as2-approved-async-receipt-request.json",
         "docs/qualification/evidence/F577-as2-inbound-callback-dispatch.json",
         "docs/qualification/evidence/F578-as2-negative-callback-evidence.json",
+        "docs/qualification/evidence/F579-as2-inbound-signed-format-rejection.json",
         "docs/qualification/evidence/F439-dav-delivery-transport.json",
         "docs/qualification/evidence/F442-direct-dav-delivery.json",
         "docs/qualification/evidence/F445-resume-native-terminal.json",
@@ -1200,6 +1201,7 @@
         "docs/qualification/evidence/F465-native-dav-setup-refusal.json"
       ],
       "remaining_details": [
+        "F579 emits and retains a synchronous signed processing rejection for an authenticated unsupported MIME payload. Real PostgreSQL and stock OpenSSL confirmed the matching MIC, no file acceptance, exact restart replay and no reply authority for an unrelated signer or a revoked writer. Asynchronous rejection dispatch, other failure cases, native Linux, rollover, contracted retries, larger streams and stock AS2 application qualification remain due.",
         "F578 retains a signed asynchronous warning, processing error or failure against the exact existing delivery and fence. Local PostgreSQL and stock OpenSSL verified exact callback replay and export, wrong MIC and sender rejection, and the paired capture requirement. Receiver-generated signed processing failures, native Linux, rollover, contracted retries, larger streams and stock AS2 application qualification remain due.",
         "F577 queues an inbound asynchronous receipt with ordinary custody, flushes transport acceptance, and signs and posts the exact receipt through a once-only leased job. Stock OpenSSL verified the independent callback and its MIC. A held file stayed unreadable, concurrent workers made one POST, and a redirect remained ambiguous. Native Linux, negative asynchronous evidence, failure receipts, rollover, contracted retries, larger streams and stock AS2 application qualification remain due.",
         "F576 binds an HTTPS callback URL to the exact selected AS2 delivery and dispatch review. Real PostgreSQL and stock OpenSSL confirmed the original POST and a separate authenticated MDN to that same endpoint. HTTP acceptance alone left the delivery pending. Native Linux, receiver-side callback sending, signed negative asynchronous evidence, rollover, safe sender retry, larger streams and stock AS2 application proof remain due.",

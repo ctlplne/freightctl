@@ -311,6 +311,16 @@ the same ciphertext a different Message-ID is refused. An unconfirmed
 commit can leave an unreferenced sealed object for custody reconciliation.
 [RFC 4130, section 5.5](https://www.rfc-editor.org/rfc/rfc4130.html#section-5.5)
 
+When the pinned sender's signature verifies and the signed MIME entity
+uses an unsupported payload format, the synchronous receiver returns a
+signed `processed/error: unexpected-processing-error` MDN. The report
+includes the original Message-ID and the SHA-256 MIC of the authenticated
+MIME entity. PostgreSQL records the rejection and its sealed receipt
+without creating a file or namespace revision. HTTP 200 carries the signed
+disposition. An exact request replay recovers the same signed rejection
+while current writer authority remains valid. A changed request or
+re-labelled ciphertext conflicts with the recorded outcome. [RFC 4130 section 7.3.1](https://www.rfc-editor.org/rfc/rfc4130.html#section-7.3.1)
+
 ## Send the inbound message's signed receipt on a separate connection
 
 Add an `async_receipt` object to the receiving route's protected JSON file.
@@ -372,7 +382,7 @@ cancel a job before publication with `as2-inbound-mdn-cancel` and
 `--expected-revision`. Cancellation preserves the accepted file and releases
 the queue slot. [RFC 4130 section 7.2](https://www.rfc-editor.org/rfc/rfc4130.html#section-7.2)
 
-Independent stock AS2 application qualification, signed failure responses,
-receiver-contracted retries, certificate rollover and larger streams remain
-required.
+Independent stock AS2 application qualification, asynchronous rejection
+callbacks, other signed failure cases, receiver-contracted retries,
+certificate rollover and larger streams remain required.
 [AS2 acceptance contract](../qualification/protocol-profiles.json)

@@ -22,6 +22,7 @@ var versionPattern = regexp.MustCompile(`^1\.[0-9]$`)
 
 const ReceiveProfile = "as2-https-authenticated-encrypted-sync-mdn-v1"
 const AsyncReceiveProfile = "as2-https-authenticated-encrypted-async-mdn-v1"
+const UnsupportedPayloadCode = "unexpected-processing-error"
 
 type ReceiveHeaders struct {
 	From, To, MessageID, Date, ContentType, Version       string
@@ -147,6 +148,21 @@ func BinaryPayload(entity []byte) ([]byte, error) {
 // SignProcessedMDN signs a bounded report over the original signed MIME MIC.
 // Only a caller with confirmed durable acceptance may publish the result.
 func SignProcessedMDN(expect ExpectedMDN, certificate, key []byte, now time.Time, held bool) (contentType string, body []byte, err error) {
+	text := "freightctl accepted the verified file into durable custody."
+	if held {
+		text = "freightctl accepted the verified file into durable custody pending intake checks and release."
+	}
+	return signDispositionMDN(expect, certificate, key, now, "processed", text)
+}
+
+// SignUnsupportedPayloadMDN records a permanent payload format rejection
+// after the original signed MIME entity has been authenticated.
+func SignUnsupportedPayloadMDN(expect ExpectedMDN, certificate, key []byte, now time.Time) (string, []byte, error) {
+	return signDispositionMDN(expect, certificate, key, now, "processed/error: "+UnsupportedPayloadCode,
+		"freightctl rejected the authenticated message because its payload format is unsupported.")
+}
+
+func signDispositionMDN(expect ExpectedMDN, certificate, key []byte, now time.Time, disposition, text string) (contentType string, body []byte, err error) {
 	if _, ok := MessageIDIdentity(expect.OriginalMessageID); !ok || expect.Schema != 1 ||
 		!ValidParty(expect.FinalRecipient) || !lowerHexSHA256(expect.ContentMIC) {
 		return "", nil, ErrMDN
@@ -156,17 +172,13 @@ func SignProcessedMDN(expect ExpectedMDN, certificate, key []byte, now time.Time
 		return "", nil, ErrMDN
 	}
 	boundary := "freightctl-report-" + secure.NewID()
-	text := "freightctl accepted the verified file into durable custody."
-	if held {
-		text = "freightctl accepted the verified file into durable custody pending intake checks and release."
-	}
 	report := []byte(strings.Join([]string{
 		fmt.Sprintf("Content-Type: multipart/report; report-type=disposition-notification; boundary=%q", boundary),
 		"", "--" + boundary, "Content-Type: text/plain", "", text,
 		"--" + boundary, "Content-Type: message/disposition-notification", "Content-Transfer-Encoding: 7bit", "",
 		"Final-Recipient: rfc822; " + expect.FinalRecipient,
 		"Original-Message-ID: " + expect.OriginalMessageID,
-		"Disposition: automatic-action/MDN-sent-automatically; processed",
+		"Disposition: automatic-action/MDN-sent-automatically; " + disposition,
 		"Received-Content-MIC: " + base64.StdEncoding.EncodeToString(mic) + ", sha-256",
 		"", "--" + boundary + "--", "",
 	}, "\r\n"))

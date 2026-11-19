@@ -66,7 +66,7 @@ func (s *Service) accept(ctx context.Context, scope store.Scope, key string, siz
 	}
 	inbound := options.as2
 	if inbound != nil {
-		if err = inbound.authorize(ctx, t, s); err != nil {
+		if err = inbound.authorize(ctx, t, s, false); err != nil {
 			return nil, false, err
 		}
 	}

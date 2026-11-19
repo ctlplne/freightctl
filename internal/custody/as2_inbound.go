@@ -55,7 +55,7 @@ func (s *Service) AcceptAS2(ctx context.Context, scope store.Scope, actor string
 	return inbound.reply, nil
 }
 
-func (a *as2Acceptance) authorize(ctx context.Context, t *store.Transaction, s *Service) error {
+func (a *as2Acceptance) authorize(ctx context.Context, t *store.Transaction, s *Service, rejection bool) error {
 	if t.Root != "/" || t.Actor != a.actor || t.AuthorityRevision != a.binding.Authority || s.Disk.Identity() != a.binding.StorageID {
 		return store.ErrUnauthorized
 	}
@@ -70,7 +70,7 @@ func (a *as2Acceptance) authorize(ctx context.Context, t *store.Transaction, s *
 			return err
 		}
 	}
-	return t.CheckAS2InboundEnvelope(ctx, a.binding)
+	return t.CheckAS2InboundEnvelope(ctx, a.binding, rejection)
 }
 
 func (a *as2Acceptance) recover(ctx context.Context, t *store.Transaction, s *Service, prior *store.File) error {
@@ -78,7 +78,7 @@ func (a *as2Acceptance) recover(ctx context.Context, t *store.Transaction, s *Se
 	if err != nil {
 		return err
 	}
-	if record.Binding != a.binding || record.File != *prior {
+	if record.Binding != a.binding || record.File != *prior || record.Rejection != nil {
 		return store.ErrState
 	}
 	accepted, err := s.Disk.VerifiedContext(ctx, Name(t.Scope.Tenant, t.Scope.Partner, prior.ID), prior.Size, prior.SHA256)
@@ -99,21 +99,29 @@ func (a *as2Acceptance) recover(ctx context.Context, t *store.Transaction, s *Se
 		a.reply = &AS2InboundReply{FileID: prior.ID}
 		return t.Reauthorize(ctx)
 	}
-	if record.Receipt.Size < 1 || record.Receipt.Size > as2.MaxSignedMDN {
-		return store.ErrState
-	}
-	f, err := s.Disk.VerifiedContext(ctx, Name(t.Scope.Tenant, t.Scope.Partner, record.Receipt.ObjectID), record.Receipt.Size, record.Receipt.SHA256)
+	body, err := s.readAS2InboundReceipt(ctx, t, record.Receipt)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	body := make([]byte, int(record.Receipt.Size))
-	if _, err = io.ReadFull(f, body); err != nil || secure.Digest(body) != record.Receipt.SHA256 {
-		secure.Clear(body)
-		return ErrIntegrity
-	}
 	a.reply = &AS2InboundReply{FileID: prior.ID, Receipt: record.Receipt, Body: body}
 	return t.Reauthorize(ctx)
+}
+
+func (s *Service) readAS2InboundReceipt(ctx context.Context, t *store.Transaction, receipt store.AS2InboundReceipt) ([]byte, error) {
+	if receipt.Size < 1 || receipt.Size > as2.MaxSignedMDN {
+		return nil, store.ErrState
+	}
+	f, err := s.Disk.VerifiedContext(ctx, Name(t.Scope.Tenant, t.Scope.Partner, receipt.ObjectID), receipt.Size, receipt.SHA256)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	body := make([]byte, int(receipt.Size))
+	if _, err = io.ReadFull(f, body); err != nil || secure.Digest(body) != receipt.SHA256 {
+		secure.Clear(body)
+		return nil, ErrIntegrity
+	}
+	return body, nil
 }
 
 func (a *as2Acceptance) finish(ctx context.Context, t *store.Transaction, s *Service, f *store.File, held bool) error {

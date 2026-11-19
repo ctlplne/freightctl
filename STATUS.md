@@ -622,6 +622,13 @@ the same signed capture after restart, and contradictory callbacks are
 refused. Receiver-signed rejection generation and stock AS2 application
 qualification remain due.
 
+[F579](docs/qualification/evidence/F579-as2-inbound-signed-format-rejection.json)
+returns a signed synchronous processing error when the pinned sender's MIME
+is authentic and its payload format cannot enter custody. The rejection
+retains the signed MIC and exact replay in a separate journal outcome,
+without a file or namespace publication. Asynchronous rejection dispatch
+and stock AS2 application qualification remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

@@ -36,10 +36,16 @@ type AS2InboundReceipt struct {
 }
 
 type AS2Inbound struct {
-	Binding AS2InboundBinding `json:"binding"`
-	File    File              `json:"file"`
-	Held    bool              `json:"held"`
-	Receipt AS2InboundReceipt `json:"receipt,omitzero"`
+	Binding   AS2InboundBinding    `json:"binding"`
+	File      File                 `json:"file,omitzero"`
+	Held      bool                 `json:"held"`
+	Receipt   AS2InboundReceipt    `json:"receipt,omitzero"`
+	Rejection *AS2InboundRejection `json:"rejection,omitempty"`
+}
+
+type AS2InboundRejection struct {
+	ID        string `json:"id"`
+	ErrorCode string `json:"error_code"`
 }
 
 func (b AS2InboundBinding) Key() string {
@@ -51,17 +57,23 @@ func (b AS2InboundBinding) BindMeaning(fileMeaning string) string {
 	return secure.Digest([]byte("as2-inbound-v1\x00" + fileMeaning + "\x00" + string(wire)))
 }
 
-func (t *Transaction) CheckAS2InboundEnvelope(ctx context.Context, b AS2InboundBinding) error {
+func (t *Transaction) CheckAS2InboundEnvelope(ctx context.Context, b AS2InboundBinding, rejection bool) error {
 	// Use the same scope and lock order when competing Message-IDs carry
 	// the exact same ciphertext. The unique index also guards raw writes.
 	key := t.Scope.Tenant + ":" + t.Scope.Partner + ":as2-envelope:" + b.EnvelopeHash
 	if _, err := t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, key); err != nil {
 		return err
 	}
+	request := t.Scope.Tenant + ":" + t.Scope.Partner + ":as2-outcome:" + b.Key()
+	if _, err := t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, request); err != nil {
+		return err
+	}
 	var changed bool
 	err := t.Tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM as2_inbound_messages
-		WHERE tenant_id=$1 AND partner_id=$2 AND evidence->'binding'->>'envelope_sha256'=$3 AND request_key<>$4)`,
-		t.Scope.Tenant, t.Scope.Partner, b.EnvelopeHash, b.Key()).Scan(&changed)
+		WHERE tenant_id=$1 AND partner_id=$2 AND (
+			(evidence->'binding'->>'envelope_sha256'=$3 AND request_key<>$4)
+			OR (request_key=$4 AND (rejection_id IS NOT NULL)<>$5)))`,
+		t.Scope.Tenant, t.Scope.Partner, b.EnvelopeHash, b.Key(), rejection).Scan(&changed)
 	if err == nil && changed {
 		return ErrConflict
 	}
@@ -89,15 +101,20 @@ func (t *Transaction) SaveAS2Inbound(ctx context.Context, record *AS2Inbound) er
 	if err != nil {
 		return err
 	}
-	event, err := t.Append(ctx, "AS2InboundAccepted", record.File.ID, record)
+	kind, resourceID, rejectionID := "AS2InboundAccepted", record.File.ID, ""
+	if record.Rejection != nil {
+		kind = "AS2InboundRejected"
+		resourceID, rejectionID = record.Rejection.ID, record.Rejection.ID
+	}
+	event, err := t.Append(ctx, kind, resourceID, record)
 	if err != nil {
 		return err
 	}
 	r := record.Receipt
 	_, err = t.Tx.Exec(ctx, `INSERT INTO as2_inbound_messages
-		(tenant_id,partner_id,actor_id,request_key,file_id,object_id,size_bytes,sha256,evidence,event_id)
-		VALUES($1,$2,$3,$4,$5,nullif($6,'')::uuid,nullif($7::bigint,0),nullif($8,''),$9,$10)`, t.Scope.Tenant, t.Scope.Partner, t.Actor, record.Binding.Key(),
-		record.File.ID, r.ObjectID, r.Size, r.SHA256, evidence, event)
+		(tenant_id,partner_id,actor_id,request_key,file_id,object_id,size_bytes,sha256,evidence,event_id,rejection_id)
+		VALUES($1,$2,$3,$4,nullif($5,'')::uuid,nullif($6,'')::uuid,nullif($7::bigint,0),nullif($8,''),$9,$10,nullif($11,'')::uuid)`,
+		t.Scope.Tenant, t.Scope.Partner, t.Actor, record.Binding.Key(), record.File.ID, r.ObjectID, r.Size, r.SHA256, evidence, event, rejectionID)
 	return err
 }
 

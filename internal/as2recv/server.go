@@ -158,8 +158,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer signed.Close()
-	payload, err := as2.BinaryPayload(signed.Bytes)
-	if err != nil {
+	payload, payloadErr := as2.BinaryPayload(signed.Bytes)
+	if payloadErr != nil && headers.ReceiptURL != "" {
 		http.Error(w, "unsupported AS2 payload", http.StatusBadRequest)
 		return
 	}
@@ -167,7 +167,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "AS2 file exceeds the custody limit", http.StatusRequestEntityTooLarge)
 		return
 	}
-	reply, err := h.accept(ctx, headers, observed, payload)
+	reply, err := h.record(ctx, headers, observed, payload, payloadErr != nil)
 	if err != nil {
 		rejectAcceptance(w, err)
 		return
@@ -216,7 +216,7 @@ func (h *Handler) open(envelope []byte) (*secure.Secret, as2.MessageObservation,
 		envelope, recipient.Bytes, key.Bytes, sender.Bytes, time.Now())
 }
 
-func (h *Handler) accept(ctx context.Context, headers as2.ReceiveHeaders, observed as2.MessageObservation, payload []byte) (*custody.AS2InboundReply, error) {
+func (h *Handler) record(ctx context.Context, headers as2.ReceiveHeaders, observed as2.MessageObservation, payload []byte, rejected bool) (*custody.AS2InboundReply, error) {
 	profile := as2.ReceiveProfile
 	var callbackRoute string
 	if headers.ReceiptURL != "" {
@@ -239,15 +239,24 @@ func (h *Handler) accept(ctx context.Context, headers as2.ReceiveHeaders, observ
 	if err != nil {
 		return nil, err
 	}
+	expect := as2.ExpectedMDN{Schema: 1, OriginalMessageID: headers.MessageID, FinalRecipient: headers.To, ContentMIC: observed.EntitySHA, SignerPin: h.cfg.ReceiptPin}
+	if rejected {
+		return h.custody.RejectUnsupportedAS2(ctx, h.scope, h.actor, binding, func(now time.Time) (string, []byte, error) {
+			return h.signMDN(expect, now, false, true)
+		})
+	}
 	var sign func(time.Time, bool) (string, []byte, error)
 	if callbackRoute == "" {
-		expect := as2.ExpectedMDN{Schema: 1, OriginalMessageID: headers.MessageID, FinalRecipient: headers.To, ContentMIC: observed.EntitySHA, SignerPin: h.cfg.ReceiptPin}
 		sign = func(now time.Time, held bool) (string, []byte, error) { return h.signReceipt(expect, now, held) }
 	}
 	return h.custody.AcceptAS2(ctx, h.scope, h.actor, binding, int64(len(payload)), secure.Digest(payload), bytes.NewReader(payload), headers.MessageID, sign)
 }
 
 func (h *Handler) signReceipt(expect as2.ExpectedMDN, now time.Time, held bool) (string, []byte, error) {
+	return h.signMDN(expect, now, held, false)
+}
+
+func (h *Handler) signMDN(expect as2.ExpectedMDN, now time.Time, held, rejected bool) (string, []byte, error) {
 	if expect.SignerPin != h.cfg.ReceiptPin || expect.FinalRecipient != h.cfg.To {
 		return "", nil, store.ErrRevision
 	}
@@ -261,6 +270,9 @@ func (h *Handler) signReceipt(expect as2.ExpectedMDN, now time.Time, held bool) 
 		return "", nil, err
 	}
 	defer key.Close()
+	if rejected {
+		return as2.SignUnsupportedPayloadMDN(expect, cert.Bytes, key.Bytes, now)
+	}
 	return as2.SignProcessedMDN(expect, cert.Bytes, key.Bytes, now, held)
 }
 
