@@ -57,7 +57,7 @@ func VerifyMDN(profile string, expected ExpectedMDN, report, signature, certific
 		len(report) > secure.MaxAS2SignedReport {
 		return VerifiedMDN{}, ErrMDN
 	}
-	if err := secure.VerifyAS2DetachedCMS(report, signature, certificate, expected.SignerPin, now); err != nil {
+	if err := secure.VerifyAS2ReceiptCMS(report, signature, certificate, expected.SignerPin, now); err != nil {
 		return VerifiedMDN{}, err
 	}
 	fields, err := receiptFields(report)

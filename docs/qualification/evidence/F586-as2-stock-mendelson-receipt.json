@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "id": "F586",
+  "observed_at": "2026-11-19",
+  "base_candidate": "5263485971792edf488f9a098d74c0b961b31ff3",
+  "qualification_claim": false,
+  "scope": "Full native outbound AS2 EnvelopedData and synchronous signed MDN exchange with stock Mendelson b69.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "native_loopback": {
+      "sha256": "7a583e9b513eb53cfd67420099996370672c76a1873402e3e32da285db4c56e7",
+      "bytes": 152
+    },
+    "offline_native_verifier": {
+      "sha256": "10b91e133d2fba2df803bca5256c67c2c2b9e55cbe371d4c6f15e5b930b2d200",
+      "bytes": 77
+    },
+    "observation": "The stock server verified the sender, stored the payload and produced a positive signed SHA-256 MDN. The earlier native sender stayed ambiguous because the receipt used streaming BER wrappers. OpenSSL verified the exact signature and the MIC matched the submitted MIME."
+  },
+  "green": {
+    "native_loopback": {
+      "sha256": "c5a00e90fa2a1b1f5c38b4dfd65e38a80125fe37df6a075b6ba8f4626316cc02",
+      "bytes": 178
+    },
+    "native_binary": {
+      "sha256": "19391e0ff6401fd1dc9c8de329ccb6a87d732b430942fb426e4eab75cb659fc8",
+      "bytes": 36903282
+    },
+    "stock_receiver_log": {
+      "sha256": "0342747d6524457dfcb84c054dfe9429eb095f400fc69d1966c8d26831ca1f70",
+      "bytes": 3473
+    },
+    "stock_archive": {
+      "sha256": "2a739c2256360abce4664b70b000e0c7f09a982c28c0aeee64c6eddfba294ddf",
+      "bytes": 71724099
+    },
+    "stock_server_jar": {
+      "sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667",
+      "bytes": 4025963
+    },
+    "peer": {
+      "name": "Mendelson opensource AS2",
+      "version": "1.1 build 69",
+      "release": "https://sourceforge.net/projects/mec-as2/files/install_mendelson_opensource_as2_1.1b69.zip/download",
+      "mode": "Unmodified stock receiver, Jetty service, CMS verifier and MDN sender. A harness initialized two test partners and exact generated fixture certificates.",
+      "launcher": {
+        "sha256": "d6ce2eaa801c8410fb50129d5211374e0ce669d81e96a1d2947a296d8fa145cc",
+        "bytes": 2604
+      },
+      "jre_image": "eclipse-temurin@sha256:370a11e8a323ce6c9676f4e70b2b4d89bfcb87ddaa8e7f3b6c90c6003a99da6a",
+      "host": "darwin/arm64",
+      "peer": "linux/arm64",
+      "postgres": "16.15-alpine",
+      "postgres_schema": 81,
+      "openssl": "4.0.3",
+      "security": "Task-owned internal Docker network with zero published ports. A loopback-only TCP relay carried the end-to-end TLS session. Read-only container root, cap-drop ALL and non-root user.",
+      "stock_memory_limit_bytes": 268435456,
+      "stock_cpus": 1,
+      "measured_startup_usage": "171.6MiB / 256MiB"
+    },
+    "assertions": [
+      "The stock server decrypted the original ciphertext and verified the signed MIME. Its inbox held the exact original payload.",
+      "Freightctl verified the pinned stock signer, original Message-ID and MIC. It committed the delivery outcome and exact signed receipt. OpenSSL independently verified the exported report.",
+      "Only the observed five CMS wrappers can use indefinite length. The DER certificate and signer set, original signed part, and signature digest remain exact. The native regression also rejected missing and extra terminators, changed signed bytes and the same streamed encoding in the separate encrypted-message verifier."
+    ],
+    "receipt_capture": {
+      "sha256": "bb92fe7c870c9742b28c830330e93b3c7f9035be67be1052434e8bde5644f40e",
+      "bytes": 4109
+    },
+    "native_regression_log": {
+      "sha256": "ca77334f8683815c64bb0dd2e748111a1a51bdf8a2650b2ae967e1739bf15e49",
+      "bytes": 764
+    },
+    "affected_race_log": {
+      "sha256": "1f4a2e37adff6e1027e4e3cacb7d196276a1ed3856cb7ca1b7500c6737609d4f",
+      "bytes": 237
+    }
+  },
+  "source_vulnerability": {
+    "tool": "govulncheck 1.9.0",
+    "report": {
+      "sha256": "82bae406ec15dc5d6a3f0c80efc487b59a7f680d7b3554038c5545764a4eb0ad",
+      "bytes": 704526
+    },
+    "symbol_findings": 0,
+    "package_findings": 0,
+    "module_findings": [
+      "GO-2026-5932"
+    ]
+  },
+  "static_checks": [
+    "tagged Go vet and architecture import boundary",
+    "qualification records and diff whitespace"
+  ],
+  "sources": {
+    "cmd/freightctl/as2_mdn.go": "940f6830ad92e40e64c32ee350e35390a5b8d589e2c5b51864265e1b0ffa3fb8",
+    "cmd/freightctl/as2_mdn_native_test.go": "16a569ddef23477d3660a5bd67324ee5052327a175394fa88fb84575f531bd4f",
+    "internal/as2/mdn.go": "5e0b90e015b0173b183d0d11177fa15122095fb9ffff01c1d439d82f2678c951",
+    "internal/crypto/as2_cms.go": "96a41992c0db029b94f2eb92a1d6feb2e5ea0fdd32d0499bc7b63bd4468ffcee",
+    "internal/crypto/as2_receipt_ber.go": "e79b9f788f91b91bb3b6e4759e847b906c6b646874ac34a03afff4bc7694f268"
+  },
+  "remaining": "Stock sender, all stock asynchronous service cases, inbound EnvelopedData, full failure and retry cases, payload capacity and native Linux qualification remain open."
+}

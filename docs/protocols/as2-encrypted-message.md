@@ -187,6 +187,14 @@ receipt signing certificate, original Message-ID, final recipient and
 signed MIME digest. The response has a 128 KiB limit. The CMS MIME type
 identifies the reviewed envelope format. [RFC 4130](https://www.rfc-editor.org/rfc/rfc4130.html) · [RFC 8551, section 5.3](https://www.rfc-editor.org/rfc/rfc8551.html#section-5.3)
 
+The receipt verifier accepts DER and the bounded streaming BER wrapper
+layout emitted by Mendelson b69. The streaming layout must contain one
+detached SignedData object, one DER leaf and one signer. Freightctl converts
+only the five known wrappers to definite lengths for verification. The
+signed MIME, DER signed attributes, signature digest and retained receipt
+bytes keep their original values. The pinned leaf, SHA-256 signature,
+Message-ID and MIC must all verify. [RFC 5652 section 5.3](https://www.rfc-editor.org/rfc/rfc5652.html#section-5.3)
+
 For a separate receipt, an empty HTTP 200, 202 or 204 records
 `as2_async_receipt_pending` on the ambiguous delivery. The HTTP response
 acknowledges transport. The separate signed receipt supplies the evidence

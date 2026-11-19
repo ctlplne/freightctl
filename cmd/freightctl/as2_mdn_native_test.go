@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -161,6 +162,30 @@ func TestNativeAS2MDNVerification(t *testing.T) {
 	const binaryClose = "\r\n--freightctl-signed--\r\n"
 	binaryCapture := binaryEnvelope + binaryFirst + report + binarySecond +
 		"Content-Transfer-Encoding: binary\r\n\r\n" + capturedDER + binaryClose
+	streamed := streamingAS2ReceiptFixture(t, []byte(capturedDER))
+	streamedCapture := binaryEnvelope + "Date: Thu, 19 Nov 2026 04:44:08 +0000 (UTC)\r\n\r\n" + binaryFirst + report + binarySecond +
+		"Content-Transfer-Encoding: base64\r\n\r\n" + base64.StdEncoding.EncodeToString(streamed) + binaryClose
+	var streamingResult struct {
+		ReportSHA256    string `json:"signed_report_sha256"`
+		SignatureSHA256 string `json:"signature_sha256"`
+		ContentMIC      string `json:"content_mic_sha256"`
+	}
+	if out, err := verifyCapture(streamedCapture); err != nil || json.Unmarshal([]byte(out), &streamingResult) != nil ||
+		streamingResult.ReportSHA256 != secure.Digest([]byte(report)) || streamingResult.SignatureSHA256 != secure.Digest(streamed) ||
+		streamingResult.ContentMIC != expectation["content_mic_sha256"] {
+		t.Fatalf("bounded streaming receipt did not retain the exact signature and MIC: %v", err)
+	}
+	if secure.VerifyAS2DetachedCMS([]byte(report), streamed, readFile("peer.der"), expectation["signer_certificate_sha256"].(string), time.Now()) == nil {
+		t.Fatal("the detached non-receipt verifier admitted streaming wrappers")
+	}
+	for _, invalid := range [][]byte{streamed[:len(streamed)-2], append(bytes.Clone(streamed), 0, 0)} {
+		if _, err := verify(path, writePrivate("invalid-stream.bin", string(invalid))); err == nil {
+			t.Fatal("a streamed receipt with an invalid wrapper terminator verified")
+		}
+	}
+	if _, err := verify(writePrivate("changed-stream-report.mime", strings.Replace(report, "Received by", "Changed by", 1)), writePrivate("streamed.bin", string(streamed))); err == nil {
+		t.Fatal("a streamed receipt verified after its signed report was changed")
+	}
 	for _, accepted := range []string{
 		binaryCapture,
 		strings.Replace(binaryCapture, "Content-Transfer-Encoding: binary\r\n", "", 1),
@@ -312,6 +337,33 @@ func TestNativeAS2MDNVerification(t *testing.T) {
 		t.Fatalf("CLI full signed capture failed to observe the authenticated error: %v", err)
 	}
 	t.Log("signed AS2 warnings and failures retained their disposition without upgrading acceptance")
+}
+
+func streamingAS2ReceiptFixture(t *testing.T, der []byte) []byte {
+	t.Helper()
+	fields := func(wire []byte, count int) []asn1.RawValue {
+		t.Helper()
+		values := make([]asn1.RawValue, count)
+		var err error
+		for i := range values {
+			wire, err = asn1.Unmarshal(wire, &values[i])
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(wire) != 0 {
+			t.Fatal("unexpected OpenSSL fixture fields")
+		}
+		return values
+	}
+	stream := func(tag byte, parts ...[]byte) []byte {
+		return append(append([]byte{tag, 0x80}, bytes.Join(parts, nil)...), 0, 0)
+	}
+	outer := fields(fields(der, 1)[0].Bytes, 2)
+	signed := fields(fields(outer[1].Bytes, 1)[0].Bytes, 5)
+	wrapper := stream(0x30, signed[0].FullBytes, signed[1].FullBytes, stream(0x30, signed[2].Bytes),
+		stream(0xa0, signed[3].Bytes), signed[4].FullBytes)
+	return stream(0x30, outer[0].FullBytes, stream(0xa0, wrapper))
 }
 
 func TestAS2CommandProcess(t *testing.T) {

@@ -109,6 +109,19 @@ func VerifyAS2DetachedCMS(report, signature, certificate []byte, pin string, now
 	return nil
 }
 
+// VerifyAS2ReceiptCMS also accepts the streaming wrappers used by some AS2
+// receipt senders. The report and the original signature capture stay intact.
+func VerifyAS2ReceiptCMS(report, signature, certificate []byte, pin string, now time.Time) error {
+	if bytes.HasPrefix(signature, []byte{0x30, 0x80}) {
+		var ok bool
+		signature, ok = as2ReceiptFromStreamingCMS(signature)
+		if !ok {
+			return ErrAS2Signature
+		}
+	}
+	return VerifyAS2DetachedCMS(report, signature, certificate, pin, now)
+}
+
 func usableAS2Certificate(peer *x509.Certificate, keyUsage x509.KeyUsage, now time.Time) *rsa.PublicKey {
 	if peer == nil || peer.IsCA || peer.KeyUsage&keyUsage == 0 || len(peer.UnhandledCriticalExtensions) != 0 ||
 		now.IsZero() || now.Before(peer.NotBefore) || !now.Before(peer.NotAfter) {
@@ -143,7 +156,7 @@ func ValidateAS2SigningCertificate(certificate []byte, pin string, now time.Time
 }
 
 // Check the envelope before passing it to the library's BER decoder. The
-// receipt profile admits finite DER only, with no embedded content or CRLs.
+// verifier receives finite DER only, with no embedded content or CRLs.
 func as2DetachedAttributes(signature []byte) ([]byte, bool) {
 	remaining := 4096
 	if !boundedCMSDER(signature, 0, &remaining) {

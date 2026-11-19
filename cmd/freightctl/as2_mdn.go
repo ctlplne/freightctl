@@ -12,7 +12,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
-const as2MDNUsage = "freightctl as2-mdn-verify --request-file <saved expectation> --signer-certificate-file <pinned peer DER> (--receipt-file <multipart/signed MIME capture> | --report-file <signed MIME entity> --signature-file <detached CMS DER>) [--receipt-profile as2-signed-disposition-sha256-v1]"
+const as2MDNUsage = "freightctl as2-mdn-verify --request-file <saved expectation> --signer-certificate-file <pinned peer DER> (--receipt-file <multipart/signed MIME capture> | --report-file <signed MIME entity> --signature-file <detached CMS signature>) [--receipt-profile as2-signed-disposition-sha256-v1]"
 
 func verifyAS2MDN(args []string, output io.Writer) error {
 	flags := flag.NewFlagSet("as2-mdn-verify", flag.ContinueOnError)

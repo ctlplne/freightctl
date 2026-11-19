@@ -1196,6 +1196,7 @@
         "docs/qualification/evidence/F583-as2-contracted-replay.json",
         "docs/qualification/evidence/F584-as2-outbound-receipt-rollover.json",
         "docs/qualification/evidence/F585-as2-outbound-enveloped-data.json",
+        "docs/qualification/evidence/F586-as2-stock-mendelson-receipt.json",
         "docs/qualification/evidence/F439-dav-delivery-transport.json",
         "docs/qualification/evidence/F442-direct-dav-delivery.json",
         "docs/qualification/evidence/F445-resume-native-terminal.json",
@@ -1207,6 +1208,7 @@
         "docs/qualification/evidence/F465-native-dav-setup-refusal.json"
       ],
       "remaining_details": [
+        "F586 runs the complete outbound EnvelopedData and synchronous signed receipt exchange against the unmodified Mendelson opensource AS2 1.1 build 69 receiver. Freightctl verifies the bounded streaming CMS wrappers, commits the receipt, and exports the same signed bytes. The stock inbox matched the original artifact. Stock sender and asynchronous service journeys, inbound EnvelopedData, native Linux and the remaining AS2 cases remain open.",
         "F585 adds an explicitly reviewed outbound CMS EnvelopedData choice. The unmodified Mendelson b69 application parser opened the native POST's AES-256-CBC envelope, OpenSSL verified the exact signed MIME, and the sender retained the signed receipt. The complete stock service journey, inbound EnvelopedData compatibility, and native Linux remain due.",
         "F584 binds one scheduled receipt signer successor to the outbound delivery and its review. Inline and separate replies carry the original message correlation, and a contracted replay retains the exact original evidence. The native cases refuse a premature successor and an expired predecessor, including a backdated commit attempt. Queued envelope lifecycle, live revocation, remaining signed errors, larger streams, asynchronous replay interoperability, native Linux and stock AS2 application proof remain due.",
         "F583 gives a synchronous AS2 delivery one operator-authorized replay under an immutable, reviewed receiver contract and cutoff. Real PostgreSQL and an independent OpenSSL receipt fixture proved the same Message-ID, Date and envelope recover the exact saved reply. Missing and expired contracts refused replay and a second lost reply remained ambiguous. Stock AS2 application retry proof, asynchronous retry interoperability and native Linux remain due.",

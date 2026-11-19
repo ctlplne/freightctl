@@ -675,6 +675,14 @@ b69 application parser opened the ciphertext from the native POST, and
 OpenSSL verified the exact signed data. A stock server journey and inbound
 EnvelopedData compatibility remain due.
 
+[F586](docs/qualification/evidence/F586-as2-stock-mendelson-receipt.json)
+records a complete native outbound HTTPS exchange to an isolated stock
+Mendelson opensource AS2 1.1 build 69 server. Its inbox held the exact
+original bytes. Freightctl verified, committed and exported the stock
+server's signed synchronous receipt after adding bounded support for its
+streaming CMS wrappers. Stock sender, asynchronous service and native Linux
+qualification remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6
