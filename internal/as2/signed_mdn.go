@@ -11,14 +11,17 @@ import (
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 )
 
-const MaxSignedMDN = 128 << 10
+const (
+	MaxSignedMDN  = 128 << 10
+	MaxMDNCapture = MaxSignedMDN + (4 << 10) + 4 // Includes the header/body separator.
+)
 
 var ErrSignedMDN = errors.New("AS2 signed receipt container is invalid or outside its supported MIME profile")
 
 // VerifyMDNCapture takes a saved MIME entity with its outer Content-Type and
 // exact body bytes. Its MIME headers select framing only.
 func VerifyMDNCapture(profile string, expected ExpectedMDN, capture, certificate []byte, now time.Time) (VerifiedMDN, error) {
-	if len(capture) > MaxSignedMDN {
+	if len(capture) > MaxMDNCapture {
 		return VerifiedMDN{}, ErrSignedMDN
 	}
 	contentType, body, err := signedCapture(capture)
@@ -26,6 +29,26 @@ func VerifyMDNCapture(profile string, expected ExpectedMDN, capture, certificate
 		return VerifiedMDN{}, err
 	}
 	return VerifySignedMDN(profile, expected, contentType, body, certificate, now)
+}
+
+// CaptureMDN wraps the parsed HTTP Content-Type and the unchanged response
+// body as a MIME entity. The signed parts and their framing stay byte-exact.
+func CaptureMDN(contentType string, body []byte) ([]byte, error) {
+	const prefix = "Content-Type: "
+	if contentType == "" || len(contentType) > (4<<10)-len(prefix) || len(body) == 0 || len(body) > MaxSignedMDN {
+		return nil, ErrSignedMDN
+	}
+	for i := range len(contentType) {
+		b := contentType[i]
+		if b != '\t' && (b < ' ' || b > '~') {
+			return nil, ErrSignedMDN
+		}
+	}
+	wire := make([]byte, 0, len(prefix)+len(contentType)+len(headerEnd)+len(body))
+	wire = append(wire, prefix...)
+	wire = append(wire, contentType...)
+	wire = append(wire, headerEnd...)
+	return append(wire, body...), nil
 }
 
 func signedCapture(capture []byte) (string, []byte, error) {

@@ -193,18 +193,5 @@ func (s *Service) workAS2(ctx context.Context, scope store.Scope, d *store.Deliv
 		return s.transition(ctx, scope, d.ID, owner, fence, "ambiguous", observation("as2_http_reply_unconfirmed"))
 	}
 	defer secure.Clear(body)
-	want := as2.ExpectedMDN{Schema: 1, OriginalMessageID: message.MessageID, FinalRecipient: spec.To, ContentMIC: message.SignedEntitySHA256, SignerPin: spec.ReceiptPin}
-	proof, err := as2.VerifySignedMDN(as2.DispositionProfile, want, contentType, body, certificate.Bytes, time.Now())
-	if err != nil {
-		return s.transition(ctx, scope, d.ID, owner, fence, "ambiguous", observation("as2_signed_mdn_unconfirmed"))
-	}
-	obs, err := json.Marshal(as2ReceiptObservation{Code: "as2_signed_mdn_observed", PreparedID: message.PreparedID, EnvelopeSHA256: message.EnvelopeSHA256, MDN: proof})
-	if err != nil {
-		return nil, err
-	}
-	state := "ambiguous"
-	if proof.Disposition == "processed" {
-		state = "succeeded"
-	}
-	return s.transition(ctx, scope, d.ID, owner, fence, state, obs)
+	return s.captureAS2Reply(ctx, scope, d.ID, owner, fence, contentType, body, certificate.Bytes)
 }

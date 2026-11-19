@@ -574,6 +574,13 @@ was refused by the enabled Gitleaks guard on one confirmed synthetic test
 idempotency value in an unpublished commit. The remote ref stayed at
 `41e56a3`.
 
+[F573](docs/qualification/evidence/F573-as2-signed-receipt-capture-recovery.json)
+seals the original signed AS2 receipt before committing its outcome. A
+fresh CLI re-verifies and exports the exact positive or warning capture
+using the retained peer certificate and verification time. Independent
+OpenSSL verified the recovered MIME. A failed retention leaves ambiguity
+and no resend. Native Linux and independent stock AS2 proof remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

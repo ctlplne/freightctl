@@ -156,21 +156,50 @@ receipt signing certificate, original Message-ID, final recipient and
 signed MIME digest. The response has a 128 KiB limit. The CMS MIME type
 identifies authenticated envelope bytes. [RFC 4130](https://www.rfc-editor.org/rfc/rfc4130.html) · [RFC 8551, section 5.3](https://www.rfc-editor.org/rfc/rfc8551.html#section-5.3)
 
-Only a verified positive disposition with a matching MIC marks the
-delivery succeeded. The recorded evidence includes the report and signature
-digests and the peer's disposition. Receiver persistence and business
-acceptance stay unknown. Run `delivery-status` to read the original result
-and `delivery-receipt-export` with its exact definition hash and completed
-revision to export it to a protected file.
+Only a verified positive disposition with a matching MIC and retained
+capture marks the delivery succeeded. The recorded evidence includes
+the report and signature digests and the peer's disposition. Receiver
+persistence and business acceptance stay unknown. Run `delivery-status`
+to read the original result and `delivery-receipt-export` with its exact
+definition hash and completed revision to export the metadata.
 
 A failure before the POST intent can retry under the same delivery. A
 missing, invalid or negative signed reply after intent leaves the delivery
 ambiguous. A valid signed warning or failure retains its authenticated
-disposition. The worker avoids redirects and automatic resend after peer
-contact. Reconciliation preserves ambiguity through worker restart.
+disposition and original bytes. The worker avoids redirects and automatic
+resend after peer contact. Reconciliation preserves ambiguity through worker
+restart.
+
+## Recover the original signed receipt
+
+For verified replies, freightctl seals a MIME capture in custody. It
+preserves the HTTP body byte for byte and writes the received Content-Type
+value as the MIME header. PostgreSQL commits the capture digest, peer
+certificate, verification time and exact delivery transition together.
+If the capture cannot be retained, delivery stays ambiguous. If the file
+seals before a failed database commit, custody reconciliation reports it
+as unreferenced for review.
+
+```sh
+freightctl as2-mdn-export \
+  --tenant "$tenant_id" --partner "$partner_id" \
+  --dsn-file .private/pg-runtime.dsn --token-file .private/sender.token \
+  --storage .private/custody --delivery-id "$delivery_id" \
+  --definition-hash "$delivery_sha256" --expected-revision "$delivery_revision" \
+  --output .private/recovered-mdn.mime
+```
+
+Use the current revision from `delivery-status`. The sender needs current
+source access, original authority and release. The export checks the
+stored capture's length and digest, verifies the signature at its
+original verification time with the retained pinned certificate, and
+matches the result to the journal. It writes a new owner-read-only file
+in a private directory and records the export in the journal. The JSON
+on standard output carries receipt metadata and the capture digest. This
+operation opens no connection to the peer. Schema-70 receipts keep the
+metadata observed at delivery time and have no retained MIME file.
 
 Independent stock AS2 application qualification, receiving into custody,
-asynchronous MDNs, recovery of the raw signed receipt, explicit resend
-under a receiver deduplication contract, certificate rollover and larger
-streams remain required.
+asynchronous MDNs, explicit resend under a receiver deduplication contract,
+certificate rollover and larger streams remain required.
 [AS2 acceptance contract](../qualification/protocol-profiles.json)

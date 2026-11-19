@@ -1183,6 +1183,7 @@
         "docs/qualification/evidence/F565-as2-encrypted-message-seal.json",
         "docs/qualification/evidence/F569-durable-as2-outbound-preparation.json",
         "docs/qualification/evidence/F571-approved-as2-https-and-signed-mdn.json",
+        "docs/qualification/evidence/F573-as2-signed-receipt-capture-recovery.json",
         "docs/qualification/evidence/F439-dav-delivery-transport.json",
         "docs/qualification/evidence/F442-direct-dav-delivery.json",
         "docs/qualification/evidence/F445-resume-native-terminal.json",
@@ -1194,6 +1195,7 @@
         "docs/qualification/evidence/F465-native-dav-setup-refusal.json"
       ],
       "remaining_details": [
+        "F573 seals and recovers exact signed synchronous receipt MIME with a retained pinned leaf and verification time. Real schema-71 PostgreSQL refuses a signed delivery transition without capture. Stock OpenSSL verified exports from new CLI processes while the original certificate reference was unavailable. Quota failure preserves ambiguity. Native Linux, receiver custody, authenticated asynchronous signed MDNs, receiver-contracted resend, rollover and stock AS2 application qualification remain due.",
         "F571 uses the ordinary delivery draft, independent approval when configured, worker lease and committed POST intent to send a prepared AS2 envelope once over exact pinned HTTPS. The real PostgreSQL and OpenSSL reply fixture checked same bytes and headers after a pre-contact retry, valid positive MDN, signed warning, wrong MIC, redirect and lost reply. Native Linux, raw receipt retention and recovery, receiver custody, asynchronous MDNs, receiver-contracted resend, rollover and stock AS2 application qualification remain due.",
         "F569 binds a released source revision, peer pins and selected HTTPS target to one durable encrypted AS2 envelope. The native CLI recovered the exact ciphertext, Message-ID and Date after reopening without signing references. Real schema-69 PostgreSQL and stock OpenSSL passed. Native Linux, approved HTTP send and receive, durable MDNs, rollover and stock AS2 application qualification remain due.",
         "F010 verifies durable held intake for configured new revisions, exact CSV contracts, separate hash/revision-bound release and ordinary delivery of released bytes. Antivirus/ICAP/DLP, cryptographic signatures/encryption, other formats/transforms, re-scan/exception governance, retrospective policy and the complete business-file journey remain mandatory.",

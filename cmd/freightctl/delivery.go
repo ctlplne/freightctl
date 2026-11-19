@@ -19,7 +19,7 @@ func runDelivery(ctx context.Context, command, dsn, token, tenant, partner, stor
 	if maxFile < 1 || maxFile > 1<<30 {
 		return errors.New("invalid delivery file budget")
 	}
-	if command == "delivery-receipt-export" || command == "as2-outbound-export" {
+	if command == "delivery-receipt-export" || command == "as2-outbound-export" || command == "as2-mdn-export" {
 		if err := validatePortableOutput(output); err != nil {
 			return err
 		}
@@ -37,7 +37,7 @@ func runDelivery(ctx context.Context, command, dsn, token, tenant, partner, stor
 	defer db.Pool.Close()
 	custodyService := &custody.Service{DB: db, MaxFile: maxFile, MaxStored: maxStored}
 	if command == "delivery-create" || command == "delivery-work" || command == "delivery-reconcile" ||
-		command == "as2-outbound-prepare" || command == "as2-outbound-export" {
+		command == "as2-outbound-prepare" || command == "as2-outbound-export" || command == "as2-mdn-export" {
 		disk, err := custody.OpenExisting(storage)
 		if err != nil {
 			return err
@@ -66,6 +66,11 @@ func runDelivery(ctx context.Context, command, dsn, token, tenant, partner, stor
 	case "as2-outbound-export":
 		return writePortableArtifact(ctx, output, "as2-envelope", func(staged io.Writer) (*store.AS2Preparation, error) {
 			return service.ExportAS2Preparation(ctx, scope, id, hash, staged)
+		}, os.Stdout)
+	case "as2-mdn-export":
+		ref := delivery.ReceiptReference{ID: id, Revision: revision, Hash: hash}
+		return writePortableArtifact(ctx, output, "as2-mdn", func(staged io.Writer) (*delivery.AS2ReceiptExport, error) {
+			return service.ExportAS2Receipt(ctx, scope, ref, staged)
 		}, os.Stdout)
 	case "delivery-create":
 		f, openErr := os.Open(input)

@@ -181,7 +181,7 @@ jobs:
           openssl version
           sh scripts/go.sh test -tags=cmspeer -count=1 -p 1 -race -v \
             -run '^TestNativeAS2(MDNVerification|EncryptedMessage)$' ./cmd/freightctl
-      - name: Durable AS2 CLI preparation and approved HTTPS delivery with independent OpenSSL
+      - name: Durable AS2 preparation, approved HTTPS and signed receipt recovery with OpenSSL
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:
           FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn

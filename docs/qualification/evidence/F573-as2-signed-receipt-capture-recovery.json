@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "id": "F573",
+  "observed_at": "2026-11-19",
+  "base_candidate": "714432cd190fcb82e5be9f097e95dc895d5ed05e",
+  "qualification_claim": false,
+  "scope": "Persist and recover the original signed synchronous AS2 receipt bytes for the exact fenced delivery.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "prior": "docs/qualification/evidence/F571-approved-as2-https-and-signed-mdn.json",
+  "red": {
+    "native_log": {
+      "sha256": "22e3b94e82fe5ea77d566c76d7eac7c59aa644000bddb7b1703991ded4abd7a5",
+      "bytes": 360
+    },
+    "first_failure": "The previous native CLI completed the approved OpenSSL-positive journey and returned unknown command for its exact raw receipt export."
+  },
+  "green": {
+    "environment": {
+      "host": "darwin/arm64",
+      "go": "1.27.4",
+      "openssl": "4.0.3",
+      "postgres": "16.15-alpine",
+      "postgres_loopback": true,
+      "postgres_memory_bytes": 201326592,
+      "postgres_cpus": 1
+    },
+    "schema_before": {
+      "version": 70,
+      "metadata_tables": 80,
+      "forced_rls_tables": 79
+    },
+    "schema_after": {
+      "version": 71,
+      "metadata_tables": 81,
+      "forced_rls_tables": 80
+    },
+    "verified_native_log": {
+      "sha256": "831b3392fb588101f6b949f33f87e1ac417214cd262e4dde017e9546ef490a59",
+      "bytes": 2178
+    },
+    "native_binary": {
+      "sha256": "0725c37b76c854e983533616f7764a6e1ccb44b4d59f8d989639cee8fd066e80",
+      "bytes": 36485554
+    },
+    "assertions": [
+      "The native upgrade retained prior migration digests, the seeded account and journal digest. The new table enforces forced RLS and the installed migration digest matched its source.",
+      "A worker only succeeds after sealing the exact signed MIME and committing the digest, capture row, verified timestamp, pinned public certificate and events together. The runtime-role negative control could not commit a valid signed delivery transition without capture.",
+      "Fresh CLI processes retained the exact response body and MIME type, even with the original configured receipt certificate reference absent. Stock OpenSSL verified the recovered positive receipts and signed warning byte for byte.",
+      "Reviewer-only identity, stale revision and a missing custody object published no output. An unverified reply and a verified reply whose retention quota was full produced no exportable capture.",
+      "Retention quota failure left the outcome ambiguous after exactly one POST. Repeated work and reconciliation did not resend. Custody reconciliation found three sealed verified receipt captures.",
+      "Original pre-contact retry, wrong MIC, signed warning, lost reply, redirect, receipt-signature and ciphertext cases passed again."
+    ]
+  },
+  "affected_race_log": {
+    "sha256": "afb639e2b805af989b2121094ddaf251b9b9f39267e874449a1775e196a88c0c",
+    "bytes": 410
+  },
+  "source_vulnerability": {
+    "tool": "govulncheck 1.9.0",
+    "report": {
+      "sha256": "20754240f94bce2b6ebe53f9b31094ba65f7ff2f1f9e7142776fa92499258b46",
+      "bytes": 704638
+    },
+    "symbol_findings": 0,
+    "package_findings": 0,
+    "module_findings": [
+      "GO-2026-5932"
+    ]
+  },
+  "static_checks": [
+    "tagged Go vet",
+    "core import boundary",
+    "MIME framing and capacity regression",
+    "native workflow lint",
+    "current and retained metadata contracts",
+    "record validation and diff whitespace"
+  ],
+  "sources": {
+    ".github/workflows/native-linux.yml": "ea89f96ec87f83797de525d6a4ccf08370d751dbffe92a48788e64bacca22e8c",
+    "cmd/freightctl/as2_delivery_integration_test.go": "63529fa8d27f68e026873c47b014ce4c07953fed90545f97874698a228bdf75b",
+    "cmd/freightctl/as2_mdn.go": "3c8c17eefbd1e26a8ec13d80f9ec34a7b2bf76734492eeddbbef79d22eea00bb",
+    "cmd/freightctl/as2_mdn_native_test.go": "9ed4cd3d12b203b42da07f8f6ede763df6dadae7fcaec76687d6c0ec39b0b0e4",
+    "cmd/freightctl/delivery.go": "4314be49152302608090c37fdcf78796d643399939c292024ee3aea07df17b46",
+    "cmd/freightctl/main.go": "0fb71b615f1467a4bf72fa19a3358256674dd1fb4d6b882ee12f6e7aa589496c",
+    "internal/as2/signed_mdn.go": "c7cac6b38c0de1db476dd4452674edc760d213def4fbeee9fa4ef5c3d3155c8f",
+    "internal/as2/signed_mdn_test.go": "21f62482a0cc2ca010412ef41ddaacc78200581f127a67c22fd0cc0c49dd68d7",
+    "internal/custody/reconcile.go": "b9c7f3ce6421580956743398791ca52a9e640d88d519d5b6b46c59065c6a2a75",
+    "internal/delivery/as2_delivery.go": "ea0fd2eb9505c1ac982a16540600062f06c6d9084831cc8f064091ce541c3da7",
+    "internal/delivery/as2_receipts.go": "77355c58633d86f19342650cc91b58fafba4a87a92e9bb529d0d7714985753fc",
+    "internal/delivery/service.go": "87958ca3673ed0d6086e205e41a8838adc547f6371ea5838f4c3d07f935d62ee",
+    "internal/store/071_as2_receipt_captures.sql": "a3e7f0d795756bdbf0caad8a3d9f22276a3247681641c1b0c13caad4619832ca",
+    "internal/store/as2_receipts.go": "6af16a12fff11854e7459bce7162901d8eb9a022d90bdaf51254bb47d1fa69eb",
+    "internal/store/store.go": "ddba1754fe2d06559e85ef06a2ba7bae9c2aa9a5b8df5b5f9564b3d87465b9fc",
+    "scripts/metadata_contract.py": "67b6a82cd70c93de797e3f73821786e857a6c79959271370098157858044e2bf",
+    "scripts/test-ci-metadata-summary.py": "e3b93a0a5285e7c052ed2d887fc8eec7b5e28be080bc025dbb61cee701bfeebf"
+  },
+  "remaining": "Native Linux replay waits on the guarded source push. Receiver custody, asynchronous signed MDNs, receiver-contracted same-message resend, certificate rollover, larger streams and independent stock AS2 application qualification remain due."
+}

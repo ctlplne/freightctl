@@ -52,7 +52,7 @@ func verifyAS2MDN(args []string, output io.Writer) error {
 
 	var observed as2.VerifiedMDN
 	if captureMode {
-		capture, openErr := secure.ReadSecret(*receiptFile, as2.MaxSignedMDN)
+		capture, openErr := secure.ReadSecret(*receiptFile, as2.MaxMDNCapture)
 		if openErr != nil {
 			return openErr
 		}

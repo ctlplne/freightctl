@@ -408,9 +408,23 @@ func (s *Service) transition(ctx context.Context, scope store.Scope, id, owner s
 		return nil, err
 	}
 	defer t.Tx.Rollback(ctx)
+	previous := d.Revision
+	if err = s.prepareTransition(ctx, t, d, spec, owner, fence, next, obs); err != nil {
+		return nil, err
+	}
+	if err = t.SaveDelivery(ctx, d, previous); err != nil {
+		return nil, err
+	}
+	return d, t.Tx.Commit(ctx)
+}
+
+// prepareTransition validates the current lease and authority and mutates only
+// the supplied in-memory delivery. The caller journals it in this transaction.
+func (s *Service) prepareTransition(ctx context.Context, t *store.Transaction, d *store.Delivery, spec *Definition, owner string, fence int64, next string, obs json.RawMessage) error {
+	var err error
 	if spec.Encryption != nil && next != "blocked" && next != "retry" {
 		if _, err = t.EncryptionKey(ctx, *spec.Encryption); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if next == "blocked" || next == "retry" || next == "ambiguous" {
@@ -419,29 +433,28 @@ func (s *Service) transition(ctx context.Context, scope store.Scope, id, owner s
 		err = t.CheckExecutionBinding(ctx, spec.Binding)
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if next != "blocked" && next != "retry" && next != "ambiguous" {
-		if err = t.CheckOutboundDispatch(ctx, id); err != nil {
-			return nil, err
+		if err = t.CheckOutboundDispatch(ctx, d.ID); err != nil {
+			return err
 		}
 	}
 	if spec.AS2 != nil && (next == "publishing" || next == "succeeded") {
 		if err = recheckAS2Authority(ctx, t, d.FileID); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if err = s.storage(spec); err != nil {
-		return nil, err
+		return err
 	}
 	now, err := t.DatabaseTime(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if d.LeaseOwner != owner || d.Fence != fence || d.LeaseUntil == nil || !d.LeaseUntil.After(now) {
-		return nil, store.ErrRevision
+		return store.ErrRevision
 	}
-	previous := d.Revision
 	d.Revision++
 	switch next {
 	case "renew":
@@ -449,32 +462,29 @@ func (s *Service) transition(ctx context.Context, scope store.Scope, id, owner s
 		d.LeaseUntil = &until
 	case "publishing":
 		if d.State != "staging" {
-			return nil, store.ErrState
+			return store.ErrState
 		}
 		d.State = next
 	case "succeeded", "ambiguous":
 		if d.State != "publishing" {
-			return nil, store.ErrState
+			return store.ErrState
 		}
 		d.State = next
 		clearLease(d)
 	case "retry", "blocked":
 		if d.State != "staging" {
-			return nil, store.ErrState
+			return store.ErrState
 		}
 		d.State = next
 		clearLease(d)
 		d.NextAt = now.Add(time.Duration(1<<min(d.Attempts, 6)) * time.Second)
 	default:
-		return nil, store.ErrState
+		return store.ErrState
 	}
 	if obs != nil {
 		d.Observation = obs
 	}
-	if err = t.SaveDelivery(ctx, d, previous); err != nil {
-		return nil, err
-	}
-	return d, t.Tx.Commit(ctx)
+	return nil
 }
 func (s *Service) checkLease(ctx context.Context, scope store.Scope, id, owner string, fence int64) error {
 	t, d, spec, err := s.begin(ctx, scope, id, false)

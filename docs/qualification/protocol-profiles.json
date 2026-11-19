@@ -341,6 +341,7 @@
         "F565 prepares the reverse signed and authenticated-encrypted envelope. OpenSSL opens and verifies the exact MIME entity using the configured sender and recipient certificates.",
         "F569 binds one released source revision, HTTPS target, Message-ID, Date, MIME digest and peer certificate pair to a sealed custody envelope. Real PostgreSQL and stock OpenSSL verify exact native CLI recovery across processes.",
         "F571 adds approved direct TLS 1.3 HTTPS POST of the prepared envelope and bounded synchronous signed MDN observation. Real PostgreSQL retained approval, POST intent and receipt evidence, and independent OpenSSL verified and answered the loopback HTTP fixture. Stock AS2 application and asynchronous interoperability remain open.",
+        "F573 retains exact synchronous receipt MIME and its historical verification identity before committing the delivery outcome. Positive and warning captures were recovered and independently verified with OpenSSL. A missing capture cannot be represented as success.",
         "Pin the HTTP and encrypted CMS transport profiles, callback authority, identifier rollover and canonicalization for both complete HTTP roles. Qualify sync and async MDNs with a stock AS2 application."
       ],
       "qualification": {}
