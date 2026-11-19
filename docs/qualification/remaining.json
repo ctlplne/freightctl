@@ -1181,6 +1181,7 @@
         "docs/qualification/evidence/F563-as2-signed-dispositions.json",
         "docs/qualification/evidence/F564-as2-encrypted-message-open.json",
         "docs/qualification/evidence/F565-as2-encrypted-message-seal.json",
+        "docs/qualification/evidence/F569-durable-as2-outbound-preparation.json",
         "docs/qualification/evidence/F439-dav-delivery-transport.json",
         "docs/qualification/evidence/F442-direct-dav-delivery.json",
         "docs/qualification/evidence/F445-resume-native-terminal.json",
@@ -1192,6 +1193,7 @@
         "docs/qualification/evidence/F465-native-dav-setup-refusal.json"
       ],
       "remaining_details": [
+        "F569 binds a released source revision, peer pins and selected HTTPS target to one durable encrypted AS2 envelope. The native CLI recovered the exact ciphertext, Message-ID and Date after reopening without signing references. Real schema-69 PostgreSQL and stock OpenSSL passed. Native Linux, approved HTTP send and receive, durable MDNs, rollover and stock AS2 application qualification remain due.",
         "F010 verifies durable held intake for configured new revisions, exact CSV contracts, separate hash/revision-bound release and ordinary delivery of released bytes. Antivirus/ICAP/DLP, cryptographic signatures/encryption, other formats/transforms, re-scan/exception governance, retrospective policy and the complete business-file journey remain mandatory.",
         "F011 adds bounded OpenPGP detached binary-signature verification using explicit full-fingerprint public signer versions, exact source/sidecar/report binding and current revocation/expiry gates. Encryption/decryption/private signing, antivirus/ICAP/DLP, broader protocols/algorithms/peers, re-scan/exception governance, retrospective policy and full business receipt remain mandatory.",
         "F012 implements approved recipient encryption with independent GnuPG Curve25519/RSA3072 AES256 SEIPDv1/MDC decryption and signature verification. Application decryption/private signing, independent SEIPDv2/OCB/v6 and wider peers, antivirus/ICAP/DLP, other transforms/protocols, governed re-scan/rebind and complete business receipt remain mandatory.",

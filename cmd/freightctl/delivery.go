@@ -12,13 +12,14 @@ import (
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/delivery"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
 func runDelivery(ctx context.Context, command, dsn, token, tenant, partner, storage, input, key, id, hash, output string, revision, maxFile, maxStored int64) error {
 	if maxFile < 1 || maxFile > 1<<30 {
 		return errors.New("invalid delivery file budget")
 	}
-	if command == "delivery-receipt-export" {
+	if command == "delivery-receipt-export" || command == "as2-outbound-export" {
 		if err := validatePortableOutput(output); err != nil {
 			return err
 		}
@@ -35,7 +36,8 @@ func runDelivery(ctx context.Context, command, dsn, token, tenant, partner, stor
 	}
 	defer db.Pool.Close()
 	custodyService := &custody.Service{DB: db, MaxFile: maxFile, MaxStored: maxStored}
-	if command == "delivery-create" || command == "delivery-work" || command == "delivery-reconcile" {
+	if command == "delivery-create" || command == "delivery-work" || command == "delivery-reconcile" ||
+		command == "as2-outbound-prepare" || command == "as2-outbound-export" {
 		disk, err := custody.OpenExisting(storage)
 		if err != nil {
 			return err
@@ -46,6 +48,25 @@ func runDelivery(ctx context.Context, command, dsn, token, tenant, partner, stor
 	service := &delivery.Service{Custody: custodyService}
 	var result any
 	switch command {
+	case "as2-outbound-prepare":
+		selected, readErr := secure.ReadSecret(input, 16<<10)
+		if readErr != nil {
+			return readErr
+		}
+		var request struct {
+			delivery.AS2PreparationRequest
+			Keys delivery.AS2KeyFiles `json:"key_files"`
+		}
+		decodeErr := workflow.Decode(selected.Bytes, &request)
+		selected.Close()
+		if decodeErr != nil {
+			return errors.New("invalid AS2 preparation request JSON")
+		}
+		result, err = service.PrepareAS2(ctx, scope, key, request.AS2PreparationRequest, request.Keys)
+	case "as2-outbound-export":
+		return writePortableArtifact(ctx, output, "as2-envelope", func(staged io.Writer) (*store.AS2Preparation, error) {
+			return service.ExportAS2Preparation(ctx, scope, id, hash, staged)
+		}, os.Stdout)
 	case "delivery-create":
 		f, openErr := os.Open(input)
 		if openErr != nil {

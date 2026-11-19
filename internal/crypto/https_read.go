@@ -59,11 +59,18 @@ func httpsReadServerName(name string) bool {
 	return true
 }
 
-func ValidateHTTPSReadDestination(d HTTPSReadDestination) error {
-	host, port, err := net.SplitHostPort(d.Address)
+// ValidHTTPSPeer checks the two independently pinned parts of an HTTPS peer.
+// The address is a canonical numeric socket and the name is the TLS identity.
+func ValidHTTPSPeer(address, serverName string) bool {
+	host, port, err := net.SplitHostPort(address)
 	n, portErr := strconv.Atoi(port)
 	ip := net.ParseIP(host)
-	if err != nil || ip == nil || ip.String() != host || ip.IsUnspecified() || ip.IsMulticast() || portErr != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port || !httpsReadServerName(d.ServerName) {
+	return err == nil && ip != nil && ip.String() == host && !ip.IsUnspecified() && !ip.IsMulticast() &&
+		portErr == nil && n >= 1 && n <= 65535 && strconv.Itoa(n) == port && httpsReadServerName(serverName)
+}
+
+func ValidateHTTPSReadDestination(d HTTPSReadDestination) error {
+	if !ValidHTTPSPeer(d.Address, d.ServerName) {
 		return ErrHTTPSRead
 	}
 	credentialRef, credentialHash := d.TokenFile, d.TokenSHA256

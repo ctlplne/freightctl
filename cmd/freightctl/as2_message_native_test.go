@@ -45,18 +45,9 @@ func TestNativeAS2EncryptedMessage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	certificate := func(name, usage string) {
-		t.Helper()
-		ssl("req", "-new", "-newkey", "rsa:3072", "-noenc", "-x509", "-sha256", "-days", "1",
-			"-subj", "/CN=freightctl-AS2-"+name, "-addext", "basicConstraints=critical,CA:FALSE",
-			"-addext", "keyUsage=critical,"+usage, "-addext", "extendedKeyUsage=emailProtection",
-			"-keyout", name+".key", "-out", name+".pem")
-		ssl("x509", "-in", name+".pem", "-outform", "DER", "-out", name+".der")
-		ssl("pkcs8", "-topk8", "-nocrypt", "-in", name+".key", "-outform", "DER", "-out", name+".pkcs8")
-	}
-	certificate("sender", "digitalSignature")
-	certificate("recipient", "keyEncipherment")
-	certificate("other", "digitalSignature")
+	generateAS2PeerCertificate(ssl, "sender", "digitalSignature")
+	generateAS2PeerCertificate(ssl, "recipient", "keyEncipherment")
+	generateAS2PeerCertificate(ssl, "other", "digitalSignature")
 	entity := []byte("Content-Type: application/octet-stream\r\nContent-Transfer-Encoding: binary\r\n\r\nAS2 fixture\x00\xff\r\n")
 	write("source.mime", entity)
 	ssl("cms", "-sign", "-binary", "-crlfeol", "-in", "source.mime", "-signer", "sender.pem",
@@ -197,4 +188,13 @@ func TestNativeAS2EncryptedMessage(t *testing.T) {
 		t.Fatal("a wrong signing key or recipient role wrote an outbound artifact")
 	}
 	t.Log("independent OpenSSL decrypted and verified the native outbound envelope and matched the original binary entity")
+}
+
+func generateAS2PeerCertificate(ssl func(...string), name, usage string) {
+	ssl("req", "-new", "-newkey", "rsa:3072", "-noenc", "-x509", "-sha256", "-days", "1",
+		"-subj", "/CN=freightctl-AS2-"+name, "-addext", "basicConstraints=critical,CA:FALSE",
+		"-addext", "keyUsage=critical,"+usage, "-addext", "extendedKeyUsage=emailProtection",
+		"-keyout", name+".key", "-out", name+".pem")
+	ssl("x509", "-in", name+".pem", "-outform", "DER", "-out", name+".der")
+	ssl("pkcs8", "-topk8", "-nocrypt", "-in", name+".key", "-outform", "DER", "-out", name+".pkcs8")
 }

@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "id": "F569",
+  "observed_at": "2026-11-19",
+  "base_candidate": "41e56a3b51dd3ff93cbee34d18d222b72a0617e4",
+  "qualification_claim": false,
+  "scope": "Actor-bound durable preparation and protected export of a signed encrypted AS2 envelope from a released custody revision.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "log": {
+      "sha256": "79908aeb415dc166736adf47256be9a83108a48556683e9b8cdf330d6cd63ce2",
+      "bytes": 40
+    },
+    "observation": "The earlier native binary had only offline sealing and returned unknown command for as2-outbound-prepare."
+  },
+  "green": {
+    "environment": {
+      "host": "darwin/arm64",
+      "go": "1.27.4",
+      "openssl": "4.0.3",
+      "postgres": "16.15-alpine",
+      "postgres_loopback": true,
+      "postgres_memory_bytes": 201326592,
+      "postgres_cpus": 1
+    },
+    "native_binary": {
+      "sha256": "394be9f61e166a986238fc39807085f0a80cb09d3b93f3476abaa5970c7d5f2d",
+      "bytes": 36363442
+    },
+    "schema_upgrade_and_native_race_log": {
+      "sha256": "c89eef3ddf171d00c607f25a8ed3eb5a7a9fe360957e66692de9711d63d52303",
+      "bytes": 1296
+    },
+    "schema_before": {
+      "version": 68,
+      "metadata_tables": 79,
+      "forced_rls_tables": 78
+    },
+    "schema_after": {
+      "version": 69,
+      "metadata_tables": 80,
+      "forced_rls_tables": 79
+    },
+    "assertions": [
+      "The real task-owned schema-68 upgrade preserved the earlier checksums and original synthetic account and journal hashes. The new exact digest and non-owner runtime role checks passed.",
+      "A separate holder of the existing custody generation lock blocked new preparation. Releasing it allowed a single durable preparation.",
+      "A bounded original binary payload became a protected ciphertext with one journal event. Independent OpenSSL decrypted CMS, verified the pinned signing certificate, and recovered the exact MIME headers and binary payload.",
+      "A new CLI process recovered the same definition, Message-ID, Date, digest and exact ciphertext while signing references were unavailable.",
+      "A changed path conflicted. Another authorized manager and a wrong definition digest could not export. Reconciliation observed exactly one verified source and one verified ciphertext.",
+      "PostgreSQL refused to commit a preparation event without its corresponding immutable record.",
+      "The existing independent MDN and encrypted-message native tests passed again."
+    ]
+  },
+  "affected_race_log": {
+    "sha256": "5e2e1b61532a95baf89822710917d26f068ea6a71bd8a443a0a7dd08caf2647e",
+    "bytes": 291
+  },
+  "source_vulnerability": {
+    "tool": "govulncheck 1.9.0",
+    "report": {
+      "sha256": "9138b024a9d75e6710b6fb9a607cc01d6760c6afdf8842696da3e0bf99c2dd3a",
+      "bytes": 704641
+    },
+    "symbol_findings": 0,
+    "package_findings": 0,
+    "module_findings": [
+      "GO-2026-5932"
+    ]
+  },
+  "static_checks": [
+    "integration and cmspeer tagged Go vet",
+    "native workflow lint",
+    "metadata and FTPS evidence contract checks",
+    "retained profile regression checks",
+    "record references and diff whitespace"
+  ],
+  "sources": {
+    "cmd/freightctl/as2_mdn_native_test.go": "4d4314df517b35250c21186332dd28c2cb305bd2639973849754bd1a022d9b9b",
+    "cmd/freightctl/as2_message_native_test.go": "c0aa4eb4a3dac0cf72a28bd86b38706e7a8ca87f4fbe7ace4658168b75af2ade",
+    "cmd/freightctl/as2_preparation_integration_test.go": "54ad956fdd0189489839d4d2ae4a3a912dce430c6bee5cfa23f9640ed5504d94",
+    "cmd/freightctl/delivery.go": "2074d945a0cb43ec0bfdd0f94dcadaf155281898366d828ede8bb092ac52fa34",
+    "cmd/freightctl/main.go": "337b044ef599ac62a7756973a3b45a23b18feb0d18f2229acce72f447971013f",
+    "internal/crypto/https_read.go": "ede3520b1a37067192d6442e119c573d42041a9616a7400b047273375e2bc27d",
+    "internal/custody/reconcile.go": "30279a5af27ec0f725d33d2af62cd50302c62bd5a7ed8cdabc540e826168e5a2",
+    "internal/delivery/as2_preparation.go": "acc3cea8d9e926df3e3bf64131f4d0eb37c12bc323a23c24bc85915e2e557668",
+    "internal/store/069_as2_prepared_messages.sql": "c39ed196055fdffa725371be436f246ebe5c1dd197a95110cbf192b068632d9b",
+    "internal/store/as2_preparation.go": "fafa51c0f8324087a393b37d6268734537bf4bd90979ef97e8fe6eb092a7bb86",
+    "internal/store/encryption.go": "49346a36e63e57603ff5cf028c4a8dee6123258ba6a4c158ca26fde4bf1fd76d",
+    "internal/store/store.go": "7c6112cbbd6962d702f174810b0a0d1b2252aab41b8213a66289b4b75e4996a6",
+    "scripts/metadata_contract.py": "8c3fb59585b3c0841a91ae90ac9200f84b78043263b4415960b51dad364a3c0f",
+    "scripts/test-ci-metadata-summary.py": "1eaa4db8b4e8a87333636463acea4490afc5726534c4cfbf06ad3e5cffd2eae0",
+    ".github/workflows/native-linux.yml": "ab0c5cfa47ce93066db446c36f8b0ef5eff09b4e2d399c1567d78ad375b56e72"
+  },
+  "remaining": "Native Linux exact replay, a separately approved HTTP send and durable receipt state, stock AS2 application, receiver custody, certificate rollover, and large-stream qualification remain due."
+}

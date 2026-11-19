@@ -90,8 +90,23 @@ func (s *Store) EncryptionWorkerSlot(ctx context.Context) (func() error, func(),
 // The single custody reservation also excludes ordinary upload admission. A
 // session lock can survive short authorization transactions without holding key
 // or delivery rows across cryptography; process death releases it automatically.
+const custodyGenerationLock int64 = 721815034
+
 func (s *Store) CustodyGenerationSlot(ctx context.Context) (func() error, func(), error) {
-	return s.encryptionLock(ctx, 721815034, false)
+	return s.encryptionLock(ctx, custodyGenerationLock, false)
+}
+
+// TryCustodyGeneration excludes other writers and reconciliation through this
+// transaction's commit or rollback, without taking another pooled connection.
+func (t *Transaction) TryCustodyGeneration(ctx context.Context) error {
+	var acquired bool
+	if err := t.Tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1)`, custodyGenerationLock).Scan(&acquired); err != nil {
+		return err
+	}
+	if !acquired {
+		return ErrLimit
+	}
+	return nil
 }
 func (s *Store) encryptionLock(ctx context.Context, id int64, slots bool) (func() error, func(), error) {
 	c, err := s.Pool.Acquire(ctx)

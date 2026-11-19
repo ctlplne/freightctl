@@ -545,6 +545,13 @@ have failed jobs. The guarded fast-forward to `41e56a3` scanned seven
 owner-authored and owner-committed commits with zero Gitleaks findings.
 The 18 applicable original runs include native Chrome and OpenSSL.
 
+[F569](docs/qualification/evidence/F569-durable-as2-outbound-preparation.json)
+binds a released custody revision to one signed encrypted AS2 envelope.
+Independent OpenSSL recovered the exact MIME bytes. A fresh CLI recovered
+the original ciphertext, Message-ID and Date with signing references
+unavailable. The real schema-68 upgrade preserved its fixture and added
+one forced-RLS table. Approved HTTP delivery and receipts remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

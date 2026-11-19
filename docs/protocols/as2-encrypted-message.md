@@ -59,11 +59,69 @@ freightctl as2-message-seal \
 The command uses a fresh encryption key and nonce for each new envelope,
 then seals and syncs the DER file. Keep that exact file and its envelope
 digest for subsequent handoff. The `signed_entity_sha256` field identifies
-the original entity used for SHA-256 MIC checks. A live retry must use the
-original prepared bytes, message ID and approved endpoint.
+the original entity used for SHA-256 MIC checks.
 
-HTTP sending and receiving, admission into durable custody, receipt creation
-and recovery, certificate rollover, large-file streaming and independent
-stock AS2 application qualification remain required. The acceptance matrix
-also tracks the reviewed encryption suites needed by those peers.
+## Prepare a durable envelope from custody
+
+`as2-outbound-prepare` takes an already accepted, readable and released file
+revision. Use a root-scoped account with `read`, `deliver`, `admin` and
+`connections_manage` in the source partner. Set the request file to owner-only
+access and supply these fields.
+
+- `schema_version` is `1`. `file_id` is the original custody UUID.
+- `as2_from` and `as2_to` are the configured peer IDs. This profile accepts
+  letters, digits, dots, underscores and hyphens. `media_type` is the
+  canonical MIME type, such as `application/octet-stream`. freightctl writes
+  CRLF headers and keeps the file bytes in binary transfer encoding. The
+  complete signed entity, including the headers, has an 8 MiB limit.
+- `target` contains `address`, `server_name`, `path` and `ca_sha256`. Give
+  the exact numeric address and port, independent TLS name, canonical
+  absolute path and lowercase SHA-256 hex digest for the destination trust
+  material. The command binds these values for effect review.
+- `signer_certificate_sha256` and `recipient_certificate_sha256` pin the
+  two DER certificates. The local `key_files` object supplies
+  `signer_certificate_reference`, `signer_key_reference` and
+  `recipient_certificate_reference`. Use protected file paths. The key
+  reference points to the sender's PKCS#8 DER key.
+
+```sh
+freightctl as2-outbound-prepare \
+  --tenant "$tenant_id" --partner "$partner_id" \
+  --dsn-file .private/pg-runtime.dsn --token-file .private/sender.token \
+  --storage .private/custody --request-file .private/as2-preparation.json \
+  --idempotency-key "$preparation_key"
+```
+
+Keep the key and the returned preparation ID and definition digest. The
+command seals the ciphertext in the configured custody store before
+committing the preparation and `AS2MessagePrepared` event together in
+PostgreSQL. The event records the source revision, destination, certificate
+pins, message ID, Date, MIC digest, and ciphertext digest and length. Key
+file paths and file contents stay out of that event.
+
+If the command reply is lost, submit the same request with the original
+key. The same actor and authority revision can recover the original
+Message-ID, Date and ciphertext digest from a fresh process. Recovery
+verifies the recorded custody object and current source authority. Key files
+are needed only for new preparation. If storage sealed bytes before a failed
+database commit, reconciliation can report the untracked object for review.
+
+```sh
+freightctl as2-outbound-export \
+  --tenant "$tenant_id" --partner "$partner_id" \
+  --dsn-file .private/pg-runtime.dsn --token-file .private/sender.token \
+  --storage .private/custody --prepared-id "$preparation_id" \
+  --definition-hash "$preparation_sha256" --output .private/outbound.p7m
+```
+
+Export checks the same actor, authority revision, source release and definition
+digest. The output must be a new path inside a private directory. The command
+verifies the ciphertext length and digest before publishing the read-only DER
+file. This is the envelope to reuse with the original Message-ID and Date
+after a future dispatch approval.
+
+Approved HTTP dispatch, receiving into custody, durable sync and async
+receipts, ambiguous send recovery, certificate rollover, large-file streaming
+and stock AS2 application qualification remain required. The acceptance matrix
+tracks the encryption suites needed by those peers.
 [AS2 acceptance contract](../qualification/protocol-profiles.json)

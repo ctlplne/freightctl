@@ -101,7 +101,7 @@ func (s *Service) Reconcile(ctx context.Context, scope store.Scope) (*Reconcilia
 	if err = s.Disk.CheckIdentity(); err != nil {
 		return nil, err
 	}
-	rows, err := t.Tx.Query(ctx, `SELECT file_id::text,size_bytes,sha256,'file' FROM files UNION ALL SELECT object_id::text,size_bytes,sha256,'checkpoint' FROM upload_chunks UNION ALL SELECT object_id::text,size_bytes,sha256,'signature' FROM file_signatures UNION ALL SELECT object_id::text,size_bytes,sha256,'ciphertext' FROM delivery_ciphertexts ORDER BY 1 LIMIT 10001`)
+	rows, err := t.Tx.Query(ctx, `SELECT file_id::text,size_bytes,sha256,'file' FROM files UNION ALL SELECT object_id::text,size_bytes,sha256,'checkpoint' FROM upload_chunks UNION ALL SELECT object_id::text,size_bytes,sha256,'signature' FROM file_signatures UNION ALL SELECT object_id::text,size_bytes,sha256,'ciphertext' FROM delivery_ciphertexts UNION ALL SELECT prepared_id::text,size_bytes,sha256,'ciphertext' FROM as2_prepared_messages ORDER BY 1 LIMIT 10001`)
 	if err != nil {
 		return nil, err
 	}
