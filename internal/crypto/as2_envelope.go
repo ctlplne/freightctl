@@ -30,9 +30,23 @@ var (
 	oidMGF1         = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 8}
 )
 
-type authEnvelopeContentInfo struct {
+// The zero value selects AuthEnvelopedData with AES-256-GCM. EnvelopedData
+// is a separate outbound choice for a peer that requires that container.
+type AS2EnvelopeProfile string
+
+const AS2EnvelopeAES256CBC AS2EnvelopeProfile = "cms-enveloped-data-aes256-cbc-rsa-oaep-sha256-v1"
+
+func (p AS2EnvelopeProfile) Valid() bool { return p == "" || p == AS2EnvelopeAES256CBC }
+
+type as2EnvelopeContentInfo struct {
 	Type asn1.ObjectIdentifier
 	Data asn1.RawValue `asn1:"explicit,tag:0"`
+}
+
+type as2EnvelopedData struct {
+	Version    int
+	Recipients []envelopeRecipient `asn1:"set"`
+	Encrypted  envelopeCiphertext
 }
 
 type authEnvelope struct {
@@ -112,8 +126,8 @@ func OpenAS2Envelope(wire, certificate, pkcs8 []byte, pin string, now time.Time)
 }
 
 // SealAS2Envelope encrypts an already signed MIME message for the exact peer.
-func SealAS2Envelope(signed, certificate []byte, pin string, now time.Time) ([]byte, error) {
-	if len(signed) == 0 || len(signed) > MaxAS2SignedMessage {
+func SealAS2Envelope(profile AS2EnvelopeProfile, signed, certificate []byte, pin string, now time.Time) ([]byte, error) {
+	if !profile.Valid() || len(signed) == 0 || len(signed) > MaxAS2SignedMessage {
 		return nil, ErrAS2Envelope
 	}
 	peer, public := parseAS2Leaf(certificate, pin, x509.KeyUsageKeyEncipherment, now)
@@ -133,16 +147,6 @@ func SealAS2Envelope(signed, certificate []byte, pin string, now time.Time) ([]b
 	if err != nil {
 		return nil, ErrAS2Envelope
 	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, ErrAS2Envelope
-	}
-	nonce := make([]byte, gcm.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, ErrAS2Envelope
-	}
-	sealed := gcm.Seal(nil, nonce, signed, nil)
-	payloadLen := len(sealed) - gcm.Overhead()
 	sha := pkix.AlgorithmIdentifier{Algorithm: pkcs7.OIDDigestAlgorithmSHA256}
 	maskHash, err := asn1.Marshal(sha)
 	if err != nil {
@@ -154,16 +158,34 @@ func SealAS2Envelope(signed, certificate []byte, pin string, now time.Time) ([]b
 	if err != nil {
 		return nil, ErrAS2Envelope
 	}
+	recipient := envelopeRecipient{
+		ID:        envelopeIssuerSerial{Issuer: asn1.RawValue{FullBytes: peer.RawIssuer}, Serial: peer.SerialNumber},
+		Algorithm: pkix.AlgorithmIdentifier{Algorithm: oidRSAOAEP, Parameters: asn1.RawValue{FullBytes: oaep}},
+		Key:       wrapped,
+	}
+	if profile == AS2EnvelopeAES256CBC {
+		return sealAS2EnvelopedData(block, signed, recipient)
+	}
+	return sealAS2AuthEnvelopedData(block, signed, recipient)
+}
+
+func sealAS2AuthEnvelopedData(block cipher.Block, signed []byte, recipient envelopeRecipient) ([]byte, error) {
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, ErrAS2Envelope
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, ErrAS2Envelope
+	}
+	sealed := gcm.Seal(nil, nonce, signed, nil)
+	payloadLen := len(sealed) - gcm.Overhead()
 	params, err := asn1.Marshal(as2GCMParameters{Nonce: nonce, TagSize: gcm.Overhead()})
 	if err != nil {
 		return nil, ErrAS2Envelope
 	}
-	content, err := asn1.Marshal(authEnvelope{
-		Recipients: []envelopeRecipient{{
-			ID:        envelopeIssuerSerial{Issuer: asn1.RawValue{FullBytes: peer.RawIssuer}, Serial: peer.SerialNumber},
-			Algorithm: pkix.AlgorithmIdentifier{Algorithm: oidRSAOAEP, Parameters: asn1.RawValue{FullBytes: oaep}},
-			Key:       wrapped,
-		}},
+	return marshalAS2Envelope(oidAuthEnvelope, authEnvelope{
+		Recipients: []envelopeRecipient{recipient},
 		Encrypted: envelopeCiphertext{
 			Type:      pkcs7.OIDData,
 			Algorithm: pkix.AlgorithmIdentifier{Algorithm: pkcs7.OIDEncryptionAlgorithmAES256GCM, Parameters: asn1.RawValue{FullBytes: params}},
@@ -171,11 +193,42 @@ func SealAS2Envelope(signed, certificate []byte, pin string, now time.Time) ([]b
 		},
 		Tag: sealed[payloadLen:],
 	})
+}
+
+func sealAS2EnvelopedData(block cipher.Block, signed []byte, recipient envelopeRecipient) ([]byte, error) {
+	iv := make([]byte, aes.BlockSize)
+	if _, err := rand.Read(iv); err != nil {
+		return nil, ErrAS2Envelope
+	}
+	params, err := asn1.Marshal(iv)
 	if err != nil {
 		return nil, ErrAS2Envelope
 	}
-	wire, err := asn1.Marshal(authEnvelopeContentInfo{
-		Type: oidAuthEnvelope, Data: asn1.RawValue{Class: 2, Tag: 0, IsCompound: true, Bytes: content},
+	padding := aes.BlockSize - len(signed)%aes.BlockSize
+	padded := ProtectBytes(make([]byte, len(signed)+padding))
+	defer padded.Close()
+	copy(padded.Bytes, signed)
+	for i := len(signed); i < len(padded.Bytes); i++ {
+		padded.Bytes[i] = byte(padding)
+	}
+	cipher.NewCBCEncrypter(block, iv).CryptBlocks(padded.Bytes, padded.Bytes)
+	return marshalAS2Envelope(pkcs7.OIDEnvelopedData, as2EnvelopedData{
+		Recipients: []envelopeRecipient{recipient},
+		Encrypted: envelopeCiphertext{
+			Type:      pkcs7.OIDData,
+			Algorithm: pkix.AlgorithmIdentifier{Algorithm: pkcs7.OIDEncryptionAlgorithmAES256CBC, Parameters: asn1.RawValue{FullBytes: params}},
+			Data:      asn1.RawValue{Class: 2, Tag: 0, Bytes: padded.Bytes},
+		},
+	})
+}
+
+func marshalAS2Envelope(oid asn1.ObjectIdentifier, data any) ([]byte, error) {
+	content, err := asn1.Marshal(data)
+	if err != nil {
+		return nil, ErrAS2Envelope
+	}
+	wire, err := asn1.Marshal(as2EnvelopeContentInfo{
+		Type: oid, Data: asn1.RawValue{Class: 2, Tag: 0, IsCompound: true, Bytes: content},
 	})
 	if err != nil || len(wire) > MaxAS2Envelope {
 		return nil, ErrAS2Envelope
@@ -217,7 +270,7 @@ func readAS2Envelope(wire []byte, peer *x509.Certificate) (*envelopeRecipient, a
 	if !boundedCMSDER(wire, 0, &budget) {
 		return nil, empty, false
 	}
-	var outer authEnvelopeContentInfo
+	var outer as2EnvelopeContentInfo
 	if !exactCMSDER(wire, &outer) || !outer.Type.Equal(oidAuthEnvelope) || !cmsTag(outer.Data, 2, 0) {
 		return nil, empty, false
 	}

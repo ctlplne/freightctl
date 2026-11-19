@@ -49,6 +49,10 @@ func TestNativeAS2OutboundReceiptRollover(t *testing.T) {
 		"async-rollover", "contracted-replay-rollover"})
 }
 
+func TestNativeAS2EnvelopedDataDelivery(t *testing.T) {
+	testNativeAS2HTTPDelivery(t, []string{"enveloped-cbc"})
+}
+
 func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
@@ -253,11 +257,21 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 				RecipientPin: secure.Digest(readAS2Fixture(t, filepath.Join(dir, "recipient.der"))),
 			}
 			req.Keys = delivery.AS2KeyFiles{SignerCertificate: filepath.Join(dir, "sender.der"), SignerKey: filepath.Join(dir, "sender.pkcs8"), Recipient: filepath.Join(dir, "recipient.der")}
+			if kind == "enveloped-cbc" {
+				req.EnvelopeProfile = secure.AS2EnvelopeAES256CBC
+			}
 			var prepared delivery.AS2PreparationResult
 			if json.Unmarshal(cli(t, "as2-outbound-prepare", "--request-file", requestPath(t, kind+"-prepare", req), "--idempotency-key", kind+"-prepare"), &prepared) != nil || prepared.Preparation == nil {
 				t.Fatal("missing durable preparation")
 			}
 			record := prepared.Preparation
+			if kind == "enveloped-cbc" {
+				changed := req
+				changed.EnvelopeProfile = ""
+				if _, err := runCLI(owner, "as2-outbound-prepare", "--request-file", requestPath(t, "changed-envelope", changed), "--idempotency-key", kind+"-prepare"); !as2CLIError(err, store.ErrConflict) || posts.Load() != start {
+					t.Fatal("an existing preparation acquired a different envelope profile", err)
+				}
+			}
 			draft := delivery.Request{FileID: source.ID, AS2: &delivery.AS2Selection{
 				PreparedID: record.ID, PreparationSHA256: record.DefinitionSHA256, CAReference: caRef, ReceiptReference: receiptRef, ReceiptPin: receiptPin,
 			}}
@@ -311,6 +325,31 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 				t.Fatal("missing AS2 delivery draft")
 			}
 			d := created.Delivery
+			if kind == "enveloped-cbc" {
+				tx, err := db.Begin(ctx, scope)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var changed delivery.Definition
+				if json.Unmarshal(d.Definition, &changed) != nil || changed.AS2 == nil {
+					tx.Tx.Rollback(ctx)
+					t.Fatal("missing AS2 definition for the profile binding proof")
+				}
+				changed.AS2.Message.EnvelopeProfile = ""
+				wire, err := json.Marshal(changed)
+				if err != nil {
+					tx.Tx.Rollback(ctx)
+					t.Fatal(err)
+				}
+				forged := *d
+				forged.ID, forged.Definition, forged.DefinitionHash = secure.NewID(), wire, secure.Digest(wire)
+				err = tx.SaveDelivery(ctx, &forged, 0)
+				tx.Tx.Rollback(ctx)
+				var refused *pgconn.PgError
+				if !errors.As(err, &refused) || refused.Code != "23514" || refused.Message != "invalid exact AS2 delivery definition or authority" {
+					t.Fatal("PostgreSQL allowed the delivery to relabel its sealed envelope", err)
+				}
+			}
 			if kind == "positive" {
 				var replay delivery.Result
 				if json.Unmarshal(cli(t, "delivery-create", "--request-file", input, "--idempotency-key", kind+"-draft"), &replay) != nil ||
@@ -329,6 +368,9 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 			}
 			if preview.Definition.Effect.AS2.ReceiptURL != receiptURL {
 				t.Fatal("the independent review did not bind the exact callback URL")
+			}
+			if preview.Definition.Effect.AS2.Message.EnvelopeProfile != req.EnvelopeProfile {
+				t.Fatal("dispatch review changed the sealed envelope profile")
 			}
 			if contract := draft.AS2.ReceiverContract; contract != nil &&
 				(preview.Definition.Effect.AS2.ReceiverContract == nil || *preview.Definition.Effect.AS2.ReceiverContract != *contract) {
@@ -414,7 +456,7 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 			}
 			wantState, wantCode := "ambiguous", "as2_http_reply_unconfirmed"
 			switch kind {
-			case "positive", "trust-retry", "rollover-successor-sync", "rollover-previous-sync":
+			case "positive", "trust-retry", "rollover-successor-sync", "rollover-previous-sync", "enveloped-cbc":
 				wantState, wantCode = "succeeded", "as2_signed_mdn_observed"
 				if observed.MDN.Disposition != "processed" || observed.MDN.MIC != record.SignedEntitySHA256 ||
 					observed.MDN.Durability != "unknown" || observed.MDN.Business != "unknown" {
@@ -884,10 +926,14 @@ func receiveAS2HTTPSFixture(r *http.Request, dir string, service *delivery.Servi
 		(attempt.receiptURL != "" && (len(options) != 1 || options[0] != attempt.receiptURL)) {
 		return errors.New("AS2 peer observed a different receipt route from the reviewed delivery")
 	}
+	contentType := "application/pkcs7-mime; smime-type=authEnveloped-data; name=smime.p7m"
+	if attempt.kind == "enveloped-cbc" {
+		contentType = "application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m"
+	}
 	if r.Method != http.MethodPost || r.ProtoMajor != 1 || r.TLS == nil || r.TLS.Version != secure.TLSConfig().MinVersion ||
 		r.URL.Path != "/as2/"+attempt.kind || r.URL.RawQuery != "" ||
 		r.Header.Get("AS2-From") != from || r.Header.Get("AS2-To") != to || r.Header.Get("Message-ID") != original.MessageID ||
-		r.Header.Get("Date") != original.Date || r.Header.Get("Content-Type") != "application/pkcs7-mime; smime-type=authEnveloped-data; name=smime.p7m" ||
+		r.Header.Get("Date") != original.Date || r.Header.Get("Content-Type") != contentType ||
 		r.Header.Get("Content-Transfer-Encoding") != "binary" ||
 		r.Header.Get("Disposition-Notification-Options") != "signed-receipt-protocol=required,pkcs7-signature; signed-receipt-micalg=required,sha-256" ||
 		r.Header.Get("Disposition-Notification-To") == "" || r.ContentLength != original.EnvelopeSize {
@@ -899,6 +945,16 @@ func receiveAS2HTTPSFixture(r *http.Request, dir string, service *delivery.Servi
 	}
 	if err = os.WriteFile(filepath.Join(dir, "http-incoming.der"), body, 0600); err != nil {
 		return err
+	}
+	if attempt.kind == "enveloped-cbc" {
+		if err = as2HTTPSOpenSSL(r.Context(), dir, "cms", "-cmsout", "-print", "-inform", "DER", "-in", "http-incoming.der", "-out", "http-cms-inspect.txt"); err != nil {
+			return err
+		}
+		structure, err := os.ReadFile(filepath.Join(dir, "http-cms-inspect.txt"))
+		if err != nil || !bytes.Contains(structure, []byte("1.2.840.113549.1.7.3")) ||
+			!bytes.Contains(structure, []byte("2.16.840.1.101.3.4.1.42")) || !bytes.Contains(structure, []byte("1.2.840.113549.1.1.7")) {
+			return errors.New("stock OpenSSL did not identify CMS EnvelopedData, AES-256-CBC and RSA-OAEP")
+		}
 	}
 	if err = as2HTTPSOpenSSL(r.Context(), dir, "cms", "-decrypt", "-binary", "-inform", "DER", "-in", "http-incoming.der",
 		"-recip", "recipient.pem", "-inkey", "recipient.key", "-out", "http-signed.mime"); err != nil {

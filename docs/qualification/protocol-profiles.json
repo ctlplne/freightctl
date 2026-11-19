@@ -353,6 +353,7 @@
         "F582 accepts a current or previous complete sender verification and recipient decryption pair on inbound AS2. The exact pins stay bound to the outcome. Mixed pairs, expired previous-pair replays, and work that waits on custody past the database cutoff are refused.",
         "F583 uses one operator-authorized synchronous replay under a reviewed receiver contract. The original envelope, Date and Message-ID are preserved under a fresh fenced POST. The saved signed reply can settle the same delivery. The database refuses a third POST authorization after a second lost reply.",
         "F584 binds the original receipt verification leaf and one scheduled successor to an outbound AS2 delivery and its approval. PostgreSQL bounds both certificates for new receipt evidence. Inline replies, late callbacks and contracted replay record the actual leaf while preserving the original Message-ID and MIC.",
+        "F585 adds a separate explicit outbound CMS EnvelopedData profile using AES-256-CBC, RSA-OAEP SHA-256 and an inner SHA-256 RSA signature. Review and persistence bind the selected type to the original encrypted bytes. A stock Mendelson b69 parser opened those transmitted bytes. A complete stock AS2 server exchange remains open.",
         "Pin the HTTP and encrypted CMS transport profiles, callback authority, identifier rollover and canonicalization for both complete HTTP roles. Qualify sync and async MDNs with a stock AS2 application."
       ],
       "qualification": {}

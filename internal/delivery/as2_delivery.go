@@ -53,7 +53,7 @@ func (a *AS2Definition) postRequest() secure.AS2PostRequest {
 		Address: a.Target.Address, ServerName: a.Target.ServerName, Target: a.Target.Path,
 		CARef: a.CAReference, CASHA256: a.Target.CASHA256, From: a.From, To: a.To,
 		MessageID: m.MessageID, Date: m.Date, EnvelopeSHA256: m.EnvelopeSHA256, EnvelopeSize: m.EnvelopeSize,
-		ReceiptURL: a.ReceiptURL,
+		ReceiptURL: a.ReceiptURL, EnvelopeProfile: m.EnvelopeProfile,
 	}
 }
 
@@ -112,7 +112,7 @@ func (s *Service) createAS2Delivery(ctx context.Context, scope store.Scope, key 
 		Profile: as2DeliveryProfile,
 		Message: store.AS2DispatchMessage{PreparedID: record.ID, PreparationSHA256: record.DefinitionSHA256,
 			MessageID: record.MessageID, Date: record.Date, EnvelopeSize: record.EnvelopeSize,
-			EnvelopeSHA256: record.EnvelopeSHA256, SignedEntitySHA256: record.SignedEntitySHA256},
+			EnvelopeSHA256: record.EnvelopeSHA256, SignedEntitySHA256: record.SignedEntitySHA256, EnvelopeProfile: original.Request.EnvelopeProfile},
 		Target: original.Request.Target, From: original.Request.From, To: original.Request.To,
 		SignerPin: original.Request.SignerPin, RecipientPin: original.Request.RecipientPin,
 		CAReference: selected.CAReference, ReceiptReference: selected.ReceiptReference, ReceiptPin: selected.ReceiptPin,

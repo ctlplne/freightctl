@@ -16,9 +16,10 @@ const EncryptedMessageProfile = "as2-authentically-enveloped-signed-mime-v1"
 var ErrEncryptedMessage = errors.New("AS2 encrypted message, recipient or inner sender signature could not be verified")
 
 type MessageRequest struct {
-	Schema       int    `json:"schema_version"`
-	RecipientPin string `json:"recipient_certificate_sha256"`
-	SignerPin    string `json:"signer_certificate_sha256"`
+	Schema          int                       `json:"schema_version"`
+	RecipientPin    string                    `json:"recipient_certificate_sha256"`
+	SignerPin       string                    `json:"signer_certificate_sha256"`
+	EnvelopeProfile secure.AS2EnvelopeProfile `json:"envelope_profile,omitempty"`
 }
 
 type MessageObservation struct {
@@ -33,7 +34,7 @@ type MessageObservation struct {
 // OpenEncryptedMessage authenticates the envelope and then checks the sender
 // signature over the exact MIME bytes. The caller owns the returned Secret.
 func OpenEncryptedMessage(request MessageRequest, envelope, recipient, privateKey, signer []byte, now time.Time) (*secure.Secret, MessageObservation, error) {
-	if !validMessageRequest(request) {
+	if !validMessageRequest(request) || request.EnvelopeProfile != "" {
 		return nil, MessageObservation{}, ErrEncryptedMessage
 	}
 	opened, err := secure.OpenAS2Envelope(envelope, recipient, privateKey, request.RecipientPin, now)
@@ -75,7 +76,7 @@ func SealEncryptedMessage(request MessageRequest, entity, recipient, privateKey,
 	}
 	signedBuffer := secure.ProtectBytes(signed.Bytes())
 	defer signedBuffer.Close()
-	envelope, err := secure.SealAS2Envelope(signedBuffer.Bytes, recipient, request.RecipientPin, now)
+	envelope, err := secure.SealAS2Envelope(request.EnvelopeProfile, signedBuffer.Bytes, recipient, request.RecipientPin, now)
 	if err != nil {
 		return nil, MessageObservation{}, ErrEncryptedMessage
 	}
@@ -105,7 +106,7 @@ func writeSignedBody(signed *bytes.Buffer, boundary string, entity, signature []
 }
 
 func validMessageRequest(request MessageRequest) bool {
-	return request.Schema == 1 && lowerHexSHA256(request.RecipientPin) && lowerHexSHA256(request.SignerPin)
+	return request.Schema == 1 && lowerHexSHA256(request.RecipientPin) && lowerHexSHA256(request.SignerPin) && request.EnvelopeProfile.Valid()
 }
 
 func validMessageEntity(entity []byte) bool {
@@ -121,8 +122,12 @@ func validMessageEntity(entity []byte) bool {
 }
 
 func observeEncryptedMessage(request MessageRequest, envelope, signed []byte) MessageObservation {
+	profile := EncryptedMessageProfile
+	if request.EnvelopeProfile != "" {
+		profile = string(request.EnvelopeProfile)
+	}
 	return MessageObservation{
-		Profile: EncryptedMessageProfile, EnvelopeSHA: secure.Digest(envelope),
+		Profile: profile, EnvelopeSHA: secure.Digest(envelope),
 		EntitySHA: secure.Digest(signed), EntitySize: int64(len(signed)),
 		RecipientPin: request.RecipientPin, SignerPin: request.SignerPin,
 	}

@@ -667,6 +667,14 @@ for inline replies, separate callbacks and the existing exact replay.
 Historical exports retain the signed bytes and verification identity.
 Native Linux and stock AS2 application proof remain due.
 
+[F585](docs/qualification/evidence/F585-as2-outbound-enveloped-data.json)
+adds an explicit outbound CMS EnvelopedData profile for peers that need an
+AES-256-CBC envelope. The review and PostgreSQL bind the profile to the
+original signed MIME, ciphertext and Message-ID. The unmodified Mendelson
+b69 application parser opened the ciphertext from the native POST, and
+OpenSSL verified the exact signed data. A stock server journey and inbound
+EnvelopedData compatibility remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

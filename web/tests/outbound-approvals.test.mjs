@@ -134,6 +134,27 @@ test("AS2 review binds the prepared wire effect and renders the signed receipt l
   ])
     assert.ok(html.includes(expected), expected);
   assert.ok(!html.includes("No recipient encryption"));
+  const enveloped = structuredClone(f);
+  const cmsProfile = "cms-enveloped-data-aes256-cbc-rsa-oaep-sha256-v1";
+  enveloped.preview.definition.effect.as2.message.envelope_profile = cmsProfile;
+  enveloped.view.effect = structuredClone(enveloped.preview.definition.effect);
+  enveloped.preview.definition_hash = dispatchHash(
+    enveloped.preview.definition,
+  );
+  const envelopedDefinition = preview(enveloped).definition;
+  assert.ok(
+    renderToStaticMarkup(
+      createElement(DispatchDetails, { d: envelopedDefinition }),
+    ).includes("CMS EnvelopedData with AES-256-CBC"),
+  );
+  const altered = structuredClone(envelopedDefinition);
+  altered.effect.as2.message.envelope_profile = "legacy-encryption";
+  assert.throws(() => asDispatchDefinition(altered));
+  delete enveloped.preview.definition.effect.as2.message.envelope_profile;
+  enveloped.preview.definition_hash = dispatchHash(
+    enveloped.preview.definition,
+  );
+  assert.throws(() => preview(enveloped));
   for (const mutate of [
     (copy) => (copy.schema_version = 3),
     (copy) => (copy.effect.dav = {}),

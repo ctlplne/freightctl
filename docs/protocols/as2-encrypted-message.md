@@ -119,6 +119,26 @@ digest. The output must be a new path inside a private directory. The command
 verifies the ciphertext length and digest before publishing the read-only DER
 file. The delivery worker reopens the same custody object directly.
 
+## Prepare an outbound CMS EnvelopedData message
+
+Keep the default AES-256-GCM AuthEnvelopedData profile for peers that
+support it. If the trading partner requires CMS EnvelopedData, set
+`envelope_profile` to `cms-enveloped-data-aes256-cbc-rsa-oaep-sha256-v1`
+in the protected preparation request. `as2-message-seal` also accepts the
+same field for offline output. The sender signs the exact MIME entity
+with SHA-256 and RSA before encrypting it with a fresh AES-256-CBC key
+and IV. RSA-OAEP with SHA-256 and MGF1-SHA-256 wraps the key for the
+single pinned recipient. The signed MIME and HTTPS checks retain their
+existing bounds. [RFC 8551 section 2.7](https://www.rfc-editor.org/rfc/rfc8551.html#section-2.7) · [RFC 3560](https://www.rfc-editor.org/rfc/rfc3560.html)
+
+Review the profile alongside the prepared envelope digest and Message-ID.
+The profile is immutable once the preparation commits. The sender uses
+`smime-type=enveloped-data` on the reviewed HTTPS POST. Each retry uses the
+same ciphertext, header and receipt correlation. The listener and
+`as2-message-open` continue to require AuthEnvelopedData. The compatibility
+profile provides outbound encryption and a signed payload. The peer must
+verify the signature before accepting or using the decrypted bytes.
+
 ## Approve and send the exact prepared envelope
 
 Pass a protected request to `delivery-create` with the original `file_id`
@@ -165,7 +185,7 @@ bytes. For a synchronous SHA-256 signed MDN, an HTTP 200 begins receipt
 validation. The signed response must match the peer's
 receipt signing certificate, original Message-ID, final recipient and
 signed MIME digest. The response has a 128 KiB limit. The CMS MIME type
-identifies authenticated envelope bytes. [RFC 4130](https://www.rfc-editor.org/rfc/rfc4130.html) · [RFC 8551, section 5.3](https://www.rfc-editor.org/rfc/rfc8551.html#section-5.3)
+identifies the reviewed envelope format. [RFC 4130](https://www.rfc-editor.org/rfc/rfc4130.html) · [RFC 8551, section 5.3](https://www.rfc-editor.org/rfc/rfc8551.html#section-5.3)
 
 For a separate receipt, an empty HTTP 200, 202 or 204 records
 `as2_async_receipt_pending` on the ambiguous delivery. The HTTP response

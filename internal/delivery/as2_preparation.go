@@ -25,14 +25,15 @@ type AS2Target struct {
 }
 
 type AS2PreparationRequest struct {
-	Schema       int       `json:"schema_version"`
-	FileID       string    `json:"file_id"`
-	From         string    `json:"as2_from"`
-	To           string    `json:"as2_to"`
-	MediaType    string    `json:"media_type"`
-	Target       AS2Target `json:"target"`
-	SignerPin    string    `json:"signer_certificate_sha256"`
-	RecipientPin string    `json:"recipient_certificate_sha256"`
+	Schema          int                       `json:"schema_version"`
+	FileID          string                    `json:"file_id"`
+	From            string                    `json:"as2_from"`
+	To              string                    `json:"as2_to"`
+	MediaType       string                    `json:"media_type"`
+	Target          AS2Target                 `json:"target"`
+	SignerPin       string                    `json:"signer_certificate_sha256"`
+	RecipientPin    string                    `json:"recipient_certificate_sha256"`
+	EnvelopeProfile secure.AS2EnvelopeProfile `json:"envelope_profile,omitempty"`
 }
 
 type AS2KeyFiles struct {
@@ -57,7 +58,7 @@ type AS2PreparationResult struct {
 var as2SHA256 = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func validAS2Preparation(r AS2PreparationRequest) bool {
-	if r.Schema != 1 || !store.ValidID(r.FileID) || !namePattern.MatchString(r.From) || !namePattern.MatchString(r.To) ||
+	if r.Schema != 1 || !store.ValidID(r.FileID) || !namePattern.MatchString(r.From) || !namePattern.MatchString(r.To) || !r.EnvelopeProfile.Valid() ||
 		len(r.MediaType) > 256 || !as2SHA256.MatchString(r.SignerPin) || !as2SHA256.MatchString(r.RecipientPin) ||
 		!secure.ValidHTTPSPeer(r.Target.Address, r.Target.ServerName) || !secure.ValidAS2HTTPSPath(r.Target.Path) ||
 		!as2SHA256.MatchString(r.Target.CASHA256) {
@@ -212,7 +213,7 @@ func sealAS2Preparation(r AS2PreparationRequest, files AS2KeyFiles, entity []byt
 		return nil, as2.MessageObservation{}, err
 	}
 	defer key.Close()
-	return as2.SealEncryptedMessage(as2.MessageRequest{Schema: 1, RecipientPin: r.RecipientPin, SignerPin: r.SignerPin},
+	return as2.SealEncryptedMessage(as2.MessageRequest{Schema: 1, RecipientPin: r.RecipientPin, SignerPin: r.SignerPin, EnvelopeProfile: r.EnvelopeProfile},
 		entity, recipient.Bytes, key.Bytes, signer.Bytes, now)
 }
 

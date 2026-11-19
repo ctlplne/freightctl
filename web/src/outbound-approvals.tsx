@@ -85,6 +85,12 @@ export function DispatchDetails({
               <code>{e.as2.receipt_delivery_option}</code>.
             </p>
           )}
+          {e.as2.message.envelope_profile && (
+            <p>
+              CMS EnvelopedData with AES-256-CBC and RSA-OAEP SHA-256. The
+              original MIME data carries a SHA-256 signature.
+            </p>
+          )}
           {e.as2.receiver_contract && (
             <p>
               One operator-authorized replay is permitted after an unconfirmed

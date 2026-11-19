@@ -63,6 +63,7 @@ type AS2PostRequest struct {
 	From, To, MessageID, Date, EnvelopeSHA256    string
 	ReceiptURL                                   string
 	EnvelopeSize                                 int64
+	EnvelopeProfile                              AS2EnvelopeProfile
 }
 
 func (r AS2PostRequest) Valid() bool {
@@ -72,7 +73,7 @@ func (r AS2PostRequest) Valid() bool {
 		ValidAS2CertificateReference(r.CARef) && httpsReadDigest(r.CASHA256) &&
 		as2HTTPPartner.MatchString(r.From) && as2HTTPPartner.MatchString(r.To) &&
 		as2HTTPID.MatchString(r.MessageID) && httpsReadDigest(r.EnvelopeSHA256) &&
-		r.EnvelopeSize > 0 && r.EnvelopeSize <= MaxAS2Envelope &&
+		r.EnvelopeSize > 0 && r.EnvelopeSize <= MaxAS2Envelope && r.EnvelopeProfile.Valid() &&
 		(r.ReceiptURL == "" || ValidAS2ReceiptURL(r.ReceiptURL))
 }
 
@@ -135,7 +136,11 @@ func (p *AS2Post) Post(ctx context.Context, envelope []byte, maxReceipt int64) (
 	req.Header.Set("Message-ID", r.MessageID)
 	req.Header.Set("Date", r.Date)
 	req.Header.Set("MIME-Version", "1.0")
-	req.Header.Set("Content-Type", "application/pkcs7-mime; smime-type=authEnveloped-data; name=smime.p7m")
+	smimeType := "authEnveloped-data"
+	if r.EnvelopeProfile == AS2EnvelopeAES256CBC {
+		smimeType = "enveloped-data"
+	}
+	req.Header.Set("Content-Type", "application/pkcs7-mime; smime-type="+smimeType+"; name=smime.p7m")
 	req.Header.Set("Content-Transfer-Encoding", "binary")
 	req.Header.Set("Disposition-Notification-To", "receipt@freightctl.invalid")
 	req.Header.Set("Disposition-Notification-Options", "signed-receipt-protocol=required,pkcs7-signature; signed-receipt-micalg=required,sha-256")

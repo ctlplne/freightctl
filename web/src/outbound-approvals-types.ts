@@ -52,6 +52,7 @@ export interface AS2ReviewEffect {
     signed_entity_sha256: string;
     envelope_sha256: string;
     envelope_size_bytes: number;
+    envelope_profile?: "cms-enveloped-data-aes256-cbc-rsa-oaep-sha256-v1";
   };
   as2_from: string;
   as2_to: string;
@@ -599,6 +600,12 @@ function as2Effect(o: Record<string, unknown>): DispatchEffect {
     ...(contract ? ["receiver_contract"] : []),
     ...(rollover ? ["receipt_signer_rollover"] : []),
   ]);
+  const envelopeProfile = m.envelope_profile;
+  if (
+    envelopeProfile !== undefined &&
+    envelopeProfile !== "cms-enveloped-data-aes256-cbc-rsa-oaep-sha256-v1"
+  )
+    bad();
   exact(m, [
     "prepared_id",
     "preparation_sha256",
@@ -607,6 +614,7 @@ function as2Effect(o: Record<string, unknown>): DispatchEffect {
     "signed_entity_sha256",
     "envelope_sha256",
     "envelope_size_bytes",
+    ...(envelopeProfile ? ["envelope_profile"] : []),
   ]);
   const partner = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
   if (
@@ -646,6 +654,7 @@ function as2Effect(o: Record<string, unknown>): DispatchEffect {
         signed_entity_sha256: hash(m, "signed_entity_sha256"),
         envelope_sha256: hash(m, "envelope_sha256"),
         envelope_size_bytes: size,
+        ...(envelopeProfile ? { envelope_profile: envelopeProfile } : {}),
       },
       as2_from: from,
       as2_to: to,

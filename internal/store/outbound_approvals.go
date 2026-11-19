@@ -36,13 +36,14 @@ type OutboundDispatchEffect struct {
 }
 
 type AS2DispatchMessage struct {
-	PreparedID         string `json:"prepared_id"`
-	PreparationSHA256  string `json:"preparation_sha256"`
-	MessageID          string `json:"message_id"`
-	Date               string `json:"date"`
-	SignedEntitySHA256 string `json:"signed_entity_sha256"`
-	EnvelopeSHA256     string `json:"envelope_sha256"`
-	EnvelopeSize       int64  `json:"envelope_size_bytes"`
+	PreparedID         string                    `json:"prepared_id"`
+	PreparationSHA256  string                    `json:"preparation_sha256"`
+	MessageID          string                    `json:"message_id"`
+	Date               string                    `json:"date"`
+	SignedEntitySHA256 string                    `json:"signed_entity_sha256"`
+	EnvelopeSHA256     string                    `json:"envelope_sha256"`
+	EnvelopeSize       int64                     `json:"envelope_size_bytes"`
+	EnvelopeProfile    secure.AS2EnvelopeProfile `json:"envelope_profile,omitempty"`
 }
 
 type OutboundAS2Effect struct {

@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "id": "F585",
+  "observed_at": "2026-11-19",
+  "base_candidate": "e17138c53873810a364510a7cdd003363ed79567",
+  "qualification_claim": false,
+  "scope": "Explicit outbound CMS EnvelopedData with AES-256-CBC, RSA-OAEP SHA-256 and an inner SHA-256 RSA signature, bound to a durable AS2 preparation and reviewed HTTPS delivery.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "native_log": {
+      "sha256": "516d6cce909a9b7cf42fb29ac8e9c884b73243580660a4f202078634fc189bd9",
+      "bytes": 506
+    },
+    "first_failure": "The native preparation command refused the explicit envelope selector in the protected request.",
+    "browser_review_log": {
+      "sha256": "f68a0adc2921d19fc492f4f224ebc465f5162334d96f10e020dd5127ef00cd75",
+      "bytes": 243486
+    },
+    "stock_default_parser_log": {
+      "sha256": "b3f5056ff3c1484386851d1e92fbdef25ea5491a2a0000972314f08fc944ef55",
+      "bytes": 1611
+    },
+    "stock_default_parser_failure": "Unmodified Mendelson b69 AS2MessageParser.decryptData rejected the AuthEnvelopedData capture with a CMSException and produced no plaintext."
+  },
+  "green": {
+    "environment": {
+      "host": "darwin/arm64",
+      "go": "1.27.4",
+      "node": "26.13.0",
+      "openssl": "4.0.3",
+      "postgres": "16.15-alpine",
+      "postgres_loopback": true,
+      "postgres_memory_bytes": 201326592,
+      "postgres_cpus": 1
+    },
+    "database_schema": 81,
+    "native_race_log": {
+      "sha256": "eb447df66d787fca539385aa264189c6545144d3ad5d5f69b4b37d202efb092e",
+      "bytes": 3554
+    },
+    "native_binary": {
+      "sha256": "307545e2c90b6ddc1f897fc484d41fade6cecc8dbc8a0cbbe7bc1a612a433382",
+      "bytes": 36886418
+    },
+    "populated_upgrade_log": {
+      "sha256": "09ad1554e47239e43cf8df3b4dfbeab5776a0fbefe7e73aab4b3112874752ac1",
+      "bytes": 319
+    },
+    "browser_dispatch_review_log": {
+      "sha256": "7eaf374d62574789e8a3ce830cbb5c55c57d1a7879c0b846dd5c80f5a336c529",
+      "bytes": 1909
+    },
+    "stock_parser": {
+      "edition": "mendelson opensource AS2 1.1b69",
+      "official_release": "https://sourceforge.net/projects/mec-as2/files/install_mendelson_opensource_as2_1.1b69.zip/download",
+      "official_source": "https://sourceforge.net/projects/mec-as2/files/src/mendelson_opensource_as2_1.1b69_src.zip/download",
+      "source_archive": {
+        "sha256": "6b8c3804ce195f45f474d66375b46f2ce6a1bd8ac40710338158db39084d0f74",
+        "bytes": 2762051
+      },
+      "observed_release_archive": {
+        "sha256": "2a739c2256360abce4664b70b000e0c7f09a982c28c0aeee64c6eddfba294ddf",
+        "bytes": 71724099
+      },
+      "application_jar": {
+        "sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667",
+        "bytes": 4025963
+      },
+      "jdk_release": "Eclipse Temurin 17.0.21+9 macOS aarch64",
+      "jdk_official_release": "https://github.com/adoptium/temurin17-binaries/releases/tag/jdk-17.0.21%2B9",
+      "jdk_archive": {
+        "sha256": "78b08c7f5a0598242d5719c022e19479cb4a3aa45c37c19726a757a469ed1c15",
+        "bytes": 186192554
+      },
+      "harness": {
+        "sha256": "1158549318729857439621479c823f48cb6ae1cb1c7523dbbbdcba6550aa2a11",
+        "bytes": 1432
+      },
+      "loopback_run_log": {
+        "sha256": "a02de8d3de3765ddc37d8157daa1a891d409c9591bfa6ad9cb2af3be1f913979",
+        "bytes": 343
+      },
+      "stock_parser_log": {
+        "sha256": "6e6fa8413e47805c7e56d09cc85186a5a06a622da9ce093cc08748e74cfbb0bd",
+        "bytes": 835
+      },
+      "stock_parser_peak_rss_bytes": 91275264,
+      "jvm_heap_max_bytes": 67108864,
+      "jvm_active_processors": 1,
+      "jvm_network_policy": "Denied. The separate task-owned TLS fixture supplied the actual posted bytes to the stock parser.",
+      "runtime_scope": "The unmodified application's decryptData entry point ran. The TLS listener and signed receipt were independent fixtures."
+    },
+    "assertions": [
+      "The operator explicitly selected EnvelopedData and a reviewer approved the same prepared profile, Message-ID, target, and ciphertext digest. The database rejected an attempted profile relabel. A changed profile under the same preparation key was refused before contact.",
+      "Stock OpenSSL reported the EnvelopedData, AES-256-CBC and RSA-OAEP OIDs on the actual HTTPS body. It decrypted that exact body and verified the original signed MIME. The native sender verified and retained the correlated signed receipt.",
+      "The same native HTTPS path passed with the unmodified stock Mendelson parser opening the envelope received by a separate loopback fixture. OpenSSL independently verified the exact decrypted MIME before the fixture returned its signed receipt.",
+      "The default native encrypted-message commands, durable preparation and full outbound regression passed again. An existing AuthEnvelopedData delivery and signed receipt survived the populated schema-80 to schema-81 upgrade and exported exactly with the original signing reference removed.",
+      "The strict browser parser bound the optional profile to the reviewed effect, rejected invalid and removed selections, and rendered the selected algorithms. All sixteen dispatch review tests and the reproducible browser bundle check passed."
+    ]
+  },
+  "affected_race_log": {
+    "sha256": "d0efccfe983a9a1be33adcc87d4f85f07b784f2d995542a3fe830f183a0b6fe1",
+    "bytes": 294
+  },
+  "runner_first_failure": "The sandbox blocked loopback bind for an existing TLS unit fixture. The same affected race suite passed with loopback bind access.",
+  "source_vulnerability": {
+    "tool": "govulncheck 1.9.0",
+    "report": {
+      "sha256": "8cff8c44ecc08d4219dc8debbef3d4337145ec6c0b029fd812cfb0b16aff0432",
+      "bytes": 704637
+    },
+    "symbol_findings": 0,
+    "package_findings": 0,
+    "module_findings": [
+      "GO-2026-5932"
+    ]
+  },
+  "static_checks": [
+    "tagged Go vet and architecture import boundary",
+    "native workflow lint",
+    "TypeScript and reproducible embedded browser build",
+    "qualification records and diff whitespace"
+  ],
+  "sources": {
+    ".github/workflows/native-linux.yml": "235f80a7c22b7b30dd4e17f0a0541bd405ac2fb3d69fa90b14fb8d5af2158516",
+    "cmd/freightctl/as2_delivery_integration_test.go": "8792c2a67c2359791d367ac75e179f7a92a4b3a376e3208218ad8975001df98d",
+    "internal/as2/message.go": "1b1bab31e65851e3fe432845d9a03d2459ea6f121e5791bea06c2cbdc27234d4",
+    "internal/browser/assets/app.js": "23ff2a8eacc87805501831b81e3620e96ce936c1e314369ea9a19dc5971fbf0d",
+    "internal/browser/assets/manifest.json": "fec672ebeaeba8bc8cb855f255dd19d9ad9bd19234cbb1f895c565fb05f5e89a",
+    "internal/crypto/as2_envelope.go": "054095b3b8e798e2d5b7e629d5b24761e579462444eceb5289af1e131b066c81",
+    "internal/crypto/as2_http.go": "9faa16ec6d1f9e2267615d501004feca523c5f1cdb4554c0b9afa1e618c71613",
+    "internal/delivery/as2_delivery.go": "d0fe57bfd8238d7c9728ab2cb653ad6071fa3e10d208bdba43a223b883d22342",
+    "internal/delivery/as2_preparation.go": "2795a118e6dee41f7bf3ca8b063efb2af9c0b4805cf7bd84936ab9e5c5d503c5",
+    "internal/store/081_as2_outbound_enveloped_data.sql": "29e567b7b7c5adafaa1841b5f093113e9192b724f084e945f6fcc816bf880a66",
+    "internal/store/outbound_approvals.go": "57341e5c63cf1c060f6ca64c66a5b037cc21245d5bab0655f8c69ddda8394f4a",
+    "internal/store/store.go": "5a7fe714802f6acc00ebe538c728ba7b46d46c6968217e6852d03f21a296ff0a",
+    "web/src/outbound-approvals-types.ts": "1db9c7ce8a3c5ee8c1c6361e431c6eb6e47aba79d4b2235ee5fb662f2f2d5ced",
+    "web/src/outbound-approvals.tsx": "066705eedb1b21ae618315b8d6ec08a700651e07980449d2d0db5806363e82f9",
+    "web/tests/outbound-approvals.test.mjs": "afca22ef96f54496b4b01855ca4bd81805e6245dd2ef4cec1982a95f1f41f7f0"
+  },
+  "remaining": "Complete stock AS2 server and sender journeys, inbound EnvelopedData compatibility, other signed failure cases, asynchronous replay interoperability, live revocation, larger streams, and native Linux remain open."
+}
