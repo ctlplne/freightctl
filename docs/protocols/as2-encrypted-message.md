@@ -226,6 +226,35 @@ delivery. If the second reply is lost or a queued replay expires, the
 delivery remains ambiguous for reconciliation. Authenticated negative
 receipts retain their original evidence and are ineligible for this retry.
 
+## Plan a receipt signer rollover on the sending side
+
+Agree on the peer's successor signing certificate and the overlap time
+before approving a delivery that may wait for a receipt across the change.
+Keep the original receipt certificate and pin in the existing fields. Add
+`receipt_signer_rollover` under `as2` when creating the draft.
+
+- `successor_certificate_reference` is the absolute protected path to the DER leaf.
+- `successor_certificate_sha256` is the SHA-256 of the successor's DER bytes.
+- `accept_from` is the first time the successor can verify a receipt.
+- `previous_verify_until` is the time the original leaf stops authorizing new receipts.
+
+Use RFC 3339 UTC times with a `Z` suffix and whole seconds. The successor
+start can equal the original cutoff for a switch without overlap. The
+review shows both pins, both times and a digest of the successor reference.
+The plan is part of the immutable delivery. The original Message-ID,
+encrypted bytes, route, and reply correlation stay fixed. New deliveries
+after the switch can pin the successor directly.
+
+For inline receipts and separate HTTPS callbacks, PostgreSQL time decides
+which certificate can verify the reply. During overlap, the verifier can
+try each of the two configured leaves against the same original Message-ID
+and MIME digest. A successful capture stores the actual signer and verified
+time. A historical export uses that stored certificate and time. An exact
+committed callback can still replay after its certificate file is removed.
+A newly seen reply signed with an expired predecessor remains unconfirmed,
+even if its HTTP Date falls within the overlap.
+[RFC 4130 section 8](https://www.rfc-editor.org/rfc/rfc4130.html#section-8)
+
 ## Recover the original signed receipt
 
 For verified replies, freightctl seals a MIME capture in custody. It
@@ -480,7 +509,7 @@ admitted callback retains its recorded receipt-signing policy and requires
 no sender verification or decryption key to dispatch its receipt.
 
 Independent stock AS2 application qualification, other signed failure cases,
-asynchronous retry interoperability, sender-side rollover of outbound
-preparations, revocation across live receivers and larger streams remain
-required.
+asynchronous retry interoperability, lifecycle controls for queued outbound
+envelopes across sender and recipient key changes, coordinated live revocation
+and larger streams remain required.
 [AS2 acceptance contract](../qualification/protocol-profiles.json)

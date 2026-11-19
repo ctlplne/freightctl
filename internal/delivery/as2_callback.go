@@ -108,18 +108,15 @@ func (s *Service) AcceptAS2Callback(ctx context.Context, scope store.Scope, targ
 	default:
 		return store.ErrConflict
 	}
-	signer, err := secure.ReadSecret(a.ReceiptReference, secure.MaxAS2Certificate)
-	if err != nil {
-		return err
-	}
-	defer signer.Close()
+	certificates := a.openReceiptCertificates()
+	defer certificates.close()
 	now, err := t.DatabaseTime(ctx)
 	if err != nil {
 		return err
 	}
-	proof, err := as2.VerifyMDNCapture(as2.DispositionProfile, a.expectedMDN(), wire, signer.Bytes, now)
+	proof, signer, err := certificates.verify(a, wire, now)
 	if err != nil {
-		return ErrAS2CallbackReceipt
+		return err
 	}
 	obs, err := json.Marshal(as2ReceiptObservation{Code: "as2_signed_mdn_observed", PreparedID: a.Message.PreparedID,
 		EnvelopeSHA256: a.Message.EnvelopeSHA256, MDN: proof, CallbackSHA256: callbackHash})
@@ -139,7 +136,7 @@ func (s *Service) AcceptAS2Callback(ctx context.Context, scope store.Scope, targ
 	if err = t.SaveDelivery(ctx, d, previous); err != nil {
 		return err
 	}
-	if err = t.SaveAS2ReceiptCapture(ctx, kept, signer.Bytes); err != nil {
+	if err = t.SaveAS2ReceiptCapture(ctx, kept, signer); err != nil {
 		return err
 	}
 	return t.Tx.Commit(ctx)

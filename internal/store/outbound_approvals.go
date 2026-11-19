@@ -59,6 +59,14 @@ type OutboundAS2Effect struct {
 	ReceiptReferenceHash string               `json:"receipt_signer_reference_sha256"`
 	ReceiptURL           string               `json:"receipt_delivery_option,omitempty"`
 	ReceiverContract     *AS2ReceiverContract `json:"receiver_contract,omitempty"`
+	ReceiptRollover      *AS2ReceiptRollover  `json:"receipt_signer_rollover,omitempty"`
+}
+
+type AS2ReceiptRollover struct {
+	SuccessorPin           string `json:"successor_certificate_sha256"`
+	SuccessorReferenceHash string `json:"successor_reference_sha256"`
+	AcceptFrom             string `json:"accept_from"`
+	PreviousVerifyUntil    string `json:"previous_verify_until"`
 }
 
 // AS2ReceiverContract identifies the reviewed promise to deduplicate an

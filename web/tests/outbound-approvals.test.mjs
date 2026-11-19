@@ -176,6 +176,39 @@ test("AS2 review binds the prepared wire effect and renders the signed receipt l
   const malformedSync = structuredClone(d);
   malformedSync.effect.as2.receipt_delivery_option = route;
   assert.throws(() => asDispatchDefinition(malformedSync));
+  const rotated = structuredClone(async);
+  const rollover = {
+    successor_certificate_sha256: "a".repeat(64),
+    successor_reference_sha256: "b".repeat(64),
+    accept_from: "2026-11-19T00:00:00Z",
+    previous_verify_until: "2026-11-20T00:00:00Z",
+  };
+  rotated.preview.definition.effect.as2.receipt_signer_rollover = rollover;
+  rotated.view.effect = structuredClone(rotated.preview.definition.effect);
+  rotated.preview.definition_hash = dispatchHash(rotated.preview.definition);
+  const rolledDefinition = preview(rotated).definition;
+  const rolloverReview = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: rolledDefinition }),
+  );
+  for (const accepted of [
+    rollover.successor_certificate_sha256,
+    rollover.accept_from,
+    rollover.previous_verify_until,
+  ]) {
+    assert.ok(rolloverReview.includes(accepted), accepted);
+  }
+  const collapsedPins = structuredClone(rolledDefinition);
+  collapsedPins.effect.as2.receipt_signer_rollover.successor_certificate_sha256 =
+    collapsedPins.effect.as2.receipt_signer_certificate_sha256;
+  assert.throws(() => asDispatchDefinition(collapsedPins));
+  const backwards = structuredClone(rolledDefinition);
+  backwards.effect.as2.receipt_signer_rollover.previous_verify_until =
+    "2026-11-18T00:00:00Z";
+  assert.throws(() => asDispatchDefinition(backwards));
+  rotated.preview.definition.effect.as2.receipt_signer_rollover.previous_verify_until =
+    "2026-11-21T00:00:00Z";
+  rotated.preview.definition_hash = dispatchHash(rotated.preview.definition);
+  assert.throws(() => preview(rotated));
   const contracted = structuredClone(f);
   const contract = {
     schema_version: 1,

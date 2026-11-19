@@ -64,12 +64,19 @@ export interface AS2ReviewEffect {
   receipt_signer_reference_sha256: string;
   receipt_delivery_option?: string;
   receiver_contract?: AS2ReceiverContract;
+  receipt_signer_rollover?: AS2ReceiptRollover;
 }
 interface AS2ReceiverContract {
   schema_version: 1;
   document_sha256: string;
   duplicates: "exact-request-replays-committed-mdn";
   replay_until: string;
+}
+interface AS2ReceiptRollover {
+  successor_certificate_sha256: string;
+  successor_reference_sha256: string;
+  accept_from: string;
+  previous_verify_until: string;
 }
 export interface DAVReviewEffect {
   profile: "freightctl-webdav-delivery-v1";
@@ -571,6 +578,11 @@ function as2Effect(o: Record<string, unknown>): DispatchEffect {
       ? as2ReceiverContract(a.receiver_contract)
       : undefined;
   if (asyncReceipt && contract) bad();
+  const signerPin = hash(a, "receipt_signer_certificate_sha256");
+  const rollover =
+    "receipt_signer_rollover" in a
+      ? as2ReceiptRollover(a.receipt_signer_rollover, signerPin)
+      : undefined;
   exact(a, [
     "profile",
     "message",
@@ -585,6 +597,7 @@ function as2Effect(o: Record<string, unknown>): DispatchEffect {
     "receipt_signer_reference_sha256",
     ...(asyncReceipt ? ["receipt_delivery_option"] : []),
     ...(contract ? ["receiver_contract"] : []),
+    ...(rollover ? ["receipt_signer_rollover"] : []),
   ]);
   exact(m, [
     "prepared_id",
@@ -641,16 +654,14 @@ function as2Effect(o: Record<string, unknown>): DispatchEffect {
       ca_reference_sha256: hash(a, "ca_reference_sha256"),
       signer_certificate_sha256: hash(a, "signer_certificate_sha256"),
       recipient_certificate_sha256: hash(a, "recipient_certificate_sha256"),
-      receipt_signer_certificate_sha256: hash(
-        a,
-        "receipt_signer_certificate_sha256",
-      ),
+      receipt_signer_certificate_sha256: signerPin,
       receipt_signer_reference_sha256: hash(
         a,
         "receipt_signer_reference_sha256",
       ),
       ...(asyncReceipt ? { receipt_delivery_option: callback } : {}),
       ...(contract ? { receiver_contract: contract } : {}),
+      ...(rollover ? { receipt_signer_rollover: rollover } : {}),
     },
   };
 }
@@ -663,14 +674,10 @@ function as2ReceiverContract(value: unknown): AS2ReceiverContract {
     "replay_until",
   ]);
   const until = text(contract, "replay_until", 20);
-  const timestamp = new Date(until);
   if (
     contract.schema_version !== 1 ||
     contract.duplicates !== "exact-request-replays-committed-mdn" ||
-    until.startsWith("0000") ||
-    until === "0001-01-01T00:00:00Z" ||
-    !Number.isFinite(timestamp.valueOf()) ||
-    timestamp.toISOString().replace(".000Z", "Z") !== until
+    !as2TimeBoundary(until)
   )
     bad();
   return {
@@ -679,6 +686,43 @@ function as2ReceiverContract(value: unknown): AS2ReceiverContract {
     duplicates: "exact-request-replays-committed-mdn",
     replay_until: until,
   };
+}
+function as2ReceiptRollover(
+  value: unknown,
+  primaryPin: string,
+): AS2ReceiptRollover {
+  const rollover = object(value);
+  exact(rollover, [
+    "successor_certificate_sha256",
+    "successor_reference_sha256",
+    "accept_from",
+    "previous_verify_until",
+  ]);
+  const successor = hash(rollover, "successor_certificate_sha256");
+  const from = text(rollover, "accept_from", 20);
+  const until = text(rollover, "previous_verify_until", 20);
+  if (
+    successor === primaryPin ||
+    !as2TimeBoundary(from) ||
+    !as2TimeBoundary(until) ||
+    until < from
+  )
+    bad();
+  return {
+    successor_certificate_sha256: successor,
+    successor_reference_sha256: hash(rollover, "successor_reference_sha256"),
+    accept_from: from,
+    previous_verify_until: until,
+  };
+}
+function as2TimeBoundary(value: string): boolean {
+  const timestamp = new Date(value);
+  return (
+    !value.startsWith("0000") &&
+    value !== "0001-01-01T00:00:00Z" &&
+    Number.isFinite(timestamp.valueOf()) &&
+    timestamp.toISOString().replace(".000Z", "Z") === value
+  );
 }
 function effect(v: unknown, deliveryID: string): DispatchEffect {
   const o = object(v);

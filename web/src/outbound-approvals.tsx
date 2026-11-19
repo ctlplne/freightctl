@@ -95,6 +95,23 @@ export function DispatchDetails({
               <code>{e.as2.receiver_contract.document_sha256}</code>.
             </p>
           )}
+          {e.as2.receipt_signer_rollover && (
+            <p>
+              Successor receipt certificate SHA-256{" "}
+              <code>
+                {e.as2.receipt_signer_rollover.successor_certificate_sha256}
+              </code>{" "}
+              is accepted from{" "}
+              <code>{e.as2.receipt_signer_rollover.accept_from}</code>. The
+              original certificate stays eligible until{" "}
+              <code>{e.as2.receipt_signer_rollover.previous_verify_until}</code>
+              . Successor certificate reference SHA-256{" "}
+              <code>
+                {e.as2.receipt_signer_rollover.successor_reference_sha256}
+              </code>
+              .
+            </p>
+          )}
         </>
       ) : e.dav ? (
         <>

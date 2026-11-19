@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "id": "F584",
+  "observed_at": "2026-11-19",
+  "base_candidate": "411675cb6a07b4f6f527fc05bd2fee11f6dc0712",
+  "qualification_claim": false,
+  "scope": "One scheduled receipt signer successor for an outbound AS2 delivery and its immutable approval, including inline replies, separate callbacks and exact replay.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "native_log": {
+      "sha256": "34dbb49379da62d72c152d812c52531afa6de983850f32e095b882f0fed41568",
+      "bytes": 504
+    },
+    "first_failure": "The native delivery draft refused the receipt signer rollover option as invalid request JSON.",
+    "browser_fixture_log": {
+      "sha256": "f0ff51c516737c46e4fcee7d7ed6a00cdb571afd226a81b325ccb6d9fe4751b0",
+      "bytes": 236605
+    },
+    "browser_first_failure": "The strict review parser rejected the successor metadata."
+  },
+  "green": {
+    "environment": {
+      "host": "darwin/arm64",
+      "go": "1.27.4",
+      "node": "26.13.0",
+      "openssl_tls_and_cms": "4.0.3",
+      "postgres": "16.15-alpine",
+      "postgres_loopback": true,
+      "postgres_memory_bytes": 201326592,
+      "postgres_cpus": 1
+    },
+    "database_schema": 80,
+    "native_race_log": {
+      "sha256": "d8d797957e828b3450030635e8f55d16f550521c058a3bfce4e0eb1dac74c33f",
+      "bytes": 3754
+    },
+    "native_binary": {
+      "sha256": "d485953c9d8f63644c34b4366366135d6163536ffbf614198cb203f63405c379",
+      "bytes": 36885554
+    },
+    "populated_upgrade_log": {
+      "sha256": "4a4ef60381429794400d3a42af51294d69411aa5872a099c568d8f646b46b86c",
+      "bytes": 319
+    },
+    "browser_dispatch_review_log": {
+      "sha256": "6f42f0bf3ebbacdfd9b80a319ab0372968cb5a89f457b2fc5bb59b95a10c7fbc",
+      "bytes": 1908
+    },
+    "assertions": [
+      "The original leaf settled an inline reply during overlap. The successor settled an inline reply after the previous cutoff even with the original certificate reference unavailable. The actual leaf, original MIC and exact signed bytes were retained and independently verified with OpenSSL.",
+      "A successor reply before activation and an original-leaf reply after cutoff both stayed ambiguous with no capture. A scoped database transaction could not use a backdated verification time to record the expired original leaf.",
+      "A late successor callback followed the original request after the former cutoff. A correctly signed former-leaf callback was refused. Across process restart the byte-identical successor callback and raw export recovered their existing outcome with its configuration reference unavailable.",
+      "The contracted replay used the original POST bytes after the old certificate reference was removed. It committed the saved successor-signed receipt for the original Message-ID and MIME digest.",
+      "The independent approval and browser review bound both verification times, the successor pin and the digest of its reference. The browser refused reversed or changed times and duplicate pins. Sixteen dispatch-review tests, TypeScript and the deterministic bundle passed.",
+      "The complete native outbound regression and six new rollover cases passed under the race detector. An actual schema-79 outbound receipt and its journal survived a populated upgrade to schema 80. The new binary exported the same signed MIME, leaf and verification time without the original reference, with 82 domain tables still under forced row security."
+    ]
+  },
+  "affected_race_log": {
+    "sha256": "76ab212eed870b19bd9f42fffc3bd3947c805cbaf0d9cfe0d265cb8961857576",
+    "bytes": 236
+  },
+  "source_vulnerability": {
+    "tool": "govulncheck 1.9.0",
+    "report": {
+      "sha256": "eb05f2e7140923eea4fdd7ed2011adbce284427c01328b3dd447005996a59826",
+      "bytes": 704582
+    },
+    "symbol_findings": 0,
+    "package_findings": 0,
+    "module_findings": [
+      "GO-2026-5932"
+    ]
+  },
+  "static_checks": [
+    "tagged Go vet",
+    "architecture import boundary",
+    "native workflow lint",
+    "TypeScript and reproducible embedded browser build",
+    "qualification records and diff whitespace"
+  ],
+  "sources": {
+    ".github/workflows/native-linux.yml": "fac52247ab4ee49c77e9930c06753fd6992073ffe74bcdedbffad056eed37f17",
+    "cmd/freightctl/as2_delivery_integration_test.go": "31b8a292de5961050c857cb4ab685c1aac0d6f71a1d0d2991beef5e99e692b58",
+    "internal/browser/assets/app.js": "d5d906be8a117c9a2a78999a06f6413ac66e529980f23f2bc4068fc2b18053dd",
+    "internal/browser/assets/manifest.json": "048fc4a2ff844cb775a827c5650857e170cf24569ab1389967693affb542bc90",
+    "internal/delivery/as2_callback.go": "f6db4ea426092c7c8662ac7fe13d4aa278d1aed6333c7812c4b58dd0974cdac8",
+    "internal/delivery/as2_delivery.go": "1fd4c708fae6a66d3f7da8f4ab992f5fd684599d8bd5af394b36016d2c4bfeb8",
+    "internal/delivery/as2_receipt_rollover.go": "9c8f31b315c03d02979eca56bbff816882347cdf9ae1e41db8be512649cd1000",
+    "internal/delivery/as2_receipts.go": "29fb552a17af1e180bd5c4fbac679e189390898e23e95756767ff5efd5c1abfb",
+    "internal/store/080_as2_receipt_rollover.sql": "0766d6cebeb59b41635299804c8d439e2bccaa7118ae41f048201a99900c4933",
+    "internal/store/outbound_approvals.go": "d2fe0eb06e43fbe5f7927837a53badbc7f30660b0ac775d7ae97042d3349e17c",
+    "internal/store/store.go": "2cb6093e8ebc6d7ba7d08be6bc950e2c3f3a7e864af478b1e0b540512c965362",
+    "web/src/outbound-approvals-types.ts": "bf0ddd7989602a3d0ee71ce5fcea948f063f18bc2835847055e09aff064ce2d4",
+    "web/src/outbound-approvals.tsx": "165b3cbd674781ae5aa8eb78f340ac717c67a06c9d969a1832003437897496eb",
+    "web/tests/outbound-approvals.test.mjs": "ebd9308051bb1f8931973ad0e16d38cf5f90ed14192ea470a4907a4e81789f6e"
+  },
+  "remaining": "Stock AS2 application interoperability, asynchronous retry interoperability, outbound envelope lifecycle across sender and recipient key changes, coordinated revocation, other signed failures, larger streams and native Linux remain open."
+}

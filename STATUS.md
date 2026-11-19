@@ -660,6 +660,13 @@ committed the saved signed receipt. An expired or missing contract permits
 no replay, and a second lost reply remains ambiguous. Native Linux and stock
 AS2 application proof remain due.
 
+[F584](docs/qualification/evidence/F584-as2-outbound-receipt-rollover.json)
+adds a reviewed successor receipt certificate and two PostgreSQL-enforced
+verification times to outbound AS2. The sender records the actual leaf used
+for inline replies, separate callbacks and the existing exact replay.
+Historical exports retain the signed bytes and verification identity.
+Native Linux and stock AS2 application proof remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

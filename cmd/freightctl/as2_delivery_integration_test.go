@@ -40,6 +40,17 @@ type as2HTTPAttempt struct {
 }
 
 func TestNativeAS2HTTPDelivery(t *testing.T) {
+	testNativeAS2HTTPDelivery(t, []string{"positive", "trust-retry", "wrong-mic", "warning", "lost", "redirect", "capture-full",
+		"async", "async-warning", "async-error", "async-failure", "contracted-replay", "contracted-replay-lost-twice", "contracted-replay-expired"})
+}
+
+func TestNativeAS2OutboundReceiptRollover(t *testing.T) {
+	testNativeAS2HTTPDelivery(t, []string{"rollover-successor-sync", "rollover-previous-sync", "rollover-successor-early", "rollover-previous-expired",
+		"async-rollover", "contracted-replay-rollover"})
+}
+
+func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
 	defer cancel()
 	adminRef, runtimeRef := os.Getenv("FREIGHTCTL_TEST_ADMIN_FILE"), os.Getenv("FREIGHTCTL_TEST_RUNTIME_FILE")
@@ -83,7 +94,7 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 	}
 	entity := append([]byte("Content-Type: application/octet-stream\r\nContent-Transfer-Encoding: binary\r\n\r\n"), payload...)
 	for _, role := range []struct{ name, usage string }{
-		{"sender", "digitalSignature"}, {"recipient", "keyEncipherment"}, {"receipt", "digitalSignature"},
+		{"sender", "digitalSignature"}, {"recipient", "keyEncipherment"}, {"receipt", "digitalSignature"}, {"successor", "digitalSignature"},
 	} {
 		generateAS2PeerCertificate(func(args ...string) {
 			if err := as2HTTPSOpenSSL(ctx, dir, args...); err != nil {
@@ -155,7 +166,7 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 			return
 		}
 		switch attempt.kind {
-		case "async", "async-warning", "async-error", "async-failure":
+		case "async", "async-warning", "async-error", "async-failure", "async-rollover":
 			w.Header().Set("AS2-From", to)
 			w.Header().Set("AS2-To", from)
 			w.WriteHeader(http.StatusAccepted)
@@ -186,7 +197,7 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 				return
 			}
 			if attempt.kind == "positive" {
-				if err = refuseAS2ReceiptWithoutCapture(r.Context(), db, scope, attempt, to, receiptDER, capture, ""); err != nil {
+				if err = refuseAS2ReceiptCommit(r.Context(), db, scope, attempt, to, receiptDER, capture, "", time.Time{}); err != nil {
 					t.Error(err)
 					http.Error(w, "refused", 500)
 					return
@@ -229,8 +240,7 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 	}
 
 	verifiedCaptures := 0
-	for _, kind := range []string{"positive", "trust-retry", "wrong-mic", "warning", "lost", "redirect", "capture-full",
-		"async", "async-warning", "async-error", "async-failure", "contracted-replay", "contracted-replay-lost-twice", "contracted-replay-expired"} {
+	for _, kind := range cases {
 		t.Run(kind, func(t *testing.T) {
 			start := posts.Load()
 			var req struct {
@@ -280,6 +290,21 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 					ReplayUntil: until.UTC().Format(time.RFC3339), Duplicates: "exact-request-replays-committed-mdn",
 				}
 			}
+			if strings.Contains(kind, "rollover") {
+				now := time.Now()
+				from, until := now.Add(-2*time.Hour), now.Add(time.Hour)
+				switch kind {
+				case "rollover-successor-early":
+					from, until = now.Add(time.Hour), now.Add(2*time.Hour)
+				case "rollover-previous-expired", "async-rollover", "rollover-successor-sync":
+					until = now.Add(-time.Hour)
+				}
+				ref := filepath.Join(dir, "successor.der")
+				draft.AS2.ReceiptRollover = &delivery.AS2ReceiptRollover{
+					SuccessorReference: ref, SuccessorPin: secure.Digest(readAS2Fixture(t, ref)),
+					AcceptFrom: from.UTC().Format(time.RFC3339), PreviousVerifyUntil: until.UTC().Format(time.RFC3339),
+				}
+			}
 			input := requestPath(t, kind+"-draft", draft)
 			var created delivery.Result
 			if json.Unmarshal(cli(t, "delivery-create", "--request-file", input, "--idempotency-key", kind+"-draft"), &created) != nil || created.Delivery == nil {
@@ -308,6 +333,14 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 			if contract := draft.AS2.ReceiverContract; contract != nil &&
 				(preview.Definition.Effect.AS2.ReceiverContract == nil || *preview.Definition.Effect.AS2.ReceiverContract != *contract) {
 				t.Fatal("the independent review did not bind the receiver replay contract")
+			}
+			if rollover := draft.AS2.ReceiptRollover; rollover != nil {
+				want := store.AS2ReceiptRollover{SuccessorPin: rollover.SuccessorPin, SuccessorReferenceHash: secure.Digest([]byte(rollover.SuccessorReference)),
+					AcceptFrom: rollover.AcceptFrom, PreviousVerifyUntil: rollover.PreviousVerifyUntil}
+				got := preview.Definition.Effect.AS2.ReceiptRollover
+				if got == nil || *got != want {
+					t.Fatal("the independent review did not bind the exact successor pin, reference digest and cutoff")
+				}
 			}
 			proposed, err := service.ProposeDispatchReview(ctx, scope, kind+"-propose", delivery.DispatchProposal{Selection: selectReview, Hash: preview.Hash})
 			var review delivery.DispatchReviewResult
@@ -356,6 +389,12 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 				args = append(args, "--max-stored-bytes", "1")
 			}
 			var worked store.Delivery
+			if kind == "rollover-successor-sync" {
+				if err = os.Rename(receiptRef, receiptRef+".predecessor"); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Rename(receiptRef+".predecessor", receiptRef) })
+			}
 			if json.Unmarshal(cli(t, "delivery-work", args...), &worked) != nil ||
 				int64(worked.Attempts) != fence || worked.Fence != fence || posts.Load() != start+1 {
 				t.Fatal("worker did not consume exactly one fenced AS2 request")
@@ -367,6 +406,7 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 					MIC         string `json:"content_mic_sha256"`
 					Durability  string `json:"receiver_durability"`
 					Business    string `json:"business_acceptance"`
+					Signer      string `json:"signer_certificate_sha256"`
 				} `json:"mdn"`
 			}
 			if json.Unmarshal(worked.Observation, &observed) != nil {
@@ -374,7 +414,7 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 			}
 			wantState, wantCode := "ambiguous", "as2_http_reply_unconfirmed"
 			switch kind {
-			case "positive", "trust-retry":
+			case "positive", "trust-retry", "rollover-successor-sync", "rollover-previous-sync":
 				wantState, wantCode = "succeeded", "as2_signed_mdn_observed"
 				if observed.MDN.Disposition != "processed" || observed.MDN.MIC != record.SignedEntitySHA256 ||
 					observed.MDN.Durability != "unknown" || observed.MDN.Business != "unknown" {
@@ -388,7 +428,7 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 					!store.ValidID(artifact.Event) || !bytes.Contains(artifact.Observation, []byte(record.SignedEntitySHA256)) {
 					t.Fatal("portable receipt did not bind the exact committed MDN and acceptance")
 				}
-			case "wrong-mic":
+			case "wrong-mic", "rollover-successor-early", "rollover-previous-expired":
 				wantCode = "as2_signed_mdn_unconfirmed"
 			case "warning":
 				wantCode = "as2_signed_mdn_observed"
@@ -397,11 +437,21 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 				}
 			case "capture-full":
 				wantCode = "as2_receipt_retention_unavailable"
-			case "async", "async-warning", "async-error", "async-failure":
+			case "async", "async-warning", "async-error", "async-failure", "async-rollover":
 				wantCode = "as2_async_receipt_pending"
 			}
 			if worked.State != wantState || observed.Code != wantCode {
 				t.Fatalf("delivery recorded state %q and observation %q", worked.State, observed.Code)
+			}
+			if kind == "rollover-previous-expired" {
+				capture := readAS2Fixture(t, filepath.Join(dir, kind+"-peer-capture.mime"))
+				until, err := time.Parse(time.RFC3339, draft.AS2.ReceiptRollover.PreviousVerifyUntil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err = refuseAS2ReceiptCommit(ctx, db, scope, attempt, to, receiptDER, capture, secure.Digest(capture), until.Add(-time.Second)); err != nil {
+					t.Fatal(err)
+				}
 			}
 			exportArgs := []string{"--delivery-id", d.ID, "--definition-hash", d.DefinitionHash,
 				"--expected-revision", strconv.FormatInt(worked.Revision, 10)}
@@ -410,18 +460,21 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 				verifiedCaptures++
 				// A newly invoked CLI can recover the original proof even
 				// while the configured certificate reference is unavailable.
-				moved := receiptRef + ".moved"
-				if err = os.Rename(receiptRef, moved); err != nil {
+				signerName := as2FixtureReceiptSigner(kind)
+				signerRef := filepath.Join(dir, signerName+".der")
+				signerPin := secure.Digest(readAS2Fixture(t, signerRef))
+				moved := signerRef + ".moved"
+				if err = os.Rename(signerRef, moved); err != nil {
 					t.Fatal(err)
 				}
 				raw, exportErr := runCLI(owner, "as2-mdn-export", append(exportArgs, "--output", rawPath)...)
-				if err = os.Rename(moved, receiptRef); err != nil {
+				if err = os.Rename(moved, signerRef); err != nil {
 					t.Fatal(err)
 				}
 				var exported delivery.AS2ReceiptExport
 				if exportErr != nil || json.Unmarshal(raw, &exported) != nil ||
 					exported.Receipt.Disposition != observed.MDN.Disposition || exported.Capture.CapturedRevision != worked.Revision ||
-					exported.Capture.DefinitionHash != d.DefinitionHash || exported.Capture.SignerSHA256 != receiptPin ||
+					exported.Capture.DefinitionHash != d.DefinitionHash || exported.Capture.SignerSHA256 != signerPin || observed.MDN.Signer != signerPin ||
 					!store.ValidID(exported.Capture.ObjectID) || !store.ValidID(exported.Capture.TransitionEventID) ||
 					bytes.Contains(raw, []byte("AS2 fixture peer response")) {
 					t.Fatal("fresh CLI did not recover closed, exact capture evidence", exportErr)
@@ -433,7 +486,7 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 					t.Fatal("recovered the digest without the original signed receipt bytes")
 				}
 				if err = as2HTTPSOpenSSL(ctx, dir, "cms", "-verify", "-binary", "-crlfeol", "-inform", "SMIME", "-in", rawPath,
-					"-nointern", "-certfile", "receipt.pem", "-CAfile", "receipt.pem", "-out", "recovered-report.mime"); err != nil {
+					"-nointern", "-certfile", signerName+".pem", "-CAfile", signerName+".pem", "-out", "recovered-report.mime"); err != nil {
 					t.Fatal(err)
 				}
 				if secure.Digest(readAS2Fixture(t, filepath.Join(dir, "recovered-report.mime"))) != exported.Receipt.ReportSHA256 {
@@ -537,6 +590,12 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 				next := *attempt
 				next.fence = 2
 				selected.Store(&next)
+				if kind == "contracted-replay-rollover" {
+					if err = os.Rename(receiptRef, receiptRef+".predecessor"); err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { _ = os.Rename(receiptRef+".predecessor", receiptRef) })
+				}
 				var settled store.Delivery
 				if json.Unmarshal(cli(t, "delivery-work", "--delivery-id", d.ID), &settled) != nil ||
 					settled.Fence != 2 || posts.Load() != start+2 || settled.DefinitionHash != d.DefinitionHash {
@@ -655,7 +714,17 @@ func testNativeAS2Callback(t *testing.T, ctx context.Context, db *store.Store, d
 		t.Fatal(err)
 	}
 	capture := append([]byte("Content-Type: "+contentType+"\r\n\r\n"), wire...)
-	signerFile := filepath.Join(dir, "receipt.der")
+	if attempt.kind == "async-rollover" {
+		old := *attempt
+		old.kind = "positive"
+		oldType, oldWire, err := signAS2HTTPSFixture(ctx, dir, &old, to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		send(oldType, oldWire, nil, http.StatusUnprocessableEntity)
+	}
+	signerName := as2FixtureReceiptSigner(attempt.kind)
+	signerFile := filepath.Join(dir, signerName+".der")
 	wantState, wantDisposition, wantMIC, wantError := "succeeded", "processed", "matched", ""
 	switch attempt.kind {
 	case "async-warning":
@@ -665,7 +734,7 @@ func testNativeAS2Callback(t *testing.T, ctx context.Context, db *store.Store, d
 	case "async-failure":
 		wantState, wantDisposition, wantMIC = "ambiguous", "failed", "absent"
 	}
-	if err = refuseAS2ReceiptWithoutCapture(ctx, db, scope, attempt, to, readAS2Fixture(t, signerFile), capture, secure.Digest(capture)); err != nil {
+	if err = refuseAS2ReceiptCommit(ctx, db, scope, attempt, to, readAS2Fixture(t, signerFile), capture, secure.Digest(capture), time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	send(contentType, wire, func(h http.Header) { h.Set("AS2-From", "other-peer") }, http.StatusForbidden)
@@ -701,6 +770,7 @@ func testNativeAS2Callback(t *testing.T, ctx context.Context, db *store.Store, d
 	output := cli(t, "as2-mdn-export", "--delivery-id", d.ID, "--definition-hash", d.DefinitionHash,
 		"--expected-revision", strconv.FormatInt(resolved.Revision, 10), "--output", raw)
 	if json.Unmarshal(output, &exported) != nil || exported.Capture.CapturedRevision != resolved.Revision ||
+		exported.Capture.SignerSHA256 != secure.Digest(readAS2Fixture(t, moved)) ||
 		exported.Capture.Fence != resolved.Fence || !bytes.Equal(readAS2Fixture(t, raw), capture) ||
 		exported.Receipt.Disposition != wantDisposition || exported.Receipt.ContentMICStatus != wantMIC ||
 		exported.Receipt.ErrorCode != wantError || exported.Receipt.BusinessAcceptance != "unknown" || exported.Receipt.ReceiverDurability != "unknown" {
@@ -708,7 +778,7 @@ func testNativeAS2Callback(t *testing.T, ctx context.Context, db *store.Store, d
 	}
 	report := filepath.Join(dir, attempt.kind+"-callback-report.mime")
 	if err = as2HTTPSOpenSSL(ctx, dir, "cms", "-verify", "-binary", "-crlfeol", "-inform", "SMIME", "-in", raw,
-		"-nointern", "-certfile", "receipt.pem", "-CAfile", "receipt.pem", "-out", report); err != nil {
+		"-nointern", "-certfile", signerName+".pem", "-CAfile", signerName+".pem", "-out", report); err != nil {
 		t.Fatal(err)
 	}
 	if secure.Digest(readAS2Fixture(t, report)) != exported.Receipt.ReportSHA256 {
@@ -725,10 +795,9 @@ func testNativeAS2Callback(t *testing.T, ctx context.Context, db *store.Store, d
 	t.Logf("a separate stock OpenSSL POST retained the exact signed %s callback across restart with delivery %s", wantDisposition, wantState)
 }
 
-// Exercise the missing-write boundary through the normal runtime role. The
-// receipt is real and matches the original delivery, but the capture is
-// intentionally absent in this transaction.
-func refuseAS2ReceiptWithoutCapture(ctx context.Context, db *store.Store, scope store.Scope, attempt *as2HTTPAttempt, recipient string, signer, capture []byte, callbackHash string) error {
+// A real signed receipt cannot settle a delivery without a capture. A
+// historical verification time cannot authorize a fresh expired capture.
+func refuseAS2ReceiptCommit(ctx context.Context, db *store.Store, scope store.Scope, attempt *as2HTTPAttempt, recipient string, signer, capture []byte, callbackHash string, backdate time.Time) error {
 	p := attempt.original
 	expectation := as2.ExpectedMDN{Schema: 1, OriginalMessageID: p.MessageID, FinalRecipient: recipient,
 		ContentMIC: p.SignedEntitySHA256, SignerPin: secure.Digest(signer)}
@@ -763,6 +832,16 @@ func refuseAS2ReceiptWithoutCapture(ctx context.Context, db *store.Store, scope 
 		return err
 	}
 	var rejected *pgconn.PgError
+	if !backdate.IsZero() {
+		err = tx.SaveAS2ReceiptCapture(ctx, &store.AS2ReceiptCapture{
+			DeliveryID: d.ID, CapturedRevision: d.Revision, Fence: d.Fence, DefinitionHash: d.DefinitionHash,
+			ObjectID: secure.NewID(), Size: int64(len(capture)), SHA256: secure.Digest(capture), SignerSHA256: proof.SignerSHA256, VerifiedAt: backdate,
+		}, signer)
+		if !errors.As(err, &rejected) || rejected.Code != "23514" || rejected.Message != "AS2 capture must match the exact signed receipt transition and event" {
+			return fmt.Errorf("PostgreSQL allowed a new receipt capture to backdate the predecessor cutoff: %v", err)
+		}
+		return nil
+	}
 	if err = tx.Tx.Commit(ctx); !errors.As(err, &rejected) || rejected.Code != "23514" ||
 		rejected.Message != "AS2 signed receipt transition requires retained capture" {
 		return fmt.Errorf("PostgreSQL allowed a signed receipt transition to commit without a capture: %v", err)
@@ -836,6 +915,17 @@ func receiveAS2HTTPSFixture(r *http.Request, dir string, service *delivery.Servi
 	return nil
 }
 
+func as2FixtureReceiptSigner(kind string) string {
+	switch kind {
+	case "wrong-signer":
+		return "sender"
+	case "rollover-successor-sync", "rollover-successor-early", "async-rollover", "contracted-replay-rollover":
+		return "successor"
+	default:
+		return "receipt"
+	}
+}
+
 func signAS2HTTPSFixture(ctx context.Context, dir string, attempt *as2HTTPAttempt, to string) (string, []byte, error) {
 	disposition := "processed"
 	var mic []byte
@@ -878,10 +968,7 @@ func signAS2HTTPSFixture(ctx context.Context, dir string, attempt *as2HTTPAttemp
 	if err := os.WriteFile(filepath.Join(dir, "http-mdn.mime"), []byte(report), 0600); err != nil {
 		return "", nil, err
 	}
-	signer := "receipt"
-	if attempt.kind == "wrong-signer" {
-		signer = "sender"
-	}
+	signer := as2FixtureReceiptSigner(attempt.kind)
 	if err := as2HTTPSOpenSSL(ctx, dir, "cms", "-sign", "-binary", "-crlfeol", "-in", "http-mdn.mime",
 		"-signer", signer+".pem", "-inkey", signer+".key", "-md", "sha256", "-outform", "SMIME", "-out", "http-mdn-signed.mime"); err != nil {
 		return "", nil, err

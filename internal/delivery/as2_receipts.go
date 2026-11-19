@@ -17,12 +17,12 @@ type AS2ReceiptExport struct {
 	Receipt as2.VerifiedMDN         `json:"receipt"`
 }
 
-func (a *AS2Definition) expectedMDN() as2.ExpectedMDN {
+func (a *AS2Definition) expectedMDN(pin string) as2.ExpectedMDN {
 	return as2.ExpectedMDN{Schema: 1, OriginalMessageID: a.Message.MessageID, FinalRecipient: a.To,
-		ContentMIC: a.Message.SignedEntitySHA256, SignerPin: a.ReceiptPin}
+		ContentMIC: a.Message.SignedEntitySHA256, SignerPin: pin}
 }
 
-func (s *Service) captureAS2Reply(ctx context.Context, scope store.Scope, id, owner string, fence int64, contentType string, body, signer []byte) (*store.Delivery, error) {
+func (s *Service) captureAS2Reply(ctx context.Context, scope store.Scope, id, owner string, fence int64, contentType string, body []byte, certificates as2ReceiptCertificates) (*store.Delivery, error) {
 	t, d, spec, err := s.begin(ctx, scope, id, true)
 	if err != nil {
 		return nil, err
@@ -37,9 +37,10 @@ func (s *Service) captureAS2Reply(ctx context.Context, scope store.Scope, id, ow
 	}
 	capture, err := as2.CaptureMDN(contentType, body)
 	var proof as2.VerifiedMDN
+	var signer []byte
 	if err == nil {
 		defer secure.Clear(capture)
-		proof, err = as2.VerifyMDNCapture(as2.DispositionProfile, spec.AS2.expectedMDN(), capture, signer, verifiedAt)
+		proof, signer, err = certificates.verify(spec.AS2, capture, verifiedAt)
 	}
 	verified := err == nil
 	next, obs := "ambiguous", observation("as2_signed_mdn_unconfirmed")
@@ -135,7 +136,7 @@ func (s *Service) ExportAS2Receipt(ctx context.Context, scope store.Scope, ref R
 	defer secure.Clear(evidence.SignerDER)
 	c := evidence.Capture
 	if c.DeliveryID != d.ID || c.DefinitionHash != d.DefinitionHash || c.CapturedRevision > d.Revision || c.Fence != d.Fence ||
-		c.SignerSHA256 != spec.AS2.ReceiptPin || c.Size < 1 || c.Size > as2.MaxMDNCapture {
+		!spec.AS2.allowsReceiptSigner(c.SignerSHA256, c.VerifiedAt) || c.Size < 1 || c.Size > as2.MaxMDNCapture {
 		return nil, store.ErrState
 	}
 	f, err := s.Custody.Disk.VerifiedContext(ctx, custody.Name(scope.Tenant, scope.Partner, c.ObjectID), c.Size, c.SHA256)
@@ -148,7 +149,7 @@ func (s *Service) ExportAS2Receipt(ctx context.Context, scope store.Scope, ref R
 	if _, err = io.ReadFull(f, wire.Bytes); err != nil || secure.Digest(wire.Bytes) != c.SHA256 {
 		return nil, custody.ErrIntegrity
 	}
-	proof, err := as2.VerifyMDNCapture(as2.DispositionProfile, spec.AS2.expectedMDN(), wire.Bytes, evidence.SignerDER, c.VerifiedAt)
+	proof, err := as2.VerifyMDNCapture(as2.DispositionProfile, spec.AS2.expectedMDN(c.SignerSHA256), wire.Bytes, evidence.SignerDER, c.VerifiedAt)
 	if err != nil {
 		return nil, err
 	}

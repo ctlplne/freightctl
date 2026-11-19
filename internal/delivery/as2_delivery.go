@@ -28,6 +28,7 @@ type AS2Selection struct {
 	ReceiptPin        string                     `json:"receipt_signer_certificate_sha256"`
 	ReceiptURL        string                     `json:"receipt_delivery_option,omitempty"`
 	ReceiverContract  *store.AS2ReceiverContract `json:"receiver_contract,omitempty"`
+	ReceiptRollover   *AS2ReceiptRollover        `json:"receipt_signer_rollover,omitempty"`
 }
 
 type AS2Definition struct {
@@ -43,6 +44,7 @@ type AS2Definition struct {
 	ReceiptPin       string                     `json:"receipt_signer_certificate_sha256"`
 	ReceiptURL       string                     `json:"receipt_delivery_option,omitempty"`
 	ReceiverContract *store.AS2ReceiverContract `json:"receiver_contract,omitempty"`
+	ReceiptRollover  *AS2ReceiptRollover        `json:"receipt_signer_rollover,omitempty"`
 }
 
 func (a *AS2Definition) postRequest() secure.AS2PostRequest {
@@ -62,6 +64,7 @@ func (a *AS2Definition) valid() bool {
 		as2SHA256.MatchString(a.Message.PreparationSHA256) && as2SHA256.MatchString(a.Message.SignedEntitySHA256) &&
 		as2SHA256.MatchString(a.SignerPin) && as2SHA256.MatchString(a.RecipientPin) &&
 		secure.ValidAS2CertificateReference(a.ReceiptReference) && as2SHA256.MatchString(a.ReceiptPin) &&
+		a.ReceiptRollover.valid(a.ReceiptPin) &&
 		validAS2ReceiverContract(a.ReceiverContract, a.ReceiptURL)
 }
 
@@ -72,6 +75,7 @@ func (s *Service) createAS2Delivery(ctx context.Context, scope store.Scope, key 
 		!secure.ValidAS2CertificateReference(selected.CAReference) || !secure.ValidAS2CertificateReference(selected.ReceiptReference) ||
 		(selected.ReceiptURL != "" && !secure.ValidAS2ReceiptURL(selected.ReceiptURL)) ||
 		!validAS2ReceiverContract(selected.ReceiverContract, selected.ReceiptURL) ||
+		!selected.ReceiptRollover.valid(selected.ReceiptPin) ||
 		r.FTPS != nil || r.DAV != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.Filename != "" ||
 		r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" {
 		return nil, ErrInput
@@ -113,6 +117,7 @@ func (s *Service) createAS2Delivery(ctx context.Context, scope store.Scope, key 
 		SignerPin: original.Request.SignerPin, RecipientPin: original.Request.RecipientPin,
 		CAReference: selected.CAReference, ReceiptReference: selected.ReceiptReference, ReceiptPin: selected.ReceiptPin,
 		ReceiptURL: selected.ReceiptURL, ReceiverContract: selected.ReceiverContract,
+		ReceiptRollover: selected.ReceiptRollover,
 	}
 	if wire.ReceiptURL != "" {
 		wire.Profile = as2AsyncDeliveryProfile
@@ -135,6 +140,7 @@ func as2Effect(a *AS2Definition) *store.OutboundDispatchEffect {
 		CASHA256: a.Target.CASHA256, CAReferenceHash: secure.Digest([]byte(a.CAReference)), SignerPin: a.SignerPin,
 		RecipientPin: a.RecipientPin, ReceiptPin: a.ReceiptPin, ReceiptReferenceHash: secure.Digest([]byte(a.ReceiptReference)),
 		ReceiptURL: a.ReceiptURL, ReceiverContract: a.ReceiverContract,
+		ReceiptRollover: a.ReceiptRollover.effect(),
 	}}
 }
 
@@ -155,7 +161,7 @@ func canonicalAS2Receipt(d *store.Delivery, spec *AS2Definition) (json.RawMessag
 	}
 	m := o.MDN
 	if m.Profile != as2.DispositionProfile || m.Disposition != "processed" ||
-		m.MessageIDSHA256 != secure.Digest([]byte(spec.Message.MessageID)) || m.SignerSHA256 != spec.ReceiptPin ||
+		m.MessageIDSHA256 != secure.Digest([]byte(spec.Message.MessageID)) || !spec.knowsReceiptSigner(m.SignerSHA256) ||
 		m.ContentMICStatus != "matched" || m.ContentMIC != spec.Message.SignedEntitySHA256 || m.ErrorCode != "" ||
 		!as2SHA256.MatchString(m.ReportSHA256) || !as2SHA256.MatchString(m.SignatureSHA256) ||
 		m.ReceiverDurability != "unknown" || m.BusinessAcceptance != "unknown" {
@@ -189,12 +195,16 @@ func (s *Service) workAS2(ctx context.Context, scope store.Scope, d *store.Deliv
 	if _, err = io.ReadFull(f, envelope.Bytes); err != nil || secure.Digest(envelope.Bytes) != message.EnvelopeSHA256 {
 		return s.transition(ctx, scope, d.ID, owner, fence, "blocked", observation("as2_envelope_not_verified"))
 	}
-	certificate, err := secure.ReadSecret(spec.ReceiptReference, secure.MaxAS2Certificate)
-	if err != nil {
-		return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation("as2_receipt_signer_unavailable"))
+	certificates := spec.openReceiptCertificates()
+	defer certificates.close()
+	now := time.Now()
+	if spec.ReceiptRollover != nil {
+		now, err = s.as2ReceiptTime(ctx, scope)
+		if err != nil {
+			return nil, err
+		}
 	}
-	defer certificate.Close()
-	if err = secure.ValidateAS2SigningCertificate(certificate.Bytes, spec.ReceiptPin, time.Now()); err != nil {
+	if !certificates.canVerify(spec, now) {
 		return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation("as2_receipt_signer_unavailable"))
 	}
 	post, err := secure.NewAS2Post(spec.postRequest(), check)
@@ -219,5 +229,5 @@ func (s *Service) workAS2(ctx context.Context, scope store.Scope, d *store.Deliv
 	if spec.ReceiptURL != "" {
 		return s.transition(ctx, scope, d.ID, owner, fence, "ambiguous", observation("as2_async_receipt_pending"))
 	}
-	return s.captureAS2Reply(ctx, scope, d.ID, owner, fence, contentType, body, certificate.Bytes)
+	return s.captureAS2Reply(ctx, scope, d.ID, owner, fence, contentType, body, certificates)
 }
