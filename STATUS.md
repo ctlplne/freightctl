@@ -652,6 +652,14 @@ original committed outcome during overlap. A request that reached custody
 before cutoff and waited past it was refused before acceptance. Sender-side
 rollover, coordinated live revocation and stock AS2 application proof remain due.
 
+[F583](docs/qualification/evidence/F583-as2-contracted-replay.json) lets an
+operator queue one exact replay of a synchronous AS2 POST after a lost reply
+when the approved delivery includes a live receiver contract. The worker
+reused the original envelope, Date, and Message-ID at a fresh fence and
+committed the saved signed receipt. An expired or missing contract permits
+no replay, and a second lost reply remains ambiguous. Native Linux and stock
+AS2 application proof remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

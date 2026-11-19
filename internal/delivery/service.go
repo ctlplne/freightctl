@@ -261,7 +261,7 @@ func (s *Service) Status(ctx context.Context, scope store.Scope, id string) (*st
 	return d, t.Tx.Commit(ctx)
 }
 func (s *Service) Command(ctx context.Context, scope store.Scope, id, key, action, hash string, revision int64) (*Result, error) {
-	if !keyPattern.MatchString(key) || (action != "approve" && action != "cancel") {
+	if !keyPattern.MatchString(key) || (action != "approve" && action != "cancel" && action != "retry") {
 		return nil, ErrInput
 	}
 	// Lock receipt before the intent in every command to keep lock ordering stable.
@@ -302,12 +302,17 @@ func (s *Service) Command(ctx context.Context, scope store.Scope, id, key, actio
 	if d.Revision != revision || d.DefinitionHash != hash {
 		return nil, store.ErrRevision
 	}
-	if action == "approve" {
+	switch action {
+	case "approve":
 		if d.State != "draft" {
 			return nil, store.ErrState
 		}
 		d.State = "queued"
-	} else {
+	case "retry":
+		if err = queueAS2Replay(ctx, t, d, &spec); err != nil {
+			return nil, err
+		}
+	case "cancel":
 		if d.State != "draft" && d.State != "queued" && d.State != "retry" && d.State != "ambiguous" {
 			return nil, store.ErrState
 		}
@@ -383,8 +388,16 @@ func (s *Service) Claim(ctx context.Context, scope store.Scope, id, owner string
 		return nil, nil, store.ErrState
 	}
 	previous := d.Revision
+	replay, err := as2ReplayAuthorized(ctx, t, d, spec)
+	if err != nil {
+		return nil, nil, err
+	}
 	d.Revision++
-	if d.Attempts >= 8 {
+	if replay && (!as2ReplayInWindow(spec.AS2.ReceiverContract, now) || d.Attempts >= 8) {
+		d.State = "ambiguous"
+		clearLease(d)
+		d.Observation = observation(as2ReplayAbandoned)
+	} else if d.Attempts >= 8 {
 		d.State = "blocked"
 		clearLease(d)
 		d.Observation = observation("attempt_budget_exhausted")
@@ -455,6 +468,22 @@ func (s *Service) prepareTransition(ctx context.Context, t *store.Transaction, d
 	if d.LeaseOwner != owner || d.Fence != fence || d.LeaseUntil == nil || !d.LeaseUntil.After(now) {
 		return store.ErrRevision
 	}
+	if next == "publishing" || next == "retry" || next == "blocked" {
+		replay, err := as2ReplayAuthorized(ctx, t, d, spec)
+		if err != nil {
+			return err
+		}
+		if replay && (next != "publishing" || !as2ReplayInWindow(spec.AS2.ReceiverContract, now)) {
+			if d.State != "staging" {
+				return store.ErrState
+			}
+			d.Revision++
+			d.State = "ambiguous"
+			clearLease(d)
+			d.Observation = observation(as2ReplayAbandoned)
+			return nil
+		}
+	}
 	d.Revision++
 	switch next {
 	case "renew":
@@ -514,6 +543,15 @@ func (s *Service) checkLease(ctx context.Context, scope store.Scope, id, owner s
 	}
 	if d.LeaseOwner != owner || d.Fence != fence || d.LeaseUntil == nil || !d.LeaseUntil.After(now) || (d.State != "staging" && d.State != "publishing") {
 		return store.ErrRevision
+	}
+	if d.State == "publishing" {
+		replay, err := as2ReplayAuthorized(ctx, t, d, spec)
+		if err != nil {
+			return err
+		}
+		if replay && !as2ReplayInWindow(spec.AS2.ReceiverContract, now) {
+			return store.ErrState
+		}
 	}
 	if err = s.storage(spec); err != nil {
 		return err

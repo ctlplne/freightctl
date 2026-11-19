@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "id": "F583",
+  "observed_at": "2026-11-19",
+  "base_candidate": "a961f2c3bb97d3fc6eef533ee0e7571b950fb3e8",
+  "qualification_claim": false,
+  "scope": "One operator-authorized replay of an ambiguous synchronous AS2 delivery under an exact reviewed receiver contract and a cutoff.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "native_log": {
+      "sha256": "af3d7bd551d64a141ccc0d77ac2f11b7ed74cd4e22683673b80ca32398c501eb",
+      "bytes": 466
+    },
+    "first_failure": "The native delivery creation command rejected the draft carrying a receiver contract as invalid request JSON.",
+    "browser_first_failure": "The strict browser review rejected the new contract metadata before it could render a reviewed effect.",
+    "browser_fixture_log": {
+      "sha256": "9db97e937eafa55fd01d2f78d21a2011ab803a5ba7800d629de37b35f1a73195",
+      "bytes": 230161
+    }
+  },
+  "green": {
+    "environment": {
+      "host": "darwin/arm64",
+      "go": "1.27.4",
+      "node": "26.13.0",
+      "openssl_tls_and_cms": "4.0.3",
+      "postgres": "16.15-alpine",
+      "postgres_loopback": true,
+      "postgres_memory_bytes": 201326592,
+      "postgres_cpus": 1
+    },
+    "database_schema": 79,
+    "native_race_log": {
+      "sha256": "7eea8731e059189f2b3cd387be3fd74d5c0b6d3a27e04db959375629c677abb7",
+      "bytes": 938
+    },
+    "native_binary": {
+      "sha256": "ffa77de19be856924aaadebd4de3a90db0cc136c9858fad6d9e88136caeb8d1f",
+      "bytes": 36818082
+    },
+    "full_outbound_regression_log": {
+      "sha256": "4b16af92b161408e7da56bf5a07ceb9390f860b0636ae92717565cf4be2c44c7",
+      "bytes": 2577
+    },
+    "full_outbound_regression_binary": {
+      "sha256": "4dbf348dd23c94512ce73b9352edde7c43c20bff970368124d513550d2c9319d",
+      "bytes": 36818082
+    },
+    "full_outbound_regression_scope": "Fourteen outbound cases passed before the final browser bundle, tighter year validation and direct database refusal assertion. The final candidate reran all three new replay cases.",
+    "browser_dispatch_review_log": {
+      "sha256": "fa8841d5851cbfc4423fa62b467ec667fc9151b79581f2d68127eb647cff7983",
+      "bytes": 1911
+    },
+    "assertions": [
+      "Real PostgreSQL bound the exact receiver contract to the delivery and an independent approval. The native sender used one fenced POST and recorded ambiguity after the OpenSSL peer fixture saved its signed reply and closed the connection.",
+      "An exact operator command and its idempotent replay scheduled one retry without network contact. The worker committed a new fence and reused the original prepared object, HTTPS route, Message-ID, Date and signed MIME digest. The fixture returned the original reply and the sender's exported MIME capture matched it byte for byte.",
+      "A missing receiver contract and an expired contract refused replay before contact. A second lost reply stayed ambiguous. Both the native command and a direct exact-event database transition with the non-owner role refused a third authorization.",
+      "A populated schema-78 upgrade kept the existing migration checksums and the credential, delivery and event fingerprints. It retained 83 metadata tables and 82 forced row-level-security tables. The schema-79 worker reopened the legacy immutable definition and performed its ordinary pre-contact retry.",
+      "Browser contract validation and rendering keep the exact digest and cutoff, reject a contract combined with a separate receipt URL, and reject changes to a selected contract. All sixteen dispatch review tests and the deterministic bundle check passed."
+    ]
+  },
+  "affected_race_log": {
+    "sha256": "3723a576d69446fddae0fed1011e5da8b65aff9108ebae8dbc697bb0c5a5c3ea",
+    "bytes": 236
+  },
+  "source_vulnerability": {
+    "tool": "govulncheck 1.9.0",
+    "report": {
+      "sha256": "7e852df17ea8143f710aeabaa395403ef5795ac70b3d159ec6cc79ce8213f7dc",
+      "bytes": 704582
+    },
+    "symbol_findings": 0,
+    "package_findings": 0,
+    "module_findings": [
+      "GO-2026-5932"
+    ]
+  },
+  "static_checks": [
+    "tagged Go vet",
+    "architecture import boundary",
+    "TypeScript type check and reproducible embedded browser build",
+    "qualification records and diff whitespace"
+  ],
+  "sources": {
+    "cmd/freightctl/as2_delivery_integration_test.go": "80fe10c7bd90ae3d45bd0f26adc47048c2f9677dbd0b3b27e0fbedcfd71784ab",
+    "cmd/freightctl/as2_mdn_native_test.go": "299d7681477c6360fef2bccb28408b6a305cf94ebd2efe06df404ed5585bf0f1",
+    "cmd/freightctl/delivery.go": "68493f74c015eec62b9d166a9d72ffb664d815a59ddb90f9ac256251b99dbfc0",
+    "cmd/freightctl/main.go": "25534497dea8ee6a6fbf090afa5ea7f3fc8bea3f50b505305aafa1e65fa64b1e",
+    "internal/browser/assets/app.js": "6f87786124e74cbbcab69641796b68f5e858c47aec693dd1fd011e06626ac368",
+    "internal/browser/assets/manifest.json": "a6ea16e0338b1aad30acb827f17b17baf5b0ee82a2dc9bbae4f50893e2bc1ad2",
+    "internal/delivery/as2_callback.go": "91c1687bd123516845f37b05fddeb3681a7fde72b42dfe0af7e388efe5c85cf6",
+    "internal/delivery/as2_delivery.go": "d9f252466146cf20cdecb4dd00b0e5c08706c347c5e06d65a87ef299df1e0409",
+    "internal/delivery/as2_replay.go": "6a32600acee6d94d108bcf7c62c55dca2420459744c85db7832f23cc2e9bfb39",
+    "internal/delivery/service.go": "52e318cace1da56e284438bd07ddecebba93fc7970803a58988a6cb3c3ddd3ea",
+    "internal/store/079_as2_contracted_replay.sql": "8aed4da18681fd42fa45adea555b0c9cdbddb664caec71bb74d73ef4e5155e2a",
+    "internal/store/as2_replay.go": "34358c5ef205e787bd1ee3f3fbfece19c1a1a8d48442d326dd96cfaf4074643c",
+    "internal/store/outbound_approvals.go": "417b557066ca17f70bed64eafbb6afb0ce185720602c6d7c4a74b002d753eadd",
+    "internal/store/store.go": "cbd9db3d4ff0cebf3fe739aeae96d5fa614fd6929cc1b38dcfc37a2ff39c152b",
+    "web/src/outbound-approvals-types.ts": "911557ccc42840fd556c99a057f429879ffd19903dc329a0e2c1fdc3511ac653",
+    "web/src/outbound-approvals.tsx": "d09fcd8d47a1bd942028407f57d77126b2c2b35849557542b0b662ac6f40e5d6",
+    "web/tests/outbound-approvals.test.mjs": "cf3b8e4dca83b1c82a948e4719e3342136ae5fe762e728c3a88c63f7c17f703b"
+  },
+  "remaining": "Stock AS2 application duplicate and receipt proof, asynchronous retry interoperability, outbound certificate rollover, other signed failure cases, larger streams and native Linux remain open. The receiver contract digest does not prove the peer's business behavior."
+}

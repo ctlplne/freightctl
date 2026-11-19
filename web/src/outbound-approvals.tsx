@@ -85,6 +85,16 @@ export function DispatchDetails({
               <code>{e.as2.receipt_delivery_option}</code>.
             </p>
           )}
+          {e.as2.receiver_contract && (
+            <p>
+              One operator-authorized replay is permitted after an unconfirmed
+              reply. The receiver agrees to return the original signed receipt
+              for an identical request before{" "}
+              <code>{e.as2.receiver_contract.replay_until}</code>. Contract
+              document SHA-256{" "}
+              <code>{e.as2.receiver_contract.document_sha256}</code>.
+            </p>
+          )}
         </>
       ) : e.dav ? (
         <>

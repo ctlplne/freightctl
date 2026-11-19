@@ -176,6 +176,40 @@ test("AS2 review binds the prepared wire effect and renders the signed receipt l
   const malformedSync = structuredClone(d);
   malformedSync.effect.as2.receipt_delivery_option = route;
   assert.throws(() => asDispatchDefinition(malformedSync));
+  const contracted = structuredClone(f);
+  const contract = {
+    schema_version: 1,
+    document_sha256: "a".repeat(64),
+    duplicates: "exact-request-replays-committed-mdn",
+    replay_until: "2026-11-20T00:00:00Z",
+  };
+  contracted.preview.definition.effect.as2.receiver_contract = contract;
+  contracted.view.effect = structuredClone(
+    contracted.preview.definition.effect,
+  );
+  contracted.preview.definition_hash = dispatchHash(
+    contracted.preview.definition,
+  );
+  const contractedDefinition = preview(contracted).definition;
+  const receiptReview = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: contractedDefinition }),
+  );
+  assert.ok(receiptReview.includes("One operator-authorized replay"));
+  assert.ok(receiptReview.includes(contract.replay_until));
+  assert.ok(receiptReview.includes(contract.document_sha256));
+  const combined = structuredClone(asyncDefinition);
+  combined.effect.as2.receiver_contract = contract;
+  assert.throws(() => asDispatchDefinition(combined));
+  const impossibleDate = structuredClone(contractedDefinition);
+  impossibleDate.effect.as2.receiver_contract.replay_until =
+    "2026-02-30T00:00:00Z";
+  assert.throws(() => asDispatchDefinition(impossibleDate));
+  contracted.preview.definition.effect.as2.receiver_contract.document_sha256 =
+    "b".repeat(64);
+  contracted.preview.definition_hash = dispatchHash(
+    contracted.preview.definition,
+  );
+  assert.throws(() => preview(contracted));
   asyncEffect.receipt_delivery_option = "https://different.example/as2/mdn";
   async.preview.definition_hash = dispatchHash(async.preview.definition);
   assert.throws(() => preview(async));

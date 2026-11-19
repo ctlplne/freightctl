@@ -46,18 +46,28 @@ type AS2DispatchMessage struct {
 }
 
 type OutboundAS2Effect struct {
-	Profile              string             `json:"profile"`
-	Message              AS2DispatchMessage `json:"message"`
-	From                 string             `json:"as2_from"`
-	To                   string             `json:"as2_to"`
-	ServerName           string             `json:"server_name"`
-	CASHA256             string             `json:"ca_sha256"`
-	CAReferenceHash      string             `json:"ca_reference_sha256"`
-	SignerPin            string             `json:"signer_certificate_sha256"`
-	RecipientPin         string             `json:"recipient_certificate_sha256"`
-	ReceiptPin           string             `json:"receipt_signer_certificate_sha256"`
-	ReceiptReferenceHash string             `json:"receipt_signer_reference_sha256"`
-	ReceiptURL           string             `json:"receipt_delivery_option,omitempty"`
+	Profile              string               `json:"profile"`
+	Message              AS2DispatchMessage   `json:"message"`
+	From                 string               `json:"as2_from"`
+	To                   string               `json:"as2_to"`
+	ServerName           string               `json:"server_name"`
+	CASHA256             string               `json:"ca_sha256"`
+	CAReferenceHash      string               `json:"ca_reference_sha256"`
+	SignerPin            string               `json:"signer_certificate_sha256"`
+	RecipientPin         string               `json:"recipient_certificate_sha256"`
+	ReceiptPin           string               `json:"receipt_signer_certificate_sha256"`
+	ReceiptReferenceHash string               `json:"receipt_signer_reference_sha256"`
+	ReceiptURL           string               `json:"receipt_delivery_option,omitempty"`
+	ReceiverContract     *AS2ReceiverContract `json:"receiver_contract,omitempty"`
+}
+
+// AS2ReceiverContract identifies the reviewed promise to deduplicate an
+// exact request and return its committed synchronous MDN until a cutoff.
+type AS2ReceiverContract struct {
+	Schema         int    `json:"schema_version"`
+	DocumentSHA256 string `json:"document_sha256"`
+	Duplicates     string `json:"duplicates"`
+	ReplayUntil    string `json:"replay_until"`
 }
 
 // FTPSReceiverContract records an explicitly approved receiver promise. The

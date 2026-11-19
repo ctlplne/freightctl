@@ -63,6 +63,13 @@ export interface AS2ReviewEffect {
   receipt_signer_certificate_sha256: string;
   receipt_signer_reference_sha256: string;
   receipt_delivery_option?: string;
+  receiver_contract?: AS2ReceiverContract;
+}
+interface AS2ReceiverContract {
+  schema_version: 1;
+  document_sha256: string;
+  duplicates: "exact-request-replays-committed-mdn";
+  replay_until: string;
 }
 export interface DAVReviewEffect {
   profile: "freightctl-webdav-delivery-v1";
@@ -559,6 +566,11 @@ function as2Effect(o: Record<string, unknown>): DispatchEffect {
     )
       bad();
   }
+  const contract =
+    "receiver_contract" in a
+      ? as2ReceiverContract(a.receiver_contract)
+      : undefined;
+  if (asyncReceipt && contract) bad();
   exact(a, [
     "profile",
     "message",
@@ -572,6 +584,7 @@ function as2Effect(o: Record<string, unknown>): DispatchEffect {
     "receipt_signer_certificate_sha256",
     "receipt_signer_reference_sha256",
     ...(asyncReceipt ? ["receipt_delivery_option"] : []),
+    ...(contract ? ["receiver_contract"] : []),
   ]);
   exact(m, [
     "prepared_id",
@@ -637,7 +650,34 @@ function as2Effect(o: Record<string, unknown>): DispatchEffect {
         "receipt_signer_reference_sha256",
       ),
       ...(asyncReceipt ? { receipt_delivery_option: callback } : {}),
+      ...(contract ? { receiver_contract: contract } : {}),
     },
+  };
+}
+function as2ReceiverContract(value: unknown): AS2ReceiverContract {
+  const contract = object(value);
+  exact(contract, [
+    "schema_version",
+    "document_sha256",
+    "duplicates",
+    "replay_until",
+  ]);
+  const until = text(contract, "replay_until", 20);
+  const timestamp = new Date(until);
+  if (
+    contract.schema_version !== 1 ||
+    contract.duplicates !== "exact-request-replays-committed-mdn" ||
+    until.startsWith("0000") ||
+    until === "0001-01-01T00:00:00Z" ||
+    !Number.isFinite(timestamp.valueOf()) ||
+    timestamp.toISOString().replace(".000Z", "Z") !== until
+  )
+    bad();
+  return {
+    schema_version: 1,
+    document_sha256: hash(contract, "document_sha256"),
+    duplicates: "exact-request-replays-committed-mdn",
+    replay_until: until,
   };
 }
 function effect(v: unknown, deliveryID: string): DispatchEffect {

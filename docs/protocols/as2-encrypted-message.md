@@ -182,9 +182,49 @@ definition hash and completed revision to export the metadata.
 A failure before the POST intent can retry under the same delivery. A
 missing, invalid or negative signed reply after intent leaves the delivery
 ambiguous. A valid signed warning or failure retains its authenticated
-disposition and original bytes. The worker avoids redirects and automatic
-resend after peer contact. Reconciliation preserves ambiguity through worker
-restart.
+disposition and original bytes. Reconciliation preserves ambiguity through
+worker restart. The worker sends again only through the reviewed procedure
+below.
+
+## Recover a lost synchronous reply under a receiver contract
+
+Agree with the receiver that an exact duplicate, even one that arrives
+while the first request is still running, leads to at most one acceptance
+and returns the original committed signed receipt. Agree that reuse of the
+same Message-ID with changed request meaning is refused. Keep the contract
+document with the trading partner's records. When creating the delivery,
+include `receiver_contract` inside `as2` with these fields.
+
+- `schema_version` set to `1`
+- `document_sha256` set to the SHA-256 of the agreed document
+- `duplicates` set to `exact-request-replays-committed-mdn`
+- `replay_until` set to the agreed RFC 3339 UTC time with a `Z` suffix and whole seconds
+
+The review binds the document digest and cutoff to the same prepared
+Message-ID, Date, envelope, HTTPS route and receipt pin. This contract is
+available for inline signed receipts. The peer's implementation determines
+whether it keeps the agreement.
+
+When `delivery-status` reports an ambiguous outcome with an unconfirmed
+reply, an authorized operator can queue one replay using the current
+delivery ID, definition hash and revision. Repeating the command with its
+original key recovers the same command result.
+
+```sh
+freightctl delivery-retry --delivery-id "$delivery_id" \
+  --definition-hash "$delivery_sha256" --expected-revision "$delivery_revision" \
+  --idempotency-key "$retry_key"
+```
+
+Supply the same tenant, partner and credential arguments as for the
+approval. Run `delivery-work` with the original delivery ID and custody
+settings. The worker verifies current authority and source release, opens
+the original sealed envelope and commits a fresh fenced POST intent before
+sending. PostgreSQL enforces the cutoff during authorization and before
+publication. The exact positive MDN and retained capture settle the same
+delivery. If the second reply is lost or a queued replay expires, the
+delivery remains ambiguous for reconciliation. Authenticated negative
+receipts retain their original evidence and are ineligible for this retry.
 
 ## Recover the original signed receipt
 
@@ -440,6 +480,7 @@ admitted callback retains its recorded receipt-signing policy and requires
 no sender verification or decryption key to dispatch its receipt.
 
 Independent stock AS2 application qualification, other signed failure cases,
-receiver-contracted retries, sender-side rollover of outbound preparations,
-revocation across live receivers and larger streams remain required.
+asynchronous retry interoperability, sender-side rollover of outbound
+preparations, revocation across live receivers and larger streams remain
+required.
 [AS2 acceptance contract](../qualification/protocol-profiles.json)

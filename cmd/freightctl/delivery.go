@@ -94,7 +94,7 @@ func runDelivery(ctx context.Context, command, dsn, token, tenant, partner, stor
 		return writePortableArtifact(ctx, output, "delivery-receipt", func(staged io.Writer) (*delivery.PortableExportReceipt, error) {
 			return service.PreparePortableReceipt(ctx, scope, ref, staged)
 		}, os.Stdout)
-	case "delivery-approve", "delivery-cancel":
+	case "delivery-approve", "delivery-cancel", "delivery-retry":
 		result, err = service.Command(ctx, scope, id, key, strings.TrimPrefix(command, "delivery-"), hash, revision)
 	case "delivery-work":
 		result, err = service.Work(ctx, scope, id)

@@ -21,26 +21,28 @@ const (
 )
 
 type AS2Selection struct {
-	PreparedID        string `json:"prepared_id"`
-	PreparationSHA256 string `json:"preparation_sha256"`
-	CAReference       string `json:"ca_reference"`
-	ReceiptReference  string `json:"receipt_signer_certificate_reference"`
-	ReceiptPin        string `json:"receipt_signer_certificate_sha256"`
-	ReceiptURL        string `json:"receipt_delivery_option,omitempty"`
+	PreparedID        string                     `json:"prepared_id"`
+	PreparationSHA256 string                     `json:"preparation_sha256"`
+	CAReference       string                     `json:"ca_reference"`
+	ReceiptReference  string                     `json:"receipt_signer_certificate_reference"`
+	ReceiptPin        string                     `json:"receipt_signer_certificate_sha256"`
+	ReceiptURL        string                     `json:"receipt_delivery_option,omitempty"`
+	ReceiverContract  *store.AS2ReceiverContract `json:"receiver_contract,omitempty"`
 }
 
 type AS2Definition struct {
-	Profile          string                   `json:"profile"`
-	Message          store.AS2DispatchMessage `json:"message"`
-	Target           AS2Target                `json:"target"`
-	From             string                   `json:"as2_from"`
-	To               string                   `json:"as2_to"`
-	SignerPin        string                   `json:"signer_certificate_sha256"`
-	RecipientPin     string                   `json:"recipient_certificate_sha256"`
-	CAReference      string                   `json:"ca_reference"`
-	ReceiptReference string                   `json:"receipt_signer_certificate_reference"`
-	ReceiptPin       string                   `json:"receipt_signer_certificate_sha256"`
-	ReceiptURL       string                   `json:"receipt_delivery_option,omitempty"`
+	Profile          string                     `json:"profile"`
+	Message          store.AS2DispatchMessage   `json:"message"`
+	Target           AS2Target                  `json:"target"`
+	From             string                     `json:"as2_from"`
+	To               string                     `json:"as2_to"`
+	SignerPin        string                     `json:"signer_certificate_sha256"`
+	RecipientPin     string                     `json:"recipient_certificate_sha256"`
+	CAReference      string                     `json:"ca_reference"`
+	ReceiptReference string                     `json:"receipt_signer_certificate_reference"`
+	ReceiptPin       string                     `json:"receipt_signer_certificate_sha256"`
+	ReceiptURL       string                     `json:"receipt_delivery_option,omitempty"`
+	ReceiverContract *store.AS2ReceiverContract `json:"receiver_contract,omitempty"`
 }
 
 func (a *AS2Definition) postRequest() secure.AS2PostRequest {
@@ -59,7 +61,8 @@ func (a *AS2Definition) valid() bool {
 		store.ValidID(a.Message.PreparedID) && a.Message.MessageID == "<"+a.Message.PreparedID+"@freightctl.invalid>" &&
 		as2SHA256.MatchString(a.Message.PreparationSHA256) && as2SHA256.MatchString(a.Message.SignedEntitySHA256) &&
 		as2SHA256.MatchString(a.SignerPin) && as2SHA256.MatchString(a.RecipientPin) &&
-		secure.ValidAS2CertificateReference(a.ReceiptReference) && as2SHA256.MatchString(a.ReceiptPin)
+		secure.ValidAS2CertificateReference(a.ReceiptReference) && as2SHA256.MatchString(a.ReceiptPin) &&
+		validAS2ReceiverContract(a.ReceiverContract, a.ReceiptURL)
 }
 
 func (s *Service) createAS2Delivery(ctx context.Context, scope store.Scope, key string, r Request) (*Result, error) {
@@ -68,6 +71,7 @@ func (s *Service) createAS2Delivery(ctx context.Context, scope store.Scope, key 
 		!as2SHA256.MatchString(selected.PreparationSHA256) || !as2SHA256.MatchString(selected.ReceiptPin) ||
 		!secure.ValidAS2CertificateReference(selected.CAReference) || !secure.ValidAS2CertificateReference(selected.ReceiptReference) ||
 		(selected.ReceiptURL != "" && !secure.ValidAS2ReceiptURL(selected.ReceiptURL)) ||
+		!validAS2ReceiverContract(selected.ReceiverContract, selected.ReceiptURL) ||
 		r.FTPS != nil || r.DAV != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.Filename != "" ||
 		r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" {
 		return nil, ErrInput
@@ -108,7 +112,7 @@ func (s *Service) createAS2Delivery(ctx context.Context, scope store.Scope, key 
 		Target: original.Request.Target, From: original.Request.From, To: original.Request.To,
 		SignerPin: original.Request.SignerPin, RecipientPin: original.Request.RecipientPin,
 		CAReference: selected.CAReference, ReceiptReference: selected.ReceiptReference, ReceiptPin: selected.ReceiptPin,
-		ReceiptURL: selected.ReceiptURL,
+		ReceiptURL: selected.ReceiptURL, ReceiverContract: selected.ReceiverContract,
 	}
 	if wire.ReceiptURL != "" {
 		wire.Profile = as2AsyncDeliveryProfile
@@ -130,7 +134,7 @@ func as2Effect(a *AS2Definition) *store.OutboundDispatchEffect {
 		Profile: a.Profile, Message: a.Message, From: a.From, To: a.To, ServerName: a.Target.ServerName,
 		CASHA256: a.Target.CASHA256, CAReferenceHash: secure.Digest([]byte(a.CAReference)), SignerPin: a.SignerPin,
 		RecipientPin: a.RecipientPin, ReceiptPin: a.ReceiptPin, ReceiptReferenceHash: secure.Digest([]byte(a.ReceiptReference)),
-		ReceiptURL: a.ReceiptURL,
+		ReceiptURL: a.ReceiptURL, ReceiverContract: a.ReceiverContract,
 	}}
 }
 
@@ -200,8 +204,12 @@ func (s *Service) workAS2(ctx context.Context, scope store.Scope, d *store.Deliv
 	if err = check(); err != nil {
 		return nil, err
 	}
-	if _, err = s.transition(ctx, scope, d.ID, owner, fence, "publishing", observation("as2_post_intent_committed")); err != nil {
+	posting, err := s.transition(ctx, scope, d.ID, owner, fence, "publishing", observation("as2_post_intent_committed"))
+	if err != nil {
 		return nil, err
+	}
+	if posting.State != "publishing" {
+		return posting, nil
 	}
 	contentType, body, err := post.Post(ctx, envelope.Bytes, as2.MaxSignedMDN)
 	if err != nil {

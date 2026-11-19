@@ -110,6 +110,50 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 			http.Error(w, "refused", 400)
 			return
 		}
+		if strings.HasPrefix(attempt.kind, "contracted-replay") {
+			metadata := attempt.kind + "-content-type"
+			capture := attempt.kind + "-receipt.mime"
+			dropReply := func() {
+				connection, _, err := w.(http.Hijacker).Hijack()
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				connection.Close()
+			}
+			if attempt.fence == 1 {
+				contentType, body, err := signAS2HTTPSFixture(r.Context(), dir, attempt, to)
+				if err == nil {
+					err = os.WriteFile(filepath.Join(dir, metadata), []byte(contentType), 0600)
+				}
+				if err == nil {
+					err = os.WriteFile(filepath.Join(dir, capture), body, 0600)
+				}
+				if err != nil {
+					t.Error(err)
+					http.Error(w, "refused", http.StatusInternalServerError)
+					return
+				}
+				dropReply()
+				return
+			}
+			if attempt.kind == "contracted-replay-lost-twice" {
+				dropReply()
+				return
+			}
+			contentType, typeErr := os.ReadFile(filepath.Join(dir, metadata))
+			body, captureErr := os.ReadFile(filepath.Join(dir, capture))
+			if attempt.fence != 2 || typeErr != nil || captureErr != nil {
+				t.Error("receiver could not replay its original signed receipt", typeErr, captureErr)
+				http.Error(w, "refused", http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("AS2-From", to)
+			w.Header().Set("AS2-To", from)
+			w.Header().Set("Content-Type", string(contentType))
+			w.Write(body)
+			return
+		}
 		switch attempt.kind {
 		case "async", "async-warning", "async-error", "async-failure":
 			w.Header().Set("AS2-From", to)
@@ -186,7 +230,7 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 
 	verifiedCaptures := 0
 	for _, kind := range []string{"positive", "trust-retry", "wrong-mic", "warning", "lost", "redirect", "capture-full",
-		"async", "async-warning", "async-error", "async-failure"} {
+		"async", "async-warning", "async-error", "async-failure", "contracted-replay", "contracted-replay-lost-twice", "contracted-replay-expired"} {
 		t.Run(kind, func(t *testing.T) {
 			start := posts.Load()
 			var req struct {
@@ -226,6 +270,16 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 				}
 				draft.AS2.ReceiptURL = receiptURL
 			}
+			if strings.HasPrefix(kind, "contracted-replay") {
+				until := time.Now().Add(time.Hour)
+				if kind == "contracted-replay-expired" {
+					until = time.Now().Add(-time.Hour)
+				}
+				draft.AS2.ReceiverContract = &store.AS2ReceiverContract{
+					Schema: 1, DocumentSHA256: secure.Digest([]byte("receiver replays the exact committed AS2 receipt")),
+					ReplayUntil: until.UTC().Format(time.RFC3339), Duplicates: "exact-request-replays-committed-mdn",
+				}
+			}
 			input := requestPath(t, kind+"-draft", draft)
 			var created delivery.Result
 			if json.Unmarshal(cli(t, "delivery-create", "--request-file", input, "--idempotency-key", kind+"-draft"), &created) != nil || created.Delivery == nil {
@@ -250,6 +304,10 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 			}
 			if preview.Definition.Effect.AS2.ReceiptURL != receiptURL {
 				t.Fatal("the independent review did not bind the exact callback URL")
+			}
+			if contract := draft.AS2.ReceiverContract; contract != nil &&
+				(preview.Definition.Effect.AS2.ReceiverContract == nil || *preview.Definition.Effect.AS2.ReceiverContract != *contract) {
+				t.Fatal("the independent review did not bind the receiver replay contract")
 			}
 			proposed, err := service.ProposeDispatchReview(ctx, scope, kind+"-propose", delivery.DispatchProposal{Selection: selectReview, Hash: preview.Hash})
 			var review delivery.DispatchReviewResult
@@ -427,6 +485,10 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 				t.Fatal("read-only recovery made another request or changed the disposition")
 			}
 			if kind == "lost" {
+				if _, err := runCLI(owner, "delivery-retry", "--delivery-id", d.ID, "--definition-hash", d.DefinitionHash,
+					"--expected-revision", strconv.FormatInt(worked.Revision, 10), "--idempotency-key", "uncontracted-retry"); !as2CLIError(err, store.ErrState) || posts.Load() != start+1 {
+					t.Fatal("a lost reply without a receiver contract gained resend authority", err)
+				}
 				tx, err := db.Begin(ctx, scope)
 				if err != nil {
 					t.Fatal(err)
@@ -451,6 +513,71 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 					}
 				}
 				testNativeAS2Callback(t, ctx, db, dir, runtimeRef, storage, owner, listen, scope, &worked, attempt, from, to, posts.Load, cli)
+				verifiedCaptures++
+			}
+			if strings.HasPrefix(kind, "contracted-replay") {
+				command := []string{"--delivery-id", d.ID, "--definition-hash", d.DefinitionHash,
+					"--expected-revision", strconv.FormatInt(worked.Revision, 10), "--idempotency-key", kind + "-retry"}
+				if kind == "contracted-replay-expired" {
+					if _, err := runCLI(owner, "delivery-retry", command...); !as2CLIError(err, store.ErrState) || posts.Load() != start+1 {
+						t.Fatal("the expired receiver contract gained resend authority", err)
+					}
+					return
+				}
+				var queued delivery.Result
+				if json.Unmarshal(cli(t, "delivery-retry", command...), &queued) != nil || queued.Delivery == nil || queued.Replayed ||
+					queued.Delivery.ID != d.ID || queued.Delivery.DefinitionHash != d.DefinitionHash || posts.Load() != start+1 {
+					t.Fatal("replay command did not preserve the exact reviewed intent or sent before the worker lease")
+				}
+				var repeated delivery.Result
+				if json.Unmarshal(cli(t, "delivery-retry", command...), &repeated) != nil || !repeated.Replayed ||
+					repeated.Delivery == nil || repeated.Delivery.Revision != queued.Delivery.Revision || posts.Load() != start+1 {
+					t.Fatal("exact operator command did not recover the original replay authorization")
+				}
+				next := *attempt
+				next.fence = 2
+				selected.Store(&next)
+				var settled store.Delivery
+				if json.Unmarshal(cli(t, "delivery-work", "--delivery-id", d.ID), &settled) != nil ||
+					settled.Fence != 2 || posts.Load() != start+2 || settled.DefinitionHash != d.DefinitionHash {
+					t.Fatal("contracted retry did not use one new fenced POST")
+				}
+				if kind == "contracted-replay-lost-twice" {
+					if settled.State != "ambiguous" {
+						t.Fatalf("second lost reply produced state %q", settled.State)
+					}
+					if _, err := runCLI(owner, "delivery-retry", "--delivery-id", d.ID, "--definition-hash", d.DefinitionHash,
+						"--expected-revision", strconv.FormatInt(settled.Revision, 10), "--idempotency-key", "forbidden-third-post"); !as2CLIError(err, store.ErrState) || posts.Load() != start+2 {
+						t.Fatal("a second lost reply enabled a third POST", err)
+					}
+					tx, err := db.Begin(ctx, scope)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer tx.Tx.Rollback(ctx)
+					forged := settled
+					forged.Revision++
+					forged.State = "retry"
+					forged.Observation = json.RawMessage(`{"code":"as2_contracted_replay_queued"}`)
+					err = tx.SaveDelivery(ctx, &forged, settled.Revision)
+					var refused *pgconn.PgError
+					if !errors.As(err, &refused) || refused.Code != "23514" || refused.Message != "invalid delivery state or fence" {
+						t.Fatal("PostgreSQL accepted a second replay authorization", err)
+					}
+					return
+				}
+				if settled.State != "succeeded" {
+					t.Fatalf("exact signed receipt did not settle the retry: %s", settled.State)
+				}
+				output := filepath.Join(dir, "contracted-original-capture.mime")
+				cli(t, "as2-mdn-export", "--delivery-id", d.ID, "--definition-hash", d.DefinitionHash,
+					"--expected-revision", strconv.FormatInt(settled.Revision, 10), "--output", output)
+				contentType := readAS2Fixture(t, filepath.Join(dir, kind+"-content-type"))
+				original := readAS2Fixture(t, filepath.Join(dir, kind+"-receipt.mime"))
+				capture, err := as2.CaptureMDN(string(contentType), original)
+				if err != nil || !bytes.Equal(capture, readAS2Fixture(t, output)) {
+					t.Fatal("settled delivery recorded a different receipt from the first contact", err)
+				}
 				verifiedCaptures++
 			}
 		})
