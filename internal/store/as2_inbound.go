@@ -48,6 +48,13 @@ type AS2InboundRejection struct {
 	ErrorCode string `json:"error_code"`
 }
 
+func (i AS2Inbound) OutcomeID() string {
+	if i.Rejection != nil {
+		return i.Rejection.ID
+	}
+	return i.File.ID
+}
+
 func (b AS2InboundBinding) Key() string {
 	return "as2-in-" + secure.Digest([]byte(b.From+"\x00"+b.To+"\x00"+b.MessageIDHash))
 }

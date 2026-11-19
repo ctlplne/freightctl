@@ -142,6 +142,7 @@ func run(args []string) error {
 	recheckID := f.String("recheck-id", "", "exact approved re-check intent UUID")
 	projectionID := f.String("projection-id", "", "exact immutable record projection intent UUID")
 	checkFileID := f.String("file-id", "", "exact immutable file UUID for intake checks or release")
+	as2MessageID := f.String("as2-message-id", "", "original AS2 Message-ID for a scoped inbound receipt job")
 	checkAfter := f.String("check-after", "", "last check file UUID returned by the previous page")
 	checkLimit := f.Int("check-limit", 50, "private intake check summaries per page, at most 100")
 	pgpKeyID := f.String("pgp-key-id", "", "exact registered OpenPGP key family UUID")
@@ -324,7 +325,7 @@ func run(args []string) error {
 	case "delivery-create", "delivery-status", "delivery-approve", "delivery-cancel", "delivery-work", "delivery-reconcile", "delivery-receipt-export", "as2-mdn-export":
 		return runDelivery(ctx, args[0], *dsn, *token, *tenant, *partner, *storage, *requestFile, *idempotencyKey, *deliveryID, *deliveryHash, *output, *deliveryRevision, *maxFile, *maxStored)
 	case "as2-inbound-mdn-status", "as2-inbound-mdn-work", "as2-inbound-mdn-cancel":
-		return runAS2InboundReceiptJob(ctx, args[0], *dsn, *storage, *tenant, *partner, *token, *requestFile, *checkFileID, *deliveryRevision, *maxStored)
+		return runAS2InboundReceiptJob(ctx, args[0], *dsn, *storage, *tenant, *partner, *token, *requestFile, *checkFileID, *as2MessageID, *deliveryRevision, *maxStored)
 	case "as2-outbound-prepare", "as2-outbound-export":
 		return runDelivery(ctx, args[0], *dsn, *token, *tenant, *partner, *storage, *requestFile, *idempotencyKey, *preparedID, *deliveryHash, *output, *deliveryRevision, *maxFile, *maxStored)
 	case "init":

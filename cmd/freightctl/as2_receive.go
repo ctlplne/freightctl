@@ -33,8 +33,9 @@ func configureAS2Receiver(ctx context.Context, service *custody.Service, tenant,
 	return as2recv.New(ctx, service, scope, cfg)
 }
 
-func runAS2InboundReceiptJob(ctx context.Context, action, dsn, storage, tenant, partner, credentialFile, configFile, fileID string, revision, maxStored int64) error {
-	if !store.ValidID(fileID) || maxStored < 1 || (action == "as2-inbound-mdn-cancel" && revision < 1) {
+func runAS2InboundReceiptJob(ctx context.Context, action, dsn, storage, tenant, partner, credentialFile, configFile, fileID, messageID string, revision, maxStored int64) error {
+	if (fileID == "") == (messageID == "") || (fileID != "" && !store.ValidID(fileID)) ||
+		maxStored < 1 || (action == "as2-inbound-mdn-cancel" && revision < 1) {
 		return as2recv.ErrConfiguration
 	}
 	db, err := store.Open(ctx, dsn)
@@ -51,7 +52,7 @@ func runAS2InboundReceiptJob(ctx context.Context, action, dsn, storage, tenant, 
 	if err != nil {
 		return err
 	}
-	job, err := h.ReceiptJob(ctx, action, fileID, revision)
+	job, err := h.ReceiptJob(ctx, action, fileID, messageID, revision)
 	if err != nil {
 		return err
 	}

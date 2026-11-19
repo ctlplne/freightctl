@@ -356,8 +356,10 @@ Freightctl uses the existing file and job on replay. Each receiving account
 can have up to 256 active callback jobs within a partner.
 
 Use the file UUID from the accepted namespace entry or the held file's
-intake check. The job commands use the same scope, protected configuration
-and storage as `serve-as2`.
+intake check. To select a job by the sender's original Message-ID, use
+`--as2-message-id` in place of `--file-id`. A rejection uses the Message-ID
+selector and reports its own `rejection_id`. The job commands use the same
+scope, AS2 party names, protected configuration and storage as `serve-as2`.
 
 ```sh
 freightctl as2-inbound-mdn-work \
@@ -367,13 +369,19 @@ freightctl as2-inbound-mdn-work \
   --file-id "$file_id"
 ```
 
-The worker verifies the original custody bytes and signs the exact original
-Message-ID and signed MIME digest. It seals the receipt bytes and commits the
-publication lease before opening the pinned HTTPS connection. The callback
-contains the signed receipt and its own Message-ID and Date. The file
-contents stay in custody. A missing signing key or unverified TLS trust bundle
-before publication leaves the job ready. The worker accepts a bare HTTP 200,
-202 or 204 as acknowledgment of the callback transport. A redirect, lost
+The worker verifies the original custody bytes for an accepted file and signs
+the exact original Message-ID and signed MIME digest. If the sender was
+authenticated but the MIME payload format is unsupported, the receiver
+commits a rejection and callback job before the empty HTTP 202. The worker
+then signs the recorded `processed/error: unexpected-processing-error`
+outcome and the authenticated MIME digest. The rejected message has no
+file in custody.
+
+For either outcome the worker seals the receipt and commits its publication
+lease before connecting to the pinned HTTPS endpoint. The callback carries
+the signed receipt, its own Message-ID and Date. A missing signing key or
+unverified TLS trust bundle before publication leaves the job ready. A bare
+HTTP 200, 202 or 204 acknowledges callback transport. A redirect, lost
 response or expired publication lease leaves the job ambiguous. Invoking
 work again on a terminal job returns its recorded state without another POST.
 
@@ -382,7 +390,7 @@ cancel a job before publication with `as2-inbound-mdn-cancel` and
 `--expected-revision`. Cancellation preserves the accepted file and releases
 the queue slot. [RFC 4130 section 7.2](https://www.rfc-editor.org/rfc/rfc4130.html#section-7.2)
 
-Independent stock AS2 application qualification, asynchronous rejection
-callbacks, other signed failure cases, receiver-contracted retries,
-certificate rollover and larger streams remain required.
+Independent stock AS2 application qualification, other signed failure cases,
+receiver-contracted retries, certificate rollover and larger streams remain
+required.
 [AS2 acceptance contract](../qualification/protocol-profiles.json)

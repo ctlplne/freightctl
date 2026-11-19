@@ -14,6 +14,8 @@ type AS2InboundCallbackRoute struct {
 	Destination secure.AS2ReceiptDestination
 	Actor       string
 	Authority   int64
+	From        string
+	To          string
 }
 
 func (route AS2InboundCallbackRoute) Digest() string {
@@ -21,15 +23,15 @@ func (route AS2InboundCallbackRoute) Digest() string {
 	return secure.Digest(append([]byte("as2-inbound-callback-v1\x00"), wire...))
 }
 
-func (s *Service) beginAS2InboundCallback(ctx context.Context, scope store.Scope, fileID string, route AS2InboundCallbackRoute, lock bool) (*store.Transaction, *store.AS2InboundCallback, error) {
-	if !store.ValidID(fileID) || !route.Destination.Valid() {
+func (s *Service) beginAS2InboundCallback(ctx context.Context, scope store.Scope, outcomeID string, route AS2InboundCallbackRoute, lock bool) (*store.Transaction, *store.AS2InboundCallback, error) {
+	if !store.ValidID(outcomeID) || !route.Destination.Valid() {
 		return nil, nil, ErrInput
 	}
 	t, err := s.DB.Begin(ctx, scope)
 	if err != nil {
 		return nil, nil, err
 	}
-	job, err := s.scopedAS2InboundCallback(ctx, t, fileID, route, lock)
+	job, err := s.scopedAS2InboundCallback(ctx, t, outcomeID, route, lock)
 	if err != nil {
 		t.Tx.Rollback(ctx)
 		return nil, nil, err
@@ -37,7 +39,7 @@ func (s *Service) beginAS2InboundCallback(ctx context.Context, scope store.Scope
 	return t, job, nil
 }
 
-func (s *Service) scopedAS2InboundCallback(ctx context.Context, t *store.Transaction, fileID string, route AS2InboundCallbackRoute, lock bool) (*store.AS2InboundCallback, error) {
+func (s *Service) scopedAS2InboundCallback(ctx context.Context, t *store.Transaction, outcomeID string, route AS2InboundCallbackRoute, lock bool) (*store.AS2InboundCallback, error) {
 	if err := t.ConnectionAuthorityFence(ctx); err != nil {
 		return nil, err
 	}
@@ -47,17 +49,24 @@ func (s *Service) scopedAS2InboundCallback(ctx context.Context, t *store.Transac
 	if t.Root != "/" || t.Actor != route.Actor || t.AuthorityRevision != route.Authority || !t.Has("write") || !t.Has("deliver") {
 		return nil, store.ErrForbidden
 	}
-	job, err := t.AS2InboundCallback(ctx, fileID, lock)
+	job, err := t.AS2InboundCallback(ctx, outcomeID, lock)
 	if err != nil {
 		return nil, err
 	}
 	b := job.Inbound.Binding
-	if b.Profile != as2.AsyncReceiveProfile || b.Authority != route.Authority || job.CallbackRoute != route.Digest() ||
+	if b.Profile != as2.AsyncReceiveProfile || b.Authority != route.Authority || b.From != route.From || b.To != route.To ||
+		job.CallbackRoute != route.Digest() ||
 		b.StorageID != s.Disk.Identity() {
 		return nil, store.ErrRevision
 	}
-	if err = t.FileReceiptAccessible(ctx, fileID); err != nil {
-		return nil, err
+	if job.Inbound.Rejection != nil {
+		if job.Inbound.Rejection.ID != job.RejectionID || job.Inbound.Rejection.ErrorCode != as2.UnsupportedPayloadCode {
+			return nil, store.ErrState
+		}
+	} else {
+		if err = t.FileReceiptAccessible(ctx, job.FileID); err != nil {
+			return nil, err
+		}
 	}
 	return job, s.Disk.CheckIdentity()
 }
@@ -107,14 +116,14 @@ func (s *Service) CancelAS2InboundCallback(ctx context.Context, scope store.Scop
 	return job, t.Tx.Commit(ctx)
 }
 
-func (s *Service) WorkAS2InboundCallback(ctx context.Context, scope store.Scope, fileID string, route AS2InboundCallbackRoute,
-	sign func(as2.ExpectedMDN, time.Time, bool) (string, []byte, error)) (*store.AS2InboundCallback, error) {
+func (s *Service) WorkAS2InboundCallback(ctx context.Context, scope store.Scope, outcomeID string, route AS2InboundCallbackRoute,
+	sign func(as2.ExpectedMDN, time.Time, bool, bool) (string, []byte, error)) (*store.AS2InboundCallback, error) {
 	if sign == nil {
 		return nil, ErrInput
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	t, job, err := s.beginAS2InboundCallback(ctx, scope, fileID, route, true)
+	t, job, err := s.beginAS2InboundCallback(ctx, scope, outcomeID, route, true)
 	if err != nil {
 		return nil, err
 	}
@@ -148,19 +157,21 @@ func (s *Service) WorkAS2InboundCallback(ctx context.Context, scope store.Scope,
 	if !valid || secure.Digest([]byte(original)) != b.MessageIDHash {
 		return nil, store.ErrState
 	}
-	input, err := s.Disk.VerifiedContext(ctx, Name(scope.Tenant, scope.Partner, file.ID), file.Size, file.SHA256)
-	if err != nil {
-		return nil, err
-	}
-	if err = input.Close(); err != nil {
-		return nil, err
+	if job.Inbound.Rejection == nil {
+		input, err := s.Disk.VerifiedContext(ctx, Name(scope.Tenant, scope.Partner, file.ID), file.Size, file.SHA256)
+		if err != nil {
+			return nil, err
+		}
+		if err = input.Close(); err != nil {
+			return nil, err
+		}
 	}
 	now, err := t.DatabaseTime(ctx)
 	if err != nil {
 		return nil, err
 	}
 	expected := as2.ExpectedMDN{Schema: 1, OriginalMessageID: job.OriginalMessageID, FinalRecipient: b.To, ContentMIC: b.MIChash, SignerPin: b.ReceiptPin}
-	contentType, body, err := sign(expected, now, job.Inbound.Held)
+	contentType, body, err := sign(expected, now, job.Inbound.Held, job.Inbound.Rejection != nil)
 	defer secure.Clear(body)
 	if err != nil {
 		return nil, err
@@ -185,7 +196,7 @@ func (s *Service) WorkAS2InboundCallback(ctx context.Context, scope store.Scope,
 		return nil, err
 	}
 	check := func() error {
-		currentTx, current, err := s.beginAS2InboundCallback(ctx, scope, fileID, route, false)
+		currentTx, current, err := s.beginAS2InboundCallback(ctx, scope, outcomeID, route, false)
 		if err != nil {
 			return err
 		}
@@ -214,7 +225,7 @@ func sameAS2CallbackLease(expected, current *store.AS2InboundCallback) bool {
 }
 
 func (s *Service) finishAS2InboundCallback(ctx context.Context, scope store.Scope, route AS2InboundCallbackRoute, expected *store.AS2InboundCallback, acknowledged bool) (*store.AS2InboundCallback, error) {
-	t, job, err := s.beginAS2InboundCallback(ctx, scope, expected.FileID, route, true)
+	t, job, err := s.beginAS2InboundCallback(ctx, scope, expected.Inbound.OutcomeID(), route, true)
 	if err != nil {
 		return nil, err
 	}

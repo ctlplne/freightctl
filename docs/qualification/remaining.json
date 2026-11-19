@@ -1190,6 +1190,7 @@
         "docs/qualification/evidence/F577-as2-inbound-callback-dispatch.json",
         "docs/qualification/evidence/F578-as2-negative-callback-evidence.json",
         "docs/qualification/evidence/F579-as2-inbound-signed-format-rejection.json",
+        "docs/qualification/evidence/F580-as2-asynchronous-format-rejection.json",
         "docs/qualification/evidence/F439-dav-delivery-transport.json",
         "docs/qualification/evidence/F442-direct-dav-delivery.json",
         "docs/qualification/evidence/F445-resume-native-terminal.json",
@@ -1201,6 +1202,7 @@
         "docs/qualification/evidence/F465-native-dav-setup-refusal.json"
       ],
       "remaining_details": [
+        "F580 queues authenticated format rejections with the original AS2 Message-ID and MIC for separate pinned HTTPS dispatch after transport acknowledgment. Real PostgreSQL enforced the rejection/job pair and stock OpenSSL verified the exact signed error without a file. A populated schema-77 upgrade preserved existing ready and rejected outcomes. Other failure cases, rollover, contracted retries, larger streams, native Linux and stock AS2 application qualification remain due.",
         "F579 emits and retains a synchronous signed processing rejection for an authenticated unsupported MIME payload. Real PostgreSQL and stock OpenSSL confirmed the matching MIC, no file acceptance, exact restart replay and no reply authority for an unrelated signer or a revoked writer. Asynchronous rejection dispatch, other failure cases, native Linux, rollover, contracted retries, larger streams and stock AS2 application qualification remain due.",
         "F578 retains a signed asynchronous warning, processing error or failure against the exact existing delivery and fence. Local PostgreSQL and stock OpenSSL verified exact callback replay and export, wrong MIC and sender rejection, and the paired capture requirement. Receiver-generated signed processing failures, native Linux, rollover, contracted retries, larger streams and stock AS2 application qualification remain due.",
         "F577 queues an inbound asynchronous receipt with ordinary custody, flushes transport acceptance, and signs and posts the exact receipt through a once-only leased job. Stock OpenSSL verified the independent callback and its MIC. A held file stayed unreadable, concurrent workers made one POST, and a redirect remained ambiguous. Native Linux, negative asynchronous evidence, failure receipts, rollover, contracted retries, larger streams and stock AS2 application qualification remain due.",

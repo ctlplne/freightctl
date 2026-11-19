@@ -629,6 +629,14 @@ retains the signed MIC and exact replay in a separate journal outcome,
 without a file or namespace publication. Asynchronous rejection dispatch
 and stock AS2 application qualification remain due.
 
+[F580](docs/qualification/evidence/F580-as2-asynchronous-format-rejection.json)
+queues authenticated format rejections on the existing asynchronous receipt
+worker. The receiver flushes an empty HTTP 202 before signing becomes
+eligible. The worker sends one signed error with the original MIC and
+retains the response without creating a file. The populated upgrade
+preserved an older ready job and an exact synchronous rejection replay.
+Native Linux and stock AS2 application qualification remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

@@ -80,7 +80,8 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 	}
 	h := &Handler{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg, slots: make(chan struct{}, 2)}
 	if cfg.AsyncReceipt != nil {
-		h.callback = &custody.AS2InboundCallbackRoute{Destination: *cfg.AsyncReceipt, Actor: t.Actor, Authority: t.AuthorityRevision}
+		h.callback = &custody.AS2InboundCallbackRoute{Destination: *cfg.AsyncReceipt, Actor: t.Actor, Authority: t.AuthorityRevision,
+			From: cfg.From, To: cfg.To}
 	}
 	return h, nil
 }
@@ -159,10 +160,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer signed.Close()
 	payload, payloadErr := as2.BinaryPayload(signed.Bytes)
-	if payloadErr != nil && headers.ReceiptURL != "" {
-		http.Error(w, "unsupported AS2 payload", http.StatusBadRequest)
-		return
-	}
 	if int64(len(payload)) > h.custody.MaxFile {
 		http.Error(w, "AS2 file exceeds the custody limit", http.StatusRequestEntityTooLarge)
 		return
@@ -182,8 +179,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if http.NewResponseController(w).Flush() == nil {
 			ack, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			defer done()
-			if err := h.custody.AcknowledgeAS2Inbound(ack, h.scope, reply.FileID, *h.callback); err != nil {
-				log.Printf("AS2 callback job %s could not confirm its transport acknowledgment", reply.FileID)
+			if err := h.custody.AcknowledgeAS2Inbound(ack, h.scope, reply.OutcomeID, *h.callback); err != nil {
+				log.Printf("AS2 callback job %s could not confirm its transport acknowledgment", reply.OutcomeID)
 			}
 		}
 		return
@@ -241,19 +238,17 @@ func (h *Handler) record(ctx context.Context, headers as2.ReceiveHeaders, observ
 	}
 	expect := as2.ExpectedMDN{Schema: 1, OriginalMessageID: headers.MessageID, FinalRecipient: headers.To, ContentMIC: observed.EntitySHA, SignerPin: h.cfg.ReceiptPin}
 	if rejected {
-		return h.custody.RejectUnsupportedAS2(ctx, h.scope, h.actor, binding, func(now time.Time) (string, []byte, error) {
-			return h.signMDN(expect, now, false, true)
-		})
+		var signRejection func(time.Time) (string, []byte, error)
+		if callbackRoute == "" {
+			signRejection = func(now time.Time) (string, []byte, error) { return h.signMDN(expect, now, false, true) }
+		}
+		return h.custody.RejectUnsupportedAS2(ctx, h.scope, h.actor, binding, headers.MessageID, signRejection)
 	}
 	var sign func(time.Time, bool) (string, []byte, error)
 	if callbackRoute == "" {
-		sign = func(now time.Time, held bool) (string, []byte, error) { return h.signReceipt(expect, now, held) }
+		sign = func(now time.Time, held bool) (string, []byte, error) { return h.signMDN(expect, now, held, false) }
 	}
 	return h.custody.AcceptAS2(ctx, h.scope, h.actor, binding, int64(len(payload)), secure.Digest(payload), bytes.NewReader(payload), headers.MessageID, sign)
-}
-
-func (h *Handler) signReceipt(expect as2.ExpectedMDN, now time.Time, held bool) (string, []byte, error) {
-	return h.signMDN(expect, now, held, false)
 }
 
 func (h *Handler) signMDN(expect as2.ExpectedMDN, now time.Time, held, rejected bool) (string, []byte, error) {
@@ -276,22 +271,48 @@ func (h *Handler) signMDN(expect as2.ExpectedMDN, now time.Time, held, rejected 
 	return as2.SignProcessedMDN(expect, cert.Bytes, key.Bytes, now, held)
 }
 
-func (h *Handler) ReceiptJob(ctx context.Context, action, fileID string, revision int64) (*store.AS2InboundCallback, error) {
+func (h *Handler) ReceiptJob(ctx context.Context, action, fileID, messageID string, revision int64) (*store.AS2InboundCallback, error) {
 	if h.callback == nil {
 		return nil, ErrConfiguration
 	}
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
+	outcomeID := fileID
+	if messageID != "" {
+		var err error
+		outcomeID, err = h.receiptOutcome(ctx, messageID)
+		if err != nil {
+			return nil, err
+		}
+	}
 	switch action {
 	case "as2-inbound-mdn-status":
-		return h.custody.AS2InboundCallbackStatus(ctx, h.scope, fileID, *h.callback)
+		return h.custody.AS2InboundCallbackStatus(ctx, h.scope, outcomeID, *h.callback)
 	case "as2-inbound-mdn-cancel":
-		return h.custody.CancelAS2InboundCallback(ctx, h.scope, fileID, *h.callback, revision)
+		return h.custody.CancelAS2InboundCallback(ctx, h.scope, outcomeID, *h.callback, revision)
 	case "as2-inbound-mdn-work":
-		return h.custody.WorkAS2InboundCallback(ctx, h.scope, fileID, *h.callback, h.signReceipt)
+		return h.custody.WorkAS2InboundCallback(ctx, h.scope, outcomeID, *h.callback, h.signMDN)
 	default:
 		return nil, ErrConfiguration
 	}
+}
+
+func (h *Handler) receiptOutcome(ctx context.Context, messageID string) (string, error) {
+	id, ok := as2.MessageIDIdentity(messageID)
+	if !ok {
+		return "", ErrConfiguration
+	}
+	b := store.AS2InboundBinding{From: h.cfg.From, To: h.cfg.To, MessageIDHash: secure.Digest([]byte(id))}
+	t, err := h.custody.DB.Begin(ctx, h.scope)
+	if err != nil {
+		return "", err
+	}
+	defer t.Tx.Rollback(ctx)
+	outcome, err := t.AS2Inbound(ctx, b.Key())
+	if err != nil {
+		return "", err
+	}
+	return outcome.OutcomeID(), t.Tx.Commit(ctx)
 }
 
 func rejectAcceptance(w http.ResponseWriter, err error) {

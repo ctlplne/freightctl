@@ -348,6 +348,7 @@
         "F577 adds durable receiver callback dispatch after transport acknowledgement to an exact configured and pinned HTTPS route. Independent OpenSSL verifies the separately posted receipt, and PostgreSQL and custody retain the exact attempt and bytes. Full failure, retry, rollover and stock AS2 application qualification remain open.",
         "F578 retains authenticated asynchronous negative receipts for the selected attempt. A warning, processing error or failure records evidence and keeps delivery ambiguous. The native fixture checks the optional MIC, prevents replacement and verifies exact export and replay.",
         "F579 generates a signed synchronous processing rejection with the exact verified MIME MIC when the pinned sender's payload format is unsupported. The rejection and its receipt share the inbound Message-ID and ciphertext fences and create no artifact acceptance.",
+        "F580 dispatches that authenticated format rejection asynchronously with the existing scoped callback lease. The empty response precedes signing, no artifact is accepted, and the exact signed error binds to the original MIME digest. A populated upgrade preserved the existing file-keyed callback and synchronous rejection.",
         "Pin the HTTP and encrypted CMS transport profiles, callback authority, identifier rollover and canonicalization for both complete HTTP roles. Qualify sync and async MDNs with a stock AS2 application."
       ],
       "qualification": {}

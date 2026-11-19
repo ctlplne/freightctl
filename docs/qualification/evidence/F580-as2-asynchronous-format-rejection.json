@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "id": "F580",
+  "observed_at": "2026-11-19",
+  "base_candidate": "30f514b3a014ad9e45ed54f806d2fb218c470ef2",
+  "qualification_claim": false,
+  "scope": "An asynchronous signed AS2 processing rejection for authenticated unsupported MIME, dispatched from the same worker as file-backed receipts.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "native_log": {
+      "sha256": "d3ab306e6722f127f049fbac2721738c05067e0e20eec1dcd71939181772c7c8",
+      "bytes": 254
+    },
+    "first_failure": "The schema 77 receiver returned plain HTTP 400 for an authenticated unsupported format with a configured asynchronous receipt route."
+  },
+  "green": {
+    "environment": {
+      "host": "darwin/arm64",
+      "go": "1.27.4",
+      "openssl_tls_and_cms": "4.0.3",
+      "postgres": "16.15-alpine",
+      "postgres_loopback": true,
+      "postgres_memory_bytes": 201326592,
+      "postgres_cpus": 1
+    },
+    "schema_before": {
+      "version": 77,
+      "metadata_tables": 83,
+      "forced_rls_tables": 82
+    },
+    "schema_after": {
+      "version": 78,
+      "metadata_tables": 83,
+      "forced_rls_tables": 82
+    },
+    "native_race_log": {
+      "sha256": "1b5de6af2c68768dc12d149c25cf097bdadcb91c2771b1af5d6355860ed2fb38",
+      "bytes": 4144
+    },
+    "native_binary": {
+      "sha256": "8a5e202f0eb142fbbe1e0710261d6175d6712165754a14516f11576306a86546",
+      "bytes": 36782978
+    },
+    "retained_fixture": {
+      "sha256": "051bb79ee4d57ee883b3cd04bb5eb8393854d68370b86083019f8bf725ff2b58",
+      "bytes": 7154
+    },
+    "retained_native_binary": {
+      "sha256": "1b96709e823e728eae387ecc78d10639be58b05b3aa3eca1a951a04a3722a630",
+      "bytes": 36765634
+    },
+    "assertions": [
+      "A native schema 77 receiver recorded a ready callback for an accepted message and a signed synchronous format rejection before upgrading. The migration preserved the existing metadata and journal values while replacing the callback file identity index with the common outcome identity. The new native process recovered the same ready job and replayed the same earlier rejection bytes with the signing key unavailable.",
+      "A stock OpenSSL TLS request received empty HTTP 202 after the authenticated unsupported MIME had committed a file-free rejection and callback job. The current writer located the ready job by the original Message-ID. Another identity could not dispatch it.",
+      "An unavailable signing key produced no callback. Request replay recovered the same ready outcome. Re-labelling ciphertext or switching to synchronous receipt delivery conflicted.",
+      "The pinned peer observed the exact committed receipt digest and publication lease. Its one acknowledged callback contained a signed processing error and the matching authenticated MIME MIC. The worker made no second POST on terminal replay.",
+      "PostgreSQL refused a file-free rejection with a missing callback job under the runtime role. Custody reconciliation found the three ordinary files and the three exact published receipts.",
+      "The regular synchronous and asynchronous file acceptance, outbound signed outcome, preparation, encryption and standalone MDN tests passed with their existing guarantees."
+    ]
+  },
+  "affected_race_log": {
+    "sha256": "47ae89fe2dd1de3c8bb9529ad3e390eb1d61008fd6186d31ce2b25a639d2a804",
+    "bytes": 305
+  },
+  "source_vulnerability": {
+    "tool": "govulncheck 1.9.0",
+    "report": {
+      "sha256": "d301055b5306817b877749c7f590c9b9f4845da757c8f1f12be06155002b2322",
+      "bytes": 704637
+    },
+    "symbol_findings": 0,
+    "package_findings": 0,
+    "module_findings": [
+      "GO-2026-5932"
+    ]
+  },
+  "static_checks": [
+    "tagged Go vet",
+    "architecture import boundary",
+    "native workflow lint",
+    "current and retained metadata contracts",
+    "qualification records and diff whitespace"
+  ],
+  "sources": {
+    ".github/workflows/native-linux.yml": "40a019928f6365265c44ebed5c4a17d4ac2c5e49a77f8f16304940b5b779583c",
+    "cmd/freightctl/as2_inbound_callback_integration_test.go": "0ad430ec507b0b51d137abcb532132839400b273bf64a224efdaa170c9b4a010",
+    "cmd/freightctl/as2_receive.go": "324330e75c822f9ea0d6b181ff7205d8c9f61c43d76dcb1a105a1f22a709abf0",
+    "cmd/freightctl/main.go": "710ac4071c64bc1e1012d0a71f740e1d1201ec04342b9eeaa20118b3d5e72da9",
+    "internal/as2recv/server.go": "cedba98ac87b78a368ad6475d93e809d21ddc7264457610492594acb49c16beb",
+    "internal/custody/as2_inbound.go": "4f42274b5b3f12620eb70c5c83cd5d53e279635abb6c44a3b3cd8b82bfb224a9",
+    "internal/custody/as2_inbound_callback.go": "6025d673734b6705b2bddda18ae71c6edd8ef124df1c0202157e0f0dad821235",
+    "internal/custody/as2_inbound_rejection.go": "8a38faea92d86a2a1fd41a94c768aea8a5af019c7204bb64dc7ebb5abd6102d8",
+    "internal/store/078_as2_rejected_callbacks.sql": "bbb5b5b5537f935a944448baa074b91ff6700623a15cbde805165440695b3491",
+    "internal/store/as2_inbound.go": "624aa546df40f10b0ffd90e58948b1b2f6802d34b9bde95604289373c769f07c",
+    "internal/store/as2_inbound_callbacks.go": "d03f89d6abeb65ddd30bcd1a97663329944670ab47774a829df025d32593b7d7",
+    "internal/store/store.go": "6cc028ced54bc2bd81a9d96c4fd2180d292fffc68ae565893dffdc64e1a95175",
+    "scripts/metadata_contract.py": "1c8853bad47423359d07604683854c99df1b9d232bf72fc9c24d9ff9e155cb7a",
+    "scripts/test-ci-metadata-summary.py": "bb9734b9c82aac2e0cc6d690090e09878d521a2987b6d673a484b8c8a2e20794"
+  },
+  "remaining": "Guarded source push and native Linux remain due. Stock AS2 application interoperability, other signed failures, receiver-contracted retries, certificate rollover and larger streams remain open."
+}

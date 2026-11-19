@@ -8,16 +8,13 @@ import (
 	"github.com/ctlplne/freightctl/internal/as2"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
-	"github.com/ctlplne/freightctl/internal/vpath"
 )
 
 // RejectUnsupportedAS2 stores the signed processing error for authenticated
-// MIME that cannot be used as a file. Replays use the committed receipt.
+// MIME that cannot be used as a file. Asynchronous responses queue signing.
 func (s *Service) RejectUnsupportedAS2(ctx context.Context, scope store.Scope, actor string, b store.AS2InboundBinding,
-	sign func(time.Time) (string, []byte, error)) (*AS2InboundReply, error) {
-	target, err := vpath.Canonical(b.Target)
-	if err != nil || target != b.Target || target == "/" || vpath.ControlPath(target) || s.Disk == nil ||
-		b.Profile != as2.ReceiveProfile || b.CallbackRoute != "" || !store.ValidID(actor) || sign == nil {
+	originalID string, sign func(time.Time) (string, []byte, error)) (*AS2InboundReply, error) {
+	if !validAS2InboundBinding(b, actor, originalID, sign != nil) || s.Disk == nil {
 		return nil, ErrInput
 	}
 	t, err := s.DB.Begin(ctx, scope)
@@ -25,7 +22,7 @@ func (s *Service) RejectUnsupportedAS2(ctx context.Context, scope store.Scope, a
 		return nil, err
 	}
 	defer t.Tx.Rollback(ctx)
-	a := as2Acceptance{binding: b, actor: actor}
+	a := as2Acceptance{binding: b, actor: actor, originalID: originalID}
 	if err = a.authorize(ctx, t, s, true); err != nil {
 		return nil, err
 	}
@@ -44,9 +41,21 @@ func (s *Service) RejectUnsupportedAS2(ctx context.Context, scope store.Scope, a
 		if record.Binding != b || record.File.ID != "" || record.Rejection == nil || record.Rejection.ErrorCode != as2.UnsupportedPayloadCode {
 			return nil, store.ErrConflict
 		}
-		body, err = s.readAS2InboundReceipt(ctx, t, record.Receipt)
+		if b.CallbackRoute != "" {
+			err = a.recoverAsync(ctx, t, record.OutcomeID())
+		} else {
+			body, err = s.readAS2InboundReceipt(ctx, t, record.Receipt)
+		}
 	case errors.Is(err, store.ErrNotFound):
-		record, body, err = s.sealAS2Rejection(ctx, t, b, sign)
+		record = &store.AS2Inbound{Binding: b,
+			Rejection: &store.AS2InboundRejection{ID: secure.NewID(), ErrorCode: as2.UnsupportedPayloadCode}}
+		if b.CallbackRoute != "" {
+			if err = t.CheckAS2InboundCallbackCapacity(ctx); err == nil {
+				err = a.queueCallback(ctx, t, record)
+			}
+		} else {
+			body, err = s.sealAS2Rejection(ctx, t, record, sign)
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -57,33 +66,35 @@ func (s *Service) RejectUnsupportedAS2(ctx context.Context, scope store.Scope, a
 	if err = t.Tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &AS2InboundReply{Receipt: record.Receipt, Body: body}, nil
+	if a.reply != nil {
+		return a.reply, nil
+	}
+	return &AS2InboundReply{OutcomeID: record.OutcomeID(), Receipt: record.Receipt, Body: body}, nil
 }
 
-func (s *Service) sealAS2Rejection(ctx context.Context, t *store.Transaction, b store.AS2InboundBinding,
-	sign func(time.Time) (string, []byte, error)) (*store.AS2Inbound, []byte, error) {
+func (s *Service) sealAS2Rejection(ctx context.Context, t *store.Transaction, record *store.AS2Inbound,
+	sign func(time.Time) (string, []byte, error)) ([]byte, error) {
 	if err := t.TryCustodyGeneration(ctx); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	now, err := t.DatabaseTime(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	typ, body, err := sign(now)
 	if err != nil {
 		secure.Clear(body)
-		return nil, nil, err
+		return nil, err
 	}
 	receipt, err := s.sealAS2InboundReceipt(ctx, t, typ, body, now)
 	if err != nil {
 		secure.Clear(body)
-		return nil, nil, err
+		return nil, err
 	}
-	record := &store.AS2Inbound{Binding: b, Receipt: *receipt,
-		Rejection: &store.AS2InboundRejection{ID: secure.NewID(), ErrorCode: as2.UnsupportedPayloadCode}}
+	record.Receipt = *receipt
 	if err = t.SaveAS2Inbound(ctx, record); err != nil {
 		secure.Clear(body)
-		return nil, nil, err
+		return nil, err
 	}
-	return record, body, nil
+	return body, nil
 }

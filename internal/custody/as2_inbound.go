@@ -13,9 +13,9 @@ import (
 )
 
 type AS2InboundReply struct {
-	FileID  string
-	Receipt store.AS2InboundReceipt
-	Body    []byte
+	OutcomeID string
+	Receipt   store.AS2InboundReceipt
+	Body      []byte
 }
 
 type as2Acceptance struct {
@@ -31,18 +31,12 @@ type as2Acceptance struct {
 // namespace, storage and authority rules.
 func (s *Service) AcceptAS2(ctx context.Context, scope store.Scope, actor string, b store.AS2InboundBinding, size int64, digest string, body io.Reader,
 	originalID string, sign func(time.Time, bool) (string, []byte, error)) (*AS2InboundReply, error) {
-	canonical, err := vpath.Canonical(b.Target)
-	id, validID := as2.MessageIDIdentity(originalID)
-	synchronous := b.Profile == as2.ReceiveProfile && b.CallbackRoute == "" && sign != nil
-	asynchronous := b.Profile == as2.AsyncReceiveProfile && digestPattern.MatchString(b.CallbackRoute) && sign == nil
-	if err != nil || canonical != b.Target || canonical == "/" || vpath.ControlPath(canonical) ||
-		!store.ValidID(actor) || body == nil || (!synchronous && !asynchronous) ||
-		!validID || secure.Digest([]byte(id)) != b.MessageIDHash || s.Disk == nil {
+	if !validAS2InboundBinding(b, actor, originalID, sign != nil) || body == nil || s.Disk == nil {
 		return nil, ErrInput
 	}
 	inbound := &as2Acceptance{binding: b, actor: actor, sign: sign, originalID: originalID}
 	mode := uint32(0600)
-	_, _, err = s.accept(ctx, scope, b.Key(), size, digest, body, acceptanceOptions{target: &UploadTarget{Path: b.Target, Mode: &mode}, as2: inbound})
+	_, _, err := s.accept(ctx, scope, b.Key(), size, digest, body, acceptanceOptions{target: &UploadTarget{Path: b.Target, Mode: &mode}, as2: inbound})
 	if err != nil {
 		if inbound.reply != nil {
 			secure.Clear(inbound.reply.Body)
@@ -53,6 +47,15 @@ func (s *Service) AcceptAS2(ctx context.Context, scope store.Scope, actor string
 		return nil, store.ErrState
 	}
 	return inbound.reply, nil
+}
+
+func validAS2InboundBinding(b store.AS2InboundBinding, actor, originalID string, inline bool) bool {
+	target, err := vpath.Canonical(b.Target)
+	id, validID := as2.MessageIDIdentity(originalID)
+	synchronous := b.Profile == as2.ReceiveProfile && b.CallbackRoute == "" && inline
+	asynchronous := b.Profile == as2.AsyncReceiveProfile && digestPattern.MatchString(b.CallbackRoute) && !inline
+	return err == nil && target == b.Target && target != "/" && !vpath.ControlPath(target) && store.ValidID(actor) &&
+		(synchronous || asynchronous) && validID && secure.Digest([]byte(id)) == b.MessageIDHash
 }
 
 func (a *as2Acceptance) authorize(ctx context.Context, t *store.Transaction, s *Service, rejection bool) error {
@@ -89,21 +92,25 @@ func (a *as2Acceptance) recover(ctx context.Context, t *store.Transaction, s *Se
 		return err
 	}
 	if a.binding.CallbackRoute != "" {
-		job, err := t.AS2InboundCallback(ctx, prior.ID, false)
-		if err != nil {
-			return err
-		}
-		if job.OriginalMessageID != a.originalID || job.CallbackRoute != a.binding.CallbackRoute || job.State == "cancelled" {
-			return store.ErrConflict
-		}
-		a.reply = &AS2InboundReply{FileID: prior.ID}
-		return t.Reauthorize(ctx)
+		return a.recoverAsync(ctx, t, record.OutcomeID())
 	}
 	body, err := s.readAS2InboundReceipt(ctx, t, record.Receipt)
 	if err != nil {
 		return err
 	}
-	a.reply = &AS2InboundReply{FileID: prior.ID, Receipt: record.Receipt, Body: body}
+	a.reply = &AS2InboundReply{OutcomeID: prior.ID, Receipt: record.Receipt, Body: body}
+	return t.Reauthorize(ctx)
+}
+
+func (a *as2Acceptance) recoverAsync(ctx context.Context, t *store.Transaction, outcomeID string) error {
+	job, err := t.AS2InboundCallback(ctx, outcomeID, false)
+	if err != nil {
+		return err
+	}
+	if job.OriginalMessageID != a.originalID || job.CallbackRoute != a.binding.CallbackRoute || job.State == "cancelled" {
+		return store.ErrConflict
+	}
+	a.reply = &AS2InboundReply{OutcomeID: outcomeID}
 	return t.Reauthorize(ctx)
 }
 
@@ -130,14 +137,7 @@ func (a *as2Acceptance) finish(ctx context.Context, t *store.Transaction, s *Ser
 	}
 	record := &store.AS2Inbound{Binding: a.binding, File: *f, Held: held}
 	if a.binding.CallbackRoute != "" {
-		if err := t.SaveAS2Inbound(ctx, record); err != nil {
-			return err
-		}
-		if err := t.QueueAS2InboundCallback(ctx, a.binding, f.ID, a.originalID); err != nil {
-			return err
-		}
-		a.reply = &AS2InboundReply{FileID: f.ID}
-		return nil
+		return a.queueCallback(ctx, t, record)
 	}
 	now, err := t.DatabaseTime(ctx)
 	if err != nil {
@@ -158,7 +158,18 @@ func (a *as2Acceptance) finish(ctx context.Context, t *store.Transaction, s *Ser
 		secure.Clear(body)
 		return err
 	}
-	a.reply = &AS2InboundReply{FileID: f.ID, Receipt: *receipt, Body: body}
+	a.reply = &AS2InboundReply{OutcomeID: f.ID, Receipt: *receipt, Body: body}
+	return nil
+}
+
+func (a *as2Acceptance) queueCallback(ctx context.Context, t *store.Transaction, record *store.AS2Inbound) error {
+	if err := t.SaveAS2Inbound(ctx, record); err != nil {
+		return err
+	}
+	if err := t.QueueAS2InboundCallback(ctx, *record, a.originalID); err != nil {
+		return err
+	}
+	a.reply = &AS2InboundReply{OutcomeID: record.OutcomeID()}
 	return nil
 }
 

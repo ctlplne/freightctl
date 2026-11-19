@@ -185,7 +185,7 @@ func TestNativeAS2InboundCallback(t *testing.T) {
 		}
 		defer tx.Tx.Rollback(ctx)
 		var file string
-		if err = tx.Tx.QueryRow(ctx, `SELECT file_id::text FROM as2_inbound_callbacks WHERE request_key=$1`, b.Key()).Scan(&file); err != nil {
+		if err = tx.Tx.QueryRow(ctx, `SELECT m.file_id::text FROM as2_inbound_callbacks q JOIN as2_inbound_messages m USING(tenant_id,partner_id,outcome_id) WHERE q.request_key=$1`, b.Key()).Scan(&file); err != nil {
 			t.Fatal("async status arrived before the committed file and callback intent", err)
 		}
 		return file
@@ -352,12 +352,93 @@ func TestNativeAS2InboundCallback(t *testing.T) {
 	if raw, e := runWork(cancelled); e != nil || !bytes.Contains(raw, []byte(`"state":"cancelled"`)) || len(result) != 0 {
 		t.Fatal("cancelled callback was sent or reopened", e)
 	}
+	const rejectedID = "<async-rejected@stock.example>"
+	unsupported := []byte("Content-Type: text/csv\r\nContent-Transfer-Encoding: base64\r\n\r\nY29sdW1uDQo=\r\n")
+	writeProtectedCLIReference(t, path("rejected-input.mime"), unsupported)
+	ssl("cms", "-sign", "-binary", "-crlfeol", "-in", "rejected-input.mime", "-signer", "request.pem", "-inkey", "request.key",
+		"-md", "sha256", "-outform", "SMIME", "-out", "rejected-signed.mime")
+	ssl("cms", "-encrypt", "-binary", "-in", "rejected-signed.mime", "-outform", "DER", "-out", "rejected.der", "-aes-256-gcm",
+		"-recip", "decrypt.pem", "-keyopt", "rsa_padding_mode:oaep", "-keyopt", "rsa_oaep_md:sha256", "-keyopt", "rsa_mgf1_md:sha256")
+	rejectedEnvelope := read("rejected.der")
+	redirect.Store(false)
+	if err = os.Rename(conf.ReceiptKey, path("receipt-rejection.unavailable")); err != nil {
+		t.Fatal(err)
+	}
+	send(rejectedID, callback, rejectedEnvelope, 202)
+	runRejected := func(command, credential string) ([]byte, error) {
+		return runJob(command, "", credential, "--as2-message-id", rejectedID)
+	}
+	raw, err := runRejected("as2-inbound-mdn-status", writer)
+	var rejectionJob store.AS2InboundCallback
+	if err != nil || json.Unmarshal(raw, &rejectionJob) != nil || rejectionJob.State != "ready" ||
+		rejectionJob.FileID != "" || !store.ValidID(rejectionJob.RejectionID) || rejectionJob.Receipt != nil || len(result) != 0 {
+		t.Fatalf("transport acceptance did not commit a file-free rejection job: %v %s", err, raw)
+	}
+	if _, err = runRejected("as2-inbound-mdn-work", writer); err == nil || len(result) != 0 {
+		t.Fatal("rejection callback escaped while receipt signer was unavailable", err)
+	}
+	if _, err = runRejected("as2-inbound-mdn-work", admin); err == nil || len(result) != 0 {
+		t.Fatal("another identity could dispatch the signed rejection", err)
+	}
+	if err = os.Rename(path("receipt-rejection.unavailable"), conf.ReceiptKey); err != nil {
+		t.Fatal(err)
+	}
+	send(rejectedID, callback, rejectedEnvelope, 202)
+	send("<relabelled-rejection@stock.example>", callback, rejectedEnvelope, 409)
+	send(rejectedID, "", rejectedEnvelope, 409)
+	if raw, err = runRejected("as2-inbound-mdn-work", writer); err != nil ||
+		!bytes.Contains(raw, []byte(`"state":"acknowledged"`)) || len(result) != 1 {
+		t.Fatalf("receiver did not dispatch exactly one scoped signed rejection: %v %s", err, raw)
+	}
+	rejectedWire := <-result
+	rejectedCapture, err := as2.CaptureMDN(rejectedWire.headers.Get("Content-Type"), rejectedWire.body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeProtectedCLIReference(t, path("callback-rejection.mime"), rejectedCapture)
+	ssl("cms", "-verify", "-binary", "-crlfeol", "-inform", "SMIME", "-in", "callback-rejection.mime", "-nointern",
+		"-certfile", "receipt.pem", "-CAfile", "receipt.pem", "-out", "rejected-verified.mime")
+	neg, err := as2.VerifyMDNCapture(as2.DispositionProfile, as2.ExpectedMDN{Schema: 1, OriginalMessageID: rejectedID,
+		FinalRecipient: to, ContentMIC: secure.Digest(unsupported), SignerPin: conf.ReceiptPin}, rejectedCapture, read("receipt.der"), time.Now())
+	if err != nil || neg.Disposition != "processed/error" || neg.ErrorCode != "unexpected-processing-error" ||
+		neg.ContentMICStatus != "matched" || neg.ReportSHA256 != secure.Digest(read("rejected-verified.mime")) {
+		t.Fatal("callback did not authenticate the exact rejected MIME outcome", err)
+	}
+	if _, err = runRejected("as2-inbound-mdn-work", writer); err != nil || len(result) != 0 {
+		t.Fatal("terminal rejected disposition was resubmitted", err)
+	}
+	tx, err = db.Begin(ctx, writerScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rejectedOriginal, _ := as2.MessageIDIdentity(rejectedID)
+	key := store.AS2InboundBinding{From: from, To: to, MessageIDHash: secure.Digest([]byte(rejectedOriginal))}
+	record, err := tx.AS2Inbound(ctx, key.Key())
+	if err != nil || record.Rejection == nil || record.Rejection.ID != rejectionJob.RejectionID || record.File.ID != "" {
+		tx.Tx.Rollback(ctx)
+		t.Fatal("async rejection was not bound to the durable file-free outcome", err)
+	}
+	// Exercise just the deferred pair guard with the runtime role. Use an
+	// unused binding so the existing uniqueness checks can pass first.
+	record.Rejection.ID = secure.NewID()
+	record.Binding.MessageIDHash = secure.Digest([]byte("unpaired@stock.example"))
+	record.Binding.EnvelopeHash = secure.Digest([]byte("unpaired fixture envelope"))
+	record.Binding.Target = "/" + record.Binding.Key() + ".bin"
+	if err = tx.SaveAS2Inbound(ctx, record); err != nil {
+		tx.Tx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err = tx.Tx.Commit(ctx); !errors.As(err, &rejected) || rejected.Code != "23514" ||
+		rejected.Message != "AS2 asynchronous outcome requires its callback intent" {
+		t.Fatal("PostgreSQL committed a rejection without its required callback job", err)
+	}
 	report, err := service.Reconcile(ctx, scope)
-	if err != nil || !report.Consistent || report.Counts["verified_receipt"] != 2 {
+	if err != nil || !report.Consistent || report.Counts["verified_receipt"] != 3 || report.Counts["verified"] != 3 {
 		t.Fatal("callback custody did not keep one exact MDN per published attempt", err)
 	}
 	if bytes.Contains(capture, payload) {
 		t.Fatal("callback transported a source payload")
 	}
 	t.Log("stock TLS and OpenSSL verified one deferred callback with exact original MIC, restart recovery, held intake, and no unsafe resend")
+	t.Log("the same worker retained an exact signed asynchronous rejection without creating a file")
 }
