@@ -1,0 +1,609 @@
+{
+  "schema_version": 1,
+  "id": "F568",
+  "observed_at": "2026-11-19",
+  "candidate": "7a74bc2f6c70a0681b4ebc0e8cf7567864798b30",
+  "qualification_claim": false,
+  "scope": "Terminal outcomes for all original attempt-one runs, followed by the guarded source fast-forward and its original run handles.",
+  "preceding_source": {
+    "workflow_metadata": {
+      "sha256": "0b34e3f7f3565f621e55a24202cfa6360085cec550dba49475963a422dba5645",
+      "bytes": 233292
+    },
+    "terminal_safe_inventory": {
+      "sha256": "a65788611d712638411e14544b9273e07ca8c8aff692a296b717798023c13569",
+      "bytes": 10248
+    }
+  },
+  "workflow_conclusions": {
+    "success": 15,
+    "failure": 4
+  },
+  "job_conclusions": {
+    "success": 36,
+    "failure": 7
+  },
+  "original_workflows": [
+    {
+      "id": 44424314833,
+      "name": "Core correctness and security",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 135225083856,
+          "name": "source-and-browser",
+          "conclusion": "success",
+          "failed_steps": []
+        }
+      ]
+    },
+    {
+      "id": 44424314980,
+      "name": "Native FTPS client and independent stock receiver",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "id": 135225083713,
+          "name": "Native FTPS client (aarch64, no-ktls)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225084053,
+          "name": "Native FTPS client (aarch64, system)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225084054,
+          "name": "Native FTPS client (x86_64, system)",
+          "conclusion": "failure",
+          "failed_steps": [
+            "Actual client with two loopback TLS receivers and independent files",
+            "Failed receiver process diagnostic (never qualification)"
+          ]
+        },
+        {
+          "id": 135225084138,
+          "name": "Native FTPS client (x86_64, no-ktls)",
+          "conclusion": "failure",
+          "failed_steps": [
+            "Actual client with two loopback TLS receivers and independent files",
+            "Failed receiver process diagnostic (never qualification)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 44424315336,
+      "name": "Native FTPS dispatch approval qualification",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 135225085452,
+          "name": "Native x86 public FTPS dispatch consent",
+          "conclusion": "success",
+          "failed_steps": []
+        }
+      ]
+    },
+    {
+      "id": 44424314952,
+      "name": "Native FTPS stock clients and custody",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 135225084649,
+          "name": "Native FTPS (arm64)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225084810,
+          "name": "Native FTPS (x86_64)",
+          "conclusion": "success",
+          "failed_steps": []
+        }
+      ]
+    },
+    {
+      "id": 44424315396,
+      "name": "Native FTPS workflow consent qualification",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 135225085889,
+          "name": "Native x86 registered FTPS workflow consent (plaintext)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225086280,
+          "name": "Native x86 registered FTPS workflow consent (recipient-encrypted)",
+          "conclusion": "success",
+          "failed_steps": []
+        }
+      ]
+    },
+    {
+      "id": 44424315267,
+      "name": "Native JSON intake and custody interfaces",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 135225084717,
+          "name": "Native Chrome JSON policy and held bytes",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225085063,
+          "name": "Native JSON custody (arm64)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225085105,
+          "name": "Native JSON custody (x86_64)",
+          "conclusion": "success",
+          "failed_steps": []
+        }
+      ]
+    },
+    {
+      "id": 44424315405,
+      "name": "Native Linux Go, PostgreSQL and fuzz",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "id": 135225085640,
+          "name": "Native Go and PostgreSQL (x86_64)",
+          "conclusion": "failure",
+          "failed_steps": [
+            "Independent stock FTPS producer through HTTPS agent custody to stock SFTP"
+          ]
+        },
+        {
+          "id": 135225086008,
+          "name": "Native metadata restore (x86_64)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225086054,
+          "name": "Native Go and PostgreSQL (arm64)",
+          "conclusion": "failure",
+          "failed_steps": [
+            "Independent stock FTPS producer through HTTPS agent custody to stock SFTP"
+          ]
+        },
+        {
+          "id": 135225086091,
+          "name": "bounded-fuzz",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225086138,
+          "name": "Native metadata restore (arm64)",
+          "conclusion": "success",
+          "failed_steps": []
+        }
+      ]
+    },
+    {
+      "id": 44424315340,
+      "name": "Native Windows and macOS unit checks",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 135225085425,
+          "name": "windows-amd64",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225085737,
+          "name": "macos-arm64",
+          "conclusion": "success",
+          "failed_steps": []
+        }
+      ]
+    },
+    {
+      "id": 44424315324,
+      "name": "Native artifact receive browser",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "id": 135225085469,
+          "name": "receive-browser",
+          "conclusion": "failure",
+          "failed_steps": [
+            "Actual recipient UI, exact bytes, unrelated user and endpoint revocation"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 44424314914,
+      "name": "Native browser and FTPS operator qualification",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 135225083891,
+          "name": "Native x86 browser and live FTPS governance",
+          "conclusion": "success",
+          "failed_steps": []
+        }
+      ]
+    },
+    {
+      "id": 44424314993,
+      "name": "Native document container contracts",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 135225083877,
+          "name": "Native ZIP stock producer (arm64)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225084639,
+          "name": "Native ZIP stock producer (x86_64)",
+          "conclusion": "success",
+          "failed_steps": []
+        }
+      ]
+    },
+    {
+      "id": 44424315033,
+      "name": "Native first enrollment and browser exchange",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 135225084034,
+          "name": "first-run",
+          "conclusion": "success",
+          "failed_steps": []
+        }
+      ]
+    },
+    {
+      "id": 44424315579,
+      "name": "Native immutable HTTPS stock resume",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 135225086435,
+          "name": "Native immutable HTTPS resume (x86_64)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225086876,
+          "name": "Native immutable HTTPS resume (arm64)",
+          "conclusion": "success",
+          "failed_steps": []
+        }
+      ]
+    },
+    {
+      "id": 44424315043,
+      "name": "Native independent DAV application",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "id": 135225084672,
+          "name": "Native stock rclone DAV (arm64)",
+          "conclusion": "failure",
+          "failed_steps": [
+            "Actual independent DAV application,exact bytes,conditional writes and current authority",
+            "Actual direct DAV delivery,independent stock receiver,CLI and approvals"
+          ]
+        },
+        {
+          "id": 135225084926,
+          "name": "Native stock rclone DAV (amd64)",
+          "conclusion": "failure",
+          "failed_steps": [
+            "Actual independent DAV application,exact bytes,conditional writes and current authority",
+            "Actual direct DAV delivery,independent stock receiver,CLI and approvals"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 44424315442,
+      "name": "Native legacy SCP regular-file custody",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 135225085818,
+          "name": "Native legacy SCP (x86_64)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225086176,
+          "name": "Native legacy SCP (arm64)",
+          "conclusion": "success",
+          "failed_steps": []
+        }
+      ]
+    },
+    {
+      "id": 44424315089,
+      "name": "Native reproducible core binaries",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 135225084615,
+          "name": "Native core reproduction (amd64)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225084880,
+          "name": "Native core reproduction (arm64)",
+          "conclusion": "success",
+          "failed_steps": []
+        }
+      ]
+    },
+    {
+      "id": 44424314843,
+      "name": "Native source vulnerability configurations",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 135225083840,
+          "name": "Native vulnerability source (linux/arm64)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225084287,
+          "name": "Native vulnerability source (windows/amd64)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225084402,
+          "name": "Native vulnerability source (darwin/arm64)",
+          "conclusion": "success",
+          "failed_steps": []
+        }
+      ]
+    },
+    {
+      "id": 44424315300,
+      "name": "Native tus stock client and custody checkpoints",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 135225085165,
+          "name": "Native tus resume (arm64)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225085680,
+          "name": "Native tus resume (x86_64)",
+          "conclusion": "success",
+          "failed_steps": []
+        }
+      ]
+    },
+    {
+      "id": 44424314885,
+      "name": "Stock peer and browser qualification",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 135225084710,
+          "name": "Stock peers (arrivals-schedules)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225084929,
+          "name": "Stock peers (captured-routing)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225084973,
+          "name": "Stock peers (intake-routing)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225084984,
+          "name": "Stock peers (handoff-routing)",
+          "conclusion": "success",
+          "failed_steps": []
+        },
+        {
+          "id": 135225085084,
+          "name": "Stock peers (routing)",
+          "conclusion": "success",
+          "failed_steps": []
+        }
+      ]
+    }
+  ],
+  "security_and_recovery_observations": [
+    "The original recipient browser run stopped when a revoked endpoint did not return an opaque absence. F566 fixes it and records a passing PostgreSQL and HTTPS replay using bearer and browser cookies. Native Chrome must replay the fixed source.",
+    "Both stock rclone DAV architectures stopped in the application and stock receiver steps. Scoped logs show discovery and exclusive receiver creation checks failing. Existing custody-peer and lost-reply passes do not replace these stock results.",
+    "Both x86 stock FTPS receiver profiles and both native mixed FTPS producer journeys remain red. The ARM stock FTPS receivers passed.",
+    "Both native detached AS2 receipt, full PostgreSQL integration and schema-68 restore steps passed. The stock peer/browser qualification, including the newly awaited job, completed successfully."
+  ],
+  "push": {
+    "candidate": "41e56a3b51dd3ff93cbee34d18d222b72a0617e4",
+    "previous": "7a74bc2f6c70a0681b4ebc0e8cf7567864798b30",
+    "remote_ref": "refs/heads/main",
+    "remote_head_verified": true,
+    "fast_forward": true,
+    "owner_author_and_committer": "imfeelingtheagi <288773099+imfeelingtheagi@users.noreply.github.com>",
+    "commits": [
+      "05b7832090dc9d23eb1817d6d00fd04ede1df657",
+      "c6f2f8f14b3fd9095ea30a3c1a9791180a341943",
+      "c96f22ca9f28212e5185e8e9377dac1ed2a8e236",
+      "376a0f844466784e640fb4016182cf9e3816265a",
+      "a5b174eae30f5f9f0eadb7375cbd04c780894f1e",
+      "63cb8c7a76fdba80f855b66de7178af22e36484d",
+      "41e56a3b51dd3ff93cbee34d18d222b72a0617e4"
+    ],
+    "pre_push_guard": ".githooks/pre-push",
+    "gitleaks_version": "8.30.1",
+    "gitleaks_commits_scanned": 7,
+    "gitleaks_leaks": 0,
+    "redacted_log": {
+      "sha256": "770cc5e5c03484b735f45973fe26f4fbb4fb2559e851399c7fa0713f1bb9b2eb",
+      "bytes": 189
+    },
+    "original_snapshot": {
+      "sha256": "13b139c049a1cf7595f389c5230fdf450fc53ae94a75907de41248855a91b008",
+      "bytes": 220591
+    },
+    "path_filtered": {
+      "workflow": "Native document container contracts",
+      "reason": "This push changed none of the workflow path filters."
+    },
+    "original_workflows_at_observation": [
+      {
+        "id": 44431036928,
+        "name": "Core correctness and security",
+        "attempt": 1,
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 44431036922,
+        "name": "Native FTPS client and independent stock receiver",
+        "attempt": 1,
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 44431037040,
+        "name": "Native FTPS dispatch approval qualification",
+        "attempt": 1,
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 44431037049,
+        "name": "Native FTPS stock clients and custody",
+        "attempt": 1,
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 44431037043,
+        "name": "Native FTPS workflow consent qualification",
+        "attempt": 1,
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 44431036909,
+        "name": "Native JSON intake and custody interfaces",
+        "attempt": 1,
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 44431037106,
+        "name": "Native Linux Go, PostgreSQL and fuzz",
+        "attempt": 1,
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 44431037081,
+        "name": "Native Windows and macOS unit checks",
+        "attempt": 1,
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 44431037047,
+        "name": "Native artifact receive browser",
+        "attempt": 1,
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 44431037071,
+        "name": "Native browser and FTPS operator qualification",
+        "attempt": 1,
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 44431036976,
+        "name": "Native first enrollment and browser exchange",
+        "attempt": 1,
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 44431037109,
+        "name": "Native immutable HTTPS stock resume",
+        "attempt": 1,
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 44431037096,
+        "name": "Native independent DAV application",
+        "attempt": 1,
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 44431037179,
+        "name": "Native legacy SCP regular-file custody",
+        "attempt": 1,
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 44431037090,
+        "name": "Native reproducible core binaries",
+        "attempt": 1,
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 44431037139,
+        "name": "Native source vulnerability configurations",
+        "attempt": 1,
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 44431037052,
+        "name": "Native tus stock client and custody checkpoints",
+        "attempt": 1,
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 44431036943,
+        "name": "Stock peer and browser qualification",
+        "attempt": 1,
+        "status": "queued",
+        "conclusion": null
+      }
+    ]
+  },
+  "related": [
+    "docs/qualification/evidence/F566-opaque-revoked-receive-discovery.json",
+    "docs/qualification/evidence/F567-original-as2-receipt-and-restore.json"
+  ],
+  "remaining": "Wait for the new original CI runs. Keep all failed stock peer gates open. Real HTTP AS2 custody, approved dispatch and synchronous/asynchronous receipts remain due. No original run was cancelled or rerun."
+}

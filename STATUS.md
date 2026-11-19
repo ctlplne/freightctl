@@ -538,6 +538,13 @@ records both original native schema-68 metadata restores and the detached
 AS2 receipt checks passing on `7a74bc2`. The full PostgreSQL integration
 step also passed on both architectures. Other original gates remain open.
 
+[F568](docs/qualification/evidence/F568-terminal-as2-and-revocation-fast-forward.json)
+records all 19 original workflows and 43 terminal jobs at `7a74bc2`.
+Stock FTPS, stock DAV and the recipient revocation browser check still
+have failed jobs. The guarded fast-forward to `41e56a3` scanned seven
+owner-authored and owner-committed commits with zero Gitleaks findings.
+The 18 applicable original runs include native Chrome and OpenSSL.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6
