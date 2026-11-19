@@ -566,6 +566,14 @@ positive MDN records a recoverable observation. Lost, refused and warning
 replies preserve ambiguity. Native Linux and stock AS2 application proof
 remain due.
 
+[F572](docs/qualification/evidence/F572-original-as2-closure-and-guard-refusal.json)
+records all 18 original workflows and 41 terminal jobs for `41e56a3`.
+Both native AS2/OpenSSL, PostgreSQL integration and metadata restore
+steps passed. Stock FTPS and DAV remain red. The next source fast-forward
+was refused by the enabled Gitleaks guard on one confirmed synthetic test
+idempotency value in an unpublished commit. The remote ref stayed at
+`41e56a3`.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6
