@@ -57,6 +57,7 @@ type OutboundAS2Effect struct {
 	RecipientPin         string             `json:"recipient_certificate_sha256"`
 	ReceiptPin           string             `json:"receipt_signer_certificate_sha256"`
 	ReceiptReferenceHash string             `json:"receipt_signer_reference_sha256"`
+	ReceiptURL           string             `json:"receipt_delivery_option,omitempty"`
 }
 
 // FTPSReceiverContract records an explicitly approved receiver promise. The

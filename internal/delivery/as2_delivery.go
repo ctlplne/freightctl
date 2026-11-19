@@ -15,7 +15,10 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-const as2DeliveryProfile = "freightctl-as2-https-sync-mdn-v1"
+const (
+	as2DeliveryProfile      = "freightctl-as2-https-sync-mdn-v1"
+	as2AsyncDeliveryProfile = "freightctl-as2-https-async-mdn-v1"
+)
 
 type AS2Selection struct {
 	PreparedID        string `json:"prepared_id"`
@@ -23,6 +26,7 @@ type AS2Selection struct {
 	CAReference       string `json:"ca_reference"`
 	ReceiptReference  string `json:"receipt_signer_certificate_reference"`
 	ReceiptPin        string `json:"receipt_signer_certificate_sha256"`
+	ReceiptURL        string `json:"receipt_delivery_option,omitempty"`
 }
 
 type AS2Definition struct {
@@ -36,6 +40,7 @@ type AS2Definition struct {
 	CAReference      string                   `json:"ca_reference"`
 	ReceiptReference string                   `json:"receipt_signer_certificate_reference"`
 	ReceiptPin       string                   `json:"receipt_signer_certificate_sha256"`
+	ReceiptURL       string                   `json:"receipt_delivery_option,omitempty"`
 }
 
 func (a *AS2Definition) postRequest() secure.AS2PostRequest {
@@ -44,11 +49,13 @@ func (a *AS2Definition) postRequest() secure.AS2PostRequest {
 		Address: a.Target.Address, ServerName: a.Target.ServerName, Target: a.Target.Path,
 		CARef: a.CAReference, CASHA256: a.Target.CASHA256, From: a.From, To: a.To,
 		MessageID: m.MessageID, Date: m.Date, EnvelopeSHA256: m.EnvelopeSHA256, EnvelopeSize: m.EnvelopeSize,
+		ReceiptURL: a.ReceiptURL,
 	}
 }
 
 func (a *AS2Definition) valid() bool {
-	return a != nil && a.Profile == as2DeliveryProfile && a.postRequest().Valid() &&
+	return a != nil && ((a.Profile == as2DeliveryProfile && a.ReceiptURL == "") ||
+		(a.Profile == as2AsyncDeliveryProfile && a.ReceiptURL != "")) && a.postRequest().Valid() &&
 		store.ValidID(a.Message.PreparedID) && a.Message.MessageID == "<"+a.Message.PreparedID+"@freightctl.invalid>" &&
 		as2SHA256.MatchString(a.Message.PreparationSHA256) && as2SHA256.MatchString(a.Message.SignedEntitySHA256) &&
 		as2SHA256.MatchString(a.SignerPin) && as2SHA256.MatchString(a.RecipientPin) &&
@@ -60,6 +67,7 @@ func (s *Service) createAS2Delivery(ctx context.Context, scope store.Scope, key 
 	if !keyPattern.MatchString(key) || !store.ValidID(r.FileID) || !store.ValidID(selected.PreparedID) ||
 		!as2SHA256.MatchString(selected.PreparationSHA256) || !as2SHA256.MatchString(selected.ReceiptPin) ||
 		!secure.ValidAS2CertificateReference(selected.CAReference) || !secure.ValidAS2CertificateReference(selected.ReceiptReference) ||
+		(selected.ReceiptURL != "" && !secure.ValidAS2ReceiptURL(selected.ReceiptURL)) ||
 		r.FTPS != nil || r.DAV != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.Filename != "" ||
 		r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" {
 		return nil, ErrInput
@@ -100,6 +108,10 @@ func (s *Service) createAS2Delivery(ctx context.Context, scope store.Scope, key 
 		Target: original.Request.Target, From: original.Request.From, To: original.Request.To,
 		SignerPin: original.Request.SignerPin, RecipientPin: original.Request.RecipientPin,
 		CAReference: selected.CAReference, ReceiptReference: selected.ReceiptReference, ReceiptPin: selected.ReceiptPin,
+		ReceiptURL: selected.ReceiptURL,
+	}
+	if wire.ReceiptURL != "" {
+		wire.Profile = as2AsyncDeliveryProfile
 	}
 	if !wire.valid() {
 		return nil, store.ErrState
@@ -118,6 +130,7 @@ func as2Effect(a *AS2Definition) *store.OutboundDispatchEffect {
 		Profile: a.Profile, Message: a.Message, From: a.From, To: a.To, ServerName: a.Target.ServerName,
 		CASHA256: a.Target.CASHA256, CAReferenceHash: secure.Digest([]byte(a.CAReference)), SignerPin: a.SignerPin,
 		RecipientPin: a.RecipientPin, ReceiptPin: a.ReceiptPin, ReceiptReferenceHash: secure.Digest([]byte(a.ReceiptReference)),
+		ReceiptURL: a.ReceiptURL,
 	}}
 }
 
@@ -195,5 +208,8 @@ func (s *Service) workAS2(ctx context.Context, scope store.Scope, d *store.Deliv
 		return s.transition(ctx, scope, d.ID, owner, fence, "ambiguous", observation("as2_http_reply_unconfirmed"))
 	}
 	defer secure.Clear(body)
+	if spec.ReceiptURL != "" {
+		return s.transition(ctx, scope, d.ID, owner, fence, "ambiguous", observation("as2_async_receipt_pending"))
+	}
 	return s.captureAS2Reply(ctx, scope, d.ID, owner, fence, contentType, body, certificate.Bytes)
 }

@@ -103,7 +103,8 @@ func (s *Service) AcceptAS2Callback(ctx context.Context, scope store.Scope, targ
 		return s.replayAS2Callback(ctx, t, d, prior, callbackHash, digest)
 	}
 	switch prior.Code {
-	case "as2_http_reply_unconfirmed", "as2_signed_mdn_unconfirmed", "as2_receipt_retention_unavailable", "worker_lost_during_publication":
+	case "as2_http_reply_unconfirmed", "as2_signed_mdn_unconfirmed", "as2_receipt_retention_unavailable",
+		"worker_lost_during_publication", "as2_async_receipt_pending":
 	default:
 		return store.ErrConflict
 	}

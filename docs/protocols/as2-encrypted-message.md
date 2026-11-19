@@ -130,6 +130,14 @@ of that DER file. Confirm these bindings with the peer before approval.
 The TLS trust bundle must match the CA digest from preparation. The
 receipt signer can use a different certificate from the envelope recipient.
 
+The default exchange returns the signed receipt inline. To request a
+separate signed HTTPS receipt, add `receipt_delivery_option` inside the
+`as2` object. Set it to the agreed `https://host[:port]/as2/mdn` endpoint
+for this delivery. Use a lowercase DNS name or IPv4 address and omit
+credentials, a query and a fragment. This URL is sent to the reviewed
+peer as the `Receipt-Delivery-Option` header. The sender contacts only
+the reviewed message destination.
+
 Use the same tenant, partner, token and custody options as preparation.
 
 1. Run `delivery-create --request-file .private/as2-delivery.json
@@ -139,22 +147,30 @@ Use the same tenant, partner, token and custody options as preparation.
    partner requires independent approval, use the outbound review controls
    in the browser or the `dispatch-review-*` commands. The review shows the
    Message-ID, Date, ciphertext length and digest, identities, TLS endpoint
-   and receipt certificate pin. The reviewer records the approval with their
-   own current account.
+   and receipt certificate pin. A separate receipt request also shows the
+   exact callback URL. The reviewer records the approval with their own
+   current account.
 3. Run `delivery-approve --delivery-id "$delivery_id" --definition-hash
    "$delivery_sha256" --expected-revision "$delivery_revision"
    --idempotency-key "$approval_key"` to queue the reviewed draft. Run
    `delivery-work --delivery-id "$delivery_id"` to claim it. Work rechecks
    release, source access, current dispatch approval and the stored envelope.
-   A PostgreSQL commit records the lease and POST intent before peer contact.
+   For a separate receipt, start the delivery's callback listener before
+   running the worker. A PostgreSQL commit records the lease and POST intent
+   before peer contact.
 
 The profile uses TLS 1.3, a numeric socket and the configured TLS name,
 the reviewed POST path, and the original Message-ID, Date and encrypted
-bytes. It requests a synchronous SHA-256 signed MDN. An HTTP 200 is only
-the start of receipt validation. The signed response must match the peer's
+bytes. For a synchronous SHA-256 signed MDN, an HTTP 200 begins receipt
+validation. The signed response must match the peer's
 receipt signing certificate, original Message-ID, final recipient and
 signed MIME digest. The response has a 128 KiB limit. The CMS MIME type
 identifies authenticated envelope bytes. [RFC 4130](https://www.rfc-editor.org/rfc/rfc4130.html) · [RFC 8551, section 5.3](https://www.rfc-editor.org/rfc/rfc8551.html#section-5.3)
+
+For a separate receipt, an empty HTTP 200, 202 or 204 records
+`as2_async_receipt_pending` on the ambiguous delivery. The HTTP response
+acknowledges transport. The separate signed receipt supplies the evidence
+that can settle the delivery.
 
 Only a verified positive disposition with a matching MIC and retained
 capture marks the delivery succeeded. The recorded evidence includes
@@ -234,9 +250,9 @@ A callback during publication receives HTTP 503 and `Retry-After`. Wait
 for the worker to settle or use `delivery-reconcile` after a lost worker's
 lease expires. The listener resolves a previously unconfirmed delivery
 with a matching positive receipt. It opens no connection and makes no
-second send. The original outbound POST still requests a synchronous
-receipt. Configured asynchronous requests and the receiver's callback
-sender remain open for [RFC 4130 section 7.2](https://www.rfc-editor.org/rfc/rfc4130.html#section-7.2).
+second send. A delivery with an approved callback URL also accepts a
+positive receipt after an unconfirmed initial HTTP reply. Callback sending
+from freightctl's inbound receiver remains open. [RFC 4130 section 7.2](https://www.rfc-editor.org/rfc/rfc4130.html#section-7.2)
 
 ## Receive directly into custody
 

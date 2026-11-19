@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "F576",
+  "observed_at": "2026-11-19",
+  "base_candidate": "3ad306772427095cca56247f25c4aa50384fdb23",
+  "qualification_claim": false,
+  "scope": "An independently reviewed outbound AS2 request can select a separate authenticated positive HTTPS receipt for the exact delivery.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "native_log": {
+      "sha256": "6975cd87159bed3756af30183fa794551a64091d4a10f2de981695e9d5452e8e",
+      "bytes": 357
+    },
+    "first_failure": "The native delivery command rejected the receipt delivery option before it could create or approve the draft.",
+    "fixture_replay_log": {
+      "sha256": "f848bd0a4c27de544406a96f1036954a19530b2b89efc7941401f6c65885ed60",
+      "bytes": 2832
+    },
+    "fixture_correction": "The original HTTPS test peer still excluded the callback header. The fixture now requires the exact per-attempt reviewed value and requires its absence on synchronous attempts."
+  },
+  "green": {
+    "environment": {
+      "host": "darwin/arm64",
+      "go": "1.27.4",
+      "node": "26.13.0",
+      "openssl_tls_and_cms": "4.0.3",
+      "postgres": "16.15-alpine",
+      "postgres_loopback": true,
+      "postgres_memory_bytes": 201326592,
+      "postgres_cpus": 1
+    },
+    "schema_before": {
+      "version": 73,
+      "metadata_tables": 82,
+      "forced_rls_tables": 81
+    },
+    "schema_after": {
+      "version": 74,
+      "metadata_tables": 82,
+      "forced_rls_tables": 81
+    },
+    "native_race_log": {
+      "sha256": "55cb99477ca5a787b97df646cc21c177546d68d18f4ca1292a667f9e2495d74f",
+      "bytes": 2667
+    },
+    "native_binary": {
+      "sha256": "3d7693c5dee2f16b9f06e4ed6381958369e4b63bf7d4d8f3dd70292514c32836",
+      "bytes": 36660770
+    },
+    "assertions": [
+      "Schema 74 preserves all earlier migration digests and the seeded credential and journal digests. PostgreSQL recorded the exact new migration digest.",
+      "A URL with a query failed at draft creation without peer contact. The policy required independent approval bound to the exact route before the worker could contact the receiver.",
+      "The fixture observed one approved POST after committed publication, with the exact Receipt-Delivery-Option and sealed envelope. OpenSSL decrypted and independently verified the accepted MIME bytes.",
+      "An empty HTTP 202 left the attempt ambiguous with as2_async_receipt_pending and no signed capture. Status and reconciliation did not resend the envelope.",
+      "Stock OpenSSL posted a separate positive signed MIME to the exact advertised listener. The delivery advanced once at the original fence, and the sealed receipt replayed across restart and exported byte for byte.",
+      "Synchronous delivery retained the existing wire, state, approval digest and export contracts. Previous inbound, preparation, CMS and offline signed MDN journeys passed."
+    ]
+  },
+  "affected_race_log": {
+    "sha256": "751931835e38cc14ae0412b297023002ca4e1a3c47d79a76071f93182dc721fc",
+    "bytes": 368
+  },
+  "browser_contract_log": {
+    "sha256": "99f243d964aad23e6c007b05f9433cfeaf97bd2cd33560a9ba0f791cbfa92a1f",
+    "bytes": 2348
+  },
+  "browser_contract": "The review contract rejects malformed, missing and changed callback URLs, preserves the synchronous Go review digest, displays the exact selected callback URL, and rebuilds byte-identical tracked browser artifacts.",
+  "source_vulnerability": {
+    "tool": "govulncheck 1.9.0",
+    "report": {
+      "sha256": "a5c8ef6ded290e951fe9102fc2c5d478294a3f52e1f3802e70e4453e62a1164f",
+      "bytes": 704693
+    },
+    "symbol_findings": 0,
+    "package_findings": 0,
+    "module_findings": [
+      "GO-2026-5932"
+    ]
+  },
+  "static_checks": [
+    "tagged Go vet",
+    "architecture import boundary",
+    "native workflow lint",
+    "browser types, focused approval contracts, formatting and exact build",
+    "current and retained metadata contracts",
+    "qualification records and diff whitespace"
+  ],
+  "sources": {
+    ".github/workflows/native-linux.yml": "0f07e2054eaaf80fbd02a80f6182ff3137be25196f481884170ffb4293b2534a",
+    "cmd/freightctl/as2_delivery_integration_test.go": "23978c2dd354bc1f07792b38476ce81ccab5ccf25437f6a675d191b04b60f3b9",
+    "internal/as2/callback.go": "96fb0e1e3febad0bb4c864d8004eb732e436ba92478616c88b69bf7c413048a0",
+    "internal/browser/assets/app.js": "9661832937014e0ea9548bf9d5e675fe7ae7b842c34d0d38525ebfc65c09716b",
+    "internal/browser/assets/manifest.json": "20ba7e6d1b653b3d62cdb13bcb4da2b36a1e5065a95eaeb470cc3e33f9faa7bc",
+    "internal/crypto/as2_http.go": "a54304217447575b9a1112159e25b7879ecd013a99da470f5955799a34941f8c",
+    "internal/delivery/as2_callback.go": "3b723fb91f134369044e6512241b81be3ba835110c72311f8f8a7508591301b9",
+    "internal/delivery/as2_delivery.go": "0b7e8c14c9aa59ec48bb3a645bdadb9eef7488e81d9c5f7e03f563dfecbed92f",
+    "internal/store/074_as2_async_request.sql": "8b5441728bd6c59fb3a02b1184c73cdf62f5d7d563cd8486b4d069ea8d8269d2",
+    "internal/store/outbound_approvals.go": "b6d316ee9743ef5cb2e9e7aaae977321edee2da87c473c14de1728b9923c9abc",
+    "internal/store/store.go": "773d19ef96f2ad1a843888aa97e3e2d4f49f40875a3bc63db4e550f9b7bca7a6",
+    "scripts/metadata_contract.py": "2c0085444818da2618f2c61d0eb7fbd4d2057975e51557201f1e38d1a11b8bbe",
+    "scripts/test-ci-metadata-summary.py": "570f9d4b3b39394d0799769371942401dc54c169fe7cf8df58b6aad925e5b688",
+    "web/src/outbound-approvals-types.ts": "38671ef25742188fb5d649ccdbcaf6991e46fc817654fa30a1edf2231f875029",
+    "web/src/outbound-approvals.tsx": "23d57c4108f1b4ef56c0d874516d7f7c5b7f21c48966fe7d1078e67854923020",
+    "web/tests/outbound-approvals.test.mjs": "b832cca0b0c7a1ab0c13524a6a4d0bd47e59ff45d8eff3d06cce5bf7397aa0aa"
+  },
+  "remaining": "Guarded source push and native Linux remain due. Complete receiver-side callback delivery, signed negative asynchronous evidence, rollover, safe sender retry, larger streams and independent stock AS2 application qualification."
+}

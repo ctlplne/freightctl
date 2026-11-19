@@ -79,6 +79,12 @@ export function DispatchDetails({
             certificate reference SHA-256{" "}
             <code>{e.as2.receipt_signer_reference_sha256}</code>.
           </p>
+          {e.as2.receipt_delivery_option && (
+            <p>
+              Signed receipt callback URL{" "}
+              <code>{e.as2.receipt_delivery_option}</code>.
+            </p>
+          )}
         </>
       ) : e.dav ? (
         <>

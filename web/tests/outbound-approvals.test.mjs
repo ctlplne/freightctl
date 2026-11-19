@@ -147,6 +147,38 @@ test("AS2 review binds the prepared wire effect and renders the signed receipt l
     mutate(copy);
     assert.throws(() => asDispatchDefinition(copy));
   }
+  const async = structuredClone(f);
+  const route = "https://callback.example:8443/as2/mdn";
+  const asyncEffect = async.preview.definition.effect.as2;
+  asyncEffect.profile = "freightctl-as2-https-async-mdn-v1";
+  asyncEffect.receipt_delivery_option = route;
+  async.view.effect = structuredClone(async.preview.definition.effect);
+  async.preview.definition_hash = dispatchHash(async.preview.definition);
+  const asyncDefinition = preview(async).definition;
+  assert.equal(dispatchHash(asyncDefinition), async.preview.definition_hash);
+  assert.ok(
+    renderToStaticMarkup(
+      createElement(DispatchDetails, { d: asyncDefinition }),
+    ).includes(route),
+  );
+  for (const invalid of [
+    undefined,
+    "http://callback.example/as2/mdn",
+    "https://user@callback.example/as2/mdn",
+    "https://callback.example:65536/as2/mdn",
+    "https://callback.example/as2/mdn?token=unexpected",
+    "https://callback.example/other",
+  ]) {
+    const copy = structuredClone(asyncDefinition);
+    copy.effect.as2.receipt_delivery_option = invalid;
+    assert.throws(() => asDispatchDefinition(copy));
+  }
+  const malformedSync = structuredClone(d);
+  malformedSync.effect.as2.receipt_delivery_option = route;
+  assert.throws(() => asDispatchDefinition(malformedSync));
+  asyncEffect.receipt_delivery_option = "https://different.example/as2/mdn";
+  async.preview.definition_hash = dispatchHash(async.preview.definition);
+  assert.throws(() => preview(async));
   f.preview.definition.effect.as2.message.envelope_sha256 = "4".repeat(64);
   f.preview.definition_hash = dispatchHash(f.preview.definition);
   assert.throws(() => preview(f));

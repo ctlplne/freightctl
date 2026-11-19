@@ -598,6 +598,14 @@ commit and the restarted listener returns the same acknowledgment for an
 exact replay. Configured asynchronous requests and callback sending remain
 due, along with native Linux and independent stock AS2 application proof.
 
+[F576](docs/qualification/evidence/F576-as2-approved-async-receipt-request.json)
+binds an opt-in callback URL to the delivery and its dispatch approval.
+The sender includes the reviewed URL in the once-only POST. A bare HTTP
+acknowledgment leaves the delivery pending a signed receipt. The same
+delivery settles when the pinned signer posts independently verified
+MIME to the exact advertised callback endpoint. Receiver-side callback
+sending, native Linux and independent AS2 application proof remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

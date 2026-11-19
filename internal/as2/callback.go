@@ -4,9 +4,11 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
 )
 
-const CallbackPath = "/as2/mdn"
+const CallbackPath = secure.AS2ReceiptPath
 
 type CallbackHeaders struct {
 	From, To, MessageID, Date, ContentType, Version string

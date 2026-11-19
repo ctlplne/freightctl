@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/mail"
@@ -35,6 +36,7 @@ type as2HTTPAttempt struct {
 	kind, deliveryID string
 	original         *store.AS2Preparation
 	fence            int64
+	receiptURL       string
 }
 
 func TestNativeAS2HTTPDelivery(t *testing.T) {
@@ -109,6 +111,10 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 			return
 		}
 		switch attempt.kind {
+		case "async":
+			w.Header().Set("AS2-From", to)
+			w.Header().Set("AS2-To", from)
+			w.WriteHeader(http.StatusAccepted)
 		case "lost":
 			connection, _, err := w.(http.Hijacker).Hijack()
 			if err != nil {
@@ -179,7 +185,7 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 	}
 
 	verifiedCaptures := 0
-	for _, kind := range []string{"positive", "trust-retry", "wrong-mic", "warning", "lost", "redirect", "capture-full"} {
+	for _, kind := range []string{"positive", "trust-retry", "wrong-mic", "warning", "lost", "redirect", "capture-full", "async"} {
 		t.Run(kind, func(t *testing.T) {
 			start := posts.Load()
 			var req struct {
@@ -200,6 +206,23 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 			draft := delivery.Request{FileID: source.ID, AS2: &delivery.AS2Selection{
 				PreparedID: record.ID, PreparationSHA256: record.DefinitionSHA256, CAReference: caRef, ReceiptReference: receiptRef, ReceiptPin: receiptPin,
 			}}
+			var reservation net.Listener
+			var receiptURL string
+			if kind == "async" {
+				var err error
+				reservation, err = net.Listen("tcp", "127.0.0.1:0")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer reservation.Close()
+				receiptURL = "https://" + reservation.Addr().String() + as2.CallbackPath
+				draft.AS2.ReceiptURL = receiptURL + "?unexpected=route"
+				invalid := requestPath(t, "async-invalid-route", draft)
+				if _, err = runCLI(owner, "delivery-create", "--request-file", invalid, "--idempotency-key", "async-invalid-route"); !as2CLIError(err, delivery.ErrInput) || posts.Load() != start {
+					t.Fatal("invalid callback URL gained delivery or network authority", err)
+				}
+				draft.AS2.ReceiptURL = receiptURL
+			}
 			input := requestPath(t, kind+"-draft", draft)
 			var created delivery.Result
 			if json.Unmarshal(cli(t, "delivery-create", "--request-file", input, "--idempotency-key", kind+"-draft"), &created) != nil || created.Delivery == nil {
@@ -221,6 +244,9 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 			if err != nil || preview.ExternalContact || preview.GrantsFileAccess || preview.Definition.Schema != 4 ||
 				preview.Definition.Effect.AS2 == nil || preview.Definition.Effect.AS2.Message.EnvelopeSHA256 != record.EnvelopeSHA256 {
 				t.Fatal("dispatch preview lost the prepared envelope", err)
+			}
+			if preview.Definition.Effect.AS2.ReceiptURL != receiptURL {
+				t.Fatal("the independent review did not bind the exact callback URL")
 			}
 			proposed, err := service.ProposeDispatchReview(ctx, scope, kind+"-propose", delivery.DispatchProposal{Selection: selectReview, Hash: preview.Hash})
 			var review delivery.DispatchReviewResult
@@ -262,7 +288,7 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 				}
 				fence = 2
 			}
-			attempt := &as2HTTPAttempt{kind: kind, deliveryID: d.ID, original: record, fence: fence}
+			attempt := &as2HTTPAttempt{kind: kind, deliveryID: d.ID, original: record, fence: fence, receiptURL: receiptURL}
 			selected.Store(attempt)
 			args := []string{"--delivery-id", d.ID}
 			if kind == "capture-full" {
@@ -310,6 +336,8 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 				}
 			case "capture-full":
 				wantCode = "as2_receipt_retention_unavailable"
+			case "async":
+				wantCode = "as2_async_receipt_pending"
 			}
 			if worked.State != wantState || observed.Code != wantCode {
 				t.Fatalf("delivery recorded state %q and observation %q", worked.State, observed.Code)
@@ -410,7 +438,16 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 					rejected.Message != "AS2 success requires a bound positive signed MDN after publication" {
 					t.Fatal("PostgreSQL accepted a file-readback claim as an AS2 receipt", err)
 				}
-				testNativeAS2Callback(t, ctx, db, dir, runtimeRef, storage, owner, scope, &worked, attempt, from, to, posts.Load, cli)
+			}
+			if kind == "lost" || kind == "async" {
+				listen := "127.0.0.1:0"
+				if reservation != nil {
+					listen = reservation.Addr().String()
+					if err = reservation.Close(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				testNativeAS2Callback(t, ctx, db, dir, runtimeRef, storage, owner, listen, scope, &worked, attempt, from, to, posts.Load, cli)
 				verifiedCaptures++
 			}
 		})
@@ -421,7 +458,7 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 	}
 }
 
-func testNativeAS2Callback(t *testing.T, ctx context.Context, db *store.Store, dir, runtimeRef, storage, credential string, scope store.Scope,
+func testNativeAS2Callback(t *testing.T, ctx context.Context, db *store.Store, dir, runtimeRef, storage, credential, listen string, scope store.Scope,
 	d *store.Delivery, attempt *as2HTTPAttempt, from, to string, posts func() int32, cli func(*testing.T, string, ...string) []byte) {
 	t.Helper()
 	if err := as2HTTPSOpenSSL(ctx, dir, "req", "-x509", "-newkey", "rsa:2048", "-noenc", "-days", "1",
@@ -429,7 +466,7 @@ func testNativeAS2Callback(t *testing.T, ctx context.Context, db *store.Store, d
 		t.Fatal(err)
 	}
 	cert := filepath.Join(dir, "callback.pem")
-	args := []string{"-test.run=^TestAS2CommandProcess$", "--", "serve-as2-mdn", "--listen", "127.0.0.1:0",
+	args := []string{"-test.run=^TestAS2CommandProcess$", "--", "serve-as2-mdn", "--listen", listen,
 		"--dsn-file", runtimeRef, "--token-file", credential, "--tenant", scope.Tenant, "--partner", scope.Partner,
 		"--delivery-id", d.ID, "--definition-hash", d.DefinitionHash, "--cert", cert, "--key", filepath.Join(dir, "callback.key"),
 		"--storage", storage, "--max-file-bytes", "1048576", "--max-stored-bytes", "16777216"}
@@ -503,7 +540,7 @@ func testNativeAS2Callback(t *testing.T, ctx context.Context, db *store.Store, d
 		resolved.State != "succeeded" || resolved.Fence != d.Fence || resolved.Revision != d.Revision+1 || posts() != before {
 		t.Fatal("callback did not resolve exactly the original delivery without a resend")
 	}
-	raw := filepath.Join(dir, "callback-capture.mime")
+	raw := filepath.Join(dir, attempt.kind+"-callback-capture.mime")
 	var exported delivery.AS2ReceiptExport
 	output := cli(t, "as2-mdn-export", "--delivery-id", d.ID, "--definition-hash", d.DefinitionHash,
 		"--expected-revision", strconv.FormatInt(resolved.Revision, 10), "--output", raw)
@@ -589,11 +626,16 @@ func receiveAS2HTTPSFixture(r *http.Request, dir string, service *delivery.Servi
 		!bytes.Contains(d.Observation, []byte("as2_post_intent_committed")) {
 		return errors.New("AS2 peer saw contact before PostgreSQL committed its fenced POST")
 	}
+	options := r.Header.Values("Receipt-Delivery-Option")
+	if (attempt.receiptURL == "" && len(options) != 0) ||
+		(attempt.receiptURL != "" && (len(options) != 1 || options[0] != attempt.receiptURL)) {
+		return errors.New("AS2 peer observed a different receipt route from the reviewed delivery")
+	}
 	if r.Method != http.MethodPost || r.ProtoMajor != 1 || r.TLS == nil || r.TLS.Version != secure.TLSConfig().MinVersion ||
 		r.URL.Path != "/as2/"+attempt.kind || r.URL.RawQuery != "" ||
 		r.Header.Get("AS2-From") != from || r.Header.Get("AS2-To") != to || r.Header.Get("Message-ID") != original.MessageID ||
 		r.Header.Get("Date") != original.Date || r.Header.Get("Content-Type") != "application/pkcs7-mime; smime-type=authEnveloped-data; name=smime.p7m" ||
-		r.Header.Get("Content-Transfer-Encoding") != "binary" || r.Header.Get("Receipt-Delivery-Option") != "" ||
+		r.Header.Get("Content-Transfer-Encoding") != "binary" ||
 		r.Header.Get("Disposition-Notification-Options") != "signed-receipt-protocol=required,pkcs7-signature; signed-receipt-micalg=required,sha-256" ||
 		r.Header.Get("Disposition-Notification-To") == "" || r.ContentLength != original.EnvelopeSize {
 		return errors.New("AS2 peer received a different wire contract from the reviewed preparation")

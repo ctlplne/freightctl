@@ -42,7 +42,8 @@ export interface DispatchEffect {
   as2?: AS2ReviewEffect;
 }
 export interface AS2ReviewEffect {
-  profile: "freightctl-as2-https-sync-mdn-v1";
+  profile:
+    "freightctl-as2-https-sync-mdn-v1" | "freightctl-as2-https-async-mdn-v1";
   message: {
     prepared_id: string;
     preparation_sha256: string;
@@ -61,6 +62,7 @@ export interface AS2ReviewEffect {
   recipient_certificate_sha256: string;
   receipt_signer_certificate_sha256: string;
   receipt_signer_reference_sha256: string;
+  receipt_delivery_option?: string;
 }
 export interface DAVReviewEffect {
   profile: "freightctl-webdav-delivery-v1";
@@ -533,6 +535,30 @@ function as2Effect(o: Record<string, unknown>): DispatchEffect {
     messageID = text(m, "message_id"),
     date = text(m, "date"),
     size = num(m, "envelope_size_bytes");
+  const profile = a.profile;
+  if (
+    profile !== "freightctl-as2-https-sync-mdn-v1" &&
+    profile !== "freightctl-as2-https-async-mdn-v1"
+  )
+    bad();
+  const asyncReceipt = profile === "freightctl-as2-https-async-mdn-v1";
+  const callback = asyncReceipt ? text(a, "receipt_delivery_option", 275) : "";
+  if (asyncReceipt) {
+    const parsed =
+      /^https:\/\/([a-z0-9.-]+)(?::([1-9][0-9]{0,4}))?\/as2\/mdn$/.exec(
+        callback,
+      );
+    const host = parsed?.[1];
+    if (
+      !host ||
+      host.length > 253 ||
+      host
+        .split(".")
+        .some((label) => !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) ||
+      Number(parsed?.[2] ?? 443) > 65535
+    )
+      bad();
+  }
   exact(a, [
     "profile",
     "message",
@@ -545,6 +571,7 @@ function as2Effect(o: Record<string, unknown>): DispatchEffect {
     "recipient_certificate_sha256",
     "receipt_signer_certificate_sha256",
     "receipt_signer_reference_sha256",
+    ...(asyncReceipt ? ["receipt_delivery_option"] : []),
   ]);
   exact(m, [
     "prepared_id",
@@ -557,7 +584,6 @@ function as2Effect(o: Record<string, unknown>): DispatchEffect {
   ]);
   const partner = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
   if (
-    a.profile !== "freightctl-as2-https-sync-mdn-v1" ||
     !partner.test(from) ||
     !partner.test(to) ||
     !/^[a-z0-9:.-]+$/.test(name) ||
@@ -585,7 +611,7 @@ function as2Effect(o: Record<string, unknown>): DispatchEffect {
     key_reference_sha256: "",
     recipient_fingerprint: "",
     as2: {
-      profile: "freightctl-as2-https-sync-mdn-v1",
+      profile,
       message: {
         prepared_id: prepared,
         preparation_sha256: hash(m, "preparation_sha256"),
@@ -610,6 +636,7 @@ function as2Effect(o: Record<string, unknown>): DispatchEffect {
         a,
         "receipt_signer_reference_sha256",
       ),
+      ...(asyncReceipt ? { receipt_delivery_option: callback } : {}),
     },
   };
 }

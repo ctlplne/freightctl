@@ -11,6 +11,8 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -20,6 +22,33 @@ var as2HTTPID = regexp.MustCompile(`^<[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 var as2HTTPPath = regexp.MustCompile(`^/[A-Za-z0-9/._-]{0,255}$`)
 var as2HTTPPartner = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 var as2HTTPVersion = regexp.MustCompile(`^1\.[0-9]$`)
+
+const AS2ReceiptPath = "/as2/mdn"
+
+// ValidAS2ReceiptURL checks a configured callback endpoint carried as a
+// header value. The sending transport never connects to this URL.
+func ValidAS2ReceiptURL(value string) bool {
+	if len(value) > len("https://")+253+len(":65535")+len(AS2ReceiptPath) {
+		return false
+	}
+	authority, ok := strings.CutPrefix(value, "https://")
+	if !ok {
+		return false
+	}
+	authority, ok = strings.CutSuffix(authority, AS2ReceiptPath)
+	if !ok {
+		return false
+	}
+	host, port, hasPort := strings.Cut(authority, ":")
+	if !httpsReadServerName(host) {
+		return false
+	}
+	if !hasPort {
+		return true
+	}
+	n, err := strconv.Atoi(port)
+	return err == nil && n >= 1 && n <= 65535 && strconv.Itoa(n) == port
+}
 
 func ValidAS2HTTPSPath(target string) bool {
 	return as2HTTPPath.MatchString(target) && path.Clean(target) == target
@@ -32,6 +61,7 @@ func ValidAS2CertificateReference(ref string) bool {
 type AS2PostRequest struct {
 	Address, ServerName, Target, CARef, CASHA256 string
 	From, To, MessageID, Date, EnvelopeSHA256    string
+	ReceiptURL                                   string
 	EnvelopeSize                                 int64
 }
 
@@ -42,7 +72,8 @@ func (r AS2PostRequest) Valid() bool {
 		ValidAS2CertificateReference(r.CARef) && httpsReadDigest(r.CASHA256) &&
 		as2HTTPPartner.MatchString(r.From) && as2HTTPPartner.MatchString(r.To) &&
 		as2HTTPID.MatchString(r.MessageID) && httpsReadDigest(r.EnvelopeSHA256) &&
-		r.EnvelopeSize > 0 && r.EnvelopeSize <= MaxAS2Envelope
+		r.EnvelopeSize > 0 && r.EnvelopeSize <= MaxAS2Envelope &&
+		(r.ReceiptURL == "" || ValidAS2ReceiptURL(r.ReceiptURL))
 }
 
 // AS2Post binds a single request and opens no socket on construction. A durable
@@ -69,9 +100,8 @@ func NewAS2Post(r AS2PostRequest, check func() error) (*AS2Post, error) {
 	return &AS2Post{request: r, transport: transport, check: check}, nil
 }
 
-// Post asks for a synchronous signed MDN. It returns the exact bounded MIME
-// body and type for signature verification. The transport has no retry,
-// redirect, DNS, proxy, decompression or alternative method capability.
+// Post returns the exact bounded synchronous MDN or acknowledges an empty
+// transport response when the approved request selects a separate callback.
 func (p *AS2Post) Post(ctx context.Context, envelope []byte, maxReceipt int64) (string, []byte, error) {
 	r := p.request
 	if !p.attempted.CompareAndSwap(false, true) || int64(len(envelope)) != r.EnvelopeSize ||
@@ -107,6 +137,9 @@ func (p *AS2Post) Post(ctx context.Context, envelope []byte, maxReceipt int64) (
 	req.Header.Set("Content-Transfer-Encoding", "binary")
 	req.Header.Set("Disposition-Notification-To", "receipt@freightctl.invalid")
 	req.Header.Set("Disposition-Notification-Options", "signed-receipt-protocol=required,pkcs7-signature; signed-receipt-micalg=required,sha-256")
+	if r.ReceiptURL != "" {
+		req.Header.Set("Receipt-Delivery-Option", r.ReceiptURL)
+	}
 	response, err := p.transport.RoundTrip(req)
 	if err != nil {
 		return "", nil, ErrAS2HTTPS
@@ -115,6 +148,9 @@ func (p *AS2Post) Post(ctx context.Context, envelope []byte, maxReceipt int64) (
 	types := response.Header.Values("Content-Type")
 	version := response.Header.Values("AS2-Version")
 	encoding := response.Header.Values("Content-Encoding")
+	if r.ReceiptURL != "" {
+		return "", nil, p.checkAS2TransportAck(response, source.read.Load())
+	}
 	if response.StatusCode != http.StatusOK || source.read.Load() != r.EnvelopeSize ||
 		!as2ResponseParty(response.Header.Values("AS2-From"), r.To) || !as2ResponseParty(response.Header.Values("AS2-To"), r.From) ||
 		(len(version) != 0 && (len(version) != 1 || !as2HTTPVersion.MatchString(version[0]))) ||
@@ -133,6 +169,28 @@ func (p *AS2Post) Post(ctx context.Context, envelope []byte, maxReceipt int64) (
 		return "", nil, err
 	}
 	return types[0], body, nil
+}
+
+func (p *AS2Post) checkAS2TransportAck(response *http.Response, sent int64) error {
+	switch response.StatusCode {
+	case http.StatusOK, http.StatusAccepted, http.StatusNoContent:
+	default:
+		return ErrAS2HTTPS
+	}
+	r := p.request
+	from, to := response.Header.Values("AS2-From"), response.Header.Values("AS2-To")
+	version := response.Header.Values("AS2-Version")
+	if sent != r.EnvelopeSize || response.ContentLength > 0 ||
+		len(response.Header.Values("Content-Range")) != 0 || len(response.Header.Values("Content-Encoding")) != 0 ||
+		(len(version) != 0 && (len(version) != 1 || !as2HTTPVersion.MatchString(version[0]))) ||
+		((len(from) != 0 || len(to) != 0) && (!as2ResponseParty(from, r.To) || !as2ResponseParty(to, r.From))) {
+		return ErrAS2HTTPS
+	}
+	var first [1]byte
+	if n, err := io.ReadFull(response.Body, first[:]); n != 0 || err != io.EOF {
+		return ErrAS2HTTPS
+	}
+	return p.check()
 }
 
 func as2ResponseParty(values []string, want string) bool {
