@@ -865,6 +865,16 @@ fixture failures, including a stale callback from a reused stock peer, are
 retained; the clean F607 peer passed. Simultaneous listener/database restart,
 operational key rotation, larger streams and full AS2 qualification remain due.
 
+[F609](docs/qualification/evidence/F609-as2-stock-mdn-postgresql-crash-recovery.json)
+tests the harder database failure after that first receipt commit. The
+task-owned PostgreSQL process was killed with SIGKILL; its persistent volume
+recovered through WAL redo. A fresh freightctl read found the same succeeded
+revision 6 and signed observation before the stock peer retried. The peer
+resent the exact MDN bytes with only HTTP Date changed, received 204, and
+delivery kept one attempt and fence. Crash before receipt commit, combined
+listener/database failure, operational rotation and full AS2 qualification
+remain open.
+
 [F605](docs/qualification/evidence/F605-native-terminal-security-triage.json)
 records all 18 terminal workflows and 41 jobs from the previous `772d207`
 push: eight workflows and 23 jobs passed; ten workflows and 18 jobs failed.

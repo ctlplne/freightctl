@@ -405,6 +405,11 @@ observation. Stock's automatic retry receives 204 without a second transition;
 the signed bytes and receipt Message-ID stay fixed while HTTP Date changes.
 The callback listener stayed running, so a combined listener and database
 restart still needs its own proof.
+[F609](../qualification/evidence/F609-as2-stock-mdn-postgresql-crash-recovery.json)
+uses SIGKILL after the first signed receipt commit. PostgreSQL reports WAL
+recovery from its retained volume, and a fresh freightctl read still finds
+the same succeeded delivery. The stock retry receives 204 without a second
+transition. The listener remains running during this database crash.
 
 A callback during publication receives HTTP 503 and `Retry-After`. Wait
 for the worker to settle or use `delivery-reconcile` after a lost worker's

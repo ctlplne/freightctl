@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "id": "F609",
+  "observed_at": "2026-12-01",
+  "source_candidate": "1ebe44d6dec5ac75d10b76c2ef100dd68d9e47d3",
+  "qualification_claim": false,
+  "scope": "One stock Mendelson b69 positive asynchronous MDN signed by a preapproved successor certificate and automatically retried after its first HTTP 204 reply was lost, with PostgreSQL killed by SIGKILL after the first receipt commit and restarted from a persistent volume before the retry.",
+  "stock_peer": {
+    "application": "Unmodified Mendelson opensource AS2 1.1 build 69 on isolated Linux/arm64",
+    "application_jar_bytes": 4025963,
+    "application_jar_sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667",
+    "task_setup_class_bytes": 4991,
+    "task_setup_class_sha256": "3d726d821afe139f8cd70046874dfda6a2d0bff3ea47197b47c04f8015090c01",
+    "key_setup_boundary": "The task-owned setup class installed the successor private key in the stock peer's active database-backed signing keystore. Its application jar and receipt code were unchanged; GUI onboarding and operational key rotation were not exercised.",
+    "limit": "256 MiB RAM, one CPU, read-only root, isolated task network",
+    "observed_memory_after_journey": "192.8 MiB / 256 MiB",
+    "private_message_log_bytes": 6920,
+    "private_message_log_sha256": "739babd93547795a79bfb9ae66244980d54fe1de898391c2b39abde2dd49f445"
+  },
+  "postgresql_crash_recovery": {
+    "engine": "PostgreSQL 16.15 in a separate task-owned 192 MiB, one CPU container with a task-owned persistent volume and fixed loopback host port",
+    "failure_injection": "After a fresh CLI read confirmed the first signed callback had committed succeeded revision 6, the driver sent SIGKILL to the label-verified PostgreSQL container and started the same container from its retained volume. It did not stop the callback listener or stock peer.",
+    "container_pid_before": 3058,
+    "container_pid_after": 3342,
+    "postgresql_log": "The recovered server reported an interrupted database system, WAL redo start and completion, then readiness. The driver required the interrupted-system line before accepting the run.",
+    "status_after_recovery_before_retry": {"state": "succeeded", "revision": 6, "attempts": 1, "fence": 1, "observation_code": "as2_signed_mdn_observed"},
+    "continuity_assertion": "Fresh CLI reads before failure and after recovery required exact equality of delivery state, revision, attempt, fence and signed observation. The task-owned container kept the same published loopback endpoint and had a different process ID.",
+    "private_restart_record_bytes": 286,
+    "private_restart_record_sha256": "01bdb8de813f522d6143841cc0b446a05b7b1aaacc8b390a1aab0e62307be894",
+    "private_recovery_log_bytes": 4761,
+    "private_recovery_log_sha256": "aafbb3ca2dcf858161589551f14ad2ad68512669fa53e78316252f518ebe672d"
+  },
+  "stock_retry": {
+    "peer_observation": "Stock verified the inbound signed artifact, reported NoHttpResponseException for the withheld first 204, scheduled retry 1/10 after 30 seconds, then recorded HTTP 204 for the same signed MDN.",
+    "callbacks": 2,
+    "each_signed_body_bytes": 3957,
+    "each_signed_body_sha256": "510fe4d9e4b43be153ffe1f44add7798c39a27beea4256c5ef8312126ea09996",
+    "receipt_message_id_equal": true,
+    "first_http_date": "Tue, 01 Dec 2026 11:56:08 UTC",
+    "retry_http_date": "Tue, 01 Dec 2026 11:56:42 UTC",
+    "header_difference": "Only unsigned HTTP Date changed; all other callback headers and the signed body matched.",
+    "freightctl_http_statuses": [204, 204],
+    "stock_received_first_reply": false,
+    "stock_received_retry_reply": true,
+    "artifact_posts": 1
+  },
+  "delivery": {
+    "before_receipt": {"state": "ambiguous", "revision": 5, "attempts": 1, "fence": 1},
+    "after_first_receipt_crash_recovery_and_retry": {"state": "succeeded", "revision": 6, "attempts": 1, "fence": 1},
+    "receipt_profile": "as2-signed-disposition-sha256-v1",
+    "disposition": "processed",
+    "content_mic_status": "matched",
+    "verified_signer_certificate_sha256": "e6813504ef3a57eb86352f553c8067f1322866f891b7658da8d6263d8df1d04a",
+    "business_acceptance": "unknown",
+    "receiver_durability": "unknown"
+  },
+  "independent_receipt_check": {
+    "method": "OpenSSL CMS verified the exact binary signed MIME against the successor certificate. Freightctl's export equaled the callback capture, and its MIC equaled the prepared signed entity.",
+    "exported_mime_bytes": 4097,
+    "exported_mime_sha256": "6125585358a6f34f57ff474105360bd6a77ce5fd1115be1a4faa01769a6e6d75",
+    "verified_signed_report_bytes": 1068,
+    "verified_signed_report_sha256": "56c5b483ea47af51b26472acb231d5f83cce6ed8268bb808e7cab321abd7d70a"
+  },
+  "private_driver_log_bytes": 314,
+  "private_driver_log_sha256": "31d3ef003e39d5bf102a6a6ae1eac0c934a3802a76c6a3971c2fe971e4deb12e",
+  "cleanup": "The label-verified F609 stock peer and network were removed. The separate PostgreSQL container and its persistent volume were removed by the task wrapper. Ignored raw captures, logs and credentials remain retained without publication.",
+  "limits": "This proves one committed signed receipt survives one PostgreSQL SIGKILL and WAL recovery before one stock retry. It does not prove simultaneous database and listener failure, crash before the first receipt commit, full backup restore, stock GUI certificate onboarding, operational key rotation, old-signer cutoff under stock, larger streams, native Linux freightctl or full AS2 qualification. The positive MDN does not prove downstream business acceptance or durable receiver custody."
+}
