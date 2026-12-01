@@ -813,6 +813,16 @@ Stock logged the second acknowledgment and one 16-byte inbox file. Multiple
 retries, PostgreSQL restart, stock rollover, larger streams, native Linux
 and complete AS2 qualification remain open.
 
+[F599](docs/qualification/evidence/F599-as2-stock-positive-mdn-two-retries.json)
+extends the same stock positive receipt to two lost HTTP 204 replies and
+two automatic peer retries. The original listener committed the receipt;
+the restarted listener accepted the second and third posts. All three
+signed bodies and receipt identities matched, with only unsigned HTTP Date
+changing. Stock logged retry 1/10, retry 2/10 and a final HTTP 204. The
+delivery remained succeeded revision 6 with one artifact send, one fence
+and one receipt observation. PostgreSQL restart, stock signer rollover,
+larger streams, native Linux and full AS2 qualification remain open.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

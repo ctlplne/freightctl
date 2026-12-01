@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "id": "F599",
+  "observed_at": "2026-12-01",
+  "base_candidate": "a52c5e46c014f60c3d170b3b57691994402196b1",
+  "qualification_claim": false,
+  "scope": "One stock Mendelson b69 positive asynchronous signed MDN with two automatic retries after two lost HTTP 204 replies, including a freightctl callback-listener restart after the first receipt.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "setup": "An isolated completed F598 stock application copy used unchanged Mendelson b69 as2.jar and a new message ID with fresh PostgreSQL 16. A task-owned TLS relay forwarded the first two callbacks to freightctl but withheld both committed HTTP 204 replies from the peer. After the first callback, the driver confirmed succeeded revision 6, stopped that listener, and started a distinct listener process on a distinct loopback port. The peer's second and third posts reached the new listener.",
+  "stock_peer": {
+    "application_jar": {
+      "bytes": 4025963,
+      "sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667"
+    },
+    "runtime": "Task-owned Linux/arm64 peer with read-only root, 256 MiB RAM and one CPU; fresh PostgreSQL 16 with 192 MiB RAM and one CPU; loopback-only publication.",
+    "observed_memory_after_journey": "200.3 MiB / 256 MiB",
+    "message_log": {
+      "bytes": 9588,
+      "sha256": "f8bdc0dcd8be6db7ddee2d3bdeeb09ff5576546e7726b578981cf554c0e4b63c"
+    },
+    "peer_observation": "Stock recorded NoHttpResponseException twice, scheduled retry 1/10 and retry 2/10 at 30-second intervals, then received HTTP 204 and stored one 16-byte inbox file."
+  },
+  "callbacks": [
+    {
+      "number": 1,
+      "body_bytes": 3958,
+      "body_sha256": "02df9aa6b932a0d510d09c604ddab45eda037118cc74458e49c08892e7519c05",
+      "http_date": "Tue, 01 Dec 2026 11:06:19 UTC",
+      "freightctl_http_status": 204,
+      "peer_received_status": false
+    },
+    {
+      "number": 2,
+      "body_bytes": 3958,
+      "body_sha256": "02df9aa6b932a0d510d09c604ddab45eda037118cc74458e49c08892e7519c05",
+      "http_date": "Tue, 01 Dec 2026 11:06:54 UTC",
+      "freightctl_http_status": 204,
+      "peer_received_status": false
+    },
+    {
+      "number": 3,
+      "body_bytes": 3958,
+      "body_sha256": "02df9aa6b932a0d510d09c604ddab45eda037118cc74458e49c08892e7519c05",
+      "http_date": "Tue, 01 Dec 2026 11:07:29 UTC",
+      "freightctl_http_status": 204,
+      "peer_received_status": true
+    }
+  ],
+  "callback_header_difference": "Only the unsigned HTTP Date changed across the three stock posts; every other captured header, including receipt Message-ID, and the signed body matched.",
+  "delivery_after_each_callback": {
+    "state": "succeeded",
+    "revision": 6,
+    "attempts": 1,
+    "fence": 1,
+    "observation_equal": true,
+    "disposition": "processed",
+    "content_mic_status": "matched",
+    "business_acceptance": "unknown",
+    "receiver_durability": "unknown"
+  },
+  "independent_receipt_check": {
+    "method": "OpenSSL CMS verified the exact binary signed MIME against the pinned receipt certificate; freightctl export equaled the captured MIME and its MIC equaled the prepared signed entity.",
+    "exported_mime": {
+      "bytes": 4098,
+      "sha256": "841e7184e4774e795218a6c828244220c7d4db3a0040da2b8ef4eca880e24793"
+    },
+    "verified_signed_report": {
+      "bytes": 1065,
+      "sha256": "624e42298580e1803787b2c5a43eb8e0bbec6f440530e887933ef0fa8a17e862"
+    }
+  },
+  "driver_log": {
+    "bytes": 287,
+    "sha256": "3da2a5a3c4dcfbadfe2c7287f6bfea9731c90898cbb54e4cbdacf3ce052fc531"
+  },
+  "cleanup": "The label-verified F599 stock container and network and the wrapper's fresh PostgreSQL container were removed after evidence capture. Raw peer data and credentials remain ignored under .private/freightctl-f599*.",
+  "limits": "This establishes two automatic retries of one positive stock MDN on the pinned candidate, including one listener restart. PostgreSQL restart during retry, stock signer rollover, larger streams, native Linux freightctl and full AS2 qualification remain open. A processed MDN does not prove downstream business acceptance or durable receiver custody."
+}

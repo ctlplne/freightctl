@@ -2911,7 +2911,8 @@
       "regression_evidence": [
         "docs/qualification/evidence/F596-as2-stock-negative-mdn-retry.json",
         "docs/qualification/evidence/F597-as2-stock-positive-mdn-retry.json",
-        "docs/qualification/evidence/F598-as2-stock-positive-mdn-listener-restart.json"
+        "docs/qualification/evidence/F598-as2-stock-positive-mdn-listener-restart.json",
+        "docs/qualification/evidence/F599-as2-stock-positive-mdn-two-retries.json"
       ]
     }
   ]
