@@ -5,6 +5,18 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F630](docs/qualification/evidence/F630-report-schedule-store-and-ci-profile.json)
+adds migration84 for actor-owned fixed-UTC activity report schedule plans.
+Fresh real-PostgreSQL tests pass for event-bound create/pause/resume,
+idempotency, actor isolation, revision/fence refusal and migration integrity.
+The focused due-time test records expired windows. The CI metadata profile now
+matches migrations84 and 85/84 metadata/forced-RLS tables; local metadata and
+FTPS refusal contracts pass. In the prior `8de370a` CI batch, the stale
+schema82 profile caused registered FTPS consent and core refusal-contract
+failures before their journeys. The batch remains underway, so this repair
+has no native replay. Unattended execution, signed result retention and
+delivery, schedule surfaces and J12 remain open.
+
 [F627](docs/qualification/evidence/F627-saved-activity-report-definitions.json)
 adds immutable actor-owned report definitions in migration83. A saved selector
 uses a bounded rolling window; each manual run fixes it to current PostgreSQL

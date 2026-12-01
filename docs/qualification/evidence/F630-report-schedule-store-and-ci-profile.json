@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "F630",
+  "observed_at": "2026-12-01",
+  "base_candidate": "8de370a0b14f35742413afe90bd771a6ca9cf8e3",
+  "qualification_claim": false,
+  "scope": "First fixed-UTC saved activity report schedule storage profile and repair of the fresh-CI metadata source profile. Automatic execution remains open.",
+  "first_failures": [
+    "A focused schedule due-time unit test failed compilation before implementation. The same test passed after adding canonical fixed-UTC validation and exact expired-window arithmetic.",
+    "The first fresh PostgreSQL schedule lifecycle test failed migration 84 at SQL byte 6289: PL/pgSQL parsed a CASE expression's THEN as the containing IF terminator. The guard now uses explicit boolean state clauses; the original test passed.",
+    "Original CI run 46709008876 failed both registered FTPS consent jobs before their journeys because scripts/metadata_contract.py declared schema 82 with 83 metadata tables and 82 forced-RLS tables, while migration 83 had made the actual counts 83/84/83. Core run 46709008971 failed 67 FTPS refusal-contract cases for the same source-ledger mismatch. This change advances the exact source profile to migration 84 and 85/84 tables/RLS; separate retained profiles preserve 82 and 83. No qualification check was loosened."
+  ],
+  "focused_green": {
+    "database": "Fresh task-owned PostgreSQL 16, loopback, 512 MiB and one CPU: TestActivityReportScheduleIsActorOwnedFencedAndJournaled, TestSavedActivityReportDefinitionsAreImmutableScopedAndIdempotent, and TestCleanDatabaseMigrationsAndUnknownVersion passed. The schedule test covers bound definition hash, same-key replay, changed-meaning refusal, actor isolation, exact three-event lifecycle, revision and fence increments, stale revision refusal and unauthorized direct next-due rewrite.",
+    "source": "The schedule due-time unit regression passed. Affected store go vet and git diff --check passed. Seven metadata summary and 75 FTPS summary contract tests passed, including refusals for changed ledgers, RLS counts, scan proof and missing original outputs. No model runtime or inference was started."
+  },
+  "current_ci": "At recording, the 8de370a original batch was not terminal. Its native first-enrollment browser, tus stock custody and reproducible core binary workflows passed. FTPS consent and core refusal contracts failed on the stale schema-82 profile; both stock DAV source gates retain the previously recorded GO-2026-6974, GO-2026-6975 and GO-2026-5932 findings. Other runtime outcomes remain original and red or pending. The repair and migration 84 have no native CI replay yet.",
+  "limits": "Migration 84 stores only actor-owned schedule plans, current authority, exact event-linked revisions and future lease fields. It does not claim a due run, sign or retain its output, deliver a report, enforce retention, or expose a schedule through API/CLI/browser. Those features, native replay, J12, incumbent comparison and GOAL-wide qualification remain owed. No publication, deployment or local inference occurred."
+}
