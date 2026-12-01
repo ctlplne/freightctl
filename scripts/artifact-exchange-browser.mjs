@@ -1,5 +1,6 @@
 // GitHub-only native receive UI proof. No raw credentials or responses in stdout.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { readFile, writeFile, lstat, chmod } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -35,6 +36,7 @@ let browser,
   copyRequests = 0,
   historySearches = 0,
   activityReports = 0,
+  activityExports = 0,
   downloads = 0,
   declines = 0,
   offers = 0,
@@ -88,6 +90,8 @@ try {
   assert.match(c.sha256, /^[0-9a-f]{64}$/);
   assert.match(c.closure_request_hash, /^[0-9a-f]{64}$/);
   assert.match(c.copy_request_hash, /^[0-9a-f]{64}$/);
+	const trustedAuditKey = await lstat(c.audit_public);
+	assert.ok(trustedAuditKey.isFile() && !trustedAuditKey.isSymbolicLink() && (trustedAuditKey.mode & 0o077) === 0 && trustedAuditKey.size <= 4096);
   assert.notEqual(c.closure_exchange, c.exchange);
   assert.ok(Number.isSafeInteger(c.size) && c.size > 0 && c.size < 16384);
   phase = "configuration-certificate";
@@ -1592,6 +1596,50 @@ try {
   ]);
   assert.equal(activityReports, 2);
   await reportTable.waitFor();
+  phase = "activity-report-signed-export";
+  const exportURL = origin.origin +
+    `/v1/tenants/${c.tenant}/partners/${c.partner}/audit/activity/export`;
+  auditor.page.on("request", (r) => {
+    if (r.url() === exportURL && r.method() === "POST") activityExports++;
+  });
+  const exportResponse = auditor.page.waitForResponse(
+    (r) => r.url() === exportURL && r.request().method() === "POST",
+  );
+  await reportRegion.getByRole("button", { name: "Prepare signed report", exact: true }).click();
+  const signedResponse = await exportResponse;
+  assert.equal(signedResponse.status(), 200);
+  assert.ok(signedResponse.request().headers()["x-csrf-token"]);
+  assert.deepEqual(JSON.parse(signedResponse.request().postData()), {
+    from, until, kinds: ["ActivityReportNativeZero", "FileAccepted"],
+    actor_id: c.sender_actor, resource_id: c.file,
+  });
+  const signedLink = reportRegion.getByRole("link", { name: "Save signed report", exact: true });
+  const selectorsLink = reportRegion.getByRole("link", { name: "Save selectors", exact: true });
+  await signedLink.waitFor();
+  await selectorsLink.waitFor();
+  const signedDownload = auditor.page.waitForEvent("download");
+  await signedLink.click();
+  const signedFile = await signedDownload;
+  assert.equal(signedFile.suggestedFilename(), "freightctl-activity-report-snapshot.json");
+  await writeFile(c.signed_report, await readFile(await signedFile.path()), { mode: 0o600, flag: "wx" });
+  const selectorsDownload = auditor.page.waitForEvent("download");
+  await selectorsLink.click();
+  const selectorsFile = await selectorsDownload;
+  assert.equal(selectorsFile.suggestedFilename(), "freightctl-activity-report-selectors.json");
+  await writeFile(c.signed_selectors, await readFile(await selectorsFile.path()), { mode: 0o600, flag: "wx" });
+  const verifiedReport = JSON.parse(execFileSync("python3", [
+    new URL("./verify-audit.py", import.meta.url).pathname,
+    "--export", c.signed_report, "--trusted-key", c.audit_public,
+    "--tenant", c.tenant, "--partner", c.partner,
+    "--report-request", c.signed_selectors,
+  ], { timeout: 10000, maxBuffer: 8192 }).toString());
+  assert.equal(verifiedReport.verified, true);
+  assert.equal(verifiedReport.event_count, 1);
+  assert.deepEqual(verifiedReport.counts, [
+    { kind: "ActivityReportNativeZero", count: 0 },
+    { kind: "FileAccepted", count: 1 },
+  ]);
+  assert.equal(activityExports, 1);
   phase = "activity-report-accessibility";
   await accessibility(auditor.page, "activity-report-accessibility");
   phase = "revocation-barrier";
@@ -1680,6 +1728,7 @@ try {
     copy_recoveries: copyRecoveries,
     history_searches: historySearches,
     activity_reports: activityReports,
+    activity_exports: activityExports,
     browser_version: browser?.version() ?? "",
     node_version: process.version,
     axe_version: axe.version,

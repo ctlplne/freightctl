@@ -109,3 +109,5 @@ zero buckets. A signature authenticates this captured view against the trusted
 key. It cannot prove that a database superuser left earlier history intact,
 that evidence was retained safely, or that a receiver completed business work.
 Saved/scheduled definitions and independent J12 remain open.
+The GitHub-only native browser journey is prepared to save both files from a
+served session and run this verifier; its changed-source replay is still due.

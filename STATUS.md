@@ -1016,6 +1016,13 @@ export download, saved/scheduled reports and independent J12 remain open.
 The previous `be5c90d` source CI batch is still running; its native artifact
 receive browser journey has passed, without qualifying the new signed export.
 
+[F625](docs/qualification/evidence/F625-native-signed-report-export-preparation.json)
+prepares that native journey to save the signed report and exact selectors
+from a real browser session, then run the independent OpenSSL verifier on the
+downloaded files. The first summary test exposed a missing new counter in its
+safe failure fixture; after the repair all four bounded summary/exit tests,
+tagged vet and script syntax pass. The new native source replay remains due.
+
 [F612](docs/qualification/evidence/F612-native-terminal-batch.json)
 preserves all seven workflows and 17 jobs from the `2536117` source push:
 four workflows and 11 jobs passed; three workflows and six jobs failed.
