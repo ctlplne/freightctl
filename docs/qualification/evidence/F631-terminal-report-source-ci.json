@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "F631",
+  "observed_at": "2026-12-02",
+  "candidate": "8de370a0b14f35742413afe90bd771a6ca9cf8e3",
+  "qualification_claim": false,
+  "original_ci": {
+    "total": 17,
+    "terminal": 17,
+    "success": 7,
+    "failure": 10,
+    "passing_run_ids": [46709008972, 46709008466, 46709008463, 46709009085, 46709008441, 46709009107, 46709008643],
+    "failed_runs": [
+      {"id": 46709008876, "name": "Native FTPS workflow consent qualification", "first_gate": "Both consent jobs refused the stale schema-82 source profile before their journeys"},
+      {"id": 46709008971, "name": "Core correctness and security", "first_gate": "FTPS qualification refusal contracts rejected the same stale migration ledger"},
+      {"id": 46709008997, "name": "Native artifact receive browser", "first_gate": "Actual recipient UI, exact bytes, unrelated user and endpoint revocation step failed"},
+      {"id": 46709008720, "name": "Native FTPS stock clients and custody", "first_gate": "Real FTPS service and CLI qualification failed on both architectures"},
+      {"id": 46709008543, "name": "Native independent DAV application", "first_gate": "Both original stock rclone source findings gates retained GO-2026-6974 symbol, GO-2026-6975 package and GO-2026-5932 module findings"},
+      {"id": 46709008527, "name": "Native browser and FTPS operator qualification", "first_gate": "x86 live browser policy and credential command step failed"},
+      {"id": 46709008853, "name": "Stock peer and browser qualification", "first_gate": "Arrivals-schedules stock SFTP/browser and read-only receiver check steps failed"},
+      {"id": 46709008967, "name": "Native FTPS dispatch approval qualification", "first_gate": "x86 public dispatch consent journey step failed"},
+      {"id": 46709008464, "name": "Native Windows and macOS unit checks", "first_gate": "Windows unit step failed; GitHub marked the macOS job cancelled without a failed step"},
+      {"id": 46709008501, "name": "Native Linux Go, PostgreSQL and fuzz", "first_gate": "Workflow integration tests rejected a stale 83-table/82-RLS pristine template; metadata restore seeding and several independent peer steps also failed on both architectures"}
+    ]
+  },
+  "security_triage": "The source vulnerability configurations workflow passed. The DAV findings match three previously recorded advisory IDs. FTPS consent/core failures were traced to migration 83 missing from the explicit metadata profile; F630 advances that profile through migration 84 without loosening checks. The Linux workflow's first isolation test was traced to a hard-coded 83/82 template profile; the current 85/84 profile correction passed the fresh real-PostgreSQL clone-isolation test and replayed the original ReviewedOnward regression locally. These repairs have no native CI replay yet.",
+  "limits": "The ten failed original workflows remain red. Their nonsecurity log diagnosis and full replay stay owed under S003. The native saved-definition browser journey has not qualified on this candidate. No original run was cancelled, rerun or substituted; no publication, deployment or inference occurred."
+}

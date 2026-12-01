@@ -5,6 +5,16 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F631](docs/qualification/evidence/F631-terminal-report-source-ci.json)
+records all17 original `8de370a` CI workflows terminal:seven passed and ten
+failed. Source vulnerability configurations passed; both stock DAV security
+gates repeated the three known rclone advisories. The new FTPS consent/core
+failures came from the stale migration82 metadata profile. The Linux suite
+also refused an83-table/82-RLS workflow fixture before its isolation tests;
+the corrected 85/84 invariant passed a fresh real-PostgreSQL clone test and
+the original reviewed-onward regression locally. The other original runtime
+failures remain red; the corrections need native replay.
+
 [F630](docs/qualification/evidence/F630-report-schedule-store-and-ci-profile.json)
 adds migration84 for actor-owned fixed-UTC activity report schedule plans.
 Fresh real-PostgreSQL tests pass for event-bound create/pause/resume,
