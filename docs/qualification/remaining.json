@@ -1705,6 +1705,7 @@
       ],
       "state": "implementing",
       "evidence": [
+        "docs/qualification/evidence/F613-ftp-passive-listener-gate.json",
         "docs/qualification/evidence/F608-native-core-metadata-replay.json",
         "docs/qualification/evidence/F605-native-terminal-security-triage.json",
         "docs/qualification/evidence/F600-ci-metadata-profile-schema82.json",
@@ -1772,6 +1773,7 @@
         "docs/qualification/evidence/F435-native-push.json"
       ],
       "remaining_details": [
+        "F613 preserves a new x86 native FTP protocol/race gate failure at 2536117: two PASV wrapper-error refusals succeeded, then the test’s unrelated wildcard TCP rebind reported address already in use. The exact step had one test failure and no race warning. The revised test checks each actual listener closes after the wrapper error while the second PASV must reacquire the same fixed port. Ten focused macOS ARM race iterations and pinned source/patch inventory checks pass; production FTP code is unchanged. D181 and the original x86 gate remain red pending full native replay. Other required security, restore, bundle, deployment and independent-adoption gates remain due.",
         "F608 verifies the pushed 2536117 Core correctness and security native workflow and original qualification-record refusal step both passed after F600 repaired the current schema-82 profile. The frontend, dependency audit, Go reachability and committed-source secret steps also passed. D179 is fixed on this native source; its original 772d207 failed run remains failed in history. Other current workflows, stock DAV security blocker D180 and final-source security, restore, bundle, deployment and independent-adoption gates remain due.",
         "F605 preserves all 18 terminal original workflows and 41 jobs for 772d207: eight workflows/23 jobs passed and ten workflows/18 jobs failed. Both stock rclone DAV jobs failed the enforcing source-findings gate with GO-2026-6974 at symbol level and GO-2026-6975 at package level; GO-2026-5932 is module-only. No DAV protocol execution or whole-row claim followed. D180 requires patched upstream stock rclone and complete native source/binary/application replay without suppressions. Original core failure remains red despite F600 local repair; other failed run and job handles remain for mandatory FINISH investigation. Final-source replay, restore, security, deployment and independent-adoption gates remain due.",
         "F600 preserves original 772d207 Core correctness and security run 46631187682 as failed: the qualification-refusal step raised 66 setup errors because current metadata profile schema 78 lagged four AS2 migrations. Fresh PostgreSQL and the current binary show 82 migrations, 83 public tables and 82 forced-RLS tables. The exact current profile now requires 82|83|82 while schema 78 remains a separate retained profile; the original 75 refusal tests, seven metadata summary tests and binary schema check pass locally. Next native CI replay and all other mandatory security, restore, bundle and deployment gates remain due.",

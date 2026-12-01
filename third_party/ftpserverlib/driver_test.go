@@ -122,18 +122,19 @@ type authUserProvider func(user, pass string) (ClientDriver, error)
 
 // TestServerDriver defines a minimal serverftp server driver
 type TestServerDriver struct {
-	Clients              []ClientContext
-	errPassiveListener   error
-	serverDir            string
-	fs                   afero.Fs
-	clientMU             sync.Mutex
-	AuthProvider         authUserProvider
-	Settings             *Settings // Settings
-	TLSVerificationReply tlsVerificationReply
-	TLSRequirement       TLSRequirement
-	Debug                bool // To display connection logs information
-	TLS                  bool
-	CloseOnConnect       bool // disconnect the client as soon as it connects
+	Clients                  []ClientContext
+	errPassiveListener       error
+	observedPassiveListeners chan net.Listener
+	serverDir                string
+	fs                       afero.Fs
+	clientMU                 sync.Mutex
+	AuthProvider             authUserProvider
+	Settings                 *Settings // Settings
+	TLSVerificationReply     tlsVerificationReply
+	TLSRequirement           TLSRequirement
+	Debug                    bool // To display connection logs information
+	TLS                      bool
+	CloseOnConnect           bool // disconnect the client as soon as it connects
 	// transferFiles tracks the *testFile wrappers handed back from OpenFile,
 	// keyed by the path the FTP layer requested. Tests use it to inspect
 	// errTransfer after an interrupted transfer.
@@ -469,6 +470,9 @@ func (driver *TestServerDriver) VerifyConnection(_ ClientContext, _ string,
 }
 
 func (driver *TestServerDriver) WrapPassiveListener(listener net.Listener) (net.Listener, error) {
+	if driver.observedPassiveListeners != nil {
+		driver.observedPassiveListeners <- listener
+	}
 	if driver.errPassiveListener != nil {
 		return nil, driver.errPassiveListener
 	}

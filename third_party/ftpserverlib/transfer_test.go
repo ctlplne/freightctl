@@ -1997,9 +1997,11 @@ func TestPASVThenPORTReleasesPassivePort(t *testing.T) {
 func TestPASVWrappedListenerErrorReleasesPort(t *testing.T) {
 	req := require.New(t)
 	port := getFreePassivePort(t)
+	observed := make(chan net.Listener, 2)
 	server := NewTestServerWithTestDriver(t, &TestServerDriver{
-		Debug:              true,
-		errPassiveListener: os.ErrClosed,
+		Debug:                    true,
+		errPassiveListener:       os.ErrClosed,
+		observedPassiveListeners: observed,
 		Settings: &Settings{
 			ListenAddr:               testServerListenAddr,
 			DefaultTransferType:      TransferTypeBinary,
@@ -2023,11 +2025,22 @@ func TestPASVWrappedListenerErrorReleasesPort(t *testing.T) {
 		req.Equal(StatusServiceNotAvailable, returnCode, message)
 		req.Contains(message, os.ErrClosed.Error())
 		req.NotContains(message, ErrNoAvailableListeningPort.Error())
-	}
 
-	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", fmt.Sprintf(":%d", port))
-	req.NoError(err, "the passive port should have been released")
-	req.NoError(listener.Close())
+		// The next PASV also uses this fixed port. Inspect the exact listener
+		// rather than racing another process to rebind its released socket.
+		wrapped := <-observed
+		tcp, ok := wrapped.(*net.TCPListener)
+		req.True(ok)
+		if deadlineErr := tcp.SetDeadline(time.Now().Add(time.Second)); deadlineErr != nil {
+			req.ErrorIs(deadlineErr, net.ErrClosed)
+		} else {
+			conn, acceptErr := tcp.Accept()
+			if conn != nil {
+				req.NoError(conn.Close())
+			}
+			req.ErrorIs(acceptErr, net.ErrClosed)
+		}
+	}
 }
 
 func TestPASVOverIPv6WithoutPublicHostReleasesPort(t *testing.T) {

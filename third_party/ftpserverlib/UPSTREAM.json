@@ -53,7 +53,7 @@
     {
       "path": "driver_test.go",
       "upstream_sha256": "42c598983b2a77caff773fbdf57e6d7c02cd09c3b344521a0feec07b22632b39",
-      "local_sha256": "7ffc2769eb480cb8932530458e69bba86a727ce84091f7fb5c705cd9fba62ddc"
+      "local_sha256": "ab1abb73ddfa23b9343d25bca3e231dba91a44a697951a3fdb08dbd2931b0b26"
     },
     {
       "path": "errors.go",
@@ -163,7 +163,7 @@
     {
       "path": "transfer_test.go",
       "upstream_sha256": "6266f657f8249d4f8599717a4aed98263ce27ae9909bf21a8bbb87bb147db5b6",
-      "local_sha256": "d7bab48b17d5c3f6cb6a0c86f3a665ac3006f9028949abbaa7aff0ca1edfad34"
+      "local_sha256": "b745483007ab182d9660f559cc3f5c08cc99561f0bcaad527bceeb925a178560"
     },
     {
       "path": "go.mod",

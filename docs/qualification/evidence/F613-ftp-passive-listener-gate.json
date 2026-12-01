@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "F613",
+  "observed_at": "2026-12-01",
+  "source_ci_commit": "25361175c1abee1ac93504bc59c12e7ed67e4ac6",
+  "qualification_claim": false,
+  "scope": "Triage the new x86 native pinned FTP engine protocol/race gate failure and replace its indirect port-rebind assertion with a check of the exact listener created by each failed PASV wrapper call.",
+  "first_failure": {
+    "workflow": "Native Linux Go, PostgreSQL and fuzz",
+    "run_id": 46638672952,
+    "job_id": 142611791657,
+    "step": "Pinned FTP engine upstream protocol and race checks",
+    "failed_test": "TestPASVWrappedListenerErrorReleasesPort",
+    "observed_result": "Both PASV commands received the expected wrapper error, but the final independent bind to tcp :36417 returned address already in use. The exact step had one failing test and no Go race-detector warning.",
+    "private_step_log_bytes": 315580,
+    "private_step_log_sha256": "e1f80af7090c38d4128e3edf9186caad19c1b02f5962cb78846187f76660fe3e"
+  },
+  "diagnosis": "The failing final assertion opened a new wildcard TCP listener after the server had already handled two failed PASV commands on one fixed passive port. That separate bind cannot identify who owns the port if another process acquires it. The observed failure alone does not prove a leaked FTP socket. The replacement checks closure of the actual listener passed into the wrapper after each error; the second PASV still must reacquire the same fixed port.",
+  "change": {
+    "production_runtime_changed": false,
+    "files": ["third_party/ftpserverlib/driver_test.go", "third_party/ftpserverlib/transfer_test.go", "third_party/ftpserverlib/UPSTREAM.json"],
+    "local_test_sha256": {
+      "driver_test.go": "ab1abb73ddfa23b9343d25bca3e231dba91a44a697951a3fdb08dbd2931b0b26",
+      "transfer_test.go": "b745483007ab182d9660f559cc3f5c08cc99561f0bcaad527bceeb925a178560"
+    },
+    "inventory_sha256": "0cde85a581f09227b024f432fe10f8043b5c9babb122635c63e88bfb4b33e4e5",
+    "assertion": "The test driver exposes each exact passive listener to this test. For both wrapper errors, SetDeadline or Accept must return net.ErrClosed; a still-open listener times out and fails. Both existing PASV error codes and messages, including the no-available-port refusal check, remain asserted.",
+    "inventory": "Only the two local test-file SHA-256 values changed in UPSTREAM.json. The pinned upstream version, commit, original hashes, license, runtime source and permitted patch scope remain fixed."
+  },
+  "focused_green": {
+    "macos_arm_race": "The focused real-loopback test passed ten iterations with Go race instrumentation and bounded local Go resources. The first sandboxed attempt could not bind a loopback socket; the authorized socket-capable rerun passed.",
+    "private_focused_log_bytes": 46,
+    "private_focused_log_sha256": "cf85c58c4544a4f58348a0e7a0849d1591d1f90570f0a7d4335466a1cd2528b3",
+    "source_inventory": "python3 scripts/check-ftp-engine.py and all four scripts/test-ftp-engine.py contracts passed with the updated local test digests.",
+    "diff_check": "git diff --check passed."
+  },
+  "limits": "The original native x86 gate remains failed. The corrected test must pass on the next native Linux source run, alongside the unchanged protocol/race suite. The result does not establish whole FTP/FTPS qualification or repair any other failed PostgreSQL, restore, browser, SFTP or stock-client application step."
+}

@@ -2945,6 +2945,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F605-native-terminal-security-triage.json"
       ]
+    },
+    {
+      "id": "D181",
+      "severity": "native FTP protocol/race qualification gate blocker",
+      "state": "test assertion repaired locally; original native x86 run failed and replay owed",
+      "observed_on": "2026-12-01",
+      "candidate": "25361175c1abee1ac93504bc59c12e7ed67e4ac6",
+      "journey": "Native Linux Go, PostgreSQL and fuzz run 46638672952, x86 job 142611791657, pinned FTP engine upstream protocol and race checks",
+      "title": "Indirect passive-port rebind assertion failed after correct PASV refusals",
+      "first_failure": "TestPASVWrappedListenerErrorReleasesPort got the expected wrapper error twice, then a separate bind to tcp :36417 failed with address already in use. The step reported one failed test and no Go race warning; the result does not identify the port owner.",
+      "cause": "The test's final bind was an indirect observation made after closing the listener and could race another process using the same port. The exact FTP listener lifetime was not inspected by that assertion.",
+      "resolution": "F613 makes the test driver expose each exact passive listener. The two PASV errors, same fixed port and no-available-port refusal remain asserted; each listener must report net.ErrClosed through SetDeadline or Accept. Ten focused local race iterations and the unchanged upstream inventory contracts pass. The original native failure remains failed until the new source runs the full native protocol/race step.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F613-ftp-passive-listener-gate.json"
+      ]
     }
   ]
 }

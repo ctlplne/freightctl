@@ -884,6 +884,15 @@ not its completed inbox. F610's incorrect inbox assertion is retained.
 Operational rotation, later peer retries and full AS2 qualification remain
 open.
 
+[F613](docs/qualification/evidence/F613-ftp-passive-listener-gate.json)
+triages the new native x86 pinned FTP engine race-step failure at `2536117`.
+One test's final independent bind found its port already in use after both
+PASV errors were correct. The test now observes and requires closure of
+each exact listener; the second PASV must still reacquire the same fixed
+port. Ten focused local race iterations and the pinned-source inventory
+checks pass. Production FTP code is unchanged; the original x86 run remains
+failed and native replay is due. D181 tracks the gate.
+
 [F605](docs/qualification/evidence/F605-native-terminal-security-triage.json)
 records all 18 terminal workflows and 41 jobs from the previous `772d207`
 push: eight workflows and 23 jobs passed; ten workflows and 18 jobs failed.
