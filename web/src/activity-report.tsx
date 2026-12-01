@@ -147,7 +147,7 @@ export function ActivityReport({
           />
         </label>
         <label>
-          Actor ID (optional)
+          Report actor ID (optional)
           <input
             value={actor}
             onChange={(event) => change(() => setActor(event.target.value))}
@@ -156,7 +156,7 @@ export function ActivityReport({
           />
         </label>
         <label>
-          File or resource ID (optional)
+          Report file or resource ID (optional)
           <input
             value={resource}
             onChange={(event) => change(() => setResource(event.target.value))}

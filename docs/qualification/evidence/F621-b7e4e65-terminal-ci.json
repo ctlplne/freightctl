@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F621",
+  "observed_at": "2026-12-01",
+  "candidate": "b7e4e65a1ff37f0e686cff5fa327e6a3cf4c82f4",
+  "qualification_claim": false,
+  "run_inventory": {
+    "workflows": 17,
+    "terminal": 17,
+    "success": 12,
+    "failure": 5,
+    "failed_runs": {
+      "46665157806": "Native independent DAV application",
+      "46665157602": "Native FTPS dispatch approval qualification",
+      "46665157807": "Native Linux Go, PostgreSQL and fuzz",
+      "46665157625": "Stock peer and browser qualification",
+      "46665157902": "Native Windows and macOS unit checks"
+    }
+  },
+  "source_and_security": "Core correctness/security and native source vulnerability configuration workflows passed. Both DAV architectures failed at the already recorded D180 stock rclone source gate: reachable GO-2026-6974 and GO-2026-6975, with GO-2026-5932 module-only. No new finding appeared in those failed security jobs.",
+  "native_replay": "Both native Linux Go/PostgreSQL architecture jobs passed their broad real PostgreSQL integration/migration step and encrypted FTPS/OpenPGP step, replaying the F618 strict receiver-snapshot repair. Both still failed later at the independent stock FTPS producer journey. The two metadata restore jobs failed at backup/restore verification; bounded fuzz passed.",
+  "other_failures": "FTPS dispatch stopped in stock peer/browser dependency setup. Stock peer/browser qualification failed in arrivals/schedules SSH/browser dependency setup and evidence closure. Windows unit checks failed; the macOS job was reported cancelled without an agent cancellation. Nonsecurity CI log diagnosis and repair remain deferred to FINISH under S003.",
+  "limits": "A passed step qualifies only its observed step on this candidate. Five original workflows remain red; no protocol row, full J12, release or deployment readiness is inferred. The later 6f9d409 batch remains separately pending."
+}

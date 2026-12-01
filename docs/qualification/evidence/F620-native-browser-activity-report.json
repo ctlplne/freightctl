@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F620",
+  "observed_at": "2026-12-01",
+  "base_candidate": "6f9d409dc5ec38018baf1cd7efead7d76391d03f",
+  "qualification_claim": false,
+  "scope": "Repair duplicate labels in the Audit workspace and prepare a real PostgreSQL, served Chrome and HTTPS activity-report journey inside the existing native artifact-exchange browser proof.",
+  "first_failures": [
+    "The rendered Audit workspace contained two exact Actor ID (optional) labels and two exact File or resource ID (optional) labels. The focused label test failed 2 versus 1 before the report fields received distinct names.",
+    "The strict native browser-summary decoder rejected a complete two-report fixture until activity_reports and the additional accessibility state were added to its bounded schema and gate."
+  ],
+  "native_journey_prepared": "Under a separately granted root audit reader, the existing stock exchange's two FileAccepted history rows set a half-open UTC report window. The served browser must POST with CSRF and exact actor/kinds, observe total two and an explicit zero bucket, then narrow by exact resource and observe one. It checks tenant, partner, reader, source, payload omission, response/table agreement and zero external egress; a new accessibility state raises the required count from 31 to 32. The strict native summary requires exactly two report requests and refuses missing, case-aliased or out-of-range report counts.",
+  "focused_green": {
+    "commands": [
+      "cd web && node --test tests/audit-history.test.mjs tests/audit-history-label.test.mjs tests/activity-report.test.mjs",
+      "cd web && npm run typecheck && npm run build && npm run check-built",
+      "sh scripts/go.sh test -tags='integration exchangebrowser' ./internal/api -run 'TestExchangeBrowserSummary|TestExchangeBrowserExit' -count=1",
+      "node --check scripts/artifact-exchange-browser.mjs",
+      "FREIGHTCTL_BROWSER_EXECUTABLE=/Applications/Brave\\ Browser.app/Contents/MacOS/Brave\\ Browser node scripts/activity-report-browser.mjs"
+    ],
+    "result": "Eleven focused Node tests, Go summary/exit tests, TypeScript, deterministic build, script syntax and task-owned headless Brave form proof passed. The headless form uses an in-memory report response; it does not replace native PostgreSQL/browser replay."
+  },
+  "limits": "The new full journey is prepared but has not run on this source. It requires the next native Chrome/real PostgreSQL CI run and independent result review. Saved and scheduled reports, signed fixed result export, complete J12, final-source security and independent adoption remain open."
+}

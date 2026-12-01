@@ -69,5 +69,9 @@ are committed; use the signed snapshot export when a fixed evidence set is
 required. The browser Audit history workspace also offers this report under
 the same root permission and session checks. Enter comma-separated event
 types, a UTC range and optional exact IDs; its table keeps zero-count kinds
-visible. Saved definitions, scheduled exports, signed fixed snapshots and
-complete J12 qualification remain open.
+visible. The report's actor and resource fields have distinct labels from the
+history search controls. The native artifact-exchange browser journey now
+requires the report to recount two recorded acceptances and one exact file
+through real PostgreSQL and HTTPS; its source replay is still due. Saved
+definitions, scheduled exports, signed fixed snapshots and complete J12
+qualification remain open.

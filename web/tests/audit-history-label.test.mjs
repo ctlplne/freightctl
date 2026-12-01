@@ -103,6 +103,13 @@ test("root audit workspace presents bounded event counts with outcome limits", (
   assert.match(html, /From UTC, inclusive/);
   assert.match(html, /Until UTC, exclusive/);
   assert.match(html, /Count recorded actions/);
+  assert.equal((html.match(/Actor ID \(optional\)/g) ?? []).length, 1);
+  assert.equal(
+    (html.match(/File or resource ID \(optional\)/g) ?? []).length,
+    1,
+  );
+  assert.match(html, /Report actor ID \(optional\)/);
+  assert.match(html, /Report file or resource ID \(optional\)/);
   assert.match(
     html,
     /do not confirm file delivery, receiver processing or a business outcome/,

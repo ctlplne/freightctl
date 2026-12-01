@@ -33,6 +33,7 @@ let browser,
   copyRecoveries = 0,
   copyRequests = 0,
   historySearches = 0,
+  activityReports = 0,
   downloads = 0,
   declines = 0,
   offers = 0,
@@ -1504,6 +1505,101 @@ try {
   assert.ok((await historyTable.innerText()).includes(c.audit_event));
   phase = "audit-resource-accessibility";
   await accessibility(auditor.page, "audit-resource-accessibility");
+  phase = "activity-report-actor-count";
+  const reportURL =
+    origin.origin +
+    `/v1/tenants/${c.tenant}/partners/${c.partner}/audit/activity/report`;
+  auditor.page.on("request", (r) => {
+    if (r.url() === reportURL && r.method() === "POST") activityReports++;
+  });
+  const reportRegion = auditRegion.getByRole("region", {
+    name: "Activity report",
+    exact: true,
+  });
+  const recorded = [
+    firstPage.events[0].recorded_at,
+    secondPage.events[0].recorded_at,
+  ];
+  const from = new Date(
+    Math.min(...recorded.map(Date.parse)) - 1000,
+  ).toISOString();
+  const until = new Date(
+    Math.max(...recorded.map(Date.parse)) + 1000,
+  ).toISOString();
+  assert.ok(Date.parse(until) - Date.parse(from) <= 31 * 24 * 60 * 60 * 1000);
+  await reportRegion
+    .getByLabel("Event types, separated by commas", { exact: true })
+    .fill("FileAccepted, ActivityReportNativeZero");
+  await reportRegion
+    .getByLabel("From UTC, inclusive", { exact: true })
+    .fill(from);
+  await reportRegion
+    .getByLabel("Until UTC, exclusive", { exact: true })
+    .fill(until);
+  await reportRegion
+    .getByLabel("Report actor ID (optional)", { exact: true })
+    .fill(c.sender_actor);
+  assert.equal(activityReports, 0);
+  const firstReport = auditor.page.waitForResponse(
+    (r) => r.url() === reportURL && r.request().method() === "POST",
+  );
+  await reportRegion
+    .getByRole("button", { name: "Count recorded actions", exact: true })
+    .click();
+  const firstReportResponse = await firstReport;
+  assert.equal(firstReportResponse.status(), 200);
+  assert.ok(firstReportResponse.request().headers()["x-csrf-token"]);
+  assert.deepEqual(JSON.parse(firstReportResponse.request().postData()), {
+    from,
+    until,
+    kinds: ["ActivityReportNativeZero", "FileAccepted"],
+    actor_id: c.sender_actor,
+  });
+  const firstCounts = await firstReportResponse.json();
+  assert.equal(firstCounts.profile, "event-activity-counts-v1");
+  assert.equal(firstCounts.tenant_id, c.tenant);
+  assert.equal(firstCounts.partner_id, c.partner);
+  assert.equal(firstCounts.reader_actor_id, c.audit_actor);
+  assert.equal(firstCounts.actor_id, c.sender_actor);
+  assert.equal(firstCounts.source, "events");
+  assert.equal(firstCounts.payloads, "omitted");
+  assert.equal(firstCounts.observation, "single-statement-snapshot");
+  assert.equal(firstCounts.total, 2);
+  assert.deepEqual(firstCounts.counts, [
+    { kind: "ActivityReportNativeZero", count: 0 },
+    { kind: "FileAccepted", count: 2 },
+  ]);
+  const reportTable = reportRegion.getByRole("table", {
+    name: "Recorded event counts, including zero counts",
+    exact: true,
+  });
+  await reportTable.waitFor();
+  assert.match(await reportTable.innerText(), /ActivityReportNativeZero\s+0/);
+  assert.match(await reportTable.innerText(), /FileAccepted\s+2/);
+  phase = "activity-report-resource-count";
+  await reportRegion
+    .getByLabel("Report file or resource ID (optional)", { exact: true })
+    .fill(c.file);
+  assert.equal(await reportTable.count(), 0);
+  const secondReport = auditor.page.waitForResponse(
+    (r) => r.url() === reportURL && r.request().method() === "POST",
+  );
+  await reportRegion
+    .getByRole("button", { name: "Count recorded actions", exact: true })
+    .click();
+  const secondReportResponse = await secondReport;
+  assert.equal(secondReportResponse.status(), 200);
+  const resourceCounts = await secondReportResponse.json();
+  assert.equal(resourceCounts.resource_id, c.file);
+  assert.equal(resourceCounts.total, resourcePage.events.length);
+  assert.deepEqual(resourceCounts.counts, [
+    { kind: "ActivityReportNativeZero", count: 0 },
+    { kind: "FileAccepted", count: 1 },
+  ]);
+  assert.equal(activityReports, 2);
+  await reportTable.waitFor();
+  phase = "activity-report-accessibility";
+  await accessibility(auditor.page, "activity-report-accessibility");
   phase = "revocation-barrier";
   await writeFile(c.ready, "ready\n", { mode: 0o600, flag: "wx" });
   const deadline = Date.now() + 15000;
@@ -1589,6 +1685,7 @@ try {
     owned_copies: ownedCopies,
     copy_recoveries: copyRecoveries,
     history_searches: historySearches,
+    activity_reports: activityReports,
     browser_version: browser?.version() ?? "",
     node_version: process.version,
     axe_version: axe.version,

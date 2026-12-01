@@ -963,6 +963,27 @@ A whole live browser-to-PostgreSQL journey, reproducible signed reports and
 independent J12 remain open. The previous `b7e4e65` native CI batch is still
 running; this local result does not reclassify its original outcomes.
 
+[F620](docs/qualification/evidence/F620-native-browser-activity-report.json)
+corrects duplicate actor/resource labels between history search and report
+forms. A focused rendered-label regression failed before the fix and passed
+after it. The existing native artifact-exchange browser journey now prepares
+two real HTTPS report requests under root audit permission: the sender's two
+recorded acceptances, including a zero bucket, then one exact file. Its strict
+summary requires both requests and a 32nd accessibility state. Eleven browser
+tests, Go summary/exit tests, TypeScript, deterministic build, script syntax
+and task-owned Brave form proof pass locally. The full served Chrome and real
+PostgreSQL journey remains unqualified until the next native source replay.
+
+[F621](docs/qualification/evidence/F621-b7e4e65-terminal-ci.json) records all
+17 original `b7e4e65` workflows terminal: 12 passed, five failed. Broad real
+PostgreSQL and encrypted FTPS/OpenPGP steps passed on x86 and arm64, replaying
+F618's strict receiver-snapshot repair. Both Linux jobs then failed at the
+stock FTPS producer journey; metadata restore failed on both architectures.
+Core and native source security workflows passed. DAV source security remains
+red on known D180 rclone findings; FTPS dispatch and stock-peer dependency
+setup and Windows unit checks also remain red. The `6f9d409` source batch is
+running separately. No whole journey or readiness gate is inferred.
+
 [F612](docs/qualification/evidence/F612-native-terminal-batch.json)
 preserves all seven workflows and 17 jobs from the `2536117` source push:
 four workflows and 11 jobs passed; three workflows and six jobs failed.

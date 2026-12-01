@@ -27,6 +27,7 @@ import (
 
 type exchangeBrowserSummary struct {
 	HistorySearches  *int   `json:"history_searches"`
+	ActivityReports  *int   `json:"activity_reports"`
 	OwnedCopies      *int   `json:"owned_copies"`
 	CopyRecoveries   *int   `json:"copy_recoveries"`
 	EvidenceReads    *int   `json:"evidence_reads"`
@@ -53,10 +54,13 @@ type exchangeBrowserSummary struct {
 }
 
 func TestExchangeBrowserSummaryRefusesAmbiguousEvidence(t *testing.T) {
-	valid := `{"state":"passed","phase":"complete","external_egress":0,"exact_downloads":2,"terminal_declines":1,"committed_offers":1,"sender_cancellations":1,"recovery_roundtrips":1,"model_started":false,"browser_sandbox":true,"endpoint_commands":3,"human_ingress":1,"onward_runs":1,"onward_recoveries":1,"onward_refusals":1,"evidence_reads":2,"owned_copies":1,"copy_recoveries":1,"history_searches":3,"accessibility_checks":31,"browser_version":"142.0.1","node_version":"v26.13.0","axe_version":"4.14.0"}`
+	valid := `{"state":"passed","phase":"complete","external_egress":0,"exact_downloads":2,"terminal_declines":1,"committed_offers":1,"sender_cancellations":1,"recovery_roundtrips":1,"model_started":false,"browser_sandbox":true,"endpoint_commands":3,"human_ingress":1,"onward_runs":1,"onward_recoveries":1,"onward_refusals":1,"evidence_reads":2,"owned_copies":1,"copy_recoveries":1,"history_searches":3,"activity_reports":2,"accessibility_checks":32,"browser_version":"142.0.1","node_version":"v26.13.0","axe_version":"4.14.0"}`
 	for _, raw := range []string{
 		strings.Replace(valid, `"history_searches":3,`, "", 1),
 		strings.Replace(valid, `"history_searches":3`, `"history_searches":0,"HISTORY_SEARCHES":3`, 1),
+		strings.Replace(valid, `"activity_reports":2,`, "", 1),
+		strings.Replace(valid, `"activity_reports":2`, `"activity_reports":0,"ACTIVITY_REPORTS":2`, 1),
+		strings.Replace(valid, `"activity_reports":2`, `"activity_reports":3`, 1),
 		strings.Replace(valid, `"owned_copies":1,`, "", 1),
 		strings.Replace(valid, `"copy_recoveries":1,`, "", 1),
 		strings.Replace(valid, `"owned_copies":1`, `"owned_copies":0,"OWNED_COPIES":1`, 1),
@@ -104,7 +108,7 @@ func TestExchangeBrowserSummaryRefusesAmbiguousEvidence(t *testing.T) {
 func TestExchangeBrowserSummaryKeepsConfigurationFailuresSafeAndDistinctFromSuccess(t *testing.T) {
 	zero, no, yes := 0, false, true
 	for _, phase := range []string{"configuration-identities", "configuration-integrity", "configuration-certificate"} {
-		summary := exchangeBrowserSummary{State: "failed", Phase: phase, HistorySearches: &zero, OwnedCopies: &zero, CopyRecoveries: &zero, EvidenceReads: &zero, Egress: &zero, Downloads: &zero, Declines: &zero, Offers: &zero, Cancels: &zero, Recovery: &zero, EndpointCommands: &zero, HumanIngress: &zero, OnwardRuns: &zero, OnwardRecoveries: &zero, OnwardRefusals: &zero, Model: &no, Sandbox: &yes, Accessibility: &zero, Node: "v26.13.0", Axe: "4.14.0", FailureHash: secure.Digest([]byte("synthetic private failure"))}
+		summary := exchangeBrowserSummary{State: "failed", Phase: phase, HistorySearches: &zero, ActivityReports: &zero, OwnedCopies: &zero, CopyRecoveries: &zero, EvidenceReads: &zero, Egress: &zero, Downloads: &zero, Declines: &zero, Offers: &zero, Cancels: &zero, Recovery: &zero, EndpointCommands: &zero, HumanIngress: &zero, OnwardRuns: &zero, OnwardRecoveries: &zero, OnwardRefusals: &zero, Model: &no, Sandbox: &yes, Accessibility: &zero, Node: "v26.13.0", Axe: "4.14.0", FailureHash: secure.Digest([]byte("synthetic private failure"))}
 		raw, err := json.Marshal(summary)
 		if err != nil {
 			t.Fatal(err)
@@ -139,7 +143,7 @@ func readExchangeBrowserSummary(path string) (*exchangeBrowserSummary, string) {
 		return nil, hash
 	}
 	seen := map[string]bool{}
-	allowed := map[string]bool{"state": true, "phase": true, "external_egress": true, "exact_downloads": true, "terminal_declines": true, "committed_offers": true, "sender_cancellations": true, "recovery_roundtrips": true, "endpoint_commands": true, "human_ingress": true, "onward_runs": true, "onward_recoveries": true, "onward_refusals": true, "model_started": true, "browser_sandbox": true, "evidence_reads": true, "owned_copies": true, "copy_recoveries": true, "history_searches": true, "accessibility_checks": true, "browser_version": true, "node_version": true, "axe_version": true, "failure_sha256": true}
+	allowed := map[string]bool{"state": true, "phase": true, "external_egress": true, "exact_downloads": true, "terminal_declines": true, "committed_offers": true, "sender_cancellations": true, "recovery_roundtrips": true, "endpoint_commands": true, "human_ingress": true, "onward_runs": true, "onward_recoveries": true, "onward_refusals": true, "model_started": true, "browser_sandbox": true, "evidence_reads": true, "owned_copies": true, "copy_recoveries": true, "history_searches": true, "activity_reports": true, "accessibility_checks": true, "browser_version": true, "node_version": true, "axe_version": true, "failure_sha256": true}
 	for keys.More() {
 		field, err := keys.Token()
 		name, ok := field.(string)
@@ -156,11 +160,11 @@ func readExchangeBrowserSummary(path string) (*exchangeBrowserSummary, string) {
 	d.DisallowUnknownFields()
 	var s exchangeBrowserSummary
 	var tail any
-	if d.Decode(&s) != nil || d.Decode(&tail) != io.EOF || s.Egress == nil || s.Downloads == nil || s.Declines == nil || s.Offers == nil || s.Cancels == nil || s.Recovery == nil || s.EndpointCommands == nil || s.HumanIngress == nil || s.OnwardRuns == nil || s.OnwardRecoveries == nil || s.OnwardRefusals == nil || s.Model == nil || s.Sandbox == nil || s.EvidenceReads == nil || s.OwnedCopies == nil || s.CopyRecoveries == nil || s.HistorySearches == nil || s.Accessibility == nil || *s.EvidenceReads < 0 || *s.EvidenceReads > 2 || *s.Egress < 0 || *s.Downloads < 0 || *s.Downloads > 2 || *s.Declines < 0 || *s.Declines > 1 || *s.Accessibility < 0 || *s.Accessibility > 31 || *s.HistorySearches < 0 || *s.HistorySearches > 3 || *s.OwnedCopies < 0 || *s.OwnedCopies > 1 || *s.CopyRecoveries < 0 || *s.CopyRecoveries > 1 || *s.HumanIngress < 0 || *s.HumanIngress > 1 || *s.OnwardRuns < 0 || *s.OnwardRuns > 1 || *s.OnwardRecoveries < 0 || *s.OnwardRecoveries > 1 || *s.OnwardRefusals < 0 || *s.OnwardRefusals > 1 || *s.EndpointCommands < 0 || *s.EndpointCommands > 3 || *s.Recovery < 0 || *s.Recovery > 1 || *s.Offers < 0 || *s.Offers > 1 || *s.Cancels < 0 || *s.Cancels > 1 {
+	if d.Decode(&s) != nil || d.Decode(&tail) != io.EOF || s.Egress == nil || s.Downloads == nil || s.Declines == nil || s.Offers == nil || s.Cancels == nil || s.Recovery == nil || s.EndpointCommands == nil || s.HumanIngress == nil || s.OnwardRuns == nil || s.OnwardRecoveries == nil || s.OnwardRefusals == nil || s.Model == nil || s.Sandbox == nil || s.EvidenceReads == nil || s.OwnedCopies == nil || s.CopyRecoveries == nil || s.HistorySearches == nil || s.ActivityReports == nil || s.Accessibility == nil || *s.EvidenceReads < 0 || *s.EvidenceReads > 2 || *s.Egress < 0 || *s.Downloads < 0 || *s.Downloads > 2 || *s.Declines < 0 || *s.Declines > 1 || *s.Accessibility < 0 || *s.Accessibility > 32 || *s.HistorySearches < 0 || *s.HistorySearches > 3 || *s.ActivityReports < 0 || *s.ActivityReports > 2 || *s.OwnedCopies < 0 || *s.OwnedCopies > 1 || *s.CopyRecoveries < 0 || *s.CopyRecoveries > 1 || *s.HumanIngress < 0 || *s.HumanIngress > 1 || *s.OnwardRuns < 0 || *s.OnwardRuns > 1 || *s.OnwardRecoveries < 0 || *s.OnwardRecoveries > 1 || *s.OnwardRefusals < 0 || *s.OnwardRefusals > 1 || *s.EndpointCommands < 0 || *s.EndpointCommands > 3 || *s.Recovery < 0 || *s.Recovery > 1 || *s.Offers < 0 || *s.Offers > 1 || *s.Cancels < 0 || *s.Cancels > 1 {
 		return nil, hash
 	}
 	switch s.Phase {
-	case "configuration-identities", "configuration-integrity", "configuration-certificate", "audit-login", "audit-first-page", "audit-first-accessibility", "audit-next-page", "audit-next-accessibility", "audit-resource-search", "audit-resource-accessibility", "copy-login", "copy-review-accessibility", "copy-lost-response", "copy-uncertain-accessibility", "copy-import", "copy-import-accessibility", "copy-recover", "copy-receipt-accessibility", "incoming-evidence", "incoming-evidence-accessibility", "outgoing-evidence", "outgoing-evidence-accessibility", "onward-verify-review", "onward-login", "onward-review", "onward-review-accessibility", "onward-save-recovery", "onward-lost-response", "onward-reload-recovery", "onward-recovery-accessibility", "onward-receipt", "onward-receipt-accessibility", "onward-status", "onward-status-accessibility", "onward-refusal", "onward-refusal-accessibility", "launch", "recipient-login", "recipient-directory", "recipient-discovery", "receive-accessibility", "recipient-details", "details-accessibility", "exact-download", "sender-login", "sender-upload", "sender-upload-accessibility", "sender-human-receive", "sender-human-receive-accessibility", "sender-directory", "sender-review", "sender-review-accessibility", "sender-offer", "sender-receipt-accessibility", "sender-cancel", "sender-save-recovery", "sender-reload-recovery", "sender-recovery-accessibility", "sender-recover-offer", "sender-recover-cancel", "sender-history", "sender-history-accessibility", "sender-history-details", "sender-history-detail-accessibility", "recipient-decline-review", "decline-review-accessibility", "recipient-decline", "declined-retrieval", "declined-discovery", "declined-accessibility", "unrelated-directory", "unrelated-discovery", "unrelated-accessibility", "manager-login", "manager-accounts", "manager-review", "manager-review-accessibility", "manager-create", "manager-create-accessibility", "manager-replay", "manager-replace", "manager-replace-accessibility", "manager-revoke", "manager-revoke-accessibility", "revocation-barrier", "revoked-discovery", "revoked-accessibility", "complete":
+	case "configuration-identities", "configuration-integrity", "configuration-certificate", "audit-login", "audit-first-page", "audit-first-accessibility", "audit-next-page", "audit-next-accessibility", "audit-resource-search", "audit-resource-accessibility", "activity-report-actor-count", "activity-report-resource-count", "activity-report-accessibility", "copy-login", "copy-review-accessibility", "copy-lost-response", "copy-uncertain-accessibility", "copy-import", "copy-import-accessibility", "copy-recover", "copy-receipt-accessibility", "incoming-evidence", "incoming-evidence-accessibility", "outgoing-evidence", "outgoing-evidence-accessibility", "onward-verify-review", "onward-login", "onward-review", "onward-review-accessibility", "onward-save-recovery", "onward-lost-response", "onward-reload-recovery", "onward-recovery-accessibility", "onward-receipt", "onward-receipt-accessibility", "onward-status", "onward-status-accessibility", "onward-refusal", "onward-refusal-accessibility", "launch", "recipient-login", "recipient-directory", "recipient-discovery", "receive-accessibility", "recipient-details", "details-accessibility", "exact-download", "sender-login", "sender-upload", "sender-upload-accessibility", "sender-human-receive", "sender-human-receive-accessibility", "sender-directory", "sender-review", "sender-review-accessibility", "sender-offer", "sender-receipt-accessibility", "sender-cancel", "sender-save-recovery", "sender-reload-recovery", "sender-recovery-accessibility", "sender-recover-offer", "sender-recover-cancel", "sender-history", "sender-history-accessibility", "sender-history-details", "sender-history-detail-accessibility", "recipient-decline-review", "decline-review-accessibility", "recipient-decline", "declined-retrieval", "declined-discovery", "declined-accessibility", "unrelated-directory", "unrelated-discovery", "unrelated-accessibility", "manager-login", "manager-accounts", "manager-review", "manager-review-accessibility", "manager-create", "manager-create-accessibility", "manager-replay", "manager-replace", "manager-replace-accessibility", "manager-revoke", "manager-revoke-accessibility", "revocation-barrier", "revoked-discovery", "revoked-accessibility", "complete":
 	default:
 		return nil, hash
 	}
@@ -188,9 +192,11 @@ func exchangeBrowserGate(summary *exchangeBrowserSummary) string {
 		return "receive-and-offer-counts"
 	case *summary.EvidenceReads != 2 || *summary.HistorySearches != 3 || *summary.OwnedCopies != 1 || *summary.CopyRecoveries != 1:
 		return "copy-and-history-counts"
+	case *summary.ActivityReports != 2:
+		return "activity-report-counts"
 	case *summary.OnwardRuns != 1 || *summary.OnwardRecoveries != 1 || *summary.OnwardRefusals != 1:
 		return "onward-boundary"
-	case *summary.Accessibility != 31:
+	case *summary.Accessibility != 32:
 		return "accessibility-count"
 	case summary.Browser == "":
 		return "browser-identity"
@@ -219,7 +225,7 @@ func TestExchangeBrowserExitKeepsOriginalFailureWithAValidSummary(t *testing.T) 
 		t.Fatal(err)
 	}
 	value := map[string]any{"state": "failed", "phase": "copy-lost-response", "model_started": false, "browser_sandbox": true, "node_version": "v26.13.0", "axe_version": "4.14.0", "browser_version": "156.0.8078.79", "failure_sha256": secure.Digest(first)}
-	for _, key := range []string{"history_searches", "owned_copies", "copy_recoveries", "evidence_reads", "external_egress", "exact_downloads", "terminal_declines", "committed_offers", "sender_cancellations", "recovery_roundtrips", "endpoint_commands", "human_ingress", "onward_runs", "onward_recoveries", "onward_refusals", "accessibility_checks"} {
+	for _, key := range []string{"history_searches", "activity_reports", "owned_copies", "copy_recoveries", "evidence_reads", "external_egress", "exact_downloads", "terminal_declines", "committed_offers", "sender_cancellations", "recovery_roundtrips", "endpoint_commands", "human_ingress", "onward_runs", "onward_recoveries", "onward_refusals", "accessibility_checks"} {
 		value[key] = 0
 	}
 	result := filepath.Join(private, "result.json")
@@ -241,7 +247,7 @@ func TestExchangeBrowserExitKeepsOriginalFailureWithAValidSummary(t *testing.T) 
 }
 
 func TestExchangeBrowserExitNamesTheFirstIncompleteGate(t *testing.T) {
-	valid := `{"state":"passed","phase":"complete","external_egress":0,"exact_downloads":2,"terminal_declines":1,"committed_offers":1,"sender_cancellations":1,"recovery_roundtrips":1,"model_started":false,"browser_sandbox":true,"endpoint_commands":3,"human_ingress":1,"onward_runs":1,"onward_recoveries":1,"onward_refusals":1,"evidence_reads":2,"owned_copies":1,"copy_recoveries":1,"history_searches":3,"accessibility_checks":31,"browser_version":"142.0.1","node_version":"v26.13.0","axe_version":"4.14.0"}`
+	valid := `{"state":"passed","phase":"complete","external_egress":0,"exact_downloads":2,"terminal_declines":1,"committed_offers":1,"sender_cancellations":1,"recovery_roundtrips":1,"model_started":false,"browser_sandbox":true,"endpoint_commands":3,"human_ingress":1,"onward_runs":1,"onward_recoveries":1,"onward_refusals":1,"evidence_reads":2,"owned_copies":1,"copy_recoveries":1,"history_searches":3,"activity_reports":2,"accessibility_checks":32,"browser_version":"142.0.1","node_version":"v26.13.0","axe_version":"4.14.0"}`
 	private := t.TempDir()
 	result := filepath.Join(private, "result.json")
 	for _, check := range []struct {
@@ -252,7 +258,8 @@ func TestExchangeBrowserExitNamesTheFirstIncompleteGate(t *testing.T) {
 		{"\"onward_refusals\":1", "\"onward_refusals\":0", "onward-boundary"},
 		{"\"exact_downloads\":2", "\"exact_downloads\":1", "receive-and-offer-counts"},
 		{"\"copy_recoveries\":1", "\"copy_recoveries\":0", "copy-and-history-counts"},
-		{"\"accessibility_checks\":31", "\"accessibility_checks\":30", "accessibility-count"},
+		{"\"activity_reports\":2", "\"activity_reports\":0", "activity-report-counts"},
+		{"\"accessibility_checks\":32", "\"accessibility_checks\":31", "accessibility-count"},
 		{"\"browser_version\":\"142.0.1\"", "\"browser_version\":\"\"", "browser-identity"},
 	} {
 		raw := strings.Replace(valid, check.field, check.replacement, 1)

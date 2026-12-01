@@ -27,7 +27,7 @@
     },
     {
       "path": "web/src/activity-report.tsx",
-      "sha256": "4b5ad49e75f404c06dcec237e09467ea3ea230779fcc4898af2d5ad16583ec67"
+      "sha256": "efb2e69bf387c5e7a4e97f40623b2ec14f90c4eec5f48e2b7712e8ff01a68544"
     },
     {
       "path": "web/src/api.ts",
@@ -382,8 +382,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "d0e30e84e5529c0d1cd98db8503bd3b07922cfa786a220fa3346addeb11312f2",
-      "size": 951662
+      "sha256": "6290371fba2da65076f022cad1157953bd2ac556be522cf8cce7c59ed4eb6116",
+      "size": 951676
     },
     {
       "name": "app.js.LEGAL.txt",
