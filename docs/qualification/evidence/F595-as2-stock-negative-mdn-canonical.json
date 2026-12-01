@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "id": "F595",
+  "observed_at": "2026-12-01",
+  "base_candidate": "4e522f73b0e5f3418539947233e4de6e182b8ed7",
+  "qualification_claim": false,
+  "scope": "One outbound signed/encrypted AS2 message to stock Mendelson b69 with an intentionally wrong sender verification certificate and an explicitly approved canonical negative asynchronous MDN profile.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "first_failure": "F594: the stock signed error MDN contained 12 bare LF in human text, so the default exact profile returned HTTP 422 and left the delivery at revision 5 without a receipt.",
+  "implementation": "The selected receipt_profile maps to an immutable asynchronous delivery profile in the definition and dispatch effect. Only bare LF within the first text/plain body is normalized. CMS verifies the complete normalized report, and its verified machine part is parsed. Normalization cannot establish positive success. The raw callback is sealed unchanged.",
+  "red_green": {
+    "default_profile_current_capture_exit": 1,
+    "selected_profile_current_capture_exit": 0,
+    "native_cms_regression": {
+      "bytes": 484,
+      "sha256": "14067fd580810fca77be54219f2645261877b2b019b3eba16c28d96460b66338"
+    },
+    "native_callback_result": "PASS; processed/error remained ambiguous; original raw capture exported after receiver restart",
+    "existing_delivery_and_rollover_journeys": {
+      "result": "PASS: 14 default delivery cases and 6 signer rollover cases on fresh PostgreSQL",
+      "log": {
+        "bytes": 3655,
+        "sha256": "17d998bdb9387467d3847aa8749df0ff8f8e9669fb54d1883dd041958536935e"
+      }
+    }
+  },
+  "stock_peer": {
+    "name": "Mendelson opensource AS2 1.1 build 69",
+    "unmodified_application_jar": {
+      "bytes": 4025963,
+      "sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667"
+    },
+    "runtime": "task-owned Linux/arm64, isolated internal Docker network, read-only root, 256 MiB, one CPU; fresh task-owned PostgreSQL 16 at 192 MiB and one CPU, loopback-only port"
+  },
+  "stock_journey": {
+    "initial_worker": {
+      "state": "ambiguous",
+      "revision": 5,
+      "attempts": 1,
+      "observation": "as2_async_receipt_pending"
+    },
+    "callback_http_status": 204,
+    "after_callback": {
+      "state": "ambiguous",
+      "revision": 6,
+      "attempts": 1,
+      "fence": 1,
+      "observation": "as2_signed_mdn_observed"
+    },
+    "mdn": {
+      "profile": "as2-signed-disposition-canonical-crlf-v1",
+      "disposition": "processed/error",
+      "error_code": "authentication-failed",
+      "content_mic_status": "absent",
+      "signed_report_sha256": "acce4fb5ebb99d8cd05fc10d41b5237f18e6b8317174d14c927648bd83f4e941"
+    },
+    "raw_capture": {
+      "bytes": 4614,
+      "sha256": "9fe6b3841c1bb669d77bc860866d1dd85477d343491d67c5bb636c09e6793538"
+    },
+    "callback_body": {
+      "bytes": 4474,
+      "sha256": "bbf6dd3a9c03a17763bd741018c91f79284b87bc34d914197763fc26b55ae925"
+    },
+    "canonical_report": {
+      "bytes": 1593,
+      "sha256": "acce4fb5ebb99d8cd05fc10d41b5237f18e6b8317174d14c927648bd83f4e941"
+    },
+    "bare_lf_in_raw_capture": 12,
+    "stock_inbox_file": false,
+    "raw_export_equals_stock_callback": true,
+    "driver_log": {
+      "bytes": 179,
+      "sha256": "8b5d8a071be13f58a251721ec14ef252a6ea0081d1dcf6617e82d9661df006e1"
+    },
+    "stock_message_log": {
+      "bytes": 7523,
+      "sha256": "1263631af0536bb3306643fdf0a1905bc5d7ab4533c7ce5717fd2554a770e7af"
+    }
+  },
+  "assertions": [
+    "The existing exact profile refused the same stock capture; the selected profile authenticated its pinned CMS signature, original Message-ID, final recipient and negative disposition.",
+    "The received body matched the stock saved MDN, and the sealed export matched the original callback MIME byte for byte. Independent OpenSSL verified the canonical report and its digest matched the recorded signed report digest.",
+    "The stock receiver rejected the sender certificate, stored no inbox file, and freightctl kept one send attempt and ambiguous state after recording the signed error.",
+    "Real PostgreSQL refused a signed transition without a retained capture; callback replay after listener restart returned 204 without a second send."
+  ],
+  "static_checks": [
+    "focused cmspeer regression",
+    "focused real PostgreSQL callback integration",
+    "stock Mendelson negative journey",
+    "qualification record references",
+    "retained evidence hashes",
+    "diff whitespace"
+  ],
+  "remaining": "Stock automatic callback retry, certificate rollover, larger streams, native Linux freightctl, full AS2 qualification, baseline parity, all customer journeys and AX01–AX08 remain open."
+}

@@ -81,6 +81,73 @@ func VerifySignedMDN(profile string, expected ExpectedMDN, contentType string, b
 	return VerifyMDN(profile, expected, report, signature, certificate, now)
 }
 
+// Only the human text of a signed multipart/report may be canonicalized by
+// the explicitly selected compatibility profile. The CMS signature must
+// authenticate the resulting complete report, including the machine part.
+func canonicalizeHumanMDNReport(report []byte) ([]byte, bool, error) {
+	fields, body, err := splitEntity(report)
+	if err != nil || !identityEncoding(fields) {
+		return nil, false, ErrMDN
+	}
+	media, params, err := mime.ParseMediaType(one(fields, "Content-Type"))
+	if err != nil || media != "multipart/report" || !strings.EqualFold(params["report-type"], "disposition-notification") || !validMIMEBoundary(params["boundary"]) {
+		return nil, false, ErrMDN
+	}
+	first := []byte("--" + params["boundary"] + "\r\n")
+	if !bytes.HasPrefix(body, first) {
+		return nil, false, ErrMDN
+	}
+	humanStart := len(report) - len(body) + len(first)
+	headerEndAt := bytes.Index(report[humanStart:], headerEnd)
+	if headerEndAt < 0 || headerEndAt > 4<<10 {
+		return nil, false, ErrMDN
+	}
+	humanHeader := report[humanStart : humanStart+headerEndAt]
+	if !canonicalCRLF(humanHeader) {
+		return nil, false, ErrMDN
+	}
+	humanFields, err := readHeader(humanHeader)
+	if err != nil || !identityEncoding(humanFields) {
+		return nil, false, ErrMDN
+	}
+	media, _, err = mime.ParseMediaType(one(humanFields, "Content-Type"))
+	if err != nil || media != "text/plain" {
+		return nil, false, ErrMDN
+	}
+	textStart := humanStart + headerEndAt + len(headerEnd)
+	next := []byte("\r\n--" + params["boundary"] + "\r\n")
+	textEndOffset := bytes.Index(report[textStart:], next)
+	if textEndOffset < 0 {
+		return nil, false, ErrMDN
+	}
+	textEnd := textStart + textEndOffset
+	if !canonicalCRLF(report[:textStart]) || !canonicalCRLF(report[textEnd:]) {
+		return nil, false, ErrMDN
+	}
+	text := report[textStart:textEnd]
+	for i, b := range text {
+		if b == '\r' && (i+1 == len(text) || text[i+1] != '\n') {
+			return nil, false, ErrMDN
+		}
+	}
+	if canonicalCRLF(text) {
+		return nil, false, ErrMDN
+	}
+	copy := make([]byte, 0, len(report)+bytes.Count(text, []byte{'\n'}))
+	copy = append(copy, report[:textStart]...)
+	for i, b := range text {
+		if b == '\n' && (i == 0 || text[i-1] != '\r') {
+			copy = append(copy, '\r')
+		}
+		copy = append(copy, b)
+	}
+	copy = append(copy, report[textEnd:]...)
+	if len(copy) > secure.MaxAS2SignedReport || !canonicalCRLF(copy) {
+		return nil, false, ErrMDN
+	}
+	return copy, true, nil
+}
+
 func signedEntityParts(contentType string, body []byte, maxEntity int) ([]byte, []byte, error) {
 	if len(contentType) > 4<<10 {
 		return nil, nil, ErrSignedMDN

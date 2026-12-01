@@ -53,6 +53,10 @@ func TestNativeAS2EnvelopedDataDelivery(t *testing.T) {
 	testNativeAS2HTTPDelivery(t, []string{"enveloped-cbc"})
 }
 
+func TestNativeAS2CanonicalNegativeCallback(t *testing.T) {
+	testNativeAS2HTTPDelivery(t, []string{"async-canonical-error"})
+}
+
 func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
@@ -170,7 +174,7 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 			return
 		}
 		switch attempt.kind {
-		case "async", "async-warning", "async-error", "async-failure", "async-rollover":
+		case "async", "async-warning", "async-error", "async-canonical-error", "async-failure", "async-rollover":
 			w.Header().Set("AS2-From", to)
 			w.Header().Set("AS2-To", from)
 			w.WriteHeader(http.StatusAccepted)
@@ -293,6 +297,17 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 					}
 				}
 				draft.AS2.ReceiptURL = receiptURL
+				if kind == "async-canonical-error" {
+					draft.AS2.ReceiptProfile = as2.CanonicalDispositionProfile
+					invalid := draft
+					selected := *draft.AS2
+					selected.ReceiptURL = ""
+					invalid.AS2 = &selected
+					if _, err := runCLI(owner, "delivery-create", "--request-file", requestPath(t, "canonical-without-callback", invalid),
+						"--idempotency-key", "canonical-without-callback"); !as2CLIError(err, delivery.ErrInput) || posts.Load() != start {
+						t.Fatal("canonical receipt profile gained authority without a reviewed callback route", err)
+					}
+				}
 			}
 			if strings.HasPrefix(kind, "contracted-replay") {
 				until := time.Now().Add(time.Hour)
@@ -368,6 +383,9 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 			}
 			if preview.Definition.Effect.AS2.ReceiptURL != receiptURL {
 				t.Fatal("the independent review did not bind the exact callback URL")
+			}
+			if kind == "async-canonical-error" && preview.Definition.Effect.AS2.Profile != "freightctl-as2-https-async-mdn-canonical-crlf-v1" {
+				t.Fatal("the independent review did not bind the explicit canonical receipt profile")
 			}
 			if preview.Definition.Effect.AS2.Message.EnvelopeProfile != req.EnvelopeProfile {
 				t.Fatal("dispatch review changed the sealed envelope profile")
@@ -479,7 +497,7 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 				}
 			case "capture-full":
 				wantCode = "as2_receipt_retention_unavailable"
-			case "async", "async-warning", "async-error", "async-failure", "async-rollover":
+			case "async", "async-warning", "async-error", "async-canonical-error", "async-failure", "async-rollover":
 				wantCode = "as2_async_receipt_pending"
 			}
 			if worked.State != wantState || observed.Code != wantCode {
@@ -729,7 +747,7 @@ func testNativeAS2Callback(t *testing.T, ctx context.Context, db *store.Store, d
 		t.Fatal(err)
 	}
 	send(contentType, wire, nil, http.StatusUnprocessableEntity)
-	if attempt.kind == "async-error" {
+	if attempt.kind == "async-error" || attempt.kind == "async-canonical-error" {
 		bad.kind = "negative-wrong-mic"
 		contentType, wire, err = signAS2HTTPSFixture(ctx, dir, &bad, to)
 		if err != nil {
@@ -771,7 +789,7 @@ func testNativeAS2Callback(t *testing.T, ctx context.Context, db *store.Store, d
 	switch attempt.kind {
 	case "async-warning":
 		wantState, wantDisposition = "ambiguous", "processed/warning"
-	case "async-error":
+	case "async-error", "async-canonical-error":
 		wantState, wantDisposition, wantMIC, wantError = "ambiguous", "processed/error", "absent", "decryption-failed"
 	case "async-failure":
 		wantState, wantDisposition, wantMIC = "ambiguous", "failed", "absent"
@@ -819,8 +837,12 @@ func testNativeAS2Callback(t *testing.T, ctx context.Context, db *store.Store, d
 		t.Fatal("callback export failed to recover the original signed capture")
 	}
 	report := filepath.Join(dir, attempt.kind+"-callback-report.mime")
-	if err = as2HTTPSOpenSSL(ctx, dir, "cms", "-verify", "-binary", "-crlfeol", "-inform", "SMIME", "-in", raw,
-		"-nointern", "-certfile", signerName+".pem", "-CAfile", signerName+".pem", "-out", report); err != nil {
+	verifyArgs := []string{"cms", "-verify", "-binary", "-crlfeol", "-inform", "SMIME", "-in", raw,
+		"-nointern", "-certfile", signerName + ".pem", "-CAfile", signerName + ".pem", "-out", report}
+	if attempt.kind == "async-canonical-error" {
+		verifyArgs = append(verifyArgs[:2], verifyArgs[3:]...)
+	}
+	if err = as2HTTPSOpenSSL(ctx, dir, verifyArgs...); err != nil {
 		t.Fatal(err)
 	}
 	if secure.Digest(readAS2Fixture(t, report)) != exported.Receipt.ReportSHA256 {
@@ -843,7 +865,11 @@ func refuseAS2ReceiptCommit(ctx context.Context, db *store.Store, scope store.Sc
 	p := attempt.original
 	expectation := as2.ExpectedMDN{Schema: 1, OriginalMessageID: p.MessageID, FinalRecipient: recipient,
 		ContentMIC: p.SignedEntitySHA256, SignerPin: secure.Digest(signer)}
-	proof, err := as2.VerifyMDNCapture(as2.DispositionProfile, expectation, capture, signer, time.Now())
+	profile := as2.DispositionProfile
+	if attempt.kind == "async-canonical-error" {
+		profile = as2.CanonicalDispositionProfile
+	}
+	proof, err := as2.VerifyMDNCapture(profile, expectation, capture, signer, time.Now())
 	if err != nil {
 		return err
 	}
@@ -988,7 +1014,7 @@ func signAS2HTTPSFixture(ctx context.Context, dir string, attempt *as2HTTPAttemp
 	switch attempt.kind {
 	case "warning":
 		disposition = "processed/warning: duplicate-document"
-	case "async-error":
+	case "async-error", "async-canonical-error":
 		disposition = "processed/error: decryption-failed"
 	case "async-failure":
 		disposition = "failed/failure: unsupported format"
@@ -1010,9 +1036,13 @@ func signAS2HTTPSFixture(ctx context.Context, dir string, attempt *as2HTTPAttemp
 	if attempt.kind == "negative-wrong-mic" {
 		disposition = "processed/error: decryption-failed"
 	}
+	human := "AS2 fixture peer response."
+	if attempt.kind == "async-canonical-error" {
+		human += "\r\nstock diagnostic"
+	}
 	lines := []string{
 		`Content-Type: multipart/report; report-type=disposition-notification; boundary="freightctl-http-mdn"`,
-		"MIME-Version: 1.0", "", "--freightctl-http-mdn", "Content-Type: text/plain", "", "AS2 fixture peer response.",
+		"MIME-Version: 1.0", "", "--freightctl-http-mdn", "Content-Type: text/plain", "", human,
 		"--freightctl-http-mdn", "Content-Type: message/disposition-notification", "Content-Transfer-Encoding: 7bit", "",
 		"Final-Recipient: rfc822; " + to, "Original-Message-ID: " + attempt.original.MessageID,
 		"Disposition: automatic-action/MDN-sent-automatically; " + disposition,
@@ -1039,5 +1069,11 @@ func signAS2HTTPSFixture(ctx context.Context, dir string, attempt *as2HTTPAttemp
 		return "", nil, err
 	}
 	data, err := io.ReadAll(io.LimitReader(message.Body, 128<<10))
+	if attempt.kind == "async-canonical-error" {
+		if !bytes.Contains(data, []byte("\r\nstock diagnostic")) {
+			return "", nil, errors.New("canonical signed report lost its human text line")
+		}
+		data = bytes.Replace(data, []byte("\r\nstock diagnostic"), []byte("\nstock diagnostic"), 1)
+	}
 	return message.Header.Get("Content-Type"), data, err
 }

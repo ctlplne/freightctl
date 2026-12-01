@@ -17,8 +17,9 @@ import (
 )
 
 const (
-	VerificationProfile = "as2-detached-positive-mdn-sha256-v1"
-	DispositionProfile  = "as2-signed-disposition-sha256-v1"
+	VerificationProfile         = "as2-detached-positive-mdn-sha256-v1"
+	DispositionProfile          = "as2-signed-disposition-sha256-v1"
+	CanonicalDispositionProfile = "as2-signed-disposition-canonical-crlf-v1"
 )
 
 var ErrMDN = errors.New("AS2 MDN is outside the selected receipt profile or differs from the original message")
@@ -48,7 +49,7 @@ type VerifiedMDN struct {
 }
 
 func ValidMDNProfile(profile string) bool {
-	return profile == VerificationProfile || profile == DispositionProfile
+	return profile == VerificationProfile || profile == DispositionProfile || profile == CanonicalDispositionProfile
 }
 
 func VerifyMDN(profile string, expected ExpectedMDN, report, signature, certificate []byte, now time.Time) (VerifiedMDN, error) {
@@ -56,6 +57,14 @@ func VerifyMDN(profile string, expected ExpectedMDN, report, signature, certific
 		!visibleASCII(expected.FinalRecipient, 128) || !lowerHexSHA256(expected.ContentMIC) || !lowerHexSHA256(expected.SignerPin) ||
 		len(report) > secure.MaxAS2SignedReport {
 		return VerifiedMDN{}, ErrMDN
+	}
+	canonicalized := false
+	if profile == CanonicalDispositionProfile && !canonicalCRLF(report) {
+		var err error
+		report, canonicalized, err = canonicalizeHumanMDNReport(report)
+		if err != nil {
+			return VerifiedMDN{}, err
+		}
 	}
 	if err := secure.VerifyAS2ReceiptCMS(report, signature, certificate, expected.SignerPin, now); err != nil {
 		return VerifiedMDN{}, err
@@ -70,7 +79,7 @@ func VerifyMDN(profile string, expected ExpectedMDN, report, signature, certific
 		return VerifiedMDN{}, ErrMDN
 	}
 	disposition, errorCode := reportedDisposition(fields, profile)
-	if disposition == "" {
+	if disposition == "" || (canonicalized && disposition == "processed") {
 		return VerifiedMDN{}, ErrMDN
 	}
 	mic, err := observedMIC(fields.Values("Received-Content-Mic"), expected.ContentMIC, disposition == "processed")
@@ -78,7 +87,7 @@ func VerifyMDN(profile string, expected ExpectedMDN, report, signature, certific
 		return VerifiedMDN{}, err
 	}
 	var status string
-	if profile == DispositionProfile {
+	if profile == DispositionProfile || profile == CanonicalDispositionProfile {
 		status = "absent"
 		if mic != "" {
 			status = "matched"
@@ -120,7 +129,7 @@ func reportedDisposition(fields textproto.MIMEHeader, profile string) (dispositi
 	switch mode {
 	case automatic:
 	case "automatic-action/mdn-sent-manually", "manual-action/mdn-sent-automatically", "manual-action/mdn-sent-manually":
-		if profile != DispositionProfile {
+		if profile != DispositionProfile && profile != CanonicalDispositionProfile {
 			return "", ""
 		}
 	default:
@@ -134,7 +143,7 @@ func reportedDisposition(fields textproto.MIMEHeader, profile string) (dispositi
 	if name == "processed" && !annotated && !hasFailure && !hasError && !hasWarning {
 		return "processed", ""
 	}
-	if profile != DispositionProfile {
+	if profile != DispositionProfile && profile != CanonicalDispositionProfile {
 		return "", ""
 	}
 	switch {

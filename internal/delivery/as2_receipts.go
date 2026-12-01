@@ -149,7 +149,7 @@ func (s *Service) ExportAS2Receipt(ctx context.Context, scope store.Scope, ref R
 	if _, err = io.ReadFull(f, wire.Bytes); err != nil || secure.Digest(wire.Bytes) != c.SHA256 {
 		return nil, custody.ErrIntegrity
 	}
-	proof, err := as2.VerifyMDNCapture(as2.DispositionProfile, spec.AS2.expectedMDN(c.SignerSHA256), wire.Bytes, evidence.SignerDER, c.VerifiedAt)
+	proof, err := as2.VerifyMDNCapture(spec.AS2.receiptProfile(), spec.AS2.expectedMDN(c.SignerSHA256), wire.Bytes, evidence.SignerDER, c.VerifiedAt)
 	if err != nil {
 		return nil, err
 	}

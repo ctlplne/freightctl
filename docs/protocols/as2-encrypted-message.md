@@ -349,13 +349,24 @@ receipt transport.
 
 The stock Mendelson b69 negative callback in
 [F594](../qualification/evidence/F594-as2-stock-negative-mdn-refusal.json)
-shows an open interoperability gap. Its signed error report contained bare
-line feeds, so the CMS digest failed against the transmitted bytes even
-though line-ending normalization made the signature verify. The selected
-byte-exact receipt profile returned HTTP 422 and kept the delivery pending.
-Keep that pending outcome visible while agreeing on a peer fix or an
-explicitly reviewed compatibility contract; a transport acknowledgment is
-not a verified receipt.
+contained bare line feeds in the human text of its signed error report. The
+default `as2-signed-disposition-sha256-v1` receipt profile checks the exact
+transmitted report and returns HTTP 422 for this peer output. For a trading
+partner with this verified behavior, select
+`"receipt_profile":"as2-signed-disposition-canonical-crlf-v1"` in the AS2
+delivery draft alongside `receipt_delivery_option`. The resulting
+`freightctl-as2-https-async-mdn-canonical-crlf-v1` definition is immutable
+and travels through the independent dispatch review. It permits bare LF only
+inside the first `text/plain` body of a signed `multipart/report`; headers,
+boundaries and the machine disposition must already use CRLF. Freightctl
+verifies the complete canonical report with the pinned CMS signer, parses
+that same verified report, and permits normalization only for negative
+dispositions. It retains and exports the original callback bytes, with the
+canonical signed report digest and selected profile in the receipt. A
+positive receipt with changed line endings still fails. A verified negative
+outcome remains ambiguous and cannot authorize a resend or file acceptance.
+[F595](../qualification/evidence/F595-as2-stock-negative-mdn-canonical.json)
+records the stock replay and the exact-profile refusal.
 
 A callback during publication receives HTTP 503 and `Retry-After`. Wait
 for the worker to settle or use `delivery-reconcile` after a lost worker's

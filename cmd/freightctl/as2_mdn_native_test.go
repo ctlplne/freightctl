@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/as2"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 )
 
@@ -323,6 +324,39 @@ func TestNativeAS2MDNVerification(t *testing.T) {
 		if err := verifyAS2MDN(append(arguments(path, signature), "--receipt-profile", dispositionProfile), output); err == nil || output.Len() != 0 {
 			t.Fatal("invalid or inconsistent signed disposition produced an observation")
 		}
+	}
+	// A stock peer signs canonical text, then emits bare LF in only the
+	// human text of a negative receipt. This explicit profile verifies the
+	// canonical signed bytes but never upgrades a changed positive report.
+	canonicalError := strings.Replace(processingError, "Received by the AS2 peer.",
+		"Received by the AS2 peer.\r\nstock diagnostic", 1)
+	_, signature = signed(canonicalError, "sha256")
+	certBytes := readFile("peer.der")
+	expected := as2.ExpectedMDN{Schema: 1, OriginalMessageID: messageID, FinalRecipient: "freightctl-peer",
+		ContentMIC: secure.Digest([]byte(original)), SignerPin: secure.Digest(certBytes)}
+	bareLF := strings.Replace(canonicalError, "\r\nstock diagnostic", "\nstock diagnostic", 1)
+	if _, err := as2.VerifyMDN(as2.DispositionProfile, expected, []byte(bareLF), readFile("signature.der"), certBytes, time.Now()); err == nil {
+		t.Fatal("the exact receipt profile accepted a changed signed report")
+	}
+	verified, err := as2.VerifyMDN(as2.CanonicalDispositionProfile, expected, []byte(bareLF), readFile("signature.der"), certBytes, time.Now())
+	if err != nil || verified.Disposition != "processed/error" || verified.ErrorCode != "decryption-failed" ||
+		verified.ReportSHA256 != secure.Digest([]byte(canonicalError)) || verified.ContentMICStatus != "absent" {
+		t.Fatalf("selected canonical negative receipt did not authenticate the complete report: %v", err)
+	}
+	for _, changed := range []string{
+		strings.Replace(bareLF, "Original-Message-ID:", "Original-Message-ID: changed-", 1),
+		strings.Replace(bareLF, "Disposition:", "Disposition:\n", 1),
+		strings.Replace(bareLF, "\nstock diagnostic", "\rstock diagnostic", 1),
+	} {
+		if _, err := as2.VerifyMDN(as2.CanonicalDispositionProfile, expected, []byte(changed), readFile("signature.der"), certBytes, time.Now()); err == nil {
+			t.Fatal("canonical profile accepted changed machine data or misplaced line ending")
+		}
+	}
+	canonicalPositive := strings.Replace(report, "Received by the AS2 peer.", "Received by the AS2 peer.\r\nstock diagnostic", 1)
+	_, signature = signed(canonicalPositive, "sha256")
+	positiveBareLF := strings.Replace(canonicalPositive, "\r\nstock diagnostic", "\nstock diagnostic", 1)
+	if _, err := as2.VerifyMDN(as2.CanonicalDispositionProfile, expected, []byte(positiveBareLF), readFile("signature.der"), certBytes, time.Now()); err == nil {
+		t.Fatal("canonical compatibility upgraded a changed positive receipt")
 	}
 	signed(processingError, "sha256")
 	runOpenSSL("cms", "-sign", "-binary", "-crlfeol", "-in", "report.mime", "-signer", "peer.pem",

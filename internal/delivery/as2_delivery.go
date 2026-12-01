@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	as2DeliveryProfile      = "freightctl-as2-https-sync-mdn-v1"
-	as2AsyncDeliveryProfile = "freightctl-as2-https-async-mdn-v1"
+	as2DeliveryProfile               = "freightctl-as2-https-sync-mdn-v1"
+	as2AsyncDeliveryProfile          = "freightctl-as2-https-async-mdn-v1"
+	as2CanonicalAsyncDeliveryProfile = "freightctl-as2-https-async-mdn-canonical-crlf-v1"
 )
 
 type AS2Selection struct {
@@ -27,6 +28,7 @@ type AS2Selection struct {
 	ReceiptReference  string                     `json:"receipt_signer_certificate_reference"`
 	ReceiptPin        string                     `json:"receipt_signer_certificate_sha256"`
 	ReceiptURL        string                     `json:"receipt_delivery_option,omitempty"`
+	ReceiptProfile    string                     `json:"receipt_profile,omitempty"`
 	ReceiverContract  *store.AS2ReceiverContract `json:"receiver_contract,omitempty"`
 	ReceiptRollover   *AS2ReceiptRollover        `json:"receipt_signer_rollover,omitempty"`
 }
@@ -59,7 +61,7 @@ func (a *AS2Definition) postRequest() secure.AS2PostRequest {
 
 func (a *AS2Definition) valid() bool {
 	return a != nil && ((a.Profile == as2DeliveryProfile && a.ReceiptURL == "") ||
-		(a.Profile == as2AsyncDeliveryProfile && a.ReceiptURL != "")) && a.postRequest().Valid() &&
+		((a.Profile == as2AsyncDeliveryProfile || a.Profile == as2CanonicalAsyncDeliveryProfile) && a.ReceiptURL != "")) && a.postRequest().Valid() &&
 		store.ValidID(a.Message.PreparedID) && a.Message.MessageID == "<"+a.Message.PreparedID+"@freightctl.invalid>" &&
 		as2SHA256.MatchString(a.Message.PreparationSHA256) && as2SHA256.MatchString(a.Message.SignedEntitySHA256) &&
 		as2SHA256.MatchString(a.SignerPin) && as2SHA256.MatchString(a.RecipientPin) &&
@@ -74,6 +76,7 @@ func (s *Service) createAS2Delivery(ctx context.Context, scope store.Scope, key 
 		!as2SHA256.MatchString(selected.PreparationSHA256) || !as2SHA256.MatchString(selected.ReceiptPin) ||
 		!secure.ValidAS2CertificateReference(selected.CAReference) || !secure.ValidAS2CertificateReference(selected.ReceiptReference) ||
 		(selected.ReceiptURL != "" && !secure.ValidAS2ReceiptURL(selected.ReceiptURL)) ||
+		(selected.ReceiptProfile != "" && (selected.ReceiptProfile != as2.CanonicalDispositionProfile || selected.ReceiptURL == "")) ||
 		!validAS2ReceiverContract(selected.ReceiverContract, selected.ReceiptURL) ||
 		!selected.ReceiptRollover.valid(selected.ReceiptPin) ||
 		r.FTPS != nil || r.DAV != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.Filename != "" ||
@@ -121,6 +124,9 @@ func (s *Service) createAS2Delivery(ctx context.Context, scope store.Scope, key 
 	}
 	if wire.ReceiptURL != "" {
 		wire.Profile = as2AsyncDeliveryProfile
+		if selected.ReceiptProfile == as2.CanonicalDispositionProfile {
+			wire.Profile = as2CanonicalAsyncDeliveryProfile
+		}
 	}
 	if !wire.valid() {
 		return nil, store.ErrState
@@ -160,7 +166,7 @@ func canonicalAS2Receipt(d *store.Delivery, spec *AS2Definition) (json.RawMessag
 		return nil, store.ErrState
 	}
 	m := o.MDN
-	if m.Profile != as2.DispositionProfile || m.Disposition != "processed" ||
+	if m.Profile != spec.receiptProfile() || m.Disposition != "processed" ||
 		m.MessageIDSHA256 != secure.Digest([]byte(spec.Message.MessageID)) || !spec.knowsReceiptSigner(m.SignerSHA256) ||
 		m.ContentMICStatus != "matched" || m.ContentMIC != spec.Message.SignedEntitySHA256 || m.ErrorCode != "" ||
 		!as2SHA256.MatchString(m.ReportSHA256) || !as2SHA256.MatchString(m.SignatureSHA256) ||

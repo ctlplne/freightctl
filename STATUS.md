@@ -764,6 +764,18 @@ one pending delivery and published no receipt or stock inbox file. A repeatable
 real PostgreSQL run confirms the refusal. D177 tracks an explicit peer or
 reviewed compatibility contract before this negative journey can qualify.
 
+[F595](docs/qualification/evidence/F595-as2-stock-negative-mdn-canonical.json)
+adds an explicit, reviewed asynchronous receipt profile that canonicalizes
+bare LF only in the human text of a signed negative MDN. The original F594
+stock sender-certificate rejection now reaches freightctl as a verified
+`processed/error: authentication-failed` callback: HTTP 204, ambiguous
+revision 6, one outbound attempt and no stock inbox file. The exported raw
+MIME matches the stock saved bytes; independent OpenSSL verifies the
+canonical report. The default exact profile still refuses that capture.
+D177 is resolved for this bounded peer behavior. Stock automatic callback
+retry, rollover, larger streams, native Linux and full AS2 qualification
+remain open.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

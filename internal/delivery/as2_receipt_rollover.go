@@ -40,6 +40,13 @@ func (a *AS2Definition) knowsReceiptSigner(pin string) bool {
 	return pin == a.ReceiptPin || (a.ReceiptRollover != nil && pin == a.ReceiptRollover.SuccessorPin)
 }
 
+func (a *AS2Definition) receiptProfile() string {
+	if a.Profile == as2CanonicalAsyncDeliveryProfile {
+		return as2.CanonicalDispositionProfile
+	}
+	return as2.DispositionProfile
+}
+
 func (a *AS2Definition) allowsReceiptSigner(pin string, now time.Time) bool {
 	r := a.ReceiptRollover
 	if r == nil {
@@ -100,7 +107,7 @@ func (c as2ReceiptCertificates) verify(spec *AS2Definition, capture []byte, now 
 		if !spec.allowsReceiptSigner(candidate.pin, now) {
 			continue
 		}
-		proof, err := as2.VerifyMDNCapture(as2.DispositionProfile, spec.expectedMDN(candidate.pin), capture, candidate.secret.Bytes, now)
+		proof, err := as2.VerifyMDNCapture(spec.receiptProfile(), spec.expectedMDN(candidate.pin), capture, candidate.secret.Bytes, now)
 		if err == nil {
 			return proof, candidate.secret.Bytes, nil
 		}
