@@ -915,6 +915,15 @@ stopped at a pristine workflow-template schema/forced-RLS mismatch before
 transfer; those security-sensitive journeys remain red. Windows unit, stock
 browser, broad PostgreSQL and metadata restore failures remain for FINISH.
 
+[F616](docs/qualification/evidence/F616-workflow-template-current-rls.json)
+updates the isolated workflow test template's exact current PostgreSQL profile
+from 79/78 to 83 public tables/82 with forced RLS after migration 82. The
+original clone-isolation and runtime-role denial test failed with the same
+native setup error on fresh PostgreSQL, then passed on a second fresh instance.
+The guard still refuses changed counts and nonempty template tables; migration
+checksums and runtime-role isolation remain enforced. The failed original
+encrypted FTPS/OpenPGP CI journeys stay red until native replay.
+
 [F612](docs/qualification/evidence/F612-native-terminal-batch.json)
 preserves all seven workflows and 17 jobs from the `2536117` source push:
 four workflows and 11 jobs passed; three workflows and six jobs failed.

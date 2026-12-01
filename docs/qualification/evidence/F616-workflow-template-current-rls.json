@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "F616",
+  "observed_at": "2026-12-01",
+  "base_candidate": "8bb431ff19275b8d52c2296cd22b813639bde4e8",
+  "qualification_claim": false,
+  "scope": "Restore the exact current-source PostgreSQL schema and forced-RLS guard for isolated workflow test clones, which blocked the encrypted FTPS/OpenPGP native security journey before transfer assertions.",
+  "original_failure": {
+    "source_candidate": "4f34c911acf6db4db950cc6b315c57f1725567c1",
+    "workflow_run_id": 46645091222,
+    "linux_arm_job_id": 142634114951,
+    "linux_x86_job_id": 142634115446,
+    "failed_step": "Encrypted FTPS workflow with independent OpenPGP recipient",
+    "observed_result": "The first subcase failed at fixture setup with empty workflow template schema or RLS profile differs. No FTPS transfer or OpenPGP assertion ran. Both broader Linux jobs and their original security-sensitive journeys remain failed."
+  },
+  "focused_local_red": {
+    "test": "TestWorkflowTemplateClonesKeepDatabasesAndRuntimeAuthoritySeparate",
+    "postgresql": "Fresh task-owned PostgreSQL 16, loopback publication, 192 MiB RAM and one CPU",
+    "result": "The unchanged test failed with the same template schema/RLS error before creating a clone.",
+    "private_log_bytes": 294,
+    "private_log_sha256": "977b4fb7724cfe4320c05953c5702f5fc255892b5ea495af622e0d0f6f6456da"
+  },
+  "change": "The strict workflow template profile now requires exactly 83 public regular tables and 82 with row-level security enabled and forced, matching the current 82-migration source. It still rejects any different count and any nonempty domain table. Every clone still reruns migration checksum verification and runtime-role RLS checks, and the template denies runtime CONNECT.",
+  "focused_local_green": {
+    "test": "The original test passed on a second fresh task-owned PostgreSQL instance. It created two separate cloned databases, checked that domain state did not cross clones, and required PostgreSQL permission denial when the runtime role tried to connect to the template.",
+    "private_log_bytes": 60,
+    "private_log_sha256": "478c907790be5f7ae6fe437e87d28ab9ffb7e9129bbad170adc62a3e45a49640",
+    "affected_static": "Go vet with the integration tag passed for internal/workflow; gofmt and diff whitespace checks were clean; the source metadata profile still reports migration 82."
+  },
+  "cleanup": "Both F616 PostgreSQL containers were removed by their task-owned label-checked harness. Ignored private DSNs and raw logs remain outside Git.",
+  "limits": "This repairs a test setup gate, not the FTPS or OpenPGP implementation. The original native runs stay red. The encrypted journey, broad PostgreSQL failures, independent peer checks and final-source security require a fresh native replay; nonsecurity CI investigation and repair remain deferred until FINISH under S003."
+}
