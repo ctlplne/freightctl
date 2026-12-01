@@ -281,6 +281,12 @@ time. A historical export uses that stored certificate and time. An exact
 committed callback can still replay after its certificate file is removed.
 A newly seen reply signed with an expired predecessor remains unconfirmed,
 even if its HTTP Date falls within the overlap.
+[F604](../qualification/evidence/F604-as2-stock-successor-mdn-retry.json)
+observes one stock positive MDN signed under a preapproved successor pin,
+followed by an automatic retry after a lost HTTP 204. The stock peer's
+signing key was installed in its active database-backed keystore by a
+task-owned setup class; this does not establish its GUI onboarding flow
+or a completed operational key rotation.
 [RFC 4130 section 8](https://www.rfc-editor.org/rfc/rfc4130.html#section-8)
 
 ## Recover the original signed receipt

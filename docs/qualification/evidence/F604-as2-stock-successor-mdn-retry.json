@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "id": "F604",
+  "observed_at": "2026-12-01",
+  "base_candidate": "768c9078cf69dc49556dce7e7be2ba83468e6317",
+  "qualification_claim": false,
+  "scope": "One stock Mendelson b69 positive asynchronous MDN signed by an explicitly approved successor certificate, then retried after the callback's committed HTTP 204 reply was lost.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "setup_failures_retained": [
+    {
+      "fixture": "F601",
+      "cause": "The stock database-backed signing keystore held only the successor public certificate. Stock verified the inbound message but could not sign its MDN with that fingerprint.",
+      "private_driver_log_bytes": 3845,
+      "private_driver_log_sha256": "5ab62a04a33324d236a1d671022801cc370fdfe3507cbb6a3cccbbe560ece002"
+    },
+    {
+      "fixture": "F602",
+      "cause": "Importing the successor private key into the on-disk PKCS12 file did not update the stock server's active database-backed signing keystore. The same stock signing failure remained.",
+      "private_driver_log_bytes": 3845,
+      "private_driver_log_sha256": "ac43804e2724ab8ae3f4e2507b5c402f32b9aba4229799755d288317a1c3a9ce"
+    },
+    {
+      "fixture": "F603",
+      "cause": "The stock server signed the MDN after its active keystore was updated, but the earlier test relay preopened an idle TLS connection to freightctl. That listener timed out the handshake before the peer's later callback arrived.",
+      "private_driver_log_bytes": 3044,
+      "private_driver_log_sha256": "d8a7437b7bc72875b181ea44657d20c19dfbf2b939b38662efcaf56f204f222c"
+    }
+  ],
+  "peer_setup": {
+    "stock_application": "Mendelson opensource AS2 1.1 build 69, unchanged as2.jar",
+    "application_jar": {
+      "bytes": 4025963,
+      "sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667"
+    },
+    "task_setup_class": {
+      "bytes": 4991,
+      "sha256": "3d726d821afe139f8cd70046874dfda6a2d0bff3ea47197b47c04f8015090c01"
+    },
+    "key_setup": "The task-owned setup class installed the successor private-key entry into the stock server's active database-backed signing keystore, then selected that fingerprint for the local MDN signer. It did not modify the stock AS2 application jar or receipt implementation. This is a fixture setup, not proof of stock GUI certificate onboarding.",
+    "runtime": "Isolated Linux/arm64 peer with read-only root, 256 MiB RAM and one CPU; fresh PostgreSQL 16 with 192 MiB RAM and one CPU; loopback-only publication.",
+    "observed_memory_after_journey": "190 MiB / 256 MiB",
+    "stock_message_log": {
+      "bytes": 6921,
+      "sha256": "9795c726abca55b1d43f8f05fb4cac88cdd283e03d37139d70f41ee9f2a82032"
+    }
+  },
+  "approved_rollover": {
+    "primary_certificate_sha256": "65041d26ec8a1330340c010f455b41c0f5020195d355542204a8eba23ffa595f",
+    "successor_certificate_sha256": "e6813504ef3a57eb86352f553c8067f1322866f891b7658da8d6263d8df1d04a",
+    "accept_from": "2026-12-01T10:30:20Z",
+    "previous_verify_until": "2026-12-01T12:30:20Z",
+    "source": "The immutable delivery definition carried both certificate references, both pins and the UTC overlap window before the artifact POST."
+  },
+  "stock_observation": "Stock verified the inbound signed artifact, signed its processed MDN with the successor key alias, recorded NoHttpResponseException after the task relay withheld the first 204, scheduled retry 1/10 after 30 seconds, then recorded HTTP 204 and one 16-byte inbox file.",
+  "first_callback": {
+    "body_bytes": 3951,
+    "body_sha256": "4ca93dde3e0e7ce1452a3b0585b2265d75bf52f99fa1abbbeb6909b069f4682b",
+    "message_id_sha256": "78314aeaa4a7437fe09e9022405b2b5c69157f1ffbb1c46dfba53f318c9e0677",
+    "http_date": "Tue, 01 Dec 2026 11:30:25 UTC",
+    "freightctl_http_status": 204,
+    "peer_received_status": false
+  },
+  "retry_callback": {
+    "body_bytes": 3951,
+    "body_sha256": "4ca93dde3e0e7ce1452a3b0585b2265d75bf52f99fa1abbbeb6909b069f4682b",
+    "message_id_sha256": "78314aeaa4a7437fe09e9022405b2b5c69157f1ffbb1c46dfba53f318c9e0677",
+    "http_date": "Tue, 01 Dec 2026 11:31:00 UTC",
+    "freightctl_http_status": 204,
+    "peer_received_status": true,
+    "header_difference": "Only unsigned HTTP Date changed; all other captured callback headers and signed body bytes matched."
+  },
+  "delivery": {
+    "before_receipt": {"state": "ambiguous", "revision": 5, "attempts": 1, "fence": 1},
+    "after_retry": {"state": "succeeded", "revision": 6, "attempts": 1, "fence": 1},
+    "verified_profile": "as2-signed-disposition-sha256-v1",
+    "disposition": "processed",
+    "content_mic_status": "matched",
+    "verified_signer_certificate_sha256": "e6813504ef3a57eb86352f553c8067f1322866f891b7658da8d6263d8df1d04a",
+    "business_acceptance": "unknown",
+    "receiver_durability": "unknown"
+  },
+  "independent_receipt_check": {
+    "method": "OpenSSL CMS verified the exact binary signed MIME against the successor certificate; freightctl export equaled the captured MIME and its MIC equaled the prepared signed entity.",
+    "exported_mime": {"bytes": 4090, "sha256": "9ae0097905426ad9c16a8f75f0e1376eaef574344a3bf583b9b9692eaf75b628"},
+    "verified_signed_report": {"bytes": 1065, "sha256": "ac5dcf54fc9f7c9d20da49d77a4faed9c4d49cdf6af2aafae813e4ad54c7d71d"}
+  },
+  "driver_log": {"bytes": 205, "sha256": "d181e86022ebb8c85d5d8127a1e97b79b697af56f4d033f524a0f48f0ca8e4be"},
+  "cleanup": "The label-verified F604 peer and network and its fresh PostgreSQL container were removed. Ignored private setup, raw captures, logs and credentials were retained without publication.",
+  "limits": "This proves one successor-signed stock positive MDN and one automatic replay under an already approved overlap. Stock GUI onboarding, old-signer cutoff at the peer, a new certificate with a distinct sender role, PostgreSQL restart, larger streams, native Linux freightctl and full AS2 qualification remain open. The positive MDN does not prove downstream business acceptance or durable receiver custody."
+}

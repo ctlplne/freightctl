@@ -834,6 +834,19 @@ The original 75 refusal tests, seven metadata summary tests and binary
 schema check pass locally. The original CI run remains failed; a new
 native replay and all other mandatory gates remain due.
 
+[F604](docs/qualification/evidence/F604-as2-stock-successor-mdn-retry.json)
+qualifies one positive stock Mendelson b69 MDN signed by a separately
+approved successor certificate during an overlap window. The first stock
+fixture lacked its private key; a file-only key import did not reach the
+stock database-backed keystore; a later test relay opened TLS too early.
+Those failed setups remain retained. A clean task-owned peer with the
+key installed in its active stock keystore signed the MDN. Freightctl
+verified that successor pin and matched MIC, committed succeeded revision 6,
+and acknowledged a stock automatic retry after the first 204 was lost.
+The stock application jar was unchanged. Stock GUI onboarding, actual
+new-key rotation, cutoff refusal, larger streams and full AS2 qualification
+remain open.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6
