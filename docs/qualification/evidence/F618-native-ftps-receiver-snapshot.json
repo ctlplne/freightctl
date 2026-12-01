@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "id": "F618",
+  "observed_at": "2026-12-01",
+  "base_candidate": "e327edbbd21f75202e7c0ab8e68fe2a19ce551d3",
+  "qualification_claim": false,
+  "scope": "Preserve the original cfdf5f5 CI batch and repair the exact current-schema receiver snapshot guard that stopped encrypted FTPS and lost-reply security assertions before read-only comparison.",
+  "original_batch": {
+    "source_candidate": "cfdf5f5b3f7bdd0e12c8394a805247f7dca258cd",
+    "original_workflows": 15,
+    "terminal_workflows": 15,
+    "successful_workflows": 12,
+    "failed_workflows": 3,
+    "original_jobs": 31,
+    "successful_jobs": 24,
+    "failed_jobs": 7,
+    "completion_metadata_sha256": "c6fd2f31556a6ef0e9e632e61d4a60a103db44554ae0f56fd0a9ce3fcf0e0f6b",
+    "no_original_cancellation_or_substitution": true,
+    "failed_workflow_ids": [46651541787, 46651541794, 46651541885]
+  },
+  "security_triage": {
+    "dav_stock_peer": "Run 46651541794, jobs 142656763132 ARM and 142656763788 x86, again failed the enforcing unmodified rclone source/binary security step before stock DAV application. The source-findings gate reports symbol GO-2026-6974 and package GO-2026-6975; module-only GO-2026-5932 is not treated as reachable. D180 remains open without suppressions. Both ordinary freightctl DAV lost-MOVE and custody-peer steps passed; they do not qualify stock rclone application.",
+    "linux_original": "Run 46651541885, native PostgreSQL jobs 142656766854 x86 and 142656766893 ARM, failed the broad real PostgreSQL step and the later encrypted FTPS/OpenPGP step. The first relevant receiver failure on both is receiver table observation incomplete 82, from a snapshot helper still requiring 78 non-event public tables. Current migration 82 has 83 public tables including events. All affected lost-reply, encrypted-recipient and rotation cases remain failed on original source; the source security, pinned FTP engine/race, OpenSSL AS2 verification, durable AS2 and independent image-scan steps passed on both architectures. The original ARM and x86 logs are retained only in ignored private evidence with SHA256 338d83bdd2756e7eddcb5bc3453dd775fe74a85c91faf5012ec8214df2283d5e and fb4508a1bdbd62a58e5ca47dbd983166298a36c260e55fd10ec84fb9bee9f427.",
+    "other_original_failures": "Windows unit job 142656762793 failed its unit-check step; both Linux metadata restore jobs 142656766718 and 142656766853 failed their restore step. The later stock FTPS producer step failed while building its peer on both Linux jobs. These nonsecurity application/restore/build failures remain red and detailed log investigation is deferred to FINISH under S003."
+  },
+  "focused_red": {
+    "test": "TestGovernedFTPSLostActualCompletionNeverResendsAndReconcilesReadOnly",
+    "environment": "Fresh task-owned PostgreSQL 16 on loopback, 192 MiB RAM and one CPU",
+    "result": "The unchanged stage and rename lost-reply subcases both failed with receiver table observation incomplete 82 before comparing any read-only reconciliation effect.",
+    "private_log_bytes": 788,
+    "private_log_sha256": "e29ba12de86cee437a495e9ef3bd7562e2dd5195acf3717c496d1b83553c6d32"
+  },
+  "repair": "Keep the receiver snapshot exhaustive and strict: require exactly 82 public non-event tables after migration 82, then compare the digest of every table and original event before and after reconciliation. No payload, authority, read-audit or outcome assertion was relaxed. Production transfer code is unchanged.",
+  "focused_green": {
+    "same_test": "The unchanged stage and rename subcases passed on a second fresh PostgreSQL instance; private log SHA256 68290c5d437a52969096544634fdb8ce46afc3a377821ab111d0db6f2a1bdb99.",
+    "related_tests": "Five affected FTPS recovery families passed on a third fresh PostgreSQL instance: lost stage/rename replies, sixteen explicit/implicit GnuPG encrypted recipient cases, four recipient rotation/revocation cases, four registered lost-reply cases and eight registered revocation/readback cases. Each kept its independent receiver, exact bytes, authority and no-resend assertions.",
+    "independent_peer": "Fresh synthetic GnuPG 2.4.9-r1 peer in a task-owned 128 MiB, one-CPU, network-disabled container. The pinned peer image was sha256:be51ecca89ff1ba7e238954efbb5f02b51a63760610c0a9f506ca29b8769259a; private fixture manifest SHA256 20e449d0a7ce799395735d889e87f16fde2247e9d50f7df976334eb03fc6363f.",
+    "private_log_bytes": 9149,
+    "private_log_sha256": "0b1d6a94fe599abc625fc7798e7a36e6511a632a405847fc02b4db8f697908e2"
+  },
+  "setup_limits": "Two broader local attempts stopped in fixture setup: first no PGP manifest reference, then a native GnuPG fixture without the Docker image identity required by these exact tests. They did not test encryption outcomes. The final run used the pinned Docker GnuPG peer and passed. The OpenPGP.js AEAD case has no local pinned peer replay; it remains failed on both original native jobs.",
+  "affected_checks": "Go vet with integration tag for internal/workflow and diff whitespace checks passed. The enabled Gitleaks pre-push guard remains required.",
+  "cleanup": "All F618 PostgreSQL instances were removed by exact label-checked task harnesses. The F618 GnuPG peer container used --rm; the task-owned image was removed after proof. Only ignored private fixture manifests and raw logs remain.",
+  "limits": "Original native Linux jobs and encrypted FTPS/OpenPGP steps remain failed; F618 has only focused local proof until a fresh source replay. The stock FTPS producer build failure, Windows unit, restore failures, stock DAV D180, full customer journeys, final-source security, deployment and independent adoption remain open."
+}

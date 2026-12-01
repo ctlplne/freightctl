@@ -936,6 +936,21 @@ signed fixed evidence, independent J12 and incumbent comparison remain open.
 The previous `cfdf5f5` CI batch is still running; this local result does not
 change any original native job's status.
 
+[F618](docs/qualification/evidence/F618-native-ftps-receiver-snapshot.json)
+preserves all 15 original `cfdf5f5` workflows and 31 terminal jobs: 12
+workflows/24 jobs passed, three workflows/seven jobs failed. Both native Linux
+real PostgreSQL and encrypted FTPS/OpenPGP steps failed because the receiver
+snapshot helper still demanded 78 non-event tables after migration 82 created
+82. The strict guard now requires 82 and still compares every receiver table
+and original event across read-only recovery. The unchanged lost-reply test
+failed on fresh PostgreSQL before the edit, then passed on another fresh
+instance. Five affected recovery families, including 16 independently
+decrypted GnuPG recipient cases and current revocation, passed with a pinned
+bounded GnuPG peer on fresh PostgreSQL. Original native failures stay red until
+replay; the AEAD/OpenPGP.js case has no local peer replay. Stock DAV source
+security again blocks on D180's reachable rclone findings. Windows unit,
+metadata restore and stock FTPS producer build failures remain for FINISH.
+
 [F612](docs/qualification/evidence/F612-native-terminal-batch.json)
 preserves all seven workflows and 17 jobs from the `2536117` source push:
 four workflows and 11 jobs passed; three workflows and six jobs failed.

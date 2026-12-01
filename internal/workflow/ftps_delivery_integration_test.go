@@ -184,7 +184,9 @@ func snapshotReceiverReads(t *testing.T, r *fixture) receiverReadSnapshot {
 	}
 	err = rows.Err()
 	rows.Close()
-	if err != nil || len(tables) != 78 {
+	// Migration 82 has 83 public tables, including the separately compared
+	// events table. Refuse a partial receiver snapshot on schema drift.
+	if err != nil || len(tables) != 82 {
 		t.Fatal("receiver table observation incomplete", len(tables), err)
 	}
 	for _, name := range tables {
