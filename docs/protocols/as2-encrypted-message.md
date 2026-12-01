@@ -414,6 +414,16 @@ the same ciphertext a different Message-ID is refused. An unconfirmed
 commit can leave an unreferenced sealed object for custody reconciliation.
 [RFC 4130, section 5.5](https://www.rfc-editor.org/rfc/rfc4130.html#section-5.5)
 
+The stock Mendelson b69 sender creates a new HTTP `Date` for each upload, so
+its default resend is a changed request and receives HTTP 409. In the
+[F592](../qualification/evidence/F592-as2-stock-exact-sync-retry.json)
+journey, the stock uploader's per-send header setting kept Date fixed for
+one immutable AS2 message and its retry. After a lost reply and receiver
+restart, the stock sender received the original signed MDN; PostgreSQL kept
+one file and receipt. Do not keep a frozen Date in a partner-wide setting:
+new messages need their own Date and review. This proof does not establish
+default stock retry compatibility or receiver business processing.
+
 When the pinned sender's signature verifies and the signed MIME entity
 uses an unsupported payload format, the synchronous receiver returns a
 signed `processed/error: unexpected-processing-error` MDN. The report

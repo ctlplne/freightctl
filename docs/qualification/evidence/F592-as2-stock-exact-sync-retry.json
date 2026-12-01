@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "F592",
+  "observed_at": "2026-12-01",
+  "base_candidate": "778e41b",
+  "qualification_claim": false,
+  "scope": "One stock Mendelson b69 synchronous AS2 sender retry after the first signed MDN response was lost, with freightctl receiver restart between attempts.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "first_failure": "The stock uploader creates a fresh HTTP Date for each upload. Reusing one immutable AS2Message after the first reply was lost produced HTTP 409 on the second upload because freightctl binds the original request headers, Date and ciphertext. The first request had already committed one file and receipt. The same failure was reproduced in a separate isolated stock run and its stock stdout retained.",
+    "stock_source": "de/mendelson/comm/as2/send/MessageHttpUploader.java lines 633-637 in the unmodified b69 source archive",
+    "red_driver_log": {"bytes": 367, "sha256": "30577f6d736426791ec70e871fd46dd1062a23783e91639492c15c432cf02098"},
+    "reproduced_red_driver_log": {"bytes": 368, "sha256": "f395b9fd926a7310f7e83d8c9cd8e27ebba7a2e551aea70fd85634c5a222efe7"},
+    "reproduced_red_stock_stdout": {"bytes": 6809, "sha256": "916376eebd997a80a0d0a8c49ba7af3b6ba489ab3a29816b6e3116e226fd9b4c"}
+  },
+  "green": {
+    "peer": {
+      "name": "Mendelson opensource AS2",
+      "version": "1.1 build 69",
+      "stock_archive_sha256": "2a739c2256360abce4664b70b000e0c7f09a982c28c0aeee64c6eddfba294ddf",
+      "unmodified_application_jar_sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667",
+      "mode": "A task-owned Java harness called stock AS2MessageCreation once and stock MessageHttpUploader twice on the same AS2Message object. The stock HttpConnectionParameter per-send header map held the original Date across the two uploads. No partner-wide Date setting or stock application change was used.",
+      "isolation": "Internal task-owned Docker network with no published ports; non-root read-only stock container root, 256 MiB and one CPU. Task-owned PostgreSQL 16.15 used 192 MiB, one CPU and loopback-only publication. Byte relays preserved end-to-end TLS and AS2 bytes; the first relay withheld only the encrypted HTTPS reply after the receiver had committed file and receipt objects.",
+      "measured_startup_memory": "173.6 MiB / 256 MiB"
+    },
+    "receiver": {"host": "darwin/arm64", "schema": 81},
+    "sender_payload": {"bytes": 34, "sha256": "e6a9f43031a66d87864e9f036eb3d79cd3dff379a5aef2ffc5d63aabbd49f2a1"},
+    "stock_wire": {"bytes": 3823, "sha256": "1515ae65b0efdca42925933c1460148d90b6e6ac837d23918d3c93b8a157f797"},
+    "stock_raw_mdn": {"bytes": 3384, "sha256": "ca13e93517ab3409d71a39f7277cfbc9e74120382dece883f514b3a4562f94b4"},
+    "assertions": [
+      "Stock uploader's first signed encrypted POST committed one exact 34 byte file and signed synchronous receipt. The test-only relay withheld 3886 bytes of encrypted reply after those objects existed; Mendelson reported a lost connection rather than accepting a receipt.",
+      "The freightctl receiver process stopped and a fresh receiver process reopened the same PostgreSQL metadata and custody. Stock uploader sent the same AS2Message object with its original Message-ID and a per-send pinned Date. The second POST returned the original sealed MDN, which Mendelson parsed as processed and verified for SHA-256 signature and matching MIC.",
+      "An independent PostgreSQL observer counted one inbound request key, file ID and receipt object before and after retry. Exact file and receipt object names and SHA-256 digests did not change. The stock raw MDN digest matched the retained receipt; no second file acceptance or receipt was created.",
+      "Without the per-send fixed Date, stock b69's default retry was refused as changed request meaning. This proof qualifies only the explicitly configured exact resend, not its default retry behavior or any receiver business processing."
+    ],
+    "final_transport_log": {"bytes": 308, "sha256": "98100c0afcaa178518c63791fd886e7605826eb566eb7a362c80e86bf3444565"},
+    "stock_current_message_log": {"bytes": 3158, "sha256": "6a42bbbf8a86cd1fc7488afcdb2a5ab50df7cedda0db0587465217f80c83468f"},
+    "stock_stdout_log": {"bytes": 6645, "sha256": "8fe318e0b9d87ef897330ce86cd00a7fe4c891774f0f861ba63f77915453e03b"},
+    "first_relay_log": {"bytes": 12, "sha256": "afed9c0ce78472afd06f246f78f25ef3f5cb97ebe12cf652860052118d19ba3d"},
+    "replay_relay_log": {"bytes": 12, "sha256": "afed9c0ce78472afd06f246f78f25ef3f5cb97ebe12cf652860052118d19ba3d"}
+  },
+  "static_checks": ["Java harness compiled with pinned JDK", "Python harness syntax passed", "retained evidence hashes checked", "qualification record references checked", "diff whitespace checked"],
+  "remaining": "Stock default Date-changing resend remains incompatible with exact retry. Asynchronous sender retry, rollover, larger streams, native Linux and complete AS2 qualification remain open. All baseline parity rows, twelve customer journeys and AX01-AX08 remain open."
+}

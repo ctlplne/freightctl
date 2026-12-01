@@ -733,6 +733,17 @@ retained an ambiguous callback. A repeated worker invocation did not POST
 again; the retained receipt hash matched the stock raw MDN. Stock retry,
 rollover, larger streams, native Linux and full AS2 qualification remain due.
 
+[F592](docs/qualification/evidence/F592-as2-stock-exact-sync-retry.json)
+records a stock Mendelson b69 sender retry after a lost synchronous MDN.
+The default stock uploader regenerated HTTP Date, so the second request
+received 409 even though the first had committed one file and receipt. A
+per-send Date override kept the exact message binding across both stock
+uploads. After a freightctl receiver restart, the retry returned the original
+signed MDN, which Mendelson verified for signature and MIC. PostgreSQL still
+had one request, file and receipt with unchanged object hashes. The default
+Date-changing resend, asynchronous retry, rollover, larger streams, native
+Linux and complete AS2 qualification remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6
