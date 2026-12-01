@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -174,5 +175,47 @@ func TestActivityReportCLIRecountsScopedEventsAgainstHistory(t *testing.T) {
 	commandWire, err := os.ReadFile(commandOutput)
 	if err != nil || json.Unmarshal(commandWire, &envelope) != nil || json.Unmarshal(envelope.Payload, &snapshot) != nil || snapshot.Report.Total != 2 {
 		t.Fatal("CLI command signed the wrong event set", err)
+	}
+	definition := store.ActivityReportDefinitionInput{RequestKey: "saved-cli", Name: "Saved CLI", WindowSeconds: 3600, Kinds: []string{"ActivityReportCLI", "SavedZero"}}
+	wire, _ = json.Marshal(definition)
+	if err = os.WriteFile(file, wire, 0600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err = runActivityReportDefinition(ctx, "audit-report-definition-save", o, "", "", 20, "", 100, 8<<20, "", &out); err != nil {
+		t.Fatal(err)
+	}
+	var saved store.ActivityReportDefinition
+	if json.Unmarshal(out.Bytes(), &saved) != nil || !store.ValidID(saved.ID) {
+		t.Fatal("CLI did not save a durable report definition")
+	}
+	out.Reset()
+	if err = runActivityReportDefinition(ctx, "audit-report-definition-list", o, "", "", 20, "", 100, 8<<20, "", &out); err != nil {
+		t.Fatal(err)
+	}
+	var savedPage store.ActivityReportDefinitionPage
+	if json.Unmarshal(out.Bytes(), &savedPage) != nil || len(savedPage.Definitions) != 1 || savedPage.Definitions[0].ID != saved.ID {
+		t.Fatal("CLI list did not return the owned report definition")
+	}
+	savedOutput := filepath.Join(t.TempDir(), "saved-report.json")
+	if err = run([]string{"audit-report-definition-export", "--dsn-file", refs[1], "--token-file", token,
+		"--tenant", scope.Tenant, "--partner", scope.Partner, "--report-definition-id", saved.ID,
+		"--audit-key-file", key, "--output", savedOutput}); err != nil {
+		t.Fatal("CLI command did not run saved definition", err)
+	}
+	savedWire, err := os.ReadFile(savedOutput)
+	if err != nil || json.Unmarshal(savedWire, &envelope) != nil || json.Unmarshal(envelope.Payload, &snapshot) != nil || snapshot.Report.Total != 2 || snapshot.Report.Counts[1].Count != 0 || bytes.Contains(savedWire, []byte("cli-private-sentinel")) {
+		t.Fatal("saved CLI export changed counts or leaked payload", err)
+	}
+	selectorsWire, err := os.ReadFile(savedOutput + ".selectors.json")
+	var savedSelectors store.ActivityReportRequest
+	if err != nil || json.Unmarshal(selectorsWire, &savedSelectors) != nil || savedSelectors.From != snapshot.Report.From || savedSelectors.Until != snapshot.Report.Until || len(savedSelectors.Kinds) != 2 {
+		t.Fatal("saved CLI export omitted exact independently verifiable selectors", err)
+	}
+	verifier := exec.CommandContext(ctx, "python3", "../../scripts/verify-audit.py", "--export", savedOutput,
+		"--trusted-key", public, "--tenant", scope.Tenant, "--partner", scope.Partner,
+		"--report-request", savedOutput+".selectors.json")
+	if proof, err := verifier.CombinedOutput(); err != nil || !bytes.Contains(proof, []byte("verified")) {
+		t.Fatalf("stock OpenSSL independent saved report verification failed: %v %s", err, proof)
 	}
 }

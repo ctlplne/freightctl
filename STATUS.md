@@ -5,6 +5,15 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F627](docs/qualification/evidence/F627-saved-activity-report-definitions.json)
+adds immutable actor-owned report definitions in migration83. A saved selector
+uses a bounded rolling window; each manual run fixes it to current PostgreSQL
+time before the signed export. Browser,HTTPS and CLI use root audit_read and
+the same normalized selector contract. Fresh real-PostgreSQL store/API/CLI
+tests, browser controls,TypeScript and affected static checks pass. Automatic
+scheduled runs,retention and delivery remain open. The preceding `0a113b4`
+CI batch is still underway; its native artifact-browser workflow passed.
+
 [F445](docs/qualification/evidence/F445-resume-native-terminal.json) preserves
 all17 original workflows/37 terminal jobs:33success,fourfailed. All16 named
 baseline security gates and both full stock DAV acquisition bundles pass.

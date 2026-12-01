@@ -8,6 +8,21 @@ export interface ActivityReportRequest {
   from: string;
   until: string;
 }
+export interface ActivityReportDefinitionInput {
+  request_key: string;
+  name: string;
+  actor_id?: string;
+  resource_id?: string;
+  kinds: string[];
+  window_seconds: number;
+}
+export interface ActivityReportDefinition extends ActivityReportDefinitionInput {
+  id: string;
+  creator_actor_id: string;
+  definition_hash: string;
+  created_at: string;
+  created_event_id: string;
+}
 export interface ActivityReportResult {
   profile: "event-activity-counts-v1";
   tenant_id: string;
@@ -57,6 +72,60 @@ function micros(value: string): bigint {
   const fraction =
     value[19] === "." ? value.slice(20, -1).padEnd(6, "0") : "000000";
   return BigInt(at) * 1000n + BigInt(fraction.slice(3));
+}
+export function normalizeActivityReportDefinition(value: unknown): ActivityReportDefinitionInput {
+  const o = exact(value, ["request_key", "name", "kinds", "window_seconds"], ["actor_id", "resource_id"]);
+  if (typeof o.request_key !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(o.request_key) ||
+    typeof o.name !== "string" || !/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}$/.test(o.name) ||
+    !Number.isSafeInteger(o.window_seconds) || (o.window_seconds as number) < 1 || (o.window_seconds as number) > 31 * 24 * 3600) bad();
+  const report = normalizeActivityReport({
+    from: "2026-01-01T00:00:00Z", until: "2026-01-02T00:00:00Z", kinds: o.kinds,
+    ...(o.actor_id !== undefined ? { actor_id: o.actor_id } : {}),
+    ...(o.resource_id !== undefined ? { resource_id: o.resource_id } : {}),
+  });
+  return { request_key: o.request_key as string, name: o.name as string,
+    kinds: report.kinds, window_seconds: o.window_seconds as number,
+    ...(report.actor_id ? { actor_id: report.actor_id } : {}),
+    ...(report.resource_id ? { resource_id: report.resource_id } : {}),
+  };
+}
+export function asActivityReportDefinition(value: unknown, identity: Session["identity"]): ActivityReportDefinition {
+  try {
+    const o = exact(value, ["id", "request_key", "name", "kinds", "window_seconds", "creator_actor_id", "definition_hash", "created_at", "created_event_id"], ["actor_id", "resource_id"]);
+    const input = normalizeActivityReportDefinition({ request_key: o.request_key, name: o.name, kinds: o.kinds,
+      window_seconds: o.window_seconds, ...(o.actor_id ? { actor_id: o.actor_id } : {}),
+      ...(o.resource_id ? { resource_id: o.resource_id } : {}) });
+    if (!id(o.id) || id(o.creator_actor_id) !== identity.actor_id || !id(o.created_event_id) ||
+      typeof o.definition_hash !== "string" || !/^[0-9a-f]{64}$/.test(o.definition_hash)) bad();
+    return { ...input, id: o.id as string, creator_actor_id: identity.actor_id,
+      definition_hash: o.definition_hash, created_at: reportInstant(o.created_at), created_event_id: o.created_event_id as string };
+  } catch {
+    throw new ApiError("invalid_server_response", 502);
+  }
+}
+export function asActivityReportDefinitionPage(value: unknown, identity: Session["identity"]): { definitions: ActivityReportDefinition[]; next?: string } {
+  try {
+    const o = exact(value, ["definitions"], ["next"]);
+    if (!Array.isArray(o.definitions) || o.definitions.length > 20) bad();
+    const definitions = o.definitions.map((d) => asActivityReportDefinition(d, identity));
+    if (o.next !== undefined && (!id(o.next) || definitions.length !== 20 || definitions.at(-1)?.id !== o.next)) bad();
+    for (let i = 1; i < definitions.length; i++) if (definitions[i - 1]!.id >= definitions[i]!.id) bad();
+    return { definitions, ...(o.next ? { next: o.next as string } : {}) };
+  } catch {
+    throw new ApiError("invalid_server_response", 502);
+  }
+}
+export function asSavedActivityReportExport(value: unknown, identity: Session["identity"], definition: ActivityReportDefinition) {
+  try {
+    const o = exact(value, ["selectors", "envelope"]);
+    const selectors = normalizeActivityReport(o.selectors);
+    if (selectors.kinds.join("\0") !== definition.kinds.join("\0") ||
+      selectors.actor_id !== definition.actor_id || selectors.resource_id !== definition.resource_id ||
+      micros(selectors.until) - micros(selectors.from) !== BigInt(definition.window_seconds) * 1000000n) bad();
+    return { selectors, envelope: asSignedActivityReport(o.envelope, identity, selectors) };
+  } catch {
+    throw new ApiError("invalid_server_response", 502);
+  }
 }
 export function normalizeActivityReport(value: unknown): ActivityReportRequest {
   const o = exact(

@@ -122,6 +122,31 @@ test("signed report pins selectors and checks the fixed row count before save", 
   assert.equal(t.calls[0].rest[1], 24 << 20);
 });
 
+test("saved report pins a rolling definition and verifies the selected signed window", async () => {
+  const t = transport();
+  const definition = {
+    id: id(9), creator_actor_id: id(3), created_event_id: id(10), created_at: "2026-11-06T00:00:01Z",
+    definition_hash: "a".repeat(64), request_key: "morning-1", name: "Morning exchange",
+    kinds: ["DeliveryTransitioned", "FileAccepted"], window_seconds: 86400,
+  };
+  t.result(definition);
+  const saved = await t.api.saveActivityReportDefinition({ request_key: "morning-1", name: "Morning exchange",
+    kinds: ["FileAccepted", "DeliveryTransitioned"], window_seconds: 86400 });
+  assert.equal(saved.id, definition.id);
+  assert.deepEqual(JSON.parse(t.calls[0].options.body).kinds, definition.kinds);
+  t.result({ definitions: [definition] });
+  const page = await t.api.activityReportDefinitions();
+  assert.equal(page.definitions[0].id, definition.id);
+  t.result({ selectors: { ...input, kinds: definition.kinds }, envelope: signedEnvelope() });
+  const exported = await t.api.exportActivityReportDefinition(saved);
+  assert.equal(exported.envelope.format, "freightctl-activity-report-snapshot-v1");
+  assert.deepEqual(exported.selectors.kinds, definition.kinds);
+  assert.equal(t.calls[2].options.method, "POST");
+  assert.match(t.calls[2].path, /\/audit\/activity\/definitions\/.*\/export$/);
+  t.result({ selectors: { ...input, kinds: ["Other"] }, envelope: signedEnvelope() });
+  await assert.rejects(() => t.api.exportActivityReportDefinition(saved), (error) => error.status === 502);
+});
+
 test("signed report refuses changed scope, selectors, rows and session", async () => {
   for (const change of [
     (s) => (s.report.tenant_id = id(9)),

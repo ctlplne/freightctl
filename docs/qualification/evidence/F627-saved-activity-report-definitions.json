@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F627",
+  "observed_at": "2026-12-01",
+  "base_candidate": "0a113b488ca10e68945649e22c307cd275890e52",
+  "qualification_claim": false,
+  "scope": "Immutable saved event-activity selectors and manual rolling-window signed export across PostgreSQL, HTTPS, CLI and browser. O-REPORTS remains implementing.",
+  "contract": {
+    "definition": "Migration 83 stores exact canonical selector bytes, digest, actor, idempotency key, creation time and original event in one transaction. A forced-RLS runtime table and SQL guard require a current root audit reader, exact event match and immutable rows. The same key and meaning replay one saved ID; changed meaning is refused.",
+    "window": "The saved definition contains a 1-second to 31-day relative window, one to 16 named kinds and optional exact actor/resource UUIDs. A manual run resolves it at PostgreSQL time to one half-open UTC interval. The existing repeatable-read snapshot then signs the complete bounded metadata set and totals, with a separate live authority and preparation-event check before release.",
+    "interfaces": "HTTPS provides create/list/get and a saved-definition export response with both exact selectors and signed envelope. CLI provides save/list/status/export and writes a protected exact selector sidecar before the signed output; browser provides save/list/run and two download files. Browser response validation checks the saved actor, selector set, window width and signed row arithmetic before offering the files. Stock OpenSSL and a separately trusted key remain the independent signature check."
+  },
+  "first_failure": "The first fresh PostgreSQL saved-definition test failed SQLSTATE 23514 because Go serialized the UTC creation timestamp with Z while PostgreSQL jsonb_build_object serialized it with an offset. The guard now compares the exact non-time fields as JSON and compares the timestamp as timestamptz. The original test was rerun and passed.",
+  "focused_green": {
+    "environment": "Task-owned freightctl-postgres-v1 PostgreSQL 16 on loopback with one CPU and a 512 MiB cap. Each integration test creates its own fresh database. The runtime role is nonowner with forced row-level security. No inference or model runtime was started.",
+    "store": "Real PostgreSQL TestSavedActivityReportDefinitionsAreImmutableScopedAndIdempotent passed after the guard fix, including same-key replay, changed-meaning refusal, journal event count, exact optional filters, actor and tenant isolation, narrow-root refusal and a fixed 24-hour resolved interval. A focused unit red/green verifies strict definition decoding and microsecond due-time precision.",
+    "https": "Real PostgreSQL/TLS TestSavedActivityReportHTTPSUsesCurrentOwnedDefinitionAndSignedWindow passed, including cookie CSRF refusal, bearer replay, list/status, unauthorized reader refusal and a signed current-hour snapshot with selected and zero buckets.",
+    "cli": "The real PostgreSQL activity-report CLI integration passed after the selector-sidecar change. Saved-definition save/list and actual CLI command export read the expected two event rows, retained a zero bucket and omitted private payload text. The output included a protected exact selector sidecar; the independent verifier used stock OpenSSL, a separately trusted key and that sidecar to recount the signed rows.",
+    "browser": "Focused browser report API tests passed all eight cases; TypeScript typecheck passed. Installed Brave exercised the save/list/run controls and stale download clearing against an in-memory response. The first browser run exposed crypto.randomUUID absence in the harness's about:blank origin; the harness now supplies a deterministic key fixture, while production remains on HTTPS. The deterministic browser build produced app.js at 962053 bytes.",
+    "static": "Affected Go packages passed vet. Focused store/API/CLI compile and report regressions passed. Migration 83 was applied in fresh test databases without changing prior migration digests."
+  },
+  "native_ci_at_recording": "The prior 0a113b4 source batch is still underway. Its native artifact receive browser and core correctness/security workflows completed successfully; source vulnerability and several runtime workflows were queued or running. This saved-definition source has no native CI replay yet.",
+  "limits": "Only manual saved-definition runs are implemented. Durable unattended due-time execution, missed-run policy, scheduled artifact retention and delivery, real served-browser definition journey, independent operator/J12, incumbent comparison, full current-source security/runtime gates and GOAL-wide qualification remain open. Recorded event counts do not prove business effects. No publication, deployment or local inference occurred."
+}

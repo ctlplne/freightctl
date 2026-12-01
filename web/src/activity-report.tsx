@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Api } from "./api";
+import { operationKey } from "./crypto";
 import type { Session } from "./types";
 import {
   auditHistoryAllowed,
@@ -7,6 +8,8 @@ import {
 } from "./audit-history-types";
 import {
   normalizeActivityReport,
+  normalizeActivityReportDefinition,
+  type ActivityReportDefinition,
   type ActivityReportResult,
 } from "./activity-report-types";
 
@@ -26,6 +29,10 @@ export function ActivityReport({
     [kinds, setKinds] = useState(""),
     [from, setFrom] = useState(""),
     [until, setUntil] = useState(""),
+    [definitionName, setDefinitionName] = useState(""),
+    [windowSeconds, setWindowSeconds] = useState("86400"),
+    [definitions, setDefinitions] = useState<ActivityReportDefinition[]>([]),
+    [definitionNext, setDefinitionNext] = useState(""),
     [busy, setBusy] = useState(false),
     [report, setReport] = useState<ActivityReportResult | null>(null),
     [download, setDownload] = useState<{ reportURL: string; selectorsURL: string } | null>(null);
@@ -34,6 +41,7 @@ export function ActivityReport({
     apiOwner = useRef(api),
     active = useRef<AbortController | null>(null),
     generation = useRef(0),
+    pendingSave = useRef(""),
     urls = useRef<string[]>([]);
   const clearDownloads = () => {
     for (const url of urls.current) URL.revokeObjectURL(url);
@@ -60,6 +68,9 @@ export function ActivityReport({
     generation.current++;
     active.current?.abort();
     setReport(null);
+    setDefinitions([]);
+    setDefinitionNext("");
+    pendingSave.current = "";
     clearDownloads();
     setBusy(false);
     if (changed) {
@@ -68,6 +79,8 @@ export function ActivityReport({
       setKinds("");
       setFrom("");
       setUntil("");
+      setDefinitionName("");
+      setWindowSeconds("86400");
     }
     return () => {
       generation.current++;
@@ -78,8 +91,70 @@ export function ActivityReport({
   }, [api, stamp, refresh]);
   function change(action: () => void) {
     action();
+    pendingSave.current = "";
     setReport(null);
     clearDownloads();
+  }
+  async function saveDefinition() {
+    if (!current() || busy) return;
+    const serial = ++generation.current, controller = new AbortController();
+    active.current?.abort();
+    active.current = controller;
+    setBusy(true);
+    try {
+      if (!pendingSave.current) pendingSave.current = operationKey();
+      const input = normalizeActivityReportDefinition({
+        request_key: pendingSave.current, name: definitionName, window_seconds: Number(windowSeconds),
+        kinds: kinds.split(",").map((kind) => kind.trim()),
+        ...(actor ? { actor_id: actor } : {}),
+        ...(resource ? { resource_id: resource } : {}),
+      });
+      const saved = await api.saveActivityReportDefinition(input, controller.signal);
+      if (serial !== generation.current || controller.signal.aborted || !current()) return;
+      pendingSave.current = "";
+      setDefinitions((prior) => prior.some((d) => d.id === saved.id) ? prior : [...prior, saved].sort((a, b) => a.id.localeCompare(b.id)));
+    } catch (error) {
+      if (serial === generation.current && !controller.signal.aborted && current()) onError(error);
+    } finally {
+      if (serial === generation.current) setBusy(false);
+    }
+  }
+  async function loadDefinitions(after = "") {
+    if (!current() || busy) return;
+    const serial = ++generation.current, controller = new AbortController();
+    active.current?.abort();
+    active.current = controller;
+    setBusy(true);
+    try {
+      const page = await api.activityReportDefinitions(after, controller.signal);
+      if (serial !== generation.current || controller.signal.aborted || !current()) return;
+      setDefinitions((prior) => after ? [...prior, ...page.definitions] : page.definitions);
+      setDefinitionNext(page.next ?? "");
+    } catch (error) {
+      if (serial === generation.current && !controller.signal.aborted && current()) onError(error);
+    } finally {
+      if (serial === generation.current) setBusy(false);
+    }
+  }
+  async function exportDefinition(definition: ActivityReportDefinition) {
+    if (!current() || busy) return;
+    const serial = ++generation.current, controller = new AbortController();
+    active.current?.abort();
+    active.current = controller;
+    clearDownloads();
+    setBusy(true);
+    try {
+      const result = await api.exportActivityReportDefinition(definition, controller.signal);
+      if (serial !== generation.current || controller.signal.aborted || !current()) return;
+      const reportURL = URL.createObjectURL(new Blob([JSON.stringify(result.envelope) + "\n"], { type: "application/json" })),
+        selectorsURL = URL.createObjectURL(new Blob([JSON.stringify(result.selectors) + "\n"], { type: "application/json" }));
+      urls.current = [reportURL, selectorsURL];
+      setDownload({ reportURL, selectorsURL });
+    } catch (error) {
+      if (serial === generation.current && !controller.signal.aborted && current()) onError(error);
+    } finally {
+      if (serial === generation.current) setBusy(false);
+    }
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -204,6 +279,25 @@ export function ActivityReport({
           Prepare signed report
         </button>
       </form>
+      <section aria-label="Saved activity reports">
+        <h3>Saved report definitions</h3>
+        <p>Save these event types and exact filters with a rolling window. Each run ends at its current database time and signs that fixed window.</p>
+        <label>
+          Saved report name
+          <input value={definitionName} onChange={(event) => change(() => setDefinitionName(event.target.value))} disabled={busy} maxLength={80} />
+        </label>
+        <label>
+          Window in seconds, up to 31 days
+          <input type="number" min="1" max="2678400" step="1" value={windowSeconds} onChange={(event) => change(() => setWindowSeconds(event.target.value))} disabled={busy} />
+        </label>
+        <button type="button" disabled={busy} onClick={() => void saveDefinition()}>Save definition</button>{" "}
+        <button type="button" disabled={busy} onClick={() => void loadDefinitions()}>Load saved reports</button>
+        {definitions.length > 0 && <ul>{definitions.map((definition) => <li key={definition.id}>
+          {definition.name}: {definition.window_seconds} seconds ending when run. {definition.kinds.join(", ")}.{" "}
+          <button type="button" disabled={busy} onClick={() => void exportDefinition(definition)}>Prepare {definition.name}</button>
+        </li>)}</ul>}
+        {definitionNext && <button type="button" disabled={busy} onClick={() => void loadDefinitions(definitionNext)}>More saved reports</button>}
+      </section>
       {busy && (
         <p role="status">
           Checking current audit permission and reading event metadata…

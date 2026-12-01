@@ -23,15 +23,15 @@
     },
     {
       "path": "web/src/activity-report-types.ts",
-      "sha256": "3e4a0f77fd096605a576b8b0b45c1b3c5a17815a33b2282db3ba8db4b6224e78"
+      "sha256": "14249f9b69bbc8fdf4b804e1c01e3c0f3386c031f6ea39afd481f36d95b9c578"
     },
     {
       "path": "web/src/activity-report.tsx",
-      "sha256": "3ba1e48566f8220189f68085a9c0a56b5c7f2071ebe175c853c9ea4c7ff3cad7"
+      "sha256": "31df25761ca604ac2d841aaaf8dd74e4d8a9ceb1490fda5b5f6f5d8976f5c28d"
     },
     {
       "path": "web/src/api.ts",
-      "sha256": "6193cf655823aea6f4144cbfe3a427bb591a1e9bd89074d3eebf1cf8e663feda"
+      "sha256": "509e86a14e1a3af9a336a70867b55ef2533cfedd3fb41e3be38f970dbd79ba10"
     },
     {
       "path": "web/src/app.tsx",
@@ -382,8 +382,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "8856331dd922a11fabe345d7cfd1369d620f73f667da659916965898dfe66392",
-      "size": 955069
+      "sha256": "1c1c7f78530595e3399848b1f8085c772b5a20d79b0439d553db13f82891b171",
+      "size": 962053
     },
     {
       "name": "app.js.LEGAL.txt",

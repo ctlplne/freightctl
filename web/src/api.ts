@@ -10,6 +10,11 @@ import {
   normalizeActivityReport,
   asActivityReport,
   asSignedActivityReport,
+  normalizeActivityReportDefinition,
+  asActivityReportDefinition,
+  asActivityReportDefinitionPage,
+  asSavedActivityReportExport,
+  type ActivityReportDefinition,
 } from "./activity-report-types";
 import {
   ApiError,
@@ -31,6 +36,65 @@ import {
 
 export class Api {
   session: Session | null = null;
+  async saveActivityReportDefinition(input: unknown, signal?: AbortSignal) {
+    const session = this.session;
+    if (!session) throw new ApiError("unauthorized", 401);
+    const original = auditHistorySessionStamp(session), identity = { ...session.identity, permissions: [...session.identity.permissions] };
+    const current = () => {
+      if (auditHistorySessionStamp(this.session) !== original) throw new ApiError("context_changed", 409);
+      if (!auditHistoryAllowed(identity)) throw new ApiError("permission_denied", 403);
+    };
+    current();
+    const pinned = normalizeActivityReportDefinition(input);
+    const result = await this.request(
+      `/v1/tenants/${identity.tenant_id}/partners/${identity.partner_id}/audit/activity/definitions`,
+      { method: "POST", body: JSON.stringify(pinned), ...(signal ? { signal } : {}) },
+      (value) => { current(); return asActivityReportDefinition(value, identity); },
+    );
+    current();
+    if (result.request_key !== pinned.request_key || result.name !== pinned.name ||
+      result.kinds.join("\0") !== pinned.kinds.join("\0") || result.window_seconds !== pinned.window_seconds ||
+      result.actor_id !== pinned.actor_id || result.resource_id !== pinned.resource_id) throw new ApiError("invalid_server_response", 502);
+    return result;
+  }
+  async activityReportDefinitions(after = "", signal?: AbortSignal) {
+    const session = this.session;
+    if (!session) throw new ApiError("unauthorized", 401);
+    const original = auditHistorySessionStamp(session), identity = { ...session.identity, permissions: [...session.identity.permissions] };
+    const current = () => {
+      if (auditHistorySessionStamp(this.session) !== original) throw new ApiError("context_changed", 409);
+      if (!auditHistoryAllowed(identity)) throw new ApiError("permission_denied", 403);
+    };
+    current();
+    if (after && !uuid(after)) throw new ApiError("invalid_activity_report_page", 400);
+    const result = await this.request(
+      `/v1/tenants/${identity.tenant_id}/partners/${identity.partner_id}/audit/activity/definitions?limit=20${after ? `&after=${after}` : ""}`,
+      { method: "GET", ...(signal ? { signal } : {}) },
+      (value) => { current(); return asActivityReportDefinitionPage(value, identity); },
+    );
+    current();
+    if (after && result.definitions.some((d) => d.id <= after)) throw new ApiError("invalid_server_response", 502);
+    return result;
+  }
+  async exportActivityReportDefinition(definition: ActivityReportDefinition, signal?: AbortSignal) {
+    const session = this.session;
+    if (!session) throw new ApiError("unauthorized", 401);
+    const original = auditHistorySessionStamp(session), identity = { ...session.identity, permissions: [...session.identity.permissions] };
+    const current = () => {
+      if (auditHistorySessionStamp(this.session) !== original) throw new ApiError("context_changed", 409);
+      if (!auditHistoryAllowed(identity) || identity.actor_id !== definition.creator_actor_id) throw new ApiError("permission_denied", 403);
+    };
+    current();
+    if (!uuid(definition.id)) throw new ApiError("invalid_activity_report_definition", 400);
+    const result = await this.request(
+      `/v1/tenants/${identity.tenant_id}/partners/${identity.partner_id}/audit/activity/definitions/${definition.id}/export`,
+      { method: "POST", ...(signal ? { signal } : {}) },
+      (value) => { current(); return asSavedActivityReportExport(value, identity, definition); },
+      30000, 24 << 20,
+    );
+    current();
+    return result;
+  }
   async activityReportExport(input: unknown, signal?: AbortSignal) {
     const session = this.session;
     if (!session) throw new ApiError("unauthorized", 401);

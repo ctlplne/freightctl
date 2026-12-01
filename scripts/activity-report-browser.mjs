@@ -43,6 +43,21 @@ const bundled = await build({
             envelope: { format: "freightctl-activity-report-snapshot-v1", payload_base64: "fixture" },
             selectors: input
           };
+        },
+        async saveActivityReportDefinition(input) {
+          window.savedInput = input;
+          const saved = { ...input, id: "55555555-5555-4555-8555-555555555555", creator_actor_id: identity.actor_id,
+            definition_hash: "a".repeat(64), created_event_id: "66666666-6666-4666-8666-666666666666", created_at: "2026-11-06T00:00:00Z" };
+          window.savedDefinition = saved;
+          return saved;
+        },
+        async activityReportDefinitions() {
+          return { definitions: [window.savedDefinition] };
+        },
+        async exportActivityReportDefinition(definition) {
+          window.exportedDefinition = definition;
+          return { envelope: { format: "freightctl-activity-report-snapshot-v1", payload_base64: "saved-fixture" },
+            selectors: { from: "2026-11-05T23:00:00Z", until: "2026-11-06T00:00:00Z", kinds: definition.kinds } };
         }
       };
       createRoot(document.getElementById("root")).render(
@@ -75,6 +90,7 @@ try {
   await page.setContent(
     '<!doctype html><html><body><div id="root"></div></body></html>',
   );
+  await page.evaluate(() => Object.defineProperty(crypto, "randomUUID", { value: () => "77777777-7777-4777-8777-777777777777" }));
   await page.addScriptTag({ content: bundled.outputFiles[0].text });
   const report = page.getByRole("region", { name: "Activity report" });
   await report
@@ -110,6 +126,20 @@ try {
   assert.deepEqual(await page.evaluate(() => window.exportInput.kinds), [
     "DeliveryTransitioned", "FileAccepted",
   ]);
+  await report.getByLabel("Saved report name").fill("Morning exchange");
+  await report.getByLabel("Window in seconds, up to 31 days").fill("3600");
+  await report.getByRole("button", { name: "Save definition" }).click();
+  await page.waitForTimeout(100);
+  assert.equal(await page.evaluate(() => window.reportError), undefined);
+  await report.getByRole("button", { name: "Prepare Morning exchange" }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.savedInput.kinds), [
+    "DeliveryTransitioned", "FileAccepted",
+  ]);
+  assert.equal(await page.evaluate(() => window.savedInput.window_seconds), 3600);
+  await report.getByRole("button", { name: "Load saved reports" }).click();
+  await report.getByRole("button", { name: "Prepare Morning exchange" }).click();
+  await report.getByRole("link", { name: "Save signed report" }).waitFor();
+  assert.equal(await page.evaluate(() => window.exportedDefinition.name), "Morning exchange");
   await report
     .getByLabel("Event types, separated by commas")
     .fill("FileAccepted");
