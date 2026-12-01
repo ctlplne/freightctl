@@ -77,15 +77,10 @@ func (s *Service) AcceptAS2Callback(ctx context.Context, scope store.Scope, targ
 	}
 	defer secure.Clear(wire)
 	digest := secure.Digest(wire)
-	bound, err := json.Marshal(struct {
-		Schema  int
-		Headers as2.CallbackHeaders
-		Capture string
-	}{1, h, digest})
+	callbackHash, err := as2CallbackRequestHash(h, digest, false)
 	if err != nil {
 		return err
 	}
-	callbackHash := secure.Digest(bound)
 	if err = recheckAS2Authority(ctx, t, d.FileID); err != nil {
 		return err
 	}
@@ -100,7 +95,11 @@ func (s *Service) AcceptAS2Callback(ctx context.Context, scope store.Scope, targ
 		return store.ErrState
 	}
 	if d.State == "succeeded" || prior.CallbackSHA256 != "" {
-		return s.replayAS2Callback(ctx, t, d, prior, callbackHash, digest)
+		legacyHash, hashErr := as2CallbackRequestHash(h, digest, true)
+		if hashErr != nil {
+			return hashErr
+		}
+		return s.replayAS2Callback(ctx, t, d, prior, callbackHash, legacyHash, digest)
 	}
 	switch prior.Code {
 	case "as2_http_reply_unconfirmed", "as2_signed_mdn_unconfirmed", "as2_receipt_retention_unavailable",
@@ -142,8 +141,29 @@ func (s *Service) AcceptAS2Callback(ctx context.Context, scope store.Scope, targ
 	return t.Tx.Commit(ctx)
 }
 
-func (s *Service) replayAS2Callback(ctx context.Context, t *store.Transaction, d *store.Delivery, prior as2ReceiptObservation, callbackHash, digest string) error {
-	if prior.CallbackSHA256 != callbackHash {
+// HTTP Date is validated on arrival but not part of a receipt's identity.
+// Stock peers can regenerate it when the identical signed MDN is retried.
+// The old hash is retained only to replay receipts committed before this rule.
+func as2CallbackRequestHash(h as2.CallbackHeaders, captureDigest string, legacy bool) (string, error) {
+	schema := 2
+	if legacy {
+		schema = 1
+	} else {
+		h.Date = ""
+	}
+	bound, err := json.Marshal(struct {
+		Schema  int
+		Headers as2.CallbackHeaders
+		Capture string
+	}{schema, h, captureDigest})
+	if err != nil {
+		return "", err
+	}
+	return secure.Digest(bound), nil
+}
+
+func (s *Service) replayAS2Callback(ctx context.Context, t *store.Transaction, d *store.Delivery, prior as2ReceiptObservation, callbackHash, legacyHash, digest string) error {
+	if prior.CallbackSHA256 != callbackHash && prior.CallbackSHA256 != legacyHash {
 		return store.ErrConflict
 	}
 	evidence, err := t.AS2ReceiptCapture(ctx, d.ID)

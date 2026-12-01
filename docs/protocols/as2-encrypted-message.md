@@ -339,9 +339,14 @@ source release, execution authority and dispatch approval before acceptance.
 The listener returns HTTP 204 after PostgreSQL commits the receipt capture
 and journal revision. A positive receipt advances the delivery to
 `succeeded`. A warning, processing error or failure keeps it `ambiguous`
-with the signed disposition recorded at the original fence. An exact repeat
-of the accepted AS2 headers and MIME body returns HTTP 204 after checking
-the stored capture. A changed receipt returns HTTP 409. An invalid
+with the signed disposition recorded at the original fence. A repeat with
+the same AS2 party names, receipt Message-ID, MIME framing and exact signed
+capture returns HTTP 204 after checking the stored capture. The HTTP Date
+must still be a valid AS2 date, but it may change when a peer retries the
+same signed receipt. New captures use a versioned callback request hash
+that excludes only this unsigned Date; earlier captures retain their exact
+original hash on replay. A changed receipt identity or capture returns
+HTTP 409. An invalid
 signature, original Message-ID or MIC returns HTTP 422. Each request has a
 128 KiB body limit and the listener handles up to two in-flight callbacks.
 Use `as2-mdn-export` to recover the original signed MIME after either
@@ -367,6 +372,11 @@ positive receipt with changed line endings still fails. A verified negative
 outcome remains ambiguous and cannot authorize a resend or file acceptance.
 [F595](../qualification/evidence/F595-as2-stock-negative-mdn-canonical.json)
 records the stock replay and the exact-profile refusal.
+[F596](../qualification/evidence/F596-as2-stock-negative-mdn-retry.json)
+records a stock automatic retry after the callback's HTTP 204 reply was lost.
+The stock peer resent the same signed MIME and receipt Message-ID with a new
+HTTP Date. Freightctl acknowledged the retained capture with HTTP 204,
+without another artifact POST or journal transition.
 
 A callback during publication receives HTTP 503 and `Retry-After`. Wait
 for the worker to settle or use `delivery-reconcile` after a lost worker's

@@ -810,7 +810,9 @@ func testNativeAS2Callback(t *testing.T, ctx context.Context, db *store.Store, d
 	server, stop = startAS2NativeReceiver(t, ctx, args)
 	defer stop()
 	send(contentType, wire, nil, http.StatusNoContent)
-	send(contentType, wire, func(h http.Header) { h.Set("Date", time.Now().Add(-time.Hour).UTC().Format(http.TimeFormat)) }, http.StatusConflict)
+	send(contentType, wire, func(h http.Header) { h.Set("Date", time.Now().Add(-time.Hour).UTC().Format(http.TimeFormat)) }, http.StatusNoContent)
+	send(contentType, wire, func(h http.Header) { h.Set("Message-ID", "<different-receipt@stock.example>") }, http.StatusConflict)
+	send(contentType, wire, func(h http.Header) { h.Set("AS2-Version", "1.1") }, http.StatusConflict)
 	if wantState == "ambiguous" {
 		positive := *attempt
 		positive.kind = "positive"

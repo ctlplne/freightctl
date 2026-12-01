@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "id": "F596",
+  "observed_at": "2026-12-01",
+  "base_candidate": "d91d5d23394290cd2ce4f9e1cfca1593c34bfec4",
+  "qualification_claim": false,
+  "scope": "One stock Mendelson b69 automatic retry of an asynchronous signed negative MDN after the callback committed it but its HTTP 204 reply was lost.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "setup_first_failure": "The first replay fixture reused the F594 stock HSQLDB queue. A pending earlier MDN reached the new callback and returned 409; this was not the current message retry. Its ignored log and callback captures are retained under .private/freightctl-f596-stock. A clean successful F593 stock database seed was copied into a separate F596 application directory without replacing the original fixture.",
+  "product_first_failure": {
+    "cause": "The stock peer reused the exact signed MDN body and receipt Message-ID, but regenerated the unsigned HTTP Date on retry. The callback hash included Date, so the replay was rejected before reading the retained capture.",
+    "first": {
+      "body": {
+        "bytes": 4470,
+        "sha256": "b66137d3204a7901f2cd61569c943e2a4f9facea5bce7f112e1e6f3acc044458"
+      },
+      "http_status": 204,
+      "message_id_sha256": "c9d23a3454ebb9a064a0fcc4aef34c51207d21d80d740587be70b9d28a48974f",
+      "http_date": "Tue, 01 Dec 2026 10:41:45 UTC"
+    },
+    "retry": {
+      "body": {
+        "bytes": 4470,
+        "sha256": "b66137d3204a7901f2cd61569c943e2a4f9facea5bce7f112e1e6f3acc044458"
+      },
+      "http_status": 409,
+      "message_id_sha256": "c9d23a3454ebb9a064a0fcc4aef34c51207d21d80d740587be70b9d28a48974f",
+      "http_date": "Tue, 01 Dec 2026 10:42:19 UTC"
+    },
+    "driver_log": {
+      "bytes": 408,
+      "sha256": "87ab2877755355fe6088b04d06cd4a3b6250608bdd32ee538bda77910dda5276"
+    }
+  },
+  "change": "New callback observations store a versioned request hash covering AS2 parties, receipt Message-ID, MIME framing and exact capture while excluding only the validated unsigned HTTP Date. Existing version-one hashes can still replay with their original exact headers. A changed receipt Message-ID, AS2 version or capture remains conflicting. No delivery transition occurs on a replay.",
+  "green": {
+    "peer": "Mendelson opensource AS2 1.1 build 69, unchanged application jar",
+    "application_jar": {
+      "bytes": 4025963,
+      "sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667"
+    },
+    "runtime": "Isolated task-owned Linux/arm64 stock peer, read-only root, 256 MiB and one CPU; fresh PostgreSQL 16, 192 MiB and one CPU, loopback-only publication.",
+    "first": {
+      "body": {
+        "bytes": 4470,
+        "sha256": "80dce97aea6114645a21e63638fd34233b6b3b72a62d7b058b672fa64b4b2070"
+      },
+      "http_status": 204,
+      "message_id_sha256": "d2712943db04a333b0350d56191ab15345d9f3277a52ad30917b55d9f2fa6e20",
+      "http_date": "Tue, 01 Dec 2026 10:45:47 UTC"
+    },
+    "retry": {
+      "body": {
+        "bytes": 4470,
+        "sha256": "80dce97aea6114645a21e63638fd34233b6b3b72a62d7b058b672fa64b4b2070"
+      },
+      "http_status": 204,
+      "message_id_sha256": "d2712943db04a333b0350d56191ab15345d9f3277a52ad30917b55d9f2fa6e20",
+      "http_date": "Tue, 01 Dec 2026 10:46:21 UTC"
+    },
+    "initial_worker": {
+      "state": "ambiguous",
+      "revision": 5,
+      "attempts": 1,
+      "observation": "as2_async_receipt_pending"
+    },
+    "after_retry": {
+      "state": "ambiguous",
+      "revision": 6,
+      "attempts": 1,
+      "fence": 1,
+      "observation": "as2_signed_mdn_observed"
+    },
+    "verified_mdn": {
+      "profile": "as2-signed-disposition-canonical-crlf-v1",
+      "disposition": "processed/error",
+      "error_code": "authentication-failed",
+      "signed_report_sha256": "142b0147e62e51c52dff8809ce057baa0890bee379b7bd6c7d022d0e4f414d9a"
+    },
+    "raw_capture": {
+      "bytes": 4610,
+      "sha256": "b3b71ba94c1c232759a8ddbe2c810274ebdff7afbff9d2e9c1c5600268bf09e9"
+    },
+    "canonical_report": {
+      "bytes": 1589,
+      "sha256": "142b0147e62e51c52dff8809ce057baa0890bee379b7bd6c7d022d0e4f414d9a"
+    },
+    "stock_message_log": {
+      "bytes": 10190,
+      "sha256": "8848aaa93b57c3b7ef5e0acefba8fdcb299303ed11078a174edd20e499382fba"
+    },
+    "driver_log": {
+      "bytes": 188,
+      "sha256": "baf311fd81602aa1a72838adfd78bc4d91f6cf423f453b53761ce6803d6e8fae"
+    },
+    "stock_inbox_file": false,
+    "raw_export_equals_callback": true,
+    "observed_stock_memory": "198.2 MiB / 256 MiB at post-journey idle; configured one CPU"
+  },
+  "checks": {
+    "focused_hash_regression": {
+      "bytes": 60,
+      "sha256": "b57b90be53557166ba76173cfa685eded4d969ef679ae5258560222bfa35b518"
+    },
+    "real_postgresql_as2_journeys": {
+      "bytes": 4077,
+      "sha256": "01f73b69a2b44b5d80de6873ffa1c1d39de25edfebc1c9f982c8cdfdee8cdf68"
+    },
+    "journey_counts": "14 existing delivery cases, six signer rollover cases and one canonical negative callback case passed with a changed-Date replay accepted and changed Message-ID/AS2-Version refused.",
+    "affected_static": "go vet internal/delivery and tagged cmd/freightctl passed; qualification record references and diff whitespace passed"
+  },
+  "limits": "This proves one stock negative MDN automatic retry with a lost HTTP reply. Positive stock callback retry, multiple retry attempts, receipt signer rollover under the stock application, larger streams, native Linux freightctl and full AS2 qualification remain open."
+}

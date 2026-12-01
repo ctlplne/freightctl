@@ -776,6 +776,20 @@ D177 is resolved for this bounded peer behavior. Stock automatic callback
 retry, rollover, larger streams, native Linux and full AS2 qualification
 remain open.
 
+[F596](docs/qualification/evidence/F596-as2-stock-negative-mdn-retry.json)
+records the stock peer's automatic negative MDN retry after a task-owned
+relay withheld freightctl's first HTTP 204 reply. The first isolated replay
+returned 409: the stock peer kept the exact signed body and receipt
+Message-ID but regenerated the unsigned HTTP Date. A versioned callback
+hash now binds the other headers and sealed capture while accepting a new
+valid Date; the installed hash form remains available for exact replay.
+With fresh PostgreSQL and a clean stock queue, both posts received 204,
+the same 4,470 signed bytes were delivered twice, and the original AS2
+delivery stayed ambiguous at revision 6 with one artifact send. The
+existing 21 AS2 delivery, callback and signer rollover cases passed on
+the new code. D178 records the repaired retry defect. Stock rollover,
+larger streams, native Linux and full AS2 qualification remain open.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6
