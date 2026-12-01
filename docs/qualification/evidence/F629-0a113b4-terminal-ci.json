@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "F629",
+  "observed_at": "2026-12-01",
+  "candidate": "0a113b488ca10e68945649e22c307cd275890e52",
+  "qualification_claim": false,
+  "original_workflows": {
+    "total": 18,
+    "terminal": 18,
+    "success": 14,
+    "failure": 4,
+    "failed_workflows": [
+      {"run_id": 46698406919, "name": "Native Windows and macOS unit checks", "completion": "Windows unit step failed; GitHub marked the macOS job cancelled without a failed step"},
+      {"run_id": 46698406547, "name": "Native FTPS client and independent stock receiver", "completion": "Both x86 receiver jobs failed; both ARM jobs succeeded"},
+      {"run_id": 46698406900, "name": "Native independent DAV application", "completion": "Both stock rclone source findings gates failed with GO-2026-6974 as a symbol finding, GO-2026-6975 as a package finding and GO-2026-5932 as module-only. These match the prior recorded DAV advisories; no new advisory ID appeared."},
+      {"run_id": 46698406853, "name": "Native Linux Go, PostgreSQL and fuzz", "completion": "Both full PostgreSQL integration steps succeeded, then the stock FTPS producer to agent to stock SFTP step failed on both architectures. Both separate metadata restore jobs failed; bounded fuzz succeeded."}
+    ]
+  },
+  "report_and_security": "The native artifact receive browser workflow succeeded on this exact source, including its required activity_exports=1 gate: a served browser saved the signed report and exact selectors, then stock OpenSSL verified the metadata rows and counts with a separately trusted key. Core correctness/security, native source vulnerability configurations and the stock peer/browser workflow also succeeded. The later saved-definition migration and native saved-definition browser journey are not part of this candidate.",
+  "triage_policy": "Completion metadata was inspected for every failed workflow. DAV security logs were read immediately and matched against the previously recorded three advisories on both arches. Broad nonsecurity failure-log diagnosis and repairs remain deferred to FINISH under S003. No original workflow was cancelled, replaced or rerun by this work.",
+  "limits": "The four failures remain red. No current-source saved-definition native result, independently operated J12, unattended scheduled reports, incumbent comparison, assisted deployment, independent adoption or GOAL-wide qualification is claimed. No publication, deployment or local inference occurred."
+}

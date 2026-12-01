@@ -18,6 +18,14 @@ extends the native served-browser/PostgreSQL journey to save, list and run
 the rolling report, download both files, and independently verify the signed
 counts with stock OpenSSL. Strict summary fields make omission a red gate.
 Native execution on this new source remains due.
+[F629](docs/qualification/evidence/F629-0a113b4-terminal-ci.json)
+records all18 original `0a113b4` workflows terminal:14success,fourfailed.
+The native artifact browser and its strict signed-report export gate passed.
+Core/source security passed. DAV source scans blocked on the same three known
+rclone advisories on both architectures. Native Linux passed its full
+PostgreSQL steps but failed the stock FTPS producer journey and metadata
+restore. Windows unit and x86 FTPS receiver jobs failed;GitHub marked the
+macOS unit job canceled. New saved-definition source still needs CI replay.
 
 [F445](docs/qualification/evidence/F445-resume-native-terminal.json) preserves
 all17 original workflows/37 terminal jobs:33success,fourfailed. All16 named
