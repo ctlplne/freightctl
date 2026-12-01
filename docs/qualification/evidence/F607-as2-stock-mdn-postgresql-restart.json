@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "id": "F607",
+  "observed_at": "2026-12-01",
+  "source_candidate": "25361175c1abee1ac93504bc59c12e7ed67e4ac6",
+  "qualification_claim": false,
+  "scope": "One stock Mendelson b69 successor-signed positive asynchronous MDN automatically retried after a lost HTTP 204, with the freightctl PostgreSQL server restarted between the committed first receipt and the retry.",
+  "fixture_failures_retained": [
+    {
+      "attempt": "F606-stock",
+      "observed_result": "The first callback committed and the database process restarted, but the CLI's randomly published host connection was unavailable after restart. The fixture was changed to use a fixed task-owned loopback port.",
+      "private_log_bytes": 521,
+      "private_log_sha256": "1a188d224c5d7c13b283b4ccfdc638945be484829501e7216205706df50b4f85"
+    },
+    {
+      "attempt": "F606-replay",
+      "observed_result": "The fixture's container-label assertion expected the stock phase while the container was deliberately named for the replay phase. The ownership assertion was corrected, without changing product behavior.",
+      "private_log_bytes": 555,
+      "private_log_sha256": "40da519bd19759b5bae78ec2c1e86583b7e1da0dca67a2e98e66408859673098"
+    },
+    {
+      "attempt": "F606-verify",
+      "observed_result": "PostgreSQL restarted and retained succeeded revision 6, but the shared stock fixture emitted a still-pending MDN from the earlier failed run as the second callback. Its different Message-ID and signed body received HTTP 409. F607 uses a fresh isolated stock peer so the retry queue contains this exchange only.",
+      "private_log_bytes": 485,
+      "private_log_sha256": "d616cbef94fb99665744391631499aa549d620d156ca822f9bdebcfdb507fc42"
+    }
+  ],
+  "clean_stock_peer": {
+    "application": "Unmodified Mendelson opensource AS2 1.1 build 69 on isolated Linux/arm64",
+    "application_jar_bytes": 4025963,
+    "application_jar_sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667",
+    "task_setup_class_bytes": 4991,
+    "task_setup_class_sha256": "3d726d821afe139f8cd70046874dfda6a2d0bff3ea47197b47c04f8015090c01",
+    "setup_boundary": "The task-owned setup class installed the preapproved successor private key in the stock application's active database-backed signing keystore. It did not modify the stock application jar or prove GUI onboarding.",
+    "container_limit": "256 MiB RAM, one CPU, read-only root, isolated task network",
+    "observed_memory_after_journey": "217.4 MiB / 256 MiB",
+    "private_message_log_bytes": 6920,
+    "private_message_log_sha256": "18f037b13038fec108c8ef7d4f7d82e36b0dab813aed22da06fb038a1f1513b7"
+  },
+  "postgresql_restart": {
+    "engine": "PostgreSQL 16.15 in a separate task-owned 192 MiB, one CPU container with a task-owned persistent volume and fixed loopback host port; Docker performed a graceful stop and start",
+    "container_pid_before": 2317,
+    "container_pid_after": 2595,
+    "first_receipt_committed_before_restart": true,
+    "status_after_restart_before_retry": {"state": "succeeded", "revision": 6, "attempts": 1, "fence": 1, "observation_code": "as2_signed_mdn_observed"},
+    "assertion": "The driver required state, revision, attempts, fence and signed observation to match exactly on fresh CLI reads before and after the PostgreSQL restart. It also checked that the task-owned container kept its published port and acquired a different process ID.",
+    "private_restart_record_bytes": 286,
+    "private_restart_record_sha256": "8e3e2a4ee45fcb770ce7ccb3911d6ad96e1fc215a2e033334a248b8743f7c04b",
+    "private_postgresql_log_bytes": 4721,
+    "private_postgresql_log_sha256": "503d1385864cd2dbad10ee0a1dfb3c5d01982c636aa71d82088b932029d70a4c"
+  },
+  "stock_retry": {
+    "peer_log": "Stock verified the inbound artifact signature, sent one signed MDN, recorded NoHttpResponseException when its first HTTP 204 reply was withheld, scheduled retry 1/10 after 30 seconds, then recorded HTTP 204 for the same MDN.",
+    "callbacks": 2,
+    "each_signed_body_bytes": 3953,
+    "each_signed_body_sha256": "ececf2515f7b3a79cfdc47163e1422a526a1b660209b139d644f50024a0d112d",
+    "first_http_date": "Tue, 01 Dec 2026 11:47:10 UTC",
+    "retry_http_date": "Tue, 01 Dec 2026 11:47:45 UTC",
+    "header_difference": "Only unsigned HTTP Date changed. Signed body and receipt Message-ID matched exactly.",
+    "freightctl_http_statuses": [204, 204],
+    "stock_received_first_reply": false,
+    "stock_received_retry_reply": true,
+    "artifact_posts": 1
+  },
+  "delivery": {
+    "before_receipt": {"state": "ambiguous", "revision": 5, "attempts": 1, "fence": 1},
+    "after_first_receipt_restart_and_retry": {"state": "succeeded", "revision": 6, "attempts": 1, "fence": 1},
+    "receipt_profile": "as2-signed-disposition-sha256-v1",
+    "disposition": "processed",
+    "content_mic_status": "matched",
+    "verified_signer_certificate_sha256": "e6813504ef3a57eb86352f553c8067f1322866f891b7658da8d6263d8df1d04a",
+    "business_acceptance": "unknown",
+    "receiver_durability": "unknown"
+  },
+  "independent_receipt_check": {
+    "method": "OpenSSL CMS verified the exact binary signed MIME against the successor certificate. The freightctl exported MIME equaled the captured MIME, and its MIC equaled the prepared signed entity.",
+    "exported_mime_bytes": 4093,
+    "exported_mime_sha256": "59d0166c869010a6111c4e3074df4285b3bd1b0359eb96708a7aa8b4f9445c5b",
+    "verified_signed_report_bytes": 1064,
+    "verified_signed_report_sha256": "8c402282fc7fbe78920aec116719e416fc4db64cab1d13d602d3f2ba02fa8518"
+  },
+  "private_driver": {"bytes": 292, "sha256": "05dfd2c1c44c222c5d4739a77da818a56e5ef28b35658051a514c29932f19d6a"},
+  "cleanup": "The label-verified F607 stock peer and isolated network were removed. The separate PostgreSQL container and persistent volume were removed by the task wrapper. Ignored private raw captures, setup, logs and credentials remain retained without publication.",
+  "limits": "This proves one retained signed callback across a single graceful PostgreSQL restart and one automatic stock retry. It does not prove a crash restart, simultaneous PostgreSQL and callback-listener restart, full backup restore, stock GUI certificate onboarding, a genuine new-key rotation, old-signer cutoff under stock, larger streams, native Linux freightctl or full AS2 qualification. A positive MDN does not establish downstream business acceptance or durable receiver custody."
+}

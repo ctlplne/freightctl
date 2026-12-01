@@ -397,6 +397,14 @@ observes two lost HTTP replies and two stock retries of the same positive
 signed receipt, with a listener restart between the first and second posts.
 All three freightctl acknowledgments were 204 and only the first callback
 advanced the delivery.
+[F607](../qualification/evidence/F607-as2-stock-mdn-postgresql-restart.json)
+repeats one successor-signed stock MDN after the first 204 is lost and the
+PostgreSQL server restarts on a persistent volume. Fresh status reads before
+and after restart show the same succeeded revision, attempt, fence and signed
+observation. Stock's automatic retry receives 204 without a second transition;
+the signed bytes and receipt Message-ID stay fixed while HTTP Date changes.
+The callback listener stayed running, so a combined listener and database
+restart still needs its own proof.
 
 A callback during publication receives HTTP 503 and `Retry-After`. Wait
 for the worker to settle or use `delivery-reconcile` after a lost worker's

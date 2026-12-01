@@ -847,6 +847,17 @@ The stock application jar was unchanged. Stock GUI onboarding, actual
 new-key rotation, cutoff refusal, larger streams and full AS2 qualification
 remain open.
 
+[F607](docs/qualification/evidence/F607-as2-stock-mdn-postgresql-restart.json)
+repeats the successor-signed stock callback after a real PostgreSQL restart.
+The first signed receipt committed succeeded revision 6, but stock lost the
+HTTP 204. A task-owned persistent PostgreSQL volume kept the same delivery
+and signed observation across a different server process. Stock then resent
+the identical 3,953-byte MDN with only HTTP Date changed, received 204, and
+freightctl retained revision 6, one attempt and one fence. F606's three
+fixture failures, including a stale callback from a reused stock peer, are
+retained; the clean F607 peer passed. Simultaneous listener/database restart,
+operational key rotation, larger streams and full AS2 qualification remain due.
+
 [F605](docs/qualification/evidence/F605-native-terminal-security-triage.json)
 records all 18 terminal workflows and 41 jobs from the previous `772d207`
 push: eight workflows and 23 jobs passed; ten workflows and 18 jobs failed.
