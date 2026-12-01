@@ -66,6 +66,8 @@ observation time and `single-statement-snapshot`. It omits event payloads.
 `audit-history` with the same filters can independently recount individual
 event IDs. A later request is a new observation and can differ when new events
 are committed; use the signed snapshot export when a fixed evidence set is
-required. This first report is available through CLI and HTTPS. Browser report
-editing, saved definitions, scheduled exports and complete J12 qualification
-remain open.
+required. The browser Audit history workspace also offers this report under
+the same root permission and session checks. Enter comma-separated event
+types, a UTC range and optional exact IDs; its table keeps zero-count kinds
+visible. Saved definitions, scheduled exports, signed fixed snapshots and
+complete J12 qualification remain open.

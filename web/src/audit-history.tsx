@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Api } from "./api";
+import { ActivityReport } from "./activity-report";
 import type { Session } from "./types";
 import {
   auditHistorySessionStamp,
@@ -116,6 +117,12 @@ export function AuditHistory({
     );
   return (
     <section aria-label="Operator audit history">
+      <ActivityReport
+        api={api}
+        session={session}
+        refresh={refresh}
+        onError={onError}
+      />
       <h2>Search recorded actions</h2>
       <p>
         Find events for an account or file in this workspace. Results show

@@ -951,6 +951,18 @@ replay; the AEAD/OpenPGP.js case has no local peer replay. Stock DAV source
 security again blocks on D180's reachable rclone findings. Windows unit,
 metadata restore and stock FTPS producer build failures remain for FINISH.
 
+[F619](docs/qualification/evidence/F619-browser-activity-report.json) adds a
+browser event-count form to the existing root Audit history workspace. The
+request uses the F617 report route with pinned session and authority, bounded
+UTC time, named event kinds and exact optional IDs. The typed response refuses
+changed scope or filters, unexpected fields, payload claims and totals that
+do not sum. Eleven focused browser tests, TypeScript, deterministic bundle and
+a headless Brave form proof passed. The browser proof used an in-memory
+response; the live PostgreSQL/API report path is separately proved in F617.
+A whole live browser-to-PostgreSQL journey, reproducible signed reports and
+independent J12 remain open. The previous `b7e4e65` native CI batch is still
+running; this local result does not reclassify its original outcomes.
+
 [F612](docs/qualification/evidence/F612-native-terminal-batch.json)
 preserves all seven workflows and 17 jobs from the `2536117` source push:
 four workflows and 11 jobs passed; three workflows and six jobs failed.

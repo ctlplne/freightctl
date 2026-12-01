@@ -82,3 +82,31 @@ test("audit pagination has an exact stable label independent of its available op
   assert.match(matches[0].options, /<option\b[^>]*value="1"/);
   assert.match(matches[0].options, /<option\b[^>]*value="100"/);
 });
+
+test("root audit workspace presents bounded event counts with outcome limits", () => {
+  const session = {
+    identity: structuredClone(fixture.reader),
+    session: { id: "10000000-1111-4111-8111-111111111111" },
+  };
+  const render = () =>
+    renderToStaticMarkup(
+      createElement(AuditHistory, {
+        api: { session },
+        session,
+        refresh: 0,
+        onError: assert.fail,
+      }),
+    );
+  const html = render();
+  assert.match(html, /aria-label="Activity report"/);
+  assert.match(html, /Event types, separated by commas/);
+  assert.match(html, /From UTC, inclusive/);
+  assert.match(html, /Until UTC, exclusive/);
+  assert.match(html, /Count recorded actions/);
+  assert.match(
+    html,
+    /do not confirm file delivery, receiver processing or a business outcome/,
+  );
+  session.identity.permissions = ["read", "list"];
+  assert.doesNotMatch(render(), /aria-label="Activity report"/);
+});

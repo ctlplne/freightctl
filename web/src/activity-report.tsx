@@ -1,0 +1,210 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Api } from "./api";
+import type { Session } from "./types";
+import {
+  auditHistoryAllowed,
+  auditHistorySessionStamp,
+} from "./audit-history-types";
+import {
+  normalizeActivityReport,
+  type ActivityReportResult,
+} from "./activity-report-types";
+
+export function ActivityReport({
+  api,
+  session,
+  refresh,
+  onError,
+}: {
+  api: Api;
+  session: Session;
+  refresh: number;
+  onError: (error: unknown) => void;
+}) {
+  const [actor, setActor] = useState(""),
+    [resource, setResource] = useState(""),
+    [kinds, setKinds] = useState(""),
+    [from, setFrom] = useState(""),
+    [until, setUntil] = useState(""),
+    [busy, setBusy] = useState(false),
+    [report, setReport] = useState<ActivityReportResult | null>(null);
+  const stamp = auditHistorySessionStamp(session),
+    owner = useRef(stamp),
+    apiOwner = useRef(api),
+    active = useRef<AbortController | null>(null),
+    generation = useRef(0);
+  const current = () =>
+    apiOwner.current === api &&
+    api.session === session &&
+    owner.current === stamp &&
+    auditHistorySessionStamp(api.session) === stamp &&
+    auditHistoryAllowed(session.identity);
+  useEffect(() => {
+    const changed = owner.current !== stamp || apiOwner.current !== api;
+    owner.current = stamp;
+    apiOwner.current = api;
+    generation.current++;
+    active.current?.abort();
+    setReport(null);
+    setBusy(false);
+    if (changed) {
+      setActor("");
+      setResource("");
+      setKinds("");
+      setFrom("");
+      setUntil("");
+    }
+    return () => {
+      generation.current++;
+      active.current?.abort();
+    };
+  }, [api, stamp, refresh]);
+  function change(action: () => void) {
+    action();
+    setReport(null);
+  }
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!current() || busy) return;
+    const serial = ++generation.current,
+      controller = new AbortController();
+    active.current?.abort();
+    active.current = controller;
+    setReport(null);
+    setBusy(true);
+    try {
+      const input = normalizeActivityReport({
+        from,
+        until,
+        kinds: kinds.split(",").map((kind) => kind.trim()),
+        ...(actor ? { actor_id: actor } : {}),
+        ...(resource ? { resource_id: resource } : {}),
+      });
+      const result = await api.activityReport(input, controller.signal);
+      if (
+        serial === generation.current &&
+        !controller.signal.aborted &&
+        current()
+      )
+        setReport(result);
+    } catch (error) {
+      if (
+        serial === generation.current &&
+        !controller.signal.aborted &&
+        current()
+      )
+        onError(error);
+    } finally {
+      if (serial === generation.current) setBusy(false);
+    }
+  }
+  if (!current())
+    return (
+      <p role="alert">
+        Reconnect with current root audit permission to count recorded actions.
+      </p>
+    );
+  return (
+    <section aria-label="Activity report">
+      <h2>Count recorded actions</h2>
+      <p>
+        Name one to sixteen event types and a UTC window of at most 31 days.
+        Counts come from recorded events. They do not confirm file delivery,
+        receiver processing or a business outcome.
+      </p>
+      <form onSubmit={(event) => void submit(event)}>
+        <label>
+          Event types, separated by commas
+          <input
+            value={kinds}
+            onChange={(event) => change(() => setKinds(event.target.value))}
+            disabled={busy}
+            required
+            maxLength={2064}
+            placeholder="FileAccepted, DeliveryTransitioned"
+          />
+        </label>
+        <label>
+          From UTC, inclusive
+          <input
+            value={from}
+            onChange={(event) => change(() => setFrom(event.target.value))}
+            disabled={busy}
+            required
+            maxLength={27}
+            placeholder="2026-11-05T00:00:00Z"
+          />
+        </label>
+        <label>
+          Until UTC, exclusive
+          <input
+            value={until}
+            onChange={(event) => change(() => setUntil(event.target.value))}
+            disabled={busy}
+            required
+            maxLength={27}
+            placeholder="2026-11-06T00:00:00Z"
+          />
+        </label>
+        <label>
+          Actor ID (optional)
+          <input
+            value={actor}
+            onChange={(event) => change(() => setActor(event.target.value))}
+            disabled={busy}
+            maxLength={36}
+          />
+        </label>
+        <label>
+          File or resource ID (optional)
+          <input
+            value={resource}
+            onChange={(event) => change(() => setResource(event.target.value))}
+            disabled={busy}
+            maxLength={36}
+          />
+        </label>
+        <button type="submit" disabled={busy}>
+          {busy ? "Counting…" : "Count recorded actions"}
+        </button>
+      </form>
+      {busy && (
+        <p role="status">
+          Checking current audit permission and counting event metadata…
+        </p>
+      )}
+      {report && (
+        <>
+          <p role="status">
+            {report.total} recorded actions from{" "}
+            <time dateTime={report.from}>{report.from}</time> to{" "}
+            <time dateTime={report.until}>{report.until}</time>. Observed{" "}
+            <time dateTime={report.observed_at}>{report.observed_at}</time>.
+          </p>
+          <table>
+            <caption>Recorded event counts, including zero counts</caption>
+            <thead>
+              <tr>
+                <th scope="col">Event type</th>
+                <th scope="col">Recorded actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.counts.map(({ kind, count }) => (
+                <tr key={kind}>
+                  <td>{kind}</td>
+                  <td>{count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p>
+            Each request reads one current database snapshot. Run it again to
+            see later events. Use receipts to check delivery or processing
+            outcomes.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}

@@ -65,7 +65,7 @@ export function auditHistoryAllowed(c: Reader): boolean {
     c.root_policy_digest === digestBytes(new TextEncoder().encode("/"))
   );
 }
-function instant(v: unknown): string {
+export function instant(v: unknown): string {
   if (
     typeof v !== "string" ||
     !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z$/.test(v) ||

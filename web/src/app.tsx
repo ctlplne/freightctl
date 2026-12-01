@@ -56,6 +56,8 @@ const name = (path: string) => path.split("/").at(-1) || "/";
 const aborted = (error: unknown) =>
   error instanceof DOMException && error.name === "AbortError";
 const messages: Record<string, string> = {
+  invalid_activity_report:
+    "Name one to sixteen event types and a UTC range of at most 31 days. From must precede Until; optional actor and resource IDs must be exact.",
   invalid_exchange_recovery:
     "Choose the saved offer recovery JSON from this server and account, at most 24 KiB. Changed credentials, scope, fields or request meaning cannot adopt the old review.",
   invalid_artifact_exchange_contract:

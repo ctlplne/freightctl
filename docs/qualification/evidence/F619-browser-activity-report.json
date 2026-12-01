@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F619",
+  "observed_at": "2026-12-01",
+  "base_candidate": "b7e4e65a1ff37f0e686cff5fa327e6a3cf4c82f4",
+  "qualification_claim": false,
+  "scope": "Browser activity-count editor in the existing root audit workspace. It uses the F617 HTTPS report route and keeps the full R009/O-REPORTS/J12 qualification open.",
+  "first_failure": "Three focused browser API tests failed before implementation because Api.activityReport was absent. A first local headless Brave launch was blocked by the workspace sandbox; the same task-owned bounded browser proof passed with approved sandbox escalation.",
+  "contract": {
+    "authority": "The form is visible under root audit_read and pins tenant, partner, actor, authority revision, root digest and session ID before and after the HTTPS call. Context change aborts or rejects the old response.",
+    "request": "The browser accepts one to 16 named event kinds, a half-open UTC interval no longer than 31 days and optional exact actor/resource IDs. It sorts and deduplicates kinds, rejects unknown controls and oversized JSON, and sends the strict request through the existing CSRF-protected same-origin API client.",
+    "response": "The typed decoder refuses changed scope, filters, profile, source, payload status, count order, zero/negative/unsafe counts, totals that do not sum and added outcome or payload fields. The interface labels counts as recorded events, shows zero-count rows, and directs outcome investigation to receipts. Changed inputs clear the prior result."
+  },
+  "focused_green": {
+    "commands": [
+      "cd web && node --test tests/activity-report.test.mjs tests/audit-history.test.mjs tests/audit-history-label.test.mjs",
+      "cd web && npm run typecheck && npm run build && npm run check-built",
+      "FREIGHTCTL_BROWSER_EXECUTABLE=/Applications/Brave\\ Browser.app/Contents/MacOS/Brave\\ Browser node scripts/activity-report-browser.mjs",
+      "sh scripts/go.sh test ./internal/browser"
+    ],
+    "result": "Eleven focused Node tests passed; TypeScript and deterministic browser build passed. A task-owned headless Brave form submitted sorted event kinds, displayed a zero count, and cleared old results on edit. The browser proof used an in-memory response; F617 separately records real PostgreSQL store/API/CLI proof. The current source has not yet received native CI replay."
+  },
+  "limits": "The local headless browser harness proves form behavior and labels, not a whole live browser-to-PostgreSQL journey. Saved and scheduled report definitions, signed fixed snapshots, large-data performance, independent J12 and exact incumbent comparison remain open. Final-source security, release and deployment gates remain due."
+}
