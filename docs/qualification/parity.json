@@ -1953,7 +1953,8 @@
         "docs/qualification/evidence/F620-native-browser-activity-report.json",
         "docs/qualification/evidence/F622-native-report-window.json",
         "docs/qualification/evidence/F624-signed-activity-report.json",
-        "docs/qualification/evidence/F625-native-signed-report-export-preparation.json"
+        "docs/qualification/evidence/F625-native-signed-report-export-preparation.json",
+        "docs/qualification/evidence/F626-be5c90d-terminal-ci.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"

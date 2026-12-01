@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F626",
+  "observed_at": "2026-12-01",
+  "candidate": "be5c90de7d480458eb314b2fd86778794da39d5d",
+  "qualification_claim": false,
+  "run_inventory": {
+    "workflows": 17,
+    "terminal": 17,
+    "success": 14,
+    "failure": 3,
+    "failed_runs": {
+      "46686472791": "Native independent DAV application",
+      "46686473043": "Native Windows and macOS unit checks",
+      "46686472959": "Native Linux Go, PostgreSQL and fuzz"
+    }
+  },
+  "security": "Core correctness/security and native source vulnerability configuration workflows passed. Both stock DAV architecture jobs stopped at the existing D180 source gate: reachable GO-2026-6974 and GO-2026-6975, with GO-2026-5932 module-only. Both failed-job inventories showed exactly these known finding IDs; no new DAV finding appeared.",
+  "native_browser": "The original receive-browser job and its actual recipient UI, exact bytes, unrelated-user and endpoint-revocation step passed. This candidate includes the F620/F622 real PostgreSQL/served-browser activity-count script and strict two-report and 32-accessibility-state gate, so its source replay passed. The later F624 signed export and F625 download/verification gate were absent from this candidate and remain unqualified natively.",
+  "runtime": "Both Linux Go/PostgreSQL architecture jobs reached the independent stock FTPS producer step and failed there; metadata restore failed separately on x86 and ARM. Bounded fuzz passed. The Windows Go unit job failed; GitHub marked its macOS matrix job cancelled without an agent cancellation. Other original workflows passed, including FTPS stock custody/consent/dispatch, first enrollment, stock peers, JSON intake, reproducible core binaries, HTTPS resume, tus, SCP and browser/FTPS operator qualification.",
+  "next_action": "Keep the three original workflows red. Defer nonsecurity logs and broad repair to FINISH under S003. The authorized next-source push may now start a distinct native replay of F624/F625; inspect its exact completion metadata before any later push.",
+  "limits": "Terminal metadata establishes these candidate-specific outcomes, not independent operator adoption, signed-report native qualification, full J12, whole parity, release, publication or deployment. No original run was cancelled or substituted by the agent."
+}

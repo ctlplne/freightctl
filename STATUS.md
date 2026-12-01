@@ -1023,6 +1023,16 @@ downloaded files. The first summary test exposed a missing new counter in its
 safe failure fixture; after the repair all four bounded summary/exit tests,
 tagged vet and script syntax pass. The new native source replay remains due.
 
+[F626](docs/qualification/evidence/F626-be5c90d-terminal-ci.json) records all
+17 original `be5c90d` workflows terminal: 14 passed, three failed. The native
+artifact receive browser now passes its F620/F622 real PostgreSQL report
+journey. Core and native source security pass; the DAV source gate repeats
+only known D180 findings on both architectures. Both Linux broad PostgreSQL
+jobs reached and failed the stock FTPS producer step; separate metadata
+restore jobs failed. Windows unit checks failed and GitHub marked its macOS
+matrix job cancelled. F624/F625 signed export was added after this candidate,
+so the native download and OpenSSL replay remains due.
+
 [F612](docs/qualification/evidence/F612-native-terminal-batch.json)
 preserves all seven workflows and 17 jobs from the `2536117` source push:
 four workflows and 11 jobs passed; three workflows and six jobs failed.
