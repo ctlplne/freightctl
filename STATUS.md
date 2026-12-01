@@ -724,6 +724,15 @@ acknowledged once and replay did not resend. Stock response-loss recovery,
 retry, rollover, larger streams, native Linux and full AS2 qualification
 remain due.
 
+[F591](docs/qualification/evidence/F591-as2-stock-callback-response-loss.json)
+records a stock callback response-loss case. Freightctl accepted the exact
+31 byte sender file and sealed a signed separate receipt. Mendelson verified
+one processed MDN, its signature and the matching MIC. A task-owned byte
+relay withheld the HTTPS response after stock verification, so PostgreSQL
+retained an ambiguous callback. A repeated worker invocation did not POST
+again; the retained receipt hash matched the stock raw MDN. Stock retry,
+rollover, larger streams, native Linux and full AS2 qualification remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

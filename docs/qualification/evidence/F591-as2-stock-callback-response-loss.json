@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "F591",
+  "observed_at": "2026-12-01",
+  "base_candidate": "8427bbb",
+  "qualification_claim": false,
+  "scope": "One stock Mendelson b69 asynchronous AS2 callback whose signed MDN reaches the stock peer but whose HTTPS response is lost before freightctl receives it.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "green": {
+    "peer": {
+      "name": "Mendelson opensource AS2",
+      "version": "1.1 build 69",
+      "stock_archive_sha256": "2a739c2256360abce4664b70b000e0c7f09a982c28c0aeee64c6eddfba294ddf",
+      "unmodified_application_jar_sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667",
+      "isolation": "Internal task-owned Docker network with zero published ports; non-root read-only stock container root, 256 MiB and one CPU. Task-owned PostgreSQL 16.15 used 192 MiB, one CPU and loopback-only publication. Byte relays preserved end-to-end TLS and AS2 bytes; one relay withheld the encrypted HTTPS response after the stock receiver verified the signed MDN.",
+      "measured_startup_memory": "172.2 MiB / 256 MiB"
+    },
+    "receiver": {"host": "darwin/arm64", "schema": 81},
+    "sender_payload": {"bytes": 31, "sha256": "bba1023a6d6ff1f946f03b45c4393948e039d58c98dbcbc4239407d12c4d7d77"},
+    "wire": {"bytes": 3823, "sha256": "53f7481032c564c506fbe95aeff00c9edc1b081016d3101e94dd5481bf242355"},
+    "stock_raw_mdn": {"bytes": 3384, "sha256": "94db1d212c80c1d97c11050555ab77d2317b9775eaac82362fa2d049c2338746"},
+    "assertions": [
+      "The stock sender transmitted a signed encrypted message requesting a separate receipt. Freightctl committed the exact 31 byte file and a ready callback job before HTTP 202 and receiver shutdown.",
+      "A separate worker sealed the signed MDN and posted it through pinned TLS. The byte relay forwarded the stock TLS handshake and request, saw the stock receiver verify the SHA-256 signature, then withheld its encrypted HTTPS response. The stock application logged one callback, processed disposition and matching original MIC; its raw receipt hash matched freightctl's sealed receipt hash.",
+      "PostgreSQL advanced the same job from ready revision 2 to ambiguous revision 4. A new work command on that terminal job returned the unchanged ambiguous revision and made no second callback. The original accepted file object matched the stock sender source bytes.",
+      "The stock application exited zero. The test-only relay affected transport observation, not stock AS2 application code or freightctl state transitions."
+    ],
+    "first_stock_log": {"bytes": 3368, "sha256": "f8bf945164b8a13d4d5087ccb91f02019a01a0b1b499ff8e446ff9cfeced10bd"},
+    "final_transport_log": {"bytes": 386, "sha256": "560d0c83e2a1b69f0b1ad333f0d86d2c19c00db97831ed6c37e5d44059eebcf9"},
+    "ready_status": {"bytes": 259, "sha256": "911610778caf38551c8ad611dbb85d41d53abdcd8f24a169d2febc402d167458"},
+    "ambiguous_status": {"bytes": 617, "sha256": "3050586cfa34f50410da2187d798bce5b81a2f03ba58180e2e68c024dfd7f614"},
+    "dropped_response_marker": {"bytes": 37, "sha256": "42bcaeeeedcbcd80ddfc99896f2f05320ffed8c57b75b04f8c8b138b55c68cd1"},
+    "stock_current_message_log": {"bytes": 3368, "sha256": "7fa950d1f34abb0a48e43bd66a54a2c64bdba8d447e4afb068ecf0dc738be78a"},
+    "stock_stdout_log": {"bytes": 6509, "sha256": "9bbd059a32e540e928bc3604e66b45eaeb32d2b86cfb5c3a55ce6b18378601c7"}
+  },
+  "static_checks": ["Python harness syntax passed", "retained evidence hashes checked", "qualification record references checked", "diff whitespace checked"],
+  "remaining": "Stock sender retry and receiver contract interoperability, certificate rollover, larger streams, native Linux and complete AS2 qualification remain open. All 83 baseline parity rows, twelve customer journeys and AX01-AX08 remain open."
+}

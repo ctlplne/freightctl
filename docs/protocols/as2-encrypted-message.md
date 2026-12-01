@@ -500,6 +500,11 @@ HTTP 200, 202 or 204 acknowledges callback transport. A redirect, lost
 response or expired publication lease leaves the job ambiguous. Invoking
 work again on a terminal job returns its recorded state without another POST.
 
+The stock response-loss journey in
+[F591](../qualification/evidence/F591-as2-stock-callback-response-loss.json)
+shows why: Mendelson verified one receipt, but the sender could not observe
+the HTTPS reply, so another POST would risk duplicating the receipt.
+
 Use `as2-inbound-mdn-status` to read the state and revision. An operator can
 cancel a job before publication with `as2-inbound-mdn-cancel` and
 `--expected-revision`. Cancellation preserves the accepted file and releases
