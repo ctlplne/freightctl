@@ -36,6 +36,13 @@ const bundled = await build({
             counts: input.kinds.map((kind) => ({ kind, count: kind === "FileAccepted" ? 2 : 0 })),
             total: 2
           };
+        },
+        async activityReportExport(input) {
+          window.exportInput = input;
+          return {
+            envelope: { format: "freightctl-activity-report-snapshot-v1", payload_base64: "fixture" },
+            selectors: input
+          };
         }
       };
       createRoot(document.getElementById("root")).render(
@@ -93,12 +100,23 @@ try {
     "FileAccepted",
   ]);
   assert.equal(await page.evaluate(() => window.reportError), undefined);
+  await report.getByRole("button", { name: "Prepare signed report" }).click();
+  const signed = report.getByRole("link", { name: "Save signed report" }),
+    selectors = report.getByRole("link", { name: "Save selectors" });
+  await signed.waitFor();
+  await selectors.waitFor();
+  assert.equal(await signed.getAttribute("download"), "freightctl-activity-report-snapshot.json");
+  assert.equal(await selectors.getAttribute("download"), "freightctl-activity-report-selectors.json");
+  assert.deepEqual(await page.evaluate(() => window.exportInput.kinds), [
+    "DeliveryTransitioned", "FileAccepted",
+  ]);
   await report
     .getByLabel("Event types, separated by commas")
     .fill("FileAccepted");
   assert.equal(await report.locator("table").count(), 0);
+  assert.equal(await signed.count(), 0);
   console.log(
-    "Activity report browser form, sorted zero buckets and stale-result clearing passed",
+    "Activity report browser form, signed export controls and stale-result clearing passed",
   );
 } finally {
   await browser.close();

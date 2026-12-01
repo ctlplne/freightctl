@@ -53,8 +53,8 @@ function transport() {
     ],
     total: 2,
   };
-  api.request = async (path, options, decode) => {
-    calls.push({ path, options });
+  api.request = async (path, options, decode, ...rest) => {
+    calls.push({ path, options, rest });
     during();
     return decode(result);
   };
@@ -82,6 +82,63 @@ test("activity report pins bounded selectors and reads scoped counts", async () 
     ...input,
     kinds: ["DeliveryTransitioned", "FileAccepted"],
   });
+});
+
+function signedEnvelope(change = () => {}) {
+  const snapshot = {
+    format: "freightctl-activity-report-snapshot-v1",
+    id: id(8),
+    report: {
+      profile: "event-activity-counts-v1",
+      tenant_id: id(1), partner_id: id(2), reader_actor_id: id(3),
+      from: input.from, until: input.until, observed_at: "2026-11-06T00:00:01Z",
+      observation: "repeatable-read-snapshot", source: "events", payloads: "omitted",
+      counts: [{ kind: "DeliveryTransitioned", count: 0 }, { kind: "FileAccepted", count: 2 }], total: 2,
+    },
+    events: [
+      { event_id: id(5), actor_id: id(3), kind: "FileAccepted", resource_id: id(7), recorded_at: "2026-11-05T00:00:01Z" },
+      { event_id: id(6), actor_id: id(3), kind: "FileAccepted", resource_id: id(7), recorded_at: "2026-11-05T00:00:02Z" },
+    ],
+    protection_boundary: "Signed rows do not prove earlier database history.",
+  };
+  change(snapshot);
+  return {
+    format: snapshot.format,
+    payload_base64: Buffer.from(JSON.stringify(snapshot)).toString("base64"),
+    signature_base64: Buffer.alloc(64).toString("base64"),
+    public_key_pem: "separately verify this key",
+    key_sha256_der: "0".repeat(64),
+  };
+}
+
+test("signed report pins selectors and checks the fixed row count before save", async () => {
+  const t = transport();
+  t.result(signedEnvelope());
+  const result = await t.api.activityReportExport(input);
+  assert.equal(result.envelope.format, "freightctl-activity-report-snapshot-v1");
+  assert.deepEqual(result.selectors.kinds, ["DeliveryTransitioned", "FileAccepted"]);
+  assert.equal(t.calls[0].path, `/v1/tenants/${id(1)}/partners/${id(2)}/audit/activity/export`);
+  assert.equal(t.calls[0].options.method, "POST");
+  assert.equal(t.calls[0].rest[1], 24 << 20);
+});
+
+test("signed report refuses changed scope, selectors, rows and session", async () => {
+  for (const change of [
+    (s) => (s.report.tenant_id = id(9)),
+    (s) => (s.report.total = 3),
+    (s) => (s.events[0].kind = "DeliveryTransitioned"),
+    (s) => (s.events[0].recorded_at = input.until),
+    (s) => s.events.reverse(),
+    (s) => (s.events[0].payload = "private"),
+  ]) {
+    const t = transport();
+    t.result(signedEnvelope(change));
+    await assert.rejects(() => t.api.activityReportExport(input), (error) => error.status === 502);
+  }
+  const t = transport();
+  t.result(signedEnvelope());
+  t.during(() => (t.api.session.identity.authority_revision++));
+  await assert.rejects(() => t.api.activityReportExport(input));
 });
 
 test("activity report rejects missing authority and stale sessions", async () => {

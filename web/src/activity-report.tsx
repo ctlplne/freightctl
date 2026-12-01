@@ -27,12 +27,26 @@ export function ActivityReport({
     [from, setFrom] = useState(""),
     [until, setUntil] = useState(""),
     [busy, setBusy] = useState(false),
-    [report, setReport] = useState<ActivityReportResult | null>(null);
+    [report, setReport] = useState<ActivityReportResult | null>(null),
+    [download, setDownload] = useState<{ reportURL: string; selectorsURL: string } | null>(null);
   const stamp = auditHistorySessionStamp(session),
     owner = useRef(stamp),
     apiOwner = useRef(api),
     active = useRef<AbortController | null>(null),
-    generation = useRef(0);
+    generation = useRef(0),
+    urls = useRef<string[]>([]);
+  const clearDownloads = () => {
+    for (const url of urls.current) URL.revokeObjectURL(url);
+    urls.current = [];
+    setDownload(null);
+  };
+  const selectors = () => normalizeActivityReport({
+    from,
+    until,
+    kinds: kinds.split(",").map((kind) => kind.trim()),
+    ...(actor ? { actor_id: actor } : {}),
+    ...(resource ? { resource_id: resource } : {}),
+  });
   const current = () =>
     apiOwner.current === api &&
     api.session === session &&
@@ -46,6 +60,7 @@ export function ActivityReport({
     generation.current++;
     active.current?.abort();
     setReport(null);
+    clearDownloads();
     setBusy(false);
     if (changed) {
       setActor("");
@@ -57,11 +72,14 @@ export function ActivityReport({
     return () => {
       generation.current++;
       active.current?.abort();
+      for (const url of urls.current) URL.revokeObjectURL(url);
+      urls.current = [];
     };
   }, [api, stamp, refresh]);
   function change(action: () => void) {
     action();
     setReport(null);
+    clearDownloads();
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -73,13 +91,7 @@ export function ActivityReport({
     setReport(null);
     setBusy(true);
     try {
-      const input = normalizeActivityReport({
-        from,
-        until,
-        kinds: kinds.split(",").map((kind) => kind.trim()),
-        ...(actor ? { actor_id: actor } : {}),
-        ...(resource ? { resource_id: resource } : {}),
-      });
+      const input = selectors();
       const result = await api.activityReport(input, controller.signal);
       if (
         serial === generation.current &&
@@ -94,6 +106,27 @@ export function ActivityReport({
         current()
       )
         onError(error);
+    } finally {
+      if (serial === generation.current) setBusy(false);
+    }
+  }
+  async function exportReport() {
+    if (!current() || busy) return;
+    const serial = ++generation.current,
+      controller = new AbortController();
+    active.current?.abort();
+    active.current = controller;
+    clearDownloads();
+    setBusy(true);
+    try {
+      const result = await api.activityReportExport(selectors(), controller.signal);
+      if (serial !== generation.current || controller.signal.aborted || !current()) return;
+      const reportURL = URL.createObjectURL(new Blob([JSON.stringify(result.envelope) + "\n"], { type: "application/json" })),
+        selectorsURL = URL.createObjectURL(new Blob([JSON.stringify(result.selectors) + "\n"], { type: "application/json" }));
+      urls.current = [reportURL, selectorsURL];
+      setDownload({ reportURL, selectorsURL });
+    } catch (error) {
+      if (serial === generation.current && !controller.signal.aborted && current()) onError(error);
     } finally {
       if (serial === generation.current) setBusy(false);
     }
@@ -167,11 +200,21 @@ export function ActivityReport({
         <button type="submit" disabled={busy}>
           {busy ? "Counting…" : "Count recorded actions"}
         </button>
+        <button type="button" disabled={busy} onClick={() => void exportReport()}>
+          Prepare signed report
+        </button>
       </form>
       {busy && (
         <p role="status">
-          Checking current audit permission and counting event metadata…
+          Checking current audit permission and reading event metadata…
         </p>
+      )}
+      {download && (
+        <div role="status">
+          <p>Save both files. Verify the signed report with the separately trusted audit public key and these exact selectors.</p>
+          <a href={download.reportURL} download="freightctl-activity-report-snapshot.json">Save signed report</a>{" "}
+          <a href={download.selectorsURL} download="freightctl-activity-report-selectors.json">Save selectors</a>
+        </div>
       )}
       {report && (
         <>

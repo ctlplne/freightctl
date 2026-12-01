@@ -55,6 +55,13 @@ func TestAuditIdentityAndSignaturePolicy(t *testing.T) {
 	if ed25519.Verify(public, changed, envelope.Signature) {
 		t.Fatal("modified export verified")
 	}
+	report, err := SignAuditPayloadFormat(privatePath, []byte(`{"format":"freightctl-activity-report-snapshot-v1"}`), ActivityReportFormat)
+	if err != nil || report.Format != ActivityReportFormat || !ed25519.Verify(public, report.Payload, report.Signature) {
+		t.Fatal("report format was not signed with the audit identity", err)
+	}
+	if _, err = SignAuditPayloadFormat(privatePath, payload, "unsupported-format"); err == nil {
+		t.Fatal("unrecognized audit format was signed")
+	}
 	broadenPrivateFileForTest(t, privatePath)
 	if _, err = SignAuditPayload(privatePath, payload); err == nil {
 		t.Fatal("broad signing-key permissions accepted")

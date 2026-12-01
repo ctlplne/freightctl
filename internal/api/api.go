@@ -199,6 +199,7 @@ func NewWithBrowserLifetime(service *custody.Service, audits *audit.Service, ena
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/audit/export", s.exportAudit)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/audit/history/search", s.searchAuditHistory)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/audit/activity/report", s.activityReport)
+	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/audit/activity/export", s.activityReportExport)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/identity", s.identity)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/accounts", s.accounts)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/accounts/{account}", s.accounts)

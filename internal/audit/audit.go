@@ -19,6 +19,7 @@ type Service struct {
 	KeyFile             string
 	MaxEvents, MaxBytes int
 	sign                func(string, []byte) (*secure.SignedAudit, error)
+	signReport          func(string, []byte, string) (*secure.SignedAudit, error)
 }
 
 func (s *Service) Export(ctx context.Context, scope store.Scope) (*secure.SignedAudit, error) {
@@ -73,6 +74,76 @@ func (s *Service) Export(ctx context.Context, scope store.Scope) (*secure.Signed
 	}
 	if err = t.Require("audit_read"); err != nil {
 		return nil, err
+	}
+	if err = t.Tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return envelope, nil
+}
+
+// ExportActivityReport freezes the exact selected metadata and totals into one
+// signed artifact. The event recording this export is written only after a
+// fresh permission check, and is outside the frozen PostgreSQL view.
+func (s *Service) ExportActivityReport(ctx context.Context, scope store.Scope, request store.ActivityReportRequest) (*secure.SignedAudit, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	maxEvents, maxBytes := s.MaxEvents, s.MaxBytes
+	if maxEvents == 0 {
+		maxEvents = 10000
+	}
+	if maxBytes == 0 {
+		maxBytes = 8 << 20
+	}
+	snapshot, err := s.DB.SnapshotActivityReport(ctx, scope, request, maxEvents, maxBytes)
+	if err != nil {
+		return nil, err
+	}
+	if s.KeyFile == "" {
+		return nil, ErrUnconfigured
+	}
+	var payload bytes.Buffer
+	encoder := json.NewEncoder(&payload)
+	encoder.SetEscapeHTML(false)
+	if err = encoder.Encode(snapshot); err != nil {
+		return nil, err
+	}
+	if payload.Len() > maxBytes {
+		return nil, store.ErrLimit
+	}
+	sign := secure.SignAuditPayloadFormat
+	if s.signReport != nil {
+		sign = s.signReport
+	}
+	envelope, err := sign(s.KeyFile, payload.Bytes(), secure.ActivityReportFormat)
+	if err != nil {
+		return nil, err
+	}
+	t, err := s.DB.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = t.Require("audit_read"); err != nil {
+		return nil, err
+	}
+	if t.Root != "/" {
+		return nil, store.ErrForbidden
+	}
+	_, err = t.Append(ctx, "ActivityReportSnapshotPrepared", snapshot.ID, map[string]any{
+		"event_count": snapshot.Report.Total, "snapshot_at": snapshot.Report.ObservedAt,
+		"payload_sha256": secure.Digest(payload.Bytes()), "key_sha256_der": envelope.KeyFingerprint,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err = t.Reauthorize(ctx); err != nil {
+		return nil, err
+	}
+	if err = t.Require("audit_read"); err != nil {
+		return nil, err
+	}
+	if t.Root != "/" {
+		return nil, store.ErrForbidden
 	}
 	if err = t.Tx.Commit(ctx); err != nil {
 		return nil, err

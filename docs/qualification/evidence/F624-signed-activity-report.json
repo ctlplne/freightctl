@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F624",
+  "observed_at": "2026-12-01",
+  "base_candidate": "be5c90de7d480458eb314b2fd86778794da39d5d",
+  "qualification_claim": false,
+  "scope": "One bounded, fixed, signed event-activity report across CLI, HTTPS and browser controls. This advances O-REPORTS and R009; saved schedules, the full independent J12 operator journey, incumbent comparison and final-source qualification remain open.",
+  "contract": {
+    "selection": "The existing strict 8 KiB activity request selects a half-open UTC interval of at most 31 days, one to 16 event kinds and optional exact actor/resource UUIDs. Root audit_read and current tenant/partner authority are required.",
+    "snapshot": "One repeatable-read runtime PostgreSQL view reads only selected event ID, actor, kind, resource and recorded UTC time under forced row-level security. It counts the same complete row set, including zero-count requested kinds, and omits payloads. Defaults bound selection to 10000 events and signed JSON to 8 MiB; excess fails without a partial artifact.",
+    "custody": "The existing protected Ed25519 audit key signs a distinct format. A fresh authority transaction appends ActivityReportSnapshotPrepared with exact payload digest, event count, snapshot time and key fingerprint before release. Signing failure, revocation and event-write failure return no envelope.",
+    "verification": "Stock OpenSSL checks the signature against a separately trusted public key. The independent Python verifier checks expected tenant/partner and original selectors, unique ordered event IDs, time and identity bounds, kind buckets and total. The browser checks scope and arithmetic before offering the signed envelope and exact selector file for separate verification; it does not claim its embedded key is trusted."
+  },
+  "first_local_failure": "The first real PostgreSQL test invocation supplied relative protected DSN paths, which the Go package test resolved from its own working directory and refused. The same test passed with absolute task-owned references. This was a test invocation error; no authorization or database condition was weakened.",
+  "focused_green": {
+    "environment": "Task-owned freightctl-postgres-v1 PostgreSQL 16 on loopback, one CPU and a 512 MiB container cap; separate fresh fixture databases with non-owner runtime role and forced row-level security. Stock OpenSSL and task-owned headless Brave were used without model inference.",
+    "real_postgresql": "sh scripts/go.sh test -tags=integration ./internal/audit ./internal/api ./cmd/freightctl -run 'TestSignedActivityReport|TestActivityReportCLI' -count=1 -v, with absolute FREIGHTCTL_TEST_ADMIN_FILE and FREIGHTCTL_TEST_RUNTIME_FILE references. Tests cover selected and zero buckets, separate tenant's zero result, payload omission, stock OpenSSL verification, altered trusted selector and signed-count refusal, overlarge no-partial export, exact preparation digest, revocation before disclosure, fail-closed journal write, HTTPS bearer/cookie/CSRF/permission checks, and the actual CLI dispatch and no-overwrite output.",
+    "browser": "Nine focused Node report/label tests pass. Headless task-owned Brave exercises the report form, signed report and selector save controls, and stale-result clearing with an in-memory response; its live PostgreSQL/API export path is separately tested. TypeScript typecheck, deterministic build/check-built and Go vet pass.",
+    "backward_compatibility": "The same integration test independently verifies an ordinary full audit snapshot with the old verify-audit.py mode and trusted public key. The new report format is rejected in the old mode."
+  },
+  "native_ci_at_recording": "The previous be5c90d source batch was still running. Its native artifact receive browser, browser/FTPS operator, core/security, FTPS stock client, dispatch and workflow-consent workflows had passed; remaining required runs were queued or in progress. This local proof does not reclassify any original run.",
+  "limits": "No whole live browser export download through PostgreSQL has been observed yet; the browser control proof uses an in-memory response. Saved definitions, scheduled delivery, protected external retention, independently operated J12, GoAnywhere observed comparison, and final-source broad/security/product gates remain open. A valid signature authenticates the captured bytes against the independently trusted key, not earlier database history or receiver business processing. No release, publication, deployment or local inference was performed."
+}

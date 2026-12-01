@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -133,5 +134,45 @@ func TestActivityReportCLIRecountsScopedEventsAgainstHistory(t *testing.T) {
 	var page store.AuditHistoryPage
 	if json.Unmarshal(out.Bytes(), &page) != nil || len(page.Events) != int(report.Total) {
 		t.Fatal("independent CLI history disagreed")
+	}
+	key, public := filepath.Join(t.TempDir(), "audit.key"), filepath.Join(t.TempDir(), "audit.pub")
+	if err = secure.GenerateAuditIdentity(key, public); err != nil {
+		t.Fatal(err)
+	}
+	wire, _ = json.Marshal(r)
+	if err = os.WriteFile(file, wire, 0600); err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(t.TempDir(), "signed-report.json")
+	if err = runActivityReportExport(ctx, o, key, 1, 8<<20, output); !errors.Is(err, store.ErrLimit) {
+		t.Fatal("CLI signed export accepted a partial result", err)
+	}
+	if _, err = os.Lstat(output); !os.IsNotExist(err) {
+		t.Fatal("failed CLI export created an artifact", err)
+	}
+	if err = runActivityReportExport(ctx, o, key, 100, 8<<20, output); err != nil {
+		t.Fatal(err)
+	}
+	exported, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var envelope secure.SignedAudit
+	var snapshot store.ActivityReportSnapshot
+	if json.Unmarshal(exported, &envelope) != nil || json.Unmarshal(envelope.Payload, &snapshot) != nil || envelope.Format != secure.ActivityReportFormat || snapshot.Report.Total != 2 || len(snapshot.Events) != 2 || bytes.Contains(exported, []byte("cli-private-sentinel")) {
+		t.Fatal("CLI signed artifact changed scope, count or payload privacy")
+	}
+	if err = runActivityReportExport(ctx, o, key, 100, 8<<20, output); err == nil {
+		t.Fatal("CLI signed export overwrote the existing artifact")
+	}
+	commandOutput := filepath.Join(t.TempDir(), "command-report.json")
+	if err = run([]string{"audit-report-export", "--dsn-file", refs[1], "--token-file", token,
+		"--tenant", scope.Tenant, "--partner", scope.Partner, "--request-file", file,
+		"--audit-key-file", key, "--output", commandOutput}); err != nil {
+		t.Fatal("CLI command did not export", err)
+	}
+	commandWire, err := os.ReadFile(commandOutput)
+	if err != nil || json.Unmarshal(commandWire, &envelope) != nil || json.Unmarshal(envelope.Payload, &snapshot) != nil || snapshot.Report.Total != 2 {
+		t.Fatal("CLI command signed the wrong event set", err)
 	}
 }

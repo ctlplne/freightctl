@@ -73,5 +73,39 @@ visible. The report's actor and resource fields have distinct labels from the
 history search controls. The native artifact-exchange browser journey now
 requires the report to recount two recorded acceptances and one exact file
 through real PostgreSQL and HTTPS; its source replay is still due. Saved
-definitions, scheduled exports, signed fixed snapshots and complete J12
+definitions, scheduled exports and complete J12
 qualification remain open.
+
+## Fixed signed activity report
+
+`POST /v1/tenants/{tenant}/partners/{partner}/audit/activity/export` accepts
+the same bounded report selectors and root `audit_read` permission. Cookie
+requests also require same-origin CSRF protection. The CLI equivalent is
+`freightctl audit-report-export --request-file <protected-json>
+--audit-key-file <protected-key> --output <new-protected-json>`; it refuses to
+overwrite an artifact. The server needs its configured audit signing key.
+
+The export reads every selected event's ID, actor, kind, resource and recorded
+time from one repeatable-read PostgreSQL view. It counts those same rows and
+keeps zero-count requested kinds. Event payloads and file bytes are never read.
+The default limits are 10,000 selected rows and 8 MiB of signed JSON; an
+overlarge selection fails without a partial report. A new export-preparation
+event binds the exact signed payload digest and key fingerprint after a fresh
+permission check. That event itself is outside the frozen view.
+
+The envelope uses Ed25519 and the existing audit identity, with format
+`freightctl-activity-report-snapshot-v1`. Give the verifier an independently
+trusted public key and the original selector file:
+
+```sh
+python3 scripts/verify-audit.py --export <activity-report-snapshot.json> \
+  --trusted-key <audit-signing.pub> --tenant <tenant-uuid> \
+  --partner <partner-uuid> --report-request <selectors.json>
+```
+
+The verifier uses stock OpenSSL to check the exact signed bytes, then checks
+scope, selectors, row IDs, order, time bounds and count arithmetic, including
+zero buckets. A signature authenticates this captured view against the trusted
+key. It cannot prove that a database superuser left earlier history intact,
+that evidence was retained safely, or that a receiver completed business work.
+Saved/scheduled definitions and independent J12 remain open.

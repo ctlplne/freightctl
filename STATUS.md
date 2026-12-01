@@ -1002,6 +1002,20 @@ failed while macOS passed, and artifact receive browser failed in its full UI
 journey. These original reds remain open. F620/F622's report journey is a
 later-source change and has not yet received native replay.
 
+[F624](docs/qualification/evidence/F624-signed-activity-report.json) adds a
+fixed signed activity report through CLI, HTTPS and browser save controls.
+The same bounded selectors now read every selected event's metadata from one
+repeatable-read PostgreSQL view and count those exact rows; payloads stay out.
+Excess rows or bytes fail without a partial artifact. A separately trusted
+Ed25519 key and stock OpenSSL verify the signature, while the independent
+verifier recounts IDs, time bounds, filters, zero buckets and total. Real
+PostgreSQL, HTTPS, CLI and stock OpenSSL tests pass, including separate-tenant
+isolation, revoked permission and failed journal persistence. Browser Node and
+headless Brave controls pass with an in-memory response. The live browser
+export download, saved/scheduled reports and independent J12 remain open.
+The previous `be5c90d` source CI batch is still running; its native artifact
+receive browser journey has passed, without qualifying the new signed export.
+
 [F612](docs/qualification/evidence/F612-native-terminal-batch.json)
 preserves all seven workflows and 17 jobs from the `2536117` source push:
 four workflows and 11 jobs passed; three workflows and six jobs failed.

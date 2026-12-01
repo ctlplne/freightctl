@@ -14,6 +14,7 @@ import (
 )
 
 const AuditFormat = "freightctl-audit-snapshot-v1"
+const ActivityReportFormat = "freightctl-activity-report-snapshot-v1"
 const MaxAuditPayload = 16 << 20
 
 // Byte slices encode as base64 in JSON, preserving the exact signed serialization.
@@ -81,6 +82,15 @@ func GenerateAuditIdentity(privatePath, publicPath string) error {
 }
 
 func SignAuditPayload(keyPath string, payload []byte) (*SignedAudit, error) {
+	return SignAuditPayloadFormat(keyPath, payload, AuditFormat)
+}
+
+// SignAuditPayloadFormat binds the signed bytes to one of the two audited
+// export schemas. Callers cannot invent a format name for unrelated bytes.
+func SignAuditPayloadFormat(keyPath string, payload []byte, format string) (*SignedAudit, error) {
+	if format != AuditFormat && format != ActivityReportFormat {
+		return nil, errors.New("unknown audit signing format")
+	}
 	if len(payload) > MaxAuditPayload {
 		return nil, errors.New("audit payload exceeds signing bound")
 	}
@@ -107,5 +117,5 @@ func SignAuditPayload(keyPath string, payload []byte) (*SignedAudit, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &SignedAudit{Format: AuditFormat, Payload: payload, Signature: ed25519.Sign(private, payload), PublicKeyPEM: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub})), KeyFingerprint: Digest(pub)}, nil
+	return &SignedAudit{Format: format, Payload: payload, Signature: ed25519.Sign(private, payload), PublicKeyPEM: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub})), KeyFingerprint: Digest(pub)}, nil
 }

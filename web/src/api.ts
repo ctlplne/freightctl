@@ -9,6 +9,7 @@ import {
 import {
   normalizeActivityReport,
   asActivityReport,
+  asSignedActivityReport,
 } from "./activity-report-types";
 import {
   ApiError,
@@ -30,6 +31,31 @@ import {
 
 export class Api {
   session: Session | null = null;
+  async activityReportExport(input: unknown, signal?: AbortSignal) {
+    const session = this.session;
+    if (!session) throw new ApiError("unauthorized", 401);
+    const stamp = () => auditHistorySessionStamp(this.session);
+    const original = stamp(),
+      identity = { ...session.identity, permissions: [...session.identity.permissions] };
+    const current = () => {
+      if (stamp() !== original) throw new ApiError("context_changed", 409);
+      if (!auditHistoryAllowed(identity)) throw new ApiError("permission_denied", 403);
+    };
+    current();
+    const pinned = normalizeActivityReport(input);
+    const result = await this.request(
+      `/v1/tenants/${identity.tenant_id}/partners/${identity.partner_id}/audit/activity/export`,
+      { method: "POST", body: JSON.stringify(pinned), ...(signal ? { signal } : {}) },
+      (value) => {
+        current();
+        return asSignedActivityReport(value, identity, pinned);
+      },
+      30000,
+      24 << 20,
+    );
+    current();
+    return { envelope: result, selectors: pinned };
+  }
   async activityReport(input: unknown, signal?: AbortSignal) {
     const session = this.session;
     if (!session) throw new ApiError("unauthorized", 401);
@@ -118,6 +144,7 @@ export class Api {
     options: RequestInit,
     decode: (value: unknown) => T,
     timeoutMs = 30000,
+    maxResponseBytes = 262144,
   ): Promise<T> {
     if (!path.startsWith("/v1/") || path.startsWith("//"))
       throw new ApiError("invalid_request", 400);
@@ -156,7 +183,7 @@ export class Api {
           const item = await reader.read();
           if (item.done) break;
           bytes += item.value.byteLength;
-          if (bytes > 262144)
+          if (bytes > maxResponseBytes)
             throw new ApiError("response_budget_exceeded", 502);
           chunks.push(item.value);
         }

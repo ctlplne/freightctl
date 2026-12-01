@@ -18,7 +18,7 @@ export interface ActivityReportResult {
   from: string;
   until: string;
   observed_at: string;
-  observation: "single-statement-snapshot";
+  observation: "single-statement-snapshot" | "repeatable-read-snapshot";
   source: "events";
   payloads: "omitted";
   counts: { kind: string; count: number }[];
@@ -90,6 +90,7 @@ export function asActivityReport(
   value: unknown,
   identity: Session["identity"],
   request: ActivityReportRequest,
+  expectedObservation: ActivityReportResult["observation"] = "single-statement-snapshot",
 ): ActivityReportResult {
   try {
     const r = normalizeActivityReport(request);
@@ -116,7 +117,7 @@ export function asActivityReport(
       o.tenant_id !== identity.tenant_id ||
       o.partner_id !== identity.partner_id ||
       o.reader_actor_id !== identity.actor_id ||
-      o.observation !== "single-statement-snapshot" ||
+      o.observation !== expectedObservation ||
       o.source !== "events" ||
       o.payloads !== "omitted" ||
       instant(o.from) !== r.from ||
@@ -153,12 +154,77 @@ export function asActivityReport(
       from: r.from,
       until: r.until,
       observed_at: instant(o.observed_at),
-      observation: "single-statement-snapshot",
+      observation: expectedObservation,
       source: "events",
       payloads: "omitted",
       counts,
       total,
     };
+  } catch {
+    throw new ApiError("invalid_server_response", 502);
+  }
+}
+
+// This checks the export's scope and arithmetic before offering it for save.
+// It cannot establish trust in the signing key; the offline verifier does that.
+export function asSignedActivityReport(
+  value: unknown,
+  identity: Session["identity"],
+  request: ActivityReportRequest,
+): Record<string, string> {
+  try {
+    const envelope = exact(value, [
+      "format", "payload_base64", "signature_base64", "public_key_pem", "key_sha256_der",
+    ]);
+    if (
+      envelope.format !== "freightctl-activity-report-snapshot-v1" ||
+      typeof envelope.payload_base64 !== "string" ||
+      envelope.payload_base64.length > 23 * 1024 * 1024 ||
+      !/^[A-Za-z0-9+/]*={0,2}$/.test(envelope.payload_base64) ||
+      typeof envelope.signature_base64 !== "string" ||
+      !/^[A-Za-z0-9+/]{86}==$/.test(envelope.signature_base64) ||
+      typeof envelope.public_key_pem !== "string" ||
+      envelope.public_key_pem.length > 4096 ||
+      typeof envelope.key_sha256_der !== "string" ||
+      !/^[0-9a-f]{64}$/.test(envelope.key_sha256_der)
+    ) bad();
+    const raw = atob(envelope.payload_base64);
+    if (raw.length > (16 << 20) || btoa(raw) !== envelope.payload_base64) bad();
+    const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    } finally {
+      bytes.fill(0);
+    }
+    const snapshot = exact(parsed, ["format", "id", "report", "events", "protection_boundary"]);
+    if (snapshot.format !== envelope.format || !id(snapshot.id) || typeof snapshot.protection_boundary !== "string") bad();
+    const report = asActivityReport(snapshot.report, identity, request, "repeatable-read-snapshot");
+    if (!Array.isArray(snapshot.events) || snapshot.events.length > 100000 || report.total !== snapshot.events.length) bad();
+    const counts = new Map(report.counts.map(({ kind }) => [kind, 0]));
+    const seen = new Set<string>();
+    let previousAt: bigint | null = null;
+    let previousID = "";
+    for (const value of snapshot.events) {
+      const event = exact(value, ["event_id", "actor_id", "kind", "resource_id", "recorded_at"]);
+      const eventID = id(event.event_id), actorID = id(event.actor_id), resourceID = id(event.resource_id);
+      if (typeof event.kind !== "string" || !counts.has(event.kind)) bad();
+      const at = reportInstant(event.recorded_at);
+	  const atMicros = micros(at);
+      if (
+        atMicros < micros(report.from) || atMicros >= micros(report.until) ||
+        (report.actor_id && actorID !== report.actor_id) ||
+        (report.resource_id && resourceID !== report.resource_id) ||
+        seen.has(eventID) ||
+        (previousAt !== null && (atMicros < previousAt || (atMicros === previousAt && eventID <= previousID)))
+      ) bad();
+      previousAt = atMicros;
+      previousID = eventID;
+      seen.add(eventID);
+      counts.set(event.kind, counts.get(event.kind)! + 1);
+    }
+    for (const bucket of report.counts) if (bucket.count !== counts.get(bucket.kind)) bad();
+    return envelope as Record<string, string>;
   } catch {
     throw new ApiError("invalid_server_response", 502);
   }

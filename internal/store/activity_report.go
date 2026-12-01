@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -40,6 +41,16 @@ type ActivityReportResult struct {
 	Payloads    string                `json:"payloads"`
 	Counts      []ActivityReportCount `json:"counts"`
 	Total       int64                 `json:"total"`
+}
+
+// ActivityReportSnapshot contains exactly the metadata rows used to make its
+// counts. An independent verifier can recount them without database access.
+type ActivityReportSnapshot struct {
+	Format   string               `json:"format"`
+	ID       string               `json:"id"`
+	Report   ActivityReportResult `json:"report"`
+	Events   []AuditHistoryEvent  `json:"events"`
+	Boundary string               `json:"protection_boundary"`
 }
 
 func NormalizeActivityReport(r ActivityReportRequest) (ActivityReportRequest, error) {
@@ -143,4 +154,81 @@ func (s *Store) ActivityReport(ctx context.Context, scope Scope, input ActivityR
 	}
 	result.ObservedAt = result.ObservedAt.UTC()
 	return result, t.Tx.Commit(ctx)
+}
+
+// SnapshotActivityReport reads a complete bounded result from one PostgreSQL
+// MVCC view. An overlarge selection fails instead of signing partial totals.
+// The signing service performs a separate live authority check before release.
+func (s *Store) SnapshotActivityReport(ctx context.Context, scope Scope, input ActivityReportRequest, maxEvents, maxBytes int) (*ActivityReportSnapshot, error) {
+	r, err := NormalizeActivityReport(input)
+	if err != nil {
+		return nil, err
+	}
+	if maxEvents < 1 || maxEvents > 100000 || maxBytes < 1024 || maxBytes > secure.MaxAuditPayload {
+		return nil, ErrLimit
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.begin(ctx, scope, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = t.Require("audit_read"); err != nil {
+		return nil, err
+	}
+	if t.Root != "/" {
+		return nil, ErrForbidden
+	}
+	snapshot := &ActivityReportSnapshot{Format: secure.ActivityReportFormat, ID: secure.NewID(), Events: make([]AuditHistoryEvent, 0),
+		Boundary: "Signature detects changes after export. It does not prove that database history was unmodified before this snapshot, that retained evidence is protected, or that a receiver consumed an artifact."}
+	report := &snapshot.Report
+	*report = ActivityReportResult{Profile: "event-activity-counts-v1", Tenant: scope.Tenant, Partner: scope.Partner, Reader: t.Actor,
+		From: r.From, Until: r.Until, Actor: r.Actor, Resource: r.Resource, Observation: "repeatable-read-snapshot", Source: "events", Payloads: "omitted",
+		Counts: make([]ActivityReportCount, len(r.Kinds))}
+	for i, kind := range r.Kinds {
+		report.Counts[i].Kind = kind
+	}
+	if err = t.Tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&report.ObservedAt); err != nil {
+		return nil, err
+	}
+	report.ObservedAt = report.ObservedAt.UTC()
+	rows, err := t.Tx.Query(ctx, `SELECT event_id::text,actor_id::text,kind,resource_id::text,happened_at FROM events
+ WHERE tenant_id=$1 AND partner_id=$2 AND happened_at >= $3::timestamptz AND happened_at < $4::timestamptz
+ AND kind=ANY($5::text[]) AND ($6='' OR actor_id=nullif($6,'')::uuid)
+ AND ($7='' OR resource_id=nullif($7,'')::uuid) ORDER BY happened_at,event_id LIMIT $8`,
+		scope.Tenant, scope.Partner, r.From, r.Until, r.Kinds, r.Actor, r.Resource, maxEvents+1)
+	if err != nil {
+		return nil, err
+	}
+	budget := 1024
+	for rows.Next() {
+		var event AuditHistoryEvent
+		if err = rows.Scan(&event.ID, &event.Actor, &event.Kind, &event.Resource, &event.At); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		event.At = event.At.UTC()
+		budget += len(event.Kind) + 512
+		if len(snapshot.Events) >= maxEvents || budget > maxBytes || !ValidID(event.ID) || !ValidID(event.Actor) || !ValidID(event.Resource) {
+			rows.Close()
+			return nil, ErrLimit
+		}
+		i, found := slices.BinarySearch(r.Kinds, event.Kind)
+		if !found {
+			rows.Close()
+			return nil, ErrIsolation
+		}
+		report.Counts[i].Count++
+		report.Total++
+		snapshot.Events = append(snapshot.Events, event)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if err = t.Tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return snapshot, nil
 }

@@ -24,7 +24,7 @@ type auditFixture struct {
 	db           *store.Store
 	admin        *pgxpool.Pool
 	scope, other store.Scope
-	key          string
+	key, public  string
 }
 
 func fixture(t *testing.T) *auditFixture {
@@ -106,7 +106,7 @@ func fixture(t *testing.T) *auditFixture {
 	if err = secure.GenerateAuditIdentity(key, public); err != nil {
 		t.Fatal(err)
 	}
-	return &auditFixture{ctx: ctx, db: db, admin: admin, scope: enroll(), other: enroll(), key: key}
+	return &auditFixture{ctx: ctx, db: db, admin: admin, scope: enroll(), other: enroll(), key: key, public: public}
 }
 
 func TestScopedSnapshotAndPreparationEvidence(t *testing.T) {

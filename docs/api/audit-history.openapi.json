@@ -129,6 +129,30 @@
           }
         }
       }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/audit/activity/export": {
+      "post": {
+        "operationId": "exportSignedOperatorActivity",
+        "summary": "Freeze selected event metadata and signed counts",
+        "description": "Same strict activity selectors and root audit_read permission. Complete selected rows and counts come from one bounded repeatable-read PostgreSQL view; overlarge selections fail without a partial export. A fresh authority check precedes disclosure. Cookie requests require same-origin CSRF. Verify against a separately trusted Ed25519 public key and original selectors.",
+        "security": [{"bearerAuth": []}, {"browserSession": [], "csrfToken": []}],
+        "parameters": [
+          {"$ref": "#/components/parameters/tenant"},
+          {"$ref": "#/components/parameters/partner"},
+          {"$ref": "#/components/parameters/Origin"}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ActivityReportRequest"}}}
+        },
+        "responses": {
+          "200": {"description": "Signed fixed activity report envelope", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SignedActivityReport"}}}},
+          "400": {"description": "Invalid or excessive selectors"},
+          "401": {"description": "Current authentication required"},
+          "403": {"description": "Root audit_read or browser CSRF missing"},
+          "503": {"description": "Audit operation admission busy"}
+        }
+      }
     }
   },
   "components": {
@@ -398,7 +422,7 @@
             "$ref": "#/components/schemas/UTCInstant"
           },
           "observation": {
-            "const": "single-statement-snapshot"
+            "enum": ["single-statement-snapshot", "repeatable-read-snapshot"]
           },
           "source": {
             "const": "events"
@@ -418,6 +442,30 @@
             "type": "integer",
             "minimum": 0
           }
+        }
+      },
+      "ActivityReportSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["format", "id", "report", "events", "protection_boundary"],
+        "properties": {
+          "format": {"const": "freightctl-activity-report-snapshot-v1"},
+          "id": {"$ref": "#/components/schemas/ID"},
+          "report": {"$ref": "#/components/schemas/ActivityReportResult"},
+          "events": {"type": "array", "maxItems": 100000, "items": {"$ref": "#/components/schemas/RecordedAction"}},
+          "protection_boundary": {"type": "string"}
+        }
+      },
+      "SignedActivityReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["format", "payload_base64", "signature_base64", "public_key_pem", "key_sha256_der"],
+        "properties": {
+          "format": {"const": "freightctl-activity-report-snapshot-v1"},
+          "payload_base64": {"type": "string", "contentEncoding": "base64", "description": "Exact signed UTF-8 ActivityReportSnapshot JSON"},
+          "signature_base64": {"type": "string", "contentEncoding": "base64"},
+          "public_key_pem": {"type": "string", "description": "Compare with a separately trusted key; the embedded key grants no trust"},
+          "key_sha256_der": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
         }
       }
     },
