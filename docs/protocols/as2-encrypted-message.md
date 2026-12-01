@@ -287,6 +287,12 @@ followed by an automatic retry after a lost HTTP 204. The stock peer's
 signing key was installed in its active database-backed keystore by a
 task-owned setup class; this does not establish its GUI onboarding flow
 or a completed operational key rotation.
+[F611](../qualification/evidence/F611-as2-stock-expired-receipt-signer.json)
+checks the other side of that rule with a stock positive MDN whose primary
+signature and MIC verify independently. After the immutable delivery's
+primary cutoff, freightctl returns HTTP 422, keeps the delivery ambiguous
+and refuses receipt export. The stock peer retains its file in pending;
+this does not prove a completed key rotation or downstream acceptance.
 [RFC 4130 section 8](https://www.rfc-editor.org/rfc/rfc4130.html#section-8)
 
 ## Recover the original signed receipt

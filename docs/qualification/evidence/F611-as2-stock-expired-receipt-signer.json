@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "id": "F611",
+  "observed_at": "2026-12-01",
+  "source_candidate": "b7687c1a77da86435bc407c7806013e3810c113f",
+  "qualification_claim": false,
+  "scope": "Refuse a cryptographically valid positive asynchronous MDN from stock Mendelson b69 when the selected primary receipt signer is past the delivery's approved PostgreSQL-time cutoff, while a different approved successor is active.",
+  "fixture_failure_retained": {
+    "attempt": "F610",
+    "observed_result": "Freightctl returned the expected HTTP 422 and left the delivery ambiguous. The fixture incorrectly looked for the stock file in the completed inbox; stock placed it in its pending area after the rejected callback. F611 uses an isolated new peer and asserts the observed pending state.",
+    "private_driver_log_bytes": 1040,
+    "private_driver_log_sha256": "0f8abff83e88f55e3e8cab04ad4ebca736e021fde4bbe292397ebefd57e1c039"
+  },
+  "stock_peer": {
+    "application": "Unmodified Mendelson opensource AS2 1.1 build 69 on isolated Linux/arm64",
+    "application_jar_bytes": 4025963,
+    "application_jar_sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667",
+    "task_setup_class_bytes": 4991,
+    "task_setup_class_sha256": "3d726d821afe139f8cd70046874dfda6a2d0bff3ea47197b47c04f8015090c01",
+    "key_setup_boundary": "The task-owned setup class installed the primary signing private key in the stock peer's active database-backed keystore. It did not modify the stock application jar or prove GUI certificate onboarding.",
+    "limit": "256 MiB RAM, one CPU, read-only root, isolated task network",
+    "observed_memory_after_journey": "198.6 MiB / 256 MiB",
+    "private_message_log_bytes": 5545,
+    "private_message_log_sha256": "5db8279db9d650621d2cfdd6b0769e2ea0e40a87fe3a6c5e522dda7c6e25c9dc"
+  },
+  "approved_delivery_cutoff": {
+    "primary_certificate_sha256": "e6813504ef3a57eb86352f553c8067f1322866f891b7658da8d6263d8df1d04a",
+    "successor_certificate_sha256": "65041d26ec8a1330340c010f455b41c0f5020195d355542204a8eba23ffa595f",
+    "successor_accept_from": "2026-12-01T10:05:12Z",
+    "primary_verify_until": "2026-12-01T11:05:12Z",
+    "observed_callback_date": "Tue, 01 Dec 2026 12:05:16 UTC",
+    "contract": "The immutable delivery approved both certificate references and pins before the artifact POST. PostgreSQL time, not the untrusted callback Date, decides the signer cutoff."
+  },
+  "stock_callback": {
+    "signed_body_bytes": 3954,
+    "signed_body_sha256": "c7d34d0a62ef7a95f4858f3a2cc5b1fbfc502d117c67a5babfe9b82880f66918",
+    "independent_verification": "OpenSSL CMS verified the exact captured signed MIME with only the stock primary signer certificate. The verified report had a processed disposition and the exact base64 SHA-256 MIC of the prepared signed entity.",
+    "captured_mime_bytes": 4093,
+    "captured_mime_sha256": "3034dedd3a2f471f29bc82ded9c89d1209419fca049bef1cd233745b3ddb90fa",
+    "verified_report_bytes": 1068,
+    "verified_report_sha256": "9d4fe40b0b6a7931e1a4d4f920d30728417211a329f5a9f4926693f0afd6a93a",
+    "freightctl_http_status": 422,
+    "stock_observation": "Stock verified the inbound artifact signature, sent one signed MDN, logged HTTP 422, kept the exact 16-byte payload in its pending area, and did not promote it to the completed inbox. Its retry queue remained stock-owned."
+  },
+  "delivery_after_refusal": {
+    "state": "ambiguous",
+    "revision": 5,
+    "attempts": 1,
+    "fence": 1,
+    "observation_code": "as2_async_receipt_pending",
+    "signed_receipt_export": "refused without creating an output file",
+    "private_status_bytes": 2719,
+    "private_status_sha256": "aa8fb4b842f29e6c62077b683b85f59002809bc734ef9e5b315a1c9cf2f4edc4"
+  },
+  "private_driver_log_bytes": 189,
+  "private_driver_log_sha256": "bd9126bf815ef19094a1a59f2bb9e5b0fd432d1336ade4ff24a8653a4aacb08c",
+  "cleanup": "The label-verified F611 stock peer, network and fresh PostgreSQL container were removed. Ignored private setup, signed captures, logs and credentials remain retained without publication.",
+  "limits": "This proves one old-signer cutoff refusal under a stock peer, not completed operational key rotation or general certificate lifecycle. The stock peer queued later retries after HTTP 422; they were not needed to establish this refusal. Successor acceptance before and after cutoff, simultaneous restart, larger streams, native Linux freightctl, downstream business acceptance and full AS2 qualification remain open."
+}

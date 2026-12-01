@@ -875,6 +875,15 @@ delivery kept one attempt and fence. Crash before receipt commit, combined
 listener/database failure, operational rotation and full AS2 qualification
 remain open.
 
+[F611](docs/qualification/evidence/F611-as2-stock-expired-receipt-signer.json)
+checks the stock peer's former receipt signer after its approved cutoff.
+OpenSSL verified the peer's positive signed MDN and exact MIC, while
+freightctl returned HTTP 422 and kept the delivery ambiguous at revision 5.
+No receipt export was created. Mendelson left its 16-byte file in pending,
+not its completed inbox. F610's incorrect inbox assertion is retained.
+Operational rotation, later peer retries and full AS2 qualification remain
+open.
+
 [F605](docs/qualification/evidence/F605-native-terminal-security-triage.json)
 records all 18 terminal workflows and 41 jobs from the previous `772d207`
 push: eight workflows and 23 jobs passed; ten workflows and 18 jobs failed.
