@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F623",
+  "observed_at": "2026-12-01",
+  "candidate": "6f9d409dc5ec38018baf1cd7efead7d76391d03f",
+  "qualification_claim": false,
+  "run_inventory": {
+    "workflows": 17,
+    "terminal": 17,
+    "success": 13,
+    "failure": 4,
+    "failed_runs": {
+      "46677263231": "Native independent DAV application",
+      "46677263635": "Native artifact receive browser",
+      "46677263516": "Native Windows and macOS unit checks",
+      "46677263326": "Native Linux Go, PostgreSQL and fuzz"
+    }
+  },
+  "security": "Core correctness/security and native source vulnerability configuration workflows passed. Both stock DAV architectures failed at the known D180 source gate: reachable GO-2026-6974 and GO-2026-6975, with GO-2026-5932 module-only. No new DAV finding IDs appeared.",
+  "runtime": "Both Linux architecture jobs passed broad real PostgreSQL integration/migration, OpenSSL AS2 and encrypted FTPS/OpenPGP steps, then failed at the independent stock FTPS producer journey. Bounded fuzz passed; metadata restore failed on both architectures. The artifact receive browser job failed in its full UI journey step. Windows Go unit checks failed while the macOS job passed. Other original workflows passed, including first enrollment, FTPS stock custody and consent, stock peers, JSON intake, reproducible core binaries and browser/FTPS operator qualification.",
+  "next_action": "Keep the four original workflows red. F620/F622 prepare a distinct next-source native browser report replay; 6f9d409 did not contain that script. Defer nonsecurity CI log investigation/repair to FINISH under S003. Continue product implementation and later run final-source security, restore, protocol and release gates.",
+  "limits": "Terminal metadata establishes these step and workflow outcomes on this candidate. It does not qualify the later report journey, any whole parity row, J12, independent adoption, publication or deployment."
+}

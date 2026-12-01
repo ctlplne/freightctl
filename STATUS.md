@@ -992,6 +992,16 @@ microsecond event times with canonical whole-second UTC controls. Twenty-five
 native harness tests and seven report/label tests pass; syntax and workflow
 YAML checks pass. The full browser-to-PostgreSQL source replay is still due.
 
+[F623](docs/qualification/evidence/F623-6f9d409-terminal-ci.json) records all
+17 original `6f9d409` workflows terminal: 13 passed, four failed. Core and
+native source security passed; both DAV jobs repeated only known D180 rclone
+findings. Linux broad PostgreSQL, OpenSSL AS2 and encrypted FTPS/OpenPGP steps
+passed on x86 and arm64, then both jobs failed at the stock FTPS producer
+journey. Metadata restore failed on both architectures, Windows unit checks
+failed while macOS passed, and artifact receive browser failed in its full UI
+journey. These original reds remain open. F620/F622's report journey is a
+later-source change and has not yet received native replay.
+
 [F612](docs/qualification/evidence/F612-native-terminal-batch.json)
 preserves all seven workflows and 17 jobs from the `2536117` source push:
 four workflows and 11 jobs passed; three workflows and six jobs failed.
