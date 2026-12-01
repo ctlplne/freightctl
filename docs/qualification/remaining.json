@@ -1447,6 +1447,7 @@
       ],
       "state": "implementing",
       "evidence": [
+        "docs/qualification/evidence/F617-activity-report.json",
         "docs/qualification/evidence/F004-virtual-namespace.json",
         "docs/qualification/evidence/F005-sftp-exchange.json",
         "docs/qualification/evidence/F006-upload-checkpoints.json",
@@ -1499,6 +1500,7 @@
         "docs/qualification/evidence/F373-ssh-participant-identity.json"
       ],
       "remaining_details": [
+        "F617 implements one bounded deterministic event-count report through shared CLI/HTTPS authority, using root audit_read, a half-open UTC window, up to 16 named kinds and optional exact actor/resource. Fresh PostgreSQL store/API/CLI tests compare original immutable events with audit-history recounts; payloads stay omitted and another tenant sees no selected events and missing permission is refused. This is an observed event count, not a transfer/business outcome. Browser reporting, saved/scheduled/signed reproducible exports, independent J12 and incumbent comparison remain required.",
         "S002 clarifies S001: the trstctl suite and general credential/trust control plane remain excluded, while an optional real Trust Control provider integration is planned alongside customer-managed credentials. Pin and qualify the actual provider contract under X07/AX08; preserve independent core operation and all transfer-scoped security gates.",
         "The secure artifact exchange plan treats agents, applications, people and systems as both senders and recipients. New cross-cutting requirements/profiles are planned in artifact-exchange.json under R016; no provider or complete exchange qualification is inherited from existing component evidence.",
         "Current account/key/mount and destination/parent checks gate transfer mutations. Complete delegated lifecycle, policy reapproval/rebinding, human identity/MFA/providers, complete denial/session auditing, approval UI and governance remain open.",

@@ -43,3 +43,29 @@ control. All31 accessibility states and actual PG/Chrome outcomes remain owed.
 
 Use actual PostgreSQL and served public-interface proofs for native claims.
 Parsing,source presence and compilation do not qualify operator outcomes.
+
+## Activity counts
+
+`POST /v1/tenants/{tenant}/partners/{partner}/audit/activity/report` and
+`freightctl audit-report --request-file <protected-json>` use the same root
+`audit_read` grant as history. The request names one to sixteen event `kinds`,
+required UTC `from` and `until`, and optional exact `actor_id` and
+`resource_id`. The interval includes `from` and excludes `until`; its maximum
+width is 31 days. The JSON control is at most 8 KiB. For example:
+
+```json
+{"from":"2026-11-01T00:00:00Z","until":"2026-11-02T00:00:00Z","kinds":["FileAccepted","DeliveryTransitioned"]}
+```
+
+PostgreSQL counts the selected immutable event rows in one statement under
+tenant and partner row security. Every requested kind appears in sorted order,
+including a zero count when none matched. `total` is the sum of those counts;
+it is a count of recorded actions, not transferred files or receiver business
+outcomes. The response names the scope, reader, exact time range, source table,
+observation time and `single-statement-snapshot`. It omits event payloads.
+`audit-history` with the same filters can independently recount individual
+event IDs. A later request is a new observation and can differ when new events
+are committed; use the signed snapshot export when a fixed evidence set is
+required. This first report is available through CLI and HTTPS. Browser report
+editing, saved definitions, scheduled exports and complete J12 qualification
+remain open.

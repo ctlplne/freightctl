@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F617",
+  "observed_at": "2026-12-01",
+  "base_candidate": "cfdf5f5b3f7bdd0e12c8394a805247f7dca258cd",
+  "qualification_claim": false,
+  "scope": "First bounded event activity report under existing root audit_read permission, available through shared CLI and HTTPS authority. This implements part of O-REPORTS and R009; it does not qualify J12 or the whole parity row.",
+  "contract": {
+    "request": "Required half-open UTC from/until of at most 31 days and one to 16 named event kinds; optional exact actor and resource UUIDs. Strict 8 KiB JSON refuses unknown or case-aliased fields, payload requests, arbitrary SQL and invalid time or identity selectors.",
+    "query": "The runtime PostgreSQL role reads only event kind and count within exact tenant/partner, time, kind, actor and resource selectors. Forced row-level security remains active. One grouped SQL statement supplies the counts; every requested kind appears, including zero matches.",
+    "response": "The typed response gives reader and scope, normalized time range, one-statement observation, per-kind counts and their sum. It contains no event payload and does not claim that an event count proves file, receiver or business success. A later request is a new observation, not the same fixed snapshot."
+  },
+  "first_local_failure": "The first real PostgreSQL store test incorrectly expected the resource-filtered report to omit a requested kind with zero matching events. The actual response correctly returned that kind with count 0. The assertion was corrected; no production aggregate, permission or SQL condition was weakened.",
+  "focused_green": {
+    "environment": "Fresh task-owned PostgreSQL 16 on loopback, 192 MiB and one CPU; separate fixture databases, runtime role and forced row-level security",
+    "command": "sh scripts/go.sh test -tags=integration ./internal/store ./internal/audit ./internal/api ./cmd/freightctl -run TestActivityReport -count=1 -v",
+    "result": "Six focused tests passed across store, audit, HTTPS and CLI. Inserted immutable events with private payload markers were counted by kind, exact actor and resource; separately paged audit history recounted their IDs. Another tenant saw zero, unrecognized identity was denied, a reader without audit_read and a confined-root reader with audit_read were refused, cookie CSRF was required, bearer and cookie counts agreed, malformed selectors were rejected before storage, and neither response exposed payload or token bytes.",
+    "private_log_bytes": 1118,
+    "private_log_sha256": "fd7c84e04e0b6c0a4b3e61620e86f45a6204d258971f085b660096a8032f26e5"
+  },
+  "affected_checks": "Go vet with integration tag passed for internal/store, internal/audit, internal/api and cmd/freightctl. Focused ordinary Go tests, gofmt, JSON parsing and diff whitespace checks passed. The report's OpenAPI subset and operator documentation state the observed single-statement semantics and remaining limits.",
+  "cleanup": "The label-checked F617 PostgreSQL container was removed. Ignored private database references and raw logs remain outside Git.",
+  "limits": "Browser report UI, saved and scheduled definitions, signed fixed-snapshot report export, large-data performance, independent operator/J12 journey, exact incumbent comparison, and final native CI/security/deployment gates remain open. The previous cfdf5f5 source batch was still running when this local evidence was prepared; its original failures cannot be reclassified by these tests."
+}

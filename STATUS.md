@@ -924,6 +924,18 @@ The guard still refuses changed counts and nonempty template tables; migration
 checksums and runtime-role isolation remain enforced. The failed original
 encrypted FTPS/OpenPGP CI journeys stay red until native replay.
 
+[F617](docs/qualification/evidence/F617-activity-report.json) adds a first
+authorized activity report for selected immutable event kinds. CLI and HTTPS
+use the same root `audit_read` permission and bounded, exact UTC selectors.
+The report returns each requested kind's count and the total from one
+PostgreSQL statement without reading event payloads. Fresh real PostgreSQL
+store, API and CLI tests passed; independent audit-history reads recounted the
+same event IDs. A test expectation was corrected after the first run showed
+the intended zero-count bucket. Browser reporting, saved/scheduled exports,
+signed fixed evidence, independent J12 and incumbent comparison remain open.
+The previous `cfdf5f5` CI batch is still running; this local result does not
+change any original native job's status.
+
 [F612](docs/qualification/evidence/F612-native-terminal-batch.json)
 preserves all seven workflows and 17 jobs from the `2536117` source push:
 four workflows and 11 jobs passed; three workflows and six jobs failed.

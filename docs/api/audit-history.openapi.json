@@ -68,6 +68,67 @@
           }
         }
       }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/audit/activity/report": {
+      "post": {
+        "operationId": "countOperatorActivity",
+        "summary": "Count scoped immutable event kinds in one bounded time window",
+        "description": "Requires current root audit_read. One PostgreSQL statement counts at most 16 named kinds in a half-open UTC window of at most 31 days. The response is one observation; later events can change a rerun. Payloads and arbitrary SQL are unavailable. Cookie requests require same-origin and CSRF.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "browserSession": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityReportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Counts from one authorized observation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityReportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, ambiguous or excessive selectors"
+          },
+          "401": {
+            "description": "Current authentication required"
+          },
+          "403": {
+            "description": "Root audit_read or browser CSRF missing"
+          },
+          "503": {
+            "description": "Audit operation admission busy"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -225,6 +286,137 @@
             "minLength": 1,
             "maxLength": 1024,
             "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        }
+      },
+      "ActivityReportRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "until",
+          "kinds"
+        ],
+        "properties": {
+          "actor_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ID"
+              },
+              {
+                "const": ""
+              }
+            ]
+          },
+          "resource_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ID"
+              },
+              {
+                "const": ""
+              }
+            ]
+          },
+          "kinds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+            }
+          },
+          "from": {
+            "$ref": "#/components/schemas/UTCInstant"
+          },
+          "until": {
+            "$ref": "#/components/schemas/UTCInstant"
+          }
+        }
+      },
+      "ActivityReportCount": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "count"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ActivityReportResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "profile",
+          "tenant_id",
+          "partner_id",
+          "reader_actor_id",
+          "from",
+          "until",
+          "observed_at",
+          "observation",
+          "source",
+          "payloads",
+          "counts",
+          "total"
+        ],
+        "properties": {
+          "profile": {
+            "const": "event-activity-counts-v1"
+          },
+          "tenant_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "partner_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "reader_actor_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "actor_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "resource_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "from": {
+            "$ref": "#/components/schemas/UTCInstant"
+          },
+          "until": {
+            "$ref": "#/components/schemas/UTCInstant"
+          },
+          "observed_at": {
+            "$ref": "#/components/schemas/UTCInstant"
+          },
+          "observation": {
+            "const": "single-statement-snapshot"
+          },
+          "source": {
+            "const": "events"
+          },
+          "payloads": {
+            "const": "omitted"
+          },
+          "counts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "$ref": "#/components/schemas/ActivityReportCount"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       }
