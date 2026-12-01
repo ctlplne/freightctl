@@ -847,6 +847,18 @@ The stock application jar was unchanged. Stock GUI onboarding, actual
 new-key rotation, cutoff refusal, larger streams and full AS2 qualification
 remain open.
 
+[F605](docs/qualification/evidence/F605-native-terminal-security-triage.json)
+records all 18 terminal workflows and 41 jobs from the previous `772d207`
+push: eight workflows and 23 jobs passed; ten workflows and 18 jobs failed.
+The core qualification-refusal failure is locally repaired in F600 but its
+original run remains failed. Both native stock rclone DAV jobs stopped at
+the enforcing source findings gate before protocol execution. Their pinned
+unmodified rclone v1.76.0 source reports symbol-level GO-2026-6974 and
+package-level GO-2026-6975; GO-2026-5932 is module-only. No finding is
+suppressed. D180 tracks the upstream stock-peer blocker. Other original
+application failures retain their run and job handles for FINISH triage;
+native replay and final-source qualification remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "id": "F605",
+  "observed_at": "2026-12-01",
+  "source_ci_commit": "772d207211cdcb9ce3ca575fb510afd2e7427ff9",
+  "qualification_claim": false,
+  "scope": "Preserve every terminal workflow and job conclusion from the previous source push, and triage its new native stock DAV source security failures without replacing or weakening the original gates.",
+  "terminal_inventory": {
+    "workflows": 18,
+    "workflows_succeeded": 8,
+    "workflows_failed": 10,
+    "jobs": 41,
+    "jobs_succeeded": 23,
+    "jobs_failed": 18,
+    "failed_workflow_run_ids": [46631187682, 46631187557, 46631187746, 46631188121, 46631188166, 46631187960, 46631187947, 46631187610, 46631187791, 46631187709],
+    "private_run_job_inventory": ".private/freightctl-f605/ci-runs.json",
+    "private_run_job_inventory_bytes": 12458,
+    "private_run_job_inventory_sha256": "2abca45ef999127579f7bed8fefb6d415a02835bc3e89a6ebe27cd0a18b55c44",
+    "private_failed_step_inventory": ".private/freightctl-f605/ci-failed-steps.json",
+    "private_failed_step_inventory_bytes": 6124,
+    "private_failed_step_inventory_sha256": "ecfdf2147b3b512da71575406dcf46c858312accc21d2a0050875c39d9e6f040"
+  },
+  "security_triage": {
+    "core_correctness_and_security": "Run 46631187682 failed its qualification record refusal contracts at current metadata profile schema 78 versus source schema 82. F600 repairs this locally; the original run remains failed and native replay is owed.",
+    "native_source_vulnerability_configurations": "Run 46631187558 succeeded for darwin/arm64, windows/amd64 and linux/arm64 source configurations.",
+    "native_reproducible_core_binaries": "Run 46631187664 succeeded for native arm64 and amd64.",
+    "native_independent_dav_application": {
+      "run_id": 46631187791,
+      "stock_peer": "Pinned unmodified rclone v1.76.0",
+      "amd64_job_id": 142585845143,
+      "arm64_job_id": 142585845703,
+      "failed_step": "Exact unmodified stock peer and enforcing source/binary security gates",
+      "first_failure": "Both native stock acquisitions built and completed inventory and default source scan, then source-findings-gate returned exit code 3 before binary scan or DAV protocol execution.",
+      "symbol_findings": ["GO-2026-6974"],
+      "package_findings": ["GO-2026-6975"],
+      "module_only_findings": ["GO-2026-5932"],
+      "amd64_scan_report_sha256": "12c66eca746afe14cbb7a5d49771b9078e9a23139cd2516736dbfa528d8cc294",
+      "arm64_scan_report_sha256": "0722282486ba710ab31f03ea480b434aa88d14844bc2b4564ee8c7520c3700fd",
+      "protocol_qualified": false,
+      "private_failed_security_log": ".private/freightctl-f605/dav-security-failed.log",
+      "private_failed_security_log_bytes": 8773,
+      "private_failed_security_log_sha256": "7d8a6ce2b68b50523432270bd1797aff10a673c8974b8f39d2ad428830ed9193"
+    }
+  },
+  "limits": "All original failed jobs remain failed. The pinned stock peer source security gate needs a patched upstream peer and complete source and binary gate replay before DAV application qualification; no finding is suppressed. The local F600 repair needs native CI replay. Other nonsecurity application failures retain their original run and job handles for mandatory FINISH investigation under S003. No deployment, independent adoption or enterprise qualification is established."
+}

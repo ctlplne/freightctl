@@ -2929,6 +2929,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F600-ci-metadata-profile-schema82.json"
       ]
+    },
+    {
+      "id": "D180",
+      "severity": "stock peer source security gate blocker",
+      "state": "open; patched upstream stock peer and native replay owed",
+      "observed_on": "2026-12-01",
+      "candidate": "772d207211cdcb9ce3ca575fb510afd2e7427ff9",
+      "journey": "Native independent DAV application workflow run 46631187791, amd64 job 142585845143 and arm64 job 142585845703",
+      "title": "Pinned stock rclone source reports new OpenTelemetry findings",
+      "first_failure": "The default-source scan of unmodified stock rclone v1.76.0 reported symbol-level GO-2026-6974 and package-level GO-2026-6975 on both native architectures. The enforcing source-findings-gate returned 3 before binary scan or DAV protocol execution. GO-2026-5932 was module-only.",
+      "cause": "The pinned stock peer includes OpenTelemetry dependencies affected by the newly published findings; freightctl does not control the upstream stock peer source.",
+      "resolution": "Await a patched upstream stock rclone release, update the exact pinned peer and inventory after review, then rerun complete native source and binary security gates and the original DAV application journey without suppressing findings or editing stock peer source.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F605-native-terminal-security-triage.json"
+      ]
     }
   ]
 }
