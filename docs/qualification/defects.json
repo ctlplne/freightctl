@@ -2910,7 +2910,8 @@
       "resolution": "F596 stores a version-two callback hash that excludes only syntactically validated Date, while preserving all other callback headers and the exact captured MIME digest. Installed version-one hashes retain their original exact replay path. A changed receipt Message-ID or AS2 version still conflicts. The original clean stock retry then returned HTTP 204 twice, with one delivery revision and one artifact send.",
       "regression_evidence": [
         "docs/qualification/evidence/F596-as2-stock-negative-mdn-retry.json",
-        "docs/qualification/evidence/F597-as2-stock-positive-mdn-retry.json"
+        "docs/qualification/evidence/F597-as2-stock-positive-mdn-retry.json",
+        "docs/qualification/evidence/F598-as2-stock-positive-mdn-listener-restart.json"
       ]
     }
   ]

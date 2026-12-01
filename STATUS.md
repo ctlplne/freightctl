@@ -802,6 +802,17 @@ business acceptance and receiver durability remain unknown. Multiple retries,
 listener restart, stock rollover, larger streams and full AS2 qualification
 remain open.
 
+[F598](docs/qualification/evidence/F598-as2-stock-positive-mdn-listener-restart.json)
+repeats the positive stock retry across a freightctl callback listener
+process restart. The first listener committed the signed receipt and the
+delivery reached succeeded revision 6. The stock peer lost that 204 and
+queued its retry. A distinct listener process on a new loopback port then
+returned 204 for the same signed bytes; only HTTP Date had changed. The
+delivery retained revision 6, one send, one fence and the same observation.
+Stock logged the second acknowledgment and one 16-byte inbox file. Multiple
+retries, PostgreSQL restart, stock rollover, larger streams, native Linux
+and complete AS2 qualification remain open.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

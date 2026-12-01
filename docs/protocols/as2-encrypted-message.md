@@ -382,6 +382,10 @@ observes the same automatic retry for a positive signed MDN: the stock peer
 received the second HTTP 204, while the delivery reached `succeeded` only
 once with a matched MIC and one artifact send. The receipt still does not
 prove downstream business acceptance or durable custody.
+[F598](../qualification/evidence/F598-as2-stock-positive-mdn-listener-restart.json)
+repeats the positive stock retry after the callback listener process is
+restarted. The new process reads the committed PostgreSQL capture and
+acknowledges the retry without changing the delivery revision.
 
 A callback during publication receives HTTP 503 and `Retry-After`. Wait
 for the worker to settle or use `delivery-reconcile` after a lost worker's
