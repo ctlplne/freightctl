@@ -377,6 +377,11 @@ records a stock automatic retry after the callback's HTTP 204 reply was lost.
 The stock peer resent the same signed MIME and receipt Message-ID with a new
 HTTP Date. Freightctl acknowledged the retained capture with HTTP 204,
 without another artifact POST or journal transition.
+[F597](../qualification/evidence/F597-as2-stock-positive-mdn-retry.json)
+observes the same automatic retry for a positive signed MDN: the stock peer
+received the second HTTP 204, while the delivery reached `succeeded` only
+once with a matched MIC and one artifact send. The receipt still does not
+prove downstream business acceptance or durable custody.
 
 A callback during publication receives HTTP 503 and `Retry-After`. Wait
 for the worker to settle or use `delivery-reconcile` after a lost worker's

@@ -1,6 +1,6 @@
 # freightctl status
 
-Updated 2026-11-18. Owner decision S008 resumes the full [GOAL.md](GOAL.md)
+Updated 2026-12-01. Owner decision S008 resumes the full [GOAL.md](GOAL.md)
 from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
@@ -789,6 +789,18 @@ delivery stayed ambiguous at revision 6 with one artifact send. The
 existing 21 AS2 delivery, callback and signer rollover cases passed on
 the new code. D178 records the repaired retry defect. Stock rollover,
 larger streams, native Linux and full AS2 qualification remain open.
+
+[F597](docs/qualification/evidence/F597-as2-stock-positive-mdn-retry.json)
+tests the same replay rule after a positive signed MDN. Stock Mendelson b69
+verified the artifact, sent a separate signed receipt, lost freightctl's
+committed HTTP 204, and retried after 30 seconds. The retry changed only
+HTTP Date; both posts carried the same 3,953 signed bytes and received 204
+at freightctl. The stock peer received the second 204. The delivery moved
+from ambiguous revision 5 to succeeded revision 6 once, with one artifact
+send and matched MIC. OpenSSL verified the exported signed report. Downstream
+business acceptance and receiver durability remain unknown. Multiple retries,
+listener restart, stock rollover, larger streams and full AS2 qualification
+remain open.
 
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed

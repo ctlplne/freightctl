@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "id": "F597",
+  "observed_at": "2026-12-01",
+  "base_candidate": "772d207211cdcb9ce3ca575fb510afd2e7427ff9",
+  "qualification_claim": false,
+  "scope": "One stock Mendelson b69 automatic retry of a positive asynchronous signed MDN after freightctl committed HTTP 204 but the peer lost that reply.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "preceding_failure": "F596 reproduced a 409 replay for identical signed MDN bytes with a regenerated unsigned HTTP Date. Its version-two callback hash change is the source under this positive-path test.",
+  "setup": "The F596 peer application was copied into an isolated F597 directory after its completed negative journey. The F593 positive sender-identity setup class restored the matching sender certificate; the stock as2.jar was unchanged. A new message ID and fresh PostgreSQL 16 database separated this journey from prior messages. A task-owned TLS relay forwarded the first callback and observed freightctl HTTP 204, then closed the peer connection without returning that reply.",
+  "peer": {
+    "name": "Mendelson opensource AS2 1.1 build 69",
+    "stock_application_jar": {
+      "bytes": 4025963,
+      "sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667"
+    },
+    "positive_setup_class_sha256": "5b7be6a8748ed376b717fb767001a06e5b1b27f60ecd81db7e404833ac7ff6f9",
+    "runtime": "Task-owned Linux/arm64 peer with read-only root, 256 MiB RAM and one CPU; PostgreSQL 16 with 192 MiB RAM and one CPU; loopback-only publication.",
+    "observed_memory_after_journey": "203 MiB / 256 MiB",
+    "stock_message_log": {
+      "bytes": 6921,
+      "sha256": "8e229969374dc4841898a242b8feaf70e0db6d6f7e65a87e5b3ac97780e54258"
+    },
+    "peer_observation": "Stock verified the incoming signed AS2 message, queued a separate MDN, recorded NoHttpResponseException for the withheld reply, scheduled retry 1/10 after 30 seconds, then recorded HTTP 204 and one 16-byte inbox file."
+  },
+  "first_callback": {
+    "body_bytes": 3953,
+    "body_sha256": "64cade4fa6983987d8125a7ef34fd7b66c54040702a0c42b64683519f04c7e8f",
+    "message_id_sha256": "e1e6c77ec8504f051c0d9c55d30e9e84c463d2ba4926380c36dcce71a2a4ac56",
+    "http_date": "Tue, 01 Dec 2026 10:57:21 UTC",
+    "freightctl_http_status": 204,
+    "peer_received_status": false
+  },
+  "retry_callback": {
+    "body_bytes": 3953,
+    "body_sha256": "64cade4fa6983987d8125a7ef34fd7b66c54040702a0c42b64683519f04c7e8f",
+    "message_id_sha256": "e1e6c77ec8504f051c0d9c55d30e9e84c463d2ba4926380c36dcce71a2a4ac56",
+    "http_date": "Tue, 01 Dec 2026 10:57:56 UTC",
+    "freightctl_http_status": 204,
+    "peer_received_status": true,
+    "header_difference": "Only the unsigned HTTP Date changed; all other captured callback headers and signed body bytes matched."
+  },
+  "delivery": {
+    "worker_before_receipt": {
+      "state": "ambiguous",
+      "revision": 5,
+      "attempts": 1,
+      "fence": 1,
+      "observation": "as2_async_receipt_pending"
+    },
+    "after_retry": {
+      "state": "succeeded",
+      "revision": 6,
+      "attempts": 1,
+      "fence": 1,
+      "observation": "as2_signed_mdn_observed",
+      "disposition": "processed",
+      "content_mic_status": "matched",
+      "profile": "as2-signed-disposition-sha256-v1",
+      "business_acceptance": "unknown",
+      "receiver_durability": "unknown"
+    },
+    "receipt_transition_count": 1,
+    "artifact_post_count": 1,
+    "stock_inbox_bytes": 16
+  },
+  "independent_receipt_check": {
+    "method": "OpenSSL CMS verifies the exact binary signed MIME against the pinned receipt certificate; freightctl export equals the captured MIME and its MIC equals the prepared signed entity.",
+    "exported_mime": {
+      "bytes": 4093,
+      "sha256": "1118ac383cca37cf8e8db7d84174d5970dc1d329a4dd61c2fc4d004ec10fb6b7"
+    },
+    "verified_signed_report": {
+      "bytes": 1060,
+      "sha256": "c0f90c3285d412704e3ca2a86e7a7e8da8ddaab829d79111a4f2b757c988fdb2"
+    }
+  },
+  "driver_log": {
+    "bytes": 188,
+    "sha256": "dbe81c631ed7868984313c40324f7b265ecdd34966dc10767bf16c9047c04538"
+  },
+  "cleanup": "The label-verified F597 stock container and network and the wrapper's fresh PostgreSQL container were removed after evidence capture. Raw peer data and credentials remain ignored under .private/freightctl-f597*.",
+  "limits": "This establishes one automatic positive stock MDN retry after a lost callback reply on the pinned candidate. Multiple retries, callback listener restart during retry, signer rollover under stock, larger streams, native Linux freightctl and full AS2 qualification remain open. A processed MDN confirms cryptographic receipt and MIC, not downstream business acceptance or durable file custody."
+}

@@ -2899,7 +2899,7 @@
     {
       "id": "D178",
       "severity": "AS2 retry interoperability blocker",
-      "state": "resolved for one stock negative MDN automatic retry; broader AS2 qualification open",
+      "state": "resolved for one stock positive and one stock negative MDN automatic retry; broader AS2 qualification open",
       "observed_on": "2026-12-01",
       "candidate": "d91d5d23394290cd2ce4f9e1cfca1593c34bfec4",
       "journey": "Stock Mendelson b69 asynchronous negative MDN retry after lost callback HTTP 204",
@@ -2909,7 +2909,8 @@
       "cause": "The callback request hash included the unsigned HTTP Date. Stock MessageHttpUploader regenerates that header when retrying the same queued MDN.",
       "resolution": "F596 stores a version-two callback hash that excludes only syntactically validated Date, while preserving all other callback headers and the exact captured MIME digest. Installed version-one hashes retain their original exact replay path. A changed receipt Message-ID or AS2 version still conflicts. The original clean stock retry then returned HTTP 204 twice, with one delivery revision and one artifact send.",
       "regression_evidence": [
-        "docs/qualification/evidence/F596-as2-stock-negative-mdn-retry.json"
+        "docs/qualification/evidence/F596-as2-stock-negative-mdn-retry.json",
+        "docs/qualification/evidence/F597-as2-stock-positive-mdn-retry.json"
       ]
     }
   ]
