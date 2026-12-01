@@ -76,12 +76,15 @@ func (p *AS2ReceiptPost) Post(ctx context.Context, r AS2ReceiptRequest, body []b
 	}
 	source := &guardedDeliverySource{ctx: ctx, check: check, source: io.NewSectionReader(bytes.NewReader(body), 0, r.Size)}
 	defer closeAS2Source(source)
-	target := url.URL{Scheme: "https", Host: p.destination.Address, Path: AS2ReceiptPath}
+	configured, err := url.Parse(p.destination.URL)
+	if err != nil {
+		return ErrAS2HTTPS
+	}
+	target := url.URL{Scheme: "https", Host: p.destination.Address, Path: configured.Path}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), source)
 	if err != nil {
 		return ErrAS2HTTPS
 	}
-	configured, _ := url.Parse(p.destination.URL)
 	req.Host, req.ContentLength = configured.Host, r.Size
 	req.Header.Set("AS2-Version", "1.0")
 	req.Header.Set("AS2-From", r.From)

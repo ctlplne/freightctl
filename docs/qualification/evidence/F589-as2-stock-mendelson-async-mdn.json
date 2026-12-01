@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "id": "F589",
+  "observed_at": "2026-12-01",
+  "base_candidate": "e966832",
+  "qualification_claim": false,
+  "scope": "One stock Mendelson b69 encrypted AS2 send to freightctl followed by a separate signed HTTPS MDN from a durable callback job.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "stock_route": "The focused pinned-TLS test first refused the stock application's exact /as2/HttpReceiver callback URL because freightctl admitted only /as2/mdn.",
+    "first_setup": "A proposed Docker host-port publication from the internal stock-peer network produced no public binding, so no AS2 message was sent. The rerun used a task-owned loopback byte relay and preserved the stock application's TLS endpoint and certificate verification.",
+    "first_setup_log": {"bytes": 1206, "sha256": "7ba7463d193778daf2d44f2e5f0aa9d707c804661b57be9b2550178ba018bcaa"}
+  },
+  "green": {
+    "peer": {
+      "name": "Mendelson opensource AS2",
+      "version": "1.1 build 69",
+      "stock_archive_sha256": "2a739c2256360abce4664b70b000e0c7f09a982c28c0aeee64c6eddfba294ddf",
+      "unmodified_application_jar_sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667",
+      "sender_mode": "A task-owned Java harness configured generated fixture partners and certificates and called the stock AS2MessageCreation and MessageHttpUploader classes. The unmodified stock Jetty receiver parsed the separate receipt.",
+      "isolation": "Stock runtime on an internal task-owned Docker network with zero published ports, non-root read-only container root, cap-drop ALL, 256 MiB and one CPU. Two loopback byte relays carried end-to-end TLS without rewriting AS2 headers, MIME or CMS bytes.",
+      "measured_startup_memory": "196.1 MiB / 256 MiB"
+    },
+    "receiver": {
+      "host": "darwin/arm64",
+      "postgres_image": "postgres@sha256:1a6ab3f5345eb6dbe04a1349529caabdb0ab09293a09590fad07b2246bfa4b54",
+      "postgres_version": "16.15 Debian",
+      "postgres_limit": "192 MiB, one CPU, loopback publication and task-owned temporary data",
+      "schema": 81
+    },
+    "wire": {"bytes": 3807, "sha256": "6bbc359e57ffdb728a23b50214201783cffdb1358a88abd3f84704517973139a"},
+    "sender_payload_and_custody": {"bytes": 19, "sha256": "5643be3a52404a7d8ef01736be5d4e8185aaa76628e8507afb9f63871c518bae"},
+    "assertions": [
+      "The stock sender created and transmitted one encrypted AS2 message requesting a separate receipt. Freightctl committed the exact 19 byte file and a ready callback job before the receiver process stopped. The stored bytes match the sender source independently.",
+      "A new freightctl worker process posted the original job's signed MDN over TLS to the exact configured stock receiver path. PostgreSQL advanced the same request key from ready revision 2 to acknowledged revision 4. Repeating the work command returned the same terminal revision without a second POST.",
+      "The stock application recorded one inbound connection for the current Message-ID, a processed MDN, successful SHA-256 signature verification with the configured remote certificate and a MIC matching the sent message.",
+      "The stock path is a second exact allowed route. A loopback TLS regression rejects descendant, query, case-changed and cleartext variants. The original /as2/mdn PostgreSQL callback integration still passes."
+    ],
+    "final_transport_log": {"bytes": 307, "sha256": "e500c9cf064993e2df06834f3951109181e9f0b70c1a90d69afcc077ee2e2b88"},
+    "ready_status": {"bytes": 259, "sha256": "910042dc253dd8f811b730bece33aa80e09673723ad479bc1c6c7f376a3b771f"},
+    "acknowledged_status": {"bytes": 620, "sha256": "6fafdb6d91e2a1a0804ca171ccfcdb6e356270d6cdfff265ae3df794d8b2ef19"},
+    "stock_current_message_log": {"bytes": 2716, "sha256": "5eb2445ed33dcb5f57c9d5f7581e8753ae811f091ea4ee83e16ab0309d5b070b"},
+    "stock_stdout_log": {"bytes": 3230, "sha256": "2c4c9c1448f38814c7c7e4e6e8351bb2b9a09e21f1d4cfb894aae498f30678ce"},
+    "original_callback_integration_log": {"bytes": 618, "sha256": "6a4c7a7deec9213384edc574e622492858213cfae0e67c5426ad92eb89fa8b6a"},
+    "stock_route_regression_log": {"bytes": 179, "sha256": "c608a2ffb0def4df532263fe3d3cdf08ab82cd1edaf9171c237f0232fe5a5ad6"},
+    "affected_package_log": {"bytes": 113, "sha256": "a3a4073fd230706bae301369a92bd300a0756d458bddfbab69ebe9fd699da692"}
+  },
+  "static_checks": ["affected Go vet passed", "Go formatting and diff whitespace checked", "record references checked"],
+  "sources": {
+    "internal/crypto/as2_http.go": "78eed9f31963888ad687fb2800f6fd1068a6b1f6127cd00c591208a20ca884cb",
+    "internal/crypto/as2_receipt_post.go": "028e9884a4df6d89941383e9ede400f196c2cdcad99dd39520280e7ecca292ee",
+    "internal/crypto/as2_receipt_stock_test.go": "12283722533f76e7efbc7fed10431fe7fe18aa9403dc7210a8bf095aee06123a"
+  },
+  "remaining": "Stock asynchronous negative receipts, callback response loss, retry, rollover, larger streams, native Linux and complete AS2 protocol qualification remain open. All baseline parity rows, twelve customer journeys and AX01–AX08 remain open."
+}

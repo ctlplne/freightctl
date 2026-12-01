@@ -701,6 +701,17 @@ confirmed the MIC. The native inbound PostgreSQL journey and streaming
 OpenSSL regression pass. Stock asynchronous service, retry and rollover,
 larger streams, native Linux and full AS2 qualification remain due.
 
+[F589](docs/qualification/evidence/F589-as2-stock-mendelson-async-mdn.json)
+records a stock Mendelson b69 send with a separate signed HTTPS MDN. The
+receiver committed the exact 19 byte file and ready callback job before it
+stopped. A new worker process posted to the stock application's exact
+`/as2/HttpReceiver` path over pinned TLS. Mendelson logged one processed MDN,
+verified its SHA-256 signature and matched the original MIC. PostgreSQL moved
+the same job to acknowledged; repeating work kept that revision and made no
+second callback. The original callback route still passes. Stock negative
+receipts, response-loss recovery, retry, rollover, larger streams, native
+Linux and full AS2 qualification remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

@@ -1199,6 +1199,7 @@
         "docs/qualification/evidence/F586-as2-stock-mendelson-receipt.json",
         "docs/qualification/evidence/F587-as2-inbound-enveloped-data.json",
         "docs/qualification/evidence/F588-as2-stock-mendelson-sender.json",
+        "docs/qualification/evidence/F589-as2-stock-mendelson-async-mdn.json",
         "docs/qualification/evidence/F439-dav-delivery-transport.json",
         "docs/qualification/evidence/F442-direct-dav-delivery.json",
         "docs/qualification/evidence/F445-resume-native-terminal.json",
@@ -1210,6 +1211,7 @@
         "docs/qualification/evidence/F465-native-dav-setup-refusal.json"
       ],
       "remaining_details": [
+        "F589 completes one stock Mendelson b69 asynchronous AS2 receipt exchange. The receiver committed exact bytes and a ready callback job, then stopped. A separate worker posted a signed MDN over pinned TLS to the stock receiver's exact /as2/HttpReceiver path. Mendelson verified the signature and MIC, PostgreSQL acknowledged the job, and a repeated work call caused no second callback. Stock negative receipts, response loss, retry, rollover, larger streams, native Linux and full AS2 qualification remain open.",
         "F588 completes one stock Mendelson b69 sender to freightctl receiver AS2 exchange. Bounded conversion accepts the observed streaming BER CBC envelope and detached signature before pinned verification and PostgreSQL custody. The 26 byte stored file matches the sender, and the stock application verified the processed signed synchronous MDN and matching MIC. Stock asynchronous service, retry, rollover, larger streams, native Linux and full AS2 qualification remain open.",
         "F587 adds an explicitly configured inbound CMS EnvelopedData AES-256-CBC route. A real PostgreSQL TLS receiver accepted an OpenSSL ciphertext only after verifying the pinned inner sender signature, committed the exact file under the existing hold policy and returned a signed MDN. A changed CBC ciphertext and GCM on the CBC route were refused. Stock AS2 sender and native Linux remain open.",
         "F586 runs the complete outbound EnvelopedData and synchronous signed receipt exchange against the unmodified Mendelson opensource AS2 1.1 build 69 receiver. Freightctl verifies the bounded streaming CMS wrappers, commits the receipt, and exports the same signed bytes. The stock inbox matched the original artifact. Stock sender and asynchronous service journeys, inbound EnvelopedData, native Linux and the remaining AS2 cases remain open.",

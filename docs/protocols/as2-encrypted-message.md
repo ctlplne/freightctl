@@ -451,6 +451,11 @@ match the URL, and `server_name` must match its hostname. A request with a
 different callback URL is rejected before custody. A request with the header
 omitted uses the synchronous role.
 
+The callback path is exactly `/as2/mdn` or the stock Mendelson receiver path
+`/as2/HttpReceiver`. Put the chosen full URL in `url`; the worker posts to
+that same path through the configured numeric socket and pinned TLS identity.
+No other path, redirect, hostname change or cleartext downgrade is accepted.
+
 Freightctl commits the verified inbound file and callback intent before
 returning an empty HTTP 202. It marks the job `ready` after flushing that
 response. If acknowledgment cannot be confirmed locally, the job remains

@@ -25,18 +25,25 @@ var as2HTTPVersion = regexp.MustCompile(`^1\.[0-9]$`)
 
 const AS2ReceiptPath = "/as2/mdn"
 
-// ValidAS2ReceiptURL checks a configured callback endpoint carried as a
-// header value. The sending transport never connects to this URL.
+// The stock Mendelson server mounts its AS2 receiver at this exact route.
+// A callback still needs a configured numeric socket and pinned TLS identity.
+const AS2MendelsonReceiptPath = "/as2/HttpReceiver"
+
+// ValidAS2ReceiptURL checks one of the two qualified callback endpoints
+// carried as a header value. The sending transport never connects to this URL.
 func ValidAS2ReceiptURL(value string) bool {
-	if len(value) > len("https://")+253+len(":65535")+len(AS2ReceiptPath) {
+	if len(value) > len("https://")+253+len(":65535")+len(AS2MendelsonReceiptPath) {
 		return false
 	}
 	authority, ok := strings.CutPrefix(value, "https://")
 	if !ok {
 		return false
 	}
-	authority, ok = strings.CutSuffix(authority, AS2ReceiptPath)
-	if !ok {
+	if stripped, found := strings.CutSuffix(authority, AS2ReceiptPath); found {
+		authority = stripped
+	} else if stripped, found := strings.CutSuffix(authority, AS2MendelsonReceiptPath); found {
+		authority = stripped
+	} else {
 		return false
 	}
 	host, port, hasPort := strings.Cut(authority, ":")
