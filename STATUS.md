@@ -754,6 +754,16 @@ OpenSSL independently verified the exported receipt. Negative callbacks,
 callback loss and retry, rollover, larger streams, native Linux and complete
 AS2 qualification remain due.
 
+[F594](docs/qualification/evidence/F594-as2-stock-negative-mdn-refusal.json)
+records an open stock negative-MDN interoperability gap. With an intentionally
+mismatched sender certificate, Mendelson b69 rejected the message and sent a
+signed `processed/error: authentication-failed` callback. Its transmitted
+MIME contained 12 bare line feeds; exact-byte CMS verification failed, while
+line-ending normalization verified it. Freightctl returned 422, retained the
+one pending delivery and published no receipt or stock inbox file. A repeatable
+real PostgreSQL run confirms the refusal. D177 tracks an explicit peer or
+reviewed compatibility contract before this negative journey can qualify.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

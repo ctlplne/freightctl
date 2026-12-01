@@ -347,6 +347,16 @@ signature, original Message-ID or MIC returns HTTP 422. Each request has a
 Use `as2-mdn-export` to recover the original signed MIME after either
 receipt transport.
 
+The stock Mendelson b69 negative callback in
+[F594](../qualification/evidence/F594-as2-stock-negative-mdn-refusal.json)
+shows an open interoperability gap. Its signed error report contained bare
+line feeds, so the CMS digest failed against the transmitted bytes even
+though line-ending normalization made the signature verify. The selected
+byte-exact receipt profile returned HTTP 422 and kept the delivery pending.
+Keep that pending outcome visible while agreeing on a peer fix or an
+explicitly reviewed compatibility contract; a transport acknowledgment is
+not a verified receipt.
+
 A callback during publication receives HTTP 503 and `Retry-After`. Wait
 for the worker to settle or use `delivery-reconcile` after a lost worker's
 lease expires. The listener can record one signed outcome for the previously

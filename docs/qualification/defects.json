@@ -2879,6 +2879,21 @@
       "evidence": "docs/qualification/evidence/F076-ftps-collection.json",
       "original_manifest_sha256": "229c0f89d527c084b47f6ac191a4a936d255a91254c9545320aaa875180c020d",
       "local_manifest_sha256": "295b607b7cb044d0747532c2475e60782f435e91c31bd6215b1e4bdbc317939b"
+    },
+    {
+      "id": "D177",
+      "severity": "AS2 interoperability blocker",
+      "state": "open",
+      "observed_on": "2026-12-01",
+      "candidate": "414ed2c04599a895e33cbc5bcb6375bb5aec2729",
+      "journey": "Outbound AS2 negative asynchronous receipt from stock Mendelson b69",
+      "reproduction": "Send one approved encrypted signed AS2 message to stock b69 with a deliberately mismatched sender verification certificate, configured negative-MDN callback route and real PostgreSQL. Capture the HTTPS callback body, compare it with the stock saved MDN, and run exact and line-ending-normalized OpenSSL CMS verification.",
+      "first_failure": "The stock application sent processed/error: authentication-failed to the selected callback URL. Freightctl returned HTTP 422 and retained as2_async_receipt_pending at revision 5 with one message attempt; no stock inbox file or receipt capture existed.",
+      "cause": "The exact stock callback body matched its saved outgoing MDN and contained 12 bare line feeds in the signed report. CMS content verification of the transmitted bytes failed; OpenSSL verification succeeded only after line-ending normalization. This peer MIME representation is outside the selected byte-exact receipt profile.",
+      "resolution": "Keep the callback unverified and the delivery ambiguous. Obtain a byte-exact signed negative MDN from the peer or define a narrowly reviewed, explicitly selected canonicalization contract that authenticates exactly the parsed report. Rerun the stock negative journey and security refusals before claiming interoperability.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F594-as2-stock-negative-mdn-refusal.json"
+      ]
     }
   ]
 }

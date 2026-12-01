@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "F594",
+  "observed_at": "2026-12-01",
+  "base_candidate": "414ed2c04599a895e33cbc5bcb6375bb5aec2729",
+  "qualification_claim": false,
+  "scope": "Outbound AS2 to a stock Mendelson b69 receiver whose configured sender certificate differs from freightctl's signer, with a separate signed negative MDN.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "first_failure": "The stock application generated processed/error: authentication-failed. Its partner profile initially pointed negative MDNs at a fixture placeholder URL. Configuring that partner MDN URL to the approved callback route let the negative MDN reach freightctl, which returned HTTP 422 and left the delivery pending.",
+  "diagnosis": {
+    "stock_application_jar": {"bytes": 4025963, "sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667"},
+    "peer_fixture_source": {"bytes": 2676, "sha256": "235557836279a1f38f66bae853e378022bb71455365ce6b368717b785390a630"},
+    "byte_capture_method": "A task-owned TLS endpoint used the same fixture certificate and relayed the HTTP method, AS2 header values and body to the real freightctl callback listener over verified TLS. The captured callback body matched the stock application's saved outgoing MDN byte for byte.",
+    "callback_body": {"bytes": 4473, "sha256": "d247191640b1a379db77e17c8515213f6b11d8723504aa80c18fae7d74929207"},
+    "callback_mime_capture": {"bytes": 4613, "sha256": "2e470db9d1b7d2d486d8fa0dcd2155759034a58c4344d771bc9d5f606d9e072a"},
+    "bare_lf_in_capture": 12,
+    "openssl_exact_binary_exit": 4,
+    "openssl_line_ending_normalized_exit": 0,
+    "finding": "The stock negative report carries bare line feeds in its human text. Its CMS content digest verifies after line ending normalization, but does not verify against the exact transmitted signed MIME bytes. The positive stock MDN in F593 contains no bare line feeds and verifies byte exactly."
+  },
+  "verified_refusal": {
+    "callback_http_status": 422,
+    "worker_state": "ambiguous",
+    "worker_observation": "as2_async_receipt_pending",
+    "after_callback_state": "ambiguous",
+    "after_callback_observation": "as2_async_receipt_pending",
+    "after_callback_revision": 5,
+    "message_attempts": 1,
+    "stock_inbox_file": false,
+    "receipt_export_allowed": false,
+    "test_log": {"bytes": 166, "sha256": "51a8aeeb2da0cc00058a580dd6a87622e52726c4ca9b08cd75a4bf12a93b7a66"},
+    "stock_message_log": {"bytes": 9096, "sha256": "79704e4e2bbb8d17996ac60a763c93e88d0e40ad1c69f0c4f122a6217ce518f5"},
+    "delivery_status": {"bytes": 2380, "sha256": "96c7098bc2acebdbb5202fd4e86e7bc04a5e1a4e1f11aa1ca42e5ed48d6d0bf3"},
+    "assertions": [
+      "The stock receiver rejected the sender signature under its deliberately mismatched partner certificate and did not place the payload in its inbox.",
+      "Freightctl made one approved AS2 POST, recorded transport acceptance only, and refused the signed negative callback with HTTP 422; the original delivery revision, pending observation and one attempt were unchanged.",
+      "The raw callback body matched stock saved bytes. Independent OpenSSL exact-byte CMS verification failed while line ending normalization verified the signature; the selected byte-exact profile did not silently normalize or record an authenticated receipt.",
+      "The original F594 journey was rerun after the fixture route correction. The corrected refusal harness passed with fresh real PostgreSQL and task-owned stock state."
+    ]
+  },
+  "static_checks": ["Python fixture syntax", "qualification record references", "retained evidence hashes", "diff whitespace"],
+  "remaining": "D177 remains open: choose a documented, reviewed interoperability contract for noncanonical negative MDNs or obtain byte-exact signed MDNs from the peer, then rerun the negative journey. Stock automatic callback retry, rollover, larger streams, native Linux and full AS2 qualification remain open."
+}
