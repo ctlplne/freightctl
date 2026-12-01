@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "id": "F615",
+  "observed_at": "2026-12-01",
+  "source_candidate": "4f34c911acf6db4db950cc6b315c57f1725567c1",
+  "qualification_claim": false,
+  "scope": "Preserve all first-attempt completion metadata for the source batch carrying F613 and identify the exact native FTP protocol/race replay and new security outcomes without substituting reruns for red original jobs.",
+  "original_workflows": {
+    "count": 10,
+    "success": 7,
+    "failure": 3,
+    "run_ids": [46645090884, 46645090905, 46645090957, 46645091095, 46645091118, 46645091119, 46645091161, 46645091162, 46645091222, 46645091316],
+    "private_manifest_bytes": 2393,
+    "private_manifest_sha256": "d1c2fbcca8e3d458d3af68d81771259fcbce252a99b128040c4eaf01a856795e"
+  },
+  "original_jobs": {
+    "count": 24,
+    "success": 18,
+    "failure": 6,
+    "private_manifest_bytes": 89999,
+    "private_manifest_sha256": "c3c480bad400bfdc89140532d3646503fe3795d653225fed98770bcbbefcee61"
+  },
+  "f613_native_replay": {
+    "workflow_run_id": 46645091222,
+    "step": "Pinned FTP engine upstream protocol and race checks",
+    "linux_arm_job_id": 142634114951,
+    "linux_arm_conclusion": "success",
+    "linux_x86_job_id": 142634115446,
+    "linux_x86_conclusion": "success",
+    "meaning": "The exact pinned FTP engine test gate that failed at 2536117 passed on both native Linux architectures at this source. It verifies the F613 test repair; it does not turn the broader Linux workflow green."
+  },
+  "security_completion": {
+    "native_source_scan": "The original enforcing source scan step succeeded on darwin/arm64, windows/amd64 and linux/arm64 in workflow 46645091095.",
+    "core_source_and_browser": "The JavaScript dependency audit, Go vulnerability reachability and committed source/history secret scan succeeded in workflow 46645090957.",
+    "peer_image": "Both native Linux exact independent peer image scan/evidence steps succeeded in workflow 46645091222.",
+    "encrypted_ftps_failure_triage": "Both encrypted FTPS/OpenPGP runtime steps failed before transfer or encryption assertions. Their first subcase could not prepare the pristine workflow test template because its schema or forced-RLS profile differed. This is an unresolved test setup failure, so the encrypted journey remains red and no security pass is inferred."
+  },
+  "failed_original_jobs": [
+    {"run_id": 46645090905, "job_id": 142634114868, "name": "windows-amd64", "failed_step": "Native Windows architecture and Go unit checks"},
+    {"run_id": 46645091118, "job_id": 142634115948, "name": "Stock peers (arrivals-schedules)", "failed_steps": ["Collected stock SFTP artifact through browser custody to stock SFTP", "Browser recovers an exact read-only stock SFTP receiver check"]},
+    {"run_id": 46645091222, "job_id": 142634114951, "name": "Native Go and PostgreSQL (arm64)", "failed_step_count": 7},
+    {"run_id": 46645091222, "job_id": 142634115444, "name": "Native metadata restore (arm64)", "failed_step": "Back up, restore and verify exact metadata and access controls"},
+    {"run_id": 46645091222, "job_id": 142634115446, "name": "Native Go and PostgreSQL (x86_64)", "failed_step_count": 7},
+    {"run_id": 46645091222, "job_id": 142634115522, "name": "Native metadata restore (x86_64)", "failed_step": "Back up, restore and verify exact metadata and access controls"}
+  ],
+  "private_native_job_logs": [
+    {"job_id": 142634114951, "bytes": 1400940, "sha256": "1787509048b6b5b21b449f184cbb45e15e18dc76b173d0bbc7b5b0455d8ed971"},
+    {"job_id": 142634115446, "bytes": 1423020, "sha256": "3ff30178c46d4a7ab24cfc691a3c86e9fdeaf940686a80346af4513ba9756acd"}
+  ],
+  "limits": "All six failed jobs remain failed originals. Other nonsecurity log investigation and repair are deferred until FINISH under S003. The native source and peer image passes cover only their configured inputs. Final-source security, full PostgreSQL and browser journeys, restore, stock DAV D180, bundle, deployment and independent adoption remain due."
+}

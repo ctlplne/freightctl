@@ -904,6 +904,17 @@ port. Ten focused local race iterations and the pinned-source inventory
 checks pass. Production FTP code is unchanged; the original x86 run remains
 failed and native replay is due. D181 tracks the gate.
 
+[F615](docs/qualification/evidence/F615-native-ftp-and-security-replay.json)
+records all ten terminal workflows and 24 jobs for `4f34c91`: seven workflows
+and 18 jobs passed; three workflows and six jobs failed. The pinned FTP
+protocol/race step passed on native Linux ARM and x86, resolving D181 on this
+source while preserving its original failure. Native macOS, Windows and Linux
+source scans, the core dependency/reachability/secret gates, and both exact
+independent peer-image gates passed. The encrypted FTPS/OpenPGP runtime steps
+stopped at a pristine workflow-template schema/forced-RLS mismatch before
+transfer; those security-sensitive journeys remain red. Windows unit, stock
+browser, broad PostgreSQL and metadata restore failures remain for FINISH.
+
 [F612](docs/qualification/evidence/F612-native-terminal-batch.json)
 preserves all seven workflows and 17 jobs from the `2536117` source push:
 four workflows and 11 jobs passed; three workflows and six jobs failed.
