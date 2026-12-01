@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "F612",
+  "observed_at": "2026-12-01",
+  "source_ci_commit": "25361175c1abee1ac93504bc59c12e7ed67e4ac6",
+  "qualification_claim": false,
+  "scope": "Preserve the exact terminal workflow, job and failed-step outcomes for the source batch triggered by the previous fast-forward push, without canceling or replacing original runtime runs.",
+  "terminal_inventory": {
+    "workflows": 7,
+    "workflows_succeeded": 4,
+    "workflows_failed": 3,
+    "jobs": 17,
+    "jobs_succeeded": 11,
+    "jobs_failed": 6,
+    "failed_workflow_run_ids": [46638672779, 46638672977, 46638672952],
+    "private_run_job_inventory": ".private/freightctl-f612/ci-runs.json",
+    "private_run_job_inventory_bytes": 5109,
+    "private_run_job_inventory_sha256": "ff6e9ea47c6e5e72ef46fddee26bdac01999f2058fa3889c38d835acdd4c75e6",
+    "private_failed_step_inventory": ".private/freightctl-f612/ci-failed-steps.json",
+    "private_failed_step_inventory_bytes": 3544,
+    "private_failed_step_inventory_sha256": "c0f2354a10bf2595071e73c516df53a13ee063db53c519bc059e50207d47ab79"
+  },
+  "security_triage": {
+    "core_correctness_and_security": "Run 46638673010 succeeded. Its original qualification-refusal step, frontend build, JavaScript dependency audit, Go vulnerability reachability and committed-source secret scan all passed; F608 records the exact native repair replay of D179.",
+    "ftp_engine_protocol_race": "The x86 native job 142611791657 failed its pinned FTP engine protocol/race step in one passive-listener test, without a Go race warning. F613 retains the first failure and a focused local repair that must pass native replay; D181 remains open.",
+    "other_named_security_steps": "The failed-step inventory contains no new named vulnerability, dependency, secret or peer-image security gate failure. This does not reclassify skipped or unrun gates as passed."
+  },
+  "application_failures_deferred_under_s003": {
+    "native_browser_ftps_operator": 46638672779,
+    "stock_peer_browser": 46638672977,
+    "native_linux_go_postgresql_fuzz": 46638672952,
+    "handling": "All original job and failed-step handles remain in the ignored inventory. Nonsecurity log investigation and repair are mandatory at FINISH, after implementation work. The original red steps remain red."
+  },
+  "limits": "This is terminal CI metadata and targeted security triage, not a whole-product qualification. F613 has only local focused proof until the next native replay. Stock DAV D180 still blocks on upstream source findings, and restore, browser, protocol, deployment, independent adoption and enterprise gates remain open."
+}

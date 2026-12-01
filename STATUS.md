@@ -893,6 +893,15 @@ port. Ten focused local race iterations and the pinned-source inventory
 checks pass. Production FTP code is unchanged; the original x86 run remains
 failed and native replay is due. D181 tracks the gate.
 
+[F612](docs/qualification/evidence/F612-native-terminal-batch.json)
+preserves all seven workflows and 17 jobs from the `2536117` source push:
+four workflows and 11 jobs passed; three workflows and six jobs failed.
+The core security workflow passed the F600 repair. The x86 FTP engine
+protocol/race step failed as D181 and is repaired locally in F613, pending
+native replay. Browser, stock SFTP and restore/application failures retain
+their exact job and step handles for mandatory FINISH investigation; no
+failed run is reclassified.
+
 [F605](docs/qualification/evidence/F605-native-terminal-security-triage.json)
 records all 18 terminal workflows and 41 jobs from the previous `772d207`
 push: eight workflows and 23 jobs passed; ten workflows and 18 jobs failed.
