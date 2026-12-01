@@ -834,6 +834,13 @@ The original 75 refusal tests, seven metadata summary tests and binary
 schema check pass locally. The original CI run remains failed; a new
 native replay and all other mandatory gates remain due.
 
+[F608](docs/qualification/evidence/F608-native-core-metadata-replay.json)
+closes that source-profile defect on the next pushed native source. The
+`2536117` Core correctness and security workflow passed its original
+qualification-refusal step, frontend build, dependency audit, Go reachability
+scan and committed secret scan. The earlier `772d207` run remains failed in
+history. Other workflows and final-source security qualification remain open.
+
 [F604](docs/qualification/evidence/F604-as2-stock-successor-mdn-retry.json)
 qualifies one positive stock Mendelson b69 MDN signed by a separately
 approved successor certificate during an overlap window. The first stock

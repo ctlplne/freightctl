@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "F608",
+  "observed_at": "2026-12-01",
+  "source_ci_commit": "25361175c1abee1ac93504bc59c12e7ed67e4ac6",
+  "qualification_claim": false,
+  "scope": "Verify the original Core correctness and security qualification-refusal failure on the next pushed native source after F600 repaired the exact schema profile.",
+  "original_failure": {
+    "run_id": 46631187682,
+    "candidate": "772d207211cdcb9ce3ca575fb510afd2e7427ff9",
+    "job": "source-and-browser",
+    "failed_step": "Qualification record refusal contracts",
+    "result": "The original run remains failed: 66 setup errors reached the stale schema-78 current metadata profile before the refusal assertions."
+  },
+  "native_replay": {
+    "run_id": 46638673010,
+    "job_id": 142611791476,
+    "workflow_conclusion": "success",
+    "job_conclusion": "success",
+    "qualification_record_refusal_contracts": "success",
+    "published_artifact_policy_grammar": "success",
+    "frontend_dependencies_contracts_and_build": "success",
+    "javascript_dependency_audit": "success",
+    "go_vulnerability_reachability": "success",
+    "committed_source_and_history_secret_scan": "success",
+    "private_job_step_metadata": ".private/freightctl-f608/core-run.json",
+    "private_job_step_metadata_bytes": 3160,
+    "private_job_step_metadata_sha256": "2bfdc9149a92570b3b9331545559430a4e2f4f8cf296f99edacda6a97be07b26"
+  },
+  "source_contract": "The successful qualification step in .github/workflows/core-checks.yml invokes the original scripts/test-ci-ftps-summary.py and related refusal suites. F600's local fresh PostgreSQL catalog and 75-test proof show schema 82 with 83 public tables and 82 forced-RLS tables while retaining schema 78 as historical.",
+  "limits": "This closes D179's source-profile repair on the pushed native core workflow, without reclassifying its original failed run. It does not qualify the other workflows in this batch, the stock DAV source findings, whole-product security, restore, deployment, independent adoption or enterprise readiness."
+}
