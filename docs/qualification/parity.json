@@ -1950,12 +1950,13 @@
       "evidence": [
         "docs/qualification/evidence/F617-activity-report.json",
         "docs/qualification/evidence/F619-browser-activity-report.json",
-        "docs/qualification/evidence/F620-native-browser-activity-report.json"
+        "docs/qualification/evidence/F620-native-browser-activity-report.json",
+        "docs/qualification/evidence/F622-native-report-window.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
       ],
-      "current_limit": "F617 adds bounded kind/time/actor/resource event counts under root audit_read through CLI and HTTPS. Fresh PostgreSQL API, CLI and store proofs independently recount the same immutable events through audit history, including zero-count buckets, cross-tenant isolation and payload omission. F619 adds a browser editor and scoped decoder with headless form proof using an in-memory response. F620 corrects duplicate form labels and prepares a native real-PostgreSQL/browser recount with strict evidence gates; its source replay is due. Saved/scheduled definitions, signed fixed snapshots, independent operator/J12 and incumbent comparison remain open."
+      "current_limit": "F617 adds bounded kind/time/actor/resource event counts under root audit_read through CLI and HTTPS. Fresh PostgreSQL API, CLI and store proofs independently recount the same immutable events through audit history, including zero-count buckets, cross-tenant isolation and payload omission. F619 adds a browser editor and scoped decoder with headless form proof using an in-memory response. F620 corrects duplicate form labels and prepares a native real-PostgreSQL/browser recount with strict evidence gates; F622 corrects that proof's UTC wire expectation. Source replay, saved/scheduled definitions, signed fixed snapshots, independent operator/J12 and incumbent comparison remain open."
     },
     {
       "id": "H-TEMP",

@@ -5,6 +5,7 @@ import { readFile, writeFile, lstat, chmod } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 import { artifactExchangeRequestAllowed } from "./artifact-exchange-network.mjs";
+import { activityReportWindow } from "./activity-report-window.mjs";
 import {
   nativeWireResponse,
   nativeWireObservation,
@@ -1516,17 +1517,10 @@ try {
     name: "Activity report",
     exact: true,
   });
-  const recorded = [
+  const { from, until } = activityReportWindow([
     firstPage.events[0].recorded_at,
     secondPage.events[0].recorded_at,
-  ];
-  const from = new Date(
-    Math.min(...recorded.map(Date.parse)) - 1000,
-  ).toISOString();
-  const until = new Date(
-    Math.max(...recorded.map(Date.parse)) + 1000,
-  ).toISOString();
-  assert.ok(Date.parse(until) - Date.parse(from) <= 31 * 24 * 60 * 60 * 1000);
+  ]);
   await reportRegion
     .getByLabel("Event types, separated by commas", { exact: true })
     .fill("FileAccepted, ActivityReportNativeZero");

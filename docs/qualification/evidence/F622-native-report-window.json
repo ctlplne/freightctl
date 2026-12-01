@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "F622",
+  "observed_at": "2026-12-01",
+  "base_candidate": "ab582e6819a6698a39a7c044be6164619ead3940",
+  "qualification_claim": false,
+  "scope": "Correct the F620 native browser report proof's UTC wire expectation without changing the production report query, authority or response.",
+  "first_failure": "Review of the prepared native assertion found that Date.toISOString creates .000Z while the browser request normalizer sends Z for whole-second controls. The assertion would reject the correct POST body. The new focused helper test first failed because its module did not exist; a strict bounded window helper then passed the original microsecond and midnight cases.",
+  "change": "The native journey derives whole-second from/until controls one second before the earliest event and two seconds after the latest event's whole second. It validates strict UTC event times, rejects invalid dates and intervals wider than 31 days, and sends canonical Z controls. The workflow path filters and focused preflight include the helper and its tests.",
+  "focused_green": {
+    "commands": [
+      "node --test scripts/test-activity-report-window.mjs scripts/test-artifact-exchange-network.mjs scripts/test-artifact-exchange-offer-recovery.mjs scripts/test-artifact-exchange-decline.mjs scripts/test-browser-native-wire.mjs",
+      "cd web && node --test tests/activity-report.test.mjs tests/audit-history-label.test.mjs",
+      "node --check scripts/artifact-exchange-browser.mjs",
+      "ruby -e 'require \"yaml\"; YAML.load_file(\".github/workflows/artifact-exchange.yml\")'",
+      "git diff --check"
+    ],
+    "result": "Twenty-five native harness tests and seven browser report/label tests passed. The browser API test confirms .000Z input becomes exact Z wire selectors. Script syntax, workflow YAML parsing and whitespace checks passed."
+  },
+  "limits": "The full served Chrome/real PostgreSQL report journey and its independent CI evidence remain pending on the next source. The original 6f9d409 CI browser failure remains red and is not relabeled by this local proof."
+}

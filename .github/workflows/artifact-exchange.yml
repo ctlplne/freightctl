@@ -12,6 +12,8 @@ on:
       - "scripts/ci_resources.py"
       - "scripts/dev-db.py"
       - "scripts/artifact-exchange-browser.mjs"
+      - "scripts/activity-report-window.mjs"
+      - "scripts/test-activity-report-window.mjs"
       - "scripts/artifact-exchange-network.mjs"
       - "scripts/projection-lineage-browser.mjs"
       - "scripts/exchange-integrity-browser.mjs"
@@ -32,6 +34,8 @@ on:
       - "scripts/ci_resources.py"
       - "scripts/dev-db.py"
       - "scripts/artifact-exchange-browser.mjs"
+      - "scripts/activity-report-window.mjs"
+      - "scripts/test-activity-report-window.mjs"
       - "scripts/artifact-exchange-network.mjs"
       - "scripts/projection-lineage-browser.mjs"
       - "scripts/exchange-integrity-browser.mjs"
@@ -78,7 +82,7 @@ jobs:
           npm --prefix web --cache "$GITHUB_WORKSPACE/.cache/freightctl-npm" ci --ignore-scripts --no-fund
           npm --prefix web run check-built
       - name: Exact browser-fixture upload route and egress boundary
-        run: node --test scripts/test-artifact-exchange-network.mjs scripts/test-artifact-exchange-offer-recovery.mjs scripts/test-artifact-exchange-decline.mjs scripts/test-browser-native-wire.mjs
+        run: node --test scripts/test-artifact-exchange-network.mjs scripts/test-artifact-exchange-offer-recovery.mjs scripts/test-artifact-exchange-decline.mjs scripts/test-browser-native-wire.mjs scripts/test-activity-report-window.mjs
       - name: Task-owned loopback PostgreSQL
         id: postgres
         run: python3 scripts/dev-db.py

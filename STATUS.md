@@ -984,6 +984,14 @@ red on known D180 rclone findings; FTPS dispatch and stock-peer dependency
 setup and Windows unit checks also remain red. The `6f9d409` source batch is
 running separately. No whole journey or readiness gate is inferred.
 
+[F622](docs/qualification/evidence/F622-native-report-window.json) corrects the
+F620 native report proof's UTC wire expectation. The browser normalizes
+whole-second `.000Z` controls to `Z`; the prepared script had compared its
+POST body to the unnormalized form. A bounded helper now encloses the actual
+microsecond event times with canonical whole-second UTC controls. Twenty-five
+native harness tests and seven report/label tests pass; syntax and workflow
+YAML checks pass. The full browser-to-PostgreSQL source replay is still due.
+
 [F612](docs/qualification/evidence/F612-native-terminal-batch.json)
 preserves all seven workflows and 17 jobs from the `2536117` source push:
 four workflows and 11 jobs passed; three workflows and six jobs failed.

@@ -159,3 +159,15 @@ test("activity report accepts the exact 31-day and microsecond boundary", async 
   });
   assert.equal(report.until, response.until);
 });
+
+test("activity report sends canonical whole-second UTC controls", async () => {
+  const t = transport();
+  await t.api.activityReport({
+    ...input,
+    from: "2026-11-05T00:00:00.000Z",
+    until: "2026-11-06T00:00:00.000Z",
+  });
+  const sent = JSON.parse(t.calls[0].options.body);
+  assert.equal(sent.from, input.from);
+  assert.equal(sent.until, input.until);
+});
