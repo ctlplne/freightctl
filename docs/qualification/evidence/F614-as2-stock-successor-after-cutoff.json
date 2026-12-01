@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "id": "F614",
+  "observed_at": "2026-12-01",
+  "source_candidate": "4f34c911acf6db4db950cc6b315c57f1725567c1",
+  "qualification_claim": false,
+  "scope": "Accept one stock Mendelson b69 positive signed asynchronous MDN from the delivery's approved successor after the former primary receipt signer has passed its PostgreSQL-time cutoff, then acknowledge one automatic stock retry after the first HTTP 204 is lost.",
+  "fixture_failures_retained": [
+    {
+      "attempt": "F614-stock",
+      "observed_result": "The fresh stock archive imported its default TLS keystore. The pinned freightctl target certificate did not match; delivery-work retained ambiguous as2_http_reply_unconfirmed before stock accepted an artifact POST.",
+      "private_test_log_bytes": 429,
+      "private_test_log_sha256": "f4f9e48e422006e4e9c2a2d68b3b08392dc386644314efe1a4d966d7cb0e462c"
+    },
+    {
+      "attempt": "F614-replay",
+      "observed_result": "The task fixture files had the pinned TLS keystore, but the running stock database still held the previously imported default certificate. The same transport refusal occurred. The label-verified peer was stopped, and only this task's copied stock database and message state were reset before the original journey was retried.",
+      "private_test_log_bytes": 429,
+      "private_test_log_sha256": "f4f9e48e422006e4e9c2a2d68b3b08392dc386644314efe1a4d966d7cb0e462c"
+    }
+  ],
+  "stock_peer": {
+    "application": "Unmodified Mendelson opensource AS2 1.1 build 69 on isolated Linux/arm64",
+    "application_jar_bytes": 4025963,
+    "application_jar_sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667",
+    "task_setup_class_bytes": 4991,
+    "task_setup_class_sha256": "3d726d821afe139f8cd70046874dfda6a2d0bff3ea47197b47c04f8015090c01",
+    "key_setup_boundary": "The task-owned setup class installed the successor signing private key in the stock peer's active database-backed keystore. It did not modify the stock application jar or prove GUI certificate onboarding.",
+    "limit": "256 MiB RAM, one CPU, read-only root, isolated task network",
+    "observed_memory_after_journey": "190.2 MiB / 256 MiB",
+    "private_message_log_bytes": 6920,
+    "private_message_log_sha256": "251a929eb9693713579ed4e930adc6bbb80910d6d10bc7160a3a66f048e23980"
+  },
+  "approved_delivery_cutoff": {
+    "primary_certificate_sha256": "65041d26ec8a1330340c010f455b41c0f5020195d355542204a8eba23ffa595f",
+    "successor_certificate_sha256": "e6813504ef3a57eb86352f553c8067f1322866f891b7658da8d6263d8df1d04a",
+    "successor_accept_from": "2026-12-01T11:27:44Z",
+    "primary_verify_until": "2026-12-01T11:57:44Z",
+    "artifact_post_date": "Tue, 01 Dec 2026 12:27:43 GMT",
+    "contract": "The immutable delivery approved both certificate references and pins before the artifact POST. PostgreSQL time, not the untrusted callback Date, decides signer eligibility."
+  },
+  "stock_callbacks": {
+    "first_http_status_committed": 204,
+    "first_http_status_reached_peer": false,
+    "retry_http_status_reached_peer": 204,
+    "signed_body_bytes_each": 3954,
+    "signed_body_sha256_each": "26d409c69be669a64ccc0d4c0ae4dfe526e6b700165274e26ffb9d7a4f5fe9fd",
+    "receipt_identity": "The stock retry reused the same signed body and Message-ID; only the unsigned HTTP Date changed.",
+    "stock_observation": "Stock authenticated the inbound artifact, sent one positive signed MDN, retried after the first lost reply, and retained one exact 16-byte inbox file."
+  },
+  "delivery_after_retry": {
+    "state": "succeeded",
+    "revision": 6,
+    "attempts": 1,
+    "fence": 1,
+    "disposition": "processed",
+    "content_mic_status": "matched",
+    "verified_signer_certificate_sha256": "e6813504ef3a57eb86352f553c8067f1322866f891b7658da8d6263d8df1d04a",
+    "receiver_durability": "unknown",
+    "business_acceptance": "unknown"
+  },
+  "independent_receipt_check": {
+    "method": "OpenSSL CMS verified the exact captured signed MIME against only the successor certificate. The exported MIME equaled the captured bytes and its MIC equaled the prepared signed entity.",
+    "exported_mime_bytes": 4094,
+    "exported_mime_sha256": "e0736a9dcdf610b13c0cdf29476ff35f669e6608522bf1c06699c33fcb2ae6d9",
+    "verified_signed_report_bytes": 1065,
+    "verified_signed_report_sha256": "bc463fadacd1f851755e97723a815acb9288e9d449b2bcba25c4d431ce4bcda3"
+  },
+  "private_success_log_bytes": 188,
+  "private_success_log_sha256": "8b488b8135775ad8f579d75b990422981347ab2710832c86d81e70e33c73f7dc",
+  "cleanup": "Fresh PostgreSQL was removed after each run. The label-verified F614 stock peer and internal network were removed after the passing run. Ignored private setup, raw signed captures, logs and credentials remain retained without publication.",
+  "limits": "This proves one approved successor after the former primary signer cutoff, following the separate F611 old-signer refusal. It does not prove stock GUI onboarding, operational rotation of an existing delivery, larger streams, native Linux freightctl, durable receiver custody, downstream business acceptance or full AS2 qualification."
+}

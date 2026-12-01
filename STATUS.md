@@ -884,6 +884,17 @@ not its completed inbox. F610's incorrect inbox assertion is retained.
 Operational rotation, later peer retries and full AS2 qualification remain
 open.
 
+[F614](docs/qualification/evidence/F614-as2-stock-successor-after-cutoff.json)
+checks the approved successor after the former primary receipt signer cutoff.
+A clean stock Mendelson b69 peer signed the positive MDN with the successor;
+OpenSSL verified the exact capture and MIC. Freightctl committed succeeded
+revision 6 with one attempt and fence, then acknowledged the identical signed
+stock retry after its first HTTP 204 was lost. The first two fixture runs
+stopped before stock accepted the artifact because the copied stock TLS
+database still held its default certificate; both failures remain recorded.
+Operational certificate enrollment and rotation, larger streams, native Linux
+freightctl and full AS2 qualification remain open.
+
 [F613](docs/qualification/evidence/F613-ftp-passive-listener-gate.json)
 triages the new native x86 pinned FTP engine race-step failure at `2536117`.
 One test's final independent bind found its port already in use after both
