@@ -485,6 +485,13 @@ then signs the recorded `processed/error: unexpected-processing-error`
 outcome and the authenticated MIME digest. The rejected message has no
 file in custody.
 
+The stock Mendelson b69 negative-MDN journey is recorded in
+[F590](../qualification/evidence/F590-as2-stock-negative-async-mdn.json).
+Mendelson parses and verifies the signed processing error but skips its MIC
+comparison when the disposition failed. The recorded MIC was independently
+checked against the exact authenticated MIME entity; the callback still
+acknowledged one durable rejection and no file.
+
 For either outcome the worker seals the receipt and commits its publication
 lease before connecting to the pinned HTTPS endpoint. The callback carries
 the signed receipt, its own Message-ID and Date. A missing signing key or

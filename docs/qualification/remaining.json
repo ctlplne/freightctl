@@ -1200,6 +1200,7 @@
         "docs/qualification/evidence/F587-as2-inbound-enveloped-data.json",
         "docs/qualification/evidence/F588-as2-stock-mendelson-sender.json",
         "docs/qualification/evidence/F589-as2-stock-mendelson-async-mdn.json",
+        "docs/qualification/evidence/F590-as2-stock-negative-async-mdn.json",
         "docs/qualification/evidence/F439-dav-delivery-transport.json",
         "docs/qualification/evidence/F442-direct-dav-delivery.json",
         "docs/qualification/evidence/F445-resume-native-terminal.json",
@@ -1211,6 +1212,7 @@
         "docs/qualification/evidence/F465-native-dav-setup-refusal.json"
       ],
       "remaining_details": [
+        "F590 completes one stock Mendelson b69 asynchronous negative AS2 receipt exchange. A base64-encoded signed payload was authenticated but rejected without a file. A separate worker delivered a signed processing error over pinned TLS; Mendelson verified the signature and parsed the error. Its parser skips MIC comparison for failed dispositions, so an independent SHA-256 check matched the raw MDN MIC against the exact signed MIME. PostgreSQL acknowledged the one callback and terminal replay made no second POST. Stock response loss, retry, rollover, larger streams, native Linux and full AS2 qualification remain open.",
         "F589 completes one stock Mendelson b69 asynchronous AS2 receipt exchange. The receiver committed exact bytes and a ready callback job, then stopped. A separate worker posted a signed MDN over pinned TLS to the stock receiver's exact /as2/HttpReceiver path. Mendelson verified the signature and MIC, PostgreSQL acknowledged the job, and a repeated work call caused no second callback. Stock negative receipts, response loss, retry, rollover, larger streams, native Linux and full AS2 qualification remain open.",
         "F588 completes one stock Mendelson b69 sender to freightctl receiver AS2 exchange. Bounded conversion accepts the observed streaming BER CBC envelope and detached signature before pinned verification and PostgreSQL custody. The 26 byte stored file matches the sender, and the stock application verified the processed signed synchronous MDN and matching MIC. Stock asynchronous service, retry, rollover, larger streams, native Linux and full AS2 qualification remain open.",
         "F587 adds an explicitly configured inbound CMS EnvelopedData AES-256-CBC route. A real PostgreSQL TLS receiver accepted an OpenSSL ciphertext only after verifying the pinned inner sender signature, committed the exact file under the existing hold policy and returned a signed MDN. A changed CBC ciphertext and GCM on the CBC route were refused. Stock AS2 sender and native Linux remain open.",

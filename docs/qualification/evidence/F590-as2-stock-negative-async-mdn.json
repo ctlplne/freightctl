@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "F590",
+  "observed_at": "2026-12-01",
+  "base_candidate": "902a915",
+  "qualification_claim": false,
+  "scope": "Stock Mendelson b69 base64 payload rejection followed by a separate signed negative MDN.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "first_failure": "The first stock run reached an acknowledged signed negative callback, but the harness expected a positive-MDN MIC log line. The stock parser calls checkMDNReceivedContentMIC only for FINISHED state (AS2MessageParser.java lines 398-402). The harness was corrected to compare the raw MDN MIC independently with the exact signed MIME and the original journey was rerun with fresh PostgreSQL and stock state.",
+    "first_stock_log": {"bytes": 3114, "sha256": "79a066600542d4ebdeafa468b89c45d3df79493d0409c56cf5d9184fbc7dc713"}
+  },
+  "green": {
+    "peer": {
+      "name": "Mendelson opensource AS2",
+      "version": "1.1 build 69",
+      "stock_archive_sha256": "2a739c2256360abce4664b70b000e0c7f09a982c28c0aeee64c6eddfba294ddf",
+      "unmodified_application_jar_sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667",
+      "mode": "Task-owned harness called stock AS2MessageCreation and MessageHttpUploader with BASE64 transfer encoding; unmodified stock Jetty parsed the callback.",
+      "isolation": "Internal Docker network with no published ports; non-root read-only stock root, 256 MiB and one CPU; task-owned PostgreSQL 16.15 with loopback-only port, 192 MiB and one CPU. Byte relays preserved end-to-end TLS and AS2 bytes.",
+      "measured_startup_memory": "175 MiB / 256 MiB"
+    },
+    "receiver": {"host": "darwin/arm64", "schema": 81},
+    "wire": {"bytes": 3839, "sha256": "aba97f0c22996612cf6e298369597f8ae0c011ffe415896a4b6c8a2932b03329"},
+    "sender_payload": {"bytes": 30, "sha256": "196128005df97dd098091e23f8e9128c32f840307ea6b2f28d001b6d3dfb399e"},
+    "signed_mime": {"bytes": 3204, "sha256": "486127422520e4b77242a58f138a5aade30ed33a2564d4db92608aaeea6aa4b6"},
+    "negative_receipt": {"bytes": 3448, "sha256": "110740c1b2d11ea676d271e10985e55d36868658d1104187fc234ab83a12aaa2", "received_content_mic": "OMQYddmjO11LHpRuQ7a8ewZoqrqVcfIf39csY3kjiZ8=, sha-256"},
+    "assertions": [
+      "Stock sender transmitted one signed encrypted message requesting an asynchronous MDN. Freightctl authenticated it, rejected the unsupported base64 payload format, committed a rejection and ready callback job before empty HTTP 202, and accepted no file.",
+      "The receiver stopped. A separate worker posted signed processed/error: unexpected-processing-error to the exact pinned stock HTTPS callback route. PostgreSQL advanced ready revision 2 to acknowledged revision 4. Terminal replay did not POST again.",
+      "Mendelson logged one current-message callback, parsed the error and verified SHA-256 signature with its configured remote certificate. Its parser skips MIC comparison for failed dispositions. Independent OpenSSL opening of the stock envelope and SHA-256 of the exact signed MIME entity matched the raw MDN Received-Content-MIC.",
+      "The only custody object after the callback was the sealed receipt; no accepted file object or file_id was present. The stock process exited zero."
+    ],
+    "final_transport_log": {"bytes": 383, "sha256": "bff0a4d4908336b381e11f00fdd1815a24cda44c870d8a3fbbfbb024fb2d39f9"},
+    "ready_status": {"bytes": 264, "sha256": "0e22b1f5964a7c0350f4f7056b87e9bbd87c723cf26b97151687cd6592b4d095"},
+    "acknowledged_status": {"bytes": 625, "sha256": "659534846d017a069a67e66d5f0f5767e76ff37a4e2a70efabceb12a843eebda"},
+    "stock_current_message_log": {"bytes": 3113, "sha256": "4fca08e57da9689a53650410c252a1dd805ac5406880a3900dae05950c7e9794"},
+    "stock_stdout_log": {"bytes": 6509, "sha256": "1cf048456a5f453cd1fa5b881498af59c39cc983b54e7b22bd2f722f6cc2bb91"}
+  },
+  "static_checks": ["Python harness syntax passed", "qualification record references checked", "diff whitespace checked"],
+  "remaining": "Stock callback response loss, retry, rollover, larger streams, native Linux and full AS2 qualification remain open. All baseline parity rows, twelve customer journeys and AX01-AX08 remain open."
+}

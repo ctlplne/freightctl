@@ -712,6 +712,18 @@ second callback. The original callback route still passes. Stock negative
 receipts, response-loss recovery, retry, rollover, larger streams, native
 Linux and full AS2 qualification remain due.
 
+[F590](docs/qualification/evidence/F590-as2-stock-negative-async-mdn.json)
+records the stock asynchronous failure journey. Mendelson sent an encrypted
+signed message with base64 payload transfer encoding. Freightctl authenticated
+it, rejected that unsupported payload format without accepting a file, and
+committed a ready callback job before HTTP 202. A separate worker sent a signed
+processing-error MDN; Mendelson parsed the error and verified the signature.
+Its parser skips MIC comparison for negative outcomes, so an independent
+SHA-256 check matched the MDN MIC to the exact signed MIME. The job reached
+acknowledged once and replay did not resend. Stock response-loss recovery,
+retry, rollover, larger streams, native Linux and full AS2 qualification
+remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6
