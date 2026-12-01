@@ -374,6 +374,11 @@ Prepare an owner-only JSON request for the listener with these fields.
   `recipient_certificate_sha256` and `receipt_certificate_sha256`.
 - Set `recipient_key_reference` to the absolute protected PKCS#8 DER
   decryption key and `receipt_key_reference` to the separate MDN signing key.
+- For a partner sending CMS EnvelopedData, set `envelope_profile` to
+  `cms-enveloped-data-aes256-cbc-rsa-oaep-sha256-v1`. The route then requires
+  `smime-type=enveloped-data`, AES-256-CBC and RSA-OAEP with SHA-256. An
+  omitted profile requires the existing GCM AuthEnvelopedData format. Keep
+  separate listener configurations for partners using different formats.
 
 ```sh
 freightctl serve-as2 --listen 127.0.0.1:28454 \
@@ -384,10 +389,11 @@ freightctl serve-as2 --listen 127.0.0.1:28454 \
 ```
 
 Use a root-scoped account with `write` so the configured directory controls
-placement. The listener accepts the bounded authenticated envelope profile
-above, with a single signed binary MIME payload, a valid Date and Message-ID,
+placement. The listener accepts the selected bounded envelope format
+with a single signed binary MIME payload, a valid Date and Message-ID,
 and a synchronous signed SHA-256 MDN request. It verifies the inner sender
-signature before reading the payload for acceptance. There are two active
+signature before reading the payload for acceptance. CBC padding alone cannot
+prove who sent a message. There are two active
 requests per listener and the configured file and storage limits apply.
 The route fixes the filename to `as2-in-<message-binding-hash>.bin` and sets
 mode 0600. The peer cannot select a path.

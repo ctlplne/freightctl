@@ -32,7 +32,7 @@ func (p MessageCertificates) valid() bool {
 func (h *Handler) open(ctx context.Context, envelope []byte) (*secure.Secret, as2.MessageObservation, time.Time, error) {
 	current := MessageCertificates{SenderCert: h.cfg.SenderCert, SenderPin: h.cfg.SenderPin,
 		RecipientCert: h.cfg.RecipientCert, RecipientKey: h.cfg.RecipientKey, RecipientPin: h.cfg.RecipientPin}
-	signed, observed, currentErr := current.open(envelope, time.Now())
+	signed, observed, currentErr := current.open(h.cfg.EnvelopeProfile, envelope, time.Now())
 	previous := h.cfg.PreviousMessageCertificates
 	if currentErr == nil || previous == nil {
 		return signed, observed, time.Time{}, currentErr
@@ -44,7 +44,7 @@ func (h *Handler) open(ctx context.Context, envelope []byte) (*secure.Secret, as
 	if !now.Before(h.previousMessageUntil) {
 		return nil, as2.MessageObservation{}, time.Time{}, currentErr
 	}
-	signed, observed, err = previous.open(envelope, now)
+	signed, observed, err = previous.open(h.cfg.EnvelopeProfile, envelope, now)
 	if err == nil {
 		return signed, observed, h.previousMessageUntil, nil
 	}
@@ -65,7 +65,7 @@ func (h *Handler) receiveTime(ctx context.Context) (time.Time, error) {
 	return t.DatabaseTime(ctx)
 }
 
-func (p MessageCertificates) open(envelope []byte, now time.Time) (*secure.Secret, as2.MessageObservation, error) {
+func (p MessageCertificates) open(profile secure.AS2EnvelopeProfile, envelope []byte, now time.Time) (*secure.Secret, as2.MessageObservation, error) {
 	sender, err := secure.ReadSecret(p.SenderCert, secure.MaxAS2Certificate)
 	if err != nil {
 		return nil, as2.MessageObservation{}, err
@@ -81,6 +81,6 @@ func (p MessageCertificates) open(envelope []byte, now time.Time) (*secure.Secre
 		return nil, as2.MessageObservation{}, err
 	}
 	defer key.Close()
-	return as2.OpenEncryptedMessage(as2.MessageRequest{Schema: 1, RecipientPin: p.RecipientPin, SignerPin: p.SenderPin},
+	return as2.OpenEncryptedMessage(as2.MessageRequest{Schema: 1, RecipientPin: p.RecipientPin, SignerPin: p.SenderPin, EnvelopeProfile: profile},
 		envelope, recipient.Bytes, key.Bytes, sender.Bytes, now)
 }

@@ -42,6 +42,14 @@ type ReceiveHeaders struct {
 	ReceiptURL                                            string `json:",omitempty"`
 }
 
+func (h ReceiveHeaders) EnvelopeProfile() secure.AS2EnvelopeProfile {
+	_, options, _ := mime.ParseMediaType(h.ContentType)
+	if strings.EqualFold(options["smime-type"], "enveloped-data") {
+		return secure.AS2EnvelopeAES256CBC
+	}
+	return ""
+}
+
 func ValidParty(value string) bool { return partyPattern.MatchString(value) }
 
 func MessageIDIdentity(value string) (string, bool) {
@@ -95,7 +103,7 @@ func ReadReceiveHeaders(headers http.Header) (ReceiveHeaders, error) {
 	}
 	media, options, err := mime.ParseMediaType(r.ContentType)
 	if err != nil || (media != "application/pkcs7-mime" && media != "application/x-pkcs7-mime") ||
-		!strings.EqualFold(options["smime-type"], "authEnveloped-data") ||
+		!(strings.EqualFold(options["smime-type"], "authEnveloped-data") || strings.EqualFold(options["smime-type"], "enveloped-data")) ||
 		(r.TransferEncoding != "" && !strings.EqualFold(r.TransferEncoding, "binary")) ||
 		(r.ContentEncoding != "" && !strings.EqualFold(r.ContentEncoding, "identity")) {
 		return ReceiveHeaders{}, ErrReceiveProfile

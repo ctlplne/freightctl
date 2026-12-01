@@ -34,10 +34,10 @@ type MessageObservation struct {
 // OpenEncryptedMessage authenticates the envelope and then checks the sender
 // signature over the exact MIME bytes. The caller owns the returned Secret.
 func OpenEncryptedMessage(request MessageRequest, envelope, recipient, privateKey, signer []byte, now time.Time) (*secure.Secret, MessageObservation, error) {
-	if !validMessageRequest(request) || request.EnvelopeProfile != "" {
+	if !validMessageRequest(request) {
 		return nil, MessageObservation{}, ErrEncryptedMessage
 	}
-	opened, err := secure.OpenAS2Envelope(envelope, recipient, privateKey, request.RecipientPin, now)
+	opened, err := secure.OpenAS2EnvelopeProfile(request.EnvelopeProfile, envelope, recipient, privateKey, request.RecipientPin, now)
 	if err != nil {
 		return nil, MessageObservation{}, ErrEncryptedMessage
 	}

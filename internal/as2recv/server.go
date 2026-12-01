@@ -35,6 +35,7 @@ type Config struct {
 	ReceiptCert                 string                        `json:"receipt_certificate_reference"`
 	ReceiptKey                  string                        `json:"receipt_key_reference"`
 	ReceiptPin                  string                        `json:"receipt_certificate_sha256"`
+	EnvelopeProfile             secure.AS2EnvelopeProfile     `json:"envelope_profile,omitempty"`
 	AsyncReceipt                *secure.AS2ReceiptDestination `json:"async_receipt,omitempty"`
 	PreviousReceiptSigner       *PreviousReceiptSigner        `json:"previous_receipt_signer,omitempty"`
 	PreviousMessageCertificates *PreviousMessageCertificates  `json:"previous_message_certificates,omitempty"`
@@ -62,7 +63,8 @@ type Handler struct {
 func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg Config) (*Handler, error) {
 	directory, err := vpath.Canonical(cfg.Directory)
 	if cfg.Schema != 1 || !as2.ValidParty(cfg.From) || !as2.ValidParty(cfg.To) || cfg.From == cfg.To ||
-		err != nil || directory != cfg.Directory || len(directory) > 768 || vpath.ControlPath(directory) || service == nil || service.DB == nil || service.Disk == nil {
+		err != nil || directory != cfg.Directory || len(directory) > 768 || vpath.ControlPath(directory) || !cfg.EnvelopeProfile.Valid() ||
+		service == nil || service.DB == nil || service.Disk == nil {
 		return nil, ErrConfiguration
 	}
 	for _, ref := range []string{cfg.SenderCert, cfg.RecipientCert, cfg.RecipientKey, cfg.ReceiptCert, cfg.ReceiptKey} {
@@ -152,6 +154,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if headers.From != h.cfg.From || headers.To != h.cfg.To {
 		http.Error(w, "AS2 peer refused", http.StatusForbidden)
+		return
+	}
+	if headers.EnvelopeProfile() != h.cfg.EnvelopeProfile {
+		http.Error(w, "unsupported AS2 envelope", http.StatusBadRequest)
 		return
 	}
 	if headers.ReceiptURL != "" && (h.callback == nil || headers.ReceiptURL != h.callback.Destination.URL) {

@@ -128,6 +128,30 @@ func TestNativeAS2EncryptedMessage(t *testing.T) {
 		encrypt("signed.mime", "unsupported.der", alternate.scheme, alternate.maskHash)
 		refused("unsupported.der", "sender.der", "recipient.pkcs8")
 	}
+	encrypt("signed.mime", "cbc-envelope.der", "-aes-256-cbc", "sha256")
+	saveRequest(as2.MessageRequest{Schema: 1, RecipientPin: request.RecipientPin, SignerPin: request.SignerPin,
+		EnvelopeProfile: secure.AS2EnvelopeAES256CBC})
+	cbc, err := exec.CommandContext(ctx, os.Args[0], append([]string{"-test.run=^TestAS2CommandProcess$", "--", "as2-message-open"},
+		args("cbc-envelope.der", "sender.der", "recipient.pkcs8", "cbc-published.mime")...)...).Output()
+	var cbcObserved as2.MessageObservation
+	if err != nil || json.Unmarshal(cbc, &cbcObserved) != nil ||
+		cbcObserved.Profile != string(secure.AS2EnvelopeAES256CBC) || !bytes.Equal(read("cbc-published.mime"), entity) {
+		t.Fatalf("explicit CBC receive did not verify the original signed MIME: %v", err)
+	}
+	ssl("cms", "-decrypt", "-binary", "-inform", "DER", "-in", "cbc-envelope.der", "-recip", "recipient.pem",
+		"-inkey", "recipient.key", "-out", "cbc-peer-opened.mime")
+	if !bytes.Equal(read("cbc-peer-opened.mime"), read("signed.mime")) {
+		t.Fatal("the independent peer decrypted different CBC plaintext")
+	}
+	changedCBC := read("cbc-envelope.der")
+	changedCBC[len(changedCBC)-1] ^= 1
+	write("cbc-changed-padding.der", changedCBC)
+	refused("cbc-changed-padding.der", "sender.der", "recipient.pkcs8")
+	encrypt("changed-signed.mime", "cbc-bad-signature.der", "-aes-256-cbc", "sha256")
+	refused("cbc-bad-signature.der", "sender.der", "recipient.pkcs8")
+	refused("cbc-envelope.der", "sender.der", "other.pkcs8")
+	saveRequest(request)
+	refused("cbc-envelope.der", "sender.der", "recipient.pkcs8")
 	out := new(bytes.Buffer)
 	if err := runAS2Message(ctx, "as2-message-open", args("envelope.der", "sender.der", "recipient.pkcs8", "published.mime"), out); err == nil ||
 		out.Len() != 0 || !bytes.Equal(read("published.mime"), entity) {

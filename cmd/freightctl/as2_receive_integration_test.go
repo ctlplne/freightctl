@@ -347,6 +347,57 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 	if err != nil || inspection.Counts["verified_receipt"] != 3 || inspection.Counts["verified"] != 2 || inspection.Counts["unreferenced_bytes"] != 1 {
 		t.Fatal("reconciliation did not distinguish two files, three receipts and the unreferenced stage", err)
 	}
+	stop()
+	conf.EnvelopeProfile = secure.AS2EnvelopeAES256CBC
+	config, err = json.Marshal(conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeProtectedCLIReference(t, path("receive-cbc.json"), config)
+	for i, arg := range args {
+		if arg == "--request-file" {
+			args[i+1] = path("receive-cbc.json")
+		}
+	}
+	server, stop = startAS2NativeReceiver(t, ctx, args)
+	cbcID := "<cbc@stock.example>"
+	ssl("cms", "-encrypt", "-binary", "-in", "signed.mime", "-outform", "DER", "-out", "cbc.der", "-aes-256-cbc",
+		"-recip", "receiver.pem", "-keyopt", "rsa_padding_mode:oaep", "-keyopt", "rsa_oaep_md:sha256", "-keyopt", "rsa_mgf1_md:sha256")
+	cbc := read("cbc.der")
+	response, _ = send("<cbc-wrong-profile@stock.example>", envelope, nil)
+	if response.StatusCode != http.StatusBadRequest || lookup("<cbc-wrong-profile@stock.example>") != nil {
+		t.Fatal("the CBC route admitted an authenticated envelope from another profile")
+	}
+	response, mdn = send(cbcID, cbc, func(h http.Header) {
+		h.Set("Content-Type", "application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m")
+	})
+	verify("cbc-receipt", cbcID, response, mdn, true)
+	cbcFile := lookup(cbcID).File
+	verified, err := disk.VerifiedContext(ctx, custody.Name(scope.Tenant, scope.Partner, cbcFile.ID), cbcFile.Size, cbcFile.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cbcBytes, err := io.ReadAll(verified)
+	verified.Close()
+	if err != nil || !bytes.Equal(cbcBytes, payload) {
+		t.Fatal("the held CBC file differed from the authenticated binary payload", err)
+	}
+	changedCBC := bytes.Clone(cbc)
+	changedCBC[len(changedCBC)-1] ^= 1
+	response, _ = send("<cbc-bad-padding@stock.example>", changedCBC, func(h http.Header) {
+		h.Set("Content-Type", "application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m")
+	})
+	if response.StatusCode != http.StatusForbidden || lookup("<cbc-bad-padding@stock.example>") != nil {
+		t.Fatal("changed CBC ciphertext entered custody or produced a receipt")
+	}
+	stop()
+	conf.EnvelopeProfile = ""
+	for i, arg := range args {
+		if arg == "--request-file" {
+			args[i+1] = path("receive.json")
+		}
+	}
+	server, stop = startAS2NativeReceiver(t, ctx, args)
 	if _, err = db.ChangeAccount(ctx, scope, "as2-revoke-writer", store.AccountCommand{Operation: "revoke", ID: writerID, ExpectedRevision: 1}); err != nil {
 		t.Fatal(err)
 	}

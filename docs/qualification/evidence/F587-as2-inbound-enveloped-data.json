@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "id": "F587",
+  "observed_at": "2026-12-01",
+  "base_candidate": "cf3a798",
+  "qualification_claim": false,
+  "scope": "Explicit inbound CMS EnvelopedData AES-256-CBC and RSA-OAEP SHA-256 route with pinned inner SHA-256 RSA signature.",
+  "red": {
+    "baseline_cli": {
+      "sha256": "128c63c098bb093b030f07a54d2865e58d2647e19d66d9993888d3b19f4cb74e",
+      "bytes": 575
+    },
+    "prior_binary": "19391e0ff6401fd1dc9c8de329ccb6a87d732b430942fb426e4eab75cb659fc8",
+    "observation": "The unchanged F586 CLI refused an independent OpenSSL CBC ciphertext before output. The first focused PostgreSQL run lacked schema initialization; the next run found a protected configuration file collision. Both setup failures were corrected before rerunning the original receiver journey."
+  },
+  "green": {
+    "offline_probe": {
+      "baseline_commit": "cf3a798",
+      "baseline_binary_sha256": "19391e0ff6401fd1dc9c8de329ccb6a87d732b430942fb426e4eab75cb659fc8",
+      "red_exit": 1,
+      "red_error": "AS2 encrypted message refused",
+      "candidate_binary_sha256": "727dccead85922e61bc6447a4bc9ab718dc111e2885cbb0089d6647757c63f6f",
+      "green_exit": 0,
+      "entity_sha256": "58ff7a9e4b0f85cbc3f462ee7c39e128da3f45a96d71472c3f130abf440d1dd6",
+      "output_sha256": "58ff7a9e4b0f85cbc3f462ee7c39e128da3f45a96d71472c3f130abf440d1dd6",
+      "envelope_sha256": "7f0e94d420085e357f4bdf80db33422b15586664edb917d8c61fef69a8ca6bb8"
+    },
+    "postgres_image": "postgres@sha256:1a6ab3f5345eb6dbe04a1349529caabdb0ab09293a09590fad07b2246bfa4b54",
+    "postgres_version": "16.15",
+    "postgres_limit": "192 MiB, one CPU, loopback publication and task-owned temporary data",
+    "native_cli": "TestNativeAS2EncryptedMessage passed with OpenSSL-generated CBC and GCM ciphertext, exact signed entity, and malformed ciphertext and signature refusals.",
+    "native_receiver": {
+      "sha256": "967ff6ff607a115f61084383be65cf8c146354d456a336379370c3f3f817e33c",
+      "bytes": 57
+    },
+    "native_receiver_outcome": "TestNativeAS2InboundCustody passed using real PostgreSQL and stock OpenSSL TLS and CMS. It admitted CBC ciphertext with exact custody byte readback and signed MDN, kept the file held by the existing CSV intake policy, and refused GCM on the CBC route and a changed CBC block.",
+    "native_cli_race": {
+      "sha256": "e3bcde4dff06d10b162758303219a5ec7f82926ea65fb577a1876c287f54320a",
+      "bytes": 57
+    }
+  },
+  "static_checks": [
+    "affected Go vet passed",
+    "diff whitespace and record references checked"
+  ],
+  "sources": {
+    "internal/crypto/as2_envelope.go": "cf215f77c9e5315f8b9aee4ebfc2364096866333d41d1c07cf6d124202c6576e",
+    "internal/as2/message.go": "0cf28a06dbcdfe04b2a5ae83386048a9a26686894bf8da2d1efdda56a6c8987b",
+    "internal/as2/receive.go": "d673ac0e86ffce0d4807059cff4c5a658917a5d68392c9052949a9d37d76f319",
+    "internal/as2recv/server.go": "51a1af783cef4195bc1dd499a4451eb1d0bd2cba8b2f289b942146fc5742f748",
+    "internal/as2recv/message_certificates.go": "00d95b9ba619a86b0ad0b9222cfe4098d3fa0d4157cbac619f681c36eb466914",
+    "cmd/freightctl/as2_message_native_test.go": "602dd1e5e620759219fbffe11268021aa0f74159fc1343b6f173aebbc57382ea",
+    "cmd/freightctl/as2_receive_integration_test.go": "cb0f13c7dcd783ebe7aa944c6ce0acb3eb05789e15cf86a0e05cb4ef48dab00a"
+  },
+  "remaining": "Stock AS2 sender, asynchronous stock exchange, native Linux and broader AS2 failure/retry/scale qualification remain open.",
+  "deferred_check": "A broader local race run reached an unrelated DAV test and the sandbox denied its IPv6 loopback listener. The focused AS2 race test passed. Final broad race qualification remains owed."
+}

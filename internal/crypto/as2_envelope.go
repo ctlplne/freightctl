@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/subtle"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
@@ -84,18 +85,22 @@ type as2GCMParameters struct {
 	TagSize int
 }
 
-// OpenAS2Envelope admits a single-recipient, attribute-free CMS
-// AuthEnvelopedData. Go's RSA and AEAD implementations authenticate and decrypt
-// it. Callers must still verify the inner sender signature before custody.
+// OpenAS2Envelope admits the default authenticated single-recipient envelope.
 func OpenAS2Envelope(wire, certificate, pkcs8 []byte, pin string, now time.Time) (*Secret, error) {
-	if len(wire) == 0 || len(wire) > MaxAS2Envelope {
+	return OpenAS2EnvelopeProfile("", wire, certificate, pkcs8, pin, now)
+}
+
+// OpenAS2EnvelopeProfile decrypts the selected CMS profile. CBC plaintext
+// remains untrusted until the caller verifies its inner sender signature.
+func OpenAS2EnvelopeProfile(profile AS2EnvelopeProfile, wire, certificate, pkcs8 []byte, pin string, now time.Time) (*Secret, error) {
+	if !profile.Valid() || len(wire) == 0 || len(wire) > MaxAS2Envelope {
 		return nil, ErrAS2Envelope
 	}
 	peer, public := parseAS2Leaf(certificate, pin, x509.KeyUsageKeyEncipherment, now)
 	if public == nil {
 		return nil, ErrAS2Envelope
 	}
-	recipient, encrypted, ok := readAS2Envelope(wire, peer)
+	recipient, encrypted, ok := readAS2Envelope(profile, wire, peer)
 	if !ok || len(recipient.Key) != public.Size() {
 		return nil, ErrAS2Envelope
 	}
@@ -113,6 +118,20 @@ func OpenAS2Envelope(wire, certificate, pkcs8 []byte, pin string, now time.Time)
 	block, err := aes.NewCipher(keyBuffer.Bytes)
 	if err != nil {
 		return nil, ErrAS2Envelope
+	}
+	if profile == AS2EnvelopeAES256CBC {
+		plain := ProtectBytes(bytes.Clone(encrypted.sealed))
+		defer plain.Close()
+		cipher.NewCBCDecrypter(block, encrypted.nonce).CryptBlocks(plain.Bytes, plain.Bytes)
+		padding := int(plain.Bytes[len(plain.Bytes)-1])
+		valid := subtle.ConstantTimeLessOrEq(1, padding) & subtle.ConstantTimeLessOrEq(padding, aes.BlockSize)
+		for i := range aes.BlockSize {
+			valid &= subtle.ConstantTimeByteEq(plain.Bytes[len(plain.Bytes)-1-i], byte(padding)) | subtle.ConstantTimeLessOrEq(padding, i)
+		}
+		if valid != 1 || len(plain.Bytes)-padding == 0 || len(plain.Bytes)-padding > MaxAS2SignedMessage {
+			return nil, ErrAS2Envelope
+		}
+		return ProtectBytes(bytes.Clone(plain.Bytes[:len(plain.Bytes)-padding])), nil
 	}
 	gcm, err := cipher.NewGCM(block)
 	if err != nil {
@@ -264,18 +283,30 @@ type as2SealedCiphertext struct {
 	sealed []byte
 }
 
-func readAS2Envelope(wire []byte, peer *x509.Certificate) (*envelopeRecipient, as2SealedCiphertext, bool) {
+func readAS2Envelope(profile AS2EnvelopeProfile, wire []byte, peer *x509.Certificate) (*envelopeRecipient, as2SealedCiphertext, bool) {
 	var empty as2SealedCiphertext
 	budget := 4096
 	if !boundedCMSDER(wire, 0, &budget) {
 		return nil, empty, false
 	}
 	var outer as2EnvelopeContentInfo
-	if !exactCMSDER(wire, &outer) || !outer.Type.Equal(oidAuthEnvelope) || !cmsTag(outer.Data, 2, 0) {
+	if !exactCMSDER(wire, &outer) || !cmsTag(outer.Data, 2, 0) {
 		return nil, empty, false
 	}
 	var envelope authEnvelope
-	if !exactCMSDER(outer.Data.Bytes, &envelope) || envelope.Version != 0 || len(envelope.Recipients) != 1 || len(envelope.Tag) != 16 {
+	if profile == AS2EnvelopeAES256CBC {
+		if !outer.Type.Equal(pkcs7.OIDEnvelopedData) {
+			return nil, empty, false
+		}
+		var cbc as2EnvelopedData
+		if !exactCMSDER(outer.Data.Bytes, &cbc) {
+			return nil, empty, false
+		}
+		envelope.Version, envelope.Recipients, envelope.Encrypted = cbc.Version, cbc.Recipients, cbc.Encrypted
+	} else if !outer.Type.Equal(oidAuthEnvelope) || !exactCMSDER(outer.Data.Bytes, &envelope) || len(envelope.Tag) != 16 {
+		return nil, empty, false
+	}
+	if envelope.Version != 0 || len(envelope.Recipients) != 1 {
 		return nil, empty, false
 	}
 	recipient := &envelope.Recipients[0]
@@ -291,6 +322,16 @@ func readAS2Envelope(wire []byte, peer *x509.Certificate) (*envelopeRecipient, a
 		return nil, empty, false
 	}
 	content := envelope.Encrypted
+	if profile == AS2EnvelopeAES256CBC {
+		var iv []byte
+		if !content.Type.Equal(pkcs7.OIDData) || !content.Algorithm.Algorithm.Equal(pkcs7.OIDEncryptionAlgorithmAES256CBC) ||
+			!exactCMSDER(content.Algorithm.Parameters.FullBytes, &iv) || len(iv) != aes.BlockSize ||
+			content.Data.Class != 2 || content.Data.Tag != 0 || content.Data.IsCompound ||
+			len(content.Data.Bytes) == 0 || len(content.Data.Bytes)%aes.BlockSize != 0 || len(content.Data.Bytes) > MaxAS2SignedMessage+aes.BlockSize {
+			return nil, empty, false
+		}
+		return recipient, as2SealedCiphertext{nonce: iv, sealed: content.Data.Bytes}, true
+	}
 	var params as2GCMParameters
 	if !content.Type.Equal(pkcs7.OIDData) || !content.Algorithm.Algorithm.Equal(pkcs7.OIDEncryptionAlgorithmAES256GCM) ||
 		!exactCMSDER(content.Algorithm.Parameters.FullBytes, &params) || len(params.Nonce) != 12 || params.TagSize != len(envelope.Tag) ||

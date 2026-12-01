@@ -683,6 +683,14 @@ server's signed synchronous receipt after adding bounded support for its
 streaming CMS wrappers. Stock sender, asynchronous service and native Linux
 qualification remain due.
 
+[F587](docs/qualification/evidence/F587-as2-inbound-enveloped-data.json)
+adds an explicit inbound CMS EnvelopedData route. OpenSSL encrypted a signed
+binary MIME file with AES-256-CBC and RSA-OAEP SHA-256. The real PostgreSQL
+receiver verified the sender before custody, held the exact file under its
+existing intake policy, and returned a signed MDN. A GCM envelope on that
+route and changed CBC ciphertext were refused before custody. Stock AS2
+sender and native Linux qualification remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6
