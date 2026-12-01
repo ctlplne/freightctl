@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "F628",
+  "observed_at": "2026-12-01",
+  "base_candidate": "fc7d83305fb87f6b734a04ef517fb94cd5182c6f",
+  "qualification_claim": false,
+  "scope": "Prepare a real served-browser and PostgreSQL replay for actor-owned saved report definitions; retain all original receive-browser gates.",
+  "native_journey": "The existing native Chrome/Linux test now saves a rolling one-hour report with exact sender actor and file filters, checks the HTTPS CSRF-bound request and actor-owned durable response, lists the saved definition, runs it through the browser, saves the signed envelope and exact selectors, then invokes the independent stock-OpenSSL verifier with a separately trusted public key. The expected output has one FileAccepted row and one zero bucket. The existing 32 accessibility checks and receive/onward counts remain required.",
+  "strict_gate": "The bounded private summary now requires saved_definitions=1 and saved_exports=1 with exact keys, ranges, duplicate-field refusal and a named red gate. Missing, aliased, zero or excess saved-report counts fail. Original failure logs remain private and the first safe failure class is preserved.",
+  "focused_checks": "node --check scripts/artifact-exchange-browser.mjs passed. The three focused tagged Go summary/exit tests passed, including missing/aliased/excess fields and named gate failures. The full native journey is Linux/Chrome only and has not run on this local macOS host.",
+  "native_ci_at_recording": "The preceding 0a113b4 batch remains active, so this source cannot be pushed under S003 yet. Its native artifact browser and core correctness/security workflows passed; native Windows/macOS unit checks failed, with nonsecurity log diagnosis deferred to FINISH. Source vulnerability and several runtime workflows remained queued or running. No original run was cancelled or replaced.",
+  "limits": "No native served-browser saved-definition result exists yet. Unattended due-time execution, scheduled artifact retention/delivery, independent J12 operator work, incumbent comparison and GOAL-wide gates remain open. No publication, deployment or local inference occurred."
+}

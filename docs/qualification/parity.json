@@ -1955,12 +1955,13 @@
         "docs/qualification/evidence/F624-signed-activity-report.json",
         "docs/qualification/evidence/F625-native-signed-report-export-preparation.json",
         "docs/qualification/evidence/F626-be5c90d-terminal-ci.json",
-        "docs/qualification/evidence/F627-saved-activity-report-definitions.json"
+        "docs/qualification/evidence/F627-saved-activity-report-definitions.json",
+        "docs/qualification/evidence/F628-native-saved-report-preparation.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
       ],
-      "current_limit": "F617 adds bounded kind/time/actor/resource event counts under root audit_read through CLI and HTTPS. Fresh PostgreSQL API, CLI and store proofs recount immutable events through audit history, including zero buckets, cross-tenant isolation and payload omission. F619 adds the browser editor; F620/F622 prepare and correct its native journey. In the be5c90d replay the native artifact browser workflow passes, but the new signed export is later source. F624 freezes a complete bounded event-metadata set and totals in one PostgreSQL view, signs it, and independently verifies the exact rows and counts with stock OpenSSL and a separately trusted key. CLI and HTTPS real-PostgreSQL tests pass; browser save controls pass with an in-memory response. F625 prepares the native served-Chrome/PostgreSQL download and separate-key OpenSSL recount gate; its source replay remains due. F627 adds immutable actor-owned saved selectors and a bounded rolling window with manual signed export through real PostgreSQL, HTTPS, CLI and browser controls; its native source replay is due. Unattended scheduled runs, independent operator/J12 and incumbent comparison remain open."
+      "current_limit": "F617 adds bounded kind/time/actor/resource event counts under root audit_read through CLI and HTTPS. Fresh PostgreSQL API, CLI and store proofs recount immutable events through audit history, including zero buckets, cross-tenant isolation and payload omission. F619 adds the browser editor; F620/F622 prepare and correct its native journey. In the be5c90d replay the native artifact browser workflow passes, but the new signed export is later source. F624 freezes a complete bounded event-metadata set and totals in one PostgreSQL view, signs it, and independently verifies the exact rows and counts with stock OpenSSL and a separately trusted key. CLI and HTTPS real-PostgreSQL tests pass; browser save controls pass with an in-memory response. F625 prepares the native served-Chrome/PostgreSQL download and separate-key OpenSSL recount gate; its source replay remains due. F627 adds immutable actor-owned saved selectors and a bounded rolling window with manual signed export through real PostgreSQL, HTTPS, CLI and browser controls; its native source replay is due. F628 prepares a strict native served-browser/PostgreSQL save/list/run/download/OpenSSL recount journey; native replay remains due. Unattended scheduled runs, independent operator/J12 and incumbent comparison remain open."
     },
     {
       "id": "H-TEMP",

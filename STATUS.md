@@ -13,6 +13,11 @@ the same normalized selector contract. Fresh real-PostgreSQL store/API/CLI
 tests, browser controls,TypeScript and affected static checks pass. Automatic
 scheduled runs,retention and delivery remain open. The preceding `0a113b4`
 CI batch is still underway; its native artifact-browser workflow passed.
+[F628](docs/qualification/evidence/F628-native-saved-report-preparation.json)
+extends the native served-browser/PostgreSQL journey to save, list and run
+the rolling report, download both files, and independently verify the signed
+counts with stock OpenSSL. Strict summary fields make omission a red gate.
+Native execution on this new source remains due.
 
 [F445](docs/qualification/evidence/F445-resume-native-terminal.json) preserves
 all17 original workflows/37 terminal jobs:33success,fourfailed. All16 named

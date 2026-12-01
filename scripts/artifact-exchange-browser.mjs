@@ -37,6 +37,8 @@ let browser,
   historySearches = 0,
   activityReports = 0,
   activityExports = 0,
+  savedDefinitions = 0,
+  savedExports = 0,
   downloads = 0,
   declines = 0,
   offers = 0,
@@ -1640,6 +1642,78 @@ try {
     { kind: "FileAccepted", count: 1 },
   ]);
   assert.equal(activityExports, 1);
+  phase = "activity-report-definition-save";
+  const definitionsURL = origin.origin +
+    `/v1/tenants/${c.tenant}/partners/${c.partner}/audit/activity/definitions`;
+  auditor.page.on("request", (r) => {
+    if (r.url() === definitionsURL && r.method() === "POST") savedDefinitions++;
+  });
+  await reportRegion.getByLabel("Saved report name", { exact: true }).fill("Native received file");
+  await reportRegion.getByLabel("Window in seconds, up to 31 days", { exact: true }).fill("3600");
+  const saveDefinitionResponse = auditor.page.waitForResponse(
+    (r) => r.url() === definitionsURL && r.request().method() === "POST",
+  );
+  await reportRegion.getByRole("button", { name: "Save definition", exact: true }).click();
+  const savedResponse = await saveDefinitionResponse;
+  assert.equal(savedResponse.status(), 200);
+  assert.ok(savedResponse.request().headers()["x-csrf-token"]);
+  const savedCommand = JSON.parse(savedResponse.request().postData());
+  assert.match(savedCommand.request_key, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.deepEqual(savedCommand, {
+    request_key: savedCommand.request_key,
+    name: "Native received file", kinds: ["ActivityReportNativeZero", "FileAccepted"],
+    window_seconds: 3600, actor_id: c.sender_actor, resource_id: c.file,
+  });
+  const definition = await savedResponse.json();
+  assert.equal(definition.creator_actor_id, c.audit_actor);
+  assert.match(definition.id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  assert.equal(savedDefinitions, 1);
+  await reportRegion.getByRole("button", { name: "Prepare Native received file", exact: true }).waitFor();
+  phase = "activity-report-definition-list";
+  const listResponse = auditor.page.waitForResponse(
+    (r) => r.url().startsWith(definitionsURL + "?limit=20") && r.request().method() === "GET",
+  );
+  await reportRegion.getByRole("button", { name: "Load saved reports", exact: true }).click();
+  const listedResponse = await listResponse;
+  assert.equal(listedResponse.status(), 200);
+  const listed = await listedResponse.json();
+  assert.equal(listed.definitions.length, 1);
+  assert.equal(listed.definitions[0].id, definition.id);
+  phase = "activity-report-definition-export";
+  const savedExportURL = definitionsURL + `/${definition.id}/export`;
+  auditor.page.on("request", (r) => {
+    if (r.url() === savedExportURL && r.method() === "POST") savedExports++;
+  });
+  const previousSignedHref = await signedLink.getAttribute("href");
+  const savedExportResponse = auditor.page.waitForResponse(
+    (r) => r.url() === savedExportURL && r.request().method() === "POST",
+  );
+  await reportRegion.getByRole("button", { name: "Prepare Native received file", exact: true }).click();
+  const savedSignedResponse = await savedExportResponse;
+  assert.equal(savedSignedResponse.status(), 200);
+  assert.ok(savedSignedResponse.request().headers()["x-csrf-token"]);
+  assert.equal(savedExports, 1);
+  await auditor.page.waitForFunction((oldHref) => document.querySelector('a[download="freightctl-activity-report-snapshot.json"]')?.getAttribute("href") !== oldHref, previousSignedHref);
+  const savedReportPath = c.signed_report + ".saved.json";
+  const savedSelectorsPath = c.signed_selectors + ".saved.json";
+  const savedReportDownload = auditor.page.waitForEvent("download");
+  await signedLink.click();
+  await writeFile(savedReportPath, await readFile(await (await savedReportDownload).path()), { mode: 0o600, flag: "wx" });
+  const savedSelectorsDownload = auditor.page.waitForEvent("download");
+  await selectorsLink.click();
+  await writeFile(savedSelectorsPath, await readFile(await (await savedSelectorsDownload).path()), { mode: 0o600, flag: "wx" });
+  const savedVerification = JSON.parse(execFileSync("python3", [
+    new URL("./verify-audit.py", import.meta.url).pathname,
+    "--export", savedReportPath, "--trusted-key", c.audit_public,
+    "--tenant", c.tenant, "--partner", c.partner,
+    "--report-request", savedSelectorsPath,
+  ], { timeout: 10000, maxBuffer: 8192 }).toString());
+  assert.equal(savedVerification.verified, true);
+  assert.equal(savedVerification.event_count, 1);
+  assert.deepEqual(savedVerification.counts, [
+    { kind: "ActivityReportNativeZero", count: 0 },
+    { kind: "FileAccepted", count: 1 },
+  ]);
   phase = "activity-report-accessibility";
   await accessibility(auditor.page, "activity-report-accessibility");
   phase = "revocation-barrier";
@@ -1729,6 +1803,8 @@ try {
     history_searches: historySearches,
     activity_reports: activityReports,
     activity_exports: activityExports,
+    saved_definitions: savedDefinitions,
+    saved_exports: savedExports,
     browser_version: browser?.version() ?? "",
     node_version: process.version,
     axe_version: axe.version,
