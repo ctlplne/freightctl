@@ -2914,6 +2914,21 @@
         "docs/qualification/evidence/F598-as2-stock-positive-mdn-listener-restart.json",
         "docs/qualification/evidence/F599-as2-stock-positive-mdn-two-retries.json"
       ]
+    },
+    {
+      "id": "D179",
+      "severity": "CI qualification refusal gate blocker",
+      "state": "locally repaired; original GitHub run failed and native replay owed",
+      "observed_on": "2026-12-01",
+      "candidate": "772d207211cdcb9ce3ca575fb510afd2e7427ff9",
+      "journey": "Core correctness and security workflow run 46631187682, source-and-browser qualification record refusal contracts",
+      "title": "Current CI metadata profile lagged four AS2 migrations",
+      "first_failure": "The gate raised metadata migration source profile differs in 66 test setups before the refusal contracts could run. Its current profile declared schema 78 while source and binary contained 82 migrations.",
+      "cause": "The four later AS2 migrations updated SQL functions and guards but the explicit current CI profile was not advanced; actual public table and forced-RLS counts stayed 83 and 82.",
+      "resolution": "F600 uses a fresh PostgreSQL initialization and stock psql to confirm 82|83|82, updates the exact current profile to schema 82, preserves schema 78 as a distinct retained profile, and reruns the original failed 75-test suite plus seven metadata-summary tests and the binary schema check. Original GitHub failure remains failed until next native replay.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F600-ci-metadata-profile-schema82.json"
+      ]
     }
   ]
 }

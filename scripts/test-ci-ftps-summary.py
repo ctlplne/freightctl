@@ -5,7 +5,7 @@ import hashlib
 import importlib.util
 import json
 import shutil
-from metadata_contract import CURRENT_PROFILE, PREVIOUS_PROFILE, LEGACY_PROFILE, RETAINED_PROFILE, migration_ledger, profile as metadata_profile
+from metadata_contract import CURRENT_PROFILE, AS2_REJECTED_CALLBACK_PROFILE, PREVIOUS_PROFILE, LEGACY_PROFILE, RETAINED_PROFILE, migration_ledger, profile as metadata_profile
 from pathlib import Path
 import subprocess
 import sys
@@ -372,6 +372,11 @@ class SummaryContracts(unittest.TestCase):
 
     def test_explicit_unchanged_retained_schema35_is_a_separate_read_only_profile(self):
         self.use_metadata_profile(RETAINED_PROFILE)
+        self.assertEqual(self.check()["state"], "passed")
+
+    def test_as2_schema78_remains_an_exact_retained_profile(self):
+        self.assertEqual(metadata_profile(78), AS2_REJECTED_CALLBACK_PROFILE)
+        self.use_metadata_profile(AS2_REJECTED_CALLBACK_PROFILE)
         self.assertEqual(self.check()["state"], "passed")
 
     def test_failed_profile_diagnostic_cannot_print_raw_snapshot_or_failure_text(self):

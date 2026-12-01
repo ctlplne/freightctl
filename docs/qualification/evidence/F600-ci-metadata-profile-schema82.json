@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "F600",
+  "observed_at": "2026-12-01",
+  "source_ci_commit": "772d207211cdcb9ce3ca575fb510afd2e7427ff9",
+  "local_base_candidate": "048dd6f83146c97c0e8ff3f83afefcb6d7b0642a",
+  "qualification_claim": false,
+  "scope": "Repair the current-source metadata profile used by CI refusal and restore evidence checks, without loosening migration, table or forced-RLS verification.",
+  "first_failure": {
+    "workflow": "Core correctness and security",
+    "run_id": 46631187682,
+    "job": "source-and-browser",
+    "step": "Qualification record refusal contracts",
+    "observed_result": "The step failed with 66 test setup errors in scripts/test-ci-ftps-summary.py. Every error reached metadata_contract.migration_ledger and raised metadata migration source profile differs before the refusal assertion ran. The workflow's published artifact policy grammar, JavaScript dependency audit, Go vulnerability reachability and committed source/history secret scan steps passed.",
+    "cause": "CURRENT_PROFILE still declared schema 78 while the binary and current source contained 82 migrations. The four later AS2 migrations changed functions and guards, without adding tables or forced-RLS relations."
+  },
+  "actual_fresh_postgresql": {
+    "engine": "PostgreSQL 16 in a separate task-owned bounded container",
+    "command": "freightctl init followed by direct catalog counts using stock psql",
+    "migration_ledger_rows": 82,
+    "public_regular_tables": 83,
+    "public_regular_tables_with_forced_rls": 82,
+    "private_result": ".private/freightctl-f599-integration/test.log",
+    "private_result_bytes": 9,
+    "private_result_sha256": "9a0c5fe473ba2421bedd5e363d147d66b8ad64e48f518bf8ff51118218606325"
+  },
+  "change": "The exact current profile now requires schema 82 with the observed 83 tables and 82 forced-RLS tables. Schema 78 remains an explicit historical profile; it is not silently treated as current. The source migration ledger still requires the full exact ordered files and digests, and stale or mismatched snapshots still fail.",
+  "focused_green": {
+    "original_failed_suite": "python3 scripts/test-ci-ftps-summary.py: 75 tests passed, including a new exact historical-schema-78 regression.",
+    "metadata_public_summary": "python3 scripts/test-ci-metadata-summary.py: seven tests passed; expected current schema is 82 and table/RLS counts remain exact.",
+    "binary_contract": "python3 scripts/ci-metadata-summary.py --check-binary against the F599 built freightctl binary passed; --print-schema-version returned 82.",
+    "migration_source": "metadata_contract.migration_ledger accepted exactly 82 current source files and continued to recognize the explicit schema-78 profile."
+  },
+  "limits": "The original GitHub run remains failed and is not reclassified. The repaired source must pass its next native CI batch, including the full refusal step and retention/restore gates, before this CI failure can be closed at source. Other original application failures remain due under S003; no whole-product security or production-readiness claim follows."
+}

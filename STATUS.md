@@ -823,6 +823,17 @@ delivery remained succeeded revision 6 with one artifact send, one fence
 and one receipt observation. PostgreSQL restart, stock signer rollover,
 larger streams, native Linux and full AS2 qualification remain open.
 
+[F600](docs/qualification/evidence/F600-ci-metadata-profile-schema82.json)
+preserves the original `772d207` Core correctness and security failure
+(run 46631187682): its qualification-refusal step stopped with 66 setup
+errors before the assertions ran. The current CI profile still expected
+schema 78. Fresh PostgreSQL and the current binary report 82 migrations,
+83 public tables and 82 forced-RLS tables. The exact profile now expects
+those counts, while schema 78 remains a separate historical profile.
+The original 75 refusal tests, seven metadata summary tests and binary
+schema check pass locally. The original CI run remains failed; a new
+native replay and all other mandatory gates remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6
