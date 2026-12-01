@@ -744,6 +744,16 @@ had one request, file and receipt with unchanged object hashes. The default
 Date-changing resend, asynchronous retry, rollover, larger streams, native
 Linux and complete AS2 qualification remain due.
 
+[F593](docs/qualification/evidence/F593-as2-stock-outbound-async-mdn.json)
+records the reverse asynchronous journey: freightctl sent one approved,
+signed and encrypted AS2 message to stock Mendelson b69. The stock receiver
+verified the signature and stored the exact 16 byte file. Its separate signed
+MDN reached freightctl over pinned TLS. The delivery moved from pending to
+succeeded after freightctl checked the signer, original Message-ID and MIC;
+OpenSSL independently verified the exported receipt. Negative callbacks,
+callback loss and retry, rollover, larger streams, native Linux and complete
+AS2 qualification remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

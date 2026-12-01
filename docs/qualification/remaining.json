@@ -1203,6 +1203,7 @@
         "docs/qualification/evidence/F590-as2-stock-negative-async-mdn.json",
         "docs/qualification/evidence/F591-as2-stock-callback-response-loss.json",
         "docs/qualification/evidence/F592-as2-stock-exact-sync-retry.json",
+        "docs/qualification/evidence/F593-as2-stock-outbound-async-mdn.json",
         "docs/qualification/evidence/F439-dav-delivery-transport.json",
         "docs/qualification/evidence/F442-direct-dav-delivery.json",
         "docs/qualification/evidence/F445-resume-native-terminal.json",
@@ -1214,6 +1215,7 @@
         "docs/qualification/evidence/F465-native-dav-setup-refusal.json"
       ],
       "remaining_details": [
+        "F593 completes one freightctl outbound encrypted AS2 message and stock Mendelson b69 separate signed HTTPS MDN. The stock receiver verified the signature and stored the exact 16 byte payload. Freightctl kept the initial transport acknowledgment pending, then verified the pinned signed processed MDN, original Message-ID and MIC, sealed it and advanced the same delivery with one message attempt. OpenSSL verified the exported receipt. Negative callbacks, callback loss/retry, rollover, larger streams, native Linux and full AS2 qualification remain open.",
         "F592 proves one configured stock Mendelson b69 exact synchronous retry. The stock uploader's default fresh HTTP Date made the second send conflict after the first reply was lost. Pinning Date only on the one stock send order let the same AS2Message retry after freightctl receiver restart. Mendelson verified the original signed MDN and MIC. PostgreSQL retained one request, file and receipt with unchanged object hashes. The default Date-changing retry, asynchronous sender retry, rollover, larger streams, native Linux and complete AS2 qualification remain open.",
         "F591 completes one stock Mendelson b69 asynchronous callback response-loss journey. The sender's exact file reached custody, and the stock receiver verified one signed positive MDN and matching MIC. A task-owned byte relay withheld the HTTPS response after that verification. PostgreSQL kept the callback ambiguous at revision 4; a repeated worker invocation did not resend, and the saved receipt bytes matched the stock raw receipt. Stock sender retry and receiver contract interoperability, rollover, larger streams, native Linux and complete AS2 qualification remain open.",
         "F590 completes one stock Mendelson b69 asynchronous negative AS2 receipt exchange. A base64-encoded signed payload was authenticated but rejected without a file. A separate worker delivered a signed processing error over pinned TLS; Mendelson verified the signature and parsed the error. Its parser skips MIC comparison for failed dispositions, so an independent SHA-256 check matched the raw MDN MIC against the exact signed MIME. PostgreSQL acknowledged the one callback and terminal replay made no second POST. Stock response loss, retry, rollover, larger streams, native Linux and full AS2 qualification remain open.",

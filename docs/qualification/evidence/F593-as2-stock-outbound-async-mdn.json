@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "F593",
+  "observed_at": "2026-12-01",
+  "base_candidate": "dd58e687c2fd2f6b7dceb784ffb3f415066a8d0f",
+  "qualification_claim": false,
+  "scope": "One outbound encrypted and signed AS2 message from freightctl to an unmodified Mendelson b69 receiver, followed by the stock application's separate signed HTTPS MDN back to freightctl.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "setup_failures": "The first isolated stock fixture lacked its HSQLDB seed scripts and left a task-owned lock after failing startup. Later runs found two harness-only CLI response and stock log phrase mismatches. The failed fixture logs were retained under ignored .private/freightctl-f593-red*; no product source or security check was changed.",
+  "green": {
+    "peer": {
+      "name": "Mendelson opensource AS2",
+      "version": "1.1 build 69",
+      "unmodified_application_jar": {"bytes": 4025963, "sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667"},
+      "host": "darwin/arm64",
+      "peer_runtime": "linux/arm64",
+      "isolation": "Task-owned internal Docker network with no published peer port, non-root read-only stock container root, 256 MiB and one CPU. A task-owned PostgreSQL 16 container used 192 MiB, one CPU and loopback-only publication. Byte relays preserved end-to-end TLS, the stock AS2 message and the separate MDN."
+    },
+    "initial_worker": {"state": "ambiguous", "revision": 5, "attempts": 1, "observation": "as2_async_receipt_pending"},
+    "after_callback": {"state": "succeeded", "revision": 6, "attempts": 1, "observation": "as2_signed_mdn_observed"},
+    "stock_payload": {"bytes": 16, "sha256": "c4413089279119dcff8400db471b2b74581934a31855e1e7fa42ea1579220cab"},
+    "signed_entity_sha256": "9595f313288cdbb7b8e6f75bd10271f07b49ad6941d41863d3e32756a62ed400",
+    "stock_message_log": {"bytes": 4234, "sha256": "c219ddefe9dd090cb5007f56c035a10a09ca17e69cd008a5ffacb2fdb8eafe81"},
+    "callback_relay_log": {"bytes": 12, "sha256": "afed9c0ce78472afd06f246f78f25ef3f5cb97ebe12cf652860052118d19ba3d"},
+    "mdn_capture": {"bytes": 4111, "sha256": "ed9937b34dcf99843ca791301f7c44f873f59ec479e605b9b4bd55a4b2b62150"},
+    "verified_mdn_report": {"bytes": 1074, "sha256": "7da1e6a7245800e898fb3227f06f34d8bdb5c7e14929ece948395a1a75c7728d"},
+    "driver_log": {"bytes": 111, "sha256": "d8fadf0c164f41907940da6aa17566cd936d552fc78ad8dd4977f504b1b21de2"},
+    "assertions": [
+      "The stock receiver accepted the exact approved HTTPS POST, decrypted AES-256-CBC/RSA-OAEP, verified the SHA-256 sender signature and placed the original payload in its inbox.",
+      "The sender's first worker invocation made one POST and retained an ambiguous pending state after the stock receiver's transport acknowledgment. The approved Receipt-Delivery-Option named the freightctl callback route.",
+      "The stock application signed a processed MDN, established pinned TLS 1.3 to the callback listener and received HTTP 204. Freightctl verified the pinned leaf, original Message-ID and signed MIME MIC, sealed the receipt and advanced the same delivery to succeeded without another message attempt.",
+      "A separate OpenSSL process verified the exported signed MDN and the resulting report hash matched the committed receipt. The stock inbox bytes and message-specific log were checked independently."
+    ]
+  },
+  "static_checks": ["Python fixture syntax", "qualification record references", "retained evidence hashes", "diff whitespace"],
+  "remaining": "The stock application used a previously initialized local fixture database. Outbound negative asynchronous MDNs, callback loss/retry, certificate rollover, larger streams, native Linux freightctl, full AS2 qualification, baseline parity, all customer journeys and AX01-AX08 remain open."
+}
