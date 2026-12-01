@@ -3,7 +3,6 @@ package as2
 import (
 	"net/http"
 	"strings"
-	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 )
@@ -41,9 +40,8 @@ func ReadCallbackHeaders(headers http.Header) (CallbackHeaders, error) {
 		}
 		*item.value = values[0]
 	}
-	date, err := time.Parse(http.TimeFormat, h.Date)
 	_, idOK := MessageIDIdentity(h.MessageID)
-	if err != nil || date.Format(http.TimeFormat) != h.Date || !idOK ||
+	if !validAS2Date(h.Date) || !idOK ||
 		!ValidParty(h.From) || !ValidParty(h.To) || h.From == h.To ||
 		(h.Version != "" && !versionPattern.MatchString(h.Version)) || (h.MIMEVersion != "" && h.MIMEVersion != "1.0") ||
 		(h.TransferEncoding != "" && !strings.EqualFold(h.TransferEncoding, "binary")) ||

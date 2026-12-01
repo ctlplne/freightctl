@@ -143,6 +143,26 @@ func TestNativeAS2EncryptedMessage(t *testing.T) {
 	if !bytes.Equal(read("cbc-peer-opened.mime"), read("signed.mime")) {
 		t.Fatal("the independent peer decrypted different CBC plaintext")
 	}
+	ssl("cms", "-encrypt", "-binary", "-stream", "-in", "signed.mime", "-outform", "DER",
+		"-out", "cbc-streaming.ber", "-aes-256-cbc", "-recip", "recipient.pem", "-keyopt", "rsa_padding_mode:oaep",
+		"-keyopt", "rsa_oaep_md:sha256", "-keyopt", "rsa_mgf1_md:sha256")
+	streaming, err := exec.CommandContext(ctx, os.Args[0], append([]string{"-test.run=^TestAS2CommandProcess$", "--", "as2-message-open"},
+		args("cbc-streaming.ber", "sender.der", "recipient.pkcs8", "cbc-streaming-published.mime")...)...).Output()
+	if err != nil || json.Unmarshal(streaming, &cbcObserved) != nil || !bytes.Equal(read("cbc-streaming-published.mime"), entity) {
+		t.Fatalf("streaming CBC receive did not verify the original signed MIME: %v", err)
+	}
+	write("cbc-streaming-trailing.ber", append(read("cbc-streaming.ber"), 0))
+	refused("cbc-streaming-trailing.ber", "sender.der", "recipient.pkcs8")
+	ssl("cms", "-sign", "-binary", "-crlfeol", "-stream", "-in", "source.mime", "-signer", "sender.pem",
+		"-inkey", "sender.key", "-md", "sha256", "-outform", "SMIME", "-out", "signed-streaming.mime")
+	ssl("cms", "-encrypt", "-binary", "-stream", "-in", "signed-streaming.mime", "-outform", "DER",
+		"-out", "cbc-both-streaming.ber", "-aes-256-cbc", "-recip", "recipient.pem", "-keyopt", "rsa_padding_mode:oaep",
+		"-keyopt", "rsa_oaep_md:sha256", "-keyopt", "rsa_mgf1_md:sha256")
+	streaming, err = exec.CommandContext(ctx, os.Args[0], append([]string{"-test.run=^TestAS2CommandProcess$", "--", "as2-message-open"},
+		args("cbc-both-streaming.ber", "sender.der", "recipient.pkcs8", "cbc-both-streaming-published.mime")...)...).Output()
+	if err != nil || json.Unmarshal(streaming, &cbcObserved) != nil || !bytes.Equal(read("cbc-both-streaming-published.mime"), entity) {
+		t.Fatalf("streaming CBC and detached signature did not preserve the original MIME: %v", err)
+	}
 	changedCBC := read("cbc-envelope.der")
 	changedCBC[len(changedCBC)-1] ^= 1
 	write("cbc-changed-padding.der", changedCBC)

@@ -17,7 +17,7 @@ import (
 
 var ErrReceiveProfile = errors.New("unsupported or ambiguous AS2 receive headers or payload")
 var partyPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
-var messageIDPattern = regexp.MustCompile(`^[A-Za-z0-9.!#$%&'*+/=?^_` + "`" + `{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$`)
+var messageIDPattern = regexp.MustCompile(`^[A-Za-z0-9.!#$%&'*+/=?^_` + "`" + `{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$`)
 var versionPattern = regexp.MustCompile(`^1\.[0-9]$`)
 
 const ReceiveProfile = "as2-https-authenticated-encrypted-sync-mdn-v1"
@@ -62,6 +62,25 @@ func MessageIDIdentity(value string) (string, bool) {
 	return value, messageIDPattern.MatchString(value)
 }
 
+// Some AS2 applications emit UTC for the zero-offset Date zone. Preserve the
+// exact header for replay and accept only a canonical UTC or GMT instant.
+func validAS2Date(value string) bool {
+	canonical := canonicalAS2Date(value)
+	parsed, err := time.Parse(http.TimeFormat, canonical)
+	return err == nil && parsed.Format(http.TimeFormat) == canonical
+}
+
+func canonicalAS2Date(value string) string {
+	if strings.HasSuffix(value, " UTC") {
+		return strings.TrimSuffix(value, " UTC") + " GMT"
+	}
+	return value
+}
+
+// BindingDate uses the database's canonical GMT spelling. The original Date
+// remains in ReceiveHeaders and therefore in the exact request hash.
+func (h ReceiveHeaders) BindingDate() string { return canonicalAS2Date(h.Date) }
+
 // ReadReceiveHeaders selects the bounded signed receive profile.
 // Header identities are selectors; the authenticated CMS signer is authority.
 func ReadReceiveHeaders(headers http.Header) (ReceiveHeaders, error) {
@@ -96,9 +115,8 @@ func ReadReceiveHeaders(headers http.Header) (ReceiveHeaders, error) {
 		(r.ReceiptURL != "" && !secure.ValidAS2ReceiptURL(r.ReceiptURL)) || len(headers.Values("Content-Range")) != 0 {
 		return ReceiveHeaders{}, ErrReceiveProfile
 	}
-	matchedDate, err := time.Parse(http.TimeFormat, r.Date)
 	_, idOK := MessageIDIdentity(r.MessageID)
-	if err != nil || matchedDate.Format(http.TimeFormat) != r.Date || !idOK || !signedSHA256Requested(r.Options) {
+	if !validAS2Date(r.Date) || !idOK || !signedSHA256Requested(r.Options) {
 		return ReceiveHeaders{}, ErrReceiveProfile
 	}
 	media, options, err := mime.ParseMediaType(r.ContentType)

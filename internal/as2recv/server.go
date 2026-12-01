@@ -249,7 +249,7 @@ func (h *Handler) record(ctx context.Context, headers as2.ReceiveHeaders, observ
 		return nil, err
 	}
 	id, _ := as2.MessageIDIdentity(headers.MessageID)
-	binding := store.AS2InboundBinding{Profile: profile, From: headers.From, To: headers.To, RequestDate: headers.Date, MessageIDHash: secure.Digest([]byte(id)),
+	binding := store.AS2InboundBinding{Profile: profile, From: headers.From, To: headers.To, RequestDate: headers.BindingDate(), MessageIDHash: secure.Digest([]byte(id)),
 		RequestHash: secure.Digest(wire), EnvelopeHash: observed.EnvelopeSHA, MIChash: observed.EntitySHA,
 		SenderPin: observed.SignerPin, RecipientPin: observed.RecipientPin, ReceiptPin: h.cfg.ReceiptPin,
 		StorageID: h.custody.Disk.Identity(), Authority: h.authority, CallbackRoute: callbackRoute}

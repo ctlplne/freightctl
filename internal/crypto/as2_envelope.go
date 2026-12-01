@@ -100,7 +100,15 @@ func OpenAS2EnvelopeProfile(profile AS2EnvelopeProfile, wire, certificate, pkcs8
 	if public == nil {
 		return nil, ErrAS2Envelope
 	}
-	recipient, encrypted, ok := readAS2Envelope(profile, wire, peer)
+	parsedWire := wire
+	if profile == AS2EnvelopeAES256CBC && bytes.HasPrefix(wire, []byte{0x30, 0x80}) {
+		var converted bool
+		parsedWire, converted = as2EnvelopeFromStreamingCMS(wire)
+		if !converted {
+			return nil, ErrAS2Envelope
+		}
+	}
+	recipient, encrypted, ok := readAS2Envelope(profile, parsedWire, peer)
 	if !ok || len(recipient.Key) != public.Size() {
 		return nil, ErrAS2Envelope
 	}
@@ -346,7 +354,8 @@ func readAS2Envelope(profile AS2EnvelopeProfile, wire []byte, peer *x509.Certifi
 }
 
 // Re-encoding checks fields that encoding/asn1 might otherwise ignore at the
-// end of a sequence. It also keeps BER and extra envelope roles out of this path.
+// end of a sequence. The only BER entry is the bounded stock CBC wrapper
+// converter above; extra envelope roles stay out of this path.
 func exactCMSDER[T any](data []byte, result *T) bool {
 	rest, err := asn1.Unmarshal(data, result)
 	if err != nil || len(rest) != 0 {

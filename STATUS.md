@@ -691,6 +691,16 @@ existing intake policy, and returned a signed MDN. A GCM envelope on that
 route and changed CBC ciphertext were refused before custody. Stock AS2
 sender and native Linux qualification remain due.
 
+[F588](docs/qualification/evidence/F588-as2-stock-mendelson-sender.json)
+records a complete stock Mendelson b69 sender to freightctl receiver exchange.
+The stock application's BER CBC envelope and inner detached signature passed
+bounded conversion and pinned verification before PostgreSQL custody. The
+stored 26 bytes match the original sender payload. Mendelson received a
+processed synchronous MDN, verified freightctl's SHA-256 signature and
+confirmed the MIC. The native inbound PostgreSQL journey and streaming
+OpenSSL regression pass. Stock asynchronous service, retry and rollover,
+larger streams, native Linux and full AS2 qualification remain due.
+
 [F464](docs/qualification/evidence/F464-sftpgo-migration-plan.json) reads a
 protected SFTPGo Community export and reports rule/action links and proposed
 calendar fragments. The offline CLI passed twice on an exact stock 2.7.6

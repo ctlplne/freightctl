@@ -47,7 +47,7 @@ func OpenEncryptedMessage(request MessageRequest, envelope, recipient, privateKe
 		return nil, MessageObservation{}, ErrEncryptedMessage
 	}
 	signed, signature, err := signedEntityParts(contentType, body, secure.MaxAS2SignedEntity)
-	if err != nil || secure.VerifyAS2DetachedCMS(signed, signature, signer, request.SignerPin, now) != nil {
+	if err != nil || secure.VerifyAS2ReceiptCMS(signed, signature, signer, request.SignerPin, now) != nil {
 		return nil, MessageObservation{}, ErrEncryptedMessage
 	}
 	if !validMessageEntity(signed) {

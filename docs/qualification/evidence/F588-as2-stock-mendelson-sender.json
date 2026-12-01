@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "F588",
+  "observed_at": "2026-12-01",
+  "base_candidate": "6313e95",
+  "qualification_claim": false,
+  "scope": "One complete stock Mendelson b69 encrypted AS2 sender to freightctl TLS receiver and synchronous signed MDN journey.",
+  "contract": "docs/protocols/as2-encrypted-message.md",
+  "red": {
+    "observations": [
+      "The first stock POST returned HTTP 400 because its canonical UTC Date spelling and generated Message-ID domain underscore were refused before the encrypted body was read.",
+      "After the header fix, the same stock sender returned HTTP 403. Its exact wire was a streaming BER CMS EnvelopedData envelope carrying a streaming BER detached signature. Independent OpenSSL decrypted and verified those bytes; the native DER-only envelope opener refused them.",
+      "After bounded BER conversion and inner signature verification, the stock POST returned HTTP 503. Real PostgreSQL rejected the unnormalized UTC Date in its exact authenticated binding constraint. The original header remains in the request hash; only the stored Date is converted to GMT."
+    ],
+    "first_http_400_log": {"bytes": 1477, "sha256": "2095d42a433e5c44dc5ea390b1af12c96eb0ddc7f015caacd84e0cfdae463822"},
+    "streaming_http_403_log": {"bytes": 520, "sha256": "39c25971b8b2cf282472e71fc507f14e49684666ad0014292937e639d807ab45"},
+    "binding_http_503_log": {"bytes": 520, "sha256": "4ad9a261412d24391550d2d7fd8857054bad5b99256d690400c2d92259667502"}
+  },
+  "green": {
+    "peer": {
+      "name": "Mendelson opensource AS2",
+      "version": "1.1 build 69",
+      "stock_archive_sha256": "2a739c2256360abce4664b70b000e0c7f09a982c28c0aeee64c6eddfba294ddf",
+      "unmodified_application_jar_sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667",
+      "stock_sender_mode": "The stock AS2MessageCreation and MessageHttpUploader produced the message and performed the TLS POST. A task-owned Java harness configured generated fixture certificates and partners, then invoked the unmodified application classes.",
+      "stock_runtime": "Internal task-owned Docker network, zero published ports, end-to-end TLS through a loopback TCP relay, non-root read-only container root, cap-drop ALL, 256 MiB and one CPU.",
+      "measured_startup_memory": "173.4 MiB / 256 MiB"
+    },
+    "receiver": {
+      "host": "darwin/arm64",
+      "postgres_image": "postgres@sha256:1a6ab3f5345eb6dbe04a1349529caabdb0ab09293a09590fad07b2246bfa4b54",
+      "postgres_version": "16.15 Debian",
+      "postgres_limit": "192 MiB, one CPU, loopback publication and task-owned temporary data",
+      "schema": 81
+    },
+    "wire": {"bytes": 3823, "sha256": "f106b7317d9814104e6c040858f98385e4a0f8ff4e53636eddac059778770df7"},
+    "signed_entity": {"bytes": 159, "sha256": "e95698b59f4b2aff8b1b19ffec23091230cec5e2521f365012176a78e9bc28ac"},
+    "sender_payload_and_custody": {"bytes": 26, "sha256": "36e9668c238986115fed11e792daef558a74c2bcdfc1b345c1f6376637dc0d7e"},
+    "assertions": [
+      "The stock sender exited successfully after HTTP 200. Freightctl opened the exact captured BER envelope, verified the pinned inner detached sender signature and committed the 26 byte payload to PostgreSQL-backed custody. Independent byte comparison found the stored file identical to the sender source.",
+      "The stock application logged a processed synchronous MDN, a successfully verified SHA-256 signature using the configured remote certificate, and a MIC matching the sent message.",
+      "The streaming envelope converter accepts only the observed five indefinite wrappers and bounded definite ciphertext chunks. The existing DER reader checks the single recipient, pinned leaf, RSA-OAEP SHA-256, AES-256-CBC and padding. The signed MIME bytes are verified before custody.",
+      "The original native inbound PostgreSQL and OpenSSL journey still passes. Native OpenSSL regressions open both streaming envelope and streaming detached signature forms and reject a trailing byte."
+    ],
+    "stock_sender_log": {"bytes": 5062, "sha256": "74420257cc4c0e932fe3f71bf2cb236e545dade6b4a85caac9650ebcbe036db3"},
+    "complete_transport_log": {"bytes": 104, "sha256": "7b9c0e65e2c32a6967cf5a129a1b4542d6627cf5856874a5922c9c5bde271ee7"},
+    "native_streaming_regression_log": {"bytes": 447, "sha256": "03986a0019765389e4a1feef38d019a2240e886e48f16dc1e823fab3bebbb9c9"},
+    "original_inbound_integration_log": {"bytes": 277, "sha256": "64216f92ada9b88d54662ecf860143a1316134cc3933ed27c4aa150dad627d6d"},
+    "affected_package_log": {"bytes": 181, "sha256": "cc97489a8229903f74ee443f3977693f5cbb3ca56daed864cc428e9cd5c85247"}
+  },
+  "static_checks": ["affected Go vet passed", "Go formatting, diff whitespace and qualification record references checked"],
+  "sources": {
+    "internal/crypto/as2_envelope_ber.go": "4eba64eeca4632b06305f5bcd5cb0c37e4e080a070c14ffced449a4cb745e714",
+    "internal/crypto/as2_envelope.go": "485d34e5f87e7d419662c92f800d5ade0b4b24bc1464bc0a746abc28f6bd5e76",
+    "internal/as2/message.go": "5343e9f933bd85aaa46d595ef606bb096767788b99f777d6ce31938354d89a83",
+    "internal/as2/receive.go": "13b234f931eaca1991ceff606b3a4bf7cb5e30f0c0ef4bd057cde924f6dfd138",
+    "internal/as2/callback.go": "a041cc70dfa32252b4377891c9c1e533e07bca7cd6b451d732e8440984745460",
+    "internal/as2/receive_stock_test.go": "f8a44f502129c9bf248d95a9f7b2f8f02460b9744baae762dce66fdb59000a91",
+    "internal/as2recv/server.go": "0131760c1fef5782658a07421cc650a3a7d348dbb7d1af58b508a2a59482a283",
+    "cmd/freightctl/as2_message_native_test.go": "a44094be12a582d46da6c753487a2197f6d53d53078e40338e5474fff9bed5bf"
+  },
+  "remaining": "Stock asynchronous service, contracted retry, rollover, negative receipts, larger streams, native Linux and complete AS2 protocol qualification remain open. All baseline parity rows, twelve customer journeys and AX01–AX08 remain open."
+}
