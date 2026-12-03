@@ -3065,8 +3065,11 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J06",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F022-onboarding-connectivity.json",
+        "docs/qualification/evidence/F661-transfer-canary.json"
+      ],
       "qualification_blockers": [
         "Authorized Cerberus FTP Server installation and exact edition/version for observed comparison"
       ]
