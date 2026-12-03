@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F667",
+  "observed_at": "2026-12-03",
+  "base_candidate": "9ea2417",
+  "qualification_claim": false,
+  "scope": "Give the deletion ledger the same HTTPS and MCP surfaces as the other retention calls, so API callers and agents can export it and re-apply it after a restore under their own credential, with the same store and custody calls as the CLI.",
+  "first_failures": [
+    "Audit: F665 and F666 left the ledger CLI-only, against the rule that UI, API, CLI and agent tools share the same typed calls.",
+    "The first MCP schema fixture run refused freightctl.reapply_deletion_ledger, because the catalog test sent empty arguments to a tool with required entries. A valid fixture was added.",
+    "A rewrite of mcp-tools.json used 4-space indentation instead of the file's 2 spaces; it was rewritten at 2 spaces, so the diff is only the 83 added lines.",
+    "The first MCP paging assertion failed: decoding the last page into a reused struct kept the previous page's next cursor, because the last page leaves out next. The test now decodes into a fresh value; the server was correct.",
+    "One mutation first survived: the MCP tool could ignore the agent's request_key. The test now spends request_key:file_id on another command first, so re-apply must report idempotency_conflict and leave the file untouched."
+  ],
+  "contract": "GET /v1/tenants/{tenant}/partners/{partner}/retention/deletion-ledger takes only after (a file UUID, not empty) and limit (canonical decimal 1..1000, default 100), each at most once; anything else is 400 invalid_retention_command. It returns store.DeletionLedgerPage under root admin, inspect or audit_read. POST .../retention/deletion-ledger/reapply takes the 32 KiB strict control body {entries: 1..100 of {file_id, size_bytes, sha256}} with no other fields, and an Idempotency-Key prefix of 1..64 characters. It calls custody.ReapplyDeletions, which runs DeleteFile under prefix:file_id with reason operator, needing root admin and manage_paths. MCP exchange-tools-v24 (55 tools) adds freightctl.deletion_ledger (read-only; after, limit 1..100 default 20) and freightctl.reapply_deletion_ledger (destructive and idempotent; entries 1..100 with additionalProperties false, sha256 ^[0-9a-f]{64}$, request_key ^[A-Za-z0-9._:-]{1,64}$). docs/api/retention.openapi.json documents both routes; DeletionLedgerPage, DeletionLedgerReapplyRequest and ReapplyResult are compared with their Go types.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL 16 freightctl-postgres-v1 on loopback; real HTTPS httptest TLS servers; the stock Go MCP SDK client over streamable HTTPS; real custody; no inference.",
+    "https": "TestDeletionLedgerOverHTTPSPagesAndReappliesExactBytes: limit=1 pages walk both tombstones in file ID order with exact size, SHA-256, state, reason and completion. Seven malformed queries are 400. One batch yields already_deleted, deleted, digest_mismatch and absent, deleted=1. The re-applied file is then 410, the mismatched one still downloads, and a resend deletes nothing. Duplicate IDs, extra fields, empty and 101-entry batches and a missing key are refused, and nothing is touched. A read/list credential gets 403 on export; an inspector can export but gets 403 on re-apply.",
+    "mcp": "TestMCPRetentionToolsUseTheAgentsOwnAuthority additionally: the inspector reads the exact tombstone. The inspector's re-apply is permission_denied. A 101-entry batch and a 65-character key are refused by the schema. The agent's batch yields already_deleted plus deleted. A spent per-file key yields idempotency_conflict with the file still deletable. Paging with limit 1 and after reaches a distinct last page with no next.",
+    "contract": "TestRetentionContractMatchesTypesAndRoutes and TestMCPToolSchemasBindOrdinaryRequestsAndExcludeAmbientAuthority pass. Both stock-client catalog journeys pass with 55 tools. go test ./internal/api passes.",
+    "mutations": "Seven mutations were caught: the batch bound widened to 100000, unknown query keys allowed, non-canonical limits allowed, empty after allowed, SHA-256 dropped from entries, the MCP key replaced by a constant, and the empty-batch check removed."
+  },
+  "limits": "No browser surface for the ledger yet. Ledger pages are unsigned. A whole ledger over HTTPS or MCP is sent tray by tray; there is no server-side resumable job across batches. Native Linux and Windows runs, publication, deployment and inference are not covered."
+}

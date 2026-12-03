@@ -144,6 +144,19 @@ one outcome per entry:
   refused. A hold placed after the backup no longer exists after the
   restore, so place it again before re-applying if it still matters.
 
+The same two calls exist over HTTPS and MCP, under the caller's own
+credential. `GET .../retention/deletion-ledger?limit=&after=` returns one page
+(1 to 1000 entries, default 100; pass `next` as `after`). `POST
+.../retention/deletion-ledger/reapply` takes a batch of at most 100
+`{file_id, size_bytes, sha256}` entries with an `Idempotency-Key` prefix of at
+most 64 characters. Agents use `freightctl.deletion_ledger` (pages of at most
+100) and `freightctl.reapply_deletion_ledger`. A batch is a tray of shredding
+orders: send a long ledger tray by tray. Each file deletes under
+`prefix:file_id`, so resending a tray with the same prefix resumes instead of
+repeating. The CLI file holds the full ledger; its entries carry extra fields
+(reason, state, times) that the HTTPS and MCP batches refuse, so send only the
+three that name the bytes.
+
 Running it again is safe. Treat the ledger like any administrative input: it
 cannot widen the operator's authority, and anyone who can edit it can only
 add files whose exact size and SHA-256 they already know.

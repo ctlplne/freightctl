@@ -4762,5 +4762,88 @@
       "idempotentHint": true,
       "openWorldHint": false
     }
+  },
+  {
+    "name": "freightctl.deletion_ledger",
+    "description": "Read one page of this partner's deletion ledger in file ID order: each deleted file's ID, size, SHA-256, reason, state and times. Root inspect, audit_read or admin; changes nothing. Pass next as after for the following page. Keep the pages outside backups: after a whole-system restore they say which exact bytes to delete again.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The next value of the previous page; omit for the first page"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "freightctl.reapply_deletion_ledger",
+    "description": "After a whole-system restore, delete again the files in one batch of at most 100 ledger entries whose exact size and SHA-256 still match, under the caller's own root admin and manage_paths authority. Each entry reports deleted, resumed, already_deleted, absent, digest_mismatch (other bytes under that ID: nothing touched), legal_hold, retention_period or in_use_<reason>; the database re-checks every ordinary deletion rule. request_key is a prefix of at most 64 characters: each file deletes under request_key:file_id, so resending the batch resumes instead of duplicating. Deletion cannot be undone.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "entries": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "file_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "size_bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "file_id",
+              "size_bytes",
+              "sha256"
+            ]
+          }
+        },
+        "request_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+        }
+      },
+      "required": [
+        "entries",
+        "request_key"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
   }
 ]

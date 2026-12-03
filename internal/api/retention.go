@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -20,6 +21,8 @@ var retentionRoutes = []string{
 	"POST /v1/tenants/{tenant}/partners/{partner}/files/{file}/legal-holds",
 	"POST /v1/tenants/{tenant}/partners/{partner}/files/{file}/deletion",
 	"POST /v1/tenants/{tenant}/partners/{partner}/legal-holds/{hold}/release",
+	"GET /v1/tenants/{tenant}/partners/{partner}/retention/deletion-ledger",
+	"POST /v1/tenants/{tenant}/partners/{partner}/retention/deletion-ledger/reapply",
 }
 
 type legalHoldRequest struct {
@@ -32,6 +35,61 @@ type fileDeletionRequest struct {
 
 type retentionSweepRequest struct {
 	Limit int `json:"limit"`
+}
+
+// deletionLedgerReapplyEntry names exact bytes: the file ID plus the size and
+// SHA-256 the ledger recorded. Nothing else from the ledger is needed or
+// accepted, so a caller cannot smuggle a reason or state into the command.
+type deletionLedgerReapplyEntry struct {
+	FileID string `json:"file_id"`
+	Size   int64  `json:"size_bytes"`
+	SHA256 string `json:"sha256"`
+}
+
+// deletionLedgerReapplyRequest is one HTTPS batch of a ledger. A whole ledger
+// can hold 100000 entries; HTTPS takes it in batches of at most
+// maxLedgerReapplyBatch so one request stays inside the 32 KiB control bound.
+type deletionLedgerReapplyRequest struct {
+	Entries []deletionLedgerReapplyEntry `json:"entries"`
+}
+
+const maxLedgerReapplyBatch = 100
+
+// ledgerEntries turns an HTTPS or MCP batch into the custody call's input,
+// refusing an empty or oversized batch before any file is looked at.
+func ledgerEntries(entries []deletionLedgerReapplyEntry) ([]store.DeletionLedgerEntry, error) {
+	if len(entries) < 1 || len(entries) > maxLedgerReapplyBatch {
+		return nil, store.ErrRetentionInput
+	}
+	out := make([]store.DeletionLedgerEntry, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, store.DeletionLedgerEntry{FileID: e.FileID, Size: e.Size, SHA256: e.SHA256})
+	}
+	return out, nil
+}
+
+// ledgerPage reads the strict paging query: limit 1..1000 (default 100) and
+// an optional file ID cursor.
+func ledgerPage(r *http.Request) (string, int, error) {
+	query := r.URL.Query()
+	for name, values := range query {
+		if (name != "after" && name != "limit") || len(values) != 1 {
+			return "", 0, store.ErrRetentionInput
+		}
+	}
+	limit := 100
+	if raw, ok := query["limit"]; ok {
+		n, err := strconv.Atoi(raw[0])
+		if err != nil || strconv.Itoa(n) != raw[0] {
+			return "", 0, store.ErrRetentionInput
+		}
+		limit = n
+	}
+	after := query.Get("after")
+	if _, ok := query["after"]; ok && after == "" {
+		return "", 0, store.ErrRetentionInput
+	}
+	return after, limit, nil
 }
 
 // retention serves the policy, per-file view, legal holds, deletion and the
@@ -72,6 +130,20 @@ func (s *Server) retention(w http.ResponseWriter, r *http.Request) {
 		var request retentionSweepRequest
 		if err = workflowInput(w, r, &request); err == nil {
 			result, err = s.Service.SweepExpiredFiles(ctx, identity, key, request.Limit)
+		}
+	case "GET /v1/tenants/{tenant}/partners/{partner}/retention/deletion-ledger":
+		var after string
+		var limit int
+		if after, limit, err = ledgerPage(r); err == nil {
+			result, err = s.Service.DB.DeletionLedger(ctx, identity, after, limit)
+		}
+	case "POST /v1/tenants/{tenant}/partners/{partner}/retention/deletion-ledger/reapply":
+		var request deletionLedgerReapplyRequest
+		var entries []store.DeletionLedgerEntry
+		if err = workflowInput(w, r, &request); err == nil {
+			if entries, err = ledgerEntries(request.Entries); err == nil {
+				result, err = s.Service.ReapplyDeletions(ctx, identity, key, entries)
+			}
 		}
 	default:
 		err = store.ErrNotFound
@@ -140,6 +212,21 @@ func (s *Server) mcpRetention(ctx context.Context, scope store.Scope, name strin
 			return nil, store.ErrRevision
 		}
 		return s.Service.DeleteFile(ctx, scope, args.Key, args.File, "operator")
+	case "freightctl.deletion_ledger":
+		limit := args.Limit
+		if limit == 0 {
+			limit = 20
+		}
+		if limit < 1 || limit > 100 {
+			return nil, store.ErrRetentionInput
+		}
+		return s.Service.DB.DeletionLedger(ctx, scope, args.After, limit)
+	case "freightctl.reapply_deletion_ledger":
+		entries, err := ledgerEntries(args.Entries)
+		if err != nil {
+			return nil, err
+		}
+		return s.Service.ReapplyDeletions(ctx, scope, args.Key, entries)
 	}
 	return nil, store.ErrRetentionInput
 }

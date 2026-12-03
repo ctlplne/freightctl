@@ -103,4 +103,63 @@ func TestMCPRetentionToolsUseTheAgentsOwnAuthority(t *testing.T) {
 	}
 	// Ambient authority in arguments is refused by the tool schema.
 	refused(call(agent, "freightctl.file_retention", map[string]any{"file_id": file.ID, "tenant_id": scope.Tenant}), "invalid_artifact_exchange_contract")
+
+	// Deletion ledger: an inspector reads the tombstone; after a restore the
+	// agent re-applies a batch and only the exact bytes named are deleted.
+	var page store.DeletionLedgerPage
+	mcpDecodeResult(t, call(inspector, "freightctl.deletion_ledger", map[string]any{"limit": 100}), &page)
+	if len(page.Entries) != 1 || page.Next != "" || page.Entries[0].FileID != file.ID || page.Entries[0].SHA256 != file.SHA256 || page.Entries[0].Size != file.Size || page.Entries[0].State != "deleted" {
+		t.Fatalf("ledger page: %+v", page)
+	}
+	accept := func(body string) *store.File {
+		t.Helper()
+		data := []byte(body)
+		f, _, err := service.Accept(t.Context(), scope, "mcp-ledger-"+secure.Digest(data)[:12], int64(len(data)), secure.Digest(data), bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	restored, kept := accept("bytes a restore brought back"), accept("bytes the inspector cannot delete")
+	entry := func(f *store.File) map[string]any {
+		return map[string]any{"file_id": f.ID, "size_bytes": f.Size, "sha256": f.SHA256}
+	}
+	refused(call(inspector, "freightctl.reapply_deletion_ledger", map[string]any{"entries": []any{entry(kept)}, "request_key": "reader-ledger"}), "permission_denied")
+	var many []any
+	for range maxLedgerReapplyBatch + 1 {
+		many = append(many, map[string]any{"file_id": secure.NewID(), "size_bytes": 1, "sha256": file.SHA256})
+	}
+	refused(call(agent, "freightctl.reapply_deletion_ledger", map[string]any{"entries": many, "request_key": "agent-ledger-big"}), "invalid_artifact_exchange_contract")
+	refused(call(agent, "freightctl.reapply_deletion_ledger", map[string]any{"entries": []any{entry(kept)}, "request_key": strings.Repeat("k", 65)}), "invalid_artifact_exchange_contract")
+	var reapplied struct {
+		Outcomes map[string]string `json:"outcomes"`
+		Deleted  int               `json:"deleted"`
+	}
+	mcpDecodeResult(t, call(agent, "freightctl.reapply_deletion_ledger", map[string]any{"entries": []any{entry(file), entry(restored)}, "request_key": "agent-ledger"}), &reapplied)
+	if reapplied.Deleted != 1 || len(reapplied.Outcomes) != 2 || reapplied.Outcomes[file.ID] != "already_deleted" || reapplied.Outcomes[restored.ID] != "deleted" {
+		t.Fatalf("reapply: %+v", reapplied)
+	}
+	mcpDecodeResult(t, call(inspector, "freightctl.file_retention", map[string]any{"file_id": kept.ID}), &view)
+	if view.State != "deletable" {
+		t.Fatalf("refused reapply touched a file: %+v", view)
+	}
+	// Each entry deletes under request_key:file_id. Spending that exact key on
+	// another command first makes the re-apply conflict, proving the agent's
+	// own key, not a fixed one, names each deletion.
+	spent := accept("bytes whose per-file key was already spent")
+	mcpDecodeResult(t, call(agent, "freightctl.place_legal_hold", map[string]any{"file_id": kept.ID, "case_reference": "AGENT-2", "request_key": "agent-ledger-2:" + spent.ID}), &r)
+	refused(call(agent, "freightctl.reapply_deletion_ledger", map[string]any{"entries": []any{entry(spent)}, "request_key": "agent-ledger-2"}), "idempotency_conflict")
+	mcpDecodeResult(t, call(inspector, "freightctl.file_retention", map[string]any{"file_id": spent.ID}), &view)
+	if view.State != "deletable" {
+		t.Fatalf("conflicting reapply touched a file: %+v", view)
+	}
+	mcpDecodeResult(t, call(inspector, "freightctl.deletion_ledger", map[string]any{"limit": 1}), &page)
+	if len(page.Entries) != 1 || page.Next == "" {
+		t.Fatalf("ledger paging: %+v", page)
+	}
+	var last store.DeletionLedgerPage
+	mcpDecodeResult(t, call(inspector, "freightctl.deletion_ledger", map[string]any{"after": page.Next}), &last)
+	if len(last.Entries) != 1 || last.Next != "" || last.Entries[0].FileID == page.Entries[0].FileID {
+		t.Fatalf("ledger second page: %+v", last)
+	}
 }

@@ -2955,7 +2955,8 @@
         "docs/qualification/evidence/F660-retention-expiry-sweep.json",
         "docs/qualification/evidence/F664-restore-resurrection-guard.json",
         "docs/qualification/evidence/F665-deletion-ledger.json",
-        "docs/qualification/evidence/F666-retention-restore-drill.json"
+        "docs/qualification/evidence/F666-retention-restore-drill.json",
+        "docs/qualification/evidence/F667-deletion-ledger-https-mcp.json"
       ],
       "qualification_blockers": [
         "Authorized Cerberus FTP Server installation and exact edition/version for observed comparison"

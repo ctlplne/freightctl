@@ -148,9 +148,11 @@
         "docs/qualification/evidence/F660-retention-expiry-sweep.json",
         "docs/qualification/evidence/F664-restore-resurrection-guard.json",
         "docs/qualification/evidence/F665-deletion-ledger.json",
-        "docs/qualification/evidence/F666-retention-restore-drill.json"
+        "docs/qualification/evidence/F666-retention-restore-drill.json",
+        "docs/qualification/evidence/F667-deletion-ledger-https-mcp.json"
       ],
       "remaining_details": [
+        "F667 puts the deletion ledger on HTTPS and MCP under the caller's own credential: a strictly paged export, and re-apply in batches of at most 100 exact {file_id, size_bytes, sha256} entries under an Idempotency-Key prefix (exchange-tools-v24, 55 tools). Real PostgreSQL HTTPS and stock MCP client journeys cover outcomes, refusals and authority, and seven mutations are caught. A browser ledger surface, ledger signing, volume or point-in-time restores and native platform runs remain owed.",
         "F666 runs a real restore drill: stock pg_dump and a custody copy back up a throwaway database; a later deletion is exported to the ledger; stock pg_restore into a second database brings the bytes back and passes the runtime startup gate; retention-ledger-reapply deletes exactly those bytes again and leaves the kept file alone. Two mutations are caught. Volume or point-in-time restores, restores onto another host, HTTPS/browser/MCP ledger surfaces and native Linux/Windows runs remain owed.",
         "F665 adds a deletion ledger: retention-ledger-export writes every tombstone (file ID, size, SHA-256) to a new private read-only file kept outside backups, and retention-ledger-reapply deletes again, after a whole-system restore, only files whose exact size and SHA-256 match, under the ordinary hold, period and in-use rules. Real PostgreSQL CLI proof covers deleted, already_deleted, digest_mismatch, legal_hold and absent; six mutations are caught. A real database restore drill, HTTPS/browser/MCP surfaces and native platform runs remain owed.",
         "F664 audits the backup boundary: a portable bundle restore into the same partner can no longer re-accept a revision whose bytes that partner deleted. The check shares deletion's retention lock and runs before staging; earlier receipts still replay and other partners decide for themselves. Reconcile already flags deleted bytes reappearing on disk. Whole-system restores, an exportable deletion ledger and native platform runs remain owed.",

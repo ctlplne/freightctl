@@ -309,6 +309,110 @@
      }
     }
    }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/retention/deletion-ledger": {
+   "get": {
+    "operationId": "getDeletionLedger",
+    "summary": "One page of this partner's tombstones in file ID order: what was deleted (file ID, size, SHA-256), why, and when. Needs root admin, inspect or audit_read.",
+    "description": "A copy of the shredding orders. Save every page outside your backups. After a whole-system restore from before some of these deletions, send the entries back to the reapply route so the same exact bytes are deleted again.",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "required": false,
+      "description": "Cursor: the next value of the previous page",
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "Entries per page, default 100",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Page; next is absent on the last page",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeletionLedgerPage"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/retention/deletion-ledger/reapply": {
+   "post": {
+    "operationId": "reapplyDeletionLedger",
+    "summary": "Delete again, after a restore, the files in one batch of at most 100 ledger entries whose exact size and SHA-256 match. Needs root admin and manage_paths.",
+    "description": "Outcome per file: deleted or resumed, already_deleted, absent, digest_mismatch (other bytes under that ID: nothing touched), legal_hold, retention_period or in_use_<reason>. The ordinary deletion rules decide every entry; a ledger cannot widen authority. A legal hold placed after the backup is lost by the restore, so place it again first. A duplicate file ID or a malformed entry refuses the whole batch.",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "$ref": "#/components/parameters/ledgerPrefix"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeletionLedgerReapplyRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Outcome per entry and the number deleted now",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReapplyResult"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
   }
  },
  "components": {
@@ -365,6 +469,16 @@
     "schema": {
      "type": "string",
      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    }
+   },
+   "ledgerPrefix": {
+    "name": "Idempotency-Key",
+    "in": "header",
+    "required": true,
+    "description": "Key prefix of at most 64 characters. Each entry deletes under prefix + ':' + file id, so resending a batch with the same prefix resumes instead of duplicating.",
+    "schema": {
+     "type": "string",
+     "pattern": "^[A-Za-z0-9._:-]{1,64}$"
     }
    }
   },
@@ -778,6 +892,116 @@
     "required": [
      "error"
     ]
+   },
+   "DeletionLedgerPage": {
+    "type": "object",
+    "properties": {
+     "entries": {
+      "type": [
+       "null",
+       "array"
+      ],
+      "items": {
+       "type": "object",
+       "properties": {
+        "file_id": {
+         "type": "string"
+        },
+        "size_bytes": {
+         "type": "integer"
+        },
+        "sha256": {
+         "type": "string"
+        },
+        "reason": {
+         "type": "string"
+        },
+        "state": {
+         "type": "string"
+        },
+        "requested_at": {
+         "type": "string"
+        },
+        "completed_at": {
+         "type": [
+          "null",
+          "string"
+         ]
+        }
+       },
+       "required": [
+        "file_id",
+        "size_bytes",
+        "sha256",
+        "reason",
+        "state",
+        "requested_at"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "next": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "entries"
+    ],
+    "additionalProperties": false
+   },
+   "DeletionLedgerReapplyRequest": {
+    "type": "object",
+    "properties": {
+     "entries": {
+      "type": [
+       "null",
+       "array"
+      ],
+      "items": {
+       "type": "object",
+       "properties": {
+        "file_id": {
+         "type": "string"
+        },
+        "size_bytes": {
+         "type": "integer"
+        },
+        "sha256": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "file_id",
+        "size_bytes",
+        "sha256"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "entries"
+    ],
+    "additionalProperties": false
+   },
+   "ReapplyResult": {
+    "type": "object",
+    "properties": {
+     "outcomes": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "deleted": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "outcomes",
+     "deleted"
+    ],
+    "additionalProperties": false
    }
   }
  }

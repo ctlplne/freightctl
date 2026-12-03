@@ -50,6 +50,11 @@ func TestRetentionContractMatchesTypesAndRoutes(t *testing.T) {
 		"FileDeletionRequest":    func() (*jsonschema.Schema, error) { return jsonschema.For[fileDeletionRequest](nil) },
 		"RetentionSweepRequest":  func() (*jsonschema.Schema, error) { return jsonschema.For[retentionSweepRequest](nil) },
 		"SweepResult":            func() (*jsonschema.Schema, error) { return jsonschema.For[custody.SweepResult](nil) },
+		"DeletionLedgerPage":     func() (*jsonschema.Schema, error) { return jsonschema.For[store.DeletionLedgerPage](nil) },
+		"DeletionLedgerReapplyRequest": func() (*jsonschema.Schema, error) {
+			return jsonschema.For[deletionLedgerReapplyRequest](nil)
+		},
+		"ReapplyResult": func() (*jsonschema.Schema, error) { return jsonschema.For[custody.ReapplyResult](nil) },
 	}
 	for name, build := range typed {
 		schema, err := build()

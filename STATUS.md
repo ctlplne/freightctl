@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F667](docs/qualification/evidence/F667-deletion-ledger-https-mcp.json)
+puts the shredding orders on HTTPS and MCP. Callers and agents read the ledger
+page by page and re-apply it in trays of at most 100 exact entries, each under
+their own credential.
+
 [F666](docs/qualification/evidence/F666-retention-restore-drill.json)
 runs the fire drill for real. Stock `pg_dump` backs up a throwaway database,
 and stock `pg_restore` brings it back after a later deletion. The deleted
