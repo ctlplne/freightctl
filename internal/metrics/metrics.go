@@ -216,6 +216,19 @@ func (r *Registry) Write(out io.Writer, gauges []Gauge) error {
 	fmt.Fprintln(w, "# HELP freightctl_process_start_time_seconds Unix time this metrics registry started.")
 	fmt.Fprintln(w, "# TYPE freightctl_process_start_time_seconds gauge")
 	fmt.Fprintf(w, "freightctl_process_start_time_seconds %s\n", number(float64(started.UnixNano())/1e9))
+	writeGauges(w, gauges)
+	return w.Flush()
+}
+
+// WriteGauges writes only the given gauges in the same exposition format.
+// Gauges sharing a name must be adjacent so each family has one TYPE line.
+func WriteGauges(out io.Writer, gauges []Gauge) error {
+	w := bufio.NewWriter(out)
+	writeGauges(w, gauges)
+	return w.Flush()
+}
+
+func writeGauges(w *bufio.Writer, gauges []Gauge) {
 	seen := map[string]bool{}
 	for _, g := range gauges {
 		if !seen[g.Name] {
@@ -228,5 +241,4 @@ func (r *Registry) Write(out io.Writer, gauges []Gauge) error {
 		}
 		fmt.Fprintf(w, "%s%s %s\n", g.Name, labels(g.Labels...), number(g.Value))
 	}
-	return w.Flush()
 }

@@ -59,7 +59,7 @@ export function asAttention(value: unknown, horizon: number): Attention {
     const items = s.items.map((rawItem) => {
       const item = exact(rawItem, ["resource_id", "at", "detail"], ["label"]);
       if (typeof item.resource_id !== "string" || !uuid(item.resource_id) || typeof item.detail !== "string" ||
-        !/^[a-z_]{1,16}(:[a-z_]{1,64}| after [0-9]{1,10} attempt\(s\)|)$|^missed [0-9]{1,10} window\(s\)$/.test(item.detail) || (item.label !== undefined && (typeof item.label !== "string" || item.label === "" || new TextEncoder().encode(item.label).length > 128 || /\p{Cc}/u.test(item.label)))) bad();
+        !/^[a-z_]{1,32}(:[a-z_]{1,64}| after [0-9]{1,10} attempt\(s\)|)$|^missed [0-9]{1,10} window\(s\)$/.test(item.detail) || (item.label !== undefined && (typeof item.label !== "string" || item.label === "" || new TextEncoder().encode(item.label).length > 128 || /\p{Cc}/u.test(item.label)))) bad();
       return { resource_id: item.resource_id, at: at(item.at), detail: item.detail, ...(item.label ? { label: item.label as string } : {}) };
     });
     return { kind: attentionKinds[i]!, visible: s.visible, items, truncated: s.truncated };

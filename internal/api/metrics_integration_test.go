@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -265,10 +266,6 @@ func checkShippedAlertRules(t *testing.T, scrape string) {
 // inline), and its inhibit rule must name alerts that exist.
 func checkShippedAlertRouting(t *testing.T) {
 	t.Helper()
-	rulesRaw, err := os.ReadFile("../../deploy/prometheus/freightctl-alerts.rules.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var rules struct {
 		Groups []struct {
 			Rules []struct {
@@ -277,8 +274,23 @@ func checkShippedAlertRouting(t *testing.T) {
 			}
 		}
 	}
-	if err = json.Unmarshal(rulesRaw, &rules); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"freightctl-alerts.rules.yml", "freightctl-attention.rules.yml"} {
+		rulesRaw, err := os.ReadFile("../../deploy/prometheus/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var one struct {
+			Groups []struct {
+				Rules []struct {
+					Alert  string
+					Labels map[string]string
+				}
+			}
+		}
+		if err = json.Unmarshal(rulesRaw, &one); err != nil {
+			t.Fatal(err)
+		}
+		rules.Groups = append(rules.Groups, one.Groups...)
 	}
 	raw, err := os.ReadFile("../../deploy/alertmanager/freightctl-alertmanager.yml")
 	if err != nil {
@@ -338,7 +350,9 @@ func checkShippedAlertRouting(t *testing.T) {
 		}
 		receivers[r.Name] = true
 	}
-	if !receivers[file.Route.Receiver] || file.Route.GroupWait == "" || file.Route.RepeatInterval == "" || len(file.Route.GroupBy) == 0 {
+	// Grouping by job keeps one tenant's attention scrape from being folded
+	// into another's page.
+	if !receivers[file.Route.Receiver] || file.Route.GroupWait == "" || file.Route.RepeatInterval == "" || !slices.Contains(file.Route.GroupBy, "job") {
 		t.Fatalf("root route: %+v", file.Route)
 	}
 	// Which receiver each severity reaches through the first matching child.

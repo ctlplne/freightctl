@@ -1,7 +1,7 @@
 {
   "route": {
     "receiver": "freightctl-ticket",
-    "group_by": ["alertname", "dependency"],
+    "group_by": ["alertname", "job", "dependency"],
     "group_wait": "30s",
     "group_interval": "5m",
     "repeat_interval": "4h",

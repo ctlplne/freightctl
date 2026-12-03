@@ -1982,7 +1982,8 @@
         "docs/qualification/evidence/F651-stock-prometheus-preparation.json",
         "docs/qualification/evidence/F652-otlp-span-export.json",
         "docs/qualification/evidence/F653-grafana-dashboard.json",
-        "docs/qualification/evidence/F654-alertmanager-delivery.json"
+        "docs/qualification/evidence/F654-alertmanager-delivery.json",
+        "docs/qualification/evidence/F655-attention-metrics-alerts.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"

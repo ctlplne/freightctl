@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "F655",
+  "observed_at": "2026-12-03",
+  "base_candidate": "cf73118",
+  "qualification_claim": false,
+  "scope": "Make the GOAL 18 alerts for missing files, deadlines, expiring identities, quarantine and stuck deliveries push-capable: the permission-filtered attention list as tenant-scoped Prometheus gauges plus shipped alert rules, and fix a browser validator that rejected a real attention state.",
+  "first_failures": [
+    "Web: the attention response validator allowed state words of at most 16 characters, but the database emits no_worker_claimed (17) for an overdue report schedule, so any overdue schedule made the whole Needs attention view fail with invalid_server_response. A new web test with no_worker_claimed and lease_expired failed red with invalid_server_response; widening the bound to 32 returned 290/290 green.",
+    "Mutation checks each failed TestAttentionMetricsCountByStateUnderCallerPermission and were restored: a 16-character state bound in the Go exporter (no_worker_claimed missing), a rule matching state \"stalled\" ('which the database never emits'), and a rule naming freightctl_attention_window_items ('which the attention endpoint does not export')."
+  ],
+  "contract": "GET /v1/tenants/{tenant}/partners/{partner}/attention/metrics uses the attention list's authority, horizon (3600..7776000) and audit admission slot, and writes Prometheus text 0.0.4 with no-store: freightctl_attention_horizon_seconds, freightctl_attention_visible{kind}, freightctl_attention_truncated{kind}, freightctl_attention_section_items{kind} for readable sections, and freightctl_attention_items{kind,state} where state is the detail's leading [a-z_]{1,32} word or 'other'. No resource IDs, account labels, tenant or partner IDs. deploy/prometheus/freightctl-attention.rules.yml ships ten rules; Alertmanager grouping now includes job so tenants' scrapes page separately, and the routing check covers both rule files.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU; Node web tests; no Prometheus, Alertmanager or Grafana process locally; no inference.",
+    "https": "Over real PostgreSQL and HTTPS, an administrator bearer scrape counts an expiring credential (credential_expiry/expires_soon) and an overdue schedule (report_schedule_overdue/no_worker_claimed), shows all six sections visible, applies horizon 7200, refuses horizon 60 (400) and no credential (401), and carries none of the tenant, partner, account, definition or schedule IDs, the account label or the token. A read/list participant sees six visible 0 and no counts. Exposition grammar and one TYPE per family are checked.",
+    "web": "290/290 web tests, tsc and the reproducible build check pass.",
+    "stock_preparation": "The prometheuspeer CI test now runs promtool check rules on the attention file (10 rules), adds a freightctl-attention scrape job with a real tenant bearer token file, and requires six visible sections and FreightctlCredentialExpiring pending or firing against a real expiring credential. go vet (integration,prometheuspeer) passes; not yet run natively."
+  },
+  "limits": "Stock Prometheus evaluation of the attention rules is owed until the native run is terminal and green. Counts are capped at 20 per section (truncated marks a lower bound). Worker-driven delivery, collection and check states feeding these alerts, resolved notifications, real pager integrations, publication, deployment and inference are not covered."
+}

@@ -91,6 +91,7 @@ func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) 
 	})
 	m.HandleFunc("GET /readyz", s.readiness)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/attention", s.attention)
+	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/attention/metrics", s.attentionMetrics)
 	m.Handle("POST /v1/tenants/{tenant}/partners/{partner}/mcp", s.mcpHandler())
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/checks/{file}/processing-contracts", s.checks)
 	for _, pattern := range []string{

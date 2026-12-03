@@ -59,6 +59,11 @@ test("attention reads the exact horizon and keeps hidden sections distinct from 
   body.sections[3].items = [{ resource_id: id(6), at: "2026-12-03T09:00:00.5Z", detail: "ambiguous after 3 attempt(s)" }];
   body.sections[2].items = [{ resource_id: id(7), at: "2026-12-03T09:00:00Z", detail: "missed 2 window(s)" }];
   body.sections[5].items = [{ resource_id: id(8), at: "2026-12-03T08:00:00Z", detail: "missed_deadline after 0 attempt(s)" }];
+  // Every state word the database emits must pass, including the longest.
+  body.sections[1].items = [
+    { resource_id: id(9), at: "2026-12-03T07:00:00Z", detail: "no_worker_claimed" },
+    { resource_id: id(10), at: "2026-12-03T07:30:00Z", detail: "lease_expired" },
+  ];
   body.sections[4] = { kind: "held_files", visible: false, items: [], truncated: false };
   t.set(body);
   const got = await t.api.attention(86400);
@@ -69,6 +74,7 @@ test("attention reads the exact horizon and keeps hidden sections distinct from 
   assert.equal(got.sections[4].visible, false);
   assert.equal(got.sections[5].kind, "collection_missing");
   assert.equal(got.sections[5].items[0].detail, "missed_deadline after 0 attempt(s)");
+  assert.equal(got.sections[1].items[0].detail, "no_worker_claimed");
 });
 test("attention rejects out-of-range horizons before any request", async () => {
   const t = transport();

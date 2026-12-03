@@ -852,6 +852,60 @@
           }
         }
       }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/attention/metrics": {
+      "get": {
+        "operationId": "getOperationalAttentionMetrics",
+        "summary": "The same attention list as Prometheus gauges for alerting",
+        "description": "Same authority, horizon and admission as getOperationalAttention. Prometheus text format 0.0.4 with families freightctl_attention_horizon_seconds, freightctl_attention_visible{kind}, freightctl_attention_truncated{kind}, freightctl_attention_section_items{kind} (readable sections only) and freightctl_attention_items{kind,state}, where state is the leading word of each item's detail (for example missed_deadline, expired, ambiguous, held, no_worker_claimed). Labels never carry resource IDs, account labels, tenant or partner IDs. A section the caller cannot read reads visible 0 and has no counts. deploy/prometheus/freightctl-attention.rules.yml alerts on these families.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "name": "horizon_seconds",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 3600,
+              "maximum": 7776000,
+              "default": 86400
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Prometheus exposition",
+            "content": {
+              "text/plain; version=0.0.4; charset=utf-8": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid horizon"
+          },
+          "401": {
+            "description": "Current authentication required"
+          },
+          "503": {
+            "description": "Audit operation admission busy"
+          }
+        }
+      }
     }
   },
   "components": {

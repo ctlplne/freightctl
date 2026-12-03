@@ -104,6 +104,7 @@ func (d *Disk) Capacity(incoming, maximum int64) error {
 		}
 	}
 }
+
 // MaxObjects is the custody root's object ceiling; Capacity refuses new
 // bytes at it.
 const MaxObjects = 10000

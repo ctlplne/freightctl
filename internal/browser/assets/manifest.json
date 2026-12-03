@@ -111,7 +111,7 @@
     },
     {
       "path": "web/src/attention-types.ts",
-      "sha256": "ccc33ce4d7b838e603e1a199f8381ca4601fbfae4ef0d4898f87d09f736a738a"
+      "sha256": "29c91422f8c91e84a84762ad663a93808cffdaa3622b1277df74bf2da031d6db"
     },
     {
       "path": "web/src/attention.tsx",
@@ -390,7 +390,7 @@
     },
     {
       "name": "app.js",
-      "sha256": "58be4fae4ff819f1a558a85149124684b39e98bf8f3a2041100d227c28884503",
+      "sha256": "c85c63f3b130c3e9a2a574fa65c48309bb531c2298293fef271d010d6643a833",
       "size": 977582
     },
     {

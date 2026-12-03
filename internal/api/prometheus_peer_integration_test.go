@@ -24,6 +24,7 @@ import (
 
 	"github.com/ctlplne/freightctl/internal/audit"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/store"
 )
 
 // The stock Prometheus image is pinned by digest in CI. It lints the shipped
@@ -34,7 +35,7 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 	if !strings.Contains(image, "@sha256:") {
 		t.Fatal("digest-pinned FREIGHTCTL_PROMETHEUS_IMAGE required")
 	}
-	service, scope, _, _ := browserAPI(t, time.Minute)
+	service, scope, admin, _ := browserAPI(t, time.Minute)
 	token := strings.Repeat("9f", 32)
 	server := httptest.NewUnstartedServer(NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: time.Minute, MetricsTokenDigest: secure.Digest([]byte(token))}))
 	server.StartTLS()
@@ -56,6 +57,20 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 		t.Fatal(err)
 	}
 	write("rules.yml", rules)
+	attentionRules, err := os.ReadFile("../../deploy/prometheus/freightctl-attention.rules.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("attention.rules.yml", attentionRules)
+	// The tenant attention scrape uses an ordinary tenant credential, so it
+	// counts only what that credential may read.
+	write("attention-token", admin.Bytes)
+	soon := time.Now().UTC().Add(2 * time.Hour).Truncate(time.Microsecond)
+	if _, err = service.DB.ChangeAccount(context.Background(), scope, "prometheus-peer-expiring", store.AccountCommand{Operation: "create", ID: secure.NewID(),
+		CredentialHash: secure.Digest([]byte("prometheus-peer-expiring")), Policy: &store.AccountPolicy{Label: "Expiring", Root: "/", Permissions: []string{"read"}, ExpiresAt: &soon}}); err != nil {
+		t.Fatal(err)
+	}
+	attentionPath := "/v1/tenants/" + scope.Tenant + "/partners/" + scope.Partner + "/attention/metrics"
 	target := strings.TrimPrefix(server.URL, "https://")
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -69,12 +84,16 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 	// Alertmanager runs the shipped routing file unchanged and pages a
 	// webhook this test owns, so Prometheus is told where it lives first.
 	pages := startStockAlertmanager(t, ctx, uid)
-	write("prometheus.yml", []byte(fmt.Sprintf(`{"global":{"scrape_interval":"1s","evaluation_interval":"1s"},"rule_files":["/work/rules.yml"],
+	write("prometheus.yml", []byte(fmt.Sprintf(`{"global":{"scrape_interval":"1s","evaluation_interval":"1s"},"rule_files":["/work/rules.yml","/work/attention.rules.yml"],
 "alerting":{"alertmanagers":[{"static_configs":[{"targets":[%q]}]}]},
 "scrape_configs":[{"job_name":"freightctl","scheme":"https","metrics_path":"/metrics",
 "authorization":{"type":"Bearer","credentials_file":"/work/token"},
 "tls_config":{"ca_file":"/work/ca.pem","server_name":"example.com"},
-"static_configs":[{"targets":[%q]}]}]}`, pages.address, target)))
+"static_configs":[{"targets":[%q]}]},
+{"job_name":"freightctl-attention","scrape_interval":"5s","scheme":"https","metrics_path":%q,
+"authorization":{"type":"Bearer","credentials_file":"/work/attention-token"},
+"tls_config":{"ca_file":"/work/ca.pem","server_name":"example.com"},
+"static_configs":[{"targets":[%q]}]}]}`, pages.address, target, attentionPath, target)))
 	docker := func(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
 		base := []string{"run", "--rm", "--network", "host", "--user", uid, "--read-only", "--tmpfs", "/tmp", "--memory", "512m", "--cpus", "1",
 			"-v", dir + ":/work:ro", "--entrypoint", args[0]}
@@ -89,6 +108,9 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 	}
 	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 9 rules found") {
 		t.Fatalf("promtool check rules: %v\n%s", err, out)
+	}
+	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/attention.rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 10 rules found") {
+		t.Fatalf("promtool check attention rules: %v\n%s", err, out)
 	}
 	if out, err := docker(ctx, nil, "promtool", "check", "config", "/work/prometheus.yml"); err != nil {
 		t.Fatalf("promtool check config: %v\n%s", err, out)
@@ -144,11 +166,15 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 		deps := query(`freightctl_dependency_up == 1`)
 		quota := query(`freightctl_custody_quota_bytes == ` + strconv.FormatInt(service.MaxStored, 10))
 		rulesLoaded := query(`count(ALERTS) >= 0 or vector(0)`)
-		if len(up) == 1 && len(deps) == 2 && len(quota) == 1 && rulesLoaded != nil {
+		// The expiring credential must reach a real rule evaluation, not
+		// only a scrape: the alert stays pending until its for: 5m elapses.
+		sections := query(`freightctl_attention_visible{job="freightctl-attention"} == 1`)
+		expiring := query(`ALERTS{alertname="FreightctlCredentialExpiring",alertstate=~"pending|firing"}`)
+		if len(up) == 1 && len(deps) == 2 && len(quota) == 1 && rulesLoaded != nil && len(sections) == 6 && len(expiring) == 1 {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("stock Prometheus did not scrape freightctl: up=%d deps=%d quota=%d\n%s", len(up), len(deps), len(quota), promLog.String())
+			t.Fatalf("stock Prometheus did not scrape freightctl: up=%d deps=%d quota=%d attention sections=%d expiring alerts=%d\n%s", len(up), len(deps), len(quota), len(sections), len(expiring), promLog.String())
 		}
 		time.Sleep(time.Second)
 	}
@@ -161,6 +187,9 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 	resp.Body.Close()
 	if !bytes.Contains(raw, []byte(`"FreightctlDependencyDown"`)) || !bytes.Contains(raw, []byte(`"health":"ok"`)) || bytes.Contains(raw, []byte(`"health":"err"`)) {
 		t.Fatalf("rules not loaded healthy: %s", raw)
+	}
+	if !bytes.Contains(raw, []byte(`"FreightctlExpectedFileMissing"`)) || !bytes.Contains(raw, []byte(`"freightctl-attention"`)) {
+		t.Fatalf("attention rules not loaded: %s", raw)
 	}
 	t.Log("stock Prometheus scraped freightctl over TLS with the bearer token and loaded all rules healthy")
 	if grafana := os.Getenv("FREIGHTCTL_GRAFANA_IMAGE"); grafana != "" {

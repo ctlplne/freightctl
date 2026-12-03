@@ -1,0 +1,109 @@
+{
+  "groups": [
+    {
+      "name": "freightctl-attention",
+      "rules": [
+        {
+          "alert": "FreightctlAttentionSectionHidden",
+          "expr": "freightctl_attention_visible == 0",
+          "for": "15m",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "The attention scrape cannot read {{ $labels.kind }}",
+            "description": "The credential Prometheus uses may not read this section, so its alerts can never fire. Grant that account the section's read authority or accept the gap explicitly."
+          }
+        },
+        {
+          "alert": "FreightctlExpectedFileMissing",
+          "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"collection_missing\",state=~\"missed_deadline|expired|attention\"}) > 0",
+          "for": "1m",
+          "labels": {"severity": "critical"},
+          "annotations": {
+            "summary": "{{ $value }} expected partner file(s) did not arrive by the deadline",
+            "description": "A collection passed its cutoff, expired or needs a person. Open Needs attention, section Expected files not collected, then contact the partner or cancel the collection."
+          }
+        },
+        {
+          "alert": "FreightctlExpectedFileDeadlineSoon",
+          "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"collection_missing\",state=\"deadline_soon\"}) > 0",
+          "for": "5m",
+          "labels": {"severity": "info"},
+          "annotations": {
+            "summary": "{{ $value }} expected partner file(s) not yet collected within the look-ahead window",
+            "description": "The cutoff is inside freightctl_attention_horizon_seconds and the file has not been collected. Nothing has failed yet."
+          }
+        },
+        {
+          "alert": "FreightctlCredentialExpired",
+          "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"credential_expiry\",state=\"expired\"}) > 0",
+          "for": "1m",
+          "labels": {"severity": "critical"},
+          "annotations": {
+            "summary": "{{ $value }} unrevoked credential(s) have expired",
+            "description": "Partners using them are now refused. Rotate the credential or revoke it if the partner is gone."
+          }
+        },
+        {
+          "alert": "FreightctlCredentialExpiring",
+          "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"credential_expiry\",state=\"expires_soon\"}) > 0",
+          "for": "5m",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "{{ $value }} credential(s) expire inside the look-ahead window",
+            "description": "Rotate them before freightctl_attention_horizon_seconds runs out, or the partner will be refused."
+          }
+        },
+        {
+          "alert": "FreightctlFilesHeld",
+          "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"held_files\"}) > 0",
+          "for": "5m",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "{{ $value }} file(s) are held, rejected or failed by intake checks",
+            "description": "Quarantined or rejected bytes are never published. Open Needs attention, section Held files, and release, recheck or discard each one."
+          }
+        },
+        {
+          "alert": "FreightctlDeliveryAmbiguous",
+          "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"delivery_attention\",state=\"ambiguous\"}) > 0",
+          "for": "1m",
+          "labels": {"severity": "critical"},
+          "annotations": {
+            "summary": "{{ $value }} deliveries have an unknown outcome",
+            "description": "The receiver may or may not have the file. freightctl will not resend on its own; reconcile with the receiver, then retry or close."
+          }
+        },
+        {
+          "alert": "FreightctlDeliveryStuck",
+          "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"delivery_attention\",state=~\"blocked|retry\"}) > 0",
+          "for": "15m",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "{{ $value }} deliveries are blocked or waiting to retry",
+            "description": "Check the delivery status for the refusal reason (approval, binding, destination) and fix the cause before the next attempt."
+          }
+        },
+        {
+          "alert": "FreightctlReportScheduleOverdue",
+          "expr": "sum by (job, instance) (freightctl_attention_section_items{kind=\"report_schedule_overdue\"}) > 0",
+          "for": "5m",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "{{ $value }} report schedule(s) are past due with no worker running them",
+            "description": "No report worker holds a live lease. Start or restart the activity report worker; the next poll will otherwise record missed windows."
+          }
+        },
+        {
+          "alert": "FreightctlReportWindowsMissed",
+          "expr": "sum by (job, instance) (freightctl_attention_section_items{kind=\"report_windows_missed\"}) > 0",
+          "for": "1m",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "Scheduled report windows were missed inside the look-ahead window",
+            "description": "Missed windows are journaled, not silently skipped. Check why the report worker was not running and whether the missing reports must be produced by hand."
+          }
+        }
+      ]
+    }
+  ]
+}
