@@ -306,7 +306,7 @@ func TestActivityReportCLIRecountsScopedEventsAgainstHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	var attention store.Attention
-	if json.Unmarshal(out.Bytes(), &attention) != nil || attention.Horizon != 3600 || len(attention.Sections) != 6 {
+	if json.Unmarshal(out.Bytes(), &attention) != nil || attention.Horizon != 3600 || len(attention.Sections) != 7 {
 		t.Fatalf("CLI attention: %s", out.Bytes())
 	}
 	for _, section := range attention.Sections {

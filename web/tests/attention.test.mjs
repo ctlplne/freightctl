@@ -22,6 +22,7 @@ const kinds = [
   "delivery_attention",
   "held_files",
   "collection_missing",
+  "arrival_missing",
 ];
 function response() {
   return {
@@ -64,6 +65,10 @@ test("attention reads the exact horizon and keeps hidden sections distinct from 
     { resource_id: id(9), at: "2026-12-03T07:00:00Z", detail: "no_worker_claimed" },
     { resource_id: id(10), at: "2026-12-03T07:30:00Z", detail: "lease_expired" },
   ];
+  body.sections[6].items = [
+    { resource_id: id(11), label: "Daily settlement", at: "2026-12-03T06:00:00Z", detail: "missed_deadline after 0 probe(s)" },
+    { resource_id: id(12), at: "2026-12-03T06:30:00Z", detail: "late after 3 probe(s)" },
+  ];
   body.sections[4] = { kind: "held_files", visible: false, items: [], truncated: false };
   t.set(body);
   const got = await t.api.attention(86400);
@@ -75,6 +80,9 @@ test("attention reads the exact horizon and keeps hidden sections distinct from 
   assert.equal(got.sections[5].kind, "collection_missing");
   assert.equal(got.sections[5].items[0].detail, "missed_deadline after 0 attempt(s)");
   assert.equal(got.sections[1].items[0].detail, "no_worker_claimed");
+  assert.equal(got.sections[6].kind, "arrival_missing");
+  assert.equal(got.sections[6].items[0].label, "Daily settlement");
+  assert.equal(got.sections[6].items[1].detail, "late after 3 probe(s)");
 });
 test("attention rejects out-of-range horizons before any request", async () => {
   const t = transport();
@@ -96,6 +104,7 @@ test("attention rejects responses that could hide work or smuggle data", async (
     (b) => (b.sections[0].items = [{ resource_id: "not-a-uuid", at: "2026-12-03T12:00:00Z", detail: "expired" }]),
     (b) => (b.sections[0].items = [{ resource_id: id(5), at: "yesterday", detail: "expired" }]),
     (b) => (b.sections[0].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "<script>" }]),
+    (b) => (b.sections[6].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "late after 3 tries(s)" }]),
     (b) => (b.sections[0].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "expired", payload: "secret" }]),
     (b) => (b.sections[0].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "expired", label: "x".repeat(129) }]),
     (b) => (b.sections[0].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "expired", label: "a\u0007b" }]),

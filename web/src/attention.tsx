@@ -10,6 +10,7 @@ const titles: Record<AttentionKind, [string, string]> = {
   report_windows_missed: ["Report windows missed", "Windows the worker journaled as missed inside the horizon. They are never backfilled; request a one-time signed report if you need that period."],
   delivery_attention: ["Deliveries needing a decision", "Ambiguous deliveries (the receiver may or may not have the file), blocked deliveries and those waiting to retry. Check the delivery receipt before acting."],
   collection_missing: ["Expected files not collected", "Partner collections past or near their cutoff without a captured file. A past-cutoff collection is never retried by itself; contact the partner or start a new collection."],
+  arrival_missing: ["Scheduled files late or missing", "Calendar-expected partner files past their late boundary, past their arrival cutoff, recorded missing, ready but never run, or blocked by a failed probe. A cutoff nobody recorded usually means the schedule worker is stopped."],
   held_files: ["Files held by intake checks", "Files under your root that intake checks held, rejected or failed. Review the check evidence, then rerun or make a separate release decision."],
 };
 const horizons: [number, string][] = [

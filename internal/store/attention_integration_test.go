@@ -126,7 +126,7 @@ func TestAttentionListsExpiringCredentialsOverdueAndMissedReportsByPermission(t 
 	for _, s := range a.Sections {
 		sections[s.Kind] = s
 	}
-	if a.Horizon != 86400 || len(a.Sections) != 6 {
+	if a.Horizon != 86400 || len(a.Sections) != 7 {
 		t.Fatalf("attention shape: %+v", a)
 	}
 	expiry := sections["credential_expiry"]
@@ -156,7 +156,7 @@ func TestAttentionListsExpiringCredentialsOverdueAndMissedReportsByPermission(t 
 	}
 	child := Scope{Tenant: f.scope.Tenant, Partner: f.scope.Partner, TokenHash: reader.CredentialHash}
 	limited, err := f.db.Attention(f.ctx, child, 24*time.Hour)
-	if err != nil || len(limited.Sections) != 6 {
+	if err != nil || len(limited.Sections) != 7 {
 		t.Fatalf("limited attention: %+v %v", limited, err)
 	}
 	for _, s := range limited.Sections {

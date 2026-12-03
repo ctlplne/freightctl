@@ -5,6 +5,21 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F678](docs/qualification/evidence/F678-scheduled-arrival-attention.json) puts
+calendar-expected files on the operator's **Attention** list (O-MONITOR). A
+scheduled arrival is like a delivery van due at 9:00. The new `arrival_missing`
+section says when it is `late`, when the cutoff passed with nobody writing it
+down (`missed_deadline`, which is how a stopped schedule worker looks), when
+the cutoff was recorded `missing`, when a ready file `expired` unrun, and when a
+failed probe waits for a retry (`attention`). The instants come from the
+database, not the worker. The same counts feed Prometheus metrics and two new
+shipped alerts. Before this, only ad hoc collections were listed. A long
+schedule name or a "probe(s)" detail would also have broken the browser view;
+both are fixed and tested. O-MONITOR now links its F639–F655 evidence and moves
+to implementing. Still owed: failed-probe and expired arrivals driven end to
+end, stock Prometheus evaluation in CI, and a licensed JSCAPE comparison.
+Notifications rely on stock Alertmanager's retries, not a freightctl sender.
+
 [F677](docs/qualification/evidence/F677-secure-forms.json) adds secure forms
 ([docs/forms.md](docs/forms.md)). A secure form works like a locked drop box
 with a printed form on it. The owner picks the questions, the folder the box

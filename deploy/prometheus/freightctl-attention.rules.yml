@@ -34,6 +34,26 @@
           }
         },
         {
+          "alert": "FreightctlScheduledFileMissing",
+          "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"arrival_missing\",state=~\"missed_deadline|missing|expired\"}) > 0",
+          "for": "1m",
+          "labels": {"severity": "critical"},
+          "annotations": {
+            "summary": "{{ $value }} calendar-expected partner file(s) missed their arrival or run cutoff",
+            "description": "missed_deadline means the cutoff passed and no worker recorded it, so check the schedule worker first. missing means no ready manifest was observed by the cutoff; expired means the file was ready but never admitted. Open Needs attention, section Scheduled files late or missing, then contact the partner."
+          }
+        },
+        {
+          "alert": "FreightctlScheduledFileLate",
+          "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"arrival_missing\",state=~\"late|attention\"}) > 0",
+          "for": "5m",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "{{ $value }} calendar-expected partner file(s) late or blocked by a failed probe",
+            "description": "late means past the late boundary and still not observed; the cutoff has not passed. attention means a probe hit a connection, host identity or manifest failure and waits for an explicit retry."
+          }
+        },
+        {
           "alert": "FreightctlCredentialExpired",
           "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"credential_expiry\",state=\"expired\"}) > 0",
           "for": "1m",

@@ -27,7 +27,7 @@ func TestAttentionHTTPSFiltersSectionsByCallerPermission(t *testing.T) {
 	path := "/v1/tenants/" + scope.Tenant + "/partners/" + scope.Partner + "/attention"
 	_, raw := exchangeAPIRequest(t, server, "GET", path+"?horizon_seconds=7200", cookie, nil, nil, 200)
 	var a store.Attention
-	if json.Unmarshal(raw, &a) != nil || a.Horizon != 7200 || len(a.Sections) != 6 {
+	if json.Unmarshal(raw, &a) != nil || a.Horizon != 7200 || len(a.Sections) != 7 {
 		t.Fatalf("attention: %s", raw)
 	}
 	for _, s := range a.Sections {
@@ -40,7 +40,7 @@ func TestAttentionHTTPSFiltersSectionsByCallerPermission(t *testing.T) {
 	}
 	reader, _ := exchangeAPIParticipant(t, server, "/v1/tenants/"+scope.Tenant+"/partners/"+scope.Partner, cookie, csrf, []string{"read", "list"})
 	_, raw = exchangeAPIRequest(t, server, "GET", path, nil, map[string]string{"Authorization": "Bearer " + string(reader.Bytes)}, nil, 200)
-	if json.Unmarshal(raw, &a) != nil || a.Horizon != 86400 || len(a.Sections) != 6 {
+	if json.Unmarshal(raw, &a) != nil || a.Horizon != 86400 || len(a.Sections) != 7 {
 		t.Fatalf("reader attention: %s", raw)
 	}
 	for _, s := range a.Sections {
@@ -93,7 +93,7 @@ func TestAttentionMetricsCountByStateUnderCallerPermission(t *testing.T) {
 			t.Fatalf("missing %q in:\n%s", want, body)
 		}
 	}
-	for _, kind := range []string{"credential_expiry", "report_schedule_overdue", "report_windows_missed", "delivery_attention", "held_files", "collection_missing"} {
+	for _, kind := range []string{"credential_expiry", "report_schedule_overdue", "report_windows_missed", "delivery_attention", "held_files", "collection_missing", "arrival_missing"} {
 		if !strings.Contains(body, `freightctl_attention_visible{kind="`+kind+`"} 1`+"\n") {
 			t.Fatalf("%s not visible to the administrator:\n%s", kind, body)
 		}
@@ -118,7 +118,7 @@ func TestAttentionMetricsCountByStateUnderCallerPermission(t *testing.T) {
 	reader, _ := exchangeAPIParticipant(t, server, "/v1/tenants/"+scope.Tenant+"/partners/"+scope.Partner, cookie, csrf, []string{"read", "list"})
 	_, raw = exchangeAPIRequest(t, server, "GET", path, nil, map[string]string{"Authorization": "Bearer " + string(reader.Bytes)}, nil, 200)
 	if strings.Contains(string(raw), "freightctl_attention_items{") || strings.Contains(string(raw), "freightctl_attention_section_items{") ||
-		strings.Count(string(raw), "} 0\n") != 12 || strings.Contains(string(raw), "_visible{kind=\"held_files\"} 1") {
+		strings.Count(string(raw), "} 0\n") != 14 || strings.Contains(string(raw), "_visible{kind=\"held_files\"} 1") {
 		t.Fatalf("reader attention metrics:\n%s", raw)
 	}
 	checkExposition(t, string(raw), "freightctl_attention_")
@@ -171,9 +171,9 @@ func checkShippedAttentionRules(t *testing.T, scrape string) {
 	if err = d.Decode(&file); err != nil || len(file.Groups) != 1 || len(file.Groups[0].Rules) < 8 {
 		t.Fatalf("attention rule file: %v", err)
 	}
-	kinds := map[string]bool{"credential_expiry": true, "report_schedule_overdue": true, "report_windows_missed": true, "delivery_attention": true, "held_files": true, "collection_missing": true}
+	kinds := map[string]bool{"credential_expiry": true, "report_schedule_overdue": true, "report_windows_missed": true, "delivery_attention": true, "held_files": true, "collection_missing": true, "arrival_missing": true}
 	states := map[string]bool{"expires_soon": true, "expired": true, "no_worker_claimed": true, "lease_expired": true, "missed": true, "ambiguous": true,
-		"blocked": true, "retry": true, "held": true, "rejected": true, "failed": true, "missed_deadline": true, "deadline_soon": true, "attention": true}
+		"blocked": true, "retry": true, "held": true, "rejected": true, "failed": true, "missed_deadline": true, "deadline_soon": true, "attention": true, "late": true, "missing": true}
 	metric := regexp.MustCompile(`\b(freightctl_[a-z_]+)`)
 	matcher := regexp.MustCompile(`\b(kind|state)(=~|=)"([^"]*)"`)
 	seen := map[string]bool{}

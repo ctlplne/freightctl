@@ -14,7 +14,7 @@ import (
 func collectionAttention(t *testing.T, f *fixture, scope store.Scope) store.AttentionSection {
 	t.Helper()
 	a, err := f.s.Custody.DB.Attention(f.ctx, scope, 2*time.Hour)
-	if err != nil || len(a.Sections) != 6 {
+	if err != nil || len(a.Sections) != 7 {
 		t.Fatalf("attention: %+v %v", a, err)
 	}
 	for _, s := range a.Sections {

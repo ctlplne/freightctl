@@ -2924,8 +2924,18 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J06",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F639-operational-attention.json",
+        "docs/qualification/evidence/F640-delivery-and-held-attention.json",
+        "docs/qualification/evidence/F641-browser-attention.json",
+        "docs/qualification/evidence/F647-missing-file-attention.json",
+        "docs/qualification/evidence/F648-dependency-and-capacity-metrics.json",
+        "docs/qualification/evidence/F650-prometheus-alert-rules.json",
+        "docs/qualification/evidence/F654-alertmanager-delivery.json",
+        "docs/qualification/evidence/F655-attention-metrics-alerts.json",
+        "docs/qualification/evidence/F678-scheduled-arrival-attention.json"
+      ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison"
       ]

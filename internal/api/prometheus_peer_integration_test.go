@@ -118,7 +118,7 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 9 rules found") {
 		t.Fatalf("promtool check rules: %v\n%s", err, out)
 	}
-	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/attention.rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 10 rules found") {
+	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/attention.rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 12 rules found") {
 		t.Fatalf("promtool check attention rules: %v\n%s", err, out)
 	}
 	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/freightctl-canary.rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 5 rules found") {
@@ -186,7 +186,7 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 		// only a scrape: the alert stays pending until its for: 5m elapses.
 		sections := query(`freightctl_attention_visible{job="freightctl-attention"} == 1`)
 		expiring := query(`ALERTS{alertname="FreightctlCredentialExpiring",alertstate=~"pending|firing"}`)
-		if len(up) == 1 && len(deps) == 2 && len(quota) == 1 && rulesLoaded != nil && len(sections) == 6 && len(expiring) == 1 {
+		if len(up) == 1 && len(deps) == 2 && len(quota) == 1 && rulesLoaded != nil && len(sections) == 7 && len(expiring) == 1 {
 			break
 		}
 		if time.Now().After(deadline) {

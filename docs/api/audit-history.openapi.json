@@ -803,7 +803,7 @@
       "get": {
         "operationId": "getOperationalAttention",
         "summary": "Permission-filtered items an operator should act on soon",
-        "description": "One repeatable-read observation. credential_expiry needs root admin and accounts_manage; report sections need root audit_read and show only the caller's schedules. At most 20 items per section. delivery_attention needs root read and deliver and lists the caller's ambiguous, blocked or retrying deliveries. held_files needs write, check_run or check_release and lists the caller's held, rejected or failed intake checks under their root. collection_missing needs workflow_manage, workflow_approve or workflow_execute and lists the caller's collections past or within the horizon of their cutoff, attention collections, and collections expired within the horizon.",
+        "description": "One repeatable-read observation. credential_expiry needs root admin and accounts_manage; report sections need root audit_read and show only the caller's schedules. At most 20 items per section. delivery_attention needs root read and deliver and lists the caller's ambiguous, blocked or retrying deliveries. held_files needs write, check_run or check_release and lists the caller's held, rejected or failed intake checks under their root. collection_missing needs workflow_manage, workflow_approve or workflow_execute and lists the caller's collections past or within the horizon of their cutoff, attention collections, and collections expired within the horizon. arrival_missing needs the same workflow authority and lists the caller's calendar-expected files that are late, passed their arrival cutoff unrecorded (missed_deadline), were recorded missing or expired within the horizon, or need a probe retry (attention).",
         "security": [
           {
             "bearerAuth": []
@@ -1500,7 +1500,8 @@
                     "report_windows_missed",
                     "delivery_attention",
                     "held_files",
-                    "collection_missing"
+                    "collection_missing",
+                    "arrival_missing"
                   ]
                 },
                 "visible": {
