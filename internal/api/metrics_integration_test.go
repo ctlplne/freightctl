@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"os"
 	"log/slog"
 	"sync"
 	"net/http"
@@ -167,6 +168,7 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 	if strings.Contains(out, `route="/metrics"`) {
 		t.Fatal("scrapes counted as application traffic")
 	}
+	checkShippedAlertRules(t, out)
 	// Losing custody storage shows as a dependency down, not a failed scrape.
 	if err := service.Disk.Close(); err != nil {
 		t.Fatal(err)
@@ -201,3 +203,49 @@ func (b *lockedBuffer) String() string {
 var secureIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 func secureID(v string) bool { return secureIDPattern.MatchString(v) }
+
+// The shipped rule file is JSON-flow YAML. Every metric a rule names must be
+// declared by a real scrape, so a renamed metric cannot silently disable an
+// alert. PromQL semantics still need promtool.
+func checkShippedAlertRules(t *testing.T, scrape string) {
+	t.Helper()
+	raw, err := os.ReadFile("../../deploy/prometheus/freightctl-alerts.rules.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Groups []struct {
+			Name  string
+			Rules []struct {
+				Alert, Expr, For string
+				Labels           map[string]string
+				Annotations      map[string]string
+			}
+		}
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err = d.Decode(&file); err != nil || len(file.Groups) != 1 || len(file.Groups[0].Rules) < 8 {
+		t.Fatalf("rule file: %v", err)
+	}
+	metric := regexp.MustCompile(`\b(freightctl_[a-z_]+)`)
+	seen := map[string]bool{}
+	for _, r := range file.Groups[0].Rules {
+		if !regexp.MustCompile(`^Freightctl[A-Z][A-Za-z]+$`).MatchString(r.Alert) || seen[r.Alert] || r.Expr == "" ||
+			(r.For != "" && !regexp.MustCompile(`^[0-9]+[smh]$`).MatchString(r.For)) ||
+			!map[string]bool{"critical": true, "warning": true, "info": true}[r.Labels["severity"]] ||
+			r.Annotations["summary"] == "" || r.Annotations["description"] == "" || len(r.Labels) != 1 || len(r.Annotations) != 2 {
+			t.Fatalf("malformed rule %+v", r)
+		}
+		seen[r.Alert] = true
+		names := metric.FindAllString(r.Expr, -1)
+		if len(names) == 0 {
+			t.Fatalf("%s names no freightctl metric", r.Alert)
+		}
+		for _, name := range names {
+			if !strings.Contains(scrape, "# TYPE "+name+" ") {
+				t.Fatalf("%s references %s, which the server does not export", r.Alert, name)
+			}
+		}
+	}
+}

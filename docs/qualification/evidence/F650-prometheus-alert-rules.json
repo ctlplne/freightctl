@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "id": "F650",
+  "observed_at": "2026-12-03",
+  "base_candidate": "b1ec5e4",
+  "qualification_claim": false,
+  "scope": "Ship Prometheus alert rules for the GOAL alert list items that metrics now carry: lost dependencies, readiness, capacity, server errors and pool pressure.",
+  "first_failures": [
+    "Mutation check: renaming freightctl_custody_objects to freightctl_custody_object_count in one rule made the test fail with 'FreightctlCustodyObjectsNearLimit references freightctl_custody_object_count, which the server does not export'; restoring the file returned green."
+  ],
+  "contract": "deploy/prometheus/freightctl-alerts.rules.yml (JSON flow style, valid YAML) holds one group of nine rules, each with a Freightctl-prefixed unique name, an expression over exported metrics, an optional 's/m/h' for duration, exactly one severity label (critical, warning or info) and exactly summary and description annotations that say what to check next.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU, Go httptest TLS server; no model runtime or local inference.",
+    "https": "TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers decodes the rule file strictly (unknown fields refused) and checks that every freightctl_ metric each rule names has a TYPE line in a real authorized scrape."
+  },
+  "limits": "PromQL syntax and semantics are not checked: no promtool or Prometheus server is installed locally and none was downloaded. No Alertmanager routing or alert delivery to people, dashboards, native CI replay, publication, deployment or inference."
+}

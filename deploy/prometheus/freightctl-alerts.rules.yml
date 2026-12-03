@@ -1,0 +1,98 @@
+{
+  "groups": [
+    {
+      "name": "freightctl",
+      "rules": [
+        {
+          "alert": "FreightctlDependencyDown",
+          "expr": "freightctl_dependency_up == 0",
+          "for": "1m",
+          "labels": {"severity": "critical"},
+          "annotations": {
+            "summary": "freightctl cannot reach {{ $labels.dependency }}",
+            "description": "Transfers that need {{ $labels.dependency }} will fail. Check the database or custody storage, then GET /readyz for the exact failed check."
+          }
+        },
+        {
+          "alert": "FreightctlNotReady",
+          "expr": "freightctl_readiness_last_probe == 0",
+          "for": "2m",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "freightctl readiness probe failed",
+            "description": "The last /readyz probe was not ready. Its response names the failed check (database, runtime role, row security, schema, writer isolation or storage)."
+          }
+        },
+        {
+          "alert": "FreightctlCustodyBytesNearQuota",
+          "expr": "freightctl_custody_stored_bytes / freightctl_custody_quota_bytes > 0.8",
+          "for": "10m",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "freightctl custody storage is over 80% of its byte quota",
+            "description": "New bytes are refused at the quota. Remove expired files under retention policy or raise --max-stored-bytes with matching disk."
+          }
+        },
+        {
+          "alert": "FreightctlCustodyObjectsNearLimit",
+          "expr": "freightctl_custody_objects / freightctl_custody_object_limit > 0.8",
+          "for": "10m",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "freightctl custody storage is over 80% of its object limit",
+            "description": "New bytes are refused at the object limit even when bytes remain."
+          }
+        },
+        {
+          "alert": "FreightctlCapacityBusy",
+          "expr": "rate(freightctl_http_rejected_total{reason=\"capacity_busy\"}[5m]) > 0",
+          "for": "10m",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "freightctl is refusing requests for lack of admission slots",
+            "description": "Clients receive 503 capacity_busy. Compare freightctl_http_in_flight with freightctl_http_capacity and look for slow routes in freightctl_http_request_duration_seconds."
+          }
+        },
+        {
+          "alert": "FreightctlServerErrors",
+          "expr": "sum(rate(freightctl_http_requests_total{code=\"5xx\"}[5m])) / sum(rate(freightctl_http_requests_total[5m])) > 0.05",
+          "for": "10m",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "More than 5% of freightctl requests end in a server error",
+            "description": "Search the request log for level ERROR; each line carries request_id, route and trace_id."
+          }
+        },
+        {
+          "alert": "FreightctlDatabasePoolWaiting",
+          "expr": "rate(freightctl_db_pool_waited_acquires_total[5m]) > 1",
+          "for": "10m",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "freightctl requests are waiting for PostgreSQL connections",
+            "description": "The pool is a bottleneck. Compare freightctl_db_pool_connections with freightctl_db_pool_max_connections."
+          }
+        },
+        {
+          "alert": "FreightctlMetricsSeriesDropped",
+          "expr": "increase(freightctl_metrics_series_dropped_total[15m]) > 0",
+          "labels": {"severity": "info"},
+          "annotations": {
+            "summary": "freightctl stopped recording new request label sets",
+            "description": "The 4096 label-set bound was reached; request counts for new routes are no longer recorded until restart."
+          }
+        },
+        {
+          "alert": "FreightctlScrapeUnauthorized",
+          "expr": "rate(freightctl_http_rejected_total{reason=\"metrics_unauthorized\"}[5m]) > 0",
+          "for": "15m",
+          "labels": {"severity": "info"},
+          "annotations": {
+            "summary": "Something is calling /metrics without the scrape token",
+            "description": "Either the scraper's credentials_file no longer matches --metrics-token-file, or an unexpected client is probing the endpoint."
+          }
+        }
+      ]
+    }
+  ]
+}

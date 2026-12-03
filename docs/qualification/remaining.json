@@ -1480,6 +1480,7 @@
         "docs/qualification/evidence/F647-missing-file-attention.json",
         "docs/qualification/evidence/F648-dependency-and-capacity-metrics.json",
         "docs/qualification/evidence/F649-ca47a3e-terminal-ci.json",
+        "docs/qualification/evidence/F650-prometheus-alert-rules.json",
         "docs/qualification/evidence/F004-virtual-namespace.json",
         "docs/qualification/evidence/F005-sftp-exchange.json",
         "docs/qualification/evidence/F006-upload-checkpoints.json",
@@ -1532,6 +1533,7 @@
         "docs/qualification/evidence/F373-ssh-participant-identity.json"
       ],
       "remaining_details": [
+        "F650 ships nine Prometheus alert rules (dependency down, not ready, custody bytes/objects near limit, capacity refusals, server errors, pool waits, dropped series, unauthorized scrapes) checked against a real scrape for metric names. promtool/PromQL validation, Alertmanager delivery and dashboards remain owed.",
         "F648 adds dependency_up (PostgreSQL, custody storage) and custody byte/object usage against their limits to the token-protected metrics; lost storage reads 0 while scrapes still answer. Shipped alert rules, alert delivery, a stock Prometheus scrape and a scanner dependency gauge remain owed.",
         "F647 adds collection_missing to attention: collections past cutoff (which otherwise sit silently as queued forever), near cutoff, in attention or recently expired, under collection list authority, proven with real collections on PostgreSQL and in the browser view. Worker-driven attention/expired cases, alert delivery, capacity, quarantine and lost-dependency alarms remain owed.",
         "F646 continues strictly valid W3C traceparent headers into request logs (trace_id, fresh span_id, parent_span_id) and starts fresh traces for anything else, proven over HTTPS on real PostgreSQL. OTLP span export, outbound propagation and protocol-level correlation remain owed.",

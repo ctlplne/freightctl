@@ -1977,7 +1977,8 @@
         "docs/qualification/evidence/F646-trace-context-logs.json",
         "docs/qualification/evidence/F647-missing-file-attention.json",
         "docs/qualification/evidence/F648-dependency-and-capacity-metrics.json",
-        "docs/qualification/evidence/F649-ca47a3e-terminal-ci.json"
+        "docs/qualification/evidence/F649-ca47a3e-terminal-ci.json",
+        "docs/qualification/evidence/F650-prometheus-alert-rules.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
