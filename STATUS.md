@@ -5,6 +5,12 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F665](docs/qualification/evidence/F665-deletion-ledger.json) keeps a
+copy of the shredding orders outside the backups. `retention-ledger-export`
+lists every deleted file's ID, size and SHA-256. After a whole-system restore,
+`retention-ledger-reapply` deletes those exact files again, still blocked by
+legal holds.
+
 [F664](docs/qualification/evidence/F664-restore-resurrection-guard.json)
 stops a backup from quietly undoing a deletion. Restoring a carried bundle
 into the same partner is refused for a file whose bytes that partner deleted,

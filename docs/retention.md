@@ -115,14 +115,46 @@ still replays, because it describes a separate copy made earlier; delete
 that copy on its own if it must go too. Another partner or tenant cannot see
 this partner's deletions, so a restore there is that custodian's decision.
 
+## Deletion ledger for whole-system restores
+
+A whole-system restore (database and custody from the same earlier moment)
+brings back the bytes and also forgets that they were deleted. Think of the
+ledger as a copy of the shredding orders kept in a different building: after
+the archive is restored from an old copy, you hand the same orders to the
+shredder again.
+
+`freightctl retention-ledger-export --output <new file>` writes every
+tombstone of this partner (file ID, size, SHA-256, reason, state, times) to a
+new private read-only file and never overwrites one. It needs root `admin`,
+`inspect` or `audit_read`. Keep it outside the backups it protects against,
+and export again after deletions.
+
+After a restore, `freightctl retention-ledger-reapply --request-file <ledger>
+--idempotency-key <prefix>` (root `admin` and `manage_paths`, like
+`file-delete`) refuses a ledger for another tenant or partner, then reports
+one outcome per entry:
+
+- `deleted`: the file was back with the exact size and SHA-256, and ordinary
+  deletion removed it again (`resumed` if a deletion was half done).
+- `already_deleted`: the restore kept the tombstone; nothing to do.
+- `absent`: no such file here.
+- `digest_mismatch`: this file ID names different bytes, so nothing is
+  touched. A ledger can only delete the exact bytes it names.
+- `legal_hold`, `retention_period`, `in_use_<reason>`: the ordinary rules
+  refused. A hold placed after the backup no longer exists after the
+  restore, so place it again before re-applying if it still matters.
+
+Running it again is safe. Treat the ledger like any administrative input: it
+cannot widen the operator's authority, and anyone who can edit it can only
+add files whose exact size and SHA-256 they already know.
+
 ## What this does not promise
 
 - **Backups.** Backups taken before the deletion still hold the bytes until
   their own retention ends. Restoring one brings back files the journal
   says were deleted. Reconcile flags them as `deleted_bytes_present`; delete
   them again. A whole-system restore from before the deletion also loses the
-  deletion record itself, so re-apply later deletions from your own record of
-  them. Portable bundle restores into the same partner are refused (above).
+  deletion record itself; re-apply it from a deletion ledger (above). Portable bundle restores into the same partner are refused (above).
 - **Physical erasure.** This is logical deletion, not secure erasure.
   Copy-on-write filesystems, snapshots, SSD wear levelling and remapped
   blocks can keep physical remnants. Use encrypted storage with key

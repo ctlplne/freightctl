@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "F665",
+  "observed_at": "2026-12-03",
+  "base_candidate": "c931bab",
+  "qualification_claim": false,
+  "scope": "Close the whole-system-restore gap left by F664: a restore of database and custody from before a deletion brings back the bytes and loses the tombstone. Export a deletion ledger to keep outside backups and re-apply it after a restore, deleting only the exact bytes it names under the ordinary deletion rules.",
+  "first_failures": [
+    "Audit: before this change no surface listed tombstones, so after a whole-system restore the only record of a deletion was the operator's memory. The new CLI test, which builds the post-restore state from a real file that is on disk with no tombstone, had nothing to run against until the ledger existed.",
+    "Review caught an inconsistent bound before the first run: export allowed 100000 entries while re-apply accepted 10000, so a valid large ledger could not be re-applied. Both now use 100000."
+  ],
+  "contract": "store.DeletionLedger(scope, after, limit 1..1000) pages file_deletions in file ID order for a root caller with admin, inspect or audit_read, taking size and SHA-256 from the FileDeletionStarted event payload; a malformed digest fails as isolation. freightctl retention-ledger-export --output writes {schema_version 1, profile freightctl-deletion-ledger-v1, tenant_id, partner_id, exported_at, entries} through writeArtifact (exclusive create, read-only, fsync, link without overwrite, directory sync), at most 100000 entries. freightctl retention-ledger-reapply --request-file --idempotency-key reads at most 32 MiB with strict decoding, refuses another tenant or partner, then custody.ReapplyDeletions refuses duplicate or malformed entries and reports per entry: deleted or resumed (through DeleteFile with key prefix:file_id and reason operator), already_deleted, absent, digest_mismatch (size or SHA-256 differs, nothing touched), legal_hold, retention_period or in_use_<reason>.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback; real custody directory; the real run() command entry point; no inference.",
+    "integration": "TestDeletionLedgerReappliesDeletionsAfterARestore: export lists exactly the deleted file with its size and SHA-256; the ledger file is private and read-only; a second export to the same path is refused. Re-applying a ledger that also names a restored file (on disk, no tombstone), a file with another digest, a held file and an unknown ID yields already_deleted, deleted, digest_mismatch, legal_hold and absent; only the restored file's object is removed; the others keep their states. A second run deletes nothing. A ledger for another partner is refused.",
+    "mutations": "Six mutations were caught: digest comparison removed, partner check removed, already-deleted case removed, holds turned into a hard error, ledger digest taken from the wrong place, and export allowed to overwrite.",
+    "regression": "TestRetentionCLIHoldsDeletesAndReplays still passes."
+  },
+  "limits": "The ledger is not signed; it is an administrative input that cannot widen authority and can only name bytes by exact size and SHA-256. Holds placed after the backup are lost by the restore and must be placed again before re-applying. No HTTPS, browser or MCP surface yet. The post-restore state is built from real rows and objects, not from a real pg_dump or volume restore. Native Linux and Windows runs, publication, deployment and inference are not covered."
+}

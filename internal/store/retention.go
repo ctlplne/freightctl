@@ -751,3 +751,76 @@ func (t *Transaction) fileDeleted(ctx context.Context, id string) (bool, error) 
 	err := t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM file_deletions WHERE file_id=$1)`, id).Scan(&deleted)
 	return deleted, err
 }
+
+// DeletionLedgerEntry is one tombstone, enough to delete the same bytes again
+// after a whole-system restore brought them back: the file ID plus the exact
+// size and SHA-256 recorded when deletion started, so a ledger can never
+// delete different bytes than the ones it names.
+type DeletionLedgerEntry struct {
+	FileID      string     `json:"file_id"`
+	Size        int64      `json:"size_bytes"`
+	SHA256      string     `json:"sha256"`
+	Reason      string     `json:"reason"`
+	State       string     `json:"state"`
+	RequestedAt time.Time  `json:"requested_at"`
+	CompletedAt *time.Time `json:"completed_at,omitempty"`
+}
+
+var ledgerDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+type DeletionLedgerPage struct {
+	Entries []DeletionLedgerEntry `json:"entries"`
+	Next    string                `json:"next,omitempty"`
+}
+
+// DeletionLedger pages through this partner's tombstones in file ID order for
+// a root caller who may inspect, audit or administer.
+func (s *Store) DeletionLedger(ctx context.Context, scope Scope, after string, limit int) (*DeletionLedgerPage, error) {
+	if limit < 1 || limit > 1000 || after != "" && !ValidID(after) {
+		return nil, ErrRetentionInput
+	}
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if t.Root != "/" || !(t.Has("admin") || t.Has("inspect") || t.Has("audit_read")) {
+		return nil, ErrForbidden
+	}
+	start := "00000000-0000-0000-0000-000000000000"
+	if after != "" {
+		start = after
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT d.file_id::text,(r.payload->>'size_bytes')::bigint,r.payload->>'sha256',d.reason,d.state,r.happened_at,c.happened_at FROM file_deletions d
+		JOIN events r ON (r.tenant_id,r.partner_id,r.event_id,r.kind)=(d.tenant_id,d.partner_id,d.requested_event_id,'FileDeletionStarted')
+		LEFT JOIN events c ON (c.tenant_id,c.partner_id,c.event_id)=(d.tenant_id,d.partner_id,d.completed_event_id)
+		WHERE d.file_id>$1::uuid ORDER BY d.file_id LIMIT $2`, start, limit+1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	page := &DeletionLedgerPage{Entries: []DeletionLedgerEntry{}}
+	for rows.Next() {
+		var e DeletionLedgerEntry
+		if err = rows.Scan(&e.FileID, &e.Size, &e.SHA256, &e.Reason, &e.State, &e.RequestedAt, &e.CompletedAt); err != nil {
+			return nil, err
+		}
+		if !ledgerDigest.MatchString(e.SHA256) || e.Size < 0 {
+			return nil, ErrIsolation
+		}
+		e.RequestedAt = e.RequestedAt.UTC()
+		if e.CompletedAt != nil {
+			x := e.CompletedAt.UTC()
+			e.CompletedAt = &x
+		}
+		page.Entries = append(page.Entries, e)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(page.Entries) > limit {
+		page.Entries = page.Entries[:limit]
+		page.Next = page.Entries[limit-1].FileID
+	}
+	return page, t.Tx.Commit(ctx)
+}

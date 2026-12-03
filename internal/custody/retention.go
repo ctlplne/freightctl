@@ -126,3 +126,72 @@ func (s *Service) SweepExpiredFiles(ctx context.Context, scope store.Scope, keyP
 	}
 	return out, nil
 }
+
+// ReapplyResult reports one outcome per ledger entry: deleted, resumed (an
+// interrupted deletion finished), already_deleted, absent (no such file
+// here), digest_mismatch (this file ID names other bytes, so nothing is
+// touched), or legal_hold, retention_period or in_use_<reason> when the
+// ordinary deletion rules refuse.
+type ReapplyResult struct {
+	Outcomes map[string]string `json:"outcomes"`
+	Deleted  int               `json:"deleted"`
+}
+
+// ReapplyDeletions deletes again, after a whole-system restore, the files a
+// deletion ledger names. Think of it as re-sending the shredding orders after
+// the filing cabinet was restored from an old copy: each order names the
+// exact document by size and SHA-256, and goes through the same shredder
+// rules (holds, retention period, files in use) as the first time.
+func (s *Service) ReapplyDeletions(ctx context.Context, scope store.Scope, keyPrefix string, entries []store.DeletionLedgerEntry) (*ReapplyResult, error) {
+	if len(keyPrefix) < 1 || len(keyPrefix) > 64 || len(entries) > 100000 {
+		return nil, store.ErrRetentionInput
+	}
+	seen := map[string]bool{}
+	for _, e := range entries {
+		if !store.ValidID(e.FileID) || seen[e.FileID] || len(e.SHA256) != 64 || e.Size < 0 {
+			return nil, store.ErrRetentionInput
+		}
+		seen[e.FileID] = true
+	}
+	out := &ReapplyResult{Outcomes: map[string]string{}}
+	for _, e := range entries {
+		if err := ctx.Err(); err != nil {
+			return out, err
+		}
+		view, err := s.DB.FileRetention(ctx, scope, e.FileID)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			out.Outcomes[e.FileID] = "absent"
+			continue
+		case err != nil:
+			return out, err
+		case view.State == "deleted":
+			out.Outcomes[e.FileID] = "already_deleted"
+			continue
+		case view.SHA256 != e.SHA256 || view.Size != e.Size:
+			out.Outcomes[e.FileID] = "digest_mismatch"
+			continue
+		}
+		outcome := "deleted"
+		if view.State == "removing" {
+			outcome = "resumed"
+		}
+		if _, err = s.DeleteFile(ctx, scope, keyPrefix+":"+e.FileID, e.FileID, "operator"); err != nil {
+			var busy *store.InUseError
+			switch {
+			case errors.As(err, &busy):
+				out.Outcomes[e.FileID] = "in_use_" + busy.Reason
+			case errors.Is(err, store.ErrLegalHold):
+				out.Outcomes[e.FileID] = "legal_hold"
+			case errors.Is(err, store.ErrRetentionPeriod):
+				out.Outcomes[e.FileID] = "retention_period"
+			default:
+				return out, err
+			}
+			continue
+		}
+		out.Outcomes[e.FileID] = outcome
+		out.Deleted++
+	}
+	return out, nil
+}
