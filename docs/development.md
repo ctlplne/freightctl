@@ -223,6 +223,8 @@ The [HTTPS route index](api.md) (`docs/api/openapi.json`) lists all 269 served r
 
 [The perimeter gateway](gateway.md) is two separate processes: `gateway` in the DMZ and `gateway-link` inside, which dials out over pinned mutual TLS 1.3. The edge knows route names only; the link alone maps them to internal targets. Client TLS and SSH pass through unterminated, buffers are fixed and nothing is written to disk. `internal/gateway` has unit tests over real TCP; the `integration` tag runs stock curl and scp through separate edge and link processes to the real HTTPS API and product SFTP server.
 
+[Transfer load](transfer-load.md) runs a bounded, repeatable upload/verified-download/delete workload and reports throughput, latency percentiles, admission refusals and failures separately. The `integration` tag runs clean, quota, oversubscribed and wrong-credential workloads against the real HTTPS API and PostgreSQL.
+
 [Folder sync](sync.md) keeps a local folder and a freightctl folder in step with `freightctl sync`, a client of the ordinary HTTPS namespace API. A state file holds the last version both sides agreed on. One-sided changes are copied create-only or guarded by the exact remote revision. A two-sided change becomes a conflict copy beside the untouched local file and waits for `--keep-local` or matching bytes. Deletions are reported, never propagated. `TestSyncKeepsAFolderInStepWithoutOverwritingOrDeleting` runs it against a real HTTPS server on PostgreSQL.
 
 ## Full regression and CI

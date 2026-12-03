@@ -3180,8 +3180,10 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J11",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F683-transfer-load.json"
+      ],
       "qualification_blockers": [
         "Authorized Cerberus FTP Server installation and exact edition/version for observed comparison"
       ]

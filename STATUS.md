@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F683](docs/qualification/evidence/F683-transfer-load.json) starts O-LOAD with
+`freightctl transfer-load` ([docs/transfer-load.md](docs/transfer-load.md)), a
+bridge test with a known number of trucks: it reports verified throughput,
+latency percentiles, admission refusals and real failures separately. First
+numbers on this shared Mac: overload is refused cleanly with no wrong bytes, and
+a 256 KiB download takes about two seconds, which is a slow path to investigate.
+
 [F682](docs/qualification/evidence/F682-perimeter-gateway.json) starts the
 perimeter gateway (E-GATEWAY, [docs/gateway.md](docs/gateway.md)). It is a mail
 slot in the outer wall: the DMZ edge accepts connections on labelled routes and

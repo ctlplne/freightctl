@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F683",
+  "observed_at": "2026-12-04",
+  "base_candidate": "5bbab0b",
+  "qualification_claim": false,
+  "scope": "Start O-LOAD: freightctl transfer-load runs a bounded, repeatable upload/verified-download/delete workload against a real HTTPS listener and reports throughput, nearest-rank stage latency percentiles, admission refusals by code and failures by stage and code separately.",
+  "first_failures": [
+    "The first refusal list guessed codes; reading internal/api showed the real admission codes are capacity_busy (503) and storage_quota_reached (507), and the list now holds only those plus HTTP 429."
+  ],
+  "contract": "Workload bounds: 1-10,000 files, 1 byte-16 MiB each, 1-64 in flight, whole-run deadline 1 s-30 min; each file reuses the transfer canary cycle (upload, full SHA-256 verified download, deletion under retention). Results: passed, refused (admission refusals only) or failed (any failure or unstarted file, non-zero exit). No retries, so refusals are measured directly.",
+  "focused_green": {
+    "environment": "Shared development Mac with other agents and CI-related load; real HTTPS API handler (httptest TLS) on the shared PostgreSQL test database at migration 092; task-owned custody; no inference.",
+    "postgresql": "TestTransferLoadMeasuresThroughputRefusalsAndFailuresSeparately (46.29 s): 24 x 256 KiB at concurrency 4 passed with 24 deleted, 314,359 verified bytes/s, upload p50 0.334 s / p95 1.322 s, download p50 1.943 s / p95 2.481 s, delete p50 0.729 s; 16 x 256 KiB under a 2 MiB quota kept exactly 8 and refused 8 storage_quota_reached with no failures; 96 x 64 KiB at concurrency 32 against 8 request slots completed 8 and refused 88 capacity_busy with no failures; an unknown credential produced 3 upload:unauthorized failures and a non-zero exit.",
+    "unit": "Nearest-rank percentiles return observed values; out-of-bound files, concurrency, deadline, size and stray arguments are refused before any request.",
+    "log": {
+      "sha256": "ee7ed53d36df2726309a06efebfdb418eb049d5fdd4b6ab59ebf8554897a5a69",
+      "bytes": 2818
+    }
+  },
+  "findings": [
+    "A 256 KiB verified download took about 1.9 s at p50 on this machine; recorded for the performance reference work (R012), not investigated here.",
+    "Oversubscription is refused cleanly by the 8-slot admission with no wrong bytes, but a non-backing-off client completes little; clients should back off on capacity_busy."
+  ],
+  "limits": "One shared development machine, HTTPS only, small files and short runs; no reference hardware, baseline, soak, large-file, mixed-protocol or server-side resource measurement, and no Prometheus output. No native CI replay, publication, deployment or inference."
+}
