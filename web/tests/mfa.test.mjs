@@ -9,7 +9,9 @@ const { Api } = await load("src/api.ts");
 const { asMFAStatus, validMFACode } = await load("src/mfa-types.ts");
 const id = (n) => n.toString(16).padStart(8, "0") + "-1111-4111-8111-111111111111";
 const tenant = id(1), partner = id(2), me = id(3);
-const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+// RFC 6238's public seed, the ASCII "1234567890" twice: each half encodes to
+// the same 16 base32 characters.
+const secret = "GEZDGNBVGY3TQOJQ".repeat(2);
 const codes = Array.from({ length: 10 }, (_, i) => `AAAA-BBBB-CCCC-DDD${"ABCDEFGHIJ"[i]}`);
 const pending = { account_id: me, state: "pending", revision: 1, enrollment_id: id(7), recovery_codes_remaining: 10, failures: 0, last_operation: "enroll", changed_by: me };
 const enrollment = (extra = {}) => ({ status: pending, secret, otpauth_uri: `otpauth://totp/freightctl:ops?algorithm=SHA1&digits=6&issuer=freightctl&period=30&secret=${secret}`, recovery_codes: codes, replayed: false, ...extra });
@@ -53,7 +55,7 @@ test("enrollment must carry one secret consistently and ten distinct recovery co
   assert.match(t.calls[0].options.headers["Idempotency-Key"], /^browser-mfa-enroll-[0-9a-f-]{36}$/);
   assert.match(t.calls[0].path, /\/mfa\/enrollment$/);
   for (const bad of [
-    enrollment({ otpauth_uri: enrollment().otpauth_uri.replace(secret, "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U") }),
+    enrollment({ otpauth_uri: enrollment().otpauth_uri.replace(secret, [...secret].reverse().join("")) }),
     enrollment({ otpauth_uri: enrollment().otpauth_uri.replace("digits=6", "digits=8") }),
     enrollment({ otpauth_uri: enrollment().otpauth_uri.replace("SHA1", "SHA256") }),
     enrollment({ otpauth_uri: "https://example.invalid/?secret=" + secret }),

@@ -118,13 +118,16 @@ func TestMFARecoveryCodesAndProvisioning(t *testing.T) {
 			t.Fatalf("accepted %q", bad)
 		}
 	}
+	// RFC 6238's public seed is the ASCII "1234567890" twice; each ten-byte
+	// half encodes to the same 16 base32 characters.
+	known := strings.Repeat("GEZDGNBVGY3TQOJQ", 2)
 	secret := MFASecretText(seed)
-	if string(secret.Bytes) != "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ" {
+	if string(secret.Bytes) != known {
 		t.Fatalf("base32 %s", secret.Bytes)
 	}
 	secret.Close()
 	uri := MFAProvisioningURI(seed, "freightctl", "ops admin")
-	if uri != "otpauth://totp/freightctl:ops%20admin?algorithm=SHA1&digits=6&issuer=freightctl&period=30&secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ" {
+	if uri != "otpauth://totp/freightctl:ops%20admin?algorithm=SHA1&digits=6&issuer=freightctl&period=30&secret="+known {
 		t.Fatal(uri)
 	}
 }
