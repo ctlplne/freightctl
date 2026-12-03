@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F656",
+  "observed_at": "2026-12-03",
+  "candidate": "b1ec5e48c7d2ea698860052b6d169cf1b0af1bc3",
+  "qualification_claim": false,
+  "original_ci": {
+    "total": 18,
+    "terminal": 18,
+    "success": 13,
+    "failure": 5,
+    "passing_run_ids": [47118704462, 47118704385, 47118704334, 47118704572, 47118705185, 47118705207, 47118704228, 47118705137, 47118703973, 47118704094, 47118703860, 47118704568, 47118704301],
+    "failed_runs": [
+      {"id": 47118703989, "name": "Core correctness and security", "first_gate": "New: 'Go formatting and workflow syntax' listed internal/api/api.go, internal/api/metrics_integration_test.go and internal/custody/custody.go as not gofmt-clean, so the later policy grammar, record refusal and frontend steps were skipped, not passed. 4c001af and 3da701c made those files clean; d11a9d3 makes the pre-push guard refuse changed Go files gofmt would alter."},
+      {"id": 47118704515, "name": "Native Linux Go, PostgreSQL and fuzz", "first_gate": "New on both architectures: TestCoreImportBoundaries found crypto/subtle in internal/api/metrics.go, crypto/rand in internal/tracecontext and crypto/x509 in cmd/freightctl, introduced by the F646/F648/F652 observability work. Retained: metadata restore, encrypted FTPS/OpenPGP lost-rename recovery and stock FTPS-to-HTTPS-to-SFTP custody, as in F649."},
+      {"id": 47118704488, "name": "Native Windows and macOS unit checks", "first_gate": "The same new TestCoreImportBoundaries failure, plus the retained TestStockAS2ReceiptRouteUsesExactPinnedPath platform failure."},
+      {"id": 47118704582, "name": "Native artifact receive browser", "first_gate": "Same receive-browser step failure recorded in F634 and F649."},
+      {"id": 47118704210, "name": "Native independent DAV application", "first_gate": "Both stock rclone source/binary security gates retained exactly GO-2026-5932, GO-2026-6974 and GO-2026-6975."}
+    ]
+  },
+  "security_triage": "One new security-relevant failure: the core cryptography import boundary. a9692f5 moves the metrics-token comparison onto secure.EqualToken, trace and span IDs onto secure.FillRandom and the OTLP CA bundle onto secure.TLSConfigWithRoots; TestCoreImportBoundaries, the tracecontext, otlp and metrics unit tests, a new TLSConfigWithRoots/FillRandom test and the metrics, OTLP, trace and attention PostgreSQL integration tests pass locally. The DAV security gate still holds exactly the three previously recorded rclone advisories. Source vulnerability configurations passed. The gofmt stop is not a security finding but hid the core security steps for this candidate, so they count as not run.",
+  "limits": "Five original workflows remain red; the fixes are in later local commits and need their own native runs. Retained nonsecurity failures stay owed at FINISH under S003. No run was cancelled, rerun or substituted; no publication, deployment or inference occurred."
+}

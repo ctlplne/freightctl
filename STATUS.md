@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F656](docs/qualification/evidence/F656-b1ec5e4-terminal-ci.json) records
+b1ec5e4's CI: 13 of 18 green. Two new reds were ours and are fixed locally:
+unformatted Go and a cryptography import outside internal/crypto.
+
 [F655](docs/qualification/evidence/F655-attention-metrics-alerts.json) turns
 the attention list into Prometheus counters a tenant can alert on: missing
 files, expiring credentials, held files, stuck deliveries. It also fixes the
