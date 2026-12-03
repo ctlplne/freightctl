@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F687",
+  "observed_at": "2026-12-04",
+  "base_candidate": "35212e8",
+  "qualification_claim": false,
+  "scope": "Start I-OIDC: serve --oidc-config signs people in through a real OpenID Connect IdP (authorization code with PKCE), verifies the ID token, maps directory groups to a delegated, expiring freightctl account and sets the ordinary browser session; group removal and account expiry end access.",
+  "first_failures": [
+    "The first Dex journey reached a successful LDAP login and returned to freightctl, which refused the account step with 403 permission_denied: the existing store rule requires an account manager to hold admin and accounts_manage at /. The test manager was given admin (still without audit_read, so the delegation bound stays exercised) and the rule is now stated in the handler and the operator guide.",
+    "The fixture first wrote slapd.conf into a directory it had not created; the directory is now created before configuration."
+  ],
+  "contract": "GET /v1/oidc/start seals state, nonce and PKCE verifier (AES-256-GCM, bound to tenant/partner/client, 10 minutes) into the __Host-freightctl-oidc cookie (Secure, HttpOnly, SameSite=Lax) and redirects with an S256 challenge. GET /v1/oidc/callback clears that cookie on every outcome, requires the sealed state, redeems the code with client_secret_basic and the verifier, verifies RS256 (>=2048-bit) or ES256 signatures against the IdP JWKS (no none/HMAC/embedded keys/critical headers; one refetch per 30 s for an unknown kid), checks iss, aud/azp, exp/iat/nbf with 60 s skew and the nonce, maps exact group names to the union of permissions under one root, and runs idempotent account create or update+rotate commands as a manager credential that must hold every delegated permission. Accounts expire account_lifetime_seconds after sign-in; a person with no role is refused and their account is rotated to a credential nobody holds. Refusals: oidc_state_invalid 400, oidc_provider_unavailable 502, oidc_token_rejected 401, oidc_no_delegated_role 403, permission_denied 403, account_revoked 403, oidc_not_configured 404.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL 18 (freightctl-postgres-v1, migration 092) in a fresh per-test database; stock Dex v2.45.1 container pinned by digest (--memory 128m --cpus 0.5 --read-only, task-owned name freightctl-oidc-dex-*, removed afterwards) over HTTPS with a task-owned loopback certificate; stock macOS OpenLDAP slapd 2.4.28 on loopback with an LDIF backend and {SSHA} passwords; stock ldapmodify for group changes. No inference.",
+    "postgresql": "TestOIDCSignInThroughStockDexAndOpenLDAP (tags integration oidcpeer, 25.7 s): ana in freightctl-operators signs in through Dex's LDAP login form and gets a Strict session whose identity carries exactly list/read/write; replaying the callback without the attempt cookie and with another attempt's cookie gives 400 oidc_state_invalid and no session; a tampered state gives 400; ben, whose group delegates audit_read that the manager lacks, gets 403 and no session, also after ldapmodify adds him to operators; removing ana from the group gives 403 oidc_no_delegated_role and her open session then answers 401; re-adding her restores the same actor; the account then expires after 20 s and the session answers 401. Run with the browser and MFA integration tests: 17 passed.",
+    "unit": "internal/crypto: JWS accepts only the issuer key and algorithm (RS256, ES256; refuses none, HS256, embedded jwk, crit, wrong kid, several keys without kid, short RSA), PKCE RFC 7636 vector and bound cookie sealing. internal/oidc: strict configuration (15 refusals), delegation union and ambiguity, 13 claim refusals and absent groups, stable per-issuer/subject/partner account IDs and control-free labels. Route index regenerated: 299 routes, both OIDC routes listed as public with their authority.",
+    "mutations": "Killed: dropping the sealed-state comparison (cross-attempt replay reached Dex: 502), dropping account disable on lost role (old session survived: 200), not clearing the attempt cookie (callback replay reached Dex: 502), dropping the nonce check and dropping the azp check (unit tests).",
+    "log": {
+      "sha256": "ff3895b035f138f69b1977c406d7f25b0e20157d23c9239d1435875505fe381d",
+      "bytes": 2450
+    }
+  },
+  "limits": "Dex with an LDAP connector is the only IdP exercised (no Keycloak, Entra ID, Okta or Ping hands-on); one IdP and one tenant/partner per serve; no RP-initiated or back-channel logout, no SCIM pre-provisioning, no IdP MFA step-up claims, no private_key_jwt; the browser workspace has no IdP button yet; no CLI device flow. No MOVEit Automation comparison, native CI replay, publication, deployment or inference."
+}

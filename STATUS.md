@@ -5,6 +5,16 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F687](docs/qualification/evidence/F687-oidc-directory-sign-in.json) starts
+I-OIDC ([docs/oidc-sign-in.md](docs/oidc-sign-in.md)): the front desk accepts
+a passport. `serve --oidc-config` sends people to the identity provider, checks
+the signed ID token was issued by that IdP, for this client and this attempt,
+and turns their directory groups into an expiring account that can never hold
+more than the configured manager. Stock Dex over a task-owned OpenLDAP proves
+login, replay and tamper refusal, over-delegation refusal, removal ending an
+open session, restoration and expiry against real PostgreSQL. Next: other IdPs
+hands-on, logout, a browser sign-in button and the comparison.
+
 [F686](docs/qualification/evidence/F686-rogue-transfer-evaluation.json) starts
 O-ROGUE ([docs/rogue-transfers.md](docs/rogue-transfers.md)): read the
 loading-dock log, not the offices. `rogue-evaluate` checks exported flow

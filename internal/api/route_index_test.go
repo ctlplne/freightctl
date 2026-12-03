@@ -22,11 +22,13 @@ const routeIndexPath = "../../docs/api/openapi.json"
 
 // Routes answered without any credential, and why.
 var publicRoutes = map[string]string{
-	"GET /{$}":     "The browser workspace page. It holds no data; everything it shows comes from authenticated routes.",
-	"GET /assets/": "Static, content-addressed browser assets.",
-	"GET /healthz": "Process liveness only. It does not claim transfer readiness.",
-	"GET /readyz":  "Local dependency readiness (database, row security, storage). It names no tenant data.",
-	"GET /metrics": "Prometheus text, only when the operator configured a metrics token; 404 otherwise.",
+	"GET /{$}":              "The browser workspace page. It holds no data; everything it shows comes from authenticated routes.",
+	"GET /assets/":          "Static, content-addressed browser assets.",
+	"GET /healthz":          "Process liveness only. It does not claim transfer readiness.",
+	"GET /readyz":           "Local dependency readiness (database, row security, storage). It names no tenant data.",
+	"GET /metrics":          "Prometheus text, only when the operator configured a metrics token; 404 otherwise.",
+	"GET /v1/oidc/start":    "Directory sign-in start: redirects to the configured OIDC provider with a sealed attempt cookie; 404 when OIDC is not configured.",
+	"GET /v1/oidc/callback": "Directory sign-in return: the sealed attempt cookie and the provider's signed ID token are the authority; it sets a browser session for the delegated account.",
 	"GET /v1/shared/{tenant}/{partner}/{share}/retrievals/{retrieval}":             "Share-link download. The link secret is the authority, never a session.",
 	"POST /v1/shared/{tenant}/{partner}/{share}/retrievals":                        "Share-link admission. The link secret and passcode in the body are the authority.",
 	"POST /v1/shared/{tenant}/{partner}/packages/{package}/contents":               "Guest-package contents. The link secret and passcode in the body are the authority; it lists this one package only.",
@@ -74,6 +76,8 @@ func routeArea(path string) string {
 		return "shares"
 	case strings.HasPrefix(path, "/v1/browser/"):
 		return "browser-session"
+	case strings.HasPrefix(path, "/v1/oidc/"):
+		return "oidc-sign-in"
 	case !strings.HasPrefix(path, "/v1/"):
 		return "service"
 	}

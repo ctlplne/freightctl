@@ -19,6 +19,7 @@ import (
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/metrics"
+	"github.com/ctlplne/freightctl/internal/oidc"
 	"github.com/ctlplne/freightctl/internal/otlp"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/tracecontext"
@@ -45,6 +46,7 @@ type Server struct {
 	mfaKey                 *secure.MFAKey
 	shareSlots             chan struct{}
 	formSlots              chan struct{}
+	oidc                   *oidc.Handler
 }
 
 // Options is trusted deployment configuration from the serve command.
@@ -61,6 +63,9 @@ type Options struct {
 	// MFAKey opens sealed TOTP seeds. Nil leaves enrollment unavailable and
 	// makes sign-in for an account with MFA on fail closed (503).
 	MFAKey *secure.MFAKey
+	// OIDC, when set, enables directory sign-in at /v1/oidc/start and
+	// /v1/oidc/callback. Nil answers both with 404.
+	OIDC *oidc.Handler
 }
 
 func New(service *custody.Service, audits *audit.Service, enableAssistance ...bool) http.Handler {
@@ -89,7 +94,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 		return nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
 	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
-		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4)}
+		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4), oidc: o.OIDC}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -302,6 +307,8 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/browser-session", s.createBrowserSession)
 	m.HandleFunc("GET /v1/browser/session", s.currentBrowserSession)
 	m.HandleFunc("POST /v1/browser/logout", s.logoutBrowser)
+	m.HandleFunc("GET "+oidc.StartPath, s.oidcStart)
+	m.HandleFunc("GET "+oidc.CallbackPath, s.oidcCallback)
 	for _, pattern := range []string{
 		"GET /v1/tenants/{tenant}/partners/{partner}/intake-policy",
 		"POST /v1/tenants/{tenant}/partners/{partner}/intake-policy",

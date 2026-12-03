@@ -1,0 +1,100 @@
+package oidc
+
+import (
+	"encoding/json"
+	"errors"
+	"time"
+)
+
+// Refusals the API turns into stable error codes.
+var (
+	ErrState         = errors.New("sign-in attempt expired or does not belong to this browser")
+	ErrProvider      = errors.New("identity provider refused or is unavailable")
+	ErrToken         = errors.New("ID token not accepted")
+	ErrNoRole        = errors.New("no delegated role for this person's groups")
+	ErrAmbiguousRole = errors.New("groups delegate different namespace roots")
+	ErrRevoked       = errors.New("this directory account was revoked by an operator")
+)
+
+// clockSkew tolerates small clock differences between IdP and freightctl.
+const clockSkew = 60 * time.Second
+
+type Claims struct {
+	Subject string
+	Email   string
+	Groups  []string
+}
+
+// validateClaims applies OpenID Connect Core 3.1.3.7 to a payload whose
+// signature was already verified: exact issuer, this client in the audience
+// (and as authorized party when there are several), unexpired, not issued in
+// the future, and carrying this attempt's nonce.
+func validateClaims(payload []byte, issuer, clientID, nonce, groupsClaim string, now time.Time) (*Claims, error) {
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(payload, &raw) != nil {
+		return nil, ErrToken
+	}
+	str := func(name string) (string, bool) {
+		var s string
+		v, ok := raw[name]
+		if !ok || json.Unmarshal(v, &s) != nil {
+			return "", false
+		}
+		return s, true
+	}
+	num := func(name string) (int64, bool) {
+		var f float64
+		v, ok := raw[name]
+		if !ok || json.Unmarshal(v, &f) != nil || f < 0 || f > 1e11 {
+			return 0, false
+		}
+		return int64(f), true
+	}
+	if iss, ok := str("iss"); !ok || iss != issuer {
+		return nil, ErrToken
+	}
+	var audience []string
+	if a, ok := str("aud"); ok {
+		audience = []string{a}
+	} else if v, ok := raw["aud"]; !ok || json.Unmarshal(v, &audience) != nil {
+		return nil, ErrToken
+	}
+	found := false
+	for _, a := range audience {
+		found = found || a == clientID
+	}
+	if !found || len(audience) == 0 || len(audience) > 16 {
+		return nil, ErrToken
+	}
+	if azp, ok := str("azp"); (len(audience) > 1 && (!ok || azp != clientID)) || (ok && azp != clientID) {
+		return nil, ErrToken
+	}
+	exp, ok1 := num("exp")
+	iat, ok2 := num("iat")
+	if !ok1 || !ok2 || !now.Before(time.Unix(exp, 0).Add(clockSkew)) || time.Unix(iat, 0).After(now.Add(clockSkew)) || exp-iat > 86400 {
+		return nil, ErrToken
+	}
+	if _, present := raw["nbf"]; present {
+		if nbf, ok := num("nbf"); !ok || time.Unix(nbf, 0).After(now.Add(clockSkew)) {
+			return nil, ErrToken
+		}
+	}
+	if got, ok := str("nonce"); !ok || got != nonce {
+		return nil, ErrToken
+	}
+	c := &Claims{}
+	var ok bool
+	if c.Subject, ok = str("sub"); !ok || c.Subject == "" || len(c.Subject) > 255 {
+		return nil, ErrToken
+	}
+	c.Email, _ = str("email")
+	if len(c.Email) > 254 {
+		c.Email = ""
+	}
+	if v, present := raw[groupsClaim]; present {
+		if json.Unmarshal(v, &c.Groups) != nil || len(c.Groups) > 256 {
+			return nil, ErrToken
+		}
+	}
+	return c, nil
+}
