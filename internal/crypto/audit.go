@@ -119,3 +119,23 @@ func SignAuditPayloadFormat(keyPath string, payload []byte, format string) (*Sig
 	}
 	return &SignedAudit{Format: format, Payload: payload, Signature: ed25519.Sign(private, payload), PublicKeyPEM: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub})), KeyFingerprint: Digest(pub)}, nil
 }
+
+// VerifySignedAudit checks the exact retained bytes and embedded public key.
+// Callers still need a separately trusted key to decide who signed them.
+func VerifySignedAudit(e *SignedAudit, format string) error {
+	if e == nil || e.Format != format || (format != AuditFormat && format != ActivityReportFormat) ||
+		len(e.Payload) == 0 || len(e.Payload) > MaxAuditPayload || len(e.Signature) != ed25519.SignatureSize ||
+		len(e.PublicKeyPEM) == 0 || len(e.PublicKeyPEM) > 4096 {
+		return errors.New("invalid signed audit envelope")
+	}
+	block, rest := pem.Decode([]byte(e.PublicKeyPEM))
+	if block == nil || block.Type != "PUBLIC KEY" || len(rest) != 0 || Digest(block.Bytes) != e.KeyFingerprint {
+		return errors.New("invalid audit public key binding")
+	}
+	parsed, err := x509.ParsePKIXPublicKey(block.Bytes)
+	public, ok := parsed.(ed25519.PublicKey)
+	if err != nil || !ok || !ed25519.Verify(public, e.Payload, e.Signature) {
+		return errors.New("signed audit bytes failed verification")
+	}
+	return nil
+}

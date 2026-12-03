@@ -59,6 +59,23 @@ func TestAuditIdentityAndSignaturePolicy(t *testing.T) {
 	if err != nil || report.Format != ActivityReportFormat || !ed25519.Verify(public, report.Payload, report.Signature) {
 		t.Fatal("report format was not signed with the audit identity", err)
 	}
+	if err = VerifySignedAudit(report, ActivityReportFormat); err != nil {
+		t.Fatal("signed report failed internal envelope verification", err)
+	}
+	forged := *report
+	forged.Signature = append([]byte{}, report.Signature...)
+	forged.Signature[0] ^= 1
+	if VerifySignedAudit(&forged, ActivityReportFormat) == nil {
+		t.Fatal("changed signature passed retained-envelope verification")
+	}
+	forged = *report
+	forged.KeyFingerprint = "0" + report.KeyFingerprint[1:]
+	if forged.KeyFingerprint == report.KeyFingerprint {
+		forged.KeyFingerprint = "1" + report.KeyFingerprint[1:]
+	}
+	if VerifySignedAudit(&forged, ActivityReportFormat) == nil {
+		t.Fatal("changed key binding passed retained-envelope verification")
+	}
 	if _, err = SignAuditPayloadFormat(privatePath, payload, "unsupported-format"); err == nil {
 		t.Fatal("unrecognized audit format was signed")
 	}

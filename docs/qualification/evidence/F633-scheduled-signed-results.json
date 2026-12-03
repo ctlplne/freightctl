@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "F633",
+  "observed_at": "2026-12-03",
+  "base_candidate": "fcd3f55384e70a353b359ddfbbbca7cce33c63fc",
+  "qualification_claim": false,
+  "scope": "A claimed fixed-UTC activity report can produce one durable signed result and advance the schedule atomically. Automatic polling, retention policy, delivery and user surfaces remain open.",
+  "first_failures": [
+    "The scheduled signed-result integration test first failed compilation because RunClaimedActivityReport and ActivityReportScheduleResult were absent.",
+    "Its first fresh-PostgreSQL run failed SQLSTATE 22P02: the result guard selected a composite schedule row as one scalar. Selecting x.* into the typed row fixed the guard; the original test passed on rerun."
+  ],
+  "contract": "Migration86 stores the exact signed-envelope wire bytes, its digest, signed-payload digest, snapshot ID, signer fingerprint, original due, claim fence, actor and immutable completion event in a forced-RLS table. The result insert requires the current live claim. The schedule advances to the next due and fences the worker in the same transaction. A deferred event check rejects a completion event without its projection. The application verifies Ed25519 signature, embedded-key fingerprint, canonical bounded snapshot, exact saved selectors and recounted event metadata before insert. A separately trusted key remains necessary to establish the signer.",
+  "focused_green": {
+    "environment": "Fresh task-owned PostgreSQL16 on loopback with 512 MiB and one CPU, stock OpenSSL through the independent audit verifier, no model runtime or local inference.",
+    "signed_run": "TestScheduledActivityReportRetainsExactSignedDueResult passed after the SQL fix. It rejected a changed signature without consuming the claim; then stored one exact signed due-window result with one selected row, one zero bucket and no private payload. A fresh read returned the exact bytes. Stock OpenSSL verified them using a separately trusted public key and exact selectors. The result and next due/fence advanced together. Repeating the old claim failed; runtime UPDATE and an unprojected completion event were refused; another tenant could not read the result.",
+    "regression": "The previous due-claim, concurrent-worker, saved-schedule and clean migration tests passed on schema86. The workflow template cloned separate databases with its exact 86-table/85-forced-RLS check. The cryptographic envelope policy unit test, seven metadata profile contracts, 75 FTPS evidence-refusal contracts, affected Go vet and diff checks passed."
+  },
+  "current_ci": "The preceding fcd3f55 source batch was underway at recording. Its stock DAV security workflow had failed with only the three previously recorded rclone findings GO-2026-6974, GO-2026-6975 and GO-2026-5932. This signed-result source has no native CI replay yet.",
+  "limits": "No unattended polling process invokes claims or results yet. Signed results lack a retention expiry, recipient delivery and API/CLI/browser retrieval. No independently operated J12, authorized incumbent comparison, full GOAL qualification, publication or deployment is claimed."
+}

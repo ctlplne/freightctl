@@ -5,6 +5,16 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F633](docs/qualification/evidence/F633-scheduled-signed-results.json) adds
+migration86 for immutable actor-owned scheduled-report results. A live fenced
+claim now signs one saved-definition due window, stores exact envelope bytes
+and digest, and advances the schedule in the same PostgreSQL transaction.
+Fresh PostgreSQL and stock OpenSSL verify the signed rows and zero bucket;
+tampered signatures, stale claims, runtime rewrites, unprojected completion
+events and other-tenant reads are refused. The 86-table/85-forced-RLS clone
+check and prior due-claim regressions pass. Unattended polling, result
+retention, delivery, user surfaces and native replay remain open.
+
 [F632](docs/qualification/evidence/F632-report-due-claims.json) adds
 event-bound report due claims in migration85. Real PostgreSQL verifies exact
 missed-window counts, a bounded lease, one winner under concurrent claims,

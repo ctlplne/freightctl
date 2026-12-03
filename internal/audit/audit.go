@@ -150,3 +150,27 @@ func (s *Service) ExportActivityReport(ctx context.Context, scope store.Scope, r
 	}
 	return envelope, nil
 }
+
+// RunClaimedActivityReport freezes a saved definition at its leased due time.
+// Only the result transaction may convert that claim into a durable success.
+func (s *Service) RunClaimedActivityReport(ctx context.Context, scope store.Scope, claim store.ActivityReportScheduleClaim) (*store.ActivityReportScheduleResult, error) {
+	if s == nil || s.DB == nil || claim.LeaseOwner == "" || claim.Missed != 0 {
+		return nil, store.ErrExchangeInput
+	}
+	definition, err := s.DB.ActivityReportDefinition(ctx, scope, claim.DefinitionID)
+	if err != nil {
+		return nil, err
+	}
+	if definition.Hash != claim.DefinitionHash {
+		return nil, store.ErrRevision
+	}
+	request, err := definition.ActivityReportDefinitionInput.At(claim.Due)
+	if err != nil {
+		return nil, err
+	}
+	envelope, err := s.ExportActivityReport(ctx, scope, request)
+	if err != nil {
+		return nil, err
+	}
+	return s.DB.CompleteActivityReportSchedule(ctx, scope, claim, envelope)
+}
