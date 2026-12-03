@@ -3144,8 +3144,10 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J06",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F686-rogue-transfer-evaluation.json"
+      ],
       "qualification_blockers": [
         "Authorized Cerberus FTP Server installation and exact edition/version for observed comparison"
       ]

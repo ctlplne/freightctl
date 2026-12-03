@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F686](docs/qualification/evidence/F686-rogue-transfer-evaluation.json) starts
+O-ROGUE ([docs/rogue-transfers.md](docs/rogue-transfers.md)): read the
+loading-dock log, not the offices. `rogue-evaluate` checks exported flow
+records against the sanctioned partners and listeners and names every
+transfer nothing explains; a record it cannot read makes the answer
+"incomplete", never "clean".
+
 [F685](docs/qualification/evidence/F685-smtps-mail-drop.json) starts P-MAIL
 with a mail drop ([docs/mail-drop.md](docs/mail-drop.md)): a locked slot in the
 warehouse wall. A partner with a key emails files to `invoices@…`, and the

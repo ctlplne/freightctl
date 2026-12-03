@@ -1,0 +1,13 @@
+{"ts":1764800000.101,"uid":"C1acme","id.orig_h":"10.20.3.7","id.orig_p":50311,"id.resp_h":"203.0.113.10","id.resp_p":22,"proto":"tcp","service":"ssh","duration":41.2,"orig_bytes":52428800,"resp_bytes":91234,"conn_state":"SF"}
+{"ts":1764800010.552,"uid":"C2sftp","id.orig_h":"10.20.3.7","id.orig_p":50312,"id.resp_h":"203.0.113.99","id.resp_p":22,"proto":"tcp","service":"ssh","duration":3.1,"orig_bytes":2048,"resp_bytes":3100,"conn_state":"SF"}
+{"ts":1764800020.000,"uid":"C3share","id.orig_h":"10.20.4.2","id.orig_p":61000,"id.resp_h":"192.0.2.50","id.resp_p":443,"proto":"tcp","service":"ssl","duration":95.0,"orig_bytes":125829120,"resp_bytes":40211,"conn_state":"SF"}
+{"ts":1764800021.000,"uid":"C4browse","id.orig_h":"10.20.4.2","id.orig_p":61001,"id.resp_h":"192.0.2.51","id.resp_p":443,"proto":"tcp","service":"ssl","duration":2.0,"orig_bytes":30720,"resp_bytes":2097152,"conn_state":"SF"}
+{"ts":1764800030.250,"uid":"C5inbound","id.orig_h":"198.51.100.77","id.orig_p":40100,"id.resp_h":"10.20.1.5","id.resp_p":22,"proto":"tcp","service":"ssh","duration":12.0,"orig_bytes":9437184,"resp_bytes":5120,"conn_state":"SF"}
+{"ts":1764800040.000,"uid":"C6ftpd","id.orig_h":"198.51.100.77","id.orig_p":40101,"id.resp_h":"10.20.9.9","id.resp_p":21,"proto":"tcp","service":"ftp","duration":0.4,"orig_bytes":100,"resp_bytes":220,"conn_state":"SF"}
+{"ts":1764800041.000,"uid":"C7inside","id.orig_h":"10.20.3.7","id.orig_p":50400,"id.resp_h":"10.20.1.5","id.resp_p":22,"proto":"tcp","service":"ssh","duration":5.0,"orig_bytes":104857600,"resp_bytes":1000,"conn_state":"SF"}
+{"ts":1764800050.000,"uid":"C8rsync","id.orig_h":"2001:db8:20::5","id.orig_p":51000,"id.resp_h":"2001:db8:99::1","id.resp_p":873,"proto":"tcp","duration":8.0,"orig_bytes":1048576,"resp_bytes":200,"conn_state":"SF"}
+{"ts":1764800060.000,"uid":"C9as2","id.orig_h":"10.20.3.7","id.orig_p":50500,"id.resp_h":"198.51.100.3","id.resp_p":443,"proto":"tcp","service":"ssl","duration":7.0,"orig_bytes":41943040,"resp_bytes":4000,"conn_state":"SF"}
+{"ts":1764800070.000,"uid":"C10tftp","id.orig_h":"10.20.5.5","id.orig_p":3000,"id.resp_h":"192.0.2.60","id.resp_p":69,"proto":"udp","duration":1.0,"orig_bytes":512,"resp_bytes":0,"conn_state":"SF"}
+{"ts":1764800071.000,"uid":"C11icmp","id.orig_h":"10.20.5.5","id.orig_p":8,"id.resp_h":"192.0.2.60","id.resp_p":0,"proto":"icmp","orig_bytes":64,"resp_bytes":64,"conn_state":"OTH"}
+{"ts":1764800080.000,"uid":"C12half","id.orig_h":"10.20.6.6","id.orig_p":50600,"id.resp_h":"192.0.2.70","id.resp_p":990,"proto":"tcp","conn_state":"S0"}
+{"ts":1764800090.000,"uid":"C13acmeport","id.orig_h":"10.20.3.7","id.orig_p":50700,"id.resp_h":"203.0.113.10","id.resp_p":2049,"proto":"tcp","duration":4.0,"orig_bytes":1000,"resp_bytes":1000,"conn_state":"SF"}

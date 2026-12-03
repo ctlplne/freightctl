@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F686",
+  "observed_at": "2026-12-04",
+  "base_candidate": "5ecc328",
+  "qualification_claim": false,
+  "scope": "Start O-ROGUE: rogue-evaluate defines the permitted endpoint telemetry (Zeek conn.log connection metadata) and a sanctioned-transfer rule, and evaluates a known/unexpected transfer fixture without host intrusion.",
+  "first_failures": [
+    "No test failed on first run. Before coding, hostname matching was rejected because it would make results depend on DNS at evaluation time; sanctioned endpoints are addresses or CIDRs with ports only."
+  ],
+  "contract": "Rule: internal networks, sanctioned destinations (egress) and listeners (ingress) as address/CIDR plus ports, transfer ports and a byte threshold; strict JSON. A flow crossing the internal edge is a transfer by port or by initiator bytes >= min_bytes; unmatched transfers are findings (unsanctioned_destination or unsanctioned_listener, with signal transfer_port/volume/both). Malformed records, overlong lines or the record bound make the result incomplete, never clean; the report binds rule and telemetry SHA-256. Exit 0 only for clean. No packet contents, agents, scans, DNS or host contact.",
+  "focused_green": {
+    "environment": "Shared development Mac; no network, database or inference needed; the built freightctl binary run as its own process.",
+    "unit": "Four internal/rogue tests over a 13-record Zeek conn.log fixture: exactly seven findings (rogue SFTP upload, bulk HTTPS upload, unsanctioned inbound FTP listener, IPv6 rsync, UDP TFTP, half-open FTPS with no bytes, sanctioned host on an unsanctioned port) and three sanctioned flows; browsing, internal and ICMP flows ignored; a sanctioned-only slice is clean; five malformed shapes and the record bound give incomplete with the first malformed line and no telemetry hash; ten rule refusals.",
+    "process": "TestRogueEvaluateCommandReportsAndSignalsByExitStatus: the built command prints the report and exits non-zero for findings and incomplete, zero for clean, reading a file or stdin.",
+    "mutations": "Killed: matching a sanctioned host on any port, treating malformed records as clean, and skipping ingress listener evaluation.",
+    "log": {
+      "sha256": "ac868e9afa80802d7803f056f26bc5c9552985b976d77c951ce8b62cbe373adb",
+      "bytes": 672
+    }
+  },
+  "limits": "Fixture telemetry only, no live Zeek sensor; Zeek conn.log JSON only (no NetFlow/IPFIX or cloud flow logs); sanctioned endpoints are declared, not imported from registered connections; no scheduled evaluation, stored reports, API or browser view; no competitor comparison. No native CI replay, publication, deployment or inference."
+}
