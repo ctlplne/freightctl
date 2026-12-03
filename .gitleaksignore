@@ -1,3 +1,8 @@
 # F596: static AS2 test command and idempotency label, not a credential.
 # Keep the exception bound to the one historical commit, file, rule and line.
 fb76c4cbc4fb25ba3bf993ef7d5b8bb8daadc354:cmd/freightctl/as2_preparation_integration_test.go:generic-api-key:107
+# F672: the public RFC 6238 Appendix B test seed "12345678901234567890" in
+# base32, used as a known-answer vector, not a credential. Bound to the one
+# commit, file, rule and line.
+061a177447104122a2188ebc869984e02f79a26b:internal/crypto/mfa_test.go:generic-api-key:127
+061a177447104122a2188ebc869984e02f79a26b:web/tests/mfa.test.mjs:generic-api-key:12
