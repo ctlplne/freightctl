@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "F651",
+  "observed_at": "2026-12-03",
+  "base_candidate": "d0761fd",
+  "qualification_claim": false,
+  "scope": "Prepare stock-Prometheus qualification of the F644 metrics endpoint and F650 alert rules, closing the 'no stock parser' limit once CI runs it.",
+  "first_failures": [
+    "Not yet run: the stock image is pulled only on GitHub runners, so the first result will come from the native CI replay after push."
+  ],
+  "contract": "TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint (tags integration,prometheuspeer) requires a digest-pinned FREIGHTCTL_PROMETHEUS_IMAGE and real PostgreSQL. In read-only, 512 MiB, one-CPU containers it runs promtool check rules (must report 9 rules), promtool check config, and promtool check metrics on a real authorized scrape (parse errors fail; lint notes are logged). It then starts a stock Prometheus server on loopback that scrapes freightctl over TLS with the test CA and a bearer credentials_file, and through Prometheus's own query API requires up==1, both freightctl_dependency_up series at 1, the exact custody quota, and all rules loaded with health ok.",
+  "focused_green": {
+    "local": "go vet with integration,prometheuspeer tags passes; actionlint passes on .github/workflows/observability.yml; the rule file and workflow parse. No Prometheus image was pulled or run locally."
+  },
+  "limits": "No qualification until the native GitHub run on x86_64 and arm64 is terminal and green. No OpenTelemetry export, Alertmanager delivery, dashboards, publication, deployment or inference."
+}

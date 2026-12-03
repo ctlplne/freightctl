@@ -1,0 +1,69 @@
+name: Stock Prometheus observability
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "cmd/**"
+      - "internal/**"
+      - "deploy/prometheus/**"
+      - "go.mod"
+      - "go.sum"
+      - "scripts/go.sh"
+      - "scripts/dev-db.py"
+      - ".github/workflows/observability.yml"
+  pull_request:
+    paths:
+      - "cmd/**"
+      - "internal/**"
+      - "deploy/prometheus/**"
+      - "go.mod"
+      - "go.sum"
+      - "scripts/go.sh"
+      - "scripts/dev-db.py"
+      - ".github/workflows/observability.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: freightctl-observability-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  stock-prometheus:
+    name: Stock Prometheus rules, lint and TLS scrape (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+      FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+      # prom/prometheus v3.16.0 multi-architecture index, pinned by digest.
+      FREIGHTCTL_PROMETHEUS_IMAGE: prom/prometheus@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: "1.27.4"
+          cache: false
+      - name: Exact stock Prometheus identity
+        run: |
+          docker pull "$FREIGHTCTL_PROMETHEUS_IMAGE"
+          docker image inspect --format '{{.Architecture}} {{.Os}} {{index .RepoDigests 0}}' "$FREIGHTCTL_PROMETHEUS_IMAGE"
+          docker run --rm --entrypoint prometheus "$FREIGHTCTL_PROMETHEUS_IMAGE" --version
+          docker run --rm --entrypoint promtool "$FREIGHTCTL_PROMETHEUS_IMAGE" --version
+      - name: Task-owned loopback PostgreSQL
+        run: python3 scripts/dev-db.py
+      - name: Stock promtool rules and exposition, stock Prometheus TLS bearer scrape
+        run: |
+          sh scripts/go.sh test -timeout=10m -tags=integration,prometheuspeer -run '^TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint$' -count=1 -v ./internal/api

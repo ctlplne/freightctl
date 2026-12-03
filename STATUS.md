@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F651](docs/qualification/evidence/F651-stock-prometheus-preparation.json)
+prepares a CI check where real Prometheus (pinned image) validates the rules
+and scrapes freightctl over TLS with the token. It has not run yet.
+
 [F650](docs/qualification/evidence/F650-prometheus-alert-rules.json) ships
 nine Prometheus alert rules. A test fails if any rule names a metric the
 server does not export; PromQL itself still needs promtool.
