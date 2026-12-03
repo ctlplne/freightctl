@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/tracecontext"
 	"github.com/ctlplne/freightctl/internal/vpath"
 )
 
@@ -30,6 +31,9 @@ type davCollectionReader interface {
 type DAVCollectionPeer struct {
 	client    davCollectionReader
 	directory string
+	trace     string // traceparent for every read of this collection attempt
+	finish    func(failed bool)
+	failed    bool
 }
 
 func OpenDAVCollectionPeer(ctx context.Context, definition *DAVCollectionSource, directory string, check func() error) (*DAVCollectionPeer, error) {
@@ -41,10 +45,23 @@ func OpenDAVCollectionPeer(ctx context.Context, definition *DAVCollectionSource,
 	if err != nil {
 		return nil, err
 	}
-	return &DAVCollectionPeer{client: client, directory: directory}, nil
+	return newDAVCollectionPeer(ctx, client, directory), nil
 }
 
-func (p *DAVCollectionPeer) Close() error { return p.client.Close() }
+// One opened collection is one outbound span: every read sends its
+// traceparent, a child of the HTTPS work request when there is one.
+func newDAVCollectionPeer(ctx context.Context, client davCollectionReader, directory string) *DAVCollectionPeer {
+	_, span, finish := tracecontext.Outbound(ctx, tracecontext.CollectionRead)
+	return &DAVCollectionPeer{client: client, directory: directory, trace: span.Header(), finish: finish}
+}
+
+// Close ends the collection's outbound span: failed if any read failed.
+func (p *DAVCollectionPeer) Close() error {
+	if p.finish != nil {
+		p.finish(p.failed)
+	}
+	return p.client.Close()
+}
 
 func (p *DAVCollectionPeer) get(ctx context.Context, name string, check func() error) (*secure.HTTPSReadResponse, error) {
 	if check == nil || !collectionName.MatchString(name) {
@@ -53,14 +70,17 @@ func (p *DAVCollectionPeer) get(ctx context.Context, name string, check func() e
 	if err := collectionReadGuard(ctx, check); err != nil {
 		return nil, err
 	}
-	response, err := p.client.Get(ctx, path.Join(p.directory, name))
+	response, err := p.client.Get(secure.WithTraceparent(ctx, p.trace), path.Join(p.directory, name))
 	if err != nil {
+		p.failed = true
 		return nil, err
 	}
 	if response == nil || response.Body == nil {
+		p.failed = true
 		return nil, ErrInput
 	}
 	if response.StatusCode != http.StatusOK || response.Header.Get("Content-Range") != "" || (response.Header.Get("Content-Encoding") != "" && response.Header.Get("Content-Encoding") != "identity") {
+		p.failed = true
 		response.Body.Close()
 		return nil, ErrInput
 	}

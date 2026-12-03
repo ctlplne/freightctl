@@ -8,6 +8,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/as2"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/tracecontext"
 )
 
 type AS2InboundCallbackRoute struct {
@@ -215,8 +216,10 @@ func (s *Service) WorkAS2InboundCallback(ctx context.Context, scope store.Scope,
 		return currentTx.Tx.Commit(ctx)
 	}
 	r := job.Receipt
-	result := post.Post(ctx, secure.AS2ReceiptRequest{From: b.To, To: b.From, MessageID: "<" + r.ObjectID + "@freightctl.invalid>",
+	traced, _, finishSpan := tracecontext.Outbound(ctx, tracecontext.AS2ReceiptCallback)
+	result := post.Post(traced, secure.AS2ReceiptRequest{From: b.To, To: b.From, MessageID: "<" + r.ObjectID + "@freightctl.invalid>",
 		Date: r.Date, ContentType: r.ContentType, SHA256: r.SHA256, Size: r.Size}, body, check)
+	finishSpan(result != nil)
 	finish, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer done()
 	return s.finishAS2InboundCallback(finish, scope, route, job, result == nil)

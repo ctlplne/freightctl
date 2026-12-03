@@ -31,13 +31,24 @@ const (
 	Timeout   = 5 * time.Second
 )
 
-// Span is one finished server request.
+// Span is one finished server request, or (Kind KindClient) one outbound
+// operation such as a delivery attempt. A client span's Name comes from a
+// fixed vocabulary and it carries no attributes, so no host, path, partner or
+// file can leave in it.
 type Span struct {
 	TraceID, SpanID, ParentID string
 	Route, Method             string
 	Status                    int
 	Start, End                time.Time
+	Kind                      int
+	Name                      string
+	Failed                    bool
 }
+
+const (
+	KindServer = 2
+	KindClient = 3
+)
 
 type Exporter struct {
 	endpoint string
@@ -162,19 +173,24 @@ func integer(k string, v int64) kv {
 }
 
 // Encode renders one OTLP ExportTraceServiceRequest in the protobuf JSON
-// mapping: hex trace and span IDs, nanosecond times as strings, SERVER kind.
+// mapping: hex trace and span IDs, nanosecond times as strings, SERVER or
+// CLIENT kind.
 func Encode(service string, spans []Span) ([]byte, error) {
 	out := make([]map[string]any, 0, len(spans))
 	for _, s := range spans {
 		status := map[string]any{}
-		if s.Status >= 500 {
+		if s.Status >= 500 || s.Failed {
 			status["code"] = 2 // STATUS_CODE_ERROR; 4xx stays unset for servers.
 		}
+		name, kind, attributes := s.Method+" "+s.Route, KindServer, []kv{str("http.request.method", s.Method), str("http.route", s.Route), integer("http.response.status_code", int64(s.Status))}
+		if s.Kind == KindClient {
+			name, kind, attributes = s.Name, KindClient, []kv{}
+		}
 		span := map[string]any{
-			"traceId": s.TraceID, "spanId": s.SpanID, "name": s.Method + " " + s.Route, "kind": 2,
+			"traceId": s.TraceID, "spanId": s.SpanID, "name": name, "kind": kind,
 			"startTimeUnixNano": strconv.FormatInt(s.Start.UnixNano(), 10),
 			"endTimeUnixNano":   strconv.FormatInt(s.End.UnixNano(), 10),
-			"attributes":        []kv{str("http.request.method", s.Method), str("http.route", s.Route), integer("http.response.status_code", int64(s.Status))},
+			"attributes":        attributes,
 			"status":            status,
 		}
 		if s.ParentID != "" {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
 )
 
 const valid = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
@@ -52,5 +54,38 @@ func TestStartContinuesValidTracesAndReplacesInvalidOnes(t *testing.T) {
 	ctx := With(context.Background(), s)
 	if got, ok := From(ctx); !ok || got != s {
 		t.Fatal("context round trip")
+	}
+}
+
+// Outbound work continues the request's trace as a child span, or starts a
+// fresh trace without one, and hands exactly that header to the
+// cryptographic boundary's outbound HTTP builders. Finishing reports once to
+// the request's recorder, and is silent without one.
+func TestOutboundIsAChildOfTheRequestOrAFreshTrace(t *testing.T) {
+	request := Start(valid)
+	var recorded []Finished
+	parent := WithRecorder(With(context.Background(), request), func(f Finished) { recorded = append(recorded, f) })
+	ctx, child, finish := Outbound(parent, DeliveryAttempt)
+	if child.TraceID != request.TraceID || child.ParentID != request.SpanID || child.SpanID == request.SpanID || !child.Sampled {
+		t.Fatalf("child %+v of %+v", child, request)
+	}
+	if got, ok := From(ctx); !ok || got != child || secure.TraceparentFrom(ctx) != child.Header() {
+		t.Fatal("outbound context does not carry the child span")
+	}
+	finish(true)
+	finish(false)
+	if len(recorded) != 1 || recorded[0].Span != child || recorded[0].Name != DeliveryAttempt || !recorded[0].Failed || recorded[0].End.Before(recorded[0].Start) {
+		t.Fatalf("recorded %+v", recorded)
+	}
+	ctx, fresh, finish := Outbound(context.Background(), CollectionRead)
+	finish(false) // no recorder: nothing to report, nothing panics
+	if fresh.TraceID == request.TraceID || fresh.ParentID != "" || fresh.Sampled || secure.TraceparentFrom(ctx) != fresh.Header() {
+		t.Fatalf("fresh outbound span %+v", fresh)
+	}
+	if _, again, _ := Outbound(context.Background(), CollectionRead); again.TraceID == fresh.TraceID {
+		t.Fatal("two attempts without a request shared a trace")
+	}
+	if len(recorded) != 1 {
+		t.Fatal("a span without a recorder reached another request's recorder")
 	}
 }

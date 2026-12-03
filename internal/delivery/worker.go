@@ -15,6 +15,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/tracecontext"
 	"github.com/pkg/sftp"
 )
 
@@ -135,9 +136,15 @@ func receipt(d *store.Delivery, spec *Definition, reconciled bool) json.RawMessa
 
 // Work executes one intent, with one leased stream. It never scans unrelated
 // actors or retries an uncertain publication. Calls may be safely scheduled again.
-func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (*store.Delivery, error) {
+func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *store.Delivery, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
+	// One attempt is one outbound span: AS2 and WebDAV receivers see its
+	// traceparent, a child of the HTTPS work request when there is one.
+	ctx, _, finish := tracecontext.Outbound(ctx, tracecontext.DeliveryAttempt)
+	defer func() {
+		finish(err != nil || d != nil && (d.State == "blocked" || d.State == "retry" || d.State == "ambiguous"))
+	}()
 	admission, _, planned, err := s.begin(ctx, scope, id, false)
 	if err != nil {
 		return nil, err

@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/hex"
 	"strings"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 )
@@ -92,4 +93,52 @@ func With(ctx context.Context, s Span) context.Context { return context.WithValu
 func From(ctx context.Context) (Span, bool) {
 	s, ok := ctx.Value(key{}).(Span)
 	return s, ok
+}
+
+// Outbound operation names. They are a fixed vocabulary so a span name can
+// never carry a host, path, partner or file.
+const (
+	DeliveryAttempt    = "freightctl delivery attempt"
+	CollectionRead     = "freightctl collection read"
+	AS2ReceiptCallback = "freightctl AS2 receipt callback"
+)
+
+// Finished is one outbound operation, handed to the recorder when it ends.
+type Finished struct {
+	Span
+	Name       string
+	Start, End time.Time
+	Failed     bool
+}
+
+type recorderKey struct{}
+
+// WithRecorder lets outbound work started under ctx report its finished span
+// (the HTTPS server sets this when span export is on). Without one, finishing
+// does nothing.
+func WithRecorder(ctx context.Context, record func(Finished)) context.Context {
+	return context.WithValue(ctx, recorderKey{}, record)
+}
+
+// Outbound starts this hop's span for work that calls other services: a
+// child of the request span already in ctx (an HTTPS work route), or a fresh
+// trace when there is none (a command-line or scheduled worker). Every
+// outbound HTTP call made with the returned context sends that span as its
+// traceparent, so the receiver's logs carry the same trace ID. Call finish
+// once when the operation ends; later calls do nothing.
+func Outbound(ctx context.Context, name string) (context.Context, Span, func(failed bool)) {
+	s := Span{TraceID: random(16), SpanID: random(8)}
+	if parent, ok := From(ctx); ok {
+		s = Span{TraceID: parent.TraceID, SpanID: random(8), ParentID: parent.SpanID, Sampled: parent.Sampled}
+	}
+	record, _ := ctx.Value(recorderKey{}).(func(Finished))
+	started, done := time.Now(), false
+	finish := func(failed bool) {
+		if done || record == nil {
+			return
+		}
+		done = true
+		record(Finished{Span: s, Name: name, Start: started, End: time.Now(), Failed: failed})
+	}
+	return secure.WithTraceparent(With(ctx, s), s.Header()), s, finish
 }

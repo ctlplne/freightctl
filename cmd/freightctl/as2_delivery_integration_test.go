@@ -29,6 +29,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/delivery"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/tracecontext"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -964,7 +965,7 @@ func receiveAS2HTTPSFixture(r *http.Request, dir string, service *delivery.Servi
 		r.Header.Get("Date") != original.Date || r.Header.Get("Content-Type") != contentType ||
 		r.Header.Get("Content-Transfer-Encoding") != "binary" ||
 		r.Header.Get("Disposition-Notification-Options") != "signed-receipt-protocol=required,pkcs7-signature; signed-receipt-micalg=required,sha-256" ||
-		r.Header.Get("Disposition-Notification-To") == "" || r.ContentLength != original.EnvelopeSize {
+		r.Header.Get("Disposition-Notification-To") == "" || r.ContentLength != original.EnvelopeSize || !validOutboundTraceparent(r) {
 		return errors.New("AS2 peer received a different wire contract from the reviewed preparation")
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, original.EnvelopeSize+1))
@@ -1078,4 +1079,16 @@ func signAS2HTTPSFixture(ctx context.Context, dir string, attempt *as2HTTPAttemp
 		data = bytes.Replace(data, []byte("\r\nstock diagnostic"), []byte("\nstock diagnostic"), 1)
 	}
 	return message.Header.Get("Content-Type"), data, err
+}
+
+// Each outbound attempt sends exactly one W3C version-00 traceparent, so a
+// receiver's logs can be matched with freightctl's. It is never required by
+// the receiver and carries no identity.
+func validOutboundTraceparent(r *http.Request) bool {
+	values := r.Header.Values("traceparent")
+	if len(values) != 1 || len(values[0]) != 55 || !strings.HasPrefix(values[0], "00-") {
+		return false
+	}
+	_, _, _, ok := tracecontext.Parse(values[0])
+	return ok
 }

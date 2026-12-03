@@ -10,15 +10,18 @@ import (
 	"testing"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/tracecontext"
 )
 
 type davReadStandIn struct {
 	response *secure.HTTPSReadResponse
 	paths    []string
+	traces   []string
 }
 
-func (s *davReadStandIn) Get(_ context.Context, target string) (*secure.HTTPSReadResponse, error) {
+func (s *davReadStandIn) Get(ctx context.Context, target string) (*secure.HTTPSReadResponse, error) {
 	s.paths = append(s.paths, target)
+	s.traces = append(s.traces, secure.TraceparentFrom(ctx))
 	return s.response, nil
 }
 func (*davReadStandIn) Close() error { return nil }
@@ -110,5 +113,46 @@ func TestDAVCollectionRechecksAuthorityBeforeEachStagingWrite(t *testing.T) {
 	})
 	if !errors.Is(err, withdrawn) || staging.Len() != 0 {
 		t.Fatal("a read completed after withdrawal and still entered local staging")
+	}
+}
+
+// Every read of one opened collection carries the same traceparent: a child
+// of the work request's span when there is one, else a fresh trace.
+func TestDAVCollectionReadsShareOneOutboundTrace(t *testing.T) {
+	check := func() error { return nil }
+	manifest := []byte(`{"schema_version":1,"files":[]}`)
+	for _, parent := range []*tracecontext.Span{nil, {TraceID: "4bf92f3577b34da6a3ce929d0e0e4736", SpanID: "00f067aa0ba902b7", Sampled: true}} {
+		ctx := t.Context()
+		var recorded []tracecontext.Finished
+		if parent != nil {
+			ctx = tracecontext.WithRecorder(tracecontext.With(ctx, *parent), func(f tracecontext.Finished) { recorded = append(recorded, f) })
+		}
+		stand := &davReadStandIn{}
+		p := newDAVCollectionPeer(ctx, stand, "/reviewed/inbox")
+		for i := 0; i < 2; i++ {
+			stand.response = &secure.HTTPSReadResponse{StatusCode: 200, ContentLength: int64(len(manifest)), Header: make(http.Header), Body: io.NopCloser(bytes.NewReader(manifest))}
+			if _, err := p.ReadManifest(t.Context(), "batch.ready.json", check); err != nil {
+				t.Fatal(err)
+			}
+		}
+		trace, span, _, ok := tracecontext.Parse(stand.traces[0])
+		if len(stand.traces) != 2 || !ok || stand.traces[1] != stand.traces[0] {
+			t.Fatalf("reads did not share one valid traceparent: %q", stand.traces)
+		}
+		if parent != nil && (trace != parent.TraceID || span == parent.SpanID || !strings.HasSuffix(stand.traces[0], "-01")) {
+			t.Fatalf("collection read is not a child of the work request: %q", stand.traces[0])
+		}
+		if parent == nil && trace == "4bf92f3577b34da6a3ce929d0e0e4736" {
+			t.Fatal("fresh collection reused a trace")
+		}
+		// A failed read marks the collection's span failed when it closes.
+		stand.response = &secure.HTTPSReadResponse{StatusCode: 404, Header: make(http.Header), Body: io.NopCloser(bytes.NewReader(nil))}
+		if _, err := p.ReadManifest(t.Context(), "batch.ready.json", check); err == nil {
+			t.Fatal("404 accepted")
+		}
+		p.Close()
+		if parent != nil && (len(recorded) != 1 || recorded[0].Name != tracecontext.CollectionRead || !recorded[0].Failed || recorded[0].Header() != stand.traces[0]) {
+			t.Fatalf("collection span: %+v", recorded)
+		}
 	}
 }

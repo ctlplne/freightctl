@@ -143,6 +143,7 @@ func (p *AS2Post) Post(ctx context.Context, envelope []byte, maxReceipt int64) (
 	req.Header.Set("Message-ID", r.MessageID)
 	req.Header.Set("Date", r.Date)
 	req.Header.Set("MIME-Version", "1.0")
+	setTraceparent(ctx, req)
 	smimeType := "authEnveloped-data"
 	if r.EnvelopeProfile == AS2EnvelopeAES256CBC {
 		smimeType = "enveloped-data"

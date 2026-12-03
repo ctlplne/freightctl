@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F663",
+  "observed_at": "2026-12-03",
+  "base_candidate": "d29ab1d",
+  "qualification_claim": false,
+  "scope": "Close the GOAL 18 tracing gap left by F646 and F652: carry the W3C trace onto outbound deliveries, collection reads and AS2 receipt callbacks, so a receiver's logs share freightctl's trace ID, and export each outbound attempt as an OTLP CLIENT span without leaking its destination.",
+  "first_failures": [
+    "Before this change no outbound request carried a traceparent: the new real-TLS crypto tests failed red with an empty header for HTTPS reads, WebDAV PUT/GET and the AS2 receipt callback, and the cross-server test saw the receiver's DAV span start a fresh trace with no parent.",
+    "The first build failed because the AS2 callback already used the name finish for its PostgreSQL timeout; the span finisher is now finishSpan.",
+    "The first draft finished the collection span immediately at open, which would export a zero-length span before any read happened. The span now ends when the collection reader closes and is marked failed if any read failed."
+  ],
+  "contract": "internal/crypto.WithTraceparent(ctx, header) stores only an exact version-00 traceparent (lowercase hex, non-zero IDs, flags 00 or 01, 55 characters); anything else, including CR/LF, is dropped. setTraceparent adds it once to the HTTPS read builder (WebDAV collection reads and WebDAV delivery PUT/GET/MOVE), the AS2 message POST and the AS2 receipt callback POST. tracecontext.Outbound(ctx, name) starts one span per operation: a child of the request span in ctx (same trace, parent = request span, sampled flag inherited) or a fresh unsampled trace for command-line and scheduled workers, and returns a finish function that reports once to a recorder. delivery.Service.Work (failed when it errors or ends blocked, retry or ambiguous), DAV collection readers (failed if any read failed) and the AS2 inbound callback (failed when the POST failed) use it. With span export on, the HTTPS server installs a recorder so these become OTLP CLIENT spans named from a fixed list ('freightctl delivery attempt', 'freightctl collection read', 'freightctl AS2 receipt callback') with no attributes and an error status on failure.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback; real TLS 1.3 httptest receivers; in-process OTLP collector; no stock collector, AS2 or rclone peer locally; no inference.",
+    "cross_server": "TestOutboundCollectionReadContinuesTheTraceIntoTheReceiver reads a manifest through a real DAV collection reader from a second real freightctl server over HTTPS and PostgreSQL. The reader's outbound span is a child of the work request span, and the receiver's own exported SERVER span has the same trace ID with the reader's span as parent. No exported span carries the tenant, partner or credential.",
+    "crypto": "TestTraceparentOnlyExactVersionZeroShapeIsSent covers valid, future-version, uppercase, zero-ID, unknown-flag, trailing-data and CR/LF values. TestOutboundHTTPCarriesTraceparentToRealTLSReceivers proves real TLS receivers see exactly one header on HTTPS reads, WebDAV PUT and read-back and the AS2 receipt callback, and none when the context has none or holds an injected value.",
+    "spans": "Tracecontext, delivery and OTLP unit tests prove the child/fresh choice, a single report per finish, failed collection spans, unique fresh traces, and CLIENT encoding with no attributes or HTTP fields.",
+    "mutations": "Six mutations were caught: no header on HTTPS reads (also by the cross-server test), no header on the AS2 callback, any value accepted, request span ignored, collection reads untraced (also by the cross-server test), and parent sampling dropped.",
+    "ci_preparation": "The cmspeer AS2 delivery and AS2 inbound callback receivers now require exactly one valid version-00 traceparent on every POST. go vet with integration, cmspeer, davpeer and prometheuspeer passes; these AS2 receivers run only in native Linux CI (the local macOS run stops at fixture preparation before delivery)."
+  },
+  "limits": "Native CI proof of the AS2 POST header and of delivery.Service.Work's wiring is owed until the cmspeer run is terminal and green. The HTTPS server's recorder installation is checked by code and unit tests, not by an HTTPS work route that performs outbound work locally. SFTP and FTPS have no header to carry a trace. Command-line and scheduled workers start fresh traces that freightctl does not log or export. No stock collector run of CLIENT spans, publication, deployment or inference."
+}

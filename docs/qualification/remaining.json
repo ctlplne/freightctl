@@ -1546,9 +1546,11 @@
         "docs/qualification/evidence/F209-runtime-credential-read-fence.json",
         "docs/qualification/evidence/F373-ssh-participant-identity.json",
         "docs/qualification/evidence/F661-transfer-canary.json",
-        "docs/qualification/evidence/F662-4dd06c3-terminal-ci.json"
+        "docs/qualification/evidence/F662-4dd06c3-terminal-ci.json",
+        "docs/qualification/evidence/F663-outbound-trace-propagation.json"
       ],
       "remaining_details": [
+        "F663 carries the W3C trace onto delivery attempts, WebDAV collection reads and AS2 receipt callbacks: each is one outbound span, a child of the HTTPS work request or a fresh trace for workers, sent as one strictly valid traceparent on every outbound HTTP request and exported as a fixed-name CLIENT span with no attributes. A second real freightctl server's exported span names the reader's span as parent over HTTPS and PostgreSQL. Native AS2 header proof, worker-trace logging and SFTP/FTPS correlation remain owed.",
         "F662 records 4dd06c3's 19 terminal runs: 14 green, 5 red, no new security failure. Core security and stock observability (promtool, Prometheus, Grafana, Alertmanager, Collector) are green, confirming F650-F656. The retained Linux workflow failures share one diagnosed cause: a receiver-snapshot test hard-codes 82 tables while schema 87 has 89, so lost-reply recovery assertions never run. Repair, and the other retained reds, are owed at FINISH.",
         "F661 adds freightctl transfer-canary: fresh random bytes go up through the real HTTPS listener, come back byte-for-byte (SHA-256) and are deleted through retention deletion, with an atomic textfile whose last-success time survives failures and five shipped alerts (failing, no recent success, not running, cleanup failing, missing). Real PostgreSQL/HTTPS proves pass, altered bytes, lying acceptance, untrusted listener, unknown credential and deferred cleanup; eight mutations are caught. Stock promtool rule unit tests are prepared for CI; their native result and a deployed timer remain owed.",
         "F656 records b1ec5e4's 18 terminal runs: 13 green, 5 red. New: a gofmt stop that skipped the core security steps, and a cryptography import-boundary regression from the observability work, fixed locally in a9692f5 with tests. Retained: Linux restore/FTPS/OpenPGP, Windows/macOS AS2 path, receive browser, and the three rclone advisories. Native replay of the fixes is owed.",

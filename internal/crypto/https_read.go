@@ -328,6 +328,7 @@ func (c *HTTPSReadClient) request(ctx context.Context, method, target string, bo
 	}
 	request.Header.Set("Authorization", authorization)
 	request.Header.Set("Accept-Encoding", "identity")
+	setTraceparent(op, request)
 	defer request.Header.Del("Authorization")
 	response, err := c.client.Do(request)
 	if err != nil {

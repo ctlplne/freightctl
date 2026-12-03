@@ -93,6 +93,7 @@ func (p *AS2ReceiptPost) Post(ctx context.Context, r AS2ReceiptRequest, body []b
 	req.Header.Set("Date", r.Date)
 	req.Header.Set("MIME-Version", "1.0")
 	req.Header.Set("Content-Type", r.ContentType)
+	setTraceparent(ctx, req)
 	response, err := p.transport.RoundTrip(req)
 	if err != nil {
 		return ErrAS2HTTPS

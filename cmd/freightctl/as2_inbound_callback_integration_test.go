@@ -84,7 +84,7 @@ func TestNativeAS2InboundCallback(t *testing.T) {
 	peer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !acknowledged.Load() || r.Method != http.MethodPost || r.URL.RequestURI() != "/as2/mdn" ||
 			r.TLS == nil || r.TLS.Version != secure.TLSConfig().MinVersion || r.Header.Get("AS2-From") != to ||
-			r.Header.Get("AS2-To") != from {
+			r.Header.Get("AS2-To") != from || !validOutboundTraceparent(r) {
 			t.Error("invalid separate receipt request or POST preceded the transport acknowledgment")
 			http.Error(w, "refused", http.StatusBadRequest)
 			return

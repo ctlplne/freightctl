@@ -103,3 +103,21 @@ func TestFullQueueDropsInsteadOfBlocking(t *testing.T) {
 		t.Fatalf("offer blocked or nothing dropped: %s, dropped %d", time.Since(started), e.Dropped.Load())
 	}
 }
+
+// An outbound CLIENT span has a fixed name, no attributes and an error
+// status when it failed, so nothing about the destination leaves in it.
+func TestEncodeClientSpanCarriesNoDestination(t *testing.T) {
+	start := time.Unix(1700000000, 0)
+	raw, err := Encode("freightctl", []Span{{TraceID: strings.Repeat("ab", 16), SpanID: strings.Repeat("cd", 8), ParentID: strings.Repeat("ef", 8), Kind: KindClient, Name: "freightctl delivery attempt", Failed: true, Start: start, End: start.Add(time.Second)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"kind":3`, `"name":"freightctl delivery attempt"`, `"attributes":[]`, `"code":2`, `"parentSpanId":"efefefefefefefef"`} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("missing %s in %s", want, raw)
+		}
+	}
+	if strings.Contains(string(raw), "http.") {
+		t.Fatalf("client span carries HTTP attributes: %s", raw)
+	}
+}

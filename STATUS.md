@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F663](docs/qualification/evidence/F663-outbound-trace-propagation.json)
+writes the trace number on outgoing parcels too. Deliveries, WebDAV
+collection reads and AS2 receipt callbacks send a `traceparent`, so the
+receiver's logs share freightctl's trace ID. A second real freightctl server
+over HTTPS shows it: its span names the sender's span as parent. SFTP and FTPS
+cannot carry it.
+
 [F662](docs/qualification/evidence/F662-4dd06c3-terminal-ci.json) records
 the 19 finished CI runs for 4dd06c3: 14 green, 5 red, nothing new on security.
 The stock Prometheus, Grafana, Alertmanager and Collector run is green. The

@@ -386,6 +386,13 @@ func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) 
 		// The caller's traceparent is untrusted: only a strictly valid one is
 		// continued, and only as a log correlation label.
 		r = r.WithContext(tracecontext.With(r.Context(), tracecontext.Start(r.Header.Get("traceparent"))))
+		if s.spans != nil {
+			// Outbound work done for this request (a delivery attempt, a
+			// collection read) is exported as its child CLIENT span.
+			r = r.WithContext(tracecontext.WithRecorder(r.Context(), func(f tracecontext.Finished) {
+				s.spans.Offer(otlp.Span{TraceID: f.TraceID, SpanID: f.SpanID, ParentID: f.ParentID, Kind: otlp.KindClient, Name: f.Name, Failed: f.Failed, Start: f.Start, End: f.End})
+			}))
+		}
 		started, recorder, routed, id := time.Now(), &statusRecorder{ResponseWriter: w}, r, secure.NewID()
 		w.Header().Set("X-Request-Id", id)
 		defer func() {
