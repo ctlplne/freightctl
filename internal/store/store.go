@@ -369,22 +369,34 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	if _, err = verifyRuntime(ctx, p); err != nil {
+		p.Close()
+		return nil, err
+	}
+	return &Store{Pool: p}, nil
+}
+
+// verifyRuntime is the shared startup and readiness gate. It names the first
+// failed check so readiness can say which dependency is not ready, without
+// echoing database text that could carry private detail.
+func verifyRuntime(ctx context.Context, p *pgxpool.Pool) (string, error) {
+	var err error
 	var unsafe bool
 	err = p.QueryRow(ctx, `SELECT r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR EXISTS (SELECT 1 FROM pg_auth_members WHERE member=r.oid) OR EXISTS (SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace AND relowner=r.oid) FROM pg_roles r WHERE rolname=current_user`).Scan(&unsafe)
-	if err != nil || unsafe {
-		p.Close()
-		return nil, errors.New("runtime database role must be non-owner without elevated privileges or memberships")
+	if err != nil {
+		return "database", errors.New("database unavailable")
+	}
+	if unsafe {
+		return "runtime_role", errors.New("runtime database role must be non-owner without elevated privileges or memberships")
 	}
 	var protected int
 	err = p.QueryRow(ctx, `SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1) AND relrowsecurity AND relforcerowsecurity`, domainTables).Scan(&protected)
 	if err != nil || protected != len(domainTables) {
-		p.Close()
-		return nil, errors.New("runtime requires forced row security on every domain table")
+		return "row_security", errors.New("runtime requires forced row security on every domain table")
 	}
 	rows, err := p.Query(ctx, `SELECT version,digest FROM freightctl_schema ORDER BY version`)
 	if err != nil {
-		p.Close()
-		return nil, errors.New("database schema not initialized")
+		return "schema", errors.New("database schema not initialized")
 	}
 	matched := 0
 	for rows.Next() {
@@ -401,15 +413,24 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	}
 	rows.Close()
 	if err != nil || rows.Err() != nil || matched != len(migrations) {
-		p.Close()
-		return nil, errors.New("database schema version or digest differs; run the matching administrative migrations")
+		return "schema", errors.New("database schema version or digest differs; run the matching administrative migrations")
 	}
 	var writerSafe bool
 	if err = p.QueryRow(ctx, `SELECT freightctl_account_writer_safe() AND freightctl_partner_writer_safe() AND freightctl_connection_writer_safe()`).Scan(&writerSafe); err != nil || !writerSafe {
-		p.Close()
-		return nil, ErrIsolation
+		return "writer_isolation", ErrIsolation
 	}
-	return &Store{Pool: p}, nil
+	return "", nil
+}
+
+// Readiness reruns the startup gate on a live pool: role privileges, forced
+// row security, exact migration identity and writer isolation.
+func (s *Store) Readiness(ctx context.Context) (string, error) {
+	if s == nil || s.Pool == nil {
+		return "database", errors.New("database unavailable")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	return verifyRuntime(ctx, s.Pool)
 }
 
 // Migrate is an explicit administrative operation, never run with runtime credentials.

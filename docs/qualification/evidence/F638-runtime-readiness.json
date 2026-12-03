@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "F638",
+  "observed_at": "2026-12-03",
+  "base_candidate": "3765545",
+  "qualification_claim": false,
+  "scope": "GOAL section 18 readiness endpoint distinct from liveness and from transfer outcome.",
+  "first_failures": [
+    "Before this change only GET /healthz existed and reported process-running; nothing rechecked database isolation, migration identity or storage identity after startup. The new readiness test failed to compile because Store.Readiness and /readyz were absent."
+  ],
+  "contract": "GET /readyz reruns the store.Open startup gate (role privileges, forced RLS on every domain table, exact migration ledger digests, writer isolation) through one shared verifyRuntime function with a two-second bound, and checks the custody storage identity without writing into custody. It returns fixed check names and states only, marks checks after a failed database step not_checked, allows one concurrent probe, reports audit signing configuration separately and keeps transfer_readiness not-qualified.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU, separate per-test database, Go httptest TLS server; no model runtime or local inference.",
+    "readiness": "TestReadinessRechecksDatabaseIsolationAndStorageWithoutClaimingTransfers: healthy dependencies returned 200 with six ready checks and unconfigured audit signing; eight concurrent probes returned only 200 or 503; disabling FORCE ROW LEVEL SECURITY on one domain table returned 503 with row_security not_ready, schema not_checked and storage ready; restoring it returned 200; closing the custody root returned 503 with storage not_ready and database ready. No response contained DSN, password, database name or catalog text.",
+    "regression": "Store migration, isolation, runtime and open integration tests passed after the startup gate was factored out unchanged."
+  },
+  "limits": "No metrics, tracing, alerting or dashboard is added. Readiness does not test a peer transfer, scanner, signer or external connection. No native CI replay, publication, deployment or inference occurred."
+}

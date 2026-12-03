@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F638](docs/qualification/evidence/F638-runtime-readiness.json) adds `GET
+/readyz`, separate from `/healthz` liveness. It reruns the startup database
+isolation and migration gate and checks storage identity. Real PostgreSQL shows
+503 naming the failed check when forced RLS is weakened or storage is lost, and
+200 after restore. It never claims a transfer completes; metrics, tracing and
+alerts remain open.
+
 [F637](docs/qualification/evidence/F637-native-scheduled-report-preparation.json)
 prepares the native Chrome/PostgreSQL journey to schedule the saved report in
 the browser. The harness runs the real worker at the due instant, then the

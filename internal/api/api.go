@@ -29,6 +29,7 @@ type Server struct {
 	Assistance             *assistance.Service
 	Checks                 *checks.Service
 	BrowserSessionLifetime time.Duration
+	readySlot              chan struct{}
 }
 
 func New(service *custody.Service, audits *audit.Service, enableAssistance ...bool) http.Handler {
@@ -41,7 +42,7 @@ func NewWithBrowserLifetime(service *custody.Service, audits *audit.Service, ena
 	if lifetime < time.Second || lifetime > 10*time.Minute || lifetime%time.Second != 0 {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
-	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), BrowserSessionLifetime: lifetime}
+	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime}
 	s.Assistance = &assistance.Service{DB: service.DB, Enabled: enabled}
 	s.Checks = &checks.Service{Custody: service}
 	m := http.NewServeMux()
@@ -51,6 +52,7 @@ func NewWithBrowserLifetime(service *custody.Service, audits *audit.Service, ena
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"status":"process-running","transfer_readiness":"not-qualified"}`)
 	})
+	m.HandleFunc("GET /readyz", s.readiness)
 	m.Handle("POST /v1/tenants/{tenant}/partners/{partner}/mcp", s.mcpHandler())
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/checks/{file}/processing-contracts", s.checks)
 	for _, pattern := range []string{
