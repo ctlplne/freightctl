@@ -13,11 +13,10 @@ import (
 	"io"
 	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 
+	"github.com/ctlplne/freightctl/internal/delegation"
 	"github.com/ctlplne/freightctl/internal/store"
-	"github.com/ctlplne/freightctl/internal/vpath"
 )
 
 var ErrConfiguration = errors.New("invalid OIDC sign-in configuration")
@@ -29,13 +28,8 @@ const (
 )
 
 // Role delegates freightctl permissions under one namespace root to members
-// of one IdP group. The configured manager credential must itself hold every
-// permission it delegates.
-type Role struct {
-	Group       string   `json:"group"`
-	Permissions []string `json:"permissions"`
-	Root        string   `json:"namespace_root"`
-}
+// of one IdP group.
+type Role = delegation.Role
 
 type Config struct {
 	Schema  int    `json:"schema_version"`
@@ -84,7 +78,7 @@ func ParseConfig(r io.Reader) (*Config, error) {
 		issuer.Scheme != "https" || issuer.Host == "" || issuer.RawQuery != "" || issuer.Fragment != "" || issuer.User != nil || strings.HasSuffix(c.Issuer, "/") ||
 		redirect.Scheme != "https" || redirect.Host == "" || redirect.Path != CallbackPath || redirect.RawQuery != "" || redirect.Fragment != "" || redirect.User != nil ||
 		!clientIDPattern.MatchString(c.ClientID) || c.ClientSecretRef == "" || c.ManagerTokenRef == "" || c.CookieKeyRef == "" ||
-		!claimPattern.MatchString(c.GroupsClaim) || len(c.ExtraScopes) > 8 || len(c.Roles) < 1 || len(c.Roles) > 64 ||
+		!claimPattern.MatchString(c.GroupsClaim) || len(c.ExtraScopes) > 8 ||
 		c.AccountLifetime < 10 || c.AccountLifetime > 86400 {
 		return nil, ErrConfiguration
 	}
@@ -93,48 +87,13 @@ func ParseConfig(r io.Reader) (*Config, error) {
 			return nil, ErrConfiguration
 		}
 	}
-	groups := map[string]bool{}
-	for i := range c.Roles {
-		r := &c.Roles[i]
-		root, err := vpath.Canonical(r.Root)
-		if r.Group == "" || len(r.Group) > 255 || groups[r.Group] || err != nil || root != r.Root || vpath.ControlPath(root) ||
-			len(r.Permissions) < 1 || len(r.Permissions) > len(store.DefaultPermissions) {
-			return nil, ErrConfiguration
-		}
-		groups[r.Group] = true
-		r.Permissions = slices.Clone(r.Permissions)
-		slices.Sort(r.Permissions)
-		for j, p := range r.Permissions {
-			if !slices.Contains(store.DefaultPermissions, p) || (j > 0 && r.Permissions[j-1] == p) {
-				return nil, ErrConfiguration
-			}
-		}
+	if delegation.ValidateRoles(c.Roles) != nil {
+		return nil, ErrConfiguration
 	}
 	return &c, nil
 }
 
 // delegate returns the permissions and root granted by the matching roles.
-// Groups that grant different roots are ambiguous and refused.
 func (c *Config) delegate(groups []string) ([]string, string, error) {
-	var perms []string
-	root := ""
-	for _, r := range c.Roles {
-		if !slices.Contains(groups, r.Group) {
-			continue
-		}
-		if root != "" && root != r.Root {
-			return nil, "", ErrAmbiguousRole
-		}
-		root = r.Root
-		for _, p := range r.Permissions {
-			if !slices.Contains(perms, p) {
-				perms = append(perms, p)
-			}
-		}
-	}
-	if root == "" {
-		return nil, "", ErrNoRole
-	}
-	slices.Sort(perms)
-	return perms, root, nil
+	return delegation.Delegate(c.Roles, groups)
 }

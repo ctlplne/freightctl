@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ctlplne/freightctl/internal/delegation"
+	"github.com/ctlplne/freightctl/internal/store"
 )
 
 const goodConfig = `{"schema_version":1,"tenant":"11111111-1111-4111-8111-111111111111","partner":"22222222-2222-4222-8222-222222222222","issuer":"https://idp.example.test/dex",
@@ -126,14 +129,21 @@ func TestAccountIDIsStableAndScoped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &Handler{cfg: c}
-	a, b := h.AccountID("u1"), h.AccountID("u1")
-	other := *c
-	other.Partner = "33333333-3333-4333-8333-333333333333"
-	if a != b || a == h.AccountID("u2") || a == (&Handler{cfg: &other}).AccountID("u1") || len(a) != 36 || a[14] != '4' {
+	p := &delegation.Provisioner{Kind: "oidc", Source: c.Issuer, Manager: store.Scope{Tenant: c.Tenant, Partner: c.Partner}}
+	a, b := p.AccountID("u1"), p.AccountID("u1")
+	other, ldap := *p, *p
+	other.Manager.Partner = "33333333-3333-4333-8333-333333333333"
+	ldap.Kind = "ldap"
+	if a != b || a == p.AccountID("u2") || a == other.AccountID("u1") || a == ldap.AccountID("u1") || len(a) != 36 || a[14] != '4' {
 		t.Fatal(a, b)
 	}
-	if got := h.label(&Claims{Subject: "u1", Email: "bad\nname"}); !strings.HasPrefix(got, "oidc subject ") {
+	// The OIDC account ID derivation is unchanged by the move to delegation.
+	// The derivation is pinned (independently computed with Python hashlib)
+	// so moving it into delegation cannot re-key existing accounts.
+	if a != "715da20d-93cd-48b7-95eb-3ecc1a74f0d7" {
+		t.Fatal("account id derivation changed:", a)
+	}
+	if got := p.Label("bad\nname", "u1"); !strings.HasPrefix(got, "oidc subject ") {
 		t.Fatal("control characters must not reach the label:", got)
 	}
 }

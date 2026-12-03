@@ -226,6 +226,7 @@ func run(args []string) error {
 	otlpCA := f.String("otlp-ca-file", "", "PEM CA bundle trusted for an https OTLP endpoint, in addition to system roots")
 	logFormat := f.String("log-format", "json", "serve request log on stderr: json, text or off; for other commands, when given, one stderr line per outbound delivery attempt, collection read or AS2 callback naming its trace_id")
 	metricsToken := f.String("metrics-token-file", "", "protected bearer token reference that enables GET /metrics for scrapers; empty leaves metrics disabled")
+	ldapConfig := f.String("ldap-config", "", "LDAP directory sign-in configuration JSON (ldaps URL, service bind, user and group search, group-to-role delegation); serve enables POST /v1/ldap/sign-in with it")
 	oidcConfig := f.String("oidc-config", "", "OIDC directory sign-in configuration JSON (issuer, client, group-to-role delegation); serve enables /v1/oidc/start and /v1/oidc/callback with it")
 	mfaKeyFile := f.String("mfa-key-file", "", "protected 64-hex-digit key reference (freightctl token) that seals TOTP seeds; serve needs it for MFA enrollment and for sign-in of accounts with MFA on")
 	mfaCodeFile := f.String("mfa-code-file", "", "protected file holding a six-digit code or a recovery code, or - to read it from standard input")
@@ -843,6 +844,11 @@ func run(args []string) error {
 			}
 			if *oidcConfig != "" {
 				if options.OIDC, err = loadOIDC(*oidcConfig, db); err != nil {
+					return err
+				}
+			}
+			if *ldapConfig != "" {
+				if options.LDAP, err = loadLDAP(*ldapConfig, db); err != nil {
 					return err
 				}
 			}

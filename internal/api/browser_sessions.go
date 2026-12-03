@@ -84,6 +84,11 @@ func (s *Server) authenticateBrowser(w http.ResponseWriter, r *http.Request) (*h
 	if strings.HasPrefix(r.URL.Path, "/v1/oidc/") {
 		return r, true
 	}
+	// Directory sign-in checks its own origin and takes no session: the
+	// directory's password check is its authority.
+	if r.URL.Path == "/v1/ldap/sign-in" {
+		return r, true
+	}
 	// Share-link routes take no session: the link secret is their only
 	// authority, so a recipient who is also signed in is not asked for CSRF.
 	if sharedPath(r.URL.Path) {

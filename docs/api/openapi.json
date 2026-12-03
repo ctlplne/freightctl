@@ -165,6 +165,23 @@
         "x-freightctl-pattern": "GET /v1/browser/session"
       }
     },
+    "/v1/ldap/sign-in": {
+      "post": {
+        "description": "Directory password sign-in: same-origin only; the directory's bind of the person's entry is the authority; it sets a browser session for the delegated account; 404 when LDAP is not configured.",
+        "operationId": "postLdapSignIn",
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "ldap-sign-in"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/ldap/sign-in"
+      }
+    },
     "/v1/oidc/callback": {
       "get": {
         "description": "Directory sign-in return: the sealed attempt cookie and the provider's signed ID token are the authority; it sets a browser session for the delegated account.",
@@ -13923,6 +13940,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 299,
+  "x-freightctl-route-count": 300,
   "x-freightctl-schema-routes": 111
 }

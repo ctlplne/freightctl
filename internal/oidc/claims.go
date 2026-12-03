@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+
+	"github.com/ctlplne/freightctl/internal/delegation"
 )
 
 // Refusals the API turns into stable error codes.
@@ -11,9 +13,9 @@ var (
 	ErrState         = errors.New("sign-in attempt expired or does not belong to this browser")
 	ErrProvider      = errors.New("identity provider refused or is unavailable")
 	ErrToken         = errors.New("ID token not accepted")
-	ErrNoRole        = errors.New("no delegated role for this person's groups")
-	ErrAmbiguousRole = errors.New("groups delegate different namespace roots")
-	ErrRevoked       = errors.New("this directory account was revoked by an operator")
+	ErrNoRole        = delegation.ErrNoRole
+	ErrAmbiguousRole = delegation.ErrAmbiguousRole
+	ErrRevoked       = delegation.ErrRevoked
 )
 
 // clockSkew tolerates small clock differences between IdP and freightctl.

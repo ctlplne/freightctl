@@ -62,25 +62,38 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	defer signIn.Credential.Close()
 	tenant, partner := s.oidc.Tenant(), s.oidc.Partner()
-	token, err := secure.BrowserSessionToken(signIn.Credential.Bytes, tenant, partner, signIn.Key)
-	if err != nil {
-		failure(w, store.ErrUnauthorized)
+	if _, _, _, err := s.delegatedSession(w, r, tenant, partner, signIn.Credential, signIn.Scope, signIn.Key); err != nil {
+		failure(w, err)
 		return
 	}
-	defer token.Close()
-	session, _, now, err := s.Service.DB.CreateBrowserSessionMFA(r.Context(), signIn.Scope, signIn.Key, secure.Digest(token.Bytes), s.BrowserSessionLifetime, store.MFAProof{Key: s.mfaKey})
+	s.log.InfoContext(r.Context(), "oidc_sign_in", "tenant", tenant, "partner", partner, "account", signIn.AccountID, "permissions", len(signIn.Permissions))
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// delegatedSession turns a freshly provisioned account credential into a
+// browser session and sets the same Strict session cookie a credential login
+// sets. The credential itself is never returned to the browser.
+func (s *Server) delegatedSession(w http.ResponseWriter, r *http.Request, tenant, partner string, credential *secure.Secret, scope store.Scope, key string) (*store.BrowserSession, *store.Identity, string, error) {
+	token, err := secure.BrowserSessionToken(credential.Bytes, tenant, partner, key)
 	if err != nil {
-		s.oidcFailure(w, r, err)
-		return
+		return nil, nil, "", store.ErrUnauthorized
+	}
+	defer token.Close()
+	session, identity, now, err := s.Service.DB.CreateBrowserSessionMFA(r.Context(), scope, key, secure.Digest(token.Bytes), s.BrowserSessionLifetime, store.MFAProof{Key: s.mfaKey})
+	if err != nil {
+		return nil, nil, "", err
 	}
 	if session.State != "active" || !now.Before(session.ExpiresAt) {
 		clearBrowserCookie(w)
-		failure(w, store.ErrUnauthorized)
-		return
+		return nil, nil, "", store.ErrUnauthorized
 	}
+	csrf, err := secure.BrowserCSRFToken(token.Bytes)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	defer csrf.Close()
 	http.SetCookie(w, &http.Cookie{Name: browserCookieName, Value: tenant + "." + partner + "." + string(token.Bytes), Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, Expires: session.ExpiresAt.UTC(), MaxAge: max(1, int(session.ExpiresAt.Sub(now)/time.Second))})
-	s.log.InfoContext(r.Context(), "oidc_sign_in", "tenant", tenant, "partner", partner, "account", signIn.AccountID, "permissions", len(signIn.Permissions))
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	return session, identity, string(csrf.Bytes), nil
 }
 
 func (s *Server) oidcFailure(w http.ResponseWriter, r *http.Request, err error) {

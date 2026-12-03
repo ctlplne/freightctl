@@ -3,15 +3,13 @@ package oidc
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/url"
 	"strings"
 	"time"
-	"unicode"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/delegation"
 	"github.com/ctlplne/freightctl/internal/store"
-	"golang.org/x/text/unicode/norm"
 )
 
 // LoginCookie holds one sealed sign-in attempt. The __Host- prefix makes the
@@ -22,14 +20,12 @@ const LoginCookie = "__Host-freightctl-oidc"
 const loginWindow = 10 * time.Minute
 
 type Handler struct {
-	cfg      *Config
-	idp      *provider
-	sealer   *secure.CookieSealer
-	secret   *secure.Secret
-	manager  store.Scope
-	db       *store.Store
-	lifetime time.Duration
-	now      func() time.Time
+	cfg    *Config
+	idp    *provider
+	sealer *secure.CookieSealer
+	secret *secure.Secret
+	accts  *delegation.Provisioner
+	now    func() time.Time
 }
 
 // New reads the protected client secret, manager credential and cookie key.
@@ -48,13 +44,11 @@ func New(cfg *Config, db *store.Store) (*Handler, error) {
 	if err != nil || len(secret.Bytes) == 0 {
 		return nil, ErrConfiguration
 	}
-	manager, err := secure.ReadSecret(cfg.ManagerTokenRef, 64)
-	if err != nil || len(manager.Bytes) != 64 {
+	manager, err := delegation.ManagerScope(cfg.Tenant, cfg.Partner, cfg.ManagerTokenRef)
+	if err != nil {
 		secret.Close()
 		return nil, ErrConfiguration
 	}
-	managerHash := secure.Digest(manager.Bytes)
-	manager.Close()
 	key, err := secure.ReadSecret(cfg.CookieKeyRef, 4096)
 	if err != nil {
 		secret.Close()
@@ -66,8 +60,8 @@ func New(cfg *Config, db *store.Store) (*Handler, error) {
 		secret.Close()
 		return nil, ErrConfiguration
 	}
-	return &Handler{cfg: cfg, idp: idp, sealer: sealer, secret: secret, db: db, lifetime: time.Duration(cfg.AccountLifetime) * time.Second,
-		manager: store.Scope{Tenant: cfg.Tenant, Partner: cfg.Partner, TokenHash: managerHash}, now: time.Now}, nil
+	return &Handler{cfg: cfg, idp: idp, sealer: sealer, secret: secret, now: time.Now,
+		accts: &delegation.Provisioner{DB: db, Manager: manager, Lifetime: time.Duration(cfg.AccountLifetime) * time.Second, Kind: "oidc", Source: cfg.Issuer}}, nil
 }
 
 func (h *Handler) Tenant() string  { return h.cfg.Tenant }
@@ -149,10 +143,10 @@ func (h *Handler) Finish(ctx context.Context, query url.Values, cookie string) (
 	key := "oidc:" + secure.Digest([]byte(a.State))[:40]
 	perms, root, err := h.cfg.delegate(claims.Groups)
 	if err != nil {
-		h.disable(ctx, claims.Subject, key)
+		h.accts.Disable(ctx, claims.Subject, key)
 		return nil, err
 	}
-	credential, id, err := h.provision(ctx, claims, perms, root, key)
+	credential, id, err := h.accts.Provision(ctx, claims.Subject, h.accts.Label(claims.Email, claims.Subject), perms, root, key)
 	if err != nil {
 		return nil, err
 	}
@@ -162,70 +156,4 @@ func (h *Handler) Finish(ctx context.Context, query url.Values, cookie string) (
 
 // AccountID is stable per issuer, subject and partner, so the same person
 // always maps to the same freightctl account.
-func (h *Handler) AccountID(subject string) string {
-	d := secure.Digest([]byte("freightctl.oidc.account.v1\x00" + h.cfg.Issuer + "\x00" + subject + "\x00" + h.cfg.Tenant + "\x00" + h.cfg.Partner))
-	return d[:8] + "-" + d[8:12] + "-4" + d[13:16] + "-" + string("89ab"[d[16]%4]) + d[17:20] + "-" + d[20:32]
-}
-
-func (h *Handler) label(c *Claims) string {
-	name := "oidc " + c.Email
-	if c.Email == "" || !norm.NFC.IsNormalString(name) || strings.IndexFunc(name, unicode.IsControl) >= 0 || strings.TrimSpace(name) != name || len(name) > 128 {
-		name = "oidc subject " + secure.Digest([]byte(c.Subject))[:12]
-	}
-	return name
-}
-
-// provision creates or refreshes the person's account with the delegated
-// policy, an expiry of now plus the account lifetime, and a fresh credential.
-// Rotating the credential raises the authority revision, which ends any
-// earlier session of the same person.
-func (h *Handler) provision(ctx context.Context, c *Claims, perms []string, root, key string) (*secure.Secret, string, error) {
-	id := h.AccountID(c.Subject)
-	credential, hash, err := secure.NewAccountCredential()
-	if err != nil {
-		return nil, "", err
-	}
-	expires := h.now().Add(h.lifetime).UTC().Truncate(time.Second)
-	policy := &store.AccountPolicy{Label: h.label(c), Permissions: perms, Root: root, ExpiresAt: &expires}
-	fail := func(err error) (*secure.Secret, string, error) {
-		credential.Close()
-		return nil, "", err
-	}
-	account, err := h.db.Account(ctx, h.manager, id)
-	switch {
-	case errors.Is(err, store.ErrNotFound):
-		if _, err = h.db.ChangeAccount(ctx, h.manager, key+":create", store.AccountCommand{Operation: "create", ID: id, CredentialHash: hash, Policy: policy}); err != nil {
-			return fail(err)
-		}
-	case err != nil:
-		return fail(err)
-	case account.State == "revoked":
-		return fail(ErrRevoked)
-	default:
-		updated, err := h.db.ChangeAccount(ctx, h.manager, key+":update", store.AccountCommand{Operation: "update", ID: id, ExpectedRevision: account.Revision, Policy: policy})
-		if err != nil {
-			return fail(err)
-		}
-		if _, err = h.db.ChangeAccount(ctx, h.manager, key+":rotate", store.AccountCommand{Operation: "rotate", ID: id, ExpectedRevision: updated.Account.Revision, CredentialHash: hash}); err != nil {
-			return fail(err)
-		}
-	}
-	return credential, id, nil
-}
-
-// disable rotates an existing account to a credential nobody holds when the
-// person no longer has a delegated role: the sign-in is refused and any open
-// session ends at its next request. Re-adding the group restores access at
-// the next sign-in.
-func (h *Handler) disable(ctx context.Context, subject, key string) {
-	account, err := h.db.Account(ctx, h.manager, h.AccountID(subject))
-	if err != nil || account.State != "active" {
-		return
-	}
-	nobody, hash, err := secure.NewAccountCredential()
-	if err != nil {
-		return
-	}
-	nobody.Close()
-	_, _ = h.db.ChangeAccount(ctx, h.manager, key+":disable", store.AccountCommand{Operation: "rotate", ID: account.ID, ExpectedRevision: account.Revision, CredentialHash: hash})
-}
+func (h *Handler) AccountID(subject string) string { return h.accts.AccountID(subject) }

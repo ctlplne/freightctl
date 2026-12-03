@@ -5,6 +5,16 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F688](docs/qualification/evidence/F688-ldap-directory-sign-in.json) starts
+I-LDAP ([docs/ldap-sign-in.md](docs/ldap-sign-in.md)): the club door checks the
+member list. `POST /v1/ldap/sign-in` asks the directory over TLS 1.3 to check
+the password, reads the person's groups and issues the same bounded, expiring
+account as OIDC sign-in, now one shared delegation path. Stock OpenLDAP behind
+stock nginx proves the TLS floor, enumeration-neutral refusals, the guessing
+limit, over-delegation refusal, removal, revocation and expiry against real
+PostgreSQL. Next: Active Directory hands-on and directory logins for SFTP and
+FTPS.
+
 [F687](docs/qualification/evidence/F687-oidc-directory-sign-in.json) starts
 I-OIDC ([docs/oidc-sign-in.md](docs/oidc-sign-in.md)): the front desk accepts
 a passport. `serve --oidc-config` sends people to the identity provider, checks
