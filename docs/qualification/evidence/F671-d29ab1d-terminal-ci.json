@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "id": "F671",
+  "observed_at": "2026-12-03",
+  "candidate": "d29ab1d6c44ff64017c2085a291814c8ab085730",
+  "qualification_claim": false,
+  "original_ci": {
+    "total": 18,
+    "terminal": 18,
+    "success": 14,
+    "failure": 4,
+    "passing_run_ids": [
+      47136517210,
+      47136517296,
+      47136517311,
+      47136517313,
+      47136517314,
+      47136517367,
+      47136517397,
+      47136517402,
+      47136517432,
+      47136517551,
+      47136517757,
+      47136517793,
+      47136517811,
+      47136517853
+    ],
+    "failed_runs": [
+      {
+        "id": 47136517424,
+        "name": "Native Windows and macOS unit checks",
+        "first_gate": "windows-amd64 failed only the retained TestStockAS2ReceiptRouteUsesExactPinnedPath. macos-arm64 ran and passed, so this candidate is the first since F662 with macOS observed green."
+      },
+      {
+        "id": 47136517343,
+        "name": "Native independent DAV application",
+        "first_gate": "Both stock rclone source/binary security gates retained exactly GO-2026-5932, GO-2026-6974 and GO-2026-6975."
+      },
+      {
+        "id": 47136517375,
+        "name": "Native artifact receive browser",
+        "first_gate": "Same 'Actual recipient UI, exact bytes, unrelated user and endpoint revocation' step failure recorded in F634, F649, F656 and F662."
+      },
+      {
+        "id": 47136517340,
+        "name": "Native Linux Go, PostgreSQL and fuzz",
+        "first_gate": "Both architectures failed metadata backup/restore (private reason metadata_exercise_failed), the all-integration PostgreSQL step, the encrypted FTPS/OpenPGP workflow and stock FTPS-to-HTTPS-to-SFTP custody. Every failing Go test is in internal/workflow and stops at 'receiver table observation incomplete 89': the stale 82-table constant diagnosed in F662 (schema 87 has 89 tables besides events). The next candidate updates that constant together with migration 88, which adds two tables, and TestGovernedFTPSLostActualCompletionNeverResendsAndReconcilesReadOnly now passes locally on real PostgreSQL."
+      }
+    ]
+  },
+  "confirmed_by_green": "Core correctness and security is green for retention, the restore resurrection guard, the deletion ledger CLI and outbound trace propagation (F657-F665). Stock Prometheus and OpenTelemetry observability, reproducible core binaries, every FTPS, tus, SCP, HTTPS-resume, JSON-intake and browser-operator qualification and macOS unit checks passed.",
+  "security_triage": "No new security failure. Core correctness and security (gitleaks, govulncheck reachability, npm audit, import boundaries, records) and source vulnerability configurations passed. The DAV gate holds exactly the three recorded rclone advisories. The other reds are retained functional gates with unchanged signatures.",
+  "limits": "Four original workflows remain red. The receiver-snapshot constant is corrected in the next candidate but needs its own native run; metadata restore, receive browser, the Windows AS2 path test and the rclone advisories stay owed at FINISH under S003. This candidate predates F666-F670 (restore drill, ledger over HTTPS/MCP/browser, worker tracing). No run was cancelled, rerun or substituted; no publication, deployment or inference."
+}

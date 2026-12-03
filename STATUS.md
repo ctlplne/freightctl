@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F671](docs/qualification/evidence/F671-d29ab1d-terminal-ci.json) records
+the 18 finished CI runs for d29ab1d: 14 green, 4 red, nothing new on security.
+macOS unit checks ran and passed this time. The Linux reds are the same stale
+table count; the next push corrects it alongside the new MFA tables.
+
 [F670](docs/qualification/evidence/F670-collection-overwrite-postgresql-runs.json)
 runs the collection-overwrite journeys that F425 could only compile, now on
 real PostgreSQL. Whole-folder replacement over API and CLI passes with no
