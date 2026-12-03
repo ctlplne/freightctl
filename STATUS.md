@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F685](docs/qualification/evidence/F685-smtps-mail-drop.json) starts P-MAIL
+with a mail drop ([docs/mail-drop.md](docs/mail-drop.md)): a locked slot in the
+warehouse wall. A partner with a key emails files to `invoices@…`, and the
+"250 OK" receipt comes back only once every attachment and the packing list
+are on the shelf; a resend gets the same receipt, not copies. Stock curl and
+Python smtplib prove it, including refusal of a smuggled second message.
+
 [F684](docs/qualification/evidence/F684-download-authority-window.json) traces
 that slow download. Every read of a stored file re-shows its ticket at the
 door: PostgreSQL rechecks credential, scope and release, about 13 ms however

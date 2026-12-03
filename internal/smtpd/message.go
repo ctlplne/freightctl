@@ -1,0 +1,257 @@
+package smtpd
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/base64"
+	"errors"
+	"io"
+	"mime"
+	"mime/multipart"
+	"mime/quotedprintable"
+	"net/mail"
+	"net/textproto"
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/ctlplne/freightctl/internal/vpath"
+)
+
+// A refusal is an SMTP reply the client can act on: a 4xx says "try again
+// later", a 5xx says "this message will never be accepted as sent".
+type refusal struct {
+	code   int
+	status string
+	text   string
+	reason string // stable log code
+}
+
+func (r *refusal) Error() string { return r.reason }
+
+func refuse(code int, status, text, reason string) *refusal {
+	return &refusal{code: code, status: status, text: text, reason: reason}
+}
+
+var (
+	errTooBig       = refuse(552, "5.3.4", "message exceeds the mail drop size limit", "message_too_big")
+	errBareLine     = refuse(550, "5.6.0", "bare CR or LF in message; lines must end with CRLF", "bare_line_ending")
+	errLongLine     = refuse(550, "5.6.0", "line longer than 1000 octets", "line_too_long")
+	errMalformed    = refuse(550, "5.6.0", "message is not valid RFC 5322 / MIME", "malformed_message")
+	errMessageID    = refuse(550, "5.6.0", "exactly one Message-ID header is required so a resend is recognized", "message_id_required")
+	errNoAttachment = refuse(550, "5.6.0", "message carries no attachment", "no_attachment")
+	errAttachments  = refuse(552, "5.3.4", "too many attachments or MIME parts", "too_many_attachments")
+	errEncoding     = refuse(550, "5.6.0", "unsupported Content-Transfer-Encoding", "unsupported_encoding")
+	errFileTooBig   = refuse(552, "5.3.4", "an attachment exceeds the custody file limit", "attachment_too_big")
+)
+
+// errDrain means the client kept sending far past the limit; the session
+// is closed rather than read further.
+var errDrain = errors.New("data exceeded the drain bound")
+
+// readData reads one DATA body up to the lone "." line. It removes dot
+// stuffing, and it refuses bare CR or LF (the ambiguity "SMTP smuggling"
+// exploits) and lines over 1000 octets. Only CRLF "." CRLF ends the body.
+// Bytes past max are counted and discarded so the reply can still be sent,
+// but a client that keeps going past twice the limit loses the connection.
+func readData(r *bufio.Reader, max int64) ([]byte, *refusal, error) {
+	var body bytes.Buffer
+	var verdict *refusal
+	var drained int64
+	lineStart, lineLen := true, 0
+	for {
+		chunk, err := r.ReadSlice('\n')
+		if err != nil && err != bufio.ErrBufferFull {
+			return nil, nil, err
+		}
+		complete := err == nil
+		drained += int64(len(chunk))
+		if drained > 2*max+(1<<20) {
+			return nil, nil, errDrain
+		}
+		if lineStart && complete && string(chunk) == ".\r\n" {
+			break
+		}
+		if lineStart && len(chunk) > 0 && chunk[0] == '.' {
+			chunk = chunk[1:]
+		}
+		lineLen += len(chunk)
+		// content is the line without its terminator. A partial chunk (a line
+		// longer than the read buffer) is already over the length limit; its
+		// last byte may be the CR of a CRLF split across reads.
+		content := bytes.TrimSuffix(chunk, []byte{'\r'})
+		if complete {
+			if len(chunk) < 2 || chunk[len(chunk)-2] != '\r' {
+				verdict = first(verdict, errBareLine)
+				content = chunk[:len(chunk)-1]
+			} else {
+				content = chunk[:len(chunk)-2]
+			}
+		}
+		if bytes.IndexByte(content, '\r') >= 0 {
+			verdict = first(verdict, errBareLine)
+		}
+		if lineLen > 1000 {
+			verdict = first(verdict, errLongLine)
+		}
+		if int64(body.Len()+len(chunk)) > max {
+			verdict = first(verdict, errTooBig)
+		} else if verdict == nil {
+			body.Write(chunk)
+		}
+		lineStart = complete
+		if complete {
+			lineLen = 0
+		}
+	}
+	if verdict != nil {
+		return nil, verdict, nil
+	}
+	return body.Bytes(), nil, nil
+}
+
+func first(current, next *refusal) *refusal {
+	if current != nil {
+		return current
+	}
+	return next
+}
+
+type attachment struct {
+	name string
+	data []byte
+}
+
+type message struct {
+	id          string
+	attachments []attachment
+}
+
+var messageIDPattern = regexp.MustCompile(`^<[\x21-\x3b\x3d\x3f-\x7e]{1,250}>$`)
+
+// parseMessage extracts the Message-ID and every attachment: any leaf part
+// whose Content-Disposition is "attachment" or that carries a filename. Text
+// bodies are not stored. Nesting, part count and decoded sizes are bounded.
+func parseMessage(raw []byte, maxAttachments int, maxFile int64) (*message, *refusal) {
+	m, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		return nil, errMalformed
+	}
+	ids := m.Header["Message-Id"]
+	if len(ids) != 1 || !messageIDPattern.MatchString(strings.TrimSpace(ids[0])) {
+		return nil, errMessageID
+	}
+	out := &message{id: strings.TrimSpace(ids[0])}
+	w := walker{maxAttachments: maxAttachments, maxFile: maxFile, names: map[string]bool{"ready.json": true}}
+	if r := w.walk(textproto.MIMEHeader(m.Header), m.Body, 0); r != nil {
+		return nil, r
+	}
+	if len(w.found) == 0 {
+		return nil, errNoAttachment
+	}
+	out.attachments = w.found
+	return out, nil
+}
+
+type walker struct {
+	maxAttachments int
+	maxFile        int64
+	parts          int
+	names          map[string]bool
+	found          []attachment
+}
+
+func (w *walker) walk(h textproto.MIMEHeader, body io.Reader, depth int) *refusal {
+	w.parts++
+	if w.parts > 128 || depth > 4 {
+		return errAttachments
+	}
+	mediaType, params := "text/plain", map[string]string{}
+	if v := h.Get("Content-Type"); v != "" {
+		var err error
+		if mediaType, params, err = mime.ParseMediaType(v); err != nil {
+			return errMalformed
+		}
+	}
+	if strings.HasPrefix(mediaType, "multipart/") {
+		if params["boundary"] == "" {
+			return errMalformed
+		}
+		mr := multipart.NewReader(body, params["boundary"])
+		for {
+			p, err := mr.NextRawPart()
+			if err == io.EOF {
+				return nil
+			}
+			if err != nil {
+				return errMalformed
+			}
+			if r := w.walk(p.Header, p, depth+1); r != nil {
+				return r
+			}
+		}
+	}
+	disposition, dparams := "", map[string]string{}
+	if v := h.Get("Content-Disposition"); v != "" {
+		var err error
+		if disposition, dparams, err = mime.ParseMediaType(v); err != nil {
+			return errMalformed
+		}
+	}
+	name := dparams["filename"]
+	if name == "" {
+		name = params["name"]
+	}
+	if disposition != "attachment" && name == "" {
+		return nil // a text body, not a file
+	}
+	if len(w.found) >= w.maxAttachments {
+		return errAttachments
+	}
+	var decoded io.Reader
+	switch strings.ToLower(strings.TrimSpace(h.Get("Content-Transfer-Encoding"))) {
+	case "base64":
+		decoded = base64.NewDecoder(base64.StdEncoding, body)
+	case "quoted-printable":
+		decoded = quotedprintable.NewReader(body)
+	case "", "7bit", "8bit", "binary":
+		decoded = body
+	default:
+		return errEncoding
+	}
+	data, err := io.ReadAll(io.LimitReader(decoded, w.maxFile+1))
+	if err != nil {
+		return errMalformed
+	}
+	if int64(len(data)) > w.maxFile {
+		return errFileTooBig
+	}
+	w.found = append(w.found, attachment{name: w.uniqueName(name, len(w.found)+1), data: data})
+	return nil
+}
+
+// uniqueName keeps the sender's base name when it is a safe single path
+// element; otherwise, or on a repeat, it uses a numbered name. "ready.json"
+// is reserved for the manifest.
+func (w *walker) uniqueName(raw string, n int) string {
+	if decoded, err := new(mime.WordDecoder).DecodeHeader(raw); err == nil {
+		raw = decoded
+	}
+	name := path.Base(strings.ReplaceAll(raw, `\`, "/"))
+	ok := name != "" && name != "." && name != ".." && name != "/" && len(name) <= 200 && strings.IndexFunc(name, func(r rune) bool { return unicode.IsControl(r) || r == unicode.ReplacementChar }) < 0
+	if ok {
+		if c, err := vpath.Canonical("/" + name); err != nil || c != "/"+name || vpath.ControlPath(c) {
+			ok = false
+		}
+	}
+	if !ok {
+		name = "attachment-" + strconv.Itoa(n) + ".bin"
+	}
+	if w.names[strings.ToLower(name)] {
+		name = strconv.Itoa(n) + "-" + name
+	}
+	w.names[strings.ToLower(name)] = true
+	return name
+}

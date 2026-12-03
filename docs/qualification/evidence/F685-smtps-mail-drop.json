@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F685",
+  "observed_at": "2026-12-04",
+  "base_candidate": "245ca11",
+  "qualification_claim": false,
+  "scope": "Start P-MAIL with an inbound SMTPS mail drop: serve-smtps accepts partner-authenticated mail over implicit TLS and stores each message's attachments plus a ready manifest in custody, keeping server acceptance, retrieval and business acknowledgment distinct.",
+  "first_failures": [
+    "Unit: a raw control byte in a MIME header is refused by Go's header parser as malformed (the safer outcome); the test now asserts that and uses an encoded-word name for the numbered-name fallback.",
+    "Unit: the drain bound test sent too few bytes to reach 2 x limit + 1 MiB; corrected to 1.2 MB.",
+    "Real PostgreSQL: publication needs the parent folder, so each message folder is now created first under its own idempotency key.",
+    "Real PostgreSQL: the stock curl resend of an identical message was refused message_id_conflict because RequireAbsent (HTTP If-None-Match semantics) is evaluated even on replay; the drop now relies on key replay, and plain publication still never replaces an existing path."
+  ],
+  "contract": "Implicit TLS 1.3 only (RFC 8314); AUTH PLAIN as <tenant>/<partner> with the partner's 64-character token, which must hold write; one route per message at the configured domain, no relay. Only CRLF . CRLF ends DATA; any bare CR or LF refuses the whole message (SMTP smuggling); lines <= 1000 octets, message, attachment, part (128), depth (4), session and receive-slot bounds. Attachments go to <route>/mail-<24 hex of SHA-256(route, Message-ID)>/ under keys bound to route, Message-ID and position, then ready.json (collection manifest fields) last; 250 only after all are durable. Same message replays; a reused Message-ID with different bytes gets 554 5.6.0.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL at migration 092; freightctl built and run as a separate serve-smtps process on loopback with a development certificate; stock curl 8.7.1 and Python 3.14.6 smtplib/ssl from the system; no inference.",
+    "postgresql": "TestSMTPSMailDropAcceptsStockClientsIntoCustody (6.34 s): stock curl over smtps with a 0600 netrc delivered a 300 KiB base64 binary and a CSV whose line starts with a dot; both read back byte-exact from custody with ready.json last and correct hashes. The identical resend replayed the same revision with no new files. Python smtplib: reused Message-ID with different bytes 554; a new message 250 naming its batch (mixed-case route and domain). Refusals: unknown route and foreign domain 550, no attachment 550, attachment over the 1 MiB custody limit 552, missing route folder 451 4.3.5, none leaving folders. A bare-LF smuggling transcript got 550 5.6.0 and stored nothing. Unknown token: curl exit 67; read-only credential 535 then MAIL 530; plaintext client saw no greeting; a fourth session at max_sessions 3 got 421 4.3.2. SIGTERM exit 0; log has accepted, conflict, bare-line, auth and capacity events and no credential.",
+    "unit": "Seven internal/smtpd tests: dot-unstuffing and end-of-data, three smuggling shapes, line and size bounds with drain, attachment decoding (base64, quoted-printable, RFC 2231 and encoded-word names, traversal, duplicates, reserved name), refusals, configuration bounds and PLAIN credential shape.",
+    "mutations": "Killed: accepting bare LF line endings (unit and journey), skipping the write-permission check at sign-in (journey), removing the session cap (journey).",
+    "log": {
+      "sha256": "181df918f04efc237ffb20072017c63071b8239e3b73ee33adcdaf4b1334ca22",
+      "bytes": 3158
+    }
+  },
+  "limits": "Inbound only. No outbound mail, IMAP/POP3 retrieval, S/MIME or OpenPGP mail, DKIM/SPF/DMARC, non-loopback production profile, browser or API management of routes, or competitor comparison. The message is held in memory while stored (max_receiving x max_message_bytes). No native CI replay, publication, deployment or inference."
+}
