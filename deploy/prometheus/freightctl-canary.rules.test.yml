@@ -1,0 +1,291 @@
+{
+  "rule_files": [
+    "freightctl-canary.rules.yml"
+  ],
+  "evaluation_interval": "1m",
+  "tests": [
+    {
+      "name": "healthy canary runs every minute and nothing fires",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_transfer_canary_success{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "1x70"
+        },
+        {
+          "series": "freightctl_transfer_canary_cleanup_ok{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "1x70"
+        },
+        {
+          "series": "freightctl_transfer_canary_last_run_timestamp_seconds{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "0+60x70"
+        },
+        {
+          "series": "freightctl_transfer_canary_last_success_timestamp_seconds{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "0+60x70"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "65m",
+          "alertname": "FreightctlTransferCanaryFailing",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "65m",
+          "alertname": "FreightctlTransferCanaryNoRecentSuccess",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "65m",
+          "alertname": "FreightctlTransferCanaryNotRunning",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "65m",
+          "alertname": "FreightctlTransferCanaryCleanupFailing",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "65m",
+          "alertname": "FreightctlTransferCanaryMissing",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "failing transfers page first, then the missing success pages",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_transfer_canary_success{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "1x4 0x75"
+        },
+        {
+          "series": "freightctl_transfer_canary_cleanup_ok{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "1x4 0x75"
+        },
+        {
+          "series": "freightctl_transfer_canary_last_run_timestamp_seconds{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "0+60x80"
+        },
+        {
+          "series": "freightctl_transfer_canary_last_success_timestamp_seconds{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "0+60x4 240x75"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "12m",
+          "alertname": "FreightctlTransferCanaryFailing",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "16m",
+          "alertname": "FreightctlTransferCanaryFailing",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "instance": "files-1:9100",
+                "job": "node",
+                "severity": "critical"
+              },
+              "exp_annotations": {
+                "summary": "The transfer canary on files-1:9100 cannot upload, download and verify a file",
+                "description": "Internal health can still be green. Run freightctl transfer-canary by hand with the same flags and read failed_stage and refusal: upload means intake, storage or authority refused the file; download means the bytes did not come back identical; connection means TLS or the network."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "16m",
+          "alertname": "FreightctlTransferCanaryNoRecentSuccess",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "16m",
+          "alertname": "FreightctlTransferCanaryCleanupFailing",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "72m",
+          "alertname": "FreightctlTransferCanaryFailing",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "instance": "files-1:9100",
+                "job": "node",
+                "severity": "critical"
+              },
+              "exp_annotations": {
+                "summary": "The transfer canary on files-1:9100 cannot upload, download and verify a file",
+                "description": "Internal health can still be green. Run freightctl transfer-canary by hand with the same flags and read failed_stage and refusal: upload means intake, storage or authority refused the file; download means the bytes did not come back identical; connection means TLS or the network."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "72m",
+          "alertname": "FreightctlTransferCanaryNoRecentSuccess",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "instance": "files-1:9100",
+                "job": "node",
+                "severity": "critical"
+              },
+              "exp_annotations": {
+                "summary": "No transfer canary on files-1:9100 has passed for over an hour",
+                "description": "Either every recent run failed or none has ever passed (a last success of 0). Treat it as a transfer outage until a canary passes again."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "72m",
+          "alertname": "FreightctlTransferCanaryNotRunning",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "a stopped canary is noticed even though its last result was a pass",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_transfer_canary_success{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "1x50"
+        },
+        {
+          "series": "freightctl_transfer_canary_cleanup_ok{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "1x50"
+        },
+        {
+          "series": "freightctl_transfer_canary_last_run_timestamp_seconds{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "0+60x10 600x40"
+        },
+        {
+          "series": "freightctl_transfer_canary_last_success_timestamp_seconds{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "0+60x10 600x40"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "28m",
+          "alertname": "FreightctlTransferCanaryNotRunning",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "40m",
+          "alertname": "FreightctlTransferCanaryNotRunning",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "instance": "files-1:9100",
+                "job": "node",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "The transfer canary on files-1:9100 has not run for 15 minutes",
+                "description": "The timer or cron entry that starts it stopped, or it cannot replace its metrics file. Until it runs again nobody is checking that real transfers work."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "40m",
+          "alertname": "FreightctlTransferCanaryFailing",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "40m",
+          "alertname": "FreightctlTransferCanaryNoRecentSuccess",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "passing transfers with deferred cleanup warn after an hour",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_transfer_canary_success{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "1x80"
+        },
+        {
+          "series": "freightctl_transfer_canary_cleanup_ok{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "0x80"
+        },
+        {
+          "series": "freightctl_transfer_canary_last_run_timestamp_seconds{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "0+60x80"
+        },
+        {
+          "series": "freightctl_transfer_canary_last_success_timestamp_seconds{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "0+60x80"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "50m",
+          "alertname": "FreightctlTransferCanaryCleanupFailing",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "65m",
+          "alertname": "FreightctlTransferCanaryCleanupFailing",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "instance": "files-1:9100",
+                "job": "node",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "Transfer canary files on files-1:9100 are not being deleted",
+                "description": "Transfers pass but the canary bytes stay stored. Give the canary partner a retention policy with minimum 0 and the canary credential root admin and manage_paths, or canary files will pile up."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "65m",
+          "alertname": "FreightctlTransferCanaryFailing",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "no canary metrics at all",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "1x30"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "10m",
+          "alertname": "FreightctlTransferCanaryMissing",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "20m",
+          "alertname": "FreightctlTransferCanaryMissing",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "No transfer canary metrics are being collected",
+                "description": "Load this rule file only where a canary runs. Point the node_exporter textfile collector at the directory given to --metrics-file, or remove this rule file if no canary is deployed."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

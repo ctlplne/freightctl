@@ -62,6 +62,15 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 		t.Fatal(err)
 	}
 	write("attention.rules.yml", attentionRules)
+	// The transfer canary's rules are proven by promtool's own rule unit
+	// tests: synthetic series in, exactly the expected alerts out.
+	for _, name := range []string{"freightctl-canary.rules.yml", "freightctl-canary.rules.test.yml"} {
+		raw, err := os.ReadFile("../../deploy/prometheus/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(name, raw)
+	}
 	// The tenant attention scrape uses an ordinary tenant credential, so it
 	// counts only what that credential may read.
 	write("attention-token", admin.Bytes)
@@ -112,6 +121,13 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/attention.rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 10 rules found") {
 		t.Fatalf("promtool check attention rules: %v\n%s", err, out)
 	}
+	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/freightctl-canary.rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 5 rules found") {
+		t.Fatalf("promtool check canary rules: %v\n%s", err, out)
+	}
+	if out, err := docker(ctx, nil, "promtool", "test", "rules", "/work/freightctl-canary.rules.test.yml"); err != nil || !strings.Contains(string(out), "SUCCESS") || strings.Contains(string(out), "FAILED") {
+		t.Fatalf("promtool test canary rules: %v\n%s", err, out)
+	}
+	t.Log("stock promtool proved the transfer canary alert rules against synthetic series")
 	if out, err := docker(ctx, nil, "promtool", "check", "config", "/work/prometheus.yml"); err != nil {
 		t.Fatalf("promtool check config: %v\n%s", err, out)
 	}

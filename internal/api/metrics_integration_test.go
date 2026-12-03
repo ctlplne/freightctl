@@ -274,7 +274,7 @@ func checkShippedAlertRouting(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"freightctl-alerts.rules.yml", "freightctl-attention.rules.yml"} {
+	for _, name := range []string{"freightctl-alerts.rules.yml", "freightctl-attention.rules.yml", "freightctl-canary.rules.yml"} {
 		rulesRaw, err := os.ReadFile("../../deploy/prometheus/" + name)
 		if err != nil {
 			t.Fatal(err)

@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F661](docs/qualification/evidence/F661-transfer-canary.json) adds a
+transfer canary, so "the server is up" and "a file can move" are measured
+separately. `freightctl transfer-canary` posts fresh random bytes through the
+real HTTPS listener, reads them back, checks every byte and deletes them. It
+writes a metrics file and ships five alerts. Real PostgreSQL and HTTPS prove
+it catches altered bytes, a lying receipt and an untrusted listener. Stock
+promtool checks of the alerts run in CI only.
+
 [F660](docs/qualification/evidence/F660-retention-expiry-sweep.json) proves
 the expiry sweep actually deletes an old file. The test moves three files'
 arrival eight days back: the plain one is deleted, the held one and the one

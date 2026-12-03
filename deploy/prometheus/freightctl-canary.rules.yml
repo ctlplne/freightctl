@@ -1,0 +1,69 @@
+{
+  "groups": [
+    {
+      "name": "freightctl-transfer-canary",
+      "rules": [
+        {
+          "alert": "FreightctlTransferCanaryFailing",
+          "expr": "freightctl_transfer_canary_success == 0",
+          "for": "10m",
+          "labels": {
+            "severity": "critical"
+          },
+          "annotations": {
+            "summary": "The transfer canary on {{ $labels.instance }} cannot upload, download and verify a file",
+            "description": "Internal health can still be green. Run freightctl transfer-canary by hand with the same flags and read failed_stage and refusal: upload means intake, storage or authority refused the file; download means the bytes did not come back identical; connection means TLS or the network."
+          }
+        },
+        {
+          "alert": "FreightctlTransferCanaryNoRecentSuccess",
+          "expr": "time() - freightctl_transfer_canary_last_success_timestamp_seconds > 3600",
+          "for": "5m",
+          "labels": {
+            "severity": "critical"
+          },
+          "annotations": {
+            "summary": "No transfer canary on {{ $labels.instance }} has passed for over an hour",
+            "description": "Either every recent run failed or none has ever passed (a last success of 0). Treat it as a transfer outage until a canary passes again."
+          }
+        },
+        {
+          "alert": "FreightctlTransferCanaryNotRunning",
+          "expr": "time() - freightctl_transfer_canary_last_run_timestamp_seconds > 900",
+          "for": "5m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "The transfer canary on {{ $labels.instance }} has not run for 15 minutes",
+            "description": "The timer or cron entry that starts it stopped, or it cannot replace its metrics file. Until it runs again nobody is checking that real transfers work."
+          }
+        },
+        {
+          "alert": "FreightctlTransferCanaryCleanupFailing",
+          "expr": "freightctl_transfer_canary_success == 1 and freightctl_transfer_canary_cleanup_ok == 0",
+          "for": "1h",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "Transfer canary files on {{ $labels.instance }} are not being deleted",
+            "description": "Transfers pass but the canary bytes stay stored. Give the canary partner a retention policy with minimum 0 and the canary credential root admin and manage_paths, or canary files will pile up."
+          }
+        },
+        {
+          "alert": "FreightctlTransferCanaryMissing",
+          "expr": "absent(freightctl_transfer_canary_last_run_timestamp_seconds)",
+          "for": "15m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "No transfer canary metrics are being collected",
+            "description": "Load this rule file only where a canary runs. Point the node_exporter textfile collector at the directory given to --metrics-file, or remove this rule file if no canary is deployed."
+          }
+        }
+      ]
+    }
+  ]
+}
