@@ -133,22 +133,7 @@ func runActivityReportSchedule(ctx context.Context, action string, o reportSched
 // The sidecar carries the exact selectors the saved definition fixes at this
 // due instant, so an independent verifier can recount without trusting us.
 func exportScheduledReportResult(ctx context.Context, db *store.Store, scope store.Scope, id string, due time.Time, output string) error {
-	result, err := db.ActivityReportScheduleResult(ctx, scope, id, due)
-	if err != nil {
-		return err
-	}
-	schedule, err := db.ActivityReportSchedule(ctx, scope, id)
-	if err != nil {
-		return err
-	}
-	definition, err := db.ActivityReportDefinition(ctx, scope, schedule.DefinitionID)
-	if err != nil {
-		return err
-	}
-	if definition.Hash != result.DefinitionHash {
-		return store.ErrRevision
-	}
-	request, err := definition.ActivityReportDefinitionInput.At(result.Due)
+	request, result, err := (&audit.Service{DB: db}).ScheduledActivityReportResult(ctx, scope, id, due)
 	if err != nil {
 		return err
 	}

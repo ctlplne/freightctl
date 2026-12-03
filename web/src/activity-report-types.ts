@@ -298,3 +298,100 @@ export function asSignedActivityReport(
     throw new ApiError("invalid_server_response", 502);
   }
 }
+
+// A schedule is an alarm clock for one saved definition: each ring is a fixed
+// UTC due instant, and the signed window ends exactly at that instant.
+export interface ActivityReportScheduleInput {
+  request_key: string;
+  definition_id: string;
+  first_due: string;
+  every_seconds: number;
+  late_grace_seconds: number;
+}
+export interface ActivityReportSchedule extends ActivityReportScheduleInput {
+  id: string;
+  actor_id: string;
+  input_hash: string;
+  definition_hash: string;
+  state: "active" | "paused";
+  revision: number;
+  authority_revision: number;
+  next_due: string;
+  fence: number;
+  created_at: string;
+  changed_event_id: string;
+}
+function wholeSecond(value: unknown): string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)) bad();
+  const at = Date.parse(value);
+  if (!Number.isFinite(at) || new Date(at).toISOString().replace(".000Z", "Z") !== value) bad();
+  return value;
+}
+function count(value: unknown, minimum: number): number {
+  if (!Number.isSafeInteger(value) || (value as number) < minimum) bad();
+  return value as number;
+}
+export function normalizeActivityReportSchedule(value: unknown): ActivityReportScheduleInput {
+  try {
+    return normalizeScheduleInput(value);
+  } catch {
+    throw new ApiError("invalid_activity_report_schedule", 400);
+  }
+}
+function normalizeScheduleInput(value: unknown): ActivityReportScheduleInput {
+  const o = exact(value, ["request_key", "definition_id", "first_due", "every_seconds", "late_grace_seconds"]);
+  if (typeof o.request_key !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(o.request_key)) bad();
+  const every = count(o.every_seconds, 60), grace = count(o.late_grace_seconds, 1);
+  if (every > 366 * 24 * 3600 || grace >= every || grace > 24 * 3600) bad();
+  return { request_key: o.request_key, definition_id: id(o.definition_id), first_due: wholeSecond(o.first_due),
+    every_seconds: every, late_grace_seconds: grace };
+}
+export function asActivityReportSchedule(value: unknown, identity: Session["identity"]): ActivityReportSchedule {
+  try {
+    const o = exact(value, ["id", "request_key", "definition_id", "first_due", "every_seconds", "late_grace_seconds",
+      "actor_id", "input_hash", "definition_hash", "state", "revision", "authority_revision", "next_due", "fence",
+      "created_at", "changed_event_id"]);
+    const input = normalizeScheduleInput({ request_key: o.request_key, definition_id: o.definition_id,
+      first_due: o.first_due, every_seconds: o.every_seconds, late_grace_seconds: o.late_grace_seconds });
+    for (const hash of [o.input_hash, o.definition_hash])
+      if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) bad();
+    if (id(o.actor_id) !== identity.actor_id || (o.state !== "active" && o.state !== "paused")) bad();
+    const next = wholeSecond(o.next_due);
+    if (Date.parse(next) < Date.parse(input.first_due) ||
+      ((Date.parse(next) - Date.parse(input.first_due)) / 1000) % input.every_seconds !== 0) bad();
+    return { ...input, id: id(o.id), actor_id: identity.actor_id, input_hash: o.input_hash as string,
+      definition_hash: o.definition_hash as string, state: o.state, revision: count(o.revision, 1),
+      authority_revision: count(o.authority_revision, 1), next_due: next, fence: count(o.fence, 0),
+      created_at: reportInstant(o.created_at), changed_event_id: id(o.changed_event_id) };
+  } catch {
+    throw new ApiError("invalid_server_response", 502);
+  }
+}
+export function asActivityReportSchedulePage(value: unknown, identity: Session["identity"]): { schedules: ActivityReportSchedule[]; next?: string } {
+  try {
+    const o = exact(value, ["schedules"], ["next"]);
+    if (!Array.isArray(o.schedules) || o.schedules.length > 20) bad();
+    const schedules = o.schedules.map((s) => asActivityReportSchedule(s, identity));
+    if (o.next !== undefined && (!id(o.next) || schedules.length !== 20 || schedules.at(-1)?.id !== o.next)) bad();
+    for (let i = 1; i < schedules.length; i++) if (schedules[i - 1]!.id >= schedules[i]!.id) bad();
+    return { schedules, ...(o.next ? { next: o.next as string } : {}) };
+  } catch {
+    throw new ApiError("invalid_server_response", 502);
+  }
+}
+// The retained result must be the window that ends exactly at the requested
+// due instant, with the saved definition's kinds, filters and width.
+export function asScheduledActivityReportResult(value: unknown, identity: Session["identity"],
+  schedule: ActivityReportSchedule, definition: ActivityReportDefinition, due: string) {
+  try {
+    const o = exact(value, ["selectors", "envelope", "result_id", "schedule_id", "due"]);
+    const selectors = normalizeActivityReport(o.selectors);
+    if (o.schedule_id !== schedule.id || schedule.definition_id !== definition.id || wholeSecond(o.due) !== due ||
+      selectors.until !== due || selectors.kinds.join("\0") !== definition.kinds.join("\0") ||
+      selectors.actor_id !== definition.actor_id || selectors.resource_id !== definition.resource_id ||
+      micros(selectors.until) - micros(selectors.from) !== BigInt(definition.window_seconds) * 1000000n) bad();
+    return { result_id: id(o.result_id), selectors, envelope: asSignedActivityReport(o.envelope, identity, selectors) };
+  } catch {
+    throw new ApiError("invalid_server_response", 502);
+  }
+}

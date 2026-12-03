@@ -135,22 +135,667 @@
         "operationId": "exportSignedOperatorActivity",
         "summary": "Freeze selected event metadata and signed counts",
         "description": "Same strict activity selectors and root audit_read permission. Complete selected rows and counts come from one bounded repeatable-read PostgreSQL view; overlarge selections fail without a partial export. A fresh authority check precedes disclosure. Cookie requests require same-origin CSRF. Verify against a separately trusted Ed25519 public key and original selectors.",
-        "security": [{"bearerAuth": []}, {"browserSession": [], "csrfToken": []}],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "browserSession": [],
+            "csrfToken": []
+          }
+        ],
         "parameters": [
-          {"$ref": "#/components/parameters/tenant"},
-          {"$ref": "#/components/parameters/partner"},
-          {"$ref": "#/components/parameters/Origin"}
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ActivityReportRequest"}}}
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityReportRequest"
+              }
+            }
+          }
         },
         "responses": {
-          "200": {"description": "Signed fixed activity report envelope", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SignedActivityReport"}}}},
-          "400": {"description": "Invalid or excessive selectors"},
-          "401": {"description": "Current authentication required"},
-          "403": {"description": "Root audit_read or browser CSRF missing"},
-          "503": {"description": "Audit operation admission busy"}
+          "200": {
+            "description": "Signed fixed activity report envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedActivityReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or excessive selectors"
+          },
+          "401": {
+            "description": "Current authentication required"
+          },
+          "403": {
+            "description": "Root audit_read or browser CSRF missing"
+          },
+          "503": {
+            "description": "Audit operation admission busy"
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/audit/activity/definitions": {
+      "post": {
+        "operationId": "saveActivityReportDefinition",
+        "summary": "Save actor-owned report selectors with a rolling window",
+        "description": "Idempotent by request_key: the same key and selectors replay the original receipt; changed selectors with that key are refused.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "browserSession": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityReportDefinitionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved definition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityReportDefinition"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid definition"
+          },
+          "409": {
+            "description": "Request key reused with different selectors"
+          },
+          "401": {
+            "description": "Current authentication required"
+          },
+          "403": {
+            "description": "Root audit_read, ownership or browser CSRF missing"
+          },
+          "503": {
+            "description": "Audit operation admission busy"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listActivityReportDefinitions",
+        "summary": "List the caller's saved report definitions",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ID"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Definition page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "definitions"
+                  ],
+                  "properties": {
+                    "definitions": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ActivityReportDefinition"
+                      }
+                    },
+                    "next": {
+                      "$ref": "#/components/schemas/ID"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page"
+          },
+          "401": {
+            "description": "Current authentication required"
+          },
+          "403": {
+            "description": "Root audit_read, ownership or browser CSRF missing"
+          },
+          "503": {
+            "description": "Audit operation admission busy"
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/audit/activity/definitions/{definition}": {
+      "get": {
+        "operationId": "getActivityReportDefinition",
+        "summary": "Read one owned saved definition",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved definition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityReportDefinition"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in caller scope"
+          },
+          "401": {
+            "description": "Current authentication required"
+          },
+          "403": {
+            "description": "Root audit_read, ownership or browser CSRF missing"
+          },
+          "503": {
+            "description": "Audit operation admission busy"
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/audit/activity/definitions/{definition}/export": {
+      "post": {
+        "operationId": "exportActivityReportDefinition",
+        "summary": "Resolve the rolling window at current database time and sign it",
+        "description": "Empty body. Returns the exact selectors used with the signed envelope.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "browserSession": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Selectors and signed envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledActivityReportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Non-empty body or invalid ID"
+          },
+          "401": {
+            "description": "Current authentication required"
+          },
+          "403": {
+            "description": "Root audit_read, ownership or browser CSRF missing"
+          },
+          "503": {
+            "description": "Audit operation admission busy"
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/audit/activity/schedules": {
+      "post": {
+        "operationId": "createActivityReportSchedule",
+        "summary": "Create a fixed-UTC schedule for one owned saved definition",
+        "description": "Idempotent by request_key. Each due instant signs the definition's window ending exactly then. A separate worker (freightctl audit-report-schedule-work) signs; HTTPS requests never sign. Windows not run within late_grace_seconds are journaled as missed and never backfilled.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "browserSession": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityReportScheduleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Schedule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityReportSchedule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid plan"
+          },
+          "409": {
+            "description": "Request key reused with a different plan"
+          },
+          "401": {
+            "description": "Current authentication required"
+          },
+          "403": {
+            "description": "Root audit_read, ownership or browser CSRF missing"
+          },
+          "503": {
+            "description": "Audit operation admission busy"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listActivityReportSchedules",
+        "summary": "List the caller's report schedules",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ID"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Schedule page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "schedules"
+                  ],
+                  "properties": {
+                    "schedules": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ActivityReportSchedule"
+                      }
+                    },
+                    "next": {
+                      "$ref": "#/components/schemas/ID"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page"
+          },
+          "401": {
+            "description": "Current authentication required"
+          },
+          "403": {
+            "description": "Root audit_read, ownership or browser CSRF missing"
+          },
+          "503": {
+            "description": "Audit operation admission busy"
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/audit/activity/schedules/{schedule}": {
+      "get": {
+        "operationId": "getActivityReportSchedule",
+        "summary": "Read one owned schedule",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "name": "schedule",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Schedule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityReportSchedule"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in caller scope"
+          },
+          "401": {
+            "description": "Current authentication required"
+          },
+          "403": {
+            "description": "Root audit_read, ownership or browser CSRF missing"
+          },
+          "503": {
+            "description": "Audit operation admission busy"
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/audit/activity/schedules/{schedule}/{action}": {
+      "post": {
+        "operationId": "setActivityReportScheduleState",
+        "summary": "Pause or resume a schedule at an exact revision",
+        "description": "Resume adopts current authority; windows that expired while paused are later journaled as missed.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "browserSession": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "name": "schedule",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ID"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pause",
+                "resume"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "expected_revision"
+                ],
+                "properties": {
+                  "expected_revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Schedule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityReportSchedule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid action or revision body"
+          },
+          "409": {
+            "description": "Stale revision or already in that state"
+          },
+          "401": {
+            "description": "Current authentication required"
+          },
+          "403": {
+            "description": "Root audit_read, ownership or browser CSRF missing"
+          },
+          "503": {
+            "description": "Audit operation admission busy"
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/audit/activity/schedules/{schedule}/result": {
+      "get": {
+        "operationId": "getScheduledActivityReportResult",
+        "summary": "Return one retained worker-signed result",
+        "description": "due must be the exact whole-second UTC instant. The selectors are recomputed from the saved definition at that instant so a verifier can recount independently.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "name": "schedule",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ID"
+            }
+          },
+          {
+            "name": "due",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Retained signed result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledActivityReportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or due"
+          },
+          "404": {
+            "description": "No retained result for that instant in caller scope"
+          },
+          "401": {
+            "description": "Current authentication required"
+          },
+          "403": {
+            "description": "Root audit_read, ownership or browser CSRF missing"
+          },
+          "503": {
+            "description": "Audit operation admission busy"
+          }
         }
       }
     }
@@ -422,7 +1067,10 @@
             "$ref": "#/components/schemas/UTCInstant"
           },
           "observation": {
-            "enum": ["single-statement-snapshot", "repeatable-read-snapshot"]
+            "enum": [
+              "single-statement-snapshot",
+              "repeatable-read-snapshot"
+            ]
           },
           "source": {
             "const": "events"
@@ -447,25 +1095,266 @@
       "ActivityReportSnapshot": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["format", "id", "report", "events", "protection_boundary"],
+        "required": [
+          "format",
+          "id",
+          "report",
+          "events",
+          "protection_boundary"
+        ],
         "properties": {
-          "format": {"const": "freightctl-activity-report-snapshot-v1"},
-          "id": {"$ref": "#/components/schemas/ID"},
-          "report": {"$ref": "#/components/schemas/ActivityReportResult"},
-          "events": {"type": "array", "maxItems": 100000, "items": {"$ref": "#/components/schemas/RecordedAction"}},
-          "protection_boundary": {"type": "string"}
+          "format": {
+            "const": "freightctl-activity-report-snapshot-v1"
+          },
+          "id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "report": {
+            "$ref": "#/components/schemas/ActivityReportResult"
+          },
+          "events": {
+            "type": "array",
+            "maxItems": 100000,
+            "items": {
+              "$ref": "#/components/schemas/RecordedAction"
+            }
+          },
+          "protection_boundary": {
+            "type": "string"
+          }
         }
       },
       "SignedActivityReport": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["format", "payload_base64", "signature_base64", "public_key_pem", "key_sha256_der"],
+        "required": [
+          "format",
+          "payload_base64",
+          "signature_base64",
+          "public_key_pem",
+          "key_sha256_der"
+        ],
         "properties": {
-          "format": {"const": "freightctl-activity-report-snapshot-v1"},
-          "payload_base64": {"type": "string", "contentEncoding": "base64", "description": "Exact signed UTF-8 ActivityReportSnapshot JSON"},
-          "signature_base64": {"type": "string", "contentEncoding": "base64"},
-          "public_key_pem": {"type": "string", "description": "Compare with a separately trusted key; the embedded key grants no trust"},
-          "key_sha256_der": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          "format": {
+            "const": "freightctl-activity-report-snapshot-v1"
+          },
+          "payload_base64": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "description": "Exact signed UTF-8 ActivityReportSnapshot JSON"
+          },
+          "signature_base64": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "public_key_pem": {
+            "type": "string",
+            "description": "Compare with a separately trusted key; the embedded key grants no trust"
+          },
+          "key_sha256_der": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      },
+      "ActivityReportDefinitionInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_key",
+          "name",
+          "kinds",
+          "window_seconds"
+        ],
+        "properties": {
+          "request_key": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "kinds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "string"
+            }
+          },
+          "window_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2678400
+          },
+          "actor_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "resource_id": {
+            "$ref": "#/components/schemas/ID"
+          }
+        }
+      },
+      "ActivityReportDefinition": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ActivityReportDefinitionInput"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "creator_actor_id",
+              "definition_hash",
+              "created_at",
+              "created_event_id"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ID"
+              },
+              "creator_actor_id": {
+                "$ref": "#/components/schemas/ID"
+              },
+              "definition_hash": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "created_at": {
+                "$ref": "#/components/schemas/UTCInstant"
+              },
+              "created_event_id": {
+                "$ref": "#/components/schemas/ID"
+              }
+            }
+          }
+        ]
+      },
+      "ActivityReportScheduleInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_key",
+          "definition_id",
+          "first_due",
+          "every_seconds",
+          "late_grace_seconds"
+        ],
+        "properties": {
+          "request_key": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+          },
+          "definition_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "first_due": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+          },
+          "every_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 31622400
+          },
+          "late_grace_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400,
+            "description": "Must be less than every_seconds"
+          }
+        }
+      },
+      "ActivityReportSchedule": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ActivityReportScheduleInput"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "actor_id",
+              "input_hash",
+              "definition_hash",
+              "state",
+              "revision",
+              "authority_revision",
+              "next_due",
+              "fence",
+              "created_at",
+              "changed_event_id"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ID"
+              },
+              "actor_id": {
+                "$ref": "#/components/schemas/ID"
+              },
+              "input_hash": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "definition_hash": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "paused"
+                ]
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "authority_revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "next_due": {
+                "$ref": "#/components/schemas/UTCInstant"
+              },
+              "fence": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "created_at": {
+                "$ref": "#/components/schemas/UTCInstant"
+              },
+              "changed_event_id": {
+                "$ref": "#/components/schemas/ID"
+              }
+            }
+          }
+        ]
+      },
+      "ScheduledActivityReportResult": {
+        "type": "object",
+        "required": [
+          "selectors",
+          "envelope"
+        ],
+        "properties": {
+          "selectors": {
+            "$ref": "#/components/schemas/ActivityReportRequest"
+          },
+          "envelope": {
+            "$ref": "#/components/schemas/SignedActivityReport"
+          },
+          "result_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "schedule_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "due": {
+            "$ref": "#/components/schemas/UTCInstant"
+          }
         }
       }
     },

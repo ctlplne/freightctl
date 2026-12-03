@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "F636",
+  "observed_at": "2026-12-03",
+  "base_candidate": "43685db",
+  "qualification_claim": false,
+  "scope": "HTTPS and browser controls for actor-owned activity report schedules, using the same store transitions and result lookup as the CLI. Signing stays in the separate worker.",
+  "first_failures": [
+    "Before this change no HTTPS route or browser control existed for schedules; the HTTPS integration test and browser unit tests failed to compile or resolve the absent routes and Api methods."
+  ],
+  "contract": "POST/GET /audit/activity/schedules, GET /schedules/{id}, POST /schedules/{id}/pause|resume with an exact expected_revision, and GET /schedules/{id}/result?due=<whole-second UTC>. Writes need root audit_read and, for cookies, same-origin CSRF; all share the bounded audit admission slot. Schedule plans and revision bodies use the store's strict duplicate-key and case-fold-refusing JSON decoder. The result response carries retained signed bytes and the selectors the saved definition fixes at that due instant; ScheduledActivityReportResult is shared with the CLI export. The browser validates plans before sending and checks that retained results match the requested due, schedule, definition kinds, filters and window width before offering the two files.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU, separate per-test databases, Go httptest TLS server, Node test runner; no model runtime or local inference.",
+    "https": "TestActivityReportScheduleHTTPSManagesOwnedPlanAndReturnsWorkerSignedResult: missing CSRF 403, unknown field 400, cookie create 200, bearer replay returned the same schedule and event, a read/list participant was refused 403, no result before the worker ran 404, worker signed one due window, wrong due 404, malformed due 400, exact result verified with matching selectors and no private payload, listing showed the advanced due, stale pause revision 409, unknown action 400, pause without CSRF 403, then pause and resume succeeded.",
+    "browser": "Two new web unit tests pin the plan, paths and revision body; reject forged due, schedule, kinds, window width, extra fields, other actor, off-cadence next_due, unknown state and extra lease fields; and refuse unsafe plans and missing audit permission before any request. All 286 web tests, TypeScript and the reproducible built-asset check passed.",
+    "regression": "Saved-definition HTTPS, CLI schedule journey, internal/api and internal/browser unit tests, gofmt and go vet with the integration tag passed."
+  },
+  "limits": "No served-Chrome native journey exercises the schedule section yet. No supervised worker service, retention expiry, recipient delivery, native CI replay, independently operated J12 or incumbent comparison is claimed. No publication, deployment or inference occurred."
+}

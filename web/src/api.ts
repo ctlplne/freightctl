@@ -14,7 +14,12 @@ import {
   asActivityReportDefinition,
   asActivityReportDefinitionPage,
   asSavedActivityReportExport,
+  normalizeActivityReportSchedule,
+  asActivityReportSchedule,
+  asActivityReportSchedulePage,
+  asScheduledActivityReportResult,
   type ActivityReportDefinition,
+  type ActivityReportSchedule,
 } from "./activity-report-types";
 import {
   ApiError,
@@ -92,6 +97,55 @@ export class Api {
       (value) => { current(); return asSavedActivityReportExport(value, identity, definition); },
       30000, 24 << 20,
     );
+    current();
+    return result;
+  }
+  private auditOwner() {
+    const session = this.session;
+    if (!session) throw new ApiError("unauthorized", 401);
+    const original = auditHistorySessionStamp(session), identity = { ...session.identity, permissions: [...session.identity.permissions] };
+    const current = () => {
+      if (auditHistorySessionStamp(this.session) !== original) throw new ApiError("context_changed", 409);
+      if (!auditHistoryAllowed(identity)) throw new ApiError("permission_denied", 403);
+    };
+    current();
+    return { identity, current, prefix: `/v1/tenants/${identity.tenant_id}/partners/${identity.partner_id}/audit/activity/schedules` };
+  }
+  async createActivityReportSchedule(input: unknown, signal?: AbortSignal) {
+    const { identity, current, prefix } = this.auditOwner();
+    const pinned = normalizeActivityReportSchedule(input);
+    const result = await this.request(prefix, { method: "POST", body: JSON.stringify(pinned), ...(signal ? { signal } : {}) },
+      (value) => { current(); return asActivityReportSchedule(value, identity); });
+    current();
+    if (result.request_key !== pinned.request_key || result.definition_id !== pinned.definition_id || result.first_due !== pinned.first_due ||
+      result.every_seconds !== pinned.every_seconds || result.late_grace_seconds !== pinned.late_grace_seconds) throw new ApiError("invalid_server_response", 502);
+    return result;
+  }
+  async activityReportSchedules(after = "", signal?: AbortSignal) {
+    const { identity, current, prefix } = this.auditOwner();
+    if (after && !uuid(after)) throw new ApiError("invalid_activity_report_page", 400);
+    const result = await this.request(`${prefix}?limit=20${after ? `&after=${after}` : ""}`, { method: "GET", ...(signal ? { signal } : {}) },
+      (value) => { current(); return asActivityReportSchedulePage(value, identity); });
+    current();
+    if (after && result.schedules.some((s) => s.id <= after)) throw new ApiError("invalid_server_response", 502);
+    return result;
+  }
+  async setActivityReportScheduleState(schedule: ActivityReportSchedule, active: boolean, signal?: AbortSignal) {
+    const { identity, current, prefix } = this.auditOwner();
+    if (!uuid(schedule.id) || !Number.isSafeInteger(schedule.revision) || schedule.revision < 1) throw new ApiError("invalid_activity_report_schedule", 400);
+    const result = await this.request(`${prefix}/${schedule.id}/${active ? "resume" : "pause"}`,
+      { method: "POST", body: JSON.stringify({ expected_revision: schedule.revision }), ...(signal ? { signal } : {}) },
+      (value) => { current(); return asActivityReportSchedule(value, identity); });
+    current();
+    if (result.id !== schedule.id || result.state !== (active ? "active" : "paused") || result.revision !== schedule.revision + 1) throw new ApiError("invalid_server_response", 502);
+    return result;
+  }
+  async scheduledActivityReportResult(schedule: ActivityReportSchedule, definition: ActivityReportDefinition, due: string, signal?: AbortSignal) {
+    const { identity, current, prefix } = this.auditOwner();
+    if (!uuid(schedule.id) || schedule.definition_id !== definition.id || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(due)) throw new ApiError("invalid_activity_report_schedule_result", 400);
+    const result = await this.request(`${prefix}/${schedule.id}/result?due=${encodeURIComponent(due)}`, { method: "GET", ...(signal ? { signal } : {}) },
+      (value) => { current(); return asScheduledActivityReportResult(value, identity, schedule, definition, due); },
+      30000, 24 << 20);
     current();
     return result;
   }

@@ -1963,7 +1963,8 @@
         "docs/qualification/evidence/F632-report-due-claims.json",
         "docs/qualification/evidence/F633-scheduled-signed-results.json",
         "docs/qualification/evidence/F634-fcd3f55-terminal-ci.json",
-        "docs/qualification/evidence/F635-report-schedule-worker-cli.json"
+        "docs/qualification/evidence/F635-report-schedule-worker-cli.json",
+        "docs/qualification/evidence/F636-report-schedule-https-browser.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"

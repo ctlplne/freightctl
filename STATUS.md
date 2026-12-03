@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F636](docs/qualification/evidence/F636-report-schedule-https-browser.json)
+adds HTTPS and browser schedule controls on the same store transitions. Real
+PostgreSQL over TLS checks CSRF, bearer replay, reader refusal, stale-revision
+409 and exact retrieval of a worker-signed result. Browser checks refuse forged
+windows and off-cadence schedules before offering files. Requests never sign.
+A served-Chrome journey, supervised worker, retention, delivery and native
+replay remain open.
+
 [F635](docs/qualification/evidence/F635-report-schedule-worker-cli.json) adds
 the first unattended report worker and CLI schedule controls. Real PostgreSQL
 shows an unconfigured worker journaling two expired windows and stopping. A

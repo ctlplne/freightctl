@@ -64,6 +64,18 @@ func DecodeActivityReportSchedule(raw []byte) (*ActivityReportScheduleInput, err
 	return &n, err
 }
 
+// DecodeActivityReportScheduleRevision reads the expected revision that a
+// pause or resume must still match when it commits.
+func DecodeActivityReportScheduleRevision(raw []byte) (int64, error) {
+	var d struct {
+		ExpectedRevision int64 `json:"expected_revision"`
+	}
+	if !utf8.Valid(raw) || decodeExchangeJSONBound(raw, &d, 256) != nil || d.ExpectedRevision < 1 {
+		return 0, ErrExchangeInput
+	}
+	return d.ExpectedRevision, nil
+}
+
 // ActivityReportScheduleDue returns the earliest still-eligible due instant.
 // If windows expired, missed is the exact number to record before advancing.
 // A due run receives its own fixed [due-window,due) selectors.

@@ -58,6 +58,12 @@ const aborted = (error: unknown) =>
 const messages: Record<string, string> = {
   invalid_activity_report:
     "Name one to sixteen event types and a UTC range of at most 31 days. From must precede Until; optional actor and resource IDs must be exact.",
+  invalid_activity_report_schedule:
+    "Choose a saved report, a whole-second UTC first due time such as 2026-12-04T08:00:00Z, a repeat of 60 seconds to 366 days, and a late grace shorter than the repeat and at most one day.",
+  invalid_activity_report_schedule_result:
+    "Enter the exact whole-second UTC due time of one scheduled run, such as 2026-12-04T08:00:00Z.",
+  activity_report_definition_not_loaded:
+    "Load saved reports first. The signed result is checked against its saved definition before it is offered.",
   invalid_exchange_recovery:
     "Choose the saved offer recovery JSON from this server and account, at most 24 KiB. Changed credentials, scope, fields or request meaning cannot adopt the old review.",
   invalid_artifact_exchange_contract:

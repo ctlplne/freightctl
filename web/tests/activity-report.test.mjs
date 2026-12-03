@@ -253,3 +253,82 @@ test("activity report sends canonical whole-second UTC controls", async () => {
   assert.equal(sent.from, input.from);
   assert.equal(sent.until, input.until);
 });
+
+test("scheduled report pins a fixed UTC plan and checks the retained due window", async () => {
+  const t = transport();
+  const definition = {
+    id: id(9), creator_actor_id: id(3), created_event_id: id(10), created_at: "2026-11-06T00:00:01Z",
+    definition_hash: "a".repeat(64), request_key: "morning-1", name: "Morning exchange",
+    kinds: ["DeliveryTransitioned", "FileAccepted"], window_seconds: 86400,
+  };
+  const plan = { request_key: "daily-1", definition_id: id(9), first_due: "2026-11-05T00:00:00Z", every_seconds: 86400, late_grace_seconds: 900 };
+  const schedule = {
+    ...plan, id: id(11), actor_id: id(3), input_hash: "b".repeat(64), definition_hash: "a".repeat(64),
+    state: "active", revision: 3, authority_revision: 1, next_due: "2026-11-07T00:00:00Z", fence: 2,
+    created_at: "2026-11-04T23:00:00.123456Z", changed_event_id: id(12),
+  };
+  t.result({ ...schedule, revision: 1, fence: 0, next_due: plan.first_due });
+  const created = await t.api.createActivityReportSchedule(plan);
+  assert.equal(created.id, schedule.id);
+  assert.equal(t.calls[0].path, `/v1/tenants/${id(1)}/partners/${id(2)}/audit/activity/schedules`);
+  assert.deepEqual(JSON.parse(t.calls[0].options.body), plan);
+  t.result({ schedules: [schedule] });
+  const page = await t.api.activityReportSchedules();
+  assert.equal(page.schedules[0].next_due, schedule.next_due);
+  t.result({ ...schedule, state: "paused", revision: 4, fence: 3 });
+  const paused = await t.api.setActivityReportScheduleState(page.schedules[0], false);
+  assert.equal(paused.state, "paused");
+  assert.match(t.calls[2].path, /\/schedules\/.*\/pause$/);
+  assert.deepEqual(JSON.parse(t.calls[2].options.body), { expected_revision: 3 });
+  const due = input.until;
+  const retained = { selectors: { ...input, kinds: definition.kinds }, envelope: signedEnvelope(), result_id: id(13), schedule_id: schedule.id, due };
+  t.result(retained);
+  const result = await t.api.scheduledActivityReportResult(page.schedules[0], definition, due);
+  assert.equal(result.result_id, id(13));
+  assert.equal(t.calls[3].path, `/v1/tenants/${id(1)}/partners/${id(2)}/audit/activity/schedules/${schedule.id}/result?due=${encodeURIComponent(due)}`);
+  assert.equal(t.calls[3].rest[1], 24 << 20);
+  for (const change of [
+    (v) => (v.due = "2026-11-07T00:00:00Z"),
+    (v) => (v.schedule_id = id(14)),
+    (v) => (v.selectors.kinds = ["FileAccepted"]),
+    (v) => (v.selectors.from = "2026-11-05T00:00:01Z"),
+    (v) => (v.extra = true),
+  ]) {
+    const forged = structuredClone(retained);
+    change(forged);
+    t.result(forged);
+    await assert.rejects(() => t.api.scheduledActivityReportResult(page.schedules[0], definition, due), (e) => e.status === 502);
+  }
+  for (const change of [
+    (v) => (v.actor_id = id(15)),
+    (v) => (v.next_due = "2026-11-07T00:00:01Z"),
+    (v) => (v.state = "running"),
+    (v) => (v.lease_owner = id(16)),
+  ]) {
+    const forged = structuredClone(schedule);
+    change(forged);
+    t.result({ schedules: [forged] });
+    await assert.rejects(() => t.api.activityReportSchedules(), (e) => e.status === 502);
+  }
+});
+
+test("scheduled report refuses unsafe plans before any request", async () => {
+  const plan = { request_key: "daily-1", definition_id: id(9), first_due: "2026-11-05T00:00:00Z", every_seconds: 86400, late_grace_seconds: 900 };
+  for (const invalid of [
+    { ...plan, first_due: "2026-11-05T00:00:00.5Z" },
+    { ...plan, first_due: "2026-11-05T00:00:00+00:00" },
+    { ...plan, every_seconds: 59 },
+    { ...plan, late_grace_seconds: 86400 },
+    { ...plan, late_grace_seconds: 0 },
+    { ...plan, definition_id: "invalid" },
+    { ...plan, backfill: true },
+  ]) {
+    const t = transport();
+    await assert.rejects(() => t.api.createActivityReportSchedule(invalid), (e) => e.code === "invalid_activity_report_schedule");
+    assert.equal(t.calls.length, 0);
+  }
+  const t = transport();
+  t.api.session.identity.permissions = ["read"];
+  await assert.rejects(() => t.api.activityReportSchedules());
+  assert.equal(t.calls.length, 0);
+});

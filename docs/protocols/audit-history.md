@@ -108,6 +108,29 @@ scope, selectors, row IDs, order, time bounds and count arithmetic, including
 zero buckets. A signature authenticates this captured view against the trusted
 key. It cannot prove that a database superuser left earlier history intact,
 that evidence was retained safely, or that a receiver completed business work.
-Saved/scheduled definitions and independent J12 remain open.
+Independent J12 remains open.
 The GitHub-only native browser journey is prepared to save both files from a
 served session and run this verifier; its changed-source replay is still due.
+
+## Scheduled signed activity reports
+
+A schedule is an alarm clock for one saved definition. `POST
+/v1/tenants/{tenant}/partners/{partner}/audit/activity/schedules` stores a
+fixed-UTC plan: `first_due` (whole second, `Z`), `every_seconds` (60 seconds to
+366 days) and `late_grace_seconds` (shorter than the repeat, at most one day).
+Each ring signs the definition's window that ends exactly at that due instant.
+`GET .../schedules`, `GET .../schedules/{id}` and `POST
+.../schedules/{id}/pause|resume` with `{"expected_revision":n}` manage it; a
+stale revision returns 409. The CLI equivalents are the
+`audit-report-schedule-*` commands in [development](../development.md).
+
+HTTPS requests never sign. `freightctl audit-report-schedule-work` is the
+worker. It leases one due instant in PostgreSQL, signs it, and stores the exact
+signed bytes. The schedule advances in that same transaction, so a window
+yields at most one result. A stopped worker's lease expires and another may
+retry within grace. After grace the window is journaled as missed and never
+backfilled. `GET .../schedules/{id}/result?due=<instant>` returns the retained
+envelope with the selectors the definition fixes at that instant. Verify both
+with `verify-audit.py` and a separately trusted key, as above. Results have no
+retention expiry yet. Recipient delivery, a supervised service unit, native
+browser replay and independent J12 remain open.

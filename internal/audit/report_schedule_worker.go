@@ -71,3 +71,32 @@ func (s *Service) WorkDueActivityReports(ctx context.Context, scope store.Scope,
 	}
 	return out, nil
 }
+
+// ScheduledActivityReportResult returns retained signed bytes with the exact
+// selectors the saved definition fixes at that due instant, so a recipient can
+// recount independently instead of trusting this service's summary.
+func (s *Service) ScheduledActivityReportResult(ctx context.Context, scope store.Scope, id string, due time.Time) (store.ActivityReportRequest, *store.ActivityReportScheduleResult, error) {
+	if s == nil || s.DB == nil {
+		return store.ActivityReportRequest{}, nil, store.ErrExchangeInput
+	}
+	result, err := s.DB.ActivityReportScheduleResult(ctx, scope, id, due)
+	if err != nil {
+		return store.ActivityReportRequest{}, nil, err
+	}
+	schedule, err := s.DB.ActivityReportSchedule(ctx, scope, id)
+	if err != nil {
+		return store.ActivityReportRequest{}, nil, err
+	}
+	definition, err := s.DB.ActivityReportDefinition(ctx, scope, schedule.DefinitionID)
+	if err != nil {
+		return store.ActivityReportRequest{}, nil, err
+	}
+	if definition.Hash != result.DefinitionHash || schedule.DefinitionHash != result.DefinitionHash {
+		return store.ActivityReportRequest{}, nil, store.ErrRevision
+	}
+	request, err := definition.ActivityReportDefinitionInput.At(result.Due)
+	if err != nil {
+		return store.ActivityReportRequest{}, nil, err
+	}
+	return request, result, nil
+}
