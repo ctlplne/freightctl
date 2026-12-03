@@ -58,6 +58,28 @@ const bundled = await build({
           window.exportedDefinition = definition;
           return { envelope: { format: "freightctl-activity-report-snapshot-v1", payload_base64: "saved-fixture" },
             selectors: { from: "2026-11-05T23:00:00Z", until: "2026-11-06T00:00:00Z", kinds: definition.kinds } };
+        },
+        async createActivityReportSchedule(input) {
+          window.scheduleInput = input;
+          window.schedule = { ...input, id: "88888888-8888-4888-8888-888888888888", actor_id: identity.actor_id,
+            input_hash: "b".repeat(64), definition_hash: "a".repeat(64), state: "active", revision: 1,
+            authority_revision: 1, next_due: input.first_due, fence: 0, created_at: "2026-11-06T00:00:00Z",
+            changed_event_id: "99999999-9999-4999-8999-999999999999" };
+          return window.schedule;
+        },
+        async activityReportSchedules() {
+          return { schedules: [window.schedule] };
+        },
+        async setActivityReportScheduleState(schedule, active) {
+          window.stateRequest = { revision: schedule.revision, active };
+          window.schedule = { ...schedule, state: active ? "active" : "paused", revision: schedule.revision + 1, fence: schedule.fence + 1 };
+          return window.schedule;
+        },
+        async scheduledActivityReportResult(schedule, definition, due) {
+          window.resultRequest = { schedule: schedule.id, definition: definition.id, due };
+          return { result_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            envelope: { format: "freightctl-activity-report-snapshot-v1", payload_base64: "scheduled-fixture" },
+            selectors: { from: "2026-11-06T07:00:00Z", until: due, kinds: definition.kinds } };
         }
       };
       createRoot(document.getElementById("root")).render(
@@ -140,13 +162,41 @@ try {
   await report.getByRole("button", { name: "Prepare Morning exchange" }).click();
   await report.getByRole("link", { name: "Save signed report" }).waitFor();
   assert.equal(await page.evaluate(() => window.exportedDefinition.name), "Morning exchange");
+  const scheduled = report.getByRole("region", { name: "Scheduled activity reports" });
+  await scheduled.getByLabel("First due time, UTC whole second").fill("2026-11-06T08:00:00Z");
+  await scheduled.getByLabel("Repeat every, in seconds (60 to 366 days)").fill("86400");
+  await scheduled.getByLabel("Late grace, in seconds (shorter than the repeat)").fill("900");
+  await scheduled.getByRole("button", { name: "Schedule Morning exchange" }).click();
+  await scheduled.getByRole("button", { name: "Pause schedule" }).waitFor();
+  assert.equal(await page.evaluate(() => window.reportError), undefined);
+  assert.deepEqual(await page.evaluate(() => window.scheduleInput), {
+    request_key: "77777777-7777-4777-8777-777777777777", definition_id: "55555555-5555-4555-8555-555555555555",
+    first_due: "2026-11-06T08:00:00Z", every_seconds: 86400, late_grace_seconds: 900,
+  });
+  assert.match(await scheduled.innerText(), /Morning exchange: active, every 86400 seconds, next due 2026-11-06T08:00:00Z/);
+  assert.equal(await scheduled.getByRole("button", { name: "Get signed result for due time" }).isDisabled(), true);
+  await scheduled.getByRole("button", { name: "Pause schedule" }).click();
+  await scheduled.getByRole("button", { name: "Resume schedule" }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.stateRequest), { revision: 1, active: false });
+  await scheduled.getByRole("button", { name: "Load schedules" }).click();
+  await scheduled.getByLabel("Signed result due time, UTC whole second").fill("2026-11-06T08:00:00Z");
+  await scheduled.getByRole("button", { name: "Get signed result for due time" }).click();
+  await report.getByRole("link", { name: "Save signed report" }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.resultRequest), {
+    schedule: "88888888-8888-4888-8888-888888888888", definition: "55555555-5555-4555-8555-555555555555", due: "2026-11-06T08:00:00Z",
+  });
+  await scheduled.getByLabel("First due time, UTC whole second").fill("2026-11-06T08:00:00.5Z");
+  await scheduled.getByRole("button", { name: "Schedule Morning exchange" }).click();
+  await page.waitForFunction(() => window.reportError !== undefined);
+  assert.match(await page.evaluate(() => window.reportError), /invalid_activity_report_schedule|ApiError/);
+  await page.evaluate(() => { window.reportError = undefined; });
   await report
     .getByLabel("Event types, separated by commas")
     .fill("FileAccepted");
   assert.equal(await report.locator("table").count(), 0);
   assert.equal(await signed.count(), 0);
   console.log(
-    "Activity report browser form, signed export controls and stale-result clearing passed",
+    "Activity report browser form, signed export, schedule controls and stale-result clearing passed",
   );
 } finally {
   await browser.close();

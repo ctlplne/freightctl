@@ -1467,6 +1467,7 @@
         "docs/qualification/evidence/F634-fcd3f55-terminal-ci.json",
         "docs/qualification/evidence/F635-report-schedule-worker-cli.json",
         "docs/qualification/evidence/F636-report-schedule-https-browser.json",
+        "docs/qualification/evidence/F637-native-scheduled-report-preparation.json",
         "docs/qualification/evidence/F004-virtual-namespace.json",
         "docs/qualification/evidence/F005-sftp-exchange.json",
         "docs/qualification/evidence/F006-upload-checkpoints.json",
@@ -1519,6 +1520,7 @@
         "docs/qualification/evidence/F373-ssh-participant-identity.json"
       ],
       "remaining_details": [
+        "F637 prepares the native served-Chrome/PostgreSQL schedule journey: browser schedule creation, harness-run unattended worker at the due instant, browser retrieval and stock-OpenSSL verification, with a strict scheduled_results summary gate. The local form harness passes; native GitHub replay, supervised worker, retention, delivery, independent J12 and comparison remain owed.",
         "F636 adds HTTPS and browser schedule create/list/status/pause/resume/result controls on the CLI store transitions. Real PostgreSQL over TLS proves CSRF, bearer idempotency, reader refusal, stale-revision 409 and exact worker-signed retrieval; browser validators refuse forged windows. A served-Chrome schedule journey, supervised worker, retention expiry, delivery, native replay, independent J12 and comparison remain owed.",
         "F635 adds the unattended bounded report worker and CLI create/list/status/pause/resume/result-export/work controls. Real PostgreSQL proves missed-window journaling, expired-lease recovery, exactly-once signed due windows, paused/tenant isolation and stock-OpenSSL verification of the CLI export. F634 records fcd3f55 terminal:13 passed,four failed;DAV repeated only the three known rclone advisories. HTTPS/browser schedule controls, supervised service, retention expiry, delivery, native replay, independent J12 and comparison remain owed.",
         "F633 adds migration86 immutable scheduled-report results: a live fenced claim signs one saved-definition due window, stores exact envelope bytes and digests, and advances the schedule in one PostgreSQL transaction. Fresh PostgreSQL and stock OpenSSL verify the result; tampered signatures, stale claims, runtime rewrites, unprojected completion events and other-tenant reads are refused. Unattended polling, retention, delivery, API/CLI/browser retrieval, native replay, independent J12 and comparison remain owed.",

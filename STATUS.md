@@ -5,6 +5,12 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F637](docs/qualification/evidence/F637-native-scheduled-report-preparation.json)
+prepares the native Chrome/PostgreSQL journey to schedule the saved report in
+the browser. The harness runs the real worker at the due instant, then the
+browser retrieves the signed result and stock OpenSSL verifies it. The local
+form harness passes in Brave; the native GitHub replay is due.
+
 [F636](docs/qualification/evidence/F636-report-schedule-https-browser.json)
 adds HTTPS and browser schedule controls on the same store transitions. Real
 PostgreSQL over TLS checks CSRF, bearer replay, reader refusal, stale-revision

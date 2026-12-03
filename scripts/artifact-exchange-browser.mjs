@@ -39,6 +39,7 @@ let browser,
   activityExports = 0,
   savedDefinitions = 0,
   savedExports = 0,
+  scheduledResults = 0,
   downloads = 0,
   declines = 0,
   offers = 0,
@@ -1714,6 +1715,86 @@ try {
     { kind: "ActivityReportNativeZero", count: 0 },
     { kind: "FileAccepted", count: 1 },
   ]);
+  // A schedule is signed only by the separate worker the harness runs after
+  // this barrier; the browser then retrieves and independently verifies it.
+  phase = "activity-report-schedule-create";
+  const schedulesURL = origin.origin +
+    `/v1/tenants/${c.tenant}/partners/${c.partner}/audit/activity/schedules`;
+  const scheduleRegion = reportRegion.getByRole("region", { name: "Scheduled activity reports", exact: true });
+  const scheduledDue = new Date(Math.ceil((Date.now() + 2000) / 1000) * 1000).toISOString().replace(".000Z", "Z");
+  await scheduleRegion.getByLabel("First due time, UTC whole second", { exact: true }).fill(scheduledDue);
+  await scheduleRegion.getByLabel("Repeat every, in seconds (60 to 366 days)", { exact: true }).fill("3600");
+  await scheduleRegion.getByLabel("Late grace, in seconds (shorter than the repeat)", { exact: true }).fill("300");
+  const scheduleResponse = auditor.page.waitForResponse(
+    (r) => r.url() === schedulesURL && r.request().method() === "POST",
+  );
+  await scheduleRegion.getByRole("button", { name: "Schedule Native received file", exact: true }).click();
+  const createdSchedule = await scheduleResponse;
+  assert.equal(createdSchedule.status(), 200);
+  assert.ok(createdSchedule.request().headers()["x-csrf-token"]);
+  const scheduleCommand = JSON.parse(createdSchedule.request().postData());
+  assert.deepEqual(scheduleCommand, {
+    request_key: scheduleCommand.request_key, definition_id: definition.id,
+    first_due: scheduledDue, every_seconds: 3600, late_grace_seconds: 300,
+  });
+  const schedule = await createdSchedule.json();
+  assert.equal(schedule.actor_id, c.audit_actor);
+  assert.equal(schedule.next_due, scheduledDue);
+  assert.equal(schedule.state, "active");
+  await writeFile(c.schedule_ready, JSON.stringify({ schedule: schedule.id, due: scheduledDue }) + "\n", { mode: 0o600, flag: "wx" });
+  phase = "activity-report-schedule-worker";
+  const workerDeadline = Date.now() + 30000;
+  for (;;) {
+    try {
+      assert.equal(await readFile(c.schedule_worked, "utf8"), "worked\n");
+      break;
+    } catch (error) {
+      if (error.code !== "ENOENT" || Date.now() >= workerDeadline) throw error;
+    }
+    await delay(25);
+  }
+  phase = "activity-report-schedule-result";
+  const resultURL = schedulesURL + `/${schedule.id}/result?due=${encodeURIComponent(scheduledDue)}`;
+  auditor.page.on("request", (r) => {
+    if (r.url() === resultURL && r.method() === "GET") scheduledResults++;
+  });
+  const listedSchedules = auditor.page.waitForResponse(
+    (r) => r.url().startsWith(schedulesURL + "?limit=20") && r.request().method() === "GET",
+  );
+  await scheduleRegion.getByRole("button", { name: "Load schedules", exact: true }).click();
+  const scheduleList = await (await listedSchedules).json();
+  assert.equal(scheduleList.schedules.length, 1);
+  assert.equal(scheduleList.schedules[0].next_due,
+    new Date(Date.parse(scheduledDue) + 3600000).toISOString().replace(".000Z", "Z"));
+  await scheduleRegion.getByLabel("Signed result due time, UTC whole second", { exact: true }).fill(scheduledDue);
+  const priorHref = await signedLink.getAttribute("href");
+  const resultResponse = auditor.page.waitForResponse((r) => r.url() === resultURL && r.request().method() === "GET");
+  await scheduleRegion.getByRole("button", { name: "Get signed result for due time", exact: true }).click();
+  assert.equal((await resultResponse).status(), 200);
+  assert.equal(scheduledResults, 1);
+  await auditor.page.waitForFunction((oldHref) => document.querySelector('a[download="freightctl-activity-report-snapshot.json"]')?.getAttribute("href") !== oldHref, priorHref);
+  const scheduledReportPath = c.signed_report + ".scheduled.json";
+  const scheduledSelectorsPath = c.signed_selectors + ".scheduled.json";
+  const scheduledReportDownload = auditor.page.waitForEvent("download");
+  await signedLink.click();
+  await writeFile(scheduledReportPath, await readFile(await (await scheduledReportDownload).path()), { mode: 0o600, flag: "wx" });
+  const scheduledSelectorsDownload = auditor.page.waitForEvent("download");
+  await selectorsLink.click();
+  await writeFile(scheduledSelectorsPath, await readFile(await (await scheduledSelectorsDownload).path()), { mode: 0o600, flag: "wx" });
+  const scheduledSelectors = JSON.parse(await readFile(scheduledSelectorsPath, "utf8"));
+  assert.equal(scheduledSelectors.until, scheduledDue);
+  const scheduledVerification = JSON.parse(execFileSync("python3", [
+    new URL("./verify-audit.py", import.meta.url).pathname,
+    "--export", scheduledReportPath, "--trusted-key", c.audit_public,
+    "--tenant", c.tenant, "--partner", c.partner,
+    "--report-request", scheduledSelectorsPath,
+  ], { timeout: 10000, maxBuffer: 8192 }).toString());
+  assert.equal(scheduledVerification.verified, true);
+  assert.equal(scheduledVerification.event_count, 1);
+  assert.deepEqual(scheduledVerification.counts, [
+    { kind: "ActivityReportNativeZero", count: 0 },
+    { kind: "FileAccepted", count: 1 },
+  ]);
   phase = "activity-report-accessibility";
   await accessibility(auditor.page, "activity-report-accessibility");
   phase = "revocation-barrier";
@@ -1805,6 +1886,7 @@ try {
     activity_exports: activityExports,
     saved_definitions: savedDefinitions,
     saved_exports: savedExports,
+    scheduled_results: scheduledResults,
     browser_version: browser?.version() ?? "",
     node_version: process.version,
     axe_version: axe.version,

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "id": "F637",
+  "observed_at": "2026-12-03",
+  "base_candidate": "146e8eb",
+  "qualification_claim": false,
+  "scope": "Prepare the native served-Chrome/PostgreSQL artifact-exchange journey to schedule the saved report in the browser, sign it only through the unattended worker, retrieve the retained result in the browser and verify it with stock OpenSSL. Extend the in-memory browser form harness to the schedule controls.",
+  "first_failures": [
+    "The local in-memory harness first could not launch: the pinned Playwright headless shell was not downloaded. Following F619, it ran with the locally installed Brave executable; no browser download occurred."
+  ],
+  "contract": "After the saved-definition export, the browser creates a schedule whose first due is the next whole second at least two seconds ahead, with CSRF and the exact definition binding. It writes a bounded schedule barrier. The Go harness waits for that due instant, runs WorkDueActivityReports once as the audit actor and requires exactly one completed outcome for that schedule, due and one event, then releases the browser. The browser lists the advanced due, retrieves the result once, downloads both files and runs scripts/verify-audit.py with the separately trusted key: verified, one FileAccepted, one zero bucket, until equal to the due. The bounded summary adds scheduled_results, three phases and a scheduled-activity-report gate; strict parsing refuses its absence, duplicates, case aliases and values above one.",
+  "focused_green": {
+    "harness": "FREIGHTCTL_BROWSER_EXECUTABLE=<local Brave> node scripts/activity-report-browser.mjs passed: schedule creation sent the exact plan and request key, the listing showed active and next due, the result button stayed disabled without a due, pause sent revision 1, load and result retrieval offered both files for the exact due, and a fractional-second due was refused before any request.",
+    "summary": "TestExchangeBrowserSummaryRefusesAmbiguousEvidence, TestExchangeBrowserExitKeepsOriginalFailureWithAValidSummary and TestExchangeBrowserExitNamesTheFirstIncompleteGate passed with the new field and gate; the network-boundary script test and go vet passed."
+  },
+  "limits": "The native Chrome/PostgreSQL journey runs only in its authorized GitHub Linux x86_64 job and has not replayed this source. No supervised worker service, retention expiry, delivery, independent J12 or comparison is claimed. No publication, deployment or inference occurred."
+}

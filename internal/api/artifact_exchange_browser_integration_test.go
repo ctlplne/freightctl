@@ -33,6 +33,7 @@ type exchangeBrowserSummary struct {
 	ActivityExports  *int   `json:"activity_exports"`
 	SavedDefinitions *int   `json:"saved_definitions"`
 	SavedExports     *int   `json:"saved_exports"`
+	ScheduledResults *int   `json:"scheduled_results"`
 	OwnedCopies      *int   `json:"owned_copies"`
 	CopyRecoveries   *int   `json:"copy_recoveries"`
 	EvidenceReads    *int   `json:"evidence_reads"`
@@ -59,7 +60,7 @@ type exchangeBrowserSummary struct {
 }
 
 func TestExchangeBrowserSummaryRefusesAmbiguousEvidence(t *testing.T) {
-	valid := `{"state":"passed","phase":"complete","external_egress":0,"exact_downloads":2,"terminal_declines":1,"committed_offers":1,"sender_cancellations":1,"recovery_roundtrips":1,"model_started":false,"browser_sandbox":true,"endpoint_commands":3,"human_ingress":1,"onward_runs":1,"onward_recoveries":1,"onward_refusals":1,"evidence_reads":2,"owned_copies":1,"copy_recoveries":1,"history_searches":3,"activity_reports":2,"activity_exports":1,"saved_definitions":1,"saved_exports":1,"accessibility_checks":32,"browser_version":"142.0.1","node_version":"v26.13.0","axe_version":"4.14.0"}`
+	valid := `{"state":"passed","phase":"complete","external_egress":0,"exact_downloads":2,"terminal_declines":1,"committed_offers":1,"sender_cancellations":1,"recovery_roundtrips":1,"model_started":false,"browser_sandbox":true,"endpoint_commands":3,"human_ingress":1,"onward_runs":1,"onward_recoveries":1,"onward_refusals":1,"evidence_reads":2,"owned_copies":1,"copy_recoveries":1,"history_searches":3,"activity_reports":2,"activity_exports":1,"saved_definitions":1,"saved_exports":1,"scheduled_results":1,"accessibility_checks":32,"browser_version":"142.0.1","node_version":"v26.13.0","axe_version":"4.14.0"}`
 	for _, raw := range []string{
 		strings.Replace(valid, `"history_searches":3,`, "", 1),
 		strings.Replace(valid, `"history_searches":3`, `"history_searches":0,"HISTORY_SEARCHES":3`, 1),
@@ -73,6 +74,9 @@ func TestExchangeBrowserSummaryRefusesAmbiguousEvidence(t *testing.T) {
 		strings.Replace(valid, `"saved_definitions":1`, `"saved_definitions":0,"SAVED_DEFINITIONS":1`, 1),
 		strings.Replace(valid, `"saved_exports":1,`, "", 1),
 		strings.Replace(valid, `"saved_exports":1`, `"saved_exports":2`, 1),
+		strings.Replace(valid, `"scheduled_results":1,`, "", 1),
+		strings.Replace(valid, `"scheduled_results":1`, `"scheduled_results":2`, 1),
+		strings.Replace(valid, `"scheduled_results":1`, `"scheduled_results":0,"SCHEDULED_RESULTS":1`, 1),
 		strings.Replace(valid, `"owned_copies":1,`, "", 1),
 		strings.Replace(valid, `"copy_recoveries":1,`, "", 1),
 		strings.Replace(valid, `"owned_copies":1`, `"owned_copies":0,"OWNED_COPIES":1`, 1),
@@ -155,7 +159,7 @@ func readExchangeBrowserSummary(path string) (*exchangeBrowserSummary, string) {
 		return nil, hash
 	}
 	seen := map[string]bool{}
-	allowed := map[string]bool{"state": true, "phase": true, "external_egress": true, "exact_downloads": true, "terminal_declines": true, "committed_offers": true, "sender_cancellations": true, "recovery_roundtrips": true, "endpoint_commands": true, "human_ingress": true, "onward_runs": true, "onward_recoveries": true, "onward_refusals": true, "model_started": true, "browser_sandbox": true, "evidence_reads": true, "owned_copies": true, "copy_recoveries": true, "history_searches": true, "activity_reports": true, "activity_exports": true, "saved_definitions": true, "saved_exports": true, "accessibility_checks": true, "browser_version": true, "node_version": true, "axe_version": true, "failure_sha256": true}
+	allowed := map[string]bool{"state": true, "phase": true, "external_egress": true, "exact_downloads": true, "terminal_declines": true, "committed_offers": true, "sender_cancellations": true, "recovery_roundtrips": true, "endpoint_commands": true, "human_ingress": true, "onward_runs": true, "onward_recoveries": true, "onward_refusals": true, "model_started": true, "browser_sandbox": true, "evidence_reads": true, "owned_copies": true, "copy_recoveries": true, "history_searches": true, "activity_reports": true, "activity_exports": true, "saved_definitions": true, "saved_exports": true, "scheduled_results": true, "accessibility_checks": true, "browser_version": true, "node_version": true, "axe_version": true, "failure_sha256": true}
 	for keys.More() {
 		field, err := keys.Token()
 		name, ok := field.(string)
@@ -172,11 +176,11 @@ func readExchangeBrowserSummary(path string) (*exchangeBrowserSummary, string) {
 	d.DisallowUnknownFields()
 	var s exchangeBrowserSummary
 	var tail any
-	if d.Decode(&s) != nil || d.Decode(&tail) != io.EOF || s.Egress == nil || s.Downloads == nil || s.Declines == nil || s.Offers == nil || s.Cancels == nil || s.Recovery == nil || s.EndpointCommands == nil || s.HumanIngress == nil || s.OnwardRuns == nil || s.OnwardRecoveries == nil || s.OnwardRefusals == nil || s.Model == nil || s.Sandbox == nil || s.EvidenceReads == nil || s.OwnedCopies == nil || s.CopyRecoveries == nil || s.HistorySearches == nil || s.ActivityReports == nil || s.ActivityExports == nil || s.SavedDefinitions == nil || s.SavedExports == nil || s.Accessibility == nil || *s.EvidenceReads < 0 || *s.EvidenceReads > 2 || *s.Egress < 0 || *s.Downloads < 0 || *s.Downloads > 2 || *s.Declines < 0 || *s.Declines > 1 || *s.Accessibility < 0 || *s.Accessibility > 32 || *s.HistorySearches < 0 || *s.HistorySearches > 3 || *s.ActivityReports < 0 || *s.ActivityReports > 2 || *s.ActivityExports < 0 || *s.ActivityExports > 1 || *s.SavedDefinitions < 0 || *s.SavedDefinitions > 1 || *s.SavedExports < 0 || *s.SavedExports > 1 || *s.OwnedCopies < 0 || *s.OwnedCopies > 1 || *s.CopyRecoveries < 0 || *s.CopyRecoveries > 1 || *s.HumanIngress < 0 || *s.HumanIngress > 1 || *s.OnwardRuns < 0 || *s.OnwardRuns > 1 || *s.OnwardRecoveries < 0 || *s.OnwardRecoveries > 1 || *s.OnwardRefusals < 0 || *s.OnwardRefusals > 1 || *s.EndpointCommands < 0 || *s.EndpointCommands > 3 || *s.Recovery < 0 || *s.Recovery > 1 || *s.Offers < 0 || *s.Offers > 1 || *s.Cancels < 0 || *s.Cancels > 1 {
+	if d.Decode(&s) != nil || d.Decode(&tail) != io.EOF || s.Egress == nil || s.Downloads == nil || s.Declines == nil || s.Offers == nil || s.Cancels == nil || s.Recovery == nil || s.EndpointCommands == nil || s.HumanIngress == nil || s.OnwardRuns == nil || s.OnwardRecoveries == nil || s.OnwardRefusals == nil || s.Model == nil || s.Sandbox == nil || s.EvidenceReads == nil || s.OwnedCopies == nil || s.CopyRecoveries == nil || s.HistorySearches == nil || s.ActivityReports == nil || s.ActivityExports == nil || s.SavedDefinitions == nil || s.SavedExports == nil || s.ScheduledResults == nil || s.Accessibility == nil || *s.EvidenceReads < 0 || *s.EvidenceReads > 2 || *s.Egress < 0 || *s.Downloads < 0 || *s.Downloads > 2 || *s.Declines < 0 || *s.Declines > 1 || *s.Accessibility < 0 || *s.Accessibility > 32 || *s.HistorySearches < 0 || *s.HistorySearches > 3 || *s.ActivityReports < 0 || *s.ActivityReports > 2 || *s.ActivityExports < 0 || *s.ActivityExports > 1 || *s.SavedDefinitions < 0 || *s.SavedDefinitions > 1 || *s.SavedExports < 0 || *s.SavedExports > 1 || *s.ScheduledResults < 0 || *s.ScheduledResults > 1 || *s.OwnedCopies < 0 || *s.OwnedCopies > 1 || *s.CopyRecoveries < 0 || *s.CopyRecoveries > 1 || *s.HumanIngress < 0 || *s.HumanIngress > 1 || *s.OnwardRuns < 0 || *s.OnwardRuns > 1 || *s.OnwardRecoveries < 0 || *s.OnwardRecoveries > 1 || *s.OnwardRefusals < 0 || *s.OnwardRefusals > 1 || *s.EndpointCommands < 0 || *s.EndpointCommands > 3 || *s.Recovery < 0 || *s.Recovery > 1 || *s.Offers < 0 || *s.Offers > 1 || *s.Cancels < 0 || *s.Cancels > 1 {
 		return nil, hash
 	}
 	switch s.Phase {
-	case "configuration-identities", "configuration-integrity", "configuration-certificate", "audit-login", "audit-first-page", "audit-first-accessibility", "audit-next-page", "audit-next-accessibility", "audit-resource-search", "audit-resource-accessibility", "activity-report-actor-count", "activity-report-resource-count", "activity-report-signed-export", "activity-report-definition-save", "activity-report-definition-list", "activity-report-definition-export", "activity-report-accessibility", "copy-login", "copy-review-accessibility", "copy-lost-response", "copy-uncertain-accessibility", "copy-import", "copy-import-accessibility", "copy-recover", "copy-receipt-accessibility", "incoming-evidence", "incoming-evidence-accessibility", "outgoing-evidence", "outgoing-evidence-accessibility", "onward-verify-review", "onward-login", "onward-review", "onward-review-accessibility", "onward-save-recovery", "onward-lost-response", "onward-reload-recovery", "onward-recovery-accessibility", "onward-receipt", "onward-receipt-accessibility", "onward-status", "onward-status-accessibility", "onward-refusal", "onward-refusal-accessibility", "launch", "recipient-login", "recipient-directory", "recipient-discovery", "receive-accessibility", "recipient-details", "details-accessibility", "exact-download", "sender-login", "sender-upload", "sender-upload-accessibility", "sender-human-receive", "sender-human-receive-accessibility", "sender-directory", "sender-review", "sender-review-accessibility", "sender-offer", "sender-receipt-accessibility", "sender-cancel", "sender-save-recovery", "sender-reload-recovery", "sender-recovery-accessibility", "sender-recover-offer", "sender-recover-cancel", "sender-history", "sender-history-accessibility", "sender-history-details", "sender-history-detail-accessibility", "recipient-decline-review", "decline-review-accessibility", "recipient-decline", "declined-retrieval", "declined-discovery", "declined-accessibility", "unrelated-directory", "unrelated-discovery", "unrelated-accessibility", "manager-login", "manager-accounts", "manager-review", "manager-review-accessibility", "manager-create", "manager-create-accessibility", "manager-replay", "manager-replace", "manager-replace-accessibility", "manager-revoke", "manager-revoke-accessibility", "revocation-barrier", "revoked-discovery", "revoked-accessibility", "complete":
+	case "configuration-identities", "configuration-integrity", "configuration-certificate", "audit-login", "audit-first-page", "audit-first-accessibility", "audit-next-page", "audit-next-accessibility", "audit-resource-search", "audit-resource-accessibility", "activity-report-actor-count", "activity-report-resource-count", "activity-report-signed-export", "activity-report-definition-save", "activity-report-definition-list", "activity-report-definition-export", "activity-report-schedule-create", "activity-report-schedule-worker", "activity-report-schedule-result", "activity-report-accessibility", "copy-login", "copy-review-accessibility", "copy-lost-response", "copy-uncertain-accessibility", "copy-import", "copy-import-accessibility", "copy-recover", "copy-receipt-accessibility", "incoming-evidence", "incoming-evidence-accessibility", "outgoing-evidence", "outgoing-evidence-accessibility", "onward-verify-review", "onward-login", "onward-review", "onward-review-accessibility", "onward-save-recovery", "onward-lost-response", "onward-reload-recovery", "onward-recovery-accessibility", "onward-receipt", "onward-receipt-accessibility", "onward-status", "onward-status-accessibility", "onward-refusal", "onward-refusal-accessibility", "launch", "recipient-login", "recipient-directory", "recipient-discovery", "receive-accessibility", "recipient-details", "details-accessibility", "exact-download", "sender-login", "sender-upload", "sender-upload-accessibility", "sender-human-receive", "sender-human-receive-accessibility", "sender-directory", "sender-review", "sender-review-accessibility", "sender-offer", "sender-receipt-accessibility", "sender-cancel", "sender-save-recovery", "sender-reload-recovery", "sender-recovery-accessibility", "sender-recover-offer", "sender-recover-cancel", "sender-history", "sender-history-accessibility", "sender-history-details", "sender-history-detail-accessibility", "recipient-decline-review", "decline-review-accessibility", "recipient-decline", "declined-retrieval", "declined-discovery", "declined-accessibility", "unrelated-directory", "unrelated-discovery", "unrelated-accessibility", "manager-login", "manager-accounts", "manager-review", "manager-review-accessibility", "manager-create", "manager-create-accessibility", "manager-replay", "manager-replace", "manager-replace-accessibility", "manager-revoke", "manager-revoke-accessibility", "revocation-barrier", "revoked-discovery", "revoked-accessibility", "complete":
 	default:
 		return nil, hash
 	}
@@ -210,6 +214,8 @@ func exchangeBrowserGate(summary *exchangeBrowserSummary) string {
 		return "activity-report-export"
 	case *summary.SavedDefinitions != 1 || *summary.SavedExports != 1:
 		return "saved-activity-report"
+	case *summary.ScheduledResults != 1:
+		return "scheduled-activity-report"
 	case *summary.OnwardRuns != 1 || *summary.OnwardRecoveries != 1 || *summary.OnwardRefusals != 1:
 		return "onward-boundary"
 	case *summary.Accessibility != 32:
@@ -241,7 +247,7 @@ func TestExchangeBrowserExitKeepsOriginalFailureWithAValidSummary(t *testing.T) 
 		t.Fatal(err)
 	}
 	value := map[string]any{"state": "failed", "phase": "copy-lost-response", "model_started": false, "browser_sandbox": true, "node_version": "v26.13.0", "axe_version": "4.14.0", "browser_version": "156.0.8078.79", "failure_sha256": secure.Digest(first)}
-	for _, key := range []string{"history_searches", "activity_reports", "activity_exports", "saved_definitions", "saved_exports", "owned_copies", "copy_recoveries", "evidence_reads", "external_egress", "exact_downloads", "terminal_declines", "committed_offers", "sender_cancellations", "recovery_roundtrips", "endpoint_commands", "human_ingress", "onward_runs", "onward_recoveries", "onward_refusals", "accessibility_checks"} {
+	for _, key := range []string{"history_searches", "activity_reports", "activity_exports", "saved_definitions", "saved_exports", "scheduled_results", "owned_copies", "copy_recoveries", "evidence_reads", "external_egress", "exact_downloads", "terminal_declines", "committed_offers", "sender_cancellations", "recovery_roundtrips", "endpoint_commands", "human_ingress", "onward_runs", "onward_recoveries", "onward_refusals", "accessibility_checks"} {
 		value[key] = 0
 	}
 	result := filepath.Join(private, "result.json")
@@ -263,7 +269,7 @@ func TestExchangeBrowserExitKeepsOriginalFailureWithAValidSummary(t *testing.T) 
 }
 
 func TestExchangeBrowserExitNamesTheFirstIncompleteGate(t *testing.T) {
-	valid := `{"state":"passed","phase":"complete","external_egress":0,"exact_downloads":2,"terminal_declines":1,"committed_offers":1,"sender_cancellations":1,"recovery_roundtrips":1,"model_started":false,"browser_sandbox":true,"endpoint_commands":3,"human_ingress":1,"onward_runs":1,"onward_recoveries":1,"onward_refusals":1,"evidence_reads":2,"owned_copies":1,"copy_recoveries":1,"history_searches":3,"activity_reports":2,"activity_exports":1,"saved_definitions":1,"saved_exports":1,"accessibility_checks":32,"browser_version":"142.0.1","node_version":"v26.13.0","axe_version":"4.14.0"}`
+	valid := `{"state":"passed","phase":"complete","external_egress":0,"exact_downloads":2,"terminal_declines":1,"committed_offers":1,"sender_cancellations":1,"recovery_roundtrips":1,"model_started":false,"browser_sandbox":true,"endpoint_commands":3,"human_ingress":1,"onward_runs":1,"onward_recoveries":1,"onward_refusals":1,"evidence_reads":2,"owned_copies":1,"copy_recoveries":1,"history_searches":3,"activity_reports":2,"activity_exports":1,"saved_definitions":1,"saved_exports":1,"scheduled_results":1,"accessibility_checks":32,"browser_version":"142.0.1","node_version":"v26.13.0","axe_version":"4.14.0"}`
 	private := t.TempDir()
 	result := filepath.Join(private, "result.json")
 	for _, check := range []struct {
@@ -278,6 +284,7 @@ func TestExchangeBrowserExitNamesTheFirstIncompleteGate(t *testing.T) {
 		{"\"activity_exports\":1", "\"activity_exports\":0", "activity-report-export"},
 		{"\"saved_definitions\":1", "\"saved_definitions\":0", "saved-activity-report"},
 		{"\"saved_exports\":1", "\"saved_exports\":0", "saved-activity-report"},
+		{"\"scheduled_results\":1", "\"scheduled_results\":0", "scheduled-activity-report"},
 		{"\"accessibility_checks\":32", "\"accessibility_checks\":31", "accessibility-count"},
 		{"\"browser_version\":\"142.0.1\"", "\"browser_version\":\"\"", "browser-identity"},
 	} {
@@ -329,7 +336,7 @@ func TestArtifactExchangeNativeBrowserReceiptWrongActorAndRevocation(t *testing.
 	a, sender, actorA := participant([]string{"read", "write", "list", "deliver"})
 	b, recipient, actorB := participant([]string{"read", "list"})
 	copyToken, copyScope, copyActor := participant([]string{"read", "write", "list"})
-	auditToken, _, auditActor := participant([]string{"read", "list", "audit_read"})
+	auditToken, auditScope, auditActor := participant([]string{"read", "list", "audit_read"})
 	other, _, _ := participant([]string{"read", "list"})
 	managerToken, managerScope, managerActor := participant([]string{"read", "list", "admin", "accounts_manage"})
 	onwardPermissions := []string{"read", "write", "list", "deliver", "workflow_manage", "workflow_approve", "workflow_execute"}
@@ -439,6 +446,9 @@ func TestArtifactExchangeNativeBrowserReceiptWrongActorAndRevocation(t *testing.
 	config["copy_token"], config["copy_actor"], config["copy_endpoint"], config["copy_exchange"], config["copy_request_hash"], config["copy_recovery"] = copyToken, copyActor.Actor, copyEndpoint.Endpoint.ID, copyOffer.Exchange.ID, copyOffer.Exchange.RequestHash, filepath.Join(private, "copy-recovery.json")
 	config["audit_token"], config["audit_actor"], config["audit_event"] = auditToken, auditActor.Actor, file.EventID
 	config["audit_public"], config["signed_report"], config["signed_selectors"] = auditPublic, filepath.Join(private, "signed-activity-report.json"), filepath.Join(private, "signed-activity-selectors.json")
+	scheduleReady, scheduleWorked := filepath.Join(private, "schedule-ready.json"), filepath.Join(private, "schedule-worked")
+	config["schedule_ready"], config["schedule_worked"] = scheduleReady, scheduleWorked
+	scheduleHandled := false
 	encoded, err := json.Marshal(config)
 	if err != nil {
 		t.Fatal(err)
@@ -467,6 +477,12 @@ func TestArtifactExchangeNativeBrowserReceiptWrongActorAndRevocation(t *testing.
 	for {
 		if _, err = os.Stat(ready); err == nil {
 			break
+		}
+		if !scheduleHandled {
+			if raw, readErr := os.ReadFile(scheduleReady); readErr == nil {
+				scheduleHandled = true
+				runNativeReportScheduleWorker(t, ctx, &audit.Service{DB: s.DB, KeyFile: auditKey}, auditScope, raw, scheduleWorked)
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -564,4 +580,36 @@ func TestArtifactExchangeNativeBrowserReceiptWrongActorAndRevocation(t *testing.
 		t.Fatal(err)
 	}
 	t.Logf("native receive browser proof passed; exact result SHA256=%s; bytes=%d; Chrome=%s; axe=%s", hash, file.Size, summary.Browser, summary.Axe)
+}
+
+// runNativeReportScheduleWorker is the unattended signer for the browser's
+// schedule. The browser cannot sign; it only retrieves what this run retains.
+func runNativeReportScheduleWorker(t *testing.T, ctx context.Context, worker *audit.Service, scope store.Scope, raw []byte, done string) {
+	t.Helper()
+	var ready struct {
+		Schedule string `json:"schedule"`
+		Due      string `json:"due"`
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if len(raw) > 256 || d.Decode(&ready) != nil || !store.ValidID(ready.Schedule) {
+		t.Fatal("browser schedule barrier was not one bounded schedule")
+	}
+	due, err := time.Parse(time.RFC3339, ready.Due)
+	if err != nil || due.Format(time.RFC3339) != ready.Due {
+		t.Fatal("browser schedule barrier due was not a whole UTC second")
+	}
+	if wait := time.Until(due); wait > 0 {
+		if wait > 10*time.Second {
+			t.Fatal("browser schedule due was unexpectedly far away")
+		}
+		time.Sleep(wait + 50*time.Millisecond)
+	}
+	outcomes, err := worker.WorkDueActivityReports(ctx, scope, secure.NewID(), 30*time.Second, 10)
+	if err != nil || len(outcomes) != 1 || outcomes[0].State != "completed" || outcomes[0].ScheduleID != ready.Schedule || outcomes[0].Due == nil || !outcomes[0].Due.Equal(due) || outcomes[0].Total != 1 {
+		t.Fatal("unattended worker did not sign exactly the browser's due window", err, len(outcomes))
+	}
+	if err = os.WriteFile(done, []byte("worked\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 }
