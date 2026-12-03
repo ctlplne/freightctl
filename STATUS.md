@@ -1,9 +1,19 @@
 # freightctl status
 
-Updated 2026-12-01. Owner decision S008 resumes the full [GOAL.md](GOAL.md)
+Updated 2026-12-03. Owner decision S008 resumes the full [GOAL.md](GOAL.md)
 from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
+
+[F632](docs/qualification/evidence/F632-report-due-claims.json) adds
+event-bound report due claims in migration85. Real PostgreSQL verifies exact
+missed-window counts, a bounded lease, one winner under concurrent claims,
+expired-worker fencing, stale-claim refusal and unchanged 85/84 table/RLS
+isolation. The `1cb79e4` CI batch is terminal:12 passed,five failed.
+Windows/Linux source vulnerability jobs passed;the macOS source job was
+cancelled without a failed scan step. DAV repeated the three known rclone
+advisories. No automatic polling, signed run storage, retention, delivery or
+schedule surfaces are claimed; native replay of this source remains due.
 
 [F631](docs/qualification/evidence/F631-terminal-report-source-ci.json)
 records all17 original `8de370a` CI workflows terminal:seven passed and ten

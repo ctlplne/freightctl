@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "F632",
+  "observed_at": "2026-12-03",
+  "base_candidate": "1cb79e44e8a372a4c56979e8db8a5b81ee57b434",
+  "qualification_claim": false,
+  "scope": "Migration 85 and actor-owned fixed-UTC report due claims with explicit missed windows, bounded leases and monotonically increasing fences. Signed run persistence and delivery remain open.",
+  "first_failure": "The focused due-claim integration test failed compilation because ClaimActivityReportSchedule did not exist. After implementation it passed against fresh real PostgreSQL; no mock or skipped test established the result.",
+  "contract": "One root audit reader locks its schedule row, reads PostgreSQL time and either records an exact aggregate of expired due windows or leases the next eligible due instant. The SQL guard binds each transition to one immutable event, immutable saved-definition hash, current actor authority, exact revision/fence, eligible grace window and a two-to-120-second lease. The runtime cannot replace the due instant, invent a fence, steal a live lease or claim another actor's plan. A later result writer can lock and reauthorize the exact current claim before committing a signed outcome.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL 16 on loopback, one CPU and a 512 MiB cap; each integration fixture creates a fresh database. No local inference or model runtime was started.",
+    "store": "TestActivityReportScheduleClaimsExactDueAndFencesExpiredWorker passed: two missed windows were journaled, the next exact due was leased, a second worker was refused, an expired worker was fenced by a replacement, the old claim failed its commit-time assertion, a changed definition hash failed, a direct SQL fence rewrite failed, and pause fenced the replacement. TestActivityReportScheduleConcurrentClaimSerializes passed with exactly one lease and one refusal. The existing schedule lifecycle and clean migration tests passed after migration 85.",
+    "isolation": "The workflow template cloned two fresh databases under the unchanged exact 85-table/84-forced-RLS check. Affected store vet, due-time unit test, seven metadata profile contracts, 75 FTPS summary refusal contracts and diff checks passed."
+  },
+  "preceding_ci": "All 17 original 1cb79e4 workflows are terminal: 12 passed and five failed. The source vulnerability workflow had passing Windows and Linux source jobs and a cancelled macOS job with no failed scan step. The two DAV source gates retained only GO-2026-6974, GO-2026-6975 and GO-2026-5932. Artifact browser, Windows/macOS and native Linux workflows remain red. This due-claim source has no native CI replay.",
+  "preceding_failed_run_ids": [46717191596, 46717191676, 46717191825, 46717191650, 46717191846],
+  "limits": "A due claim is not a successful report. There is no automatic polling process, signed result row, retention or delivery, API/CLI/browser schedule surface, independent J12, incumbent comparison or GOAL-wide qualification yet. Replayed native failures remain red; no publication or deployment occurred."
+}

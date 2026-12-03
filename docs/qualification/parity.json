@@ -1957,7 +1957,10 @@
         "docs/qualification/evidence/F626-be5c90d-terminal-ci.json",
         "docs/qualification/evidence/F627-saved-activity-report-definitions.json",
         "docs/qualification/evidence/F628-native-saved-report-preparation.json",
-        "docs/qualification/evidence/F629-0a113b4-terminal-ci.json"
+        "docs/qualification/evidence/F629-0a113b4-terminal-ci.json",
+        "docs/qualification/evidence/F630-report-schedule-store-and-ci-profile.json",
+        "docs/qualification/evidence/F631-terminal-report-source-ci.json",
+        "docs/qualification/evidence/F632-report-due-claims.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
