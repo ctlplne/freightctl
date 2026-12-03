@@ -301,4 +301,21 @@ func TestActivityReportCLIRecountsScopedEventsAgainstHistory(t *testing.T) {
 	if err = runActivityReportSchedule(ctx, "audit-report-schedule-list", so, &out); err != nil || !bytes.Contains(out.Bytes(), []byte(schedule.ID)) {
 		t.Fatalf("list: %v %s", err, out.Bytes())
 	}
+	out.Reset()
+	if err = runAttention(ctx, o, time.Hour, &out); err != nil {
+		t.Fatal(err)
+	}
+	var attention store.Attention
+	if json.Unmarshal(out.Bytes(), &attention) != nil || attention.Horizon != 3600 || len(attention.Sections) != 3 {
+		t.Fatalf("CLI attention: %s", out.Bytes())
+	}
+	for _, section := range attention.Sections {
+		// The schedule is paused and its only window was signed: nothing is owed.
+		if section.Kind != "credential_expiry" && (!section.Visible || len(section.Items) != 0) {
+			t.Fatalf("CLI attention section %s: %s", section.Kind, out.Bytes())
+		}
+	}
+	if err = runAttention(ctx, o, time.Minute, &out); !errors.Is(err, store.ErrLimit) {
+		t.Fatalf("short horizon accepted: %v", err)
+	}
 }

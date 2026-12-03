@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F639](docs/qualification/evidence/F639-operational-attention.json) adds a
+permission-filtered attention list over HTTPS and CLI. It shows credentials
+expiring within the horizon, report schedules overdue because no worker
+claimed them, and missed report windows. Real PostgreSQL proves exact
+selection; hidden sections read `visible:false`, not empty. Alert delivery,
+metrics and the remaining alert kinds are open.
+
 [F638](docs/qualification/evidence/F638-runtime-readiness.json) adds `GET
 /readyz`, separate from `/healthz` liveness. It reruns the startup database
 isolation and migration gate and checks storage identity. Real PostgreSQL shows

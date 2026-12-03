@@ -1469,6 +1469,7 @@
         "docs/qualification/evidence/F636-report-schedule-https-browser.json",
         "docs/qualification/evidence/F637-native-scheduled-report-preparation.json",
         "docs/qualification/evidence/F638-runtime-readiness.json",
+        "docs/qualification/evidence/F639-operational-attention.json",
         "docs/qualification/evidence/F004-virtual-namespace.json",
         "docs/qualification/evidence/F005-sftp-exchange.json",
         "docs/qualification/evidence/F006-upload-checkpoints.json",
@@ -1521,6 +1522,7 @@
         "docs/qualification/evidence/F373-ssh-participant-identity.json"
       ],
       "remaining_details": [
+        "F639 adds a permission-filtered operational attention list (HTTPS and CLI) for expiring credentials, overdue report schedules with no worker and missed report windows, proven on real PostgreSQL. Alert delivery, metrics, dashboards and attention for failed deliveries, missing files, capacity, quarantine and lost dependencies remain owed.",
         "F638 adds GET /readyz separate from liveness: it reruns the startup role, forced-RLS, migration-digest and writer-isolation gate and checks custody storage identity, with exact not_ready/not_checked reporting proven on real PostgreSQL. Metrics, tracing, alerts, dashboards and transfer-level readiness remain owed.",
         "F637 prepares the native served-Chrome/PostgreSQL schedule journey: browser schedule creation, harness-run unattended worker at the due instant, browser retrieval and stock-OpenSSL verification, with a strict scheduled_results summary gate. The local form harness passes; native GitHub replay, supervised worker, retention, delivery, independent J12 and comparison remain owed.",
         "F636 adds HTTPS and browser schedule create/list/status/pause/resume/result controls on the CLI store transitions. Real PostgreSQL over TLS proves CSRF, bearer idempotency, reader refusal, stale-revision 409 and exact worker-signed retrieval; browser validators refuse forged windows. A served-Chrome schedule journey, supervised worker, retention expiry, delivery, native replay, independent J12 and comparison remain owed.",

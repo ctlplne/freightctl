@@ -798,6 +798,60 @@
           }
         }
       }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/attention": {
+      "get": {
+        "operationId": "getOperationalAttention",
+        "summary": "Permission-filtered items an operator should act on soon",
+        "description": "One repeatable-read observation. credential_expiry needs root admin and accounts_manage; report sections need root audit_read and show only the caller's schedules. At most 20 items per section.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "name": "horizon_seconds",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 3600,
+              "maximum": 7776000,
+              "default": 86400
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Attention list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attention"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid horizon"
+          },
+          "401": {
+            "description": "Current authentication required"
+          },
+          "503": {
+            "description": "Audit operation admission busy"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1354,6 +1408,79 @@
           },
           "due": {
             "$ref": "#/components/schemas/UTCInstant"
+          }
+        }
+      },
+      "Attention": {
+        "type": "object",
+        "required": [
+          "observed_at",
+          "horizon_seconds",
+          "sections"
+        ],
+        "properties": {
+          "observed_at": {
+            "$ref": "#/components/schemas/UTCInstant"
+          },
+          "horizon_seconds": {
+            "type": "integer",
+            "minimum": 3600,
+            "maximum": 7776000
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "kind",
+                "visible",
+                "items",
+                "truncated"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "credential_expiry",
+                    "report_schedule_overdue",
+                    "report_windows_missed"
+                  ]
+                },
+                "visible": {
+                  "type": "boolean",
+                  "description": "false when the caller lacks the section's permission; then items is empty and means unknown, not none"
+                },
+                "items": {
+                  "type": "array",
+                  "maxItems": 20,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "resource_id",
+                      "at",
+                      "detail"
+                    ],
+                    "properties": {
+                      "resource_id": {
+                        "$ref": "#/components/schemas/ID"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "at": {
+                        "$ref": "#/components/schemas/UTCInstant"
+                      },
+                      "detail": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "truncated": {
+                  "type": "boolean"
+                }
+              }
+            }
           }
         }
       }

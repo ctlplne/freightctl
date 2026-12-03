@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "F639",
+  "observed_at": "2026-12-03",
+  "base_candidate": "74e89cf",
+  "qualification_claim": false,
+  "scope": "GOAL section 18 alert inputs for expiring identities and missed scheduled reports: a permission-filtered attention list across store, HTTPS and CLI.",
+  "first_failures": [
+    "The first real-PostgreSQL attention run failed SQLSTATE 42883: an untyped timestamp parameter beside interval arithmetic was inferred as interval. Explicit timestamptz and bigint casts fixed it; the original test passed on rerun."
+  ],
+  "contract": "One read-only repeatable-read transaction at database time. credential_expiry (root admin and accounts_manage): unrevoked credentials whose expiry is inside the horizon or already past. report_schedule_overdue (root audit_read, caller's schedules): active schedules past due plus grace with no live lease. report_windows_missed (same authority): ActivityReportScheduleWindowsMissed events inside the horizon. Unreadable sections return visible=false with no items. At most 20 items per section with truncation marked; horizon 1h to 90d in whole seconds; HTTPS shares the bounded audit admission slot.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU, separate per-test databases, Go httptest TLS server; no model runtime or local inference.",
+    "store": "TestAttentionListsExpiringCredentialsOverdueAndMissedReportsByPermission: only the credential expiring in two hours appeared, not one expiring in 200 days, one without expiry or a revoked one; only the schedule 400 seconds past due with 60 seconds grace was overdue (not the future one or the one inside grace); one missed-two-windows record appeared; a read/list credential saw all three sections hidden; invalid horizons were refused.",
+    "https": "TestAttentionHTTPSFiltersSectionsByCallerPermission: administrator saw three visible sections at a 7200-second horizon; 60, 7776001, 07200, 1e4 and x returned 400; a read/list bearer saw all sections hidden at the default horizon; unauthenticated returned 401.",
+    "cli": "The CLI activity report journey now runs attention with a one-hour horizon after its schedule is signed and paused: both report sections are visible and empty; a one-minute horizon is refused.",
+    "regression": "gofmt, go vet with the integration tag and the CLI schedule journey passed."
+  },
+  "limits": "No outbound alert delivery, metrics, tracing, dashboards, browser view, or attention for failed deliveries, missing files, capacity, quarantine or lost dependencies yet. No native CI replay, publication, deployment or inference occurred."
+}

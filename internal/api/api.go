@@ -53,6 +53,7 @@ func NewWithBrowserLifetime(service *custody.Service, audits *audit.Service, ena
 		io.WriteString(w, `{"status":"process-running","transfer_readiness":"not-qualified"}`)
 	})
 	m.HandleFunc("GET /readyz", s.readiness)
+	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/attention", s.attention)
 	m.Handle("POST /v1/tenants/{tenant}/partners/{partner}/mcp", s.mcpHandler())
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/checks/{file}/processing-contracts", s.checks)
 	for _, pattern := range []string{
