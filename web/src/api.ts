@@ -22,7 +22,7 @@ import {
   type ActivityReportSchedule,
 } from "./activity-report-types";
 import { asAttention } from "./attention-types";
-import { asFileRetention, asOptionalRetentionPolicy, asRetentionResult, caseReferencePattern, MAX_RETENTION_SECONDS, type FileRetention, type RetentionPolicy, type RetentionResult } from "./retention-types";
+import { asDeletionLedgerPage, asFileRetention, asOptionalRetentionPolicy, asReapplyResult, asRetentionResult, caseReferencePattern, DELETION_LEDGER_PROFILE, LEDGER_BATCH, LEDGER_PAGE, MAX_LEDGER_ENTRIES, MAX_RETENTION_SECONDS, type DeletionLedger, type DeletionLedgerPage, type FileRetention, type ReapplyResult, type RetentionPolicy, type RetentionResult } from "./retention-types";
 import {
   ApiError,
   asSession,
@@ -172,6 +172,59 @@ export class Api {
       headers: { "Content-Type": "application/json", "Idempotency-Key": this.retentionKey("delete", [id]) },
       body: JSON.stringify({ reason: "operator" }),
     }, (v) => asRetentionResult(v, "deletion", id), 120000);
+  }
+  async deletionLedgerPage(after: string, limit: number, signal?: AbortSignal): Promise<DeletionLedgerPage> {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > LEDGER_PAGE || (after !== "" && after !== this.retentionFile(after))) throw new ApiError("invalid_retention_command", 400);
+    const query = new URLSearchParams({ limit: String(limit), ...(after ? { after } : {}) });
+    return this.request(`${this.prefix}/retention/deletion-ledger?${query}`, { method: "GET", ...(signal ? { signal } : {}) }, (v) => asDeletionLedgerPage(v, after, limit));
+  }
+  // exportDeletionLedger walks every page into the same file the CLI writes.
+  // A session change between pages abandons the export.
+  async exportDeletionLedger(signal?: AbortSignal): Promise<DeletionLedger> {
+    const session = this.session;
+    if (!session) throw new ApiError("unauthorized", 401);
+    const stamp = auditHistorySessionStamp(session);
+    const ledger: DeletionLedger = { schema_version: 1, profile: DELETION_LEDGER_PROFILE, tenant_id: session.identity.tenant_id, partner_id: session.identity.partner_id, exported_at: "", entries: [] };
+    for (let after = ""; ; ) {
+      const page = await this.deletionLedgerPage(after, LEDGER_PAGE, signal);
+      if (this.session !== session || auditHistorySessionStamp(session) !== stamp) throw new ApiError("context_changed", 409);
+      ledger.entries.push(...page.entries);
+      if (ledger.entries.length > MAX_LEDGER_ENTRIES) throw new ApiError("deletion_ledger_too_large", 413);
+      if (!page.next) break;
+      after = page.next;
+    }
+    ledger.exported_at = new Date().toISOString();
+    return ledger;
+  }
+  // reapplyDeletionLedger sends the ledger in trays of 100 under one key
+  // prefix bound to the caller and the ledger's exact entries. Each file
+  // deletes under prefix:file_id, so sending the same ledger again resumes
+  // instead of repeating, and a different ledger gets a different prefix.
+  async reapplyDeletionLedger(ledger: DeletionLedger, progress?: (done: number) => void, signal?: AbortSignal): Promise<ReapplyResult> {
+    const session = this.session;
+    if (!session) throw new ApiError("unauthorized", 401);
+    const who = session.identity;
+    if (ledger.tenant_id !== who.tenant_id || ledger.partner_id !== who.partner_id || ledger.entries.length < 1 || ledger.entries.length > MAX_LEDGER_ENTRIES)
+      throw new ApiError("invalid_deletion_ledger", 400);
+    const names = ledger.entries.map((e) => [e.file_id, e.size_bytes, e.sha256]);
+    const prefix = "browser-ledger-" + digestBytes(new TextEncoder().encode(JSON.stringify([who.tenant_id, who.partner_id, who.actor_id, names]))).slice(0, 48);
+    const stamp = auditHistorySessionStamp(session);
+    const total: ReapplyResult = { outcomes: {}, deleted: 0 };
+    for (let i = 0; i < ledger.entries.length; i += LEDGER_BATCH) {
+      if (this.session !== session || auditHistorySessionStamp(session) !== stamp) throw new ApiError("context_changed", 409);
+      const tray = ledger.entries.slice(i, i + LEDGER_BATCH).map((e) => ({ file_id: e.file_id, size_bytes: e.size_bytes, sha256: e.sha256 }));
+      const sent = tray.map((e) => e.file_id);
+      const result = await this.request(`${this.prefix}/retention/deletion-ledger/reapply`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": prefix },
+        body: JSON.stringify({ entries: tray }),
+        ...(signal ? { signal } : {}),
+      }, (v) => asReapplyResult(v, sent), 300000);
+      Object.assign(total.outcomes, result.outcomes);
+      total.deleted += result.deleted;
+      progress?.(Math.min(i + LEDGER_BATCH, ledger.entries.length));
+    }
+    return total;
   }
   private auditOwner() {
     const session = this.session;

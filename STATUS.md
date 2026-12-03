@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F668](docs/qualification/evidence/F668-browser-deletion-ledger.json)
+adds the ledger to the browser's Retention tab. Save it as the same file the
+CLI writes, or choose a saved ledger and, after confirming, delete its exact
+bytes again.
+
 [F667](docs/qualification/evidence/F667-deletion-ledger-https-mcp.json)
 puts the shredding orders on HTTPS and MCP. Callers and agents read the ledger
 page by page and re-apply it in trays of at most 100 exact entries, each under

@@ -51,6 +51,14 @@ const bundled = await build({
             requested_at: "2026-12-03T10:00:04Z", completed_at: "2026-12-03T10:00:05Z" };
           return decode({ deletion, replayed: false });
         }
+        if (path.includes("/retention/deletion-ledger?")) {
+          const entries = deletion ? [{ file_id: file, size_bytes: 20, sha256: "ab".repeat(32), reason: "operator", state: "deleted", requested_at: deletion.requested_at, completed_at: deletion.completed_at },
+            { file_id: id(11), size_bytes: 7, sha256: "cd".repeat(32), reason: "retention_expired", state: "deleted", requested_at: "2026-12-02T10:00:00Z", completed_at: "2026-12-02T10:00:01Z" }] : [];
+          return decode({ entries });
+        }
+        if (path.endsWith("/retention/deletion-ledger/reapply")) {
+          return decode({ outcomes: Object.fromEntries(body.entries.map((e) => [e.file_id, e.file_id === file ? "already_deleted" : "legal_hold"])), deleted: 0 });
+        }
         throw new Error("unexpected " + path);
       };
       createRoot(document.getElementById("root")).render(
@@ -115,6 +123,34 @@ try {
   assert.equal(await one.getByRole("button", { name: "Place legal hold" }).count(), 0);
   const methods = await page.evaluate(() => window.calls.map((c) => c.method + " " + c.path));
   assert.ok(methods.includes(`POST /files/${file}/deletion`) && methods.includes("POST /legal-holds/0000000a-1111-4111-8111-111111111111/release"));
+  // The ledger saves the CLI's file format and re-applies it after confirmation.
+  const ledgerPanel = panel.getByRole("region", { name: "Deletion ledger" });
+  await ledgerPanel.getByRole("button", { name: "Prepare deletion ledger" }).click();
+  await ledgerPanel.getByText("(2 deleted file(s))", { exact: false }).waitFor();
+  const saved = await ledgerPanel.getByRole("link", { name: "Save deletion ledger" }).evaluate((a) => fetch(a.href).then((r) => r.text()));
+  const ledger = JSON.parse(saved);
+  assert.deepEqual(Object.keys(ledger), ["schema_version", "profile", "tenant_id", "partner_id", "exported_at", "entries"]);
+  assert.equal(ledger.profile, "freightctl-deletion-ledger-v1");
+  assert.deepEqual(ledger.entries.map((e) => e.file_id), [file, "0000000b-1111-4111-8111-111111111111"]);
+  const chooser = ledgerPanel.getByLabel("Re-apply a saved ledger after a restore");
+  await chooser.setInputFiles({ name: "other.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ ...ledger, partner_id: "00000063-1111-4111-8111-111111111111" })) });
+  await page.waitForFunction(() => window.retentionError === "invalid_deletion_ledger");
+  assert.equal(await ledgerPanel.getByRole("button", { name: "Delete these bytes again" }).count(), 0, "another partner's ledger offers no action");
+  await page.evaluate(() => { window.retentionError = undefined; });
+  await chooser.setInputFiles({ name: "freightctl-deletion-ledger.json", mimeType: "application/json", buffer: Buffer.from(saved) });
+  const again = ledgerPanel.getByRole("button", { name: "Delete these bytes again" });
+  await again.waitFor();
+  assert.equal(await again.isDisabled(), true, "re-apply must need explicit confirmation");
+  await ledgerPanel.getByLabel("I understand this deletes again every matching file", { exact: false }).check();
+  await again.click();
+  const result = ledgerPanel.getByRole("region", { name: "Re-apply result" });
+  await result.getByText("already_deleted", { exact: true }).waitFor();
+  await result.getByText("0000000b-1111-4111-8111-111111111111", { exact: true }).waitFor();
+  const reapply = await page.evaluate(() => window.calls.filter((c) => c.path === "/retention/deletion-ledger/reapply"));
+  assert.equal(reapply.length, 1);
+  assert.match(reapply[0].key, /^browser-ledger-[0-9a-f]{48}$/);
+  assert.deepEqual(reapply[0].body, { entries: ledger.entries.map((e) => ({ file_id: e.file_id, size_bytes: e.size_bytes, sha256: e.sha256 })) });
+
   // An inconsistent server view is refused, not shown.
   await page.evaluate(() => { window.corrupt = true; });
   await one.getByRole("button", { name: "Show retention" }).click();
@@ -132,7 +168,9 @@ try {
   await readerPanel.getByText("deletable", { exact: true }).waitFor();
   assert.equal(await readerPanel.getByRole("button", { name: "Place legal hold" }).count(), 0);
   assert.equal(await readerPanel.getByRole("button", { name: "Delete stored bytes" }).count(), 0);
-  console.log("Retention browser view: policy revision, hold blocks deletion, release, confirmed deletion, read-only inspector and corrupt-view refusal passed");
+  assert.equal(await readerPanel.getByRole("button", { name: "Prepare deletion ledger" }).count(), 1, "an inspector may save the ledger");
+  assert.equal(await readerPanel.getByLabel("Re-apply a saved ledger after a restore").count(), 0, "but cannot re-apply it");
+  console.log("Retention browser view: policy revision, hold blocks deletion, release, confirmed deletion, ledger save and confirmed re-apply, foreign-ledger refusal, read-only inspector and corrupt-view refusal passed");
 } finally {
   await browser.close();
 }

@@ -144,6 +144,12 @@ one outcome per entry:
   refused. A hold placed after the backup no longer exists after the
   restore, so place it again before re-applying if it still matters.
 
+In the browser, the Retention tab's Deletion ledger section saves the same
+file (Prepare, then Save) for anyone who may see retention, and lets an
+administrator with `manage_paths` choose a saved ledger and, after ticking the
+confirmation, delete its exact bytes again tray by tray. A file for another
+tenant or partner is refused before anything is sent.
+
 The same two calls exist over HTTPS and MCP, under the caller's own
 credential. `GET .../retention/deletion-ledger?limit=&after=` returns one page
 (1 to 1000 entries, default 100; pass `next` as `after`). `POST

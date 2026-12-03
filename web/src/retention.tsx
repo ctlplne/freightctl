@@ -3,7 +3,7 @@ import { Api } from "./api";
 import type { Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
 import { digestBytes } from "./crypto";
-import { caseReferencePattern, MAX_RETENTION_SECONDS, type FileRetention, type RetentionPolicy, type RetentionState } from "./retention-types";
+import { caseReferencePattern, MAX_LEDGER_FILE_BYTES, MAX_RETENTION_SECONDS, readDeletionLedger, type DeletionLedger, type FileRetention, type ReapplyResult, type RetentionPolicy, type RetentionState } from "./retention-types";
 
 const DAY = 86400;
 const stateHelp: Record<RetentionState, string> = {
@@ -32,6 +32,8 @@ export const retentionMessages: Record<string, string> = {
   retention_period_active: "The minimum retention period has not passed yet. Wait for the date shown, or change the policy if that is the right decision.",
   file_bytes_deleted: "These bytes were deleted under retention. Their size, SHA-256 and history remain for evidence.",
   deletion_incomplete_retry: "Some stored copies were still present after removal. The file stays unavailable; delete again to resume.",
+  invalid_deletion_ledger: "That file is not a deletion ledger for this tenant and partner. Choose a ledger saved here or by freightctl retention-ledger-export.",
+  deletion_ledger_too_large: "The ledger has more than 100000 entries. Use freightctl retention-ledger-export and re-apply it from the CLI.",
   ...Object.fromEntries(Object.entries(inUseHelp).map(([k, v]) => ["file_in_use_" + k, "The file is still in use: " + v + "."])),
 };
 const rootDigest = digestBytes(new TextEncoder().encode("/"));
@@ -52,7 +54,13 @@ export function Retention({ api, session, refresh, onError, onNotice }: { api: A
     [view, setView] = useState<FileRetention | null>(null),
     [caseReference, setCaseReference] = useState(""),
     [confirmDelete, setConfirmDelete] = useState(false),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [ledgerURL, setLedgerURL] = useState(""),
+    [ledgerCount, setLedgerCount] = useState(0),
+    [ledger, setLedger] = useState<DeletionLedger | null>(null),
+    [confirmReapply, setConfirmReapply] = useState(false),
+    [reapplied, setReapplied] = useState(0),
+    [reapplyResult, setReapplyResult] = useState<ReapplyResult | null>(null);
   const stamp = auditHistorySessionStamp(session),
     owner = useRef(stamp);
   const current = () => api.session === session && owner.current === stamp;
@@ -77,6 +85,9 @@ export function Retention({ api, session, refresh, onError, onNotice }: { api: A
     owner.current = stamp;
     setView(null);
     setConfirmDelete(false);
+    setLedger(null);
+    setReapplyResult(null);
+    setConfirmReapply(false);
     void run(() => api.retentionPolicy(), showPolicy);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, stamp, refresh]);
@@ -122,6 +133,40 @@ export function Retention({ api, session, refresh, onError, onNotice }: { api: A
     void run(async () => { await api.deleteFileBytes(file); return reload(file); }, (v) => { setView(v); setConfirmDelete(false); onNotice("Every stored copy was removed; the evidence remains."); });
   }
 
+  useEffect(() => () => { if (ledgerURL) URL.revokeObjectURL(ledgerURL); }, [ledgerURL]);
+  function saveLedger() {
+    void run(() => api.exportDeletionLedger(), (l) => {
+      setLedgerCount(l.entries.length);
+      setLedgerURL(URL.createObjectURL(new Blob([JSON.stringify(l) + "\n"], { type: "application/json" })));
+    });
+  }
+  async function chooseLedger(file: File | undefined) {
+    setLedger(null);
+    setReapplyResult(null);
+    setConfirmReapply(false);
+    if (!file) return;
+    if (file.size > MAX_LEDGER_FILE_BYTES) {
+      onNotice(retentionMessages.invalid_deletion_ledger!);
+      return;
+    }
+    void run(async () => readDeletionLedger(await file.text(), session.identity.tenant_id, session.identity.partner_id), (l) => {
+      if (l.entries.length === 0) onNotice("This ledger records no deletions, so there is nothing to re-apply.");
+      else setLedger(l);
+    });
+  }
+  function reapply(event: FormEvent) {
+    event.preventDefault();
+    if (!ledger || !confirmReapply) return;
+    setReapplied(0);
+    void run(() => api.reapplyDeletionLedger(ledger, (n) => { if (current()) setReapplied(n); }), (r) => {
+      setReapplyResult(r);
+      setConfirmReapply(false);
+      onNotice(r.deleted === 0 ? "Nothing needed deleting again." : `${r.deleted} file(s) deleted again.`);
+    });
+  }
+  const outcomeCounts = reapplyResult ? Object.values(reapplyResult.outcomes).reduce<Record<string, number>>((m, o) => ({ ...m, [o]: (m[o] ?? 0) + 1 }), {}) : {};
+  const needsAttention = reapplyResult ? Object.entries(reapplyResult.outcomes).filter(([, o]) => !["deleted", "resumed", "already_deleted", "absent"].includes(o)) : [];
+
   const activeHolds = view?.holds.filter((h) => h.released_at === undefined) ?? [];
   return (
     <section aria-label="Retention">
@@ -152,6 +197,59 @@ export function Retention({ api, session, refresh, onError, onNotice }: { api: A
             </label>
             <button disabled={busy}>Record new policy revision</button>
           </form>
+        )}
+      </section>
+      <section aria-label="Deletion ledger">
+        <h2>Deletion ledger</h2>
+        <p>
+          The ledger is a copy of the shredding orders: every deleted file's ID, size and SHA-256. Save it somewhere your backups do not reach. If database and storage are ever restored from before some deletions, those bytes come back; re-applying the ledger deletes exactly those bytes again.
+        </p>
+        <button disabled={busy} onClick={saveLedger}>Prepare deletion ledger</button>
+        {ledgerURL && (
+          <p>
+            <a href={ledgerURL} download="freightctl-deletion-ledger.json">Save deletion ledger</a> ({ledgerCount} deleted file(s)).
+          </p>
+        )}
+        {can("admin", "manage_paths") && (
+          <>
+            <label>
+              Re-apply a saved ledger after a restore
+              <input type="file" accept="application/json" disabled={busy} onChange={(e) => { void chooseLedger(e.target.files?.[0]); e.target.value = ""; }} />
+            </label>
+            {ledger && (
+              <form onSubmit={reapply}>
+                <p>
+                  Ledger exported <time dateTime={ledger.exported_at}>{ledger.exported_at}</time> with {ledger.entries.length} deleted file(s). Only files whose exact size and SHA-256 match are deleted; legal holds, the minimum period and files in use still refuse. A hold placed after the backup was lost by the restore: place it again first.
+                </p>
+                <label>
+                  <input type="checkbox" checked={confirmReapply} disabled={busy} onChange={(e) => setConfirmReapply(e.target.checked)} />
+                  I understand this deletes again every matching file in this ledger and cannot be undone.
+                </label>
+                <button disabled={busy || !confirmReapply}>Delete these bytes again</button>
+                {busy && <p role="status">{reapplied} of {ledger.entries.length} sent</p>}
+              </form>
+            )}
+            {reapplyResult && (
+              <section aria-label="Re-apply result">
+                <h3>Re-apply result</h3>
+                <ul>
+                  {Object.entries(outcomeCounts).map(([o, n]) => (
+                    <li key={o}><code>{o}</code>: {n}</li>
+                  ))}
+                </ul>
+                {needsAttention.length > 0 && (
+                  <>
+                    <p>These were not deleted. Resolve the reason, then re-apply the same ledger to resume.</p>
+                    <ul>
+                      {needsAttention.slice(0, 50).map(([f, o]) => (
+                        <li key={f}><code>{f}</code>: {o}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </section>
+            )}
+          </>
         )}
       </section>
       <section aria-label="File retention">

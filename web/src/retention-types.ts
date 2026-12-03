@@ -151,3 +151,121 @@ export function asRetentionResult(value: unknown, expect: "policy" | "hold" | "d
   if (expect === "hold") return { hold: asHold(o.hold, file), replayed: o.replayed };
   return { deletion: asDeletion(o.deletion, file), replayed: o.replayed };
 }
+
+// Deletion ledger: the shredding orders kept outside backups. The browser
+// saves the same file the CLI writes, so either can re-apply it.
+export const DELETION_LEDGER_PROFILE = "freightctl-deletion-ledger-v1";
+export const MAX_LEDGER_ENTRIES = 100000;
+export const LEDGER_PAGE = 500;
+export const LEDGER_BATCH = 100;
+export const MAX_LEDGER_FILE_BYTES = 32 << 20;
+export interface DeletionLedgerEntry {
+  file_id: string;
+  size_bytes: number;
+  sha256: string;
+  reason: "operator" | "retention_expired";
+  state: "removing" | "deleted";
+  requested_at: string;
+  completed_at?: string;
+}
+export interface DeletionLedgerPage {
+  entries: DeletionLedgerEntry[];
+  next?: string;
+}
+export interface DeletionLedger {
+  schema_version: 1;
+  profile: typeof DELETION_LEDGER_PROFILE;
+  tenant_id: string;
+  partner_id: string;
+  exported_at: string;
+  entries: DeletionLedgerEntry[];
+}
+export const reapplyOutcomes = ["deleted", "resumed", "already_deleted", "absent", "digest_mismatch", "legal_hold", "retention_period", ...inUseReasons.map((r) => "in_use_" + r)] as const;
+export type ReapplyOutcome = (typeof reapplyOutcomes)[number];
+export interface ReapplyResult {
+  outcomes: Record<string, ReapplyOutcome>;
+  deleted: number;
+}
+
+function asLedgerEntry(value: unknown): DeletionLedgerEntry {
+  const o = exact(value, ["file_id", "size_bytes", "sha256", "reason", "state", "requested_at"], ["completed_at"]);
+  if (typeof o.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(o.sha256)) bad();
+  if ((o.reason !== "operator" && o.reason !== "retention_expired") || (o.state !== "removing" && o.state !== "deleted")) bad();
+  if ((o.state === "deleted") !== (o.completed_at !== undefined)) bad();
+  return {
+    file_id: id(o.file_id),
+    size_bytes: count(o.size_bytes, 0, Number.MAX_SAFE_INTEGER),
+    sha256: o.sha256,
+    reason: o.reason,
+    state: o.state,
+    requested_at: at(o.requested_at),
+    ...optionalAt(o, "completed_at"),
+  } as DeletionLedgerEntry;
+}
+
+// One page must stay in file ID order after the cursor, hold at most the
+// requested number, and name its last entry as next when it says more follow.
+export function asDeletionLedgerPage(value: unknown, after: string, limit: number): DeletionLedgerPage {
+  const o = exact(value, ["entries"], ["next"]);
+  if (!Array.isArray(o.entries) || o.entries.length > limit) bad();
+  const entries = o.entries.map(asLedgerEntry);
+  let previous = after;
+  for (const e of entries) {
+    if (previous !== "" && e.file_id <= previous) bad();
+    previous = e.file_id;
+  }
+  if (o.next !== undefined && (entries.length !== limit || id(o.next) !== entries.at(-1)!.file_id)) bad();
+  return { entries, ...(o.next !== undefined ? { next: o.next as string } : {}) };
+}
+
+// A re-apply answer must give exactly one known outcome for each file sent,
+// and its count must equal the files it reports as deleted now.
+export function asReapplyResult(value: unknown, sent: string[]): ReapplyResult {
+  const o = exact(value, ["outcomes", "deleted"]);
+  let outcomes: Record<string, unknown>;
+  try {
+    outcomes = object(o.outcomes);
+  } catch {
+    bad();
+  }
+  const keys = Object.keys(outcomes);
+  if (keys.length !== sent.length || sent.some((f) => !Object.hasOwn(outcomes, f))) bad();
+  if (keys.some((k) => !(reapplyOutcomes as readonly string[]).includes(outcomes[k] as string))) bad();
+  const now = keys.filter((k) => outcomes[k] === "deleted" || outcomes[k] === "resumed").length;
+  if (count(o.deleted, 0, LEDGER_BATCH) !== now) bad();
+  return { outcomes: outcomes as Record<string, ReapplyOutcome>, deleted: now };
+}
+
+// The CLI stamps exported_at with Go's nanosecond clock; database times in
+// entries carry at most microseconds.
+function exportedAt(value: unknown): string {
+  if (typeof value !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(value)) bad();
+  const d = new Date(value.slice(0, 19) + "Z");
+  if (!Number.isFinite(d.getTime()) || d.toISOString().slice(0, 19) !== value.slice(0, 19)) bad();
+  return value;
+}
+
+// readDeletionLedger checks a chosen file before anything is sent: the exact
+// profile, this tenant and partner, at most 100000 unique valid entries.
+export function readDeletionLedger(text: string, tenant: string, partner: string): DeletionLedger {
+  const refuse = (): never => {
+    throw new ApiError("invalid_deletion_ledger", 400);
+  };
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return refuse();
+  }
+  try {
+    const o = exact(value, ["schema_version", "profile", "tenant_id", "partner_id", "exported_at", "entries"]);
+    if (o.schema_version !== 1 || o.profile !== DELETION_LEDGER_PROFILE || !Array.isArray(o.entries) || o.entries.length > MAX_LEDGER_ENTRIES) refuse();
+    if (id(o.tenant_id) !== tenant || id(o.partner_id) !== partner) refuse();
+    const entries = (o.entries as unknown[]).map(asLedgerEntry);
+    if (new Set(entries.map((e) => e.file_id)).size !== entries.length) refuse();
+    return { schema_version: 1, profile: DELETION_LEDGER_PROFILE, tenant_id: tenant, partner_id: partner, exported_at: exportedAt(o.exported_at), entries };
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "invalid_deletion_ledger") throw error;
+    return refuse();
+  }
+}
