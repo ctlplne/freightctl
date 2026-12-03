@@ -1471,6 +1471,7 @@
         "docs/qualification/evidence/F638-runtime-readiness.json",
         "docs/qualification/evidence/F639-operational-attention.json",
         "docs/qualification/evidence/F640-delivery-and-held-attention.json",
+        "docs/qualification/evidence/F641-browser-attention.json",
         "docs/qualification/evidence/F004-virtual-namespace.json",
         "docs/qualification/evidence/F005-sftp-exchange.json",
         "docs/qualification/evidence/F006-upload-checkpoints.json",
@@ -1523,6 +1524,7 @@
         "docs/qualification/evidence/F373-ssh-participant-identity.json"
       ],
       "remaining_details": [
+        "F641 adds a browser Attention tab with a strict validator that refuses hidden sections carrying items, proven in Brave with in-memory responses, and prepares a native served-Chrome/PostgreSQL attention phase gated by attention_reads. Native GitHub replay, alert delivery and remaining alert kinds remain owed.",
         "F640 adds delivery_attention (ambiguous/blocked/retry) and held_files (held/rejected/failed checks) to attention under existing domain read authority; a real blocked delivery is listed exactly. End-to-end ambiguous and held cases, alert delivery and remaining alert kinds remain owed.",
         "F639 adds a permission-filtered operational attention list (HTTPS and CLI) for expiring credentials, overdue report schedules with no worker and missed report windows, proven on real PostgreSQL. Alert delivery, metrics, dashboards and attention for failed deliveries, missing files, capacity, quarantine and lost dependencies remain owed.",
         "F638 adds GET /readyz separate from liveness: it reruns the startup role, forced-RLS, migration-digest and writer-isolation gate and checks custody storage identity, with exact not_ready/not_checked reporting proven on real PostgreSQL. Metrics, tracing, alerts, dashboards and transfer-level readiness remain owed.",

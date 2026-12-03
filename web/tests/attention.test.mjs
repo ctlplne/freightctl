@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { build } from "esbuild";
+const bundle = await build({
+  entryPoints: ["src/api.ts"],
+  absWorkingDir: new URL("..", import.meta.url).pathname,
+  bundle: true,
+  write: false,
+  format: "esm",
+  target: "es2022",
+});
+const { Api } = await import(
+  "data:text/javascript;base64," +
+    Buffer.from(bundle.outputFiles[0].contents).toString("base64")
+);
+const id = (n) =>
+  n.toString(16).padStart(8, "0") + "-1111-4111-8111-111111111111";
+const kinds = [
+  "credential_expiry",
+  "report_schedule_overdue",
+  "report_windows_missed",
+  "delivery_attention",
+  "held_files",
+];
+function response() {
+  return {
+    observed_at: "2026-12-03T10:00:00.123456Z",
+    horizon_seconds: 86400,
+    sections: kinds.map((kind) => ({ kind, visible: true, items: [], truncated: false })),
+  };
+}
+function transport(identity = {}) {
+  const api = new Api();
+  api.session = {
+    identity: {
+      tenant_id: id(1),
+      partner_id: id(2),
+      actor_id: id(3),
+      authority_revision: 1,
+      root_policy_digest: "8a5edab282632443219e051e4ade2d1d5bbc671c781051bf1437897cbdfea0f1",
+      permissions: ["read", "list"],
+      ...identity,
+    },
+    session: { id: id(4) },
+  };
+  let result = response(), during = () => {};
+  const calls = [];
+  api.request = async (path, options, decode) => {
+    calls.push({ path, options });
+    during();
+    return decode(structuredClone(result));
+  };
+  return { api, calls, set: (v) => (result = v), during: (fn) => (during = fn) };
+}
+test("attention reads the exact horizon and keeps hidden sections distinct from empty ones", async () => {
+  const t = transport(), body = response();
+  body.sections[0].items = [{ resource_id: id(5), label: "Expiring partner", at: "2026-12-03T12:00:00Z", detail: "expires_soon" }];
+  body.sections[3].items = [{ resource_id: id(6), at: "2026-12-03T09:00:00.5Z", detail: "ambiguous after 3 attempt(s)" }];
+  body.sections[2].items = [{ resource_id: id(7), at: "2026-12-03T09:00:00Z", detail: "missed 2 window(s)" }];
+  body.sections[4] = { kind: "held_files", visible: false, items: [], truncated: false };
+  t.set(body);
+  const got = await t.api.attention(86400);
+  assert.equal(t.calls[0].path, `/v1/tenants/${id(1)}/partners/${id(2)}/attention?horizon_seconds=86400`);
+  assert.equal(t.calls[0].options.method, "GET");
+  assert.equal(got.sections[0].items[0].label, "Expiring partner");
+  assert.equal(got.sections[3].items[0].detail, "ambiguous after 3 attempt(s)");
+  assert.equal(got.sections[4].visible, false);
+});
+test("attention rejects out-of-range horizons before any request", async () => {
+  const t = transport();
+  for (const bad of [0, 3599, 90 * 86400 + 1, 3600.5, Number.NaN]) {
+    await assert.rejects(() => t.api.attention(bad), { code: "invalid_attention_horizon" });
+  }
+  assert.equal(t.calls.length, 0);
+});
+test("attention rejects responses that could hide work or smuggle data", async () => {
+  const mutations = [
+    (b) => (b.horizon_seconds = 3600),
+    (b) => b.sections.pop(),
+    (b) => b.sections.reverse(),
+    (b) => (b.sections[1].kind = "other"),
+    (b) => (b.extra = true),
+    (b) => (b.sections[0] = { ...b.sections[0], visible: false, truncated: true }),
+    (b) => (b.sections[0] = { ...b.sections[0], visible: false, items: [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "expired" }] }),
+    (b) => (b.sections[0].items = Array.from({ length: 21 }, (_, i) => ({ resource_id: id(10 + i), at: "2026-12-03T12:00:00Z", detail: "expired" }))),
+    (b) => (b.sections[0].items = [{ resource_id: "not-a-uuid", at: "2026-12-03T12:00:00Z", detail: "expired" }]),
+    (b) => (b.sections[0].items = [{ resource_id: id(5), at: "yesterday", detail: "expired" }]),
+    (b) => (b.sections[0].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "<script>" }]),
+    (b) => (b.sections[0].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "expired", payload: "secret" }]),
+    (b) => (b.sections[0].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "expired", label: "x".repeat(129) }]),
+    (b) => (b.sections[0].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "expired", label: "a\u0007b" }]),
+  ];
+  for (const mutate of mutations) {
+    const t = transport(), body = response();
+    mutate(body);
+    t.set(body);
+    await assert.rejects(() => t.api.attention(86400), { code: "invalid_server_response" }, mutate.toString());
+  }
+});
+test("attention discards a response that arrives after the signed-in account changed", async () => {
+  const t = transport();
+  t.during(() => (t.api.session = { ...t.api.session, identity: { ...t.api.session.identity, actor_id: id(9) } }));
+  await assert.rejects(() => t.api.attention(86400), { code: "context_changed" });
+});

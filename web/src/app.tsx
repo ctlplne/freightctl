@@ -2,6 +2,7 @@ import { ArtifactExchanges } from "./artifact-exchanges";
 import { ArtifactSend } from "./artifact-send";
 import { ArtifactOnward } from "./artifact-onward";
 import { AuditHistory } from "./audit-history";
+import { Attention } from "./attention";
 import { auditHistoryAllowed } from "./audit-history-types";
 import type { ExchangeSourceExpectation } from "./artifact-exchanges-types";
 import { ArtifactEndpointAdmin } from "./artifact-endpoint-admin";
@@ -56,6 +57,8 @@ const name = (path: string) => path.split("/").at(-1) || "/";
 const aborted = (error: unknown) =>
   error instanceof DOMException && error.name === "AbortError";
 const messages: Record<string, string> = {
+  invalid_attention_horizon:
+    "Choose a look-ahead of one hour to 90 days in whole seconds.",
   invalid_activity_report:
     "Name one to sixteen event types and a UTC range of at most 31 days. From must precede Until; optional actor and resource IDs must be exact.",
   invalid_activity_report_schedule:
@@ -166,6 +169,7 @@ function App() {
   const [tab, setTab] = useState<
       | "receive"
       | "audit"
+      | "attention"
       | "send"
       | "onward"
       | "sent"
@@ -734,6 +738,12 @@ function App() {
             </code>
           </p>
           <nav aria-label="Workspace">
+            <button
+              aria-current={tab === "attention" ? "page" : undefined}
+              onClick={() => setTab("attention")}
+            >
+              Attention
+            </button>
             {auditHistoryAllowed(session.identity) && (
               <button
                 aria-current={tab === "audit" ? "page" : undefined}
@@ -992,7 +1002,9 @@ function App() {
                 <h1>
                   {tab === "processing"
                     ? "Record processing"
-                    : tab === "audit"
+                    : tab === "attention"
+                      ? "Needs attention"
+                      : tab === "audit"
                       ? "Audit history"
                       : tab === "onward"
                         ? "Onward delivery"
@@ -1029,7 +1041,9 @@ function App() {
                 <p>
                   {tab === "processing"
                     ? "Review approved column mappings,held outputs and separate release outcomes."
-                    : tab === "audit"
+                    : tab === "attention"
+                      ? "Expiring credentials, stalled reports, undecided deliveries and held files you are allowed to see."
+                      : tab === "audit"
                       ? "Search recorded action metadata under your current audit permission."
                       : tab === "onward"
                         ? "Review an owned artifact and an already approved workflow, then queue and work through ordinary transfer controls."
@@ -1091,6 +1105,14 @@ function App() {
                     : {})}
                 />
               </div>
+            )}
+            {tab === "attention" && (
+              <Attention
+                api={api}
+                session={session}
+                refresh={refresh}
+                onError={reportError}
+              />
             )}
             {tab === "audit" && auditHistoryAllowed(session.identity) && (
               <AuditHistory

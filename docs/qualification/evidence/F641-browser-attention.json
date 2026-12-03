@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "F641",
+  "observed_at": "2026-12-03",
+  "base_candidate": "f736145",
+  "qualification_claim": false,
+  "scope": "Put the F639/F640 permission-filtered attention list in the browser, beside HTTPS and CLI, and add an attention phase to the native served-Chrome/PostgreSQL exchange journey.",
+  "first_failures": [
+    "Mutation check: removing the validator rule that a hidden section must carry no items or truncation made the browser unit test fail (3 pass, 1 fail); restoring it returned 4/4."
+  ],
+  "contract": "An Attention tab is shown to every signed-in session because the server filters each section. Api.attention accepts only whole-second horizons of 1 hour to 90 days before any request, binds the session stamp before and after the await, and strictly validates the response: exactly the five known kinds in server order, horizon echoed, no unknown keys, at most 20 items, UUID resource IDs, RFC 3339 instants, labels of 1-128 UTF-8 bytes without control characters, and details matching the server's fixed vocabularies. A hidden section with items or truncation is refused as invalid_server_response. The view renders hidden sections as 'Not shown to you', empty visible sections as 'Nothing needs attention here.', labels as text, and a truncation notice; nothing in it changes state.",
+  "focused_green": {
+    "environment": "Node web tests, esbuild build/--check, and a sandboxed headless Brave renderer (no download) with in-memory responses through the real Api validator; Go tests on task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU. No model runtime or local inference.",
+    "web": "290 web tests pass, including 4 attention tests (exact path and horizon, pre-request horizon refusal, 14 forged-response refusals, stale-session discard). TypeScript typecheck and build --check pass.",
+    "browser": "scripts/attention-browser.mjs in Brave renders items, empty, hidden and truncated sections, escapes a markup label, reloads at a new horizon, and refuses a hidden section that carries items.",
+    "native_journey_preparation": "scripts/artifact-exchange-browser.mjs now opens Attention as the audit operator after the scheduled report phase, matches every section's DOM to the real JSON (hidden, empty or row count), asserts the operator's own schedule is not overdue, and runs an axe check. The Go summary parser requires attention_reads=1 and accessibility_checks=33; summary refusal and gate-naming unit tests pass."
+  },
+  "limits": "The native served-Chrome/PostgreSQL attention phase runs only on GitHub Linux x86_64 and has not replayed yet. No alert delivery, missing-file, capacity, quarantine-scanner or lost-dependency sections, end-to-end ambiguous/held cases, publication, deployment or inference."
+}

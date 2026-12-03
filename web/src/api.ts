@@ -21,6 +21,7 @@ import {
   type ActivityReportDefinition,
   type ActivityReportSchedule,
 } from "./activity-report-types";
+import { asAttention } from "./attention-types";
 import {
   ApiError,
   asSession,
@@ -98,6 +99,22 @@ export class Api {
       30000, 24 << 20,
     );
     current();
+    return result;
+  }
+  async attention(horizonSeconds: number, signal?: AbortSignal) {
+    const session = this.session;
+    if (!session) throw new ApiError("unauthorized", 401);
+    if (!Number.isSafeInteger(horizonSeconds) || horizonSeconds < 3600 || horizonSeconds > 90 * 86400) throw new ApiError("invalid_attention_horizon", 400);
+    const original = auditHistorySessionStamp(session), identity = session.identity;
+    const result = await this.request(
+      `/v1/tenants/${identity.tenant_id}/partners/${identity.partner_id}/attention?horizon_seconds=${horizonSeconds}`,
+      { method: "GET", ...(signal ? { signal } : {}) },
+      (value) => {
+        if (auditHistorySessionStamp(this.session) !== original) throw new ApiError("context_changed", 409);
+        return asAttention(value, horizonSeconds);
+      },
+    );
+    if (auditHistorySessionStamp(this.session) !== original) throw new ApiError("context_changed", 409);
     return result;
   }
   private auditOwner() {

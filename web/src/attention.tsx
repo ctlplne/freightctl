@@ -1,0 +1,121 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Api } from "./api";
+import type { Session } from "./types";
+import { auditHistorySessionStamp } from "./audit-history-types";
+import type { Attention as AttentionList, AttentionKind } from "./attention-types";
+
+const titles: Record<AttentionKind, [string, string]> = {
+  credential_expiry: ["Credentials expiring", "Unrevoked credentials that stop working inside the horizon, or already stopped. Rotate or extend them before a partner is locked out."],
+  report_schedule_overdue: ["Report schedules with no worker", "Active schedules past their due time and grace with no live lease. Start or repair the report worker; the next pass records the missed window."],
+  report_windows_missed: ["Report windows missed", "Windows the worker journaled as missed inside the horizon. They are never backfilled; request a one-time signed report if you need that period."],
+  delivery_attention: ["Deliveries needing a decision", "Ambiguous deliveries (the receiver may or may not have the file), blocked deliveries and those waiting to retry. Check the delivery receipt before acting."],
+  held_files: ["Files held by intake checks", "Files under your root that intake checks held, rejected or failed. Review the check evidence, then rerun or make a separate release decision."],
+};
+const horizons: [number, string][] = [
+  [3600, "1 hour"],
+  [86400, "24 hours"],
+  [7 * 86400, "7 days"],
+  [30 * 86400, "30 days"],
+  [90 * 86400, "90 days"],
+];
+
+// Attention is a read of current rows at one database instant. Each section
+// is filtered by the caller's own permission; a hidden section says so
+// instead of looking empty. Nothing here changes state.
+export function Attention({ api, session, refresh, onError }: { api: Api; session: Session; refresh: number; onError: (error: unknown) => void }) {
+  const [horizon, setHorizon] = useState(86400),
+    [busy, setBusy] = useState(false),
+    [list, setList] = useState<AttentionList | null>(null);
+  const stamp = auditHistorySessionStamp(session),
+    owner = useRef(stamp),
+    active = useRef<AbortController | null>(null),
+    generation = useRef(0);
+  const current = () => api.session === session && owner.current === stamp && auditHistorySessionStamp(api.session) === stamp;
+  async function load(seconds: number) {
+    const serial = ++generation.current,
+      controller = new AbortController();
+    active.current?.abort();
+    active.current = controller;
+    setList(null);
+    setBusy(true);
+    try {
+      const result = await api.attention(seconds, controller.signal);
+      if (serial === generation.current && !controller.signal.aborted && current()) setList(result);
+    } catch (error) {
+      if (serial === generation.current && !controller.signal.aborted && current()) onError(error);
+    } finally {
+      if (serial === generation.current) setBusy(false);
+    }
+  }
+  useEffect(() => {
+    const changed = owner.current !== stamp;
+    owner.current = stamp;
+    if (changed) setHorizon(86400);
+    void load(changed ? 86400 : horizon);
+    return () => {
+      generation.current++;
+      active.current?.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, stamp, refresh]);
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!busy) void load(horizon);
+  }
+  return (
+    <section aria-label="Operational attention">
+      <p>
+        A permission-filtered list computed from current records. It never marks an item handled; fix the cause and refresh. Each section shows at most 20 items.
+      </p>
+      <form onSubmit={submit}>
+        <label>
+          Look ahead and back
+          <select value={horizon} disabled={busy} onChange={(e) => { setHorizon(Number(e.target.value)); setList(null); }}>
+            {horizons.map(([seconds, label]) => (
+              <option key={seconds} value={seconds}>{label}</option>
+            ))}
+          </select>
+        </label>
+        <button disabled={busy}>{busy ? "Loading attention" : "Show attention"}</button>
+      </form>
+      {list && (
+        <>
+          <p>
+            Observed at <time dateTime={list.observed_at}>{list.observed_at}</time>
+          </p>
+          {list.sections.map((section) => {
+            const [title, help] = titles[section.kind];
+            return (
+              <section key={section.kind} aria-label={title}>
+                <h2>{title}</h2>
+                <p>{help}</p>
+                {!section.visible ? (
+                  <p>Not shown to you. Your current permissions do not cover this section, so it may not be empty.</p>
+                ) : section.items.length === 0 ? (
+                  <p>Nothing needs attention here.</p>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr><th>Resource</th><th>Name</th><th>Time</th><th>Detail</th></tr>
+                    </thead>
+                    <tbody>
+                      {section.items.map((item) => (
+                        <tr key={item.resource_id + item.at + item.detail}>
+                          <td><code>{item.resource_id}</code></td>
+                          <td>{item.label ?? ""}</td>
+                          <td><time dateTime={item.at}>{item.at}</time></td>
+                          <td>{item.detail}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                {section.truncated && <p>More items exist than shown. Resolve these first, or use the section’s own list.</p>}
+              </section>
+            );
+          })}
+        </>
+      )}
+    </section>
+  );
+}

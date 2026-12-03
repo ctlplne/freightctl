@@ -40,6 +40,7 @@ let browser,
   savedDefinitions = 0,
   savedExports = 0,
   scheduledResults = 0,
+  attentionReads = 0,
   downloads = 0,
   declines = 0,
   offers = 0,
@@ -1797,6 +1798,46 @@ try {
   ]);
   phase = "activity-report-accessibility";
   await accessibility(auditor.page, "activity-report-accessibility");
+  // The attention list is read-only and permission-filtered: every section
+  // the server hides must render as "Not shown to you", never as empty.
+  phase = "operational-attention";
+  const attentionURL = origin.origin +
+    `/v1/tenants/${c.tenant}/partners/${c.partner}/attention?horizon_seconds=86400`;
+  const attentionResponse = auditor.page.waitForResponse(
+    (r) => r.url() === attentionURL && r.request().method() === "GET",
+  );
+  await auditor.page.getByRole("button", { name: "Attention", exact: true }).click();
+  const attentionReply = await attentionResponse;
+  assert.equal(attentionReply.status(), 200);
+  const attention = await attentionReply.json();
+  assert.equal(attention.sections.length, 5);
+  const attentionRegion = auditor.page.getByRole("region", { name: "Operational attention", exact: true });
+  await attentionRegion.getByText("Observed at").waitFor();
+  const sectionTitles = {
+    credential_expiry: "Credentials expiring",
+    report_schedule_overdue: "Report schedules with no worker",
+    report_windows_missed: "Report windows missed",
+    delivery_attention: "Deliveries needing a decision",
+    held_files: "Files held by intake checks",
+  };
+  for (const section of attention.sections) {
+    const region = attentionRegion.getByRole("region", { name: sectionTitles[section.kind], exact: true });
+    if (!section.visible) {
+      assert.equal(section.items.length, 0);
+      await region.getByText("Not shown to you", { exact: false }).waitFor();
+    } else if (section.items.length === 0) {
+      await region.getByText("Nothing needs attention here.", { exact: true }).waitFor();
+    } else {
+      assert.equal(await region.locator("tbody tr").count(), section.items.length);
+    }
+  }
+  // The auditor has root audit authority, so report schedule sections are
+  // visible; its own schedule is due an hour out and must not be overdue.
+  const overdue = attention.sections.find((s) => s.kind === "report_schedule_overdue");
+  assert.equal(overdue.visible, true);
+  assert.equal(overdue.items.some((i) => i.resource_id === schedule.id), false);
+  attentionReads++;
+  await accessibility(auditor.page, "operational-attention-accessibility");
   phase = "revocation-barrier";
   await writeFile(c.ready, "ready\n", { mode: 0o600, flag: "wx" });
   const deadline = Date.now() + 15000;
@@ -1887,6 +1928,7 @@ try {
     saved_definitions: savedDefinitions,
     saved_exports: savedExports,
     scheduled_results: scheduledResults,
+    attention_reads: attentionReads,
     browser_version: browser?.version() ?? "",
     node_version: process.version,
     axe_version: axe.version,

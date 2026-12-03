@@ -1968,7 +1968,8 @@
         "docs/qualification/evidence/F637-native-scheduled-report-preparation.json",
         "docs/qualification/evidence/F638-runtime-readiness.json",
         "docs/qualification/evidence/F639-operational-attention.json",
-        "docs/qualification/evidence/F640-delivery-and-held-attention.json"
+        "docs/qualification/evidence/F640-delivery-and-held-attention.json",
+        "docs/qualification/evidence/F641-browser-attention.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
