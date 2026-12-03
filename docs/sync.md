@@ -1,0 +1,104 @@
+# Folder sync
+
+`freightctl sync` keeps one folder on your computer and one freightctl folder
+in step. Think of two copies of a shared binder kept by two people. A small
+state file remembers the last version both copies agreed on, called the
+*base*. Each run compares both sides with that base and does the one safe
+thing for each file:
+
+| Local | Remote | What sync does |
+| --- | --- | --- |
+| new | absent | uploads it **create-only**: if a file appeared remotely meanwhile, nothing is replaced |
+| absent | new | downloads it and links it into place, so an existing local file is never replaced |
+| same bytes | same bytes, no base yet | records them as agreed (`resolved`) |
+| changed | unchanged | uploads it with `If-Match-Revision` set to the agreed remote revision, so a change that lands meanwhile is never overwritten |
+| unchanged | changed | downloads it and replaces the local file only if it still holds the agreed bytes |
+| changed | changed differently | a **conflict**: both sides are left alone, and the remote revision is saved beside the local file as `name (freightctl r<revision>).ext` |
+| deleted | unchanged | reported in `pending_local_deletions`; the remote file stays |
+| unchanged | deleted | reported in `pending_remote_deletions`; the local file stays |
+
+Deleting data needs a separate, explicit decision outside sync. A file deleted
+on one side but changed on the other is brought back from the side that
+changed it.
+
+## Run it
+
+```bash
+freightctl sync --url https://files.example.net:8443 --tenant <tenant UUID> --partner <partner UUID> --token-file .private/partner.token --local ~/Shared/team --remote /team
+```
+
+`--remote` is a folder relative to the credential's own root, and it must
+exist. `--ca-file` adds a PEM CA for a private listener. The credential is
+read from the protected file and never printed. Every copy is an ordinary
+upload or download through the HTTPS namespace API with the credential's
+own permissions, so intake checks, quotas, events, retention and
+[sharing](shares.md) apply exactly as for any other file.
+
+The run prints one JSON report: `uploaded`, `downloaded`, `resolved`
+(with each file's ID, revision and SHA-256), `conflicts`,
+`pending_local_deletions`, `pending_remote_deletions`, `skipped` (with a
+reason) and `unchanged`. `result` is `synced` when nothing needs a person,
+`attention` when something does, and `failed` with a non-zero exit when the
+run stopped. Run it again at any time; a run with nothing to do changes
+nothing.
+
+## Resolve a conflict
+
+Open both files and decide:
+
+- **Keep the remote version:** copy the conflict copy over the local file. The
+  next run sees equal bytes and records them as agreed.
+- **Keep the local version:** run sync with `--keep-local /path/in/folder`. It
+  uploads the local file over exactly the remote revision the conflict saw.
+  If either side changed again since, it refuses and asks you to run sync
+  again first.
+
+Conflict copies stay on your computer. Sync never uploads a file named
+`… (freightctl r<n>)…`, because that would only copy a remote revision back
+under another name. Delete or rename them when you are done.
+
+## The state file
+
+By default it is `<local>/.freightctl-sync.json`, mode 0600, replaced
+atomically after every change, so a stopped run resumes from what actually
+happened. It records the tenant, partner, both folders and, per file, the
+agreed file ID, revision, SHA-256 and size, plus any open conflict. It holds
+no credential. It belongs to one tenant, partner and pair of folders; using it
+for another pair is refused. Use `--state-file` to keep it elsewhere. Names
+beginning with `.freightctl-sync` and temporary `.freightctl-part-…` files are
+never synced.
+
+## Limits and bounds
+
+- At most 10,000 entries and 32 folder levels on each side; files up to
+  10 GiB (the server's own limit may be lower).
+- Only regular files and folders. Symbolic links, devices and names the
+  server would store differently (not Unicode NFC, a trailing dot or space,
+  `:` or `\`, reserved Windows names) are skipped with a reason.
+- Every local file is hashed on every run, so a run over large folders reads
+  all their bytes.
+- A download is checked against the server's size, SHA-256 and revision ID
+  before it is placed. An upload is read back by path and must name the file
+  the server accepted.
+- Retries reuse an idempotency key derived from the path, the remote revision
+  it replaces and the bytes, so a lost response replays the original
+  acceptance instead of creating a second revision.
+
+## Evidence and what is not done
+
+`TestSyncKeepsAFolderInStepWithoutOverwritingOrDeleting` runs `sync` against
+a real HTTPS server on PostgreSQL and custody. It covers a first run with a
+remote-only file and an identical name on both sides, local-only files with
+a new remote subfolder, an idle run, a local edit, a remote edit, a two-sided
+conflict that keeps both versions and never uploads its copy, `--keep-local`,
+deletions on both sides that are reported but not propagated, and a state
+file refused for another folder. Changing sync to overwrite on a conflict, to
+upload local edits without the revision guard, or to upload conflict copies
+each fails it.
+
+Not yet done: a background watcher (run sync from a scheduler or timer), a
+browser view, propagating deletions after an explicit approval, partial or
+resumable transfers of large files, and a side-by-side comparison with a
+licensed GoAnywhere GoDrive installation. The final "local file still holds
+the agreed bytes" check before a replacement narrows, but cannot close, the
+window in which another program writes the same file.

@@ -5,6 +5,15 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F680](docs/qualification/evidence/F680-folder-sync.json) adds folder sync
+(H-SYNC, [docs/sync.md](docs/sync.md)). `freightctl sync` keeps a local folder
+and a freightctl folder in step like two copies of a shared binder: a 0600 state
+file remembers the last version both sides agreed on, so a change on one side is
+copied with a revision guard, a change on both sides keeps both versions and asks
+a person, and a deletion is reported but never copied. The real HTTPS/PostgreSQL
+journey passes and three unsafe mutations fail it. A background watcher, browser
+view, approved deletion propagation and a GoDrive comparison remain open.
+
 [F679](docs/qualification/evidence/F679-plain-ftp-compatibility.json) adds
 plain FTP as an explicit compatibility option (P-FTP,
 [docs/ftps.md](docs/ftps.md)). Plain FTP is a postcard: the password and file

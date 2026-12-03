@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "F680",
+  "observed_at": "2026-12-04",
+  "base_candidate": "4a88adc",
+  "qualification_claim": false,
+  "scope": "Start H-SYNC: freightctl sync keeps one local folder and one freightctl folder in step over the ordinary HTTPS namespace API, with revision-guarded copies, conflict copies instead of overwrites, no propagated deletions, and every copy an ordinary custody revision with its events and sharing.",
+  "first_failures": [
+    "The first draft imported crypto/sha256 in cmd/freightctl; the architecture rule keeps cryptography in internal/crypto, so hashing now uses secure.NewDigest.",
+    "Review before the first run found two defects: a conflict copy would have been uploaded on the next run as a new file (now excluded by name pattern, proven by a mutation that fails the integration test), and --keep-local removed the resolved file from both views so the main pass would have forgotten its agreed base (now the pass sees the new base as unchanged)."
+  ],
+  "contract": "Per file, against the agreed base in a mode-0600 state file bound to tenant, partner, remote folder and local folder: local-only uploads are create-only (an upload without If-Match-Revision cannot replace a path); remote-only downloads are linked into place, never replacing; equal bytes on both sides are agreed; a one-sided local change uploads with If-Match-Revision of the agreed revision; a one-sided remote change replaces the local file only if it still holds the agreed bytes; a two-sided change keeps both, saves the remote revision as 'name (freightctl r<revision>).ext' and is reported until --keep-local uploads over exactly that remote revision or the bytes match; deletions on either side are reported, never propagated. Downloads are checked against size, SHA-256 and X-File-Revision-ID; uploads are read back by path and must name the accepted file. Retries reuse an idempotency key derived from path, replaced revision and bytes. Bounds: 10,000 entries and 32 levels per side, 10 GiB per file; non-portable names, links and special files are skipped with a reason. One JSON report: synced, attention or failed.",
+  "focused_green": {
+    "environment": "Shared local PostgreSQL test database at migration 092; real HTTPS API handler on an httptest TLS listener with a pinned CA file; task-owned temporary custody and local folders; no inference.",
+    "postgresql": "TestSyncKeepsAFolderInStepWithoutOverwritingOrDeleting: first run downloads a remote-only file and agrees an identical name; local-only files upload and create a remote subfolder; an idle run moves nothing (4 unchanged); a local edit uploads over the agreed revision; a remote edit replaces the local file; a two-sided change leaves both sides untouched, saves the remote bytes as a conflict copy, reports the same conflict again without fetching and never uploads the copy; --keep-local uploads over exactly the conflicting revision and the next run is synced, while a second --keep-local is refused; a local deletion and a remote deletion are both reported and neither is propagated; the state file is refused for another remote folder; the credential never appears in a report.",
+    "unit": "TestSyncConflictCopiesAreNamedBeforeTheExtensionAndStayLocal covers naming for extensions, double extensions, dotfiles and no extension, and that ordinary names are not hidden.",
+    "mutations": "Each restored after the run: uploading over the remote on a two-sided change, uploading local edits without If-Match-Revision, and uploading conflict copies each fail the integration test. The last-moment local re-hash before a replacement is not exercised by a test."
+  },
+  "limits": "CLI client only: no background watcher, browser view or desktop agent; run it from a scheduler. Deletions are never propagated, even with approval. Every local file is re-hashed each run. Large files move in one request with no resume. The re-hash before a replacement narrows but cannot close a race with another local writer. No native CI replay, Windows run, or comparison with a licensed GoAnywhere GoDrive installation; no publication, deployment or inference."
+}

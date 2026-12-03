@@ -1,0 +1,802 @@
+package main
+
+import (
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/vpath"
+)
+
+// freightctl sync keeps one local folder and one freightctl folder in step,
+// like two copies of a shared binder kept by two people. A small state file
+// remembers the last version both sides agreed on (the "base"). Each run
+// compares both sides with that base:
+//
+//   - changed on one side only: copy it to the other side, guarded by the
+//     exact remote revision or create-only, so a change that lands meanwhile
+//     is never overwritten;
+//   - changed on both sides differently: a conflict. Nothing is overwritten;
+//     the remote version is saved next to the local file as a conflict copy
+//     and the run asks for a decision (--keep-local, or make the local file
+//     match the remote one);
+//   - deleted on one side: reported, never propagated. Deleting data needs a
+//     separate, explicit decision outside sync.
+//
+// It speaks only the ordinary HTTPS namespace API with the caller's own
+// credential, so every copy is an ordinary custody revision with the same
+// permissions, intake checks, events and sharing as any other upload.
+
+const (
+	syncSchema     = 1
+	syncStateName  = ".freightctl-sync.json"
+	syncReserved   = ".freightctl-sync"
+	syncMaxEntries = 10000
+	syncMaxDepth   = 32
+	syncMaxFile    = 10 << 30
+	syncPageLimit  = 100
+)
+
+var errSyncInput = errors.New("sync needs an https URL, tenant and partner UUIDs, a 64-character token file, an existing local folder and a canonical remote folder")
+var errSyncState = errors.New("sync state belongs to another tenant, partner, remote folder or local folder; use a separate --state-file")
+
+type syncOptions struct {
+	Base, Tenant, Partner, Token, CA string
+	Local, Remote, State, KeepLocal  string
+	Timeout                          time.Duration
+}
+
+type syncBase struct {
+	FileID   string        `json:"file_id"`
+	Revision int64         `json:"revision"`
+	SHA256   string        `json:"sha256"`
+	Size     int64         `json:"size_bytes"`
+	Conflict *syncConflict `json:"conflict,omitempty"`
+}
+
+type syncConflict struct {
+	RemoteFileID   string `json:"remote_file_id"`
+	RemoteRevision int64  `json:"remote_revision"`
+	LocalSHA256    string `json:"local_sha256"`
+	Copy           string `json:"conflict_copy"`
+}
+
+type syncState struct {
+	Schema  int                 `json:"schema_version"`
+	Tenant  string              `json:"tenant"`
+	Partner string              `json:"partner"`
+	Remote  string              `json:"remote_folder"`
+	Local   string              `json:"local_folder"`
+	Entries map[string]syncBase `json:"entries"`
+}
+
+type syncChange struct {
+	Path     string `json:"path"`
+	FileID   string `json:"file_id"`
+	Revision int64  `json:"revision"`
+	SHA256   string `json:"sha256"`
+}
+
+type syncSkip struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+type syncReport struct {
+	Result                 string         `json:"result"`
+	Uploaded               []syncChange   `json:"uploaded"`
+	Downloaded             []syncChange   `json:"downloaded"`
+	Resolved               []syncChange   `json:"resolved"`
+	Conflicts              []syncConflict `json:"conflicts"`
+	PendingLocalDeletions  []string       `json:"pending_local_deletions"`
+	PendingRemoteDeletions []string       `json:"pending_remote_deletions"`
+	Skipped                []syncSkip     `json:"skipped"`
+	Unchanged              int            `json:"unchanged"`
+}
+
+type syncLocal struct {
+	Size   int64
+	SHA256 string
+}
+
+type syncRun struct {
+	ctx    context.Context
+	client *http.Client
+	o      syncOptions
+	bearer string
+	state  *syncState
+	report *syncReport
+	dirs   map[string]bool // remote folders known to exist
+}
+
+func runSync(args []string, stdout io.Writer) error {
+	f := flag.NewFlagSet("sync", flag.ContinueOnError)
+	o := syncOptions{}
+	f.StringVar(&o.Base, "url", "", "https origin of the freightctl listener")
+	f.StringVar(&o.Tenant, "tenant", "", "tenant UUID")
+	f.StringVar(&o.Partner, "partner", "", "partner UUID")
+	f.StringVar(&o.Token, "token-file", ".private/partner.token", "protected credential reference")
+	f.StringVar(&o.CA, "ca-file", "", "PEM CA bundle trusted for the listener, in addition to system roots")
+	f.StringVar(&o.Local, "local", "", "local folder to keep in step")
+	f.StringVar(&o.Remote, "remote", "", "freightctl folder, relative to the credential's root, such as /team")
+	f.StringVar(&o.State, "state-file", "", "sync state file; default <local>/"+syncStateName)
+	f.StringVar(&o.KeepLocal, "keep-local", "", "resolve one recorded conflict by uploading the local file over the remote revision the conflict saw (path relative to --local, using /)")
+	f.DurationVar(&o.Timeout, "timeout", 10*time.Minute, "whole-run deadline, 1s to 6h")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	u, err := url.Parse(o.Base)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" ||
+		!store.ValidID(o.Tenant) || !store.ValidID(o.Partner) || o.Timeout < time.Second || o.Timeout > 6*time.Hour || o.Local == "" {
+		return errSyncInput
+	}
+	o.Base = u.Scheme + "://" + u.Host
+	if o.Remote, err = vpath.Canonical(o.Remote); err != nil || o.Remote != norm(o.Remote) {
+		return errSyncInput
+	}
+	if o.Local, err = filepath.Abs(o.Local); err != nil {
+		return errSyncInput
+	}
+	if info, err := os.Lstat(o.Local); err != nil || !info.IsDir() {
+		return errSyncInput
+	}
+	if o.State == "" {
+		o.State = filepath.Join(o.Local, syncStateName)
+	}
+	client, err := canaryClient(canaryOptions{Base: o.Base, Tenant: o.Tenant, Partner: o.Partner, CA: o.CA, Size: 1, Timeout: time.Minute})
+	if err != nil {
+		return err
+	}
+	client.Timeout = 0 // the run context bounds every request
+	token, err := secure.ReadSecret(o.Token, 64)
+	if err != nil {
+		return err
+	}
+	defer token.Close()
+	if len(token.Bytes) != 64 {
+		return errSyncInput
+	}
+	state, err := loadSyncState(o)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), o.Timeout)
+	defer cancel()
+	r := &syncRun{ctx: ctx, client: client, o: o, bearer: "Bearer " + string(token.Bytes), state: state, dirs: map[string]bool{o.Remote: true},
+		report: &syncReport{Uploaded: []syncChange{}, Downloaded: []syncChange{}, Resolved: []syncChange{}, Conflicts: []syncConflict{}, PendingLocalDeletions: []string{}, PendingRemoteDeletions: []string{}, Skipped: []syncSkip{}}}
+	runErr := r.run()
+	switch {
+	case runErr != nil:
+		r.report.Result = "failed"
+	case len(r.report.Conflicts) > 0 || len(r.report.PendingLocalDeletions) > 0 || len(r.report.PendingRemoteDeletions) > 0 || len(r.report.Skipped) > 0:
+		r.report.Result = "attention"
+	default:
+		r.report.Result = "synced"
+	}
+	if err := json.NewEncoder(stdout).Encode(r.report); err != nil {
+		return err
+	}
+	return runErr
+}
+
+func norm(v string) string { c, _ := vpath.Canonical(v); return c }
+
+func loadSyncState(o syncOptions) (*syncState, error) {
+	s := &syncState{Schema: syncSchema, Tenant: o.Tenant, Partner: o.Partner, Remote: o.Remote, Local: o.Local, Entries: map[string]syncBase{}}
+	raw, err := os.ReadFile(o.State)
+	if errors.Is(err, fs.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var saved syncState
+	d := json.NewDecoder(strings.NewReader(string(raw)))
+	d.DisallowUnknownFields()
+	if err = d.Decode(&saved); err != nil || saved.Schema != syncSchema || saved.Entries == nil {
+		return nil, errors.New("sync state file is not a valid schema 1 state")
+	}
+	if saved.Tenant != o.Tenant || saved.Partner != o.Partner || saved.Remote != o.Remote || saved.Local != o.Local {
+		return nil, errSyncState
+	}
+	return &saved, nil
+}
+
+// save replaces the state file atomically after every change, so a stopped
+// run resumes from what actually happened.
+func (r *syncRun) save() error {
+	raw, err := json.MarshalIndent(r.state, "", " ")
+	if err != nil {
+		return err
+	}
+	tmp := r.o.State + ".part"
+	_ = os.Remove(tmp)
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err = f.Write(append(raw, '\n')); err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, r.o.State)
+	}
+	if err == nil {
+		err = syncDir(filepath.Dir(r.o.State))
+	}
+	return err
+}
+
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if err = d.Sync(); err != nil && !errors.Is(err, os.ErrInvalid) {
+		return err
+	}
+	return nil
+}
+
+func (r *syncRun) run() error {
+	remote, err := r.listRemote()
+	if err != nil {
+		return err
+	}
+	local, err := r.walkLocal()
+	if err != nil {
+		return err
+	}
+	if r.o.KeepLocal != "" {
+		if err = r.keepLocal(remote, local); err != nil {
+			return err
+		}
+	}
+	names := map[string]bool{}
+	for p := range remote {
+		names[p] = true
+	}
+	for p := range local {
+		names[p] = true
+	}
+	for p := range r.state.Entries {
+		names[p] = true
+	}
+	ordered := make([]string, 0, len(names))
+	for p := range names {
+		ordered = append(ordered, p)
+	}
+	sort.Strings(ordered)
+	for _, p := range ordered {
+		if err := r.ctx.Err(); err != nil {
+			return err
+		}
+		if err := r.one(p, remote[p], local[p]); err != nil {
+			return fmt.Errorf("%s: %w", p, err)
+		}
+	}
+	return nil
+}
+
+func (r *syncRun) one(rel string, remote *store.PathEntry, local *syncLocal) error {
+	base, known := r.state.Entries[rel]
+	switch {
+	case remote == nil && local == nil:
+		if known {
+			delete(r.state.Entries, rel)
+			return r.save()
+		}
+		return nil
+	case !known && remote == nil:
+		return r.upload(rel, local, nil)
+	case !known && local == nil:
+		return r.download(rel, remote, "", false)
+	case !known:
+		// Present on both sides with no agreed version: compare bytes.
+		return r.conflict(rel, remote, local)
+	case local == nil:
+		if remote.FileID == base.FileID {
+			r.report.PendingLocalDeletions = append(r.report.PendingLocalDeletions, rel)
+			return nil
+		}
+		// Deleted here but changed there: bring the newer remote file back
+		// rather than lose it; the deletion is not propagated either way.
+		return r.download(rel, remote, "", false)
+	case remote == nil:
+		if local.SHA256 == base.SHA256 {
+			r.report.PendingRemoteDeletions = append(r.report.PendingRemoteDeletions, rel)
+			return nil
+		}
+		return r.upload(rel, local, nil)
+	}
+	localChanged, remoteChanged := local.SHA256 != base.SHA256, remote.FileID != base.FileID
+	switch {
+	case !localChanged && !remoteChanged:
+		if base.Conflict != nil {
+			base.Conflict = nil
+			r.state.Entries[rel] = base
+			return r.save()
+		}
+		r.report.Unchanged++
+		return nil
+	case localChanged && !remoteChanged:
+		revision := remote.Revision
+		return r.upload(rel, local, &revision)
+	case !localChanged && remoteChanged:
+		return r.download(rel, remote, base.SHA256, true)
+	}
+	return r.conflict(rel, remote, local)
+}
+
+// conflict fetches the remote bytes once. Equal bytes become the agreed
+// base; different bytes are saved as a conflict copy beside the untouched
+// local file, and nothing is uploaded until a person decides.
+func (r *syncRun) conflict(rel string, remote *store.PathEntry, local *syncLocal) error {
+	base := r.state.Entries[rel]
+	if base.Conflict != nil && base.Conflict.RemoteFileID == remote.FileID && base.Conflict.LocalSHA256 == local.SHA256 {
+		r.report.Conflicts = append(r.report.Conflicts, *base.Conflict)
+		return nil
+	}
+	tmp, change, err := r.fetch(rel, remote)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	if change.SHA256 == local.SHA256 {
+		// Both sides already hold the same bytes: agree on them.
+		r.state.Entries[rel] = syncBase{FileID: change.FileID, Revision: change.Revision, SHA256: change.SHA256, Size: local.Size}
+		r.report.Resolved = append(r.report.Resolved, change)
+		return r.save()
+	}
+	copyRel := conflictCopyName(rel, change.Revision)
+	if err = os.Link(tmp, r.localPath(copyRel)); err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	if err = syncDir(filepath.Dir(r.localPath(copyRel))); err != nil {
+		return err
+	}
+	c := syncConflict{RemoteFileID: change.FileID, RemoteRevision: change.Revision, LocalSHA256: local.SHA256, Copy: copyRel}
+	base.Conflict = &c
+	if base.SHA256 == "" {
+		// No agreed version yet; remember only the conflict.
+		base.Size = -1
+	}
+	r.state.Entries[rel] = base
+	r.report.Conflicts = append(r.report.Conflicts, c)
+	return r.save()
+}
+
+func (r *syncRun) keepLocal(remote map[string]*store.PathEntry, local map[string]*syncLocal) error {
+	rel := r.o.KeepLocal
+	base, known := r.state.Entries[rel]
+	if !known || base.Conflict == nil || local[rel] == nil || remote[rel] == nil {
+		return errors.New("--keep-local names no recorded conflict with both files present")
+	}
+	if remote[rel].FileID != base.Conflict.RemoteFileID || local[rel].SHA256 != base.Conflict.LocalSHA256 {
+		return errors.New("--keep-local: a side changed after the conflict was recorded; run sync again and review the new conflict")
+	}
+	revision := remote[rel].Revision
+	if err := r.upload(rel, local[rel], &revision); err != nil {
+		return err
+	}
+	// The resolved file is now the agreed base on both sides, so the main
+	// pass sees it as unchanged instead of forgetting it.
+	if now, ok := r.state.Entries[rel]; ok && now.Conflict == nil && now.SHA256 == local[rel].SHA256 {
+		remote[rel] = &store.PathEntry{Path: r.remotePath(rel), Kind: "file", FileID: now.FileID, Revision: now.Revision, Size: now.Size}
+	}
+	return nil
+}
+
+// conflictCopyName puts the remote revision in the name, before the
+// extension so the copy still opens in the same program.
+func conflictCopyName(rel string, revision int64) string {
+	dir, name := path.Split(rel)
+	ext := path.Ext(name)
+	if ext == name {
+		ext = ""
+	}
+	return dir + strings.TrimSuffix(name, ext) + " (freightctl r" + strconv.FormatInt(revision, 10) + ")" + ext
+}
+
+// Conflict copies stay on this computer: uploading them would only copy a
+// remote revision back to the server under another name.
+var conflictCopy = regexp.MustCompile(` \(freightctl r[1-9][0-9]{0,18}\)(\.[^/]*)?$`)
+
+func (r *syncRun) localPath(rel string) string {
+	return filepath.Join(r.o.Local, filepath.FromSlash(strings.TrimPrefix(rel, "/")))
+}
+func (r *syncRun) remotePath(rel string) string {
+	if r.o.Remote == "/" {
+		return rel
+	}
+	return r.o.Remote + rel
+}
+
+func (r *syncRun) request(method, route string, query url.Values, body io.Reader, headers map[string]string) (*http.Response, error) {
+	u := r.o.Base + "/v1/tenants/" + r.o.Tenant + "/partners/" + r.o.Partner + route
+	if len(query) > 0 {
+		u += "?" + query.Encode()
+	}
+	req, err := http.NewRequestWithContext(r.ctx, method, u, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", r.bearer)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	return r.client.Do(req)
+}
+
+type syncRefusal struct {
+	Status int
+	Code   string
+}
+
+func (e *syncRefusal) Error() string {
+	return fmt.Sprintf("server refused with %d %s", e.Status, e.Code)
+}
+
+func refusal(resp *http.Response) error {
+	var body struct {
+		Error string `json:"error"`
+	}
+	_ = json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&body)
+	return &syncRefusal{Status: resp.StatusCode, Code: body.Error}
+}
+
+func decodeJSON(resp *http.Response, limit int64, out any) error {
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return refusal(resp)
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, limit)).Decode(out)
+}
+
+func (r *syncRun) listRemote() (map[string]*store.PathEntry, error) {
+	out := map[string]*store.PathEntry{}
+	type folder struct {
+		path  string
+		depth int
+	}
+	queue := []folder{{r.o.Remote, 0}}
+	count := 0
+	for len(queue) > 0 {
+		dir := queue[0]
+		queue = queue[1:]
+		after := ""
+		for {
+			q := url.Values{"path": {dir.path}, "limit": {strconv.Itoa(syncPageLimit)}}
+			if after != "" {
+				q.Set("after", after)
+			}
+			resp, err := r.request("GET", "/namespace/entries", q, nil, nil)
+			if err != nil {
+				return nil, err
+			}
+			var page struct {
+				Entries []store.PathEntry `json:"entries"`
+				Next    string            `json:"next"`
+			}
+			if err = decodeJSON(resp, 4<<20, &page); err != nil {
+				return nil, err
+			}
+			for i := range page.Entries {
+				e := page.Entries[i]
+				if count++; count > syncMaxEntries {
+					return nil, errors.New("remote folder exceeds 10000 entries")
+				}
+				if e.Deleted {
+					continue
+				}
+				rel := strings.TrimPrefix(e.Path, strings.TrimSuffix(r.o.Remote, "/"))
+				if !strings.HasPrefix(rel, "/") || strings.HasPrefix(path.Base(rel), syncReserved) {
+					r.report.Skipped = append(r.report.Skipped, syncSkip{Path: e.Path, Reason: "reserved_or_outside_folder"})
+					continue
+				}
+				switch e.Kind {
+				case "dir":
+					r.dirs[e.Path] = true
+					if dir.depth+1 > syncMaxDepth {
+						return nil, errors.New("remote folder is nested deeper than 32 levels")
+					}
+					queue = append(queue, folder{e.Path, dir.depth + 1})
+				case "file":
+					out[rel] = &e
+				default:
+					r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "not_a_regular_file"})
+				}
+			}
+			if page.Next == "" {
+				break
+			}
+			after = page.Next
+		}
+	}
+	return out, nil
+}
+
+func (r *syncRun) walkLocal() (map[string]*syncLocal, error) {
+	out := map[string]*syncLocal{}
+	count := 0
+	err := filepath.WalkDir(r.o.Local, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if p == r.o.Local {
+			return nil
+		}
+		relOS, err := filepath.Rel(r.o.Local, p)
+		if err != nil {
+			return err
+		}
+		rel := "/" + filepath.ToSlash(relOS)
+		if strings.HasPrefix(d.Name(), syncReserved) || strings.HasPrefix(d.Name(), ".freightctl-part-") || p == r.o.State {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if count++; count > syncMaxEntries {
+			return errors.New("local folder exceeds 10000 entries")
+		}
+		if strings.Count(rel, "/") > syncMaxDepth {
+			return errors.New("local folder is nested deeper than 32 levels")
+		}
+		// The server stores names in Unicode NFC with portable rules. A name
+		// it would store differently could never match back, so skip it.
+		if c, err := vpath.Canonical(rel); err != nil || c != rel {
+			r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "name_not_portable"})
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if conflictCopy.MatchString(d.Name()) {
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "not_a_regular_file"})
+			return nil
+		}
+		sum, size, err := hashLocal(p)
+		if err != nil {
+			return err
+		}
+		if size > syncMaxFile {
+			r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "larger_than_10_gib"})
+			return nil
+		}
+		out[rel] = &syncLocal{Size: size, SHA256: sum}
+		return nil
+	})
+	return out, err
+}
+
+func hashLocal(p string) (string, int64, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	h := secure.NewDigest()
+	n, err := io.Copy(h, io.LimitReader(f, syncMaxFile+1))
+	if err != nil {
+		return "", 0, err
+	}
+	return hex.EncodeToString(h.Sum(nil)), n, nil
+}
+
+// fetch downloads one remote revision into a private temporary file beside
+// its destination and checks size, SHA-256 and revision identity before
+// anything uses it.
+func (r *syncRun) fetch(rel string, remote *store.PathEntry) (string, syncChange, error) {
+	dest := r.localPath(rel)
+	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
+		return "", syncChange{}, err
+	}
+	resp, err := r.request("GET", "/namespace/file", url.Values{"path": {r.remotePath(rel)}}, nil, nil)
+	if err != nil {
+		return "", syncChange{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return "", syncChange{}, refusal(resp)
+	}
+	want := resp.Header.Get("X-Content-SHA256")
+	if resp.Header.Get("X-File-Revision-ID") != remote.FileID || len(want) != 64 {
+		return "", syncChange{}, errors.New("remote file changed while listing; run sync again")
+	}
+	tmp := filepath.Join(filepath.Dir(dest), ".freightctl-part-"+secure.NewID())
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return "", syncChange{}, err
+	}
+	h := secure.NewDigest()
+	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, remote.Size+1))
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && (n != remote.Size || hex.EncodeToString(h.Sum(nil)) != want) {
+		err = errors.New("downloaded bytes do not match the server's size and SHA-256")
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return "", syncChange{}, err
+	}
+	return tmp, syncChange{Path: rel, FileID: remote.FileID, Revision: remote.Revision, SHA256: want}, nil
+}
+
+// download places a remote revision locally. A new file is linked so an
+// existing local file is never replaced; a replacement happens only if the
+// local file still holds the agreed base bytes at that moment.
+func (r *syncRun) download(rel string, remote *store.PathEntry, expectLocal string, replace bool) error {
+	tmp, change, err := r.fetch(rel, remote)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	dest := r.localPath(rel)
+	if replace {
+		sum, _, err := hashLocal(dest)
+		if err != nil || sum != expectLocal {
+			r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "local_changed_during_sync"})
+			return nil
+		}
+		err = os.Rename(tmp, dest)
+		if err != nil {
+			return err
+		}
+	} else if err = os.Link(tmp, dest); errors.Is(err, fs.ErrExist) {
+		r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "local_appeared_during_sync"})
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if err = syncDir(filepath.Dir(dest)); err != nil {
+		return err
+	}
+	r.state.Entries[rel] = syncBase{FileID: change.FileID, Revision: change.Revision, SHA256: change.SHA256, Size: remote.Size}
+	r.report.Downloaded = append(r.report.Downloaded, change)
+	return r.save()
+}
+
+func (r *syncRun) ensureRemoteDir(dir string) error {
+	if r.dirs[dir] {
+		return nil
+	}
+	if parent := path.Dir(dir); parent != dir {
+		if err := r.ensureRemoteDir(parent); err != nil {
+			return err
+		}
+	}
+	mode := uint32(0o750)
+	body, _ := json.Marshal(store.PathCommand{Operation: "mkdir", Path: dir, Mode: &mode})
+	resp, err := r.request("POST", "/namespace/commands", nil, strings.NewReader(string(body)), map[string]string{"Content-Type": "application/json", "Idempotency-Key": "sync-mkdir-" + secure.Digest([]byte(r.o.Tenant + r.o.Partner + dir))[:40]})
+	if err != nil {
+		return err
+	}
+	var ignored map[string]any
+	err = decodeJSON(resp, 1<<20, &ignored)
+	var refused *syncRefusal
+	if errors.As(err, &refused) && refused.Code == "path_exists" {
+		err = nil
+	}
+	if err == nil {
+		r.dirs[dir] = true
+	}
+	return err
+}
+
+// upload sends a local file. With no expected revision it is create-only:
+// the server refuses if a file appeared there meanwhile. With one, it
+// replaces exactly that remote revision or nothing.
+func (r *syncRun) upload(rel string, local *syncLocal, expected *int64) error {
+	target := r.remotePath(rel)
+	if err := r.ensureRemoteDir(path.Dir(target)); err != nil {
+		return err
+	}
+	f, err := os.Open(r.localPath(rel))
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	prior := "new"
+	headers := map[string]string{"Content-Type": "application/octet-stream", "X-File-Size": strconv.FormatInt(local.Size, 10), "X-Content-SHA256": local.SHA256}
+	if expected != nil {
+		prior = strconv.FormatInt(*expected, 10)
+		headers["If-Match-Revision"] = prior
+	}
+	// The same file over the same remote state reuses its key, so a retry
+	// after a lost response replays the original acceptance.
+	headers["Idempotency-Key"] = "sync-" + secure.Digest([]byte(r.o.Tenant + "|" + r.o.Partner + "|" + target + "|" + prior + "|" + local.SHA256))[:40]
+	req, err := http.NewRequestWithContext(r.ctx, "PUT", r.o.Base+"/v1/tenants/"+r.o.Tenant+"/partners/"+r.o.Partner+"/namespace/file?"+url.Values{"path": {target}}.Encode(), io.LimitReader(f, local.Size))
+	if err != nil {
+		return err
+	}
+	req.ContentLength = local.Size
+	req.Header.Set("Authorization", r.bearer)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := r.client.Do(req)
+	if err != nil {
+		return err
+	}
+	var accepted struct {
+		File struct {
+			ID     string `json:"id"`
+			SHA256 string `json:"sha256"`
+		} `json:"file"`
+	}
+	err = decodeJSON(resp, 1<<20, &accepted)
+	var refused *syncRefusal
+	if errors.As(err, &refused) {
+		switch refused.Code {
+		case "path_exists", "revision_conflict":
+			r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "remote_changed_during_sync"})
+			return nil
+		case "integrity_mismatch", "invalid_upload_contract":
+			r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "local_changed_during_upload"})
+			return nil
+		case "permission_denied":
+			r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "permission_denied"})
+			return nil
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if accepted.File.SHA256 != local.SHA256 || !store.ValidID(accepted.File.ID) {
+		return errors.New("server acceptance names different bytes")
+	}
+	// Read back the path: its revision is the new base, and it must name the
+	// file the server just accepted.
+	resp, err = r.request("GET", "/namespace/stat", url.Values{"path": {target}}, nil, nil)
+	if err != nil {
+		return err
+	}
+	var entry store.PathEntry
+	if err = decodeJSON(resp, 1<<20, &entry); err != nil {
+		return err
+	}
+	if entry.FileID != accepted.File.ID {
+		r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "remote_changed_during_sync"})
+		return nil
+	}
+	change := syncChange{Path: rel, FileID: entry.FileID, Revision: entry.Revision, SHA256: local.SHA256}
+	r.state.Entries[rel] = syncBase{FileID: entry.FileID, Revision: entry.Revision, SHA256: local.SHA256, Size: local.Size}
+	if expected != nil && r.o.KeepLocal == rel {
+		r.report.Resolved = append(r.report.Resolved, change)
+	} else {
+		r.report.Uploaded = append(r.report.Uploaded, change)
+	}
+	return r.save()
+}
