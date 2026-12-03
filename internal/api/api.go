@@ -20,6 +20,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/metrics"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/tracecontext"
 	"github.com/ctlplne/freightctl/internal/vpath"
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
@@ -374,6 +375,9 @@ func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) 
 			fail(w, http.StatusServiceUnavailable, "capacity_busy")
 			return
 		}
+		// The caller's traceparent is untrusted: only a strictly valid one is
+		// continued, and only as a log correlation label.
+		r = r.WithContext(tracecontext.With(r.Context(), tracecontext.Start(r.Header.Get("traceparent"))))
 		started, recorder, routed, id := time.Now(), &statusRecorder{ResponseWriter: w}, r, secure.NewID()
 		w.Header().Set("X-Request-Id", id)
 		defer func() {

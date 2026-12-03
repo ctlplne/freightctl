@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "F646",
+  "observed_at": "2026-12-03",
+  "base_candidate": "7d84cc3",
+  "qualification_claim": false,
+  "scope": "Correlate request logs with callers' distributed traces through W3C Trace Context, as the first piece of the GOAL distributed-tracing clause.",
+  "first_failures": [
+    "Before this change request log lines had no trace_id, span_id or parent_span_id; the extended HTTPS test's trace assertions could not be met."
+  ],
+  "contract": "internal/tracecontext parses traceparent strictly: version 00 must be exactly 55 characters, future versions only by their 55-character prefix followed by '-', ff and all-zero IDs refused, lowercase hex only. A valid header continues its trace with a fresh span for this hop; anything else starts a new random trace. The span rides the request context and each request log line carries trace_id, span_id and, when continued, parent_span_id. The raw header is never logged and never grants authority. Span.Header() builds the outbound header for later propagation.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU, Go httptest TLS server; no model runtime or local inference.",
+    "unit": "internal/tracecontext: the W3C example parses with sampled flag; unsampled and future-version forms; 11 malformed forms refused including uppercase, ff, zero IDs, bad separators, embedded newline and trailing junk; CR/LF injection starts a fresh trace; outbound header round-trips.",
+    "https": "TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers: the request with the W3C example header is logged under its trace ID with parent_span_id 00f067aa0ba902b7 and a new span; a tampered header and all other requests get fresh traces without parents; the tampered text never reaches the log; readiness and metrics assertions still pass."
+  },
+  "limits": "No span export (OTLP/OpenTelemetry collector), no outbound propagation on HTTPS, AS2 or MCP calls, no span timing beyond the log duration, no SFTP/FTPS correlation. No native CI replay, publication, deployment or inference."
+}

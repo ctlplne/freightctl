@@ -12,6 +12,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	telemetry "github.com/ctlplne/freightctl/internal/metrics"
+	"github.com/ctlplne/freightctl/internal/tracecontext"
 )
 
 func validDigest(v string) bool {
@@ -138,13 +139,19 @@ func (s *Server) logRequest(ctx context.Context, id, pattern, method string, sta
 	if status >= 500 {
 		level = slog.LevelError
 	}
-	s.log.LogAttrs(ctx, level, "request",
-		slog.String("request_id", id),
+	attrs := []slog.Attr{slog.String("request_id", id)}
+	if span, ok := tracecontext.From(ctx); ok {
+		attrs = append(attrs, slog.String("trace_id", span.TraceID), slog.String("span_id", span.SpanID))
+		if span.ParentID != "" {
+			attrs = append(attrs, slog.String("parent_span_id", span.ParentID))
+		}
+	}
+	s.log.LogAttrs(ctx, level, "request", append(attrs,
 		slog.String("route", telemetry.Route(pattern)),
 		slog.String("method", telemetry.Method(method)),
 		slog.Int("status", status),
 		slog.Float64("duration_ms", float64(elapsed.Microseconds())/1000),
-	)
+	)...)
 }
 
 // reject counts and logs a refusal that happened before routing.

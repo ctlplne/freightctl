@@ -36,9 +36,13 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 	client := server.Client()
 	client.Timeout = 10 * time.Second
 	ids := map[string]string{}
+	traceparent := ""
 	get := func(path, bearer string, want int) string {
 		t.Helper()
 		r, _ := http.NewRequest("GET", server.URL+path, nil)
+		if traceparent != "" {
+			r.Header.Set("traceparent", traceparent)
+		}
 		if bearer != "" {
 			r.Header.Set("Authorization", "Bearer "+bearer)
 		}
@@ -64,8 +68,11 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 	if resp, err := client.Post(server.URL+"/metrics", "text/plain", nil); err != nil || resp.StatusCode != 405 {
 		t.Fatalf("metrics accepted POST: %v %v", resp, err)
 	}
+	traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 	get("/healthz", "", 200)
+	traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01\"injected"
 	get("/readyz", "", 200)
+	traceparent = ""
 	attention := "/v1/tenants/" + scope.Tenant + "/partners/" + scope.Partner + "/attention?horizon_seconds=3600"
 	get(attention, string(admin.Bytes), 200)
 	get(attention, strings.Repeat("c3", 32), 401)
@@ -99,6 +106,9 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 		RequestID                         string  `json:"request_id"`
 		Status                            int     `json:"status"`
 		Duration                          float64 `json:"duration_ms"`
+		TraceID                           string  `json:"trace_id"`
+		SpanID                            string  `json:"span_id"`
+		ParentSpanID                      string  `json:"parent_span_id"`
 	}
 	raw := logs.String()
 	logged, rejected := map[string]line{}, 0
@@ -115,6 +125,23 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 				rejected++
 			}
 		}
+	}
+	continued, fresh := 0, 0
+	for _, l := range logged {
+		if len(l.TraceID) != 32 || len(l.SpanID) != 16 || l.SpanID == "00f067aa0ba902b7" {
+			t.Fatalf("request logged without a fresh span: %+v", l)
+		}
+		if l.TraceID == "4bf92f3577b34da6a3ce929d0e0e4736" {
+			if l.ParentSpanID != "00f067aa0ba902b7" || l.Route != "/healthz" {
+				t.Fatalf("continued trace: %+v", l)
+			}
+			continued++
+		} else if l.ParentSpanID == "" {
+			fresh++
+		}
+	}
+	if continued != 1 || fresh != len(logged)-1 || strings.Contains(raw, "injected") {
+		t.Fatalf("trace context continued %d, fresh %d of %d:\n%s", continued, fresh, len(logged), raw)
 	}
 	if len(logged) != len(ids) || rejected != 2 {
 		t.Fatalf("logged %d of %d requests, %d rejections:\n%s", len(logged), len(ids), rejected, raw)

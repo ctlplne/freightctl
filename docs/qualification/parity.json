@@ -1973,7 +1973,8 @@
         "docs/qualification/evidence/F642-held-file-attention.json",
         "docs/qualification/evidence/F643-delivery-attention-ordering.json",
         "docs/qualification/evidence/F644-process-metrics.json",
-        "docs/qualification/evidence/F645-structured-request-logs.json"
+        "docs/qualification/evidence/F645-structured-request-logs.json",
+        "docs/qualification/evidence/F646-trace-context-logs.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
