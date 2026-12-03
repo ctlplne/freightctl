@@ -78,6 +78,11 @@ func (s *Server) authenticateBrowser(w http.ResponseWriter, r *http.Request) (*h
 	if r.URL.Path == "/v1/browser/logout" {
 		return r, true
 	}
+	// Share-link routes take no session: the link secret is their only
+	// authority, so a recipient who is also signed in is not asked for CSRF.
+	if sharedPath(r.URL.Path) {
+		return r, true
+	}
 	_, err := r.Cookie(browserCookieName)
 	if err != nil {
 		return r, true

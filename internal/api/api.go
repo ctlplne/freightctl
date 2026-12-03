@@ -42,6 +42,7 @@ type Server struct {
 	log                    *slog.Logger
 	spans                  *otlp.Exporter
 	mfaKey                 *secure.MFAKey
+	shareSlots             chan struct{}
 }
 
 // Options is trusted deployment configuration from the serve command.
@@ -79,7 +80,7 @@ func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) 
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
 	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
-		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey}
+		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8)}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -261,6 +262,11 @@ func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) 
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/accounts", s.accounts)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/accounts/{account}", s.accounts)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/accounts/commands", s.accounts)
+	for _, pattern := range shareRoutes {
+		m.HandleFunc(pattern, s.shares)
+	}
+	m.HandleFunc(sharedRoutes[0], s.admitShare)
+	m.HandleFunc(sharedRoutes[1], s.streamShare)
 	for _, pattern := range mfaRoutes {
 		m.HandleFunc(pattern, s.mfa)
 	}
@@ -512,6 +518,9 @@ func errorStatus(err error) (int, string) {
 		return code, message
 	}
 	if code, message, ok := mfaStatus(err); ok {
+		return code, message
+	}
+	if code, message, ok := shareStatus(err); ok {
 		return code, message
 	}
 	switch {

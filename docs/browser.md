@@ -14,6 +14,8 @@ The account credential is read into a bounded byte buffer for sign-in, then clea
 
 An account with [two-step sign-in](mfa.md) on is asked for an authentication code after choosing its credential file; the chosen file is kept for that second step only.
 
+**Share links** gives one exact file revision to someone without an account. A link opened in any browser shows a passcode page instead of the workspace; see [share links](shares.md).
+
 Sessions default to ten minutes. The server flag `--browser-session-seconds` selects an absolute lifetime of 1–600 seconds for a deployment; clients cannot extend it. Reload restores an unexpired session without rereading the account credential. Expiry, sign-out, changed account policy or parent credential changes stop later actions and bounded reads. Sign in again to resume owned work. Login replay retains its original expiry. Signing out revokes the session in PostgreSQL and clears its cookie; it does not delete files or checkpoints.
 
 ## Send and resume a file

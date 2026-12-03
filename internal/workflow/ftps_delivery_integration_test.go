@@ -184,10 +184,10 @@ func snapshotReceiverReads(t *testing.T, r *fixture) receiverReadSnapshot {
 	}
 	err = rows.Err()
 	rows.Close()
-	// Migration 88 has 92 public tables, including the separately compared
+	// Migration 89 has 95 public tables, including the separately compared
 	// events table and the freightctl_schema ledger. Refuse a partial receiver
 	// snapshot on schema drift.
-	if err != nil || len(tables) != 91 {
+	if err != nil || len(tables) != 94 {
 		t.Fatal("receiver table observation incomplete", len(tables), err)
 	}
 	for _, name := range tables {

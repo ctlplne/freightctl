@@ -5,6 +5,19 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F673](docs/qualification/evidence/F673-share-links.json) adds share links
+([docs/shares.md](docs/shares.md)). They work like a station locker: one exact
+file revision, a link key carried after `#` so it never reaches logs, and a
+separate passcode, both kept only as fingerprints. Links have an expiry, a
+download limit, a five-failure lock and recall. PostgreSQL (migration 89)
+binds each link to the creator's current credential and records every
+download as admitted, started, then completed or interrupted. Every 256 KiB
+read rechecks the link, so a recall stops a download in progress. The store,
+stock-curl HTTPS, CLI and a two-profile native Brave run pass. H-SHARE is
+implementing. Range/resume, secure mail, upload requests, guest identity,
+native Linux/Windows browser runs (owed in CI) and the GoAnywhere comparison
+remain open.
+
 [F672](docs/qualification/evidence/F672-local-mfa.json) adds two-step
 sign-in ([docs/mfa.md](docs/mfa.md)). It works like a second lock whose
 six-digit combination changes every 30 seconds: standard TOTP codes, a seed

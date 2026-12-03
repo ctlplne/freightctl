@@ -23,6 +23,7 @@ import {
 } from "./activity-report-types";
 import { asAttention } from "./attention-types";
 import { asMFAEnrollment, asMFAResult, asMFAStatus, validMFACode, type MFAEnrollment, type MFAResult, type MFAStatus } from "./mfa-types";
+import { asShare, asShareAdmission, asShareIssue, asShareList, asShareResult, validPasscode, validRecipient, validShareFileName, type Share, type ShareAdmission, type ShareFragment, type ShareInput, type ShareIssue, type ShareResult } from "./share-types";
 import { asDeletionLedgerPage, asFileRetention, asOptionalRetentionPolicy, asReapplyResult, asRetentionResult, caseReferencePattern, DELETION_LEDGER_PROFILE, LEDGER_BATCH, LEDGER_PAGE, MAX_LEDGER_ENTRIES, MAX_RETENTION_SECONDS, type DeletionLedger, type DeletionLedgerPage, type FileRetention, type ReapplyResult, type RetentionPolicy, type RetentionResult } from "./retention-types";
 import {
   ApiError,
@@ -163,6 +164,45 @@ export class Api {
   async resetMFA(account: string, revision: number): Promise<MFAResult> {
     const id = this.mfaAccount(account);
     return this.request(`${this.prefix}/accounts/${id}/mfa/reset`, { method: "POST", headers: { "Idempotency-Key": this.mfaKey("reset", [id, revision]) } }, (v) => asMFAResult(v, id, "disabled"));
+  }
+  // Share links. A create key is derived from the caller, the exact input
+  // and a per-form nonce, so a double click replays instead of issuing two
+  // links, while a deliberate second link for the same file gets a new key.
+  private shareKey(kind: string, meaning: unknown[]): string {
+    if (!this.session) throw new ApiError("unauthorized", 401);
+    const who = this.session.identity;
+    return `browser-share-${kind}-` + digestBytes(new TextEncoder().encode(JSON.stringify([who.tenant_id, who.partner_id, who.actor_id, ...meaning])));
+  }
+  async createShare(input: ShareInput, nonce: string): Promise<ShareIssue> {
+    if (!uuid(input.file_id) || !validShareFileName(input.file_name) || !validRecipient(input.recipient) || !Number.isSafeInteger(input.max_downloads) || input.max_downloads < 1 || input.max_downloads > 20
+      || !Number.isSafeInteger(input.expires_in_seconds) || input.expires_in_seconds < 300 || input.expires_in_seconds > 30 * 86400) throw new ApiError("invalid_share_command", 400);
+    const body = { file_id: input.file_id, file_name: input.file_name, recipient: input.recipient, expires_in_seconds: input.expires_in_seconds, max_downloads: input.max_downloads };
+    return this.request(`${this.prefix}/shares`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("create", [body, nonce]) },
+      body: JSON.stringify(body),
+    }, (v) => asShareIssue(v, body));
+  }
+  async shares(signal?: AbortSignal): Promise<Share[]> {
+    return this.request(`${this.prefix}/shares`, { method: "GET", ...(signal ? { signal } : {}) }, asShareList);
+  }
+  async shareStatus(id: string, signal?: AbortSignal): Promise<Share> {
+    if (!uuid(id)) throw new ApiError("invalid_share_command", 400);
+    return this.request(`${this.prefix}/shares/${id}`, { method: "GET", ...(signal ? { signal } : {}) }, (v) => asShare(v, id));
+  }
+  async recallShare(id: string, revision: number): Promise<ShareResult> {
+    if (!uuid(id)) throw new ApiError("invalid_share_command", 400);
+    return this.request(`${this.prefix}/shares/${id}/recall`, { method: "POST", headers: { "Idempotency-Key": this.shareKey("recall", [id, revision]) } }, (v) => asShareResult(v, id));
+  }
+  // Recipient side: no session. The link secret and passcode go only in the
+  // request body; the answer is a 60-second ticket for a native download.
+  async admitShare(f: ShareFragment, passcode: string): Promise<ShareAdmission> {
+    if (!validPasscode(passcode)) throw new ApiError("invalid_share_passcode", 400);
+    return this.request(`/v1/shared/${f.tenant}/${f.partner}/${f.share}/retrievals`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: f.secret, passcode }),
+    }, (v) => asShareAdmission(v, f));
   }
   private retentionKey(kind: string, meaning: unknown[]): string {
     if (!this.session) throw new ApiError("unauthorized", 401);

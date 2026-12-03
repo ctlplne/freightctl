@@ -389,6 +389,8 @@ type RevisionReader struct {
 	closed          bool
 	exchangeID      string
 	integrityReport *store.ExchangeIntegrityCommand
+	shareID         string
+	shareRetrieval  string
 }
 
 func (s *Service) OpenRevisionReader(ctx context.Context, scope store.Scope, virtual string) (*RevisionReader, error) {
@@ -438,6 +440,10 @@ func (r *RevisionReader) ReadAt(p []byte, offset int64) (int, error) {
 		err = r.checkExchangeRead(readContext, t)
 	} else {
 		err = t.FileAccessible(readContext, r.file.ID)
+	}
+	if err == nil && r.shareID != "" {
+		// A recalled, locked or expired link stops at the next bounded read.
+		err = t.ShareReadable(readContext, r.shareID, r.shareRetrieval)
 	}
 	if err != nil {
 		return 0, err

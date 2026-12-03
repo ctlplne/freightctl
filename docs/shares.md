@@ -1,0 +1,171 @@
+# Share links
+
+A share link lets someone without a freightctl account download one exact
+version of one file. Think of a locker at a station. The sender puts in one
+sealed parcel and gives out two things by different routes: the locker
+address with a key (the link) and a short combination (the passcode). The
+locker opens only a set number of times and only until a set date. The sender
+can change the lock at any time. Five wrong combinations jam it.
+
+freightctl keeps only fingerprints (SHA-256 digests) of the key and the
+combination, never the values. PostgreSQL checks every step. That includes
+a download already in progress: if the sender recalls the link or their own
+access changes, the transfer stops at its next 256 KiB read.
+
+## What a link is bound to
+
+- **One file revision:** the file ID, its SHA-256 and its size at the time
+  the link is made. If the file is replaced later, the link still serves the
+  bytes it was made for, or nothing. It never serves the newer version.
+- **The creator's authority:** the creator needs `read` and `deliver` on the
+  file. The link records the creator's credential and authority revision. If
+  that credential is rotated or revoked, or the account's policy changes, the
+  link stops working (`share_unavailable`). A link never gives the recipient
+  more than the creator has at that moment.
+- **Limits:** expiry from 5 minutes to 30 days; 1 to 20 downloads; 200 open
+  links per account; 5 wrong passcodes lock the link (a successful download
+  resets the count, and so does a recall). The `file_name` the recipient saves as is a single name,
+  at most 255 characters, with no slashes or control characters, and not
+  `.` or `..`.
+
+Receiving a file through a link grants nothing else: no account, no
+forwarding, no listing and no authority to run it.
+
+## The mechanism
+
+- **Link:** `https://HOST/#share=TENANT/PARTNER/SHARE/SECRET`. `SECRET` is
+  256 random bits written as 64 hex digits. It sits after `#`, so browsers do
+  not send it to the server, and it does not appear in proxy logs or
+  `Referer` headers. The recipient page reads it and immediately removes it
+  from the address bar and history.
+- **Passcode:** 10 Crockford base32 characters (50 random bits), shown as
+  `XXXXX-XXXXX`. Case, spaces and the look-alikes `O/0` and `I/L/1` are
+  forgiven. Its digest is domain-separated from the link digest, so one can
+  never stand in for the other.
+- **Two steps per download:**
+  1. `POST /v1/shared/{tenant}/{partner}/{share}/retrievals` with
+     `{"secret":"...","passcode":"..."}`. A correct passcode uses one
+     download and returns a single-use ticket that lasts 60 seconds. A wrong
+     one counts towards the lock. The response also sets an `HttpOnly`,
+     `Secure`, `SameSite=Strict` cookie scoped to this share's path, so a
+     browser can follow the ticket without the secret in a URL.
+  2. `GET /v1/shared/{tenant}/{partner}/{share}/retrievals/{retrieval}` with
+     the `X-Freightctl-Share-Secret` header or that cookie streams the whole
+     revision once, as an attachment named `file_name`. Range requests and
+     resume are not offered: an interrupted download needs a new passcode
+     entry, which uses another download.
+- **Every attempt is recorded:** admitted (passcode accepted), started (bytes
+  requested), then `completed` (every byte written to the connection) or
+  `interrupted` (the client went away, or the link was recalled or lost its
+  authority mid-stream), with the byte count.
+- **Issued is not received.** `completed` means freightctl wrote every byte.
+  It does not prove the recipient kept or opened the file. The recipient page
+  shows the expected SHA-256 so they can check it.
+- **Enforced in the database:** migration 89 adds `file_shares`,
+  `file_share_retrievals` and `file_share_commands` (95 tables, 94 with
+  forced row security). Guards accept only exact `FileShareChanged`,
+  `FileShareRetrievalStarted` and `FileShareRetrievalFinished` events,
+  written in the same transaction as the row change. They refuse a link
+  whose file row, digest or creator authority does not match, a download
+  count above the limit, a lock that does not equal five failures, a ticket
+  older than 60 seconds, and a `completed` retrieval whose byte count is not
+  the file size. A recipient can read a share row only by presenting its
+  secret digest; creators see only their own links.
+- **Bounded:** at most 8 share downloads stream at once per server
+  (`503 share_capacity_busy` beyond that). Request bodies and every field
+  are size-limited.
+
+## In the browser
+
+Sender: open **Share links**, fill in **File ID**, **Save as**,
+**Recipient**, **Expires after** and **Downloads allowed**, and choose
+**Create link**. Copy the link and the passcode at once; they are shown only
+once. Send them by different routes, for example email and a phone call.
+**Details** lists each download attempt; **Recall** ends the link, and any
+download in progress stops.
+
+Recipient: open the link, type the passcode and choose **Download**. The
+file arrives as an ordinary browser download; scripts on the page never touch
+its bytes. The page shows how many downloads are left and the SHA-256 to
+check against.
+
+## With curl (no browser)
+
+The recipient needs only a stock HTTPS client. Keep the secret and passcode
+in a protected file, not on the command line:
+
+```bash
+umask 077 && printf '{"secret":"%s","passcode":"%s"}' "$SECRET" "$PASSCODE" > .private/admit.json
+```
+
+```bash
+curl --fail-with-body -sS -H 'Content-Type: application/json' --data-binary @.private/admit.json https://HOST/v1/shared/TENANT/PARTNER/SHARE/retrievals
+```
+
+Then fetch the `download` path from the response within 60 seconds:
+
+```bash
+curl --fail-with-body -sS -OJ -H @.private/share-secret.header https://HOST/v1/shared/TENANT/PARTNER/SHARE/retrievals/RETRIEVAL
+```
+
+where `.private/share-secret.header` contains
+`X-Freightctl-Share-Secret: SECRET`. Check the result with
+`shasum -a 256 FILE`.
+
+## Sender CLI and API
+
+| Command | What it does |
+| --- | --- |
+| `share-create -request-file R.json -idempotency-key KEY -output NEW.json` | Creates a link; the secret and passcode go only to the new private output file. A replay writes nothing secret. |
+| `share-list` | Your links, newest first, without secrets |
+| `share-status -share-id ID` | One link with every download attempt |
+| `share-recall -share-id ID -idempotency-key KEY` | Ends the link now |
+
+`R.json` is `{"file_id":"...","file_name":"report.csv","recipient":"Acme
+receiving desk","expires_in_seconds":86400,"max_downloads":2}`. The HTTPS
+routes are `POST/GET .../shares`, `GET .../shares/{share}` and
+`POST .../shares/{share}/recall`, under
+`/v1/tenants/{tenant}/partners/{partner}`. The contract is
+[shares.openapi.json](api/shares.openapi.json). Create and recall need an
+`Idempotency-Key`. A replayed create returns the share but not its secrets,
+because they are never stored.
+
+Refusals tell the recipient what to do next:
+
+| Code | HTTP | Meaning |
+| --- | --- | --- |
+| `invalid_share_command` | 400 | a field is missing, too long or out of range |
+| `share_not_found` | 404 | wrong link, or not your link |
+| `share_passcode_rejected` | 401 | wrong passcode; five lock the link |
+| `share_limit` | 429 | the sender already has 200 open links |
+| `share_expired`, `share_used_up`, `share_locked`, `share_recalled` | 410 | ask the sender for a new link |
+| `share_ticket_expired` | 410 | the 60-second ticket was used or expired; enter the passcode again |
+| `share_unavailable` | 410 | the sender's credential or access changed |
+| `share_capacity_busy` | 503 | try again in a few seconds |
+
+## Evidence and limits
+
+- `TestShareLinksIssueRetrieveLimitLockRecallAndDatabaseRefusals` runs on
+  real PostgreSQL. It covers every refusal, the lock, expiry, a stale ticket,
+  credential rotation and cross-account isolation. Raw SQL forgeries
+  that carry an exact event but break one rule each are refused, and a valid
+  control beside each one succeeds.
+- `TestShareLinksOverHTTPSWithStockCurl` downloads 8 MiB with stock `curl`.
+  It also records a client hang-up as `interrupted`, and a recall that stops
+  a download mid-stream.
+- `TestShareCLIIssuesListsRecallsAndKeepsSecretsOffStdout` covers the sender
+  CLI.
+- The `sharebrowser` build tag runs
+  `TestShareNativeBrowserCreatesDownloadsAndRecalls`. A real sandboxed
+  Chromium-family browser drives the served UI as the sender and, in a
+  separate profile with no account, as the recipient. Node's own SHA-256
+  checks the native download, and axe checks accessibility four times.
+
+Not yet done:
+
+- Range and resume for large files;
+- freightctl sending the link or passcode by email (secure mail);
+- links that collect files from outsiders (upload requests);
+- recipient identity checks beyond the passcode (guest accounts, SSO);
+- runs on native Linux and Windows browsers, owed by CI;
+- a side-by-side comparison with a licensed GoAnywhere installation.

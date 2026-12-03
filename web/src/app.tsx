@@ -5,6 +5,8 @@ import { AuditHistory } from "./audit-history";
 import { Attention } from "./attention";
 import { Retention, retentionAllowed, retentionMessages } from "./retention";
 import { TwoStepSignIn, mfaMessages } from "./mfa";
+import { ShareLinks, ShareRecipient, shareMessages, sharesAllowed } from "./shares";
+import { parseShareFragment } from "./share-types";
 import { auditHistoryAllowed } from "./audit-history-types";
 import type { ExchangeSourceExpectation } from "./artifact-exchanges-types";
 import { ArtifactEndpointAdmin } from "./artifact-endpoint-admin";
@@ -61,6 +63,7 @@ const aborted = (error: unknown) =>
 const messages: Record<string, string> = {
   ...retentionMessages,
   ...mfaMessages,
+  ...shareMessages,
   invalid_attention_horizon:
     "Choose a look-ahead of one hour to 90 days in whole seconds.",
   invalid_activity_report:
@@ -177,6 +180,7 @@ function App() {
       | "audit"
       | "attention"
       | "security"
+      | "shares"
       | "retention"
       | "send"
       | "onward"
@@ -770,6 +774,14 @@ function App() {
             >
               Sign-in security
             </button>
+            {sharesAllowed(session) && (
+              <button
+                aria-current={tab === "shares" ? "page" : undefined}
+                onClick={() => setTab("shares")}
+              >
+                Share links
+              </button>
+            )}
             {retentionAllowed(session) && (
               <button
                 aria-current={tab === "retention" ? "page" : undefined}
@@ -1059,6 +1071,8 @@ function App() {
                       ? "Needs attention"
                       : tab === "security"
                       ? "Sign-in security"
+                      : tab === "shares"
+                      ? "Share links"
                       : tab === "retention"
                       ? "Retention and legal holds"
                       : tab === "audit"
@@ -1102,6 +1116,8 @@ function App() {
                       ? "Expiring credentials, stalled reports, undecided deliveries and held files you are allowed to see."
                       : tab === "security"
                       ? "Turn on two-step sign-in for your account, and reset it for someone who lost their app."
+                      : tab === "shares"
+                      ? "Send one exact file version to someone without an account, with a passcode, a download limit and an expiry."
                       : tab === "retention"
                       ? "How long files are kept, which are frozen for a case, and deleting stored bytes while keeping the evidence."
                       : tab === "audit"
@@ -1181,6 +1197,17 @@ function App() {
                   api.clear();
                   resetWork();
                   setSession(null);
+                  setError("");
+                  setNotice(message);
+                }}
+              />
+            )}
+            {tab === "shares" && sharesAllowed(session) && (
+              <ShareLinks
+                api={api}
+                session={session}
+                onError={reportError}
+                onNotice={(message) => {
                   setError("");
                   setNotice(message);
                 }}
@@ -2145,4 +2172,6 @@ function Pagination({
 }
 
 const root = document.getElementById("root");
-if (root) createRoot(root).render(<App />);
+// A share link's fragment opens the recipient page, with no sign-in.
+const shareFragment = parseShareFragment(window.location.hash);
+if (root) createRoot(root).render(shareFragment ? <ShareRecipient fragment={shareFragment} /> : <App />);
