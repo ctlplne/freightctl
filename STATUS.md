@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+W-SYNC now links its existing pieces: a producer's ready manifest is the
+explicit "this batch is complete" signal ([F038](docs/qualification/evidence/F038-remote-collection.json),
+[F039](docs/qualification/evidence/F039-scheduled-arrivals.json)), and folder sync
+keeps both versions of a conflict and never copies a deletion
+([F680](docs/qualification/evidence/F680-folder-sync.json)). A server-side
+scheduled sync task against a remote endpoint remains open.
+
 [F681](docs/qualification/evidence/F681-frozen-worker-fencing.json) starts
 R-ACTIVE ([docs/protocols/outbound-sftp.md](docs/protocols/outbound-sftp.md)).
 A worker frozen mid-transfer is a courier asleep holding a parcel: after its
