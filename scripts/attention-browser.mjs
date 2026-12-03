@@ -25,12 +25,13 @@ const bundled = await build({
       api.request = async (path, options, decode) => {
         window.paths.push(path);
         const horizon = Number(new URL(path, "https://x").searchParams.get("horizon_seconds"));
-        const kinds = ["credential_expiry","report_schedule_overdue","report_windows_missed","delivery_attention","held_files"];
+        const kinds = ["credential_expiry","report_schedule_overdue","report_windows_missed","delivery_attention","held_files","collection_missing"];
         const body = { observed_at: "2026-12-03T10:00:00.123456Z", horizon_seconds: horizon,
           sections: kinds.map((kind) => ({ kind, visible: kind !== "held_files", items: [], truncated: false })) };
         body.sections[0].items = [{ resource_id: id(5), label: "<b>Expiring partner</b>", at: "2026-12-03T12:00:00Z", detail: "expires_soon" }];
         body.sections[3].items = [{ resource_id: id(6), at: "2026-12-03T09:00:00Z", detail: "ambiguous after 3 attempt(s)" }];
         body.sections[3].truncated = true;
+        body.sections[5].items = [{ resource_id: id(8), at: "2026-12-03T09:30:00Z", detail: "missed_deadline after 0 attempt(s)" }];
         if (window.corrupt) body.sections[4].items = [{ resource_id: id(7), at: "2026-12-03T09:00:00Z", detail: "held:needs_review" }];
         return decode(body);
       };
@@ -67,6 +68,8 @@ try {
   const deliveries = list.getByRole("region", { name: "Deliveries needing a decision" });
   await deliveries.getByText("ambiguous after 3 attempt(s)").waitFor();
   await deliveries.getByText("More items exist than shown", { exact: false }).waitFor();
+  const missing = list.getByRole("region", { name: "Expected files not collected" });
+  await missing.getByText("missed_deadline after 0 attempt(s)").waitFor();
   const held = list.getByRole("region", { name: "Files held by intake checks" });
   await held.getByText("Not shown to you", { exact: false }).waitFor();
   assert.equal(await held.locator("table").count(), 0);

@@ -119,6 +119,22 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 		 ORDER BY e.happened_at,c.file_id LIMIT $3`, t.Actor, t.Root); err != nil {
 		return nil, err
 	}
+	// Expected partner files that have not arrived. An open collection past
+	// its cutoff can never be claimed again, so without this it would sit
+	// silently as "queued": the missing-file alarm. Same authority as the
+	// collection list.
+	if err = read("collection_missing", t.Has("workflow_manage") || t.Has("workflow_approve") || t.Has("workflow_execute"),
+		`SELECT id::text,'',deadline_at,
+		  CASE WHEN state IN ('queued','retry','reading') AND deadline_at<=$2::timestamptz THEN 'missed_deadline'
+		       WHEN state IN ('queued','retry','reading') THEN 'deadline_soon' ELSE state END||' after '||attempts||' attempt(s)'
+		 FROM workflow_collection_jobs WHERE actor_id=$1 AND (
+		  (state IN ('queued','retry','reading') AND deadline_at<=$2::timestamptz+$3::bigint*interval '1 second')
+		  OR state='attention'
+		  OR (state='expired' AND deadline_at>$2::timestamptz-$3::bigint*interval '1 second'))
+		 ORDER BY CASE WHEN state IN ('queued','retry','reading') AND deadline_at<=$2::timestamptz THEN 0 WHEN state='expired' THEN 1 WHEN state='attention' THEN 2 ELSE 3 END,deadline_at,id LIMIT $4`,
+		t.Actor, now, int64(horizon/time.Second)); err != nil {
+		return nil, err
+	}
 	if err = t.Reauthorize(ctx); err != nil {
 		return nil, err
 	}

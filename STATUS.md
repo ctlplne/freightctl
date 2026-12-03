@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F647](docs/qualification/evidence/F647-missing-file-attention.json) adds
+the missing-file alarm. An expected partner file whose cutoff passed was
+previously invisible: the job just stayed "queued". Attention now lists it,
+plus collections about to miss their cutoff.
+
 [F646](docs/qualification/evidence/F646-trace-context-logs.json) joins
 request logs to callers' distributed traces via W3C `traceparent`; malformed
 headers start a fresh trace. Exporting spans to a collector is still open.

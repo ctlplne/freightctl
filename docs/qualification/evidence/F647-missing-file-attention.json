@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "F647",
+  "observed_at": "2026-12-03",
+  "base_candidate": "faf4e87",
+  "qualification_claim": false,
+  "scope": "Add the missing-file alarm from the GOAL alert list to operational attention: partner collections that missed, or are about to miss, their cutoff without a captured file.",
+  "first_failures": [
+    "With the F646 store query the new workflow test failed: attention returned five sections and no collection_missing. A finding behind it: a queued collection whose cutoff passes before any worker claims it is never claimable again and keeps reading 'queued', so the missing file was silent."
+  ],
+  "contract": "collection_missing needs workflow_manage, workflow_approve or workflow_execute (collection list authority) and lists the caller's own collections: open (queued, retry, reading) past cutoff as missed_deadline, open with cutoff inside the horizon as deadline_soon, attention, and expired within the horizon; ordered missed_deadline, expired, attention, deadline_soon, then cutoff. Detail is 'state after N attempt(s)'; at is the cutoff. The browser validator, view, OpenAPI enum and harnesses now expect six sections.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU, separate per-test databases; Node web tests and esbuild; sandboxed headless Brave; no model runtime or local inference.",
+    "workflow": "internal/workflow TestAttentionListsCollectionsThatMissedOrApproachTheirCutoff starts real collections through preview and start against an approved workflow and connection: a 1-second collection, unclaimed past its cutoff, still reads queued and is listed as 'missed_deadline after 0 attempt(s)' at its exact cutoff; after cancellation it disappears and a 600-second collection is listed as deadline_soon. A read/list account sees the section hidden; a separate workflow_execute account sees it visible and empty.",
+    "regression": "Store, HTTPS, checks and CLI attention tests pass with six sections; 290 web tests, typecheck, build --check and the Brave attention harness (now rendering the collection section) pass; go vet passes."
+  },
+  "limits": "The attention and expired collection states are covered by the query but not driven end to end here (they need a failing worker read against a stock FTPS/SFTP source). No alert delivery, capacity, quarantine-scanner or lost-dependency sections, native CI replay, publication, deployment or inference."
+}

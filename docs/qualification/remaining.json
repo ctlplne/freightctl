@@ -1477,6 +1477,7 @@
         "docs/qualification/evidence/F644-process-metrics.json",
         "docs/qualification/evidence/F645-structured-request-logs.json",
         "docs/qualification/evidence/F646-trace-context-logs.json",
+        "docs/qualification/evidence/F647-missing-file-attention.json",
         "docs/qualification/evidence/F004-virtual-namespace.json",
         "docs/qualification/evidence/F005-sftp-exchange.json",
         "docs/qualification/evidence/F006-upload-checkpoints.json",
@@ -1529,6 +1530,7 @@
         "docs/qualification/evidence/F373-ssh-participant-identity.json"
       ],
       "remaining_details": [
+        "F647 adds collection_missing to attention: collections past cutoff (which otherwise sit silently as queued forever), near cutoff, in attention or recently expired, under collection list authority, proven with real collections on PostgreSQL and in the browser view. Worker-driven attention/expired cases, alert delivery, capacity, quarantine and lost-dependency alarms remain owed.",
         "F646 continues strictly valid W3C traceparent headers into request logs (trace_id, fresh span_id, parent_span_id) and starts fresh traces for anything else, proven over HTTPS on real PostgreSQL. OTLP span export, outbound propagation and protocol-level correlation remain owed.",
         "F645 adds redacted structured request logs (JSON default) with server-generated X-Request-Id correlation, pre-routing refusal lines and structured HTTP server errors, proven over HTTPS on real PostgreSQL and with the real serve binary. Tracing, OpenTelemetry export, log shipping and per-protocol logs remain owed.",
         "F644 adds opt-in, token-protected Prometheus metrics with tenant-free route-pattern labels, a series bound, pre-routing refusal counts, pool, readiness and runtime gauges, proven over HTTPS on real PostgreSQL. A stock Prometheus scrape, tracing, OpenTelemetry export, dashboards, alert rules and per-protocol and custody-capacity metrics remain owed.",

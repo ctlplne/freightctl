@@ -7,6 +7,7 @@ export const attentionKinds = [
   "report_windows_missed",
   "delivery_attention",
   "held_files",
+  "collection_missing",
 ] as const;
 export type AttentionKind = (typeof attentionKinds)[number];
 export interface AttentionItem {

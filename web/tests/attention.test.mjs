@@ -21,6 +21,7 @@ const kinds = [
   "report_windows_missed",
   "delivery_attention",
   "held_files",
+  "collection_missing",
 ];
 function response() {
   return {
@@ -57,6 +58,7 @@ test("attention reads the exact horizon and keeps hidden sections distinct from 
   body.sections[0].items = [{ resource_id: id(5), label: "Expiring partner", at: "2026-12-03T12:00:00Z", detail: "expires_soon" }];
   body.sections[3].items = [{ resource_id: id(6), at: "2026-12-03T09:00:00.5Z", detail: "ambiguous after 3 attempt(s)" }];
   body.sections[2].items = [{ resource_id: id(7), at: "2026-12-03T09:00:00Z", detail: "missed 2 window(s)" }];
+  body.sections[5].items = [{ resource_id: id(8), at: "2026-12-03T08:00:00Z", detail: "missed_deadline after 0 attempt(s)" }];
   body.sections[4] = { kind: "held_files", visible: false, items: [], truncated: false };
   t.set(body);
   const got = await t.api.attention(86400);
@@ -65,6 +67,8 @@ test("attention reads the exact horizon and keeps hidden sections distinct from 
   assert.equal(got.sections[0].items[0].label, "Expiring partner");
   assert.equal(got.sections[3].items[0].detail, "ambiguous after 3 attempt(s)");
   assert.equal(got.sections[4].visible, false);
+  assert.equal(got.sections[5].kind, "collection_missing");
+  assert.equal(got.sections[5].items[0].detail, "missed_deadline after 0 attempt(s)");
 });
 test("attention rejects out-of-range horizons before any request", async () => {
   const t = transport();
