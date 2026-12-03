@@ -42,9 +42,34 @@ def verify(lines, remote, url):
                          capture_output=True, text=True, timeout=10).stdout.splitlines()
         if any(identity != IDENTITY for identity in identities):
             raise ValueError('outgoing author or committer is not the owner')
+        unformatted(previous, local)
         run([str(tool), 'git', '.', '--log-opts=' + commits,
              '--redact', '--no-banner', '--no-color', '--ignore-gitleaks-allow'],
             env=environment, timeout=300)
+
+
+def unformatted(previous, local):
+    """Refuse Go files the push changes unless gofmt leaves them unchanged.
+
+    Each file is read from the pushed commit, not the working tree, so an
+    unstaged fix cannot hide a badly formatted commit (CI runs gofmt -l).
+    """
+    goroot = run(['sh', 'scripts/go.sh', 'env', 'GOROOT'], capture_output=True,
+                 text=True, timeout=60).stdout.strip()
+    gofmt = Path(goroot) / 'bin' / 'gofmt'
+    if not gofmt.is_file():
+        raise ValueError('gofmt not found for the pinned Go toolchain')
+    changed = run(['git', 'diff', '--name-only', '-z', '--diff-filter=AMR', previous, local, '--', '*.go'],
+                  capture_output=True, timeout=30).stdout.split(b'\0')
+    bad = []
+    for name in filter(None, changed):
+        source = run(['git', 'show', local.encode() + b':' + name], capture_output=True, timeout=30).stdout
+        listed = subprocess.run([str(gofmt), '-l'], input=source, capture_output=True, timeout=60, cwd=ROOT)
+        if listed.returncode != 0 or listed.stdout.strip():
+            bad.append(name.decode('utf-8', 'replace'))
+    if bad:
+        print('freightctl: gofmt would change ' + ', '.join(sorted(bad)), file=sys.stderr)
+        raise ValueError('unformatted Go source')
 
 
 def main():
