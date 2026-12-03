@@ -88,7 +88,7 @@
   "/v1/tenants/{tenant}/partners/{partner}/retention/sweep": {
    "post": {
     "operationId": "sweepExpiredFiles",
-    "summary": "Delete up to limit files whose expiry has passed; held, retained or in-use files are skipped with their reason, never forced",
+    "summary": "Delete up to limit files whose expiry has passed; held and in-use files are not candidates, and one that becomes held or used meanwhile is skipped with its reason, never forced",
     "description": "Each file uses Idempotency-Key + ':' + file id, so a repeated sweep resumes instead of duplicating. Needs root admin and manage_paths.",
     "security": [
      {

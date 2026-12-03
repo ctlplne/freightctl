@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "F660",
+  "observed_at": "2026-12-03",
+  "base_candidate": "1c318ff",
+  "qualification_claim": false,
+  "scope": "Prove the retention expiry sweep deletes a file whose expiry has passed, not only that it leaves unexpired files alone.",
+  "first_failures": [
+    "The new test expected held and in-use aged files to be reported as skipped; the sweep correctly never lists them as candidates (so they cannot use up its limit) and reports skips only for a file that becomes held or used between listing and deletion. The test, docs/retention.md, the OpenAPI summary and the SweepResult comment now say so.",
+    "Mutation: dropping the active-hold exclusion from the candidate query made the held aged file a candidate (reported as skipped legal_hold), failing the test; restored."
+  ],
+  "contract": "With a seven-day expiry, ExpiredFiles lists files whose acceptance event is older than the expiry, that have no deletion record, no active hold and no in-use reason, oldest first, at most 100. Each is deleted through the ordinary two-phase DeleteFile with reason retention_expired and key <sweep key>:<file id>.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback (512 MiB, one CPU), private custody directory; no inference.",
+    "time": "Time passing is simulated: the test administrator (superuser, test fixture only) moves three test-tenant acceptance events eight days back. The runtime role cannot update events.",
+    "sweep": "The plain aged file reads expired, the sweep deletes exactly it (object gone, view deleted with reason retention_expired), the held aged file and the aged file at a current path keep their bytes and are not reported, and a repeated sweep with the same key deletes and skips nothing."
+  },
+  "limits": "The race path (a file becoming held or used between listing and deletion) is handled by the same refusals but not exercised. Linux/Windows runs, backup and replica boundary auditing, J12 and the Cerberus comparison remain open."
+}

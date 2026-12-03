@@ -236,6 +236,45 @@ func TestRetentionDeletesEveryCopyOnlyWhenPolicyHoldAndUseAllow(t *testing.T) {
 	if err != nil || len(sweep.Deleted) != 0 || !objectPresent(t, f, young.ID) {
 		t.Fatalf("sweep removed unexpired files: %+v %v", sweep, err)
 	}
+	// Simulated passage of time: the administrator moves three new files'
+	// acceptance events eight days back (the runtime role cannot). The sweep
+	// then deletes the plain one. Held and in-use files are not candidates at
+	// all, so they never use up the sweep's limit.
+	aged := func(key, content string, path string) *store.File {
+		t.Helper()
+		data := []byte(content)
+		var file *store.File
+		var err error
+		if path == "" {
+			file, _, err = f.service.Accept(ctx, f.a, key, int64(len(data)), secure.Digest(data), bytes.NewReader(data))
+		} else {
+			file, _, err = f.service.AcceptAt(ctx, f.a, key, int64(len(data)), secure.Digest(data), bytes.NewReader(data), custody.UploadTarget{Path: path})
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tag, err := f.admin.Exec(ctx, `UPDATE events SET happened_at=happened_at-interval '8 days' WHERE tenant_id=$1 AND partner_id=$2 AND event_id=(SELECT accepted_event_id FROM files WHERE file_id=$3)`, f.a.Tenant, f.a.Partner, file.ID); err != nil || tag.RowsAffected() != 1 {
+			t.Fatalf("backdate: %v", err)
+		}
+		return file
+	}
+	expired, heldOld, pathOld := aged("aged-plain", "aged plain", ""), aged("aged-held", "aged held", ""), aged("aged-path", "aged at a path", "/aged.bin")
+	if v, err := f.db.FileRetention(ctx, f.a, expired.ID); err != nil || v.State != "expired" {
+		t.Fatalf("aged view: %+v %v", v, err)
+	}
+	if _, err = f.db.PlaceLegalHold(ctx, f.a, "hold-aged", heldOld.ID, "CASE-aged"); err != nil {
+		t.Fatal(err)
+	}
+	sweep, err = f.service.SweepExpiredFiles(ctx, f.a, "sweep-2", 10)
+	if err != nil || len(sweep.Deleted) != 1 || sweep.Deleted[0] != expired.ID || len(sweep.Skipped) != 0 || objectPresent(t, f, expired.ID) || !objectPresent(t, f, heldOld.ID) || !objectPresent(t, f, pathOld.ID) {
+		t.Fatalf("sweep: %+v %v", sweep, err)
+	}
+	if v, err := f.db.FileRetention(ctx, f.a, expired.ID); err != nil || v.State != "deleted" || v.Deletion.Reason != "retention_expired" {
+		t.Fatalf("swept view: %+v %v", v, err)
+	}
+	if again, err := f.service.SweepExpiredFiles(ctx, f.a, "sweep-2", 10); err != nil || len(again.Deleted) != 0 || len(again.Skipped) != 0 {
+		t.Fatalf("repeated sweep: %+v %v", again, err)
+	}
 	if !strings.Contains(store.ErrFileDeleted.Error(), "retention") {
 		t.Fatal("deleted error text")
 	}

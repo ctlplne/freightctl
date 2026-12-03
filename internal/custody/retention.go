@@ -90,8 +90,9 @@ func (s *Service) DeleteFile(ctx context.Context, scope store.Scope, key, file, 
 }
 
 // SweepExpiredFiles deletes up to limit files whose policy expiry has
-// passed, each through DeleteFile with reason retention_expired. A file that
-// becomes held or used meanwhile is skipped and reported, never forced.
+// passed, each through DeleteFile with reason retention_expired. Held and
+// in-use files are not candidates; one that becomes held or used between
+// listing and deletion is skipped and reported, never forced.
 type SweepResult struct {
 	Deleted []string          `json:"deleted"`
 	Skipped map[string]string `json:"skipped"`

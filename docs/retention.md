@@ -63,8 +63,9 @@ reappears on disk.
 `retention-sweep` (`POST …/retention/sweep`) deletes up to 100 files whose
 `expire_after_seconds` has passed. Each file uses the key
 `<sweep key>:<file id>`, so a repeated sweep resumes instead of duplicating.
-Held, retained or in-use files are skipped and listed with their reason,
-never forced.
+Held and in-use files are not candidates, so they never use up the limit. A
+file that becomes held or used between listing and deletion is skipped and
+listed with its reason, never forced.
 
 ## Surfaces
 

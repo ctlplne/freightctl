@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F660](docs/qualification/evidence/F660-retention-expiry-sweep.json) proves
+the expiry sweep actually deletes an old file. The test moves three files'
+arrival eight days back: the plain one is deleted, the held one and the one
+still at a path are left alone.
+
 [F659](docs/qualification/evidence/F659-mcp-retention-tools.json) lets agents
 use retention through six MCP tools with their own credential. An agent can
 delete a file only by naming its exact SHA-256, so it cannot delete something
