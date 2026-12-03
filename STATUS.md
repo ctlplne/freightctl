@@ -5,6 +5,15 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F681](docs/qualification/evidence/F681-frozen-worker-fencing.json) starts
+R-ACTIVE ([docs/protocols/outbound-sftp.md](docs/protocols/outbound-sftp.md)).
+A worker frozen mid-transfer is a courier asleep holding a parcel: after its
+lease runs out a second courier gets a higher fence number and delivers once,
+and when the first wakes every step it tries is refused. A real frozen
+delivery-work process, a stock OpenSSH receiver and saturated stream capacity
+prove it; the Go checks and the database trigger each refuse the stale worker.
+Measured sustained load, multi-host failover and a JSCAPE comparison remain open.
+
 [F680](docs/qualification/evidence/F680-folder-sync.json) adds folder sync
 (H-SYNC, [docs/sync.md](docs/sync.md)). `freightctl sync` keeps a local folder
 and a freightctl folder in step like two copies of a shared binder: a 0600 state

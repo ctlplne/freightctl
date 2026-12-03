@@ -221,9 +221,14 @@ func (r *mixedStockReceiver) sftpArgs(batch string) []string {
 
 func (r *mixedStockReceiver) requireBytes(t *testing.T, f *fixture, filename string) {
 	t.Helper()
+	r.requireBytesOf(t, f, filename, []byte("abc"))
+}
+
+func (r *mixedStockReceiver) requireBytesOf(t *testing.T, f *fixture, filename string, want []byte) {
+	t.Helper()
 	final := filepath.Join(r.directory, filename)
 	data, err := os.ReadFile(final)
-	if err != nil || !bytes.Equal(data, []byte("abc")) {
+	if err != nil || !bytes.Equal(data, want) {
 		t.Fatal("stock receiver filesystem bytes differ", err)
 	}
 	destination := filepath.Join(filepath.Dir(r.directory), "independent-readback")
@@ -233,7 +238,7 @@ func (r *mixedStockReceiver) requireBytes(t *testing.T, f *fixture, filename str
 	}
 	mixedReceiverCommand(t, f, "sftp", r.sftpArgs(batch)...)
 	data, err = os.ReadFile(destination)
-	if err != nil || !bytes.Equal(data, []byte("abc")) {
+	if err != nil || !bytes.Equal(data, want) {
 		t.Fatal("independent stock SFTP readback differs", err)
 	}
 }

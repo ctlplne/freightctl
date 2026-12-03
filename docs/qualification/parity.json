@@ -2830,8 +2830,11 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J11",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F523-stock-sftp-collection-worker-death.json",
+        "docs/qualification/evidence/F681-frozen-worker-fencing.json"
+      ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison"
       ]

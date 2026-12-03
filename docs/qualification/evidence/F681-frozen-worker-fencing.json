@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F681",
+  "observed_at": "2026-12-04",
+  "base_candidate": "139f32c",
+  "qualification_claim": false,
+  "scope": "Start R-ACTIVE: an active delivery worker frozen mid-transfer under saturated stream capacity loses its fence after lease expiry; a takeover worker publishes once; the resumed stale worker is refused and changes nothing.",
+  "first_failures": [
+    "The first run reused the shared workflow fixture's one-minute context; two lease windows and three real processes exceeded it (context deadline exceeded at the takeover status read). The test now owns a four-minute budget.",
+    "A capacity mutation exposed a test-harness hang: after a failed assertion the test still held a stream slot, so closing the connection pool waited forever. The slot is now released in cleanup."
+  ],
+  "contract": "A delivery claim records a 30-second database lease, a random owner and fence+1. While the lease is live no other worker can claim the intent. A worker checks owner, fence and live lease before every 32 KiB write, renewal and transition; the freightctl_delivery_guard trigger independently requires fence+1 on takeover, an unchanged fence and live lease for renewal and staging/publishing transitions, and publishing only from staging. Two database-wide stream slots are held as PostgreSQL session locks for the life of a worker, including a frozen one. A stale worker keeps its own fenced staging name; publication uses a no-overwrite hard link.",
+  "focused_green": {
+    "environment": "macOS ARM; fresh PostgreSQL database cloned from the migrated template; task-owned custody; freightctl CLI built with -race and run as delivery-work child processes; task-owned stock OpenSSH sshd/internal-sftp receiver on loopback with fsync and hardlink extensions; independent stock sftp readback; no inference.",
+    "postgresql": "TestFrozenDeliveryWorkerLosesItsFenceAndCannotPublish (49.05 s): worker 1 claims fence 1 and is frozen by SIGSTOP with a partial .freightctl-ID-1.partial; a second worker during the live lease exits with 'operation does not match the current resource state', no receiver session and no intent change; with the frozen worker and the test holding both stream slots another delivery exits with 'operation exceeds configured evidence bounds' and stays queued with zero attempts and fence 0, then succeeds once the slot is released and is read back by stock sftp; after expiry on the database clock a new worker claims fence 2 (attempt 2), publishes the exact 4 MiB file and removes its own staging name; worker 1 is resumed by SIGCONT and exits non-zero with 'resource revision changed', empty stdout, unchanged revision, fence and event count, exactly one published copy with the exact bytes and its own partial staging file retained.",
+    "regression": "TestMixedRegisteredFTPSAndStockSFTPKeepOrderConsentAndReceipts/explicit/schema1/sftp-first passes with the receiver readback helper generalized to any expected bytes.",
+    "log": {
+      "sha256": "04e42ab8c688cdb7c1a47a04b8ec25780c7a325ccba633820a2823013974fbed",
+      "bytes": 836
+    },
+    "mutations": "Each restored and compared byte-for-byte after its run. Killed: Claim taking over a live staging lease (the database trigger then refuses it and the refusal reason changes); Claim not advancing the fence (no fence-1 staging name); a third database-wide stream slot (the over-capacity delivery runs). Survived, by design: removing the Go lease guard from transitions, and removing it from both transitions and the per-write lease check; the state machine and freightctl_delivery_guard trigger still refuse the stale worker, which is the defense-in-depth the contract claims."
+  },
+  "limits": "One host, one database, synthetic 4 MiB file and a two-stream capacity profile; 'under load' here means saturated stream admission, not a measured sustained workload (R012). SFTP delivery only; FTPS, WebDAV, AS2 and collection workers use their own fenced leases and have separate kill evidence (for example F523) but no frozen-worker replay. No multi-host, network-partition or database failover run; no comparison with a licensed JSCAPE active-active installation; no native CI replay, publication, deployment or inference."
+}
