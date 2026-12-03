@@ -159,6 +159,117 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 		t.Fatalf("rules not loaded healthy: %s", raw)
 	}
 	t.Log("stock Prometheus scraped freightctl over TLS with the bearer token and loaded all rules healthy")
+	if grafana := os.Getenv("FREIGHTCTL_GRAFANA_IMAGE"); grafana != "" {
+		checkStockGrafanaDashboard(t, ctx, grafana, promAddress)
+	}
+}
+
+// Stock Grafana provisions the shipped dashboard against the running stock
+// Prometheus, and every panel query must run through Grafana without error.
+func checkStockGrafanaDashboard(t *testing.T, ctx context.Context, image, promAddress string) {
+	t.Helper()
+	if !strings.Contains(image, "@sha256:") {
+		t.Fatal("digest-pinned FREIGHTCTL_GRAFANA_IMAGE required")
+	}
+	dashboard, err := os.ReadFile("../../deploy/grafana/freightctl-overview.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for _, sub := range []string{"provisioning/datasources", "provisioning/dashboards", "dashboards"} {
+		if err = os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"provisioning/datasources/prometheus.yaml": fmt.Sprintf(`{"apiVersion":1,"datasources":[{"name":"Prometheus","uid":"freightctl-prom","type":"prometheus","access":"proxy","url":"http://%s","isDefault":true}]}`, promAddress),
+		"provisioning/dashboards/freightctl.yaml":  `{"apiVersion":1,"providers":[{"name":"freightctl","type":"file","disableDeletion":true,"options":{"path":"/work/dashboards"}}]}`,
+		"dashboards/freightctl-overview.json":      string(dashboard),
+	}
+	for name, body := range files {
+		if err = os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	listener.Close()
+	password := secure.NewID()
+	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "--name", "freightctl-grafana-peer", "--network", "host", "--memory", "512m", "--cpus", "1",
+		"--tmpfs", "/var/lib/grafana", "-v", dir+":/work:ro",
+		"-e", "GF_PATHS_PROVISIONING=/work/provisioning", "-e", "GF_SERVER_HTTP_ADDR=127.0.0.1", "-e", "GF_SERVER_HTTP_PORT="+port,
+		"-e", "GF_SECURITY_ADMIN_PASSWORD="+password, "-e", "GF_ANALYTICS_REPORTING_ENABLED=false", "-e", "GF_ANALYTICS_CHECK_FOR_UPDATES=false",
+		"-e", "GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES=false", "-e", "GF_PLUGINS_PREINSTALL_DISABLED=true", "-e", "GF_NEWS_NEWS_FEED_ENABLED=false",
+		image)
+	var logs bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &logs, &logs
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = exec.Command("docker", "stop", "--time", "5", "freightctl-grafana-peer").Run()
+		_ = cmd.Wait()
+	})
+	base := "http://127.0.0.1:" + port
+	call := func(method, path string, body []byte) (int, []byte) {
+		req, _ := http.NewRequest(method, base+path, bytes.NewReader(body))
+		req.SetBasicAuth("admin", password)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return 0, nil
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		return resp.StatusCode, raw
+	}
+	var loaded struct {
+		Dashboard struct {
+			UID    string
+			Panels []struct {
+				Title   string
+				Targets []struct{ RefID, Expr string }
+			}
+		}
+	}
+	for deadline := time.Now().Add(120 * time.Second); ; time.Sleep(time.Second) {
+		if code, raw := call("GET", "/api/dashboards/uid/freightctl-overview", nil); code == 200 && json.Unmarshal(raw, &loaded) == nil && len(loaded.Dashboard.Panels) == 10 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("Grafana did not provision the dashboard:\n%s", logs.String())
+		}
+	}
+	withData := 0
+	for _, panel := range loaded.Dashboard.Panels {
+		for _, target := range panel.Targets {
+			body, _ := json.Marshal(map[string]any{"from": "now-5m", "to": "now", "queries": []map[string]any{{
+				"refId": target.RefID, "datasource": map[string]string{"type": "prometheus", "uid": "freightctl-prom"}, "expr": target.Expr, "instant": true}}})
+			code, raw := call("POST", "/api/ds/query", body)
+			var result struct {
+				Results map[string]struct {
+					Error  string
+					Frames []json.RawMessage
+				}
+			}
+			if code != 200 || json.Unmarshal(raw, &result) != nil || result.Results[target.RefID].Error != "" {
+				t.Fatalf("panel %q query %q failed in Grafana: %d %s", panel.Title, target.Expr, code, raw)
+			}
+			if target.Expr == "freightctl_dependency_up" && len(result.Results[target.RefID].Frames) >= 1 {
+				withData++
+			}
+		}
+	}
+	if withData != 1 {
+		t.Fatalf("Grafana returned no dependency series through Prometheus:\n%s", logs.String())
+	}
+	t.Log("stock Grafana provisioned the dashboard and ran every panel query through stock Prometheus")
 }
 
 func errorsAs(err error, target **exec.ExitError) bool { return errors.As(err, target) }

@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "F653",
+  "observed_at": "2026-12-03",
+  "base_candidate": "4c001af",
+  "qualification_claim": false,
+  "scope": "Ship an operator dashboard for the GOAL dashboards requirement, checked against exported metrics now and against stock Grafana and Prometheus in CI.",
+  "first_failures": [
+    "Mutation check: renaming go_heap_objects_bytes to go_heap_bytes in the Go runtime panel failed the test with 'panel \"Go runtime\" queries go_heap_bytes, which the server does not export'; restoring the file returned green."
+  ],
+  "contract": "deploy/grafana/freightctl-overview.json (uid freightctl-overview, schemaVersion 39) has ten stat, gauge or timeseries panels with unique IDs, descriptions, a ${datasource} Prometheus variable and a non-overlapping 24-column grid. Every metric a panel names (histogram _bucket/_sum/_count resolved to the base) must have a TYPE line in a real authorized scrape that includes span-export counters.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU, Go httptest TLS server with a loopback span collector; no Grafana or Prometheus process locally; no inference.",
+    "https": "TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers now also decodes the dashboard, checks panel shape and grid overlap, and resolves every queried metric against the scrape.",
+    "stock_preparation": "The prometheuspeer CI test, after stock Prometheus scrapes freightctl, starts digest-pinned grafana/grafana 13.3.2 (512 MiB, one CPU, plugin preinstall, update checks and reporting off) with file-provisioned datasource and dashboard, requires all ten panels loaded, every panel query to run through /api/ds/query without error, and dependency data to arrive. go vet and actionlint pass locally; not yet run."
+  },
+  "limits": "Stock Grafana and Prometheus acceptance is owed until the native GitHub run is terminal and green. Panel rendering is not screenshot-checked. No Alertmanager routing or alert delivery, publication, deployment or inference."
+}

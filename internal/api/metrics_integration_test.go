@@ -19,6 +19,7 @@ import (
 
 	"github.com/ctlplne/freightctl/internal/audit"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/otlp"
 )
 
 // One exposition line: comment, or name{labels} value.
@@ -33,7 +34,14 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 		t.Fatalf("metrics enabled without a token: %v %v", resp, err)
 	}
 	logs := &lockedBuffer{}
-	server := httptest.NewTLSServer(NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: time.Minute, MetricsTokenDigest: secure.Digest([]byte(token)), Logger: slog.New(slog.NewJSONHandler(logs, nil))}))
+	collector := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(collector.Close)
+	spans, err := otlp.New(collector.URL+"/v1/traces", "freightctl", collector.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(spans.Close)
+	server := httptest.NewTLSServer(NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: time.Minute, MetricsTokenDigest: secure.Digest([]byte(token)), Logger: slog.New(slog.NewJSONHandler(logs, nil)), Spans: spans}))
 	t.Cleanup(server.Close)
 	client := server.Client()
 	client.Timeout = 10 * time.Second
@@ -169,6 +177,7 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 		t.Fatal("scrapes counted as application traffic")
 	}
 	checkShippedAlertRules(t, out)
+	checkShippedDashboard(t, out)
 	// Losing custody storage shows as a dependency down, not a failed scrape.
 	if err := service.Disk.Close(); err != nil {
 		t.Fatal(err)
@@ -245,6 +254,61 @@ func checkShippedAlertRules(t *testing.T, scrape string) {
 		for _, name := range names {
 			if !strings.Contains(scrape, "# TYPE "+name+" ") {
 				t.Fatalf("%s references %s, which the server does not export", r.Alert, name)
+			}
+		}
+	}
+}
+
+// The shipped Grafana dashboard must query only metrics a real scrape
+// declares, with unique panel IDs and a non-overlapping 24-column layout.
+func checkShippedDashboard(t *testing.T, scrape string) {
+	t.Helper()
+	raw, err := os.ReadFile("../../deploy/grafana/freightctl-overview.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d struct {
+		UID, Title string
+		Panels     []struct {
+			ID          int
+			Type, Title string
+			Description string
+			GridPos     struct{ H, W, X, Y int }
+			Datasource  struct{ Type, UID string }
+			Targets     []struct{ RefID, Expr string }
+		}
+	}
+	if json.Unmarshal(raw, &d) != nil || d.UID != "freightctl-overview" || len(d.Panels) < 8 {
+		t.Fatal("dashboard does not decode")
+	}
+	metric := regexp.MustCompile(`\b((?:freightctl|go)_[a-z_]+)`)
+	ids, cells := map[int]bool{}, map[[2]int]int{}
+	for _, p := range d.Panels {
+		if ids[p.ID] || p.Title == "" || p.Description == "" || p.Datasource.Type != "prometheus" || p.Datasource.UID != "${datasource}" ||
+			!map[string]bool{"stat": true, "gauge": true, "timeseries": true}[p.Type] || len(p.Targets) == 0 ||
+			p.GridPos.W < 1 || p.GridPos.H < 1 || p.GridPos.X < 0 || p.GridPos.X+p.GridPos.W > 24 || p.GridPos.Y < 0 {
+			t.Fatalf("malformed panel %+v", p)
+		}
+		ids[p.ID] = true
+		for x := p.GridPos.X; x < p.GridPos.X+p.GridPos.W; x++ {
+			for y := p.GridPos.Y; y < p.GridPos.Y+p.GridPos.H; y++ {
+				if other, taken := cells[[2]int{x, y}]; taken {
+					t.Fatalf("panels %d and %d overlap", other, p.ID)
+				}
+				cells[[2]int{x, y}] = p.ID
+			}
+		}
+		for _, target := range p.Targets {
+			for _, name := range metric.FindAllString(target.Expr, -1) {
+				base := name
+				for _, suffix := range []string{"_bucket", "_sum", "_count"} {
+					if trimmed := strings.TrimSuffix(name, suffix); trimmed != name && strings.Contains(scrape, "# TYPE "+trimmed+" histogram") {
+						base = trimmed
+					}
+				}
+				if !strings.Contains(scrape, "# TYPE "+base+" ") {
+					t.Fatalf("panel %q queries %s, which the server does not export", p.Title, name)
+				}
 			}
 		}
 	}

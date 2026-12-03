@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F653](docs/qualification/evidence/F653-grafana-dashboard.json) ships a
+ten-panel Grafana dashboard. A test rejects panels querying metrics that do
+not exist; stock Grafana runs every query in CI once pushed.
+
 [F652](docs/qualification/evidence/F652-otlp-span-export.json) sends one
 OpenTelemetry span per request to a collector, carrying route patterns only.
 A full queue drops spans instead of slowing transfers. The stock-collector CI
