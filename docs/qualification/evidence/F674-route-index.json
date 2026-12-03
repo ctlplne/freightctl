@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "F674",
+  "observed_at": "2026-12-03",
+  "base_candidate": "9f1bc3c",
+  "qualification_claim": false,
+  "scope": "One published OpenAPI 3.1 route index (O-REST) for the whole HTTPS surface, generated from the server's own route ledger, plus a real-HTTPS walk of every route. Think of a building directory by the front door that is printed from the builder's own record of every door. A test then tries every door with no key, with a real key from another tenant's building, and with the master key but nothing in hand.",
+  "contract": "internal/api records each pattern as it registers it on the ServeMux (routeMux). docs/api/openapi.json lists all 269 served routes (246 paths). Each operation carries the exact pattern, its security (account credential bearer, browser session cookie with X-CSRF-Token for mutations, metrics token, or public), its path parameters, and x-freightctl-contract, which names the detailed schema contract (83 routes) or null. TestRouteIndexMatchesServedRoutes regenerates the index from the ledger and requires a byte-for-byte match. It also requires that every detailed contract names only served routes. The public routes are the workspace page, its assets, /healthz, /readyz, /metrics (token) and the two share-link recipient routes. WebDAV takes a bearer credential only.",
+  "first_failures": [
+    "The first exploratory walk showed exchange routes answering 503 artifact_exchange_unavailable before the credential check, because the fixture left exchanges off. The walk now runs with exchanges configured, so those routes reach the credential check.",
+    "MCP and tus routes first answered their own framing refusals (400/412/415) to anonymous callers. The walk now sends valid MCP and tus framing, so the credential check is what answers, and both refuse with 401.",
+    "The first index draft called WebDAV read-only and allowed a browser session on it. The handler takes governed writes and refuses any request without Authorization before a cookie is considered. The index now says so.",
+    "Contract files that put parameters at the path level were first read as an HTTP method; only real HTTP methods are compared now."
+  ],
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL 16 freightctl-postgres-v1 on loopback; real HTTPS httptest server with exchanges configured; race detector on; no inference.",
+    "walk": "TestEveryRouteRefusesStrangersOverHTTPS: 262 protected routes. With no credential, each answers 401, except browser-session sign-in and logout, which refuse a malformed request with 400. With the real administrator credential sent for another tenant and then for another partner, no route answers 2xx or 5xx. 113 answer 401, the rest 400 (shape is checked before credential lookup; a shape refusal names no data), and audit export answers audit_signing_unconfigured 503 (a deployment setting). With the credential and an empty JSON body but no Idempotency-Key, no POST, PUT or PATCH command succeeds and nothing answers 5xx; reads, including MCP tools/list, may answer 200. The public routes answer without server errors, and their POST never succeeds.",
+    "index": "TestRouteIndexMatchesServedRoutes: no duplicate registrations; every public route is served; the committed index equals the one generated from the ledger; 269 operations equal 269 routes; the 18 detailed contracts name only served routes.",
+    "mutations": "A planted unauthenticated route (GET .../leak answering 200) failed both tests: the index no longer matched, and the walk saw 200 with no credential and with another tenant's and partner's credential."
+  },
+  "limits": "Request and response schemas are published for 83 of 269 routes; 186 are null in x-freightctl-contract. Idempotent replay is proven per feature, not by one generic walk. No independent OpenAPI 3.1 validator was run: none is installed locally, and none was downloaded. 'Same authorization as all product interfaces' is proven here for HTTPS only; CLI and MCP parity rest on their shared store calls and their own feature tests. The MOVEit Transfer REST comparison stays blocked on an authorized installation."
+}

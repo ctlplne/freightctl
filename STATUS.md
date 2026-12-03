@@ -5,6 +5,17 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F674](docs/qualification/evidence/F674-route-index.json) publishes
+[docs/api/openapi.json](docs/api/openapi.json) ([docs/api.md](docs/api.md)):
+one OpenAPI 3.1 index of all 269 HTTPS routes. It works like a building
+directory printed from the builder's own record of every door. The server
+records each route as it registers it, and a test fails if the committed index
+differs by one byte. Then every protected route is tried over real HTTPS:
+with no key (401), with a real key for another tenant or partner (never
+success), and with the master key but an empty command (never success, never
+a server error). O-REST is implementing. Body schemas for 186 routes,
+independent OpenAPI validation and the MOVEit comparison remain open.
+
 [F673](docs/qualification/evidence/F673-share-links.json) adds share links
 ([docs/shares.md](docs/shares.md)). They work like a station locker: one exact
 file revision, a link key carried after `#` so it never reaches logs, and a

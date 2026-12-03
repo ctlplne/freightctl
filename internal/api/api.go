@@ -27,6 +27,7 @@ import (
 )
 
 type Server struct {
+	routes                 []string
 	Service                *custody.Service
 	slots                  chan struct{}
 	Audit                  *audit.Service
@@ -72,12 +73,19 @@ func NewWithBrowserLifetime(service *custody.Service, audits *audit.Service, ena
 }
 
 func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) http.Handler {
+	_, h := newServer(service, audits, o)
+	return h
+}
+
+// newServer builds the server and its handler. The *Server is nil when the
+// configuration is refused; the handler then answers 503 for everything.
+func newServer(service *custody.Service, audits *audit.Service, o Options) (*Server, http.Handler) {
 	enabled, lifetime := o.AssistanceEnabled, o.BrowserSessionLifetime
 	if o.MetricsTokenDigest != "" && !validDigest(o.MetricsTokenDigest) {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "metrics_configuration_invalid") })
+		return nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "metrics_configuration_invalid") })
 	}
 	if lifetime < time.Second || lifetime > 10*time.Minute || lifetime%time.Second != 0 {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
+		return nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
 	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
 		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8)}
@@ -87,7 +95,9 @@ func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) 
 	s.lastReady.Store(-1)
 	s.Assistance = &assistance.Service{DB: service.DB, Enabled: enabled}
 	s.Checks = &checks.Service{Custody: service}
-	m := http.NewServeMux()
+	// Every pattern is recorded as it is registered, so the published route
+	// index is checked against what this server actually serves.
+	m := routeMux{ServeMux: http.NewServeMux(), patterns: &s.routes}
 	m.HandleFunc("GET /{$}", browser.Serve)
 	m.HandleFunc("GET /assets/", browser.Serve)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -374,7 +384,9 @@ func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) 
 	for _, method := range []string{"HEAD", "PATCH", "OPTIONS"} {
 		m.HandleFunc(method+" /v1/tenants/{tenant}/partners/{partner}/tus/uploads/{upload}", s.tusCheckpoint)
 	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	// /metrics is answered before the mux, on its own capacity slot.
+	s.routes = append(s.routes, "GET /metrics")
+	return s, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")

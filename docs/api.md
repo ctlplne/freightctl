@@ -1,0 +1,81 @@
+# HTTPS API route index
+
+Everything freightctl does over HTTPS goes through one server, and
+[api/openapi.json](api/openapi.json) lists every route it serves: all 269 of
+them. Think of it as the building directory by the front door. It names every
+door, who may open it and where the detailed floor plan is kept. It is not
+typed up by hand: the server keeps a ledger of each route as it registers it,
+and a test regenerates the directory from that ledger and fails if the
+committed file differs by one byte.
+
+## How to read it
+
+Each operation carries:
+
+- **`x-freightctl-pattern`**: the exact Go `ServeMux` pattern the server
+  registered, for example `POST /v1/tenants/{tenant}/partners/{partner}/shares`.
+- **`security`**: who may call it.
+  - `credential`: the 64-hex-digit account credential as `Authorization:
+    Bearer`. When it is present it always wins; a cookie is never used
+    instead.
+  - `browserSession`: the `__Host-freightctl-session` cookie, valid only for
+    its own tenant and partner. Any method other than GET and HEAD also needs
+    `X-CSRF-Token` and a same-origin request.
+  - `metricsToken`: the operator's metrics token, for `GET /metrics`.
+  - an empty list: public. That means the browser page and its assets,
+    `/healthz`, `/readyz`, and the two [share-link](shares.md) recipient
+    routes, whose link secret is their only authority.
+- **`x-freightctl-contract`**: the detailed contract (`docs/api/*.openapi.json`)
+  that publishes the request and response schemas. 83 routes have one today.
+  Some contracts are bound to the Go types by their own tests (shares, MFA,
+  retention, namespace properties and receipts, record projections); the
+  index test checks every contract's routes, not the others' bodies. `null` means the bodies are not yet
+  published as a schema; the route still exists and still enforces
+  everything below.
+- **Refusals** are JSON `{"error":"code"}`. The code names the next step.
+
+The WebDAV view is registered for any method: reads and governed writes on
+the same custody paths. It takes a bearer credential only, never a cookie.
+The index lists it once, as `GET`, marked `x-freightctl-any-method`.
+
+## What is proven for every route
+
+`TestEveryRouteRefusesStrangersOverHTTPS` walks the server's own ledger
+over real HTTPS against real PostgreSQL. It tries every door three ways:
+
+1. **No key.** Every non-public route answers `401`. The exceptions are the
+   two routes that hand out and end browser sessions, which reject a
+   malformed request first (`400`). MCP and tus requests are sent with valid
+   framing, so the credential check is what answers.
+2. **A real key in someone else's lock.** The real administrator credential
+   is sent for another tenant, and then for another partner. No route
+   answers with success or a server error. Many answer `400`, because they
+   check the request's shape before looking up the credential. That is safe:
+   a shape refusal names no data. The one `503` is
+   `audit_signing_unconfigured`, a deployment setting the fixture leaves off.
+3. **The master key with nothing in hand.** With an empty JSON body and no
+   `Idempotency-Key`, no command (POST, PUT or PATCH) succeeds, and nothing
+   answers with a server error. Reads may answer `200`, and MCP's `tools/list`
+   is a read.
+
+`TestRouteIndexMatchesServedRoutes` then fails if a route is added, renamed or
+removed without the index changing in the same commit. It also fails if any
+detailed contract describes a route the server does not serve. A planted
+unauthenticated route was caught by both tests.
+
+## Changing a route
+
+After adding or changing a route, regenerate the index and review the diff:
+
+```bash
+FREIGHTCTL_UPDATE_ROUTE_INDEX=1 sh scripts/go.sh test ./internal/api -run TestRouteIndexMatchesServedRoutes -count=1
+```
+
+## Not yet done
+
+- Request and response schemas for the 186 routes whose contract is `null`.
+- Proof that each command's idempotency key replays its original result is
+  per feature (in each feature's tests), not one generic walk.
+- Validation with an independent OpenAPI 3.1 validator. None is installed
+  here, and none was downloaded.
+- A side-by-side comparison with a licensed MOVEit Transfer REST API.
