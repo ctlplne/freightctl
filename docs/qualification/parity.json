@@ -3218,8 +3218,13 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J01",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F078-windows-filesystem-observation.json",
+        "docs/qualification/evidence/F254-windows-inherited-ace-native-readback.json",
+        "docs/qualification/evidence/F270-native-windows-protection-and-recovery.json",
+        "docs/qualification/evidence/F286-native-windows-custody-and-first-browser-failure.json"
+      ],
       "qualification_blockers": [
         "Authorized Cerberus FTP Server installation and exact edition/version for observed comparison"
       ]
