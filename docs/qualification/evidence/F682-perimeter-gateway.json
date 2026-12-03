@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F682",
+  "observed_at": "2026-12-04",
+  "base_candidate": "df3995b",
+  "qualification_claim": false,
+  "scope": "Start E-GATEWAY: a separate perimeter edge process and an internal link process that dials outward over pinned mutual TLS 1.3, forwarding only configured route names, passing client TLS/SSH through unterminated, with fixed buffers, no disk writes and bounded sessions, handshakes and idle links.",
+  "first_failures": [
+    "The first unit run hung: test cleanups read the link's result channel through a shared field, so after a link restart two cleanups waited on one value. Each cleanup now waits on its own link.",
+    "A link whose identity the edge refused redialled in a tight loop, because a client-side TLS 1.3 handshake completes before the server rejects the client certificate. A link dropped by the edge now backs off from one to thirty seconds.",
+    "Review found that idle link connections closed by the link (recycling) or a middlebox would stay in the edge pool and could fill it. The pool now watches each idle connection with a one-byte read and removes closed ones at once; removing that watcher fails the unit suite.",
+    "The recycle unit test first pointed its link at a placeholder target and failed with a reset; it now uses the real echo service."
+  ],
+  "contract": "Edge config holds route names, listen ports, its own identity file references and one to four pinned link fingerprints; unknown fields (including any target) are refused. Link config maps route names to host:port targets and pins the edge fingerprint. Wire: after mutual TLS 1.3 with SHA-256 certificate pins (no CA, hostname or session tickets), the edge writes 'OPEN <route>\\n' and the link replies one byte, ready only after its internal dial succeeds; then bytes are copied unchanged in fixed 32 KiB buffers with half-close passed through. Bounds: edge sessions 1-4096 (default 256), per-route sessions, idle links 1-256, 16 concurrent unauthenticated handshakes of at most 5 s, pair timeout 1-30 s, idle timeout 10-3600 s; link idle connections 1-64, link sessions 1-4096, idle recycle 5 min, redial backoff 1-30 s. No link: client disconnected after the pair timeout. Link loss: session ends, no resume at the gateway.",
+  "focused_green": {
+    "environment": "macOS; freightctl built with scripts/go.sh and run as separate gateway and gateway-link processes with their own folders; real HTTPS API on a PostgreSQL database cloned from the migrated template; product SFTP server (ServeSFTP + sftpd) on PostgreSQL custody; stock curl 8.7.1 and OpenSSH 10.5p1 scp/ssh-keygen; loopback only; no inference.",
+    "process": "TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys (18.80 s): gateway-identity creates both pinned identities; stock curl PUTs and GETs a 1,000,000-byte file through the https route verifying the internal API certificate, and the bytes match custody read directly; stock scp uploads the same file through the sftp route with strict host checking against the internal server's host key and an impostor key is refused; SIGKILL of the link makes an upload fail with nothing accepted (404 on stat) and a restarted link restores uploads; SIGTERM stops the edge with exit 0; afterwards the edge folder holds exactly edge.crt, edge.key and gateway.json, and neither they nor the edge log contain the token, payload, internal API or SFTP address, or the server host key, while the log records https and sftp sessions and a no_link refusal.",
+    "unit": "internal/gateway with -race over real TCP: a 1.2 MB stream with client half-close crosses unchanged; an edge route unknown to the link is refused by the link with no dial; logs carry no payload; an unpinned link is refused by the edge and a link pinned to another edge refuses the real one, with no traffic crossing; a route limit of one refuses a second session; link loss ends the open session, the pool empties, clients get no_link, and a new link restores service; a link recycling every 150 ms keeps the pool within 1-2 live connections and serving; configuration refuses unknown fields, missing or malformed pins, bad route names, a route on the link port, trailing data, over-limit routes, link targets without a host, duplicate routes and a missing edge pin.",
+    "log": {
+      "sha256": "3c4bf477eed2e14ab0b73a2c9562499b0e135dad269da10640b29f2f4ae35e25",
+      "bytes": 649
+    },
+    "mutations": "Each restored after its run; all fail the unit suite: the edge treating a link refusal as ready, the link falling back to another target for an unknown route, accepting any link certificate, removing the idle-pool watcher, and ignoring the per-route session limit."
+  },
+  "limits": "The internal service sees the link's address, not the partner's (no PROXY protocol). FTPS passive data channels are not routed, so FTPS through the gateway is not supported yet. Identity rotation needs a process restart (two to four pins allow overlap). No browser or API health view, no redundant edges, no multi-host or Linux/Windows native run, no load measurement, and no comparison with a licensed JSCAPE, MOVEit or GoAnywhere gateway. No publication, deployment or inference."
+}

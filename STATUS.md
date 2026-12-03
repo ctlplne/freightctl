@@ -5,6 +5,15 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F682](docs/qualification/evidence/F682-perimeter-gateway.json) starts the
+perimeter gateway (E-GATEWAY, [docs/gateway.md](docs/gateway.md)). It is a mail
+slot in the outer wall: the DMZ edge accepts connections on labelled routes and
+hands them, still sealed, to a courier that dialled out from inside. Only the
+inside link knows where each label leads, client TLS and SSH are never opened
+at the edge, and nothing is written there. Stock curl and scp cross separate
+processes to the real API and SFTP server. FTPS data channels, client-address
+forwarding, live rotation and redundant edges remain open.
+
 W-SYNC now links its existing pieces: a producer's ready manifest is the
 explicit "this batch is complete" signal ([F038](docs/qualification/evidence/F038-remote-collection.json),
 [F039](docs/qualification/evidence/F039-scheduled-arrivals.json)), and folder sync

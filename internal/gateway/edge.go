@@ -1,0 +1,223 @@
+package gateway
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"sync"
+	"time"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+)
+
+// Edge is the perimeter process. It holds only its own link identity, the
+// pinned link fingerprints and route names; it stores nothing on disk.
+type Edge struct {
+	cfg        *EdgeConfig
+	tls        *secure.GatewayEdge
+	log        *slog.Logger
+	idle       *pool
+	sessions   chan struct{}
+	handshakes chan struct{}
+	routes     map[string]chan struct{}
+	ready      chan struct{}
+	mu         sync.Mutex
+	listeners  []net.Listener
+}
+
+// NewEdge loads the identity and prepares the bounded pools.
+func NewEdge(cfg *EdgeConfig, log *slog.Logger) (*Edge, error) {
+	t, err := secure.NewGatewayEdge(cfg.Identity.Cert, cfg.Identity.Key, cfg.LinkFingerprints)
+	if err != nil {
+		return nil, err
+	}
+	e := &Edge{cfg: cfg, tls: t, log: log, idle: newPool(cfg.MaxIdleLinks), sessions: make(chan struct{}, cfg.MaxSessions),
+		handshakes: make(chan struct{}, 16), routes: map[string]chan struct{}{}, ready: make(chan struct{})}
+	for _, r := range cfg.Routes {
+		e.routes[r.Name] = make(chan struct{}, r.MaxSessions)
+	}
+	return e, nil
+}
+
+// Ready is closed once every listener is bound.
+func (e *Edge) Ready() <-chan struct{} { return e.ready }
+
+// Addresses reports the bound link listener first, then each route in order.
+func (e *Edge) Addresses() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := make([]string, len(e.listeners))
+	for i, l := range e.listeners {
+		out[i] = l.Addr().String()
+	}
+	return out
+}
+
+// Run binds the link listener and every route listener and serves until ctx
+// ends. A bind failure stops startup before any listener accepts.
+func (e *Edge) Run(ctx context.Context) error {
+	var lc net.ListenConfig
+	addresses := []string{e.cfg.LinkListen}
+	for _, r := range e.cfg.Routes {
+		addresses = append(addresses, r.Listen)
+	}
+	for _, a := range addresses {
+		l, err := lc.Listen(ctx, "tcp", a)
+		if err != nil {
+			e.closeListeners()
+			return err
+		}
+		e.mu.Lock()
+		e.listeners = append(e.listeners, l)
+		e.mu.Unlock()
+	}
+	close(e.ready)
+	e.log.Info("gateway edge ready", "event", "edge_ready", "routes", len(e.cfg.Routes))
+	context.AfterFunc(ctx, e.closeListeners)
+	var wg sync.WaitGroup
+	wg.Add(1 + len(e.cfg.Routes))
+	go func() { defer wg.Done(); e.acceptLinks(ctx, e.listeners[0]) }()
+	for i, r := range e.cfg.Routes {
+		go func() { defer wg.Done(); e.acceptClients(ctx, r, e.listeners[i+1]) }()
+	}
+	wg.Wait()
+	e.idle.closeAll()
+	return ctx.Err()
+}
+
+func (e *Edge) closeListeners() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, l := range e.listeners {
+		l.Close()
+	}
+}
+
+func (e *Edge) acceptLinks(ctx context.Context, l net.Listener) {
+	for {
+		raw, err := l.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+			continue
+		}
+		select {
+		case e.handshakes <- struct{}{}:
+		default:
+			raw.Close() // Unauthenticated handshakes are bounded.
+			continue
+		}
+		go func() {
+			defer func() { <-e.handshakes }()
+			hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			c, err := e.tls.Accept(hctx, raw)
+			if err != nil {
+				e.log.Warn("gateway link refused", "event", "link_refused", "remote", raw.RemoteAddr().String())
+				return
+			}
+			if !e.idle.add(c) {
+				e.log.Warn("gateway idle link pool full", "event", "link_pool_full")
+			}
+		}()
+	}
+}
+
+func (e *Edge) acceptClients(ctx context.Context, r EdgeRoute, l net.Listener) {
+	for {
+		client, err := l.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+			continue
+		}
+		if !take(e.sessions) {
+			e.refuse(client, r.Name, "capacity_gateway")
+			continue
+		}
+		if !take(e.routes[r.Name]) {
+			<-e.sessions
+			e.refuse(client, r.Name, "capacity_route")
+			continue
+		}
+		go func() {
+			defer func() { <-e.routes[r.Name]; <-e.sessions }()
+			e.serve(ctx, r.Name, client)
+		}()
+	}
+}
+
+func take(s chan struct{}) bool {
+	select {
+	case s <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (e *Edge) refuse(c net.Conn, route, reason string) {
+	e.log.Warn("gateway session refused", "event", "session_refused", "route", route, "reason", reason, "client", c.RemoteAddr().String())
+	c.Close()
+}
+
+// pair takes idle link connections until one confirms the route or the pair
+// deadline passes. A link that fails to answer is discarded; a link that
+// refuses the route ends the attempt, because every link shares one route map.
+func (e *Edge) pair(ctx context.Context, route string) (net.Conn, string) {
+	deadline := time.Now().Add(seconds(e.cfg.PairTimeoutSeconds))
+	for {
+		link := e.idle.take(ctx, deadline)
+		if link == nil {
+			if ctx.Err() != nil {
+				return nil, "shutdown"
+			}
+			return nil, "no_link"
+		}
+		link.SetDeadline(deadline)
+		reply := []byte{0}
+		if _, err := io.WriteString(link, "OPEN "+route+"\n"); err == nil {
+			_, err = io.ReadFull(link, reply)
+			if err == nil && reply[0] == replyReady {
+				link.SetDeadline(time.Time{})
+				return link, ""
+			}
+			if err == nil && reply[0] == replyRefused {
+				link.Close()
+				return nil, "link_refused_route"
+			}
+		}
+		link.Close()
+		if !time.Now().Before(deadline) {
+			return nil, "no_link"
+		}
+	}
+}
+
+func (e *Edge) serve(ctx context.Context, route string, client net.Conn) {
+	began := time.Now()
+	link, reason := e.pair(ctx, route)
+	if link == nil {
+		e.refuse(client, route, reason)
+		return
+	}
+	in, out, err := splice(ctx, client, link, seconds(e.cfg.IdleTimeoutSeconds))
+	outcome := "closed"
+	if err != nil {
+		outcome = "interrupted"
+		if errors.Is(err, context.Canceled) {
+			outcome = "shutdown"
+		}
+	}
+	e.log.Info("gateway session ended", "event", "session_ended", "route", route, "client", client.RemoteAddr().String(),
+		"bytes_from_client", in, "bytes_to_client", out, "duration_ms", time.Since(began).Milliseconds(), "outcome", outcome)
+}
+
+// IdleLinks reports how many authenticated link connections are waiting.
+func (e *Edge) IdleLinks() int { return e.idle.len() }

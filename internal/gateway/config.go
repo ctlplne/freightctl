@@ -1,0 +1,188 @@
+// Package gateway is the perimeter forwarding pair: an edge process in the
+// DMZ and a link process inside the private network.
+//
+// Think of a mail slot in a building's outer wall. The edge is the slot: it
+// accepts envelopes on a few labelled openings and hands each one, still
+// sealed, to a courier who walked out from inside. The link is that courier:
+// it opens connections outward to the edge (so the firewall needs no inbound
+// hole), and it alone knows which internal door each label leads to. The edge
+// never sees inside the envelope (client TLS and SSH pass through untouched),
+// never writes it down (no payload or credential storage), and cannot choose a
+// door the link does not already know.
+package gateway
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"os"
+	"regexp"
+	"strconv"
+	"time"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+)
+
+// ErrConfig reports a configuration the gateway refuses to run with.
+var ErrConfig = errors.New("gateway configuration is invalid")
+
+var routeName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+
+// Identity names this process's own certificate and private key files.
+type Identity struct {
+	Cert string `json:"cert"`
+	Key  string `json:"key"`
+}
+
+// EdgeRoute is one public opening and its session limit.
+type EdgeRoute struct {
+	Name        string `json:"name"`
+	Listen      string `json:"listen"`
+	MaxSessions int    `json:"max_sessions"`
+}
+
+// EdgeConfig configures the perimeter process. It holds file references and
+// pins only: no internal address, credential or secret value.
+type EdgeConfig struct {
+	LinkListen         string      `json:"link_listen"`
+	Identity           Identity    `json:"identity"`
+	LinkFingerprints   []string    `json:"link_fingerprints"`
+	Routes             []EdgeRoute `json:"routes"`
+	MaxSessions        int         `json:"max_sessions"`
+	MaxIdleLinks       int         `json:"max_idle_links"`
+	PairTimeoutSeconds int         `json:"pair_timeout_seconds"`
+	IdleTimeoutSeconds int         `json:"idle_timeout_seconds"`
+}
+
+// LinkRoute maps a route name to the one internal service it may reach.
+type LinkRoute struct {
+	Name   string `json:"name"`
+	Target string `json:"target"`
+}
+
+// LinkConfig configures the internal process.
+type LinkConfig struct {
+	Gateway            string      `json:"gateway"`
+	GatewayFingerprint string      `json:"gateway_fingerprint"`
+	Identity           Identity    `json:"identity"`
+	Routes             []LinkRoute `json:"routes"`
+	IdleLinks          int         `json:"idle_links"`
+	MaxSessions        int         `json:"max_sessions"`
+	IdleTimeoutSeconds int         `json:"idle_timeout_seconds"`
+}
+
+func decode(path string, v any) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return ErrConfig
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, 64<<10+1))
+	if err != nil || len(data) > 64<<10 {
+		return ErrConfig
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if err = d.Decode(v); err != nil || d.More() {
+		return ErrConfig
+	}
+	return nil
+}
+
+var hostName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$`)
+
+func address(s string) bool { return hostPort(s, 1) }
+
+// listenAddress also accepts port 0, which asks the operating system for a
+// free port (useful for tests and reported in the edge_ready log).
+func listenAddress(s string) bool { return hostPort(s, 0) }
+
+func hostPort(s string, low int) bool {
+	host, port, err := net.SplitHostPort(s)
+	if err != nil || len(s) > 255 {
+		return false
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < low || n > 65535 {
+		return false
+	}
+	return host == "" || net.ParseIP(host) != nil || hostName.MatchString(host)
+}
+
+func fixedPort(s string) bool {
+	_, port, _ := net.SplitHostPort(s)
+	return port != "0"
+}
+
+func bounded(v *int, def, lo, hi int) bool {
+	if *v == 0 {
+		*v = def
+	}
+	return *v >= lo && *v <= hi
+}
+
+func identity(i Identity) bool { return i.Cert != "" && i.Key != "" }
+
+// LoadEdgeConfig reads and validates an edge configuration file.
+func LoadEdgeConfig(path string) (*EdgeConfig, error) {
+	var c EdgeConfig
+	if err := decode(path, &c); err != nil {
+		return nil, err
+	}
+	return &c, c.validate()
+}
+
+func (c *EdgeConfig) validate() error {
+	if !listenAddress(c.LinkListen) || !identity(c.Identity) || len(c.LinkFingerprints) < 1 || len(c.LinkFingerprints) > 4 ||
+		len(c.Routes) < 1 || len(c.Routes) > 32 ||
+		!bounded(&c.MaxSessions, 256, 1, 4096) || !bounded(&c.MaxIdleLinks, 32, 1, 256) ||
+		!bounded(&c.PairTimeoutSeconds, 5, 1, 30) || !bounded(&c.IdleTimeoutSeconds, 300, 10, 3600) {
+		return ErrConfig
+	}
+	for _, p := range c.LinkFingerprints {
+		if !secure.ValidGatewayFingerprint(p) {
+			return ErrConfig
+		}
+	}
+	names, listens := map[string]bool{}, map[string]bool{c.LinkListen: fixedPort(c.LinkListen)}
+	for i := range c.Routes {
+		r := &c.Routes[i]
+		if !routeName.MatchString(r.Name) || !listenAddress(r.Listen) || names[r.Name] || listens[r.Listen] || !bounded(&r.MaxSessions, c.MaxSessions, 1, c.MaxSessions) {
+			return ErrConfig
+		}
+		names[r.Name], listens[r.Listen] = true, fixedPort(r.Listen)
+	}
+	return nil
+}
+
+// LoadLinkConfig reads and validates a link configuration file.
+func LoadLinkConfig(path string) (*LinkConfig, error) {
+	var c LinkConfig
+	if err := decode(path, &c); err != nil {
+		return nil, err
+	}
+	return &c, c.validate()
+}
+
+func (c *LinkConfig) validate() error {
+	if !address(c.Gateway) || !secure.ValidGatewayFingerprint(c.GatewayFingerprint) || !identity(c.Identity) ||
+		len(c.Routes) < 1 || len(c.Routes) > 32 ||
+		!bounded(&c.IdleLinks, 4, 1, 64) || !bounded(&c.MaxSessions, 256, 1, 4096) || !bounded(&c.IdleTimeoutSeconds, 300, 10, 3600) {
+		return ErrConfig
+	}
+	seen := map[string]bool{}
+	for _, r := range c.Routes {
+		if !routeName.MatchString(r.Name) || !address(r.Target) || seen[r.Name] {
+			return ErrConfig
+		}
+		if host, _, _ := net.SplitHostPort(r.Target); host == "" {
+			return ErrConfig
+		}
+		seen[r.Name] = true
+	}
+	return nil
+}
+
+func seconds(n int) time.Duration { return time.Duration(n) * time.Second }
