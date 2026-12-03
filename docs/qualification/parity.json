@@ -2946,12 +2946,13 @@
       "acceptance_journey": "J12",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F657-retention-legal-hold-deletion.json"
+        "docs/qualification/evidence/F657-retention-legal-hold-deletion.json",
+        "docs/qualification/evidence/F658-browser-retention.json"
       ],
       "qualification_blockers": [
         "Authorized Cerberus FTP Server installation and exact edition/version for observed comparison"
       ],
-      "current_limit": "F657 adds a versioned per-partner retention policy, opaque-case legal holds, in-use refusals and two-phase deletion of every stored copy (accepted object, other actors' upload checkpoints, delivery ciphertexts, AS2 envelopes) with size, SHA-256, events and receipts kept, through HTTPS and CLI on real PostgreSQL and custody storage; the database re-checks every rule and nine mutations fail the test. Browser and agent-tool controls, a positive expiry sweep, Linux/Windows runs, backup and replica boundary auditing beyond reconcile, J12 and the Cerberus comparison remain open."
+      "current_limit": "F657 adds a versioned per-partner retention policy, opaque-case legal holds, in-use refusals and two-phase deletion of every stored copy (accepted object, other actors' upload checkpoints, delivery ciphertexts, AS2 envelopes) with size, SHA-256, events and receipts kept, through HTTPS and CLI on real PostgreSQL and custody storage; the database re-checks every rule and nine mutations fail the test. F658 adds the browser Retention tab with exact decoders, meaning-bound keys, permission-gated controls and confirmed deletion, proven in a real renderer with in-memory responses. MCP agent tools, a native served-browser phase, a positive expiry sweep, Linux/Windows runs, backup and replica boundary auditing beyond reconcile, J12 and the Cerberus comparison remain open."
     },
     {
       "id": "O-HISTORY",

@@ -78,6 +78,13 @@ never forced.
 | Delete bytes | `POST …/files/{file}/deletion` | `file-delete --file-id` |
 | Sweep expired | `POST …/retention/sweep` | `retention-sweep --retention-limit` |
 
+The browser **Retention** tab (root accounts with `inspect`, `audit_read` or
+`admin`) shows the policy and one file at a time. It offers only the actions
+the account's permissions allow, removes the delete control while any hold is
+active, and needs an explicit confirmation before deleting. Its commands use
+keys derived from the account and the command's meaning, so a double click
+replays instead of acting twice.
+
 Every write takes an `Idempotency-Key` (`--idempotency-key`). The same key
 with the same meaning replays the stored result. The same key with a
 different meaning is refused with `409 idempotency_conflict`. The contract is
@@ -99,6 +106,6 @@ its paths and schemas equal to the registered routes and Go types.
 - **Platforms.** Unlinking sealed objects is proven locally on macOS
   (APFS); the Linux CI run is owed after push. Windows sealed-object
   removal is not natively proven.
-- **Browser and agent tools.** HTTPS and CLI are implemented. Browser
-  controls and MCP tools for retention are not built yet; deletion through
+- **Agent tools.** HTTPS, CLI and the browser Retention tab are
+  implemented. MCP tools for retention are not built yet; deletion through
   an agent tool would need the same root authority and explicit approval.

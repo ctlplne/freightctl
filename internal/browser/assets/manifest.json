@@ -31,11 +31,11 @@
     },
     {
       "path": "web/src/api.ts",
-      "sha256": "afc57c85cf44343f7c26b96ce5bd07fdf197c62959d946673b0e71f8a6c27353"
+      "sha256": "5b4615bfae73b4132cd18b8db563145ecd49fbff28a68ea28c57feec4a3a72ff"
     },
     {
       "path": "web/src/app.tsx",
-      "sha256": "9ba36c40c10259e52754c70beff59ab359e8c46118805cce7094456136bb0c53"
+      "sha256": "2690e256556053e0524d9c5f878902300c1b99a54f65344ede46b5a64dd47da6"
     },
     {
       "path": "web/src/arrivals-types.ts",
@@ -346,6 +346,14 @@
       "sha256": "3be69f113e14b66719d4fd12406742265276f88b6c1c448b2956934463b3385d"
     },
     {
+      "path": "web/src/retention-types.ts",
+      "sha256": "2209239609c2233706c0fd7134d9ff34bb0d6d55ab78e3de20c67eff71c555c2"
+    },
+    {
+      "path": "web/src/retention.tsx",
+      "sha256": "087726d71617a906d409a6f93ee0df88e7e51432f3352715a2c5d3e711f0b052"
+    },
+    {
       "path": "web/src/schedule-arrivals.tsx",
       "sha256": "309f835c50c1c6861894d5a2a1e74394192424103a1d8accc21d8ed7ac53803f"
     },
@@ -390,8 +398,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "c85c63f3b130c3e9a2a574fa65c48309bb531c2298293fef271d010d6643a833",
-      "size": 977582
+      "sha256": "ff2371422d8538593aab5aa471a9da2ee601087a6a48d32e4135ca998b2fd648",
+      "size": 992178
     },
     {
       "name": "app.js.LEGAL.txt",

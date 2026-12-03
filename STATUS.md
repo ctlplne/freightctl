@@ -5,6 +5,12 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F658](docs/qualification/evidence/F658-browser-retention.json) adds a
+Retention tab in the browser. It shows the policy and one file's state, places
+and releases holds, and deletes only after an explicit confirmation, with no
+delete control while a hold is active. It is tested in a real browser engine
+with canned responses.
+
 [F657](docs/qualification/evidence/F657-retention-legal-hold-deletion.json)
 starts retention. A partner sets how long files must be kept; a legal hold
 freezes one file; deletion finds and removes every stored copy, even another

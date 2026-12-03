@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "F658",
+  "observed_at": "2026-12-03",
+  "base_candidate": "7f37b52",
+  "qualification_claim": false,
+  "scope": "Put the F657 retention policy, per-file view, legal holds and byte deletion in the browser beside HTTPS and CLI.",
+  "first_failures": [
+    "The first harness run could not start: Playwright's bundled headless shell is not downloaded on this machine. As in F641 the harness ran in the installed Brave renderer through FREIGHTCTL_BROWSER_EXECUTABLE; nothing was downloaded.",
+    "Mutation: removing the decoder rule that a held state must carry an active hold failed one of the four retention web tests; restored."
+  ],
+  "contract": "web/src/retention-types.ts decodes the policy, file view and command results exactly: unknown or missing fields, a file or hold bound to another file, a deleted/removing state without its deletion record (or completed_at mismatch), an in_use state without a known reason, a held state without an active hold, a non-lowercase SHA-256, an expiry under one hour or under the minimum, and a result carrying more than the one expected record are all invalid_server_response. Api.setRetentionPolicy/placeLegalHold/releaseLegalHold/deleteFileBytes refuse out-of-bound values before any request and derive Idempotency-Key from tenant, partner, actor and the command's meaning. The Retention tab appears only for root accounts with inspect, audit_read or admin; policy editing needs admin+accounts_manage, holds admin+audit_read, deletion admin+manage_paths; the delete control is absent while any hold is active and disabled until an explicit confirmation. Named refusals (legal_hold_active, retention_period_active, file_in_use_<reason>, file_bytes_deleted, deletion_incomplete_retry, invalid_retention_command) have next-action messages.",
+  "focused_green": {
+    "environment": "Node web tests, TypeScript, esbuild build/--check, and a sandboxed headless Brave renderer with in-memory responses through the real Api validator. No server, database, download or inference for the browser proof.",
+    "web": "294 web tests pass, including 4 retention tests: null policy, exact PUT body, same meaning same key, new meaning or other actor new key; six out-of-bound commands sent nothing; ten inconsistent file views refused; hold, release and deletion bound to the requested file.",
+    "browser": "scripts/retention-browser.mjs records a 30-day/365-day policy as revision 1 with the exact body and key, shows a deletable file, places a hold (state held, no delete control), releases it, requires the confirmation before deleting, shows deleted with three stored objects and no further controls, refuses a corrupt in_use view without a reason, and shows an inspect/read account the state with no controls.",
+    "server": "The same routes' real PostgreSQL/HTTPS behavior is F657's TestRetentionHTTPSNamesEachRefusalAndDeletesOnce."
+  },
+  "limits": "No native served-Chrome/PostgreSQL retention phase yet; the browser proof uses in-memory responses. MCP agent tools, a positive expiry sweep, Linux/Windows runs, backup and replica boundary auditing, J12 and the Cerberus comparison remain open."
+}

@@ -3,6 +3,7 @@ import { ArtifactSend } from "./artifact-send";
 import { ArtifactOnward } from "./artifact-onward";
 import { AuditHistory } from "./audit-history";
 import { Attention } from "./attention";
+import { Retention, retentionAllowed, retentionMessages } from "./retention";
 import { auditHistoryAllowed } from "./audit-history-types";
 import type { ExchangeSourceExpectation } from "./artifact-exchanges-types";
 import { ArtifactEndpointAdmin } from "./artifact-endpoint-admin";
@@ -57,6 +58,7 @@ const name = (path: string) => path.split("/").at(-1) || "/";
 const aborted = (error: unknown) =>
   error instanceof DOMException && error.name === "AbortError";
 const messages: Record<string, string> = {
+  ...retentionMessages,
   invalid_attention_horizon:
     "Choose a look-ahead of one hour to 90 days in whole seconds.",
   invalid_activity_report:
@@ -170,6 +172,7 @@ function App() {
       | "receive"
       | "audit"
       | "attention"
+      | "retention"
       | "send"
       | "onward"
       | "sent"
@@ -744,6 +747,14 @@ function App() {
             >
               Attention
             </button>
+            {retentionAllowed(session) && (
+              <button
+                aria-current={tab === "retention" ? "page" : undefined}
+                onClick={() => setTab("retention")}
+              >
+                Retention
+              </button>
+            )}
             {auditHistoryAllowed(session.identity) && (
               <button
                 aria-current={tab === "audit" ? "page" : undefined}
@@ -1004,6 +1015,8 @@ function App() {
                     ? "Record processing"
                     : tab === "attention"
                       ? "Needs attention"
+                      : tab === "retention"
+                      ? "Retention and legal holds"
                       : tab === "audit"
                       ? "Audit history"
                       : tab === "onward"
@@ -1043,6 +1056,8 @@ function App() {
                     ? "Review approved column mappings,held outputs and separate release outcomes."
                     : tab === "attention"
                       ? "Expiring credentials, stalled reports, undecided deliveries and held files you are allowed to see."
+                      : tab === "retention"
+                      ? "How long files are kept, which are frozen for a case, and deleting stored bytes while keeping the evidence."
                       : tab === "audit"
                       ? "Search recorded action metadata under your current audit permission."
                       : tab === "onward"
@@ -1105,6 +1120,18 @@ function App() {
                     : {})}
                 />
               </div>
+            )}
+            {tab === "retention" && retentionAllowed(session) && (
+              <Retention
+                api={api}
+                session={session}
+                refresh={refresh}
+                onError={reportError}
+                onNotice={(message) => {
+                  setError("");
+                  setNotice(message);
+                }}
+              />
             )}
             {tab === "attention" && (
               <Attention

@@ -22,6 +22,7 @@ import {
   type ActivityReportSchedule,
 } from "./activity-report-types";
 import { asAttention } from "./attention-types";
+import { asFileRetention, asOptionalRetentionPolicy, asRetentionResult, caseReferencePattern, MAX_RETENTION_SECONDS, type FileRetention, type RetentionPolicy, type RetentionResult } from "./retention-types";
 import {
   ApiError,
   asSession,
@@ -116,6 +117,61 @@ export class Api {
     );
     if (auditHistorySessionStamp(this.session) !== original) throw new ApiError("context_changed", 409);
     return result;
+  }
+  // Retention keys are derived from the caller and the command's meaning, so
+  // a repeated click replays the stored result instead of acting twice, and
+  // a different meaning gets a different key.
+  private retentionKey(kind: string, meaning: unknown[]): string {
+    if (!this.session) throw new ApiError("unauthorized", 401);
+    const who = this.session.identity;
+    return `browser-retention-${kind}-` + digestBytes(new TextEncoder().encode(JSON.stringify([who.tenant_id, who.partner_id, who.actor_id, ...meaning])));
+  }
+  private retentionFile(file: string): string {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(file)) throw new ApiError("invalid_retention_command", 400);
+    return file;
+  }
+  async retentionPolicy(signal?: AbortSignal): Promise<RetentionPolicy | null> {
+    return this.request(`${this.prefix}/retention/policy`, { method: "GET", ...(signal ? { signal } : {}) }, asOptionalRetentionPolicy);
+  }
+  async setRetentionPolicy(expectedRevision: number, minimumSeconds: number, expireAfterSeconds: number | null): Promise<RetentionResult> {
+    const valid = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= MAX_RETENTION_SECONDS;
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || !valid(minimumSeconds) ||
+      (expireAfterSeconds !== null && (!valid(expireAfterSeconds) || expireAfterSeconds < 3600 || expireAfterSeconds < minimumSeconds)))
+      throw new ApiError("invalid_retention_command", 400);
+    const body = { expected_revision: expectedRevision, minimum_seconds: minimumSeconds, expire_after_seconds: expireAfterSeconds };
+    return this.request(`${this.prefix}/retention/policy`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.retentionKey("policy", [expectedRevision, minimumSeconds, expireAfterSeconds]) },
+      body: JSON.stringify(body),
+    }, (v) => asRetentionResult(v, "policy"));
+  }
+  async fileRetention(file: string, signal?: AbortSignal): Promise<FileRetention> {
+    const id = this.retentionFile(file);
+    return this.request(`${this.prefix}/files/${id}/retention`, { method: "GET", ...(signal ? { signal } : {}) }, (v) => asFileRetention(v, id));
+  }
+  async placeLegalHold(file: string, caseReference: string): Promise<RetentionResult> {
+    const id = this.retentionFile(file);
+    if (!caseReferencePattern.test(caseReference)) throw new ApiError("invalid_retention_command", 400);
+    return this.request(`${this.prefix}/files/${id}/legal-holds`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.retentionKey("hold", [id, caseReference]) },
+      body: JSON.stringify({ case_reference: caseReference }),
+    }, (v) => asRetentionResult(v, "hold", id));
+  }
+  async releaseLegalHold(file: string, hold: string): Promise<RetentionResult> {
+    const id = this.retentionFile(file), holdID = this.retentionFile(hold);
+    return this.request(`${this.prefix}/legal-holds/${holdID}/release`, {
+      method: "POST",
+      headers: { "Idempotency-Key": this.retentionKey("release", [holdID]) },
+    }, (v) => asRetentionResult(v, "hold", id));
+  }
+  async deleteFileBytes(file: string): Promise<RetentionResult> {
+    const id = this.retentionFile(file);
+    return this.request(`${this.prefix}/files/${id}/deletion`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.retentionKey("delete", [id]) },
+      body: JSON.stringify({ reason: "operator" }),
+    }, (v) => asRetentionResult(v, "deletion", id), 120000);
   }
   private auditOwner() {
     const session = this.session;
