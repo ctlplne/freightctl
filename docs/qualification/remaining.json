@@ -1472,6 +1472,7 @@
         "docs/qualification/evidence/F639-operational-attention.json",
         "docs/qualification/evidence/F640-delivery-and-held-attention.json",
         "docs/qualification/evidence/F641-browser-attention.json",
+        "docs/qualification/evidence/F642-held-file-attention.json",
         "docs/qualification/evidence/F004-virtual-namespace.json",
         "docs/qualification/evidence/F005-sftp-exchange.json",
         "docs/qualification/evidence/F006-upload-checkpoints.json",
@@ -1524,6 +1525,7 @@
         "docs/qualification/evidence/F373-ssh-participant-identity.json"
       ],
       "remaining_details": [
+        "F642 proves held_files end to end with files held and rejected by the real intake policy and check runner: exact state:code details, passed files excluded, no file content, and no cross-account visibility. End-to-end ambiguous/retry delivery ordering, alert delivery and remaining alert kinds remain owed.",
         "F641 adds a browser Attention tab with a strict validator that refuses hidden sections carrying items, proven in Brave with in-memory responses, and prepares a native served-Chrome/PostgreSQL attention phase gated by attention_reads. Native GitHub replay, alert delivery and remaining alert kinds remain owed.",
         "F640 adds delivery_attention (ambiguous/blocked/retry) and held_files (held/rejected/failed checks) to attention under existing domain read authority; a real blocked delivery is listed exactly. End-to-end ambiguous and held cases, alert delivery and remaining alert kinds remain owed.",
         "F639 adds a permission-filtered operational attention list (HTTPS and CLI) for expiring credentials, overdue report schedules with no worker and missed report windows, proven on real PostgreSQL. Alert delivery, metrics, dashboards and attention for failed deliveries, missing files, capacity, quarantine and lost dependencies remain owed.",

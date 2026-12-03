@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "id": "F642",
+  "observed_at": "2026-12-03",
+  "base_candidate": "426dedf",
+  "qualification_claim": false,
+  "scope": "Close the F640 gap for held intake files: prove the attention held_files section end to end with files held and rejected by the real intake policy, custody and check runner.",
+  "first_failures": [
+    "No product defect: the new case passed on its first run against the F640 query. Mutation check: adding 'passed' to the held_files state filter made it fail, listing passed:valid_csv as a third item; restoring the query returned green."
+  ],
+  "contract": "held_files lists only the caller's own held, rejected or failed file checks, as state:code (for example held:awaiting_checks, rejected:invalid_cell), oldest change first, with no label and no file content. A passed file is not listed. Another account in the same partner sees a visible, empty section rather than this account's files.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU, separate per-test database, real local custody storage; no model runtime or local inference.",
+    "checks": "internal/checks TestAttentionListsHeldAndRejectedIntakeFilesForTheirOwnerOnly: an intake CSV policy holds one accepted file, the runner rejects one with a private cell value and passes one; attention lists exactly the held and rejected files with details equal to their check rows, never the private value, and a second provisioned account sees none of them."
+  },
+  "limits": "The ambiguous and retry delivery orderings are still not exercised end to end (ambiguous needs a publishing lease expiry). No alert delivery, missing-file, capacity, quarantine-scanner or lost-dependency sections, native CI replay, publication, deployment or inference."
+}
