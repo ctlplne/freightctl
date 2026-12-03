@@ -589,8 +589,17 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J02",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F569-durable-as2-outbound-preparation.json",
+        "docs/qualification/evidence/F571-approved-as2-https-and-signed-mdn.json",
+        "docs/qualification/evidence/F576-as2-approved-async-receipt-request.json",
+        "docs/qualification/evidence/F585-as2-outbound-enveloped-data.json",
+        "docs/qualification/evidence/F586-as2-stock-mendelson-receipt.json",
+        "docs/qualification/evidence/F593-as2-stock-outbound-async-mdn.json",
+        "docs/qualification/evidence/F594-as2-stock-negative-mdn-refusal.json",
+        "docs/qualification/evidence/F583-as2-contracted-replay.json"
+      ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
       ],
@@ -628,8 +637,17 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J02",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F574-as2-https-inbound-custody.json",
+        "docs/qualification/evidence/F577-as2-inbound-callback-dispatch.json",
+        "docs/qualification/evidence/F579-as2-inbound-signed-format-rejection.json",
+        "docs/qualification/evidence/F587-as2-inbound-enveloped-data.json",
+        "docs/qualification/evidence/F588-as2-stock-mendelson-sender.json",
+        "docs/qualification/evidence/F589-as2-stock-mendelson-async-mdn.json",
+        "docs/qualification/evidence/F590-as2-stock-negative-async-mdn.json",
+        "docs/qualification/evidence/F592-as2-stock-exact-sync-retry.json"
+      ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
       ],
@@ -667,8 +685,15 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J02",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F581-as2-receipt-signer-rollover.json",
+        "docs/qualification/evidence/F582-as2-message-certificate-rollover.json",
+        "docs/qualification/evidence/F584-as2-outbound-receipt-rollover.json",
+        "docs/qualification/evidence/F604-as2-stock-successor-mdn-retry.json",
+        "docs/qualification/evidence/F611-as2-stock-expired-receipt-signer.json",
+        "docs/qualification/evidence/F614-as2-stock-successor-after-cutoff.json"
+      ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
       ],
