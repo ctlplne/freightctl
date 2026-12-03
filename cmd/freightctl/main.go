@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -885,14 +884,9 @@ func newSpanExporter(endpoint, caFile string) (*otlp.Exporter, error) {
 		if err != nil {
 			return nil, errors.New("cannot read OTLP CA file")
 		}
-		pool, err := x509.SystemCertPool()
-		if err != nil || pool == nil {
-			pool = x509.NewCertPool()
-		}
-		if !pool.AppendCertsFromPEM(pemBytes) {
+		if tlsConfig, err = secure.TLSConfigWithRoots(pemBytes); err != nil {
 			return nil, errors.New("OTLP CA file holds no PEM certificate")
 		}
-		tlsConfig.RootCAs = pool
 	}
 	return otlp.New(endpoint, "freightctl", &http.Client{Transport: &http.Transport{TLSClientConfig: tlsConfig, Proxy: nil, MaxIdleConns: 2, IdleConnTimeout: 30 * time.Second}})
 }

@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"crypto/subtle"
 	"io"
 	"log/slog"
 	"net/http"
@@ -84,7 +83,7 @@ func (s *Server) serveMetrics(w http.ResponseWriter, r *http.Request) {
 	header := r.Header.Get("Authorization")
 	const prefix = "Bearer "
 	if len(header) > 600 || !strings.HasPrefix(header, prefix) ||
-		subtle.ConstantTimeCompare([]byte(secure.Digest([]byte(header[len(prefix):]))), []byte(s.metricsDigest)) != 1 {
+		!secure.EqualToken([]byte(secure.Digest([]byte(header[len(prefix):]))), []byte(s.metricsDigest)) {
 		s.reject(r, "metrics_unauthorized")
 		w.Header().Set("WWW-Authenticate", `Bearer realm="freightctl-metrics"`)
 		fail(w, http.StatusUnauthorized, "unauthorized")

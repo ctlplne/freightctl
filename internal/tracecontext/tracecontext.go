@@ -10,9 +10,10 @@ package tracecontext
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/hex"
 	"strings"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
 )
 
 type Span struct {
@@ -39,9 +40,7 @@ func validHex(s string, n int) bool {
 
 func random(n int) string {
 	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		panic(err)
-	}
+	secure.FillRandom(b)
 	return hex.EncodeToString(b)
 }
 

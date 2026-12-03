@@ -106,6 +106,29 @@ func WriteToken(path string) error {
 }
 func TLSConfig() *tls.Config { return &tls.Config{MinVersion: tls.VersionTLS13} }
 
+// TLSConfigWithRoots is TLSConfig trusting the system roots plus every
+// certificate in a public PEM bundle. A bundle with no certificate is an error.
+func TLSConfigWithRoots(pemBytes []byte) (*tls.Config, error) {
+	pool, err := x509.SystemCertPool()
+	if err != nil || pool == nil {
+		pool = x509.NewCertPool()
+	}
+	if !pool.AppendCertsFromPEM(pemBytes) {
+		return nil, errors.New("PEM bundle holds no certificate")
+	}
+	c := TLSConfig()
+	c.RootCAs = pool
+	return c, nil
+}
+
+// FillRandom fills b from the operating system's cryptographic source. It
+// panics if that source fails, as NewID does, rather than emit weak IDs.
+func FillRandom(b []byte) {
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+}
+
 // Development certificate generation is explicit; production must enroll a trusted identity.
 func DevCertificate(certPath, keyPath string) error {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
