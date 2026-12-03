@@ -6,3 +6,7 @@ fb76c4cbc4fb25ba3bf993ef7d5b8bb8daadc354:cmd/freightctl/as2_preparation_integrat
 # commit, file, rule and line.
 061a177447104122a2188ebc869984e02f79a26b:internal/crypto/mfa_test.go:generic-api-key:127
 061a177447104122a2188ebc869984e02f79a26b:web/tests/mfa.test.mjs:generic-api-key:12
+# F672: a deliberately mismatched test seed, the base32 of the ASCII letters
+# "abcdefghijklmnopqrst", used to prove the decoder refuses a link whose key
+# differs. Not a credential. Bound to the one commit, file, rule and line.
+061a177447104122a2188ebc869984e02f79a26b:web/tests/mfa.test.mjs:generic-api-key:56
