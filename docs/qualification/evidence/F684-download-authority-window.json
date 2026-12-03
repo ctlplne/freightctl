@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F684",
+  "observed_at": "2026-12-04",
+  "base_candidate": "0c7a1e5",
+  "qualification_claim": false,
+  "scope": "Follow the F683 slow-download finding: measure the cost of an authorized revision read and copy ordinary HTTPS downloads in the reader's 256 KiB authority window instead of io.Copy's 32 KiB.",
+  "first_failures": [
+    "A temporary probe on real PostgreSQL measured one authorized RevisionReader.ReadAt at about 13 ms for 512 B, 15 ms for 32 KiB and 19 ms for 256 KiB (transaction begin alone about 8 ms): the cost is per read, not per byte.",
+    "http.ServeContent copied through io.Copy's 32 KiB buffer, so a 256 KiB download ran eight full authority transactions; the new window test first failed with 33 reads of 32 KiB for a 1 MiB file."
+  ],
+  "contract": "privateArtifactResponse implements ReadFrom with a 256 KiB buffer, so ServeContent (whole files and ranges) reads at most 256 KiB per authority check, the RevisionReader's own maximum and the bound docs/shares.md already promises for revocation. Every read still rechecks credential, scope, release, share and package state; nothing is cached across reads.",
+  "focused_green": {
+    "environment": "Shared development Mac with other agents; real PostgreSQL at migration 092; httptest TLS listener; no inference.",
+    "unit": "TestArtifactHTTPReadsInWholeAuthorityWindows: a 1 MiB + 5 B revision is served in reads of 256,256,256,256 KiB and 5 B; a bytes=100- range in 256,256,256 KiB and 256 KiB-95 B; bytes exact. Removing ReadFrom fails it (33 reads).",
+    "postgresql": "Interleaved A/B of TestTransferLoadMeasuresThroughputRefusalsAndFailuresSeparately, 24 x 256 KiB at concurrency 4: download p50 0.268 s and 0.303 s without the window, 0.158 s and 0.115 s with it; all four runs passed every workload. 83 affected internal/api integration tests (downloads, ranges and resume, share and package mid-stream recall, browser streaming read gate, WebDAV, namespace, exchanges) passed in 371.9 s.",
+    "log": {
+      "sha256": "97982e433367ea179360a2b677fa87b15dc53b7a0bb71b51252d16832493b7ec",
+      "bytes": 11158
+    }
+  },
+  "findings": [
+    "The 1.9 s download p50 in F683 was mostly shared-machine contention; the per-read authority transaction roughly doubles download latency at 256 KiB, and the window removes most of that."
+  ],
+  "limits": "Relative measurement on one noisy shared machine; no reference hardware or large-file run. SFTP, FTPS and other adapters keep their own read sizes and were not changed. No native CI replay, publication, deployment or inference."
+}

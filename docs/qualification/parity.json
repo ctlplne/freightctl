@@ -3182,7 +3182,8 @@
       "acceptance_journey": "J11",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F683-transfer-load.json"
+        "docs/qualification/evidence/F683-transfer-load.json",
+        "docs/qualification/evidence/F684-download-authority-window.json"
       ],
       "qualification_blockers": [
         "Authorized Cerberus FTP Server installation and exact edition/version for observed comparison"

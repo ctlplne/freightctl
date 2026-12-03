@@ -18,6 +18,20 @@ func (w privateArtifactResponse) WriteHeader(code int) {
 }
 func (w privateArtifactResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
+// artifactReadWindow is the largest read a revision reader admits. Each read
+// is its own authority transaction (about a dozen PostgreSQL round trips), so
+// the copy size sets how often a download pays for one.
+const artifactReadWindow = 256 << 10
+
+// ReadFrom is where http.ServeContent hands over the body copy. Without it the
+// copy uses io.Copy's 32 KiB buffer: eight full authority checks for every
+// 256 KiB sent. Copying in the reader's own 256 KiB window keeps one check per
+// window, which is also the documented revocation bound: access withdrawn
+// mid-stream stops the transfer at its next 256 KiB read.
+func (w privateArtifactResponse) ReadFrom(src io.Reader) (int64, error) {
+	return io.CopyBuffer(struct{ io.Writer }{w.ResponseWriter}, src, make([]byte, artifactReadWindow))
+}
+
 func artifactRevisionETag(file *store.File) string {
 	return `"freightctl-` + file.ID + `-` + file.SHA256 + `"`
 }

@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F684](docs/qualification/evidence/F684-download-authority-window.json) traces
+that slow download. Every read of a stored file re-shows its ticket at the
+door: PostgreSQL rechecks credential, scope and release, about 13 ms however
+much is read. Downloads were reading 32 KiB per check; they now read the
+256 KiB window that revocation is already promised at. Back-to-back runs halve
+download p50; most of the two seconds was a busy shared machine.
+
 [F683](docs/qualification/evidence/F683-transfer-load.json) starts O-LOAD with
 `freightctl transfer-load` ([docs/transfer-load.md](docs/transfer-load.md)), a
 bridge test with a known number of trucks: it reports verified throughput,

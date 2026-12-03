@@ -53,10 +53,18 @@ claim):
 - A credential the server does not know: 3 failures `upload:unauthorized`,
   non-zero exit.
 
-Two findings follow. Downloads of 256 KiB taking about two seconds is slow and
-belongs to the performance reference work. Under oversubscription, admission
-keeps the server correct, but a client that does not back off gets little
-done, so clients should retry `capacity_busy` with backoff.
+Two findings follow. First, downloads were slow. Every read of a stored
+revision is its own authority transaction (credential, scope, release and
+share state checked again in PostgreSQL), about 13 ms on this machine whatever
+the read size. `http.ServeContent` copied in 32 KiB pieces, so one 256 KiB file
+paid for eight checks. Downloads now copy in the reader's 256 KiB window: one
+check per window, the same bound [share links](shares.md) already promise for
+revocation. In back-to-back runs the download p50 fell from 0.27–0.30 s to
+0.12–0.16 s. The earlier 1.9 s was mostly a busier shared machine; the
+measurement is relative, not a performance claim. Second, under
+oversubscription admission keeps the server correct, but a client that does
+not back off gets little done, so clients should retry `capacity_busy` with
+backoff.
 
 Not yet done: a reference machine and published baseline, large files,
 sustained or soak runs, mixed protocols (SFTP, FTPS, tus), server-side resource
