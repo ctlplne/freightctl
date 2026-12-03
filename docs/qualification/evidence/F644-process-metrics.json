@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "F644",
+  "observed_at": "2026-12-03",
+  "base_candidate": "5896e4f",
+  "qualification_claim": false,
+  "scope": "Add an opt-in, token-protected Prometheus metrics endpoint with tenant-free, bounded labels, covering the metrics clause of the GOAL observability requirement.",
+  "first_failures": [
+    "Before this change GET /metrics returned 404 from the router on every configuration; the new HTTPS integration test's scrape and counter assertions could not be met."
+  ],
+  "contract": "GET /metrics is disabled (404) unless serve is given --metrics-token-file naming a protected 32-512 byte printable token; the server keeps only its SHA-256 and compares in constant time, answering 401 with WWW-Authenticate otherwise and 405 to other methods. Request counters and duration histograms are labelled only by registered route pattern, a fixed method vocabulary and status class; at most 4096 label sets, then a dropped counter. Pre-routing refusals (tls_required, capacity_busy, metrics_unauthorized) are counted by reason. Scrape-time gauges cover admission use and capacity, audit slot use, PostgreSQL pool connections, waits, cancellations and acquire time, the last /readyz result, and Go runtime goroutines, heap and GC cycles. Scrapes use their own single slot outside the request slots and are not counted as application traffic. The status recorder implements Unwrap and ReadFrom so ResponseController and streamed copies keep working.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU, separate per-test databases, Go httptest TLS server; no model runtime or local inference.",
+    "unit": "internal/metrics: stable exposition, route/method/class labels, histogram buckets, escaping, arbitrary method folded to OTHER, and the 4096-series bound counting drops.",
+    "https": "internal/api TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers on real PostgreSQL: 404 when unconfigured; 401 without and with a wrong token (counted); 405 for POST; after healthz, readyz, an authorized and an unauthorized attention read and an unmatched route, the scrape shows exact per-pattern 2xx/4xx counts, readiness 1, capacity 8, pool counters and runtime gauges; tenant ID, partner ID, both bearer tokens, the unmatched path and query never appear; every line matches the Prometheus text grammar.",
+    "regression": "The whole internal/api integration package (DAV, tus, downloads, browser, readiness, attention) ran on real PostgreSQL with the status recorder on every request; all tests passed except TestXLSXRecordsHTTPSCookieBearerHeldChecksAndSeparateRelease, which stopped at its precondition 'actual stock XLSX sources required' because the stock-spreadsheet fixtures are produced only in CI. go vet passed."
+  },
+  "limits": "No stock Prometheus server or parser has scraped it yet (none installed locally; not downloaded). No tracing, OpenTelemetry export, structured-log correlation, dashboards, alert rules, custody capacity or per-protocol (SFTP/FTPS/AS2) metrics, native CI replay, publication, deployment or inference."
+}

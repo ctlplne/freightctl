@@ -46,6 +46,11 @@ func (s *Server) readiness(w http.ResponseWriter, r *http.Request) {
 	if !ready {
 		status, code = "not_ready", 503
 	}
+	if ready {
+		s.lastReady.Store(1)
+	} else {
+		s.lastReady.Store(0)
+	}
 	respond(w, code, map[string]any{
 		"status": status, "checks": checks, "audit_signing": audit,
 		"transfer_readiness": "not-qualified",

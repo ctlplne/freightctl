@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/ctlplne/freightctl/internal/assistance"
@@ -16,6 +17,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/checks"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/metrics"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/vpath"
 	"github.com/ctlplne/freightctl/internal/workflow"
@@ -30,6 +32,19 @@ type Server struct {
 	Checks                 *checks.Service
 	BrowserSessionLifetime time.Duration
 	readySlot              chan struct{}
+	metrics                *metrics.Registry
+	metricsDigest          string
+	metricsSlot            chan struct{}
+	lastReady              atomic.Int32
+}
+
+// Options is trusted deployment configuration from the serve command.
+type Options struct {
+	AssistanceEnabled      bool
+	BrowserSessionLifetime time.Duration
+	// MetricsTokenDigest is the SHA-256 hex of the scrape bearer token. Empty
+	// leaves GET /metrics disabled (404).
+	MetricsTokenDigest string
 }
 
 func New(service *custody.Service, audits *audit.Service, enableAssistance ...bool) http.Handler {
@@ -39,10 +54,20 @@ func New(service *custody.Service, audits *audit.Service, enableAssistance ...bo
 
 // The lifetime is trusted deployment configuration, never a login body field.
 func NewWithBrowserLifetime(service *custody.Service, audits *audit.Service, enabled bool, lifetime time.Duration) http.Handler {
+	return NewWithOptions(service, audits, Options{AssistanceEnabled: enabled, BrowserSessionLifetime: lifetime})
+}
+
+func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) http.Handler {
+	enabled, lifetime := o.AssistanceEnabled, o.BrowserSessionLifetime
+	if o.MetricsTokenDigest != "" && !validDigest(o.MetricsTokenDigest) {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "metrics_configuration_invalid") })
+	}
 	if lifetime < time.Second || lifetime > 10*time.Minute || lifetime%time.Second != 0 {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
-	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime}
+	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
+		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1)}
+	s.lastReady.Store(-1)
 	s.Assistance = &assistance.Service{DB: service.DB, Enabled: enabled}
 	s.Checks = &checks.Service{Custody: service}
 	m := http.NewServeMux()
@@ -325,16 +350,26 @@ func NewWithBrowserLifetime(service *custody.Service, audits *audit.Service, ena
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		if r.TLS == nil {
+			s.metrics.Reject("tls_required")
 			fail(w, http.StatusBadRequest, "tls_required")
+			return
+		}
+		// Scrapes have their own slot so a saturated server can still say so.
+		if r.URL.Path == "/metrics" {
+			s.serveMetrics(w, r)
 			return
 		}
 		select {
 		case s.slots <- struct{}{}:
 			defer func() { <-s.slots }()
 		default:
+			s.metrics.Reject("capacity_busy")
 			fail(w, http.StatusServiceUnavailable, "capacity_busy")
 			return
 		}
+		started, recorder, routed := time.Now(), &statusRecorder{ResponseWriter: w}, r
+		defer func() { s.metrics.Observe(routed.Pattern, r.Method, recorder.Status(), time.Since(started)) }()
+		w = recorder
 		if !prepareDAVRequest(w, r) {
 			return
 		}
@@ -344,6 +379,7 @@ func NewWithBrowserLifetime(service *custody.Service, audits *audit.Service, ena
 		}
 		request, ok := s.authenticateBrowser(w, effective)
 		if ok {
+			routed = request
 			m.ServeHTTP(w, request)
 		}
 	})

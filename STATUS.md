@@ -5,6 +5,12 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F644](docs/qualification/evidence/F644-process-metrics.json) adds opt-in
+`GET /metrics` in Prometheus text format, behind a scrape token. It counts
+requests by route pattern, never by tenant or file, and shows admission,
+database pool, readiness and runtime gauges. Tracing, dashboards and alert
+rules are open.
+
 [F643](docs/qualification/evidence/F643-delivery-attention-ordering.json)
 proves deliveries needing a decision are listed ambiguous first, then blocked,
 then retry, with exact attempt counts; finished deliveries are not listed.

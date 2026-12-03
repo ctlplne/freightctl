@@ -203,6 +203,7 @@ func run(args []string) error {
 	contextHash := f.String("context-hash", "", "exact reviewed disclosure context SHA-256")
 	aiEnabled := f.Bool("ai-enabled", false, "opt in to requests to explicitly registered inference endpoints; disabled by default")
 	browserSessionSeconds := f.Int("browser-session-seconds", 600, "browser session lifetime in seconds, 1 to 600; new login required after expiry")
+	metricsToken := f.String("metrics-token-file", "", "protected bearer token reference that enables GET /metrics for scrapers; empty leaves metrics disabled")
 	exchangeID := f.String("exchange-id", "", "exact artifact receive-view UUID")
 	prepareExchangeIntegrity := f.Bool("prepare-integrity-report", false, "include a report command after verified exchange-download")
 	exchangeEndpoint := f.String("exchange-endpoint-id", "", "registered artifact receive endpoint UUID")
@@ -747,7 +748,13 @@ func run(args []string) error {
 			handler, err = configureAS2Callback(ctx, service, *tenant, *partner, *token, *deliveryID, *deliveryHash)
 		default:
 			audits := &audit.Service{DB: db, KeyFile: *auditKey, MaxEvents: *auditMaxEvents, MaxBytes: *auditMaxBytes}
-			handler = api.NewWithBrowserLifetime(service, audits, *aiEnabled, time.Duration(*browserSessionSeconds)*time.Second)
+			options := api.Options{AssistanceEnabled: *aiEnabled, BrowserSessionLifetime: time.Duration(*browserSessionSeconds) * time.Second}
+			if *metricsToken != "" {
+				if options.MetricsTokenDigest, err = metricsTokenDigest(*metricsToken); err != nil {
+					return err
+				}
+			}
+			handler = api.NewWithOptions(service, audits, options)
 		}
 		if err != nil {
 			return err
@@ -814,4 +821,24 @@ func writeArtifact(path string, value any) error {
 	}
 	defer d.Close()
 	return durablefs.SyncDirectory(d)
+}
+
+// metricsTokenDigest reads a scrape token and keeps only its SHA-256. The
+// token must be 32 to 512 printable non-space ASCII bytes, so a scraper's
+// credentials file and the server agree byte for byte.
+func metricsTokenDigest(path string) (string, error) {
+	secret, err := secure.ReadSecret(path, 512)
+	if err != nil {
+		return "", errors.New("metrics token must be a protected regular file of at most 512 bytes")
+	}
+	defer secret.Close()
+	if len(secret.Bytes) < 32 {
+		return "", errors.New("metrics token must be at least 32 bytes; create one with freightctl token --token-file")
+	}
+	for _, c := range secret.Bytes {
+		if c <= ' ' || c > '~' {
+			return "", errors.New("metrics token must be printable ASCII without spaces or line breaks")
+		}
+	}
+	return secure.Digest(secret.Bytes), nil
 }

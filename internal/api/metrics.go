@@ -1,0 +1,127 @@
+package api
+
+import (
+	"crypto/subtle"
+	"io"
+	"net/http"
+	"runtime/metrics"
+	"strings"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	telemetry "github.com/ctlplne/freightctl/internal/metrics"
+)
+
+func validDigest(v string) bool {
+	if len(v) != 64 {
+		return false
+	}
+	for _, c := range v {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// statusRecorder remembers the status code for metrics. Unwrap keeps
+// http.ResponseController (flush, deadlines) working for streaming handlers.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	if r.status == 0 {
+		r.status = code
+	}
+	r.ResponseWriter.WriteHeader(code)
+}
+func (r *statusRecorder) Write(b []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	return r.ResponseWriter.Write(b)
+}
+func (r *statusRecorder) ReadFrom(src io.Reader) (int64, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	return io.Copy(r.ResponseWriter, src)
+}
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+func (r *statusRecorder) Status() int {
+	if r.status == 0 {
+		return http.StatusOK
+	}
+	return r.status
+}
+
+var runtimeSamples = []struct{ source, name, help string }{
+	{"/sched/goroutines:goroutines", "go_goroutines", "Live goroutines."},
+	{"/memory/classes/heap/objects:bytes", "go_heap_objects_bytes", "Bytes in live and not-yet-swept heap objects."},
+	{"/memory/classes/total:bytes", "go_memory_total_bytes", "All memory mapped by the Go runtime."},
+	{"/gc/cycles/total:gc-cycles", "go_gc_cycles_total", "Completed garbage collection cycles."},
+}
+
+// serveMetrics answers a Prometheus scrape. It is disabled unless the serve
+// command was given a protected scrape token, and it never shows tenant data:
+// only process-wide counts by registered route pattern, capacity and pool use.
+func (s *Server) serveMetrics(w http.ResponseWriter, r *http.Request) {
+	if s.metricsDigest == "" {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", "GET")
+		fail(w, http.StatusMethodNotAllowed, "method_not_allowed")
+		return
+	}
+	header := r.Header.Get("Authorization")
+	const prefix = "Bearer "
+	if len(header) > 600 || !strings.HasPrefix(header, prefix) ||
+		subtle.ConstantTimeCompare([]byte(secure.Digest([]byte(header[len(prefix):]))), []byte(s.metricsDigest)) != 1 {
+		s.metrics.Reject("metrics_unauthorized")
+		w.Header().Set("WWW-Authenticate", `Bearer realm="freightctl-metrics"`)
+		fail(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	select {
+	case s.metricsSlot <- struct{}{}:
+		defer func() { <-s.metricsSlot }()
+	default:
+		fail(w, http.StatusServiceUnavailable, "metrics_scrape_busy")
+		return
+	}
+	gauges := []telemetry.Gauge{
+		{Name: "freightctl_http_in_flight", Help: "Admitted HTTPS requests now running.", Value: float64(len(s.slots))},
+		{Name: "freightctl_http_capacity", Help: "HTTPS admission slots; further requests get 503 capacity_busy.", Value: float64(cap(s.slots))},
+		{Name: "freightctl_audit_in_flight", Help: "Audit export or report requests now running.", Value: float64(len(s.auditSlots))},
+		{Name: "freightctl_readiness_last_probe", Help: "Last /readyz result: 1 ready, 0 not ready, -1 never probed. Ready is not proof that a partner transfer completes.", Value: float64(s.lastReady.Load())},
+	}
+	if s.Service != nil && s.Service.DB != nil && s.Service.DB.Pool != nil {
+		st := s.Service.DB.Pool.Stat()
+		gauges = append(gauges,
+			telemetry.Gauge{Name: "freightctl_db_pool_connections", Help: "PostgreSQL pool connections by state.", Labels: [][2]string{{"state", "acquired"}}, Value: float64(st.AcquiredConns())},
+			telemetry.Gauge{Name: "freightctl_db_pool_connections", Labels: [][2]string{{"state", "idle"}}, Value: float64(st.IdleConns())},
+			telemetry.Gauge{Name: "freightctl_db_pool_connections", Labels: [][2]string{{"state", "constructing"}}, Value: float64(st.ConstructingConns())},
+			telemetry.Gauge{Name: "freightctl_db_pool_max_connections", Help: "PostgreSQL pool connection ceiling.", Value: float64(st.MaxConns())},
+			telemetry.Gauge{Name: "freightctl_db_pool_acquires_total", Help: "Successful pool acquisitions.", Value: float64(st.AcquireCount()), Counter: true},
+			telemetry.Gauge{Name: "freightctl_db_pool_waited_acquires_total", Help: "Acquisitions that had to wait for a free connection; rising values mean the pool is a bottleneck.", Value: float64(st.EmptyAcquireCount()), Counter: true},
+			telemetry.Gauge{Name: "freightctl_db_pool_canceled_acquires_total", Help: "Acquisitions abandoned because the request context ended.", Value: float64(st.CanceledAcquireCount()), Counter: true},
+			telemetry.Gauge{Name: "freightctl_db_pool_acquire_seconds_total", Help: "Total time spent acquiring connections.", Value: st.AcquireDuration().Seconds(), Counter: true},
+		)
+	}
+	samples := make([]metrics.Sample, len(runtimeSamples))
+	for i, m := range runtimeSamples {
+		samples[i].Name = m.source
+	}
+	metrics.Read(samples)
+	for i, m := range runtimeSamples {
+		if samples[i].Value.Kind() == metrics.KindUint64 {
+			gauges = append(gauges, telemetry.Gauge{Name: m.name, Help: m.help, Value: float64(samples[i].Value.Uint64()), Counter: strings.HasSuffix(m.name, "_total")})
+		}
+	}
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_ = s.metrics.Write(w, gauges)
+}
