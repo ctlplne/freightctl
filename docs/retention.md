@@ -78,6 +78,12 @@ never forced.
 | Delete bytes | `POST …/files/{file}/deletion` | `file-delete --file-id` |
 | Sweep expired | `POST …/retention/sweep` | `retention-sweep --retention-limit` |
 
+Agents use the same calls as MCP tools (`retention_policy`,
+`set_retention_policy`, `file_retention`, `place_legal_hold`,
+`release_legal_hold`, `delete_file_bytes`) under their own credential.
+`delete_file_bytes` must also name the file's SHA-256, so an agent can only
+delete the exact revision it looked at.
+
 The browser **Retention** tab (root accounts with `inspect`, `audit_read` or
 `admin`) shows the policy and one file at a time. It offers only the actions
 the account's permissions allow, removes the delete control while any hold is
@@ -106,6 +112,6 @@ its paths and schemas equal to the registered routes and Go types.
 - **Platforms.** Unlinking sealed objects is proven locally on macOS
   (APFS); the Linux CI run is owed after push. Windows sealed-object
   removal is not natively proven.
-- **Agent tools.** HTTPS, CLI and the browser Retention tab are
-  implemented. MCP tools for retention are not built yet; deletion through
-  an agent tool would need the same root authority and explicit approval.
+- **Sweeps by agents.** Agents get policy, file view, holds and deletion
+  as MCP tools under their own credential, but not the expiry sweep, which
+  stays an operator job (HTTPS or CLI).

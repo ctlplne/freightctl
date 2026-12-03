@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "F659",
+  "observed_at": "2026-12-03",
+  "base_candidate": "025e17e",
+  "qualification_claim": false,
+  "scope": "Give agents the F657 retention calls as MCP tools under their own credential, with the same authority, idempotency and database re-checks as HTTPS, CLI and the browser.",
+  "first_failures": [
+    "The catalog unit test refused the ordinary set_retention_policy fixture: the strict MCP wire gate refuses JSON null everywhere, so expire_after_seconds:null could never be sent. The tool schema now omits it for no expiry; the HTTPS contract keeps null.",
+    "Mutation: removing the SHA-256 binding in delete_file_bytes let a call naming the wrong digest delete the file, failing TestMCPRetentionToolsUseTheAgentsOwnAuthority; restored."
+  ],
+  "contract": "exchange-tools-v23 has 53 tools. Six are retention: retention_policy and file_retention (read-only), set_retention_policy, place_legal_hold and release_legal_hold (state-changing, not destructive), delete_file_bytes (the only destructive one). All take strict schemas with no ambient tenant, actor or approval fields and use the agent's own credential; writes take request_key with the same replay and conflict rules as HTTPS. delete_file_bytes requires the file's recorded SHA-256 (files are immutable, so the binding cannot go stale), then runs the same two-phase custody deletion. The expiry sweep is not an agent tool.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback (512 MiB, one CPU), real HTTPS test server and the official Go MCP SDK client; no inference.",
+    "unit": "TestMCPToolSchemasBindOrdinaryRequestsAndExcludeAmbientAuthority covers 53 tools, ordinary arguments for each new tool, refusal of tenant_id/sender_actor_id/approved/credentials/url/execute, and pins the retention annotations.",
+    "mcp": "TestMCPRetentionToolsUseTheAgentsOwnAuthority: unset policy reads null, set policy without expiry, an inspect/read agent cannot set policy (permission_denied) but can read the file view, hold blocks deletion (legal_hold_active), release, a wrong SHA-256 is refused (revision_conflict) and an inspect agent's deletion is refused (permission_denied) with the state unchanged, deletion succeeds and replays, the bytes are no longer downloadable, and a tenant_id argument is refused by the schema.",
+    "regressions": "The existing namespace-receipt MCP journey and the HTTPS and contract retention tests pass with the 53-tool catalog."
+  },
+  "limits": "No native or third-party MCP host was used beyond the official Go SDK client. Agent deletion relies on the agent credential's own root admin and manage_paths; there is no separate human approval step for agent deletions. Positive expiry sweep, Linux/Windows runs, backup and replica boundary auditing, J12 and the Cerberus comparison remain open."
+}

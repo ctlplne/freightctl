@@ -143,9 +143,11 @@
         "docs/qualification/evidence/F529-guarded-onward-recovery-batch.json",
         "docs/qualification/evidence/F532-native-source-security-reviewed-onward.json",
         "docs/qualification/evidence/F657-retention-legal-hold-deletion.json",
-        "docs/qualification/evidence/F658-browser-retention.json"
+        "docs/qualification/evidence/F658-browser-retention.json",
+        "docs/qualification/evidence/F659-mcp-retention-tools.json"
       ],
       "remaining_details": [
+        "F659 gives agents six retention MCP tools under their own credential (exchange-tools-v23, 53 tools); deletion must name the file's SHA-256 and the database re-checks holds, period and use. The stock Go MCP client journey passes on real PostgreSQL; the expiry sweep stays operator-only.",
         "F658 puts retention in the browser: policy, one-file view, legal holds and confirmed deletion, with exact decoders and keys bound to the account and the command's meaning. 294 web tests and a real-renderer harness pass with in-memory responses; a native served-browser/PostgreSQL phase and MCP tools remain owed.",
         "F657 starts retention: versioned policy, legal holds and two-phase byte deletion that finds every stored copy, including other actors' upload checkpoints, through an isolated NOLOGIN NOBYPASSRLS reader that never reads credential hashes. Deleted files stay unavailable everywhere and keep their evidence. HTTPS, CLI and the contract test pass on real PostgreSQL; nine mutations fail the test. Browser and MCP controls, a positive sweep, Linux/Windows runs and backup/replica boundary auditing remain owed.",
         "F006 adds immutable checkpoints, exact receipts and persistent storage/parent/authority binding. Finish approved cleanup/recovery/rebinding, scalable reservations/fairness, protected retention, journal chaining/rebuild, larger exports and remaining crash/commit boundaries.",

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -104,4 +105,41 @@ func retentionStatus(err error) (int, string, bool) {
 		return 503, "deletion_incomplete_retry", true
 	}
 	return 0, "", false
+}
+
+// mcpRetention gives agents the same retention calls as HTTPS and CLI under
+// their own credential. Deletion must also name the file's SHA-256, so an
+// agent can only delete the exact revision it inspected; files are
+// immutable, so that binding cannot go stale.
+func (s *Server) mcpRetention(ctx context.Context, scope store.Scope, name string, args mcpToolArguments) (any, error) {
+	switch name {
+	case "freightctl.retention_policy":
+		policy, err := s.Service.DB.RetentionPolicy(ctx, scope)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"policy": policy}, nil
+	case "freightctl.set_retention_policy":
+		var request store.RetentionPolicyCommand
+		if workflow.Decode(args.Request, &request) != nil {
+			return nil, store.ErrRetentionInput
+		}
+		return s.Service.DB.SetRetentionPolicy(ctx, scope, args.Key, request)
+	case "freightctl.file_retention":
+		return s.Service.DB.FileRetention(ctx, scope, args.File)
+	case "freightctl.place_legal_hold":
+		return s.Service.DB.PlaceLegalHold(ctx, scope, args.Key, args.File, args.CaseReference)
+	case "freightctl.release_legal_hold":
+		return s.Service.DB.ReleaseLegalHold(ctx, scope, args.Key, args.Hold)
+	case "freightctl.delete_file_bytes":
+		view, err := s.Service.DB.FileRetention(ctx, scope, args.File)
+		if err != nil {
+			return nil, err
+		}
+		if view.SHA256 != args.SHA256 {
+			return nil, store.ErrRevision
+		}
+		return s.Service.DeleteFile(ctx, scope, args.Key, args.File, "operator")
+	}
+	return nil, store.ErrRetentionInput
 }

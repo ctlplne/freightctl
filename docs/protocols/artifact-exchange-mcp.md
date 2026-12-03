@@ -53,8 +53,9 @@ same-origin CSRF protection. Tool-list results are private and immediately stale
 | `prepare_onward`, `start_onward` | Review an owned artifact/approved ordered workflow,then atomically record ordinary intents under the exact review. |
 | `onward_status`, `work_onward` | Inspect or execute one ordinary step only with the original reviewed-start receipt and exact run binding. |
 | `reconcile_onward` | Read an uncertain delivery's exact registered final file and record the scoped observation under its original key. |
+| `retention_policy`, `set_retention_policy`, `file_retention`, `place_legal_hold`, `release_legal_hold`, `delete_file_bytes` | The [retention](../retention.md) calls under the agent's own root authority. Omit `expire_after_seconds` for no expiry. `delete_file_bytes` must name the file's recorded SHA-256, so an agent deletes only the exact revision it inspected; the database still re-checks holds, the minimum period and in-use state. Deletion is the only destructive retention tool and cannot be undone. |
 
-The current implementation is `exchange-tools-v22` with 47 tools. `reconcile_onward`
+The current implementation is `exchange-tools-v23` with 53 tools. `reconcile_onward`
 can contact the approved receiver to read exact bytes and can update the local
 journal. Its annotations reflect both effects. [Onward recovery](artifact-onward.md)
 

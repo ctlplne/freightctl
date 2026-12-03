@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F659](docs/qualification/evidence/F659-mcp-retention-tools.json) lets agents
+use retention through six MCP tools with their own credential. An agent can
+delete a file only by naming its exact SHA-256, so it cannot delete something
+other than what it looked at.
+
 [F658](docs/qualification/evidence/F658-browser-retention.json) adds a
 Retention tab in the browser. It shows the policy and one file's state, places
 and releases holds, and deletes only after an explicit confirmation, with no
