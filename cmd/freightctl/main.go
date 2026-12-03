@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -23,6 +24,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/durablefs"
 	"github.com/ctlplne/freightctl/internal/ftpsd"
+	"github.com/ctlplne/freightctl/internal/otlp"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 	"github.com/ctlplne/freightctl/internal/sftpd"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -204,6 +206,8 @@ func run(args []string) error {
 	contextHash := f.String("context-hash", "", "exact reviewed disclosure context SHA-256")
 	aiEnabled := f.Bool("ai-enabled", false, "opt in to requests to explicitly registered inference endpoints; disabled by default")
 	browserSessionSeconds := f.Int("browser-session-seconds", 600, "browser session lifetime in seconds, 1 to 600; new login required after expiry")
+	otlpEndpoint := f.String("otlp-traces-endpoint", "", "OTLP/HTTP JSON traces URL (https, or http on a loopback IP) that receives one span per request; empty disables export")
+	otlpCA := f.String("otlp-ca-file", "", "PEM CA bundle trusted for an https OTLP endpoint, in addition to system roots")
 	logFormat := f.String("log-format", "json", "serve request log on stderr: json, text or off")
 	metricsToken := f.String("metrics-token-file", "", "protected bearer token reference that enables GET /metrics for scrapers; empty leaves metrics disabled")
 	exchangeID := f.String("exchange-id", "", "exact artifact receive-view UUID")
@@ -762,6 +766,14 @@ func run(args []string) error {
 		default:
 			audits := &audit.Service{DB: db, KeyFile: *auditKey, MaxEvents: *auditMaxEvents, MaxBytes: *auditMaxBytes}
 			options := api.Options{AssistanceEnabled: *aiEnabled, BrowserSessionLifetime: time.Duration(*browserSessionSeconds) * time.Second, Logger: slog.New(logs)}
+			if *otlpEndpoint != "" {
+				exporter, err := newSpanExporter(*otlpEndpoint, *otlpCA)
+				if err != nil {
+					return err
+				}
+				defer exporter.Close()
+				options.Spans = exporter
+			}
 			if *metricsToken != "" {
 				if options.MetricsTokenDigest, err = metricsTokenDigest(*metricsToken); err != nil {
 					return err
@@ -854,4 +866,33 @@ func metricsTokenDigest(path string) (string, error) {
 		}
 	}
 	return secure.Digest(secret.Bytes), nil
+}
+
+// newSpanExporter trusts system roots plus an optional PEM bundle. The CA file
+// is public material, read with a size bound.
+func newSpanExporter(endpoint, caFile string) (*otlp.Exporter, error) {
+	if err := otlp.ValidateEndpoint(endpoint); err != nil {
+		return nil, err
+	}
+	tlsConfig := secure.TLSConfig()
+	if caFile != "" {
+		f, err := os.Open(caFile)
+		if err != nil {
+			return nil, errors.New("cannot open OTLP CA file")
+		}
+		defer f.Close()
+		pemBytes, err := io.ReadAll(io.LimitReader(f, 1<<20))
+		if err != nil {
+			return nil, errors.New("cannot read OTLP CA file")
+		}
+		pool, err := x509.SystemCertPool()
+		if err != nil || pool == nil {
+			pool = x509.NewCertPool()
+		}
+		if !pool.AppendCertsFromPEM(pemBytes) {
+			return nil, errors.New("OTLP CA file holds no PEM certificate")
+		}
+		tlsConfig.RootCAs = pool
+	}
+	return otlp.New(endpoint, "freightctl", &http.Client{Transport: &http.Transport{TLSClientConfig: tlsConfig, Proxy: nil, MaxIdleConns: 2, IdleConnTimeout: 30 * time.Second}})
 }

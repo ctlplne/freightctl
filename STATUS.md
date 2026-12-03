@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F652](docs/qualification/evidence/F652-otlp-span-export.json) sends one
+OpenTelemetry span per request to a collector, carrying route patterns only.
+A full queue drops spans instead of slowing transfers. The stock-collector CI
+check has not run yet.
+
 [F651](docs/qualification/evidence/F651-stock-prometheus-preparation.json)
 prepares a CI check where real Prometheus (pinned image) validates the rules
 and scrapes freightctl over TLS with the token. It has not run yet.

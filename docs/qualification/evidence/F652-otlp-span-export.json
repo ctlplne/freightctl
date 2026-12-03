@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "F652",
+  "observed_at": "2026-12-03",
+  "base_candidate": "9e874cd",
+  "qualification_claim": false,
+  "scope": "Export one OpenTelemetry span per request over OTLP/HTTP JSON, completing the OpenTelemetry-integration clause of the GOAL observability requirement once the stock collector run is green.",
+  "first_failures": [
+    "Before this change no span left the process; the new HTTPS integration test's collector received nothing."
+  ],
+  "contract": "serve --otlp-traces-endpoint enables internal/otlp: https anywhere (system roots plus optional --otlp-ca-file, TLS 1.3 minimum, no redirects, no proxy) or plain http only to a numeric loopback IP; URLs with credentials, query or fragment are refused. Each admitted request except metrics scrapes offers a SERVER span with the W3C trace and span IDs (and parent when continued), name 'METHOD route-pattern', http.request.method, http.route, http.response.status_code and error status for 5xx. Offer never blocks: a 2048-span queue drops and counts when full; batches of at most 256 leave every 2 s with a 5 s timeout; shutdown flushes. freightctl_otlp_spans_total{outcome} reports exported, dropped and failed.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU, Go httptest TLS server and in-process HTTP collector; no model runtime, no collector image locally, no local inference.",
+    "unit": "internal/otlp under -race: OTLP JSON mapping (hex IDs, string nanos, intValue string, SERVER kind, error status, service.name), endpoint rules (6 refusals, 3 acceptances), 300 spans batched and flushed on close, a 503 collector counted as failed, and a blocked collector making Offer drop instead of block.",
+    "https": "TestRequestSpansReachTheCollectorWithoutTenantIdentifiers: a /healthz call with the W3C example traceparent and an authorized attention read produce exactly two spans (the scrape none); the first continues trace 4bf92f... with parent 00f067aa0ba902b7, the second is named by its route pattern; tenant ID, partner ID, both bearer values and the query never reach the collector; exported=2, dropped=0, failed=0.",
+    "stock_preparation": "TestStockOpenTelemetryCollectorReceivesRequestSpans (tags integration,otelpeer) and an observability workflow job run digest-pinned otel/opentelemetry-collector 0.166.0 in a read-only 512 MiB one-CPU container with the OTLP HTTP receiver and detailed debug exporter; go vet and actionlint pass locally. Not yet run."
+  },
+  "limits": "Stock collector acceptance is owed until the native GitHub run is terminal and green. No outbound propagation on deliveries, AS2 or MCP calls, no OTLP protobuf or gRPC, no collector authentication headers, no SFTP/FTPS spans, dashboards, Alertmanager delivery, publication, deployment or inference."
+}

@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
-	"log/slog"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -19,6 +19,7 @@ import (
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/metrics"
+	"github.com/ctlplne/freightctl/internal/otlp"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/tracecontext"
 	"github.com/ctlplne/freightctl/internal/vpath"
@@ -39,6 +40,7 @@ type Server struct {
 	metricsSlot            chan struct{}
 	lastReady              atomic.Int32
 	log                    *slog.Logger
+	spans                  *otlp.Exporter
 }
 
 // Options is trusted deployment configuration from the serve command.
@@ -50,6 +52,8 @@ type Options struct {
 	MetricsTokenDigest string
 	// Logger receives one structured line per request. Nil discards them.
 	Logger *slog.Logger
+	// Spans, when set, receives one finished span per admitted request.
+	Spans *otlp.Exporter
 }
 
 func New(service *custody.Service, audits *audit.Service, enableAssistance ...bool) http.Handler {
@@ -71,7 +75,7 @@ func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) 
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
 	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
-		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger}
+		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -384,6 +388,10 @@ func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) 
 			elapsed := time.Since(started)
 			s.metrics.Observe(routed.Pattern, r.Method, recorder.Status(), elapsed)
 			s.logRequest(r.Context(), id, routed.Pattern, r.Method, recorder.Status(), elapsed)
+			if span, ok := tracecontext.From(r.Context()); ok && s.spans != nil {
+				s.spans.Offer(otlp.Span{TraceID: span.TraceID, SpanID: span.SpanID, ParentID: span.ParentID, Route: metrics.Route(routed.Pattern),
+					Method: metrics.Method(r.Method), Status: recorder.Status(), Start: started, End: started.Add(elapsed)})
+			}
 		}()
 		w = recorder
 		if !prepareDAVRequest(w, r) {

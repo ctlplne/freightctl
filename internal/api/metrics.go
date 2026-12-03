@@ -147,6 +147,14 @@ func (s *Server) serveMetrics(w http.ResponseWriter, r *http.Request) {
 	} else {
 		gauges = append(gauges, up("custody_storage", false))
 	}
+	if s.spans != nil {
+		for _, c := range []struct {
+			outcome string
+			value   uint64
+		}{{"exported", s.spans.Exported.Load()}, {"dropped", s.spans.Dropped.Load()}, {"failed", s.spans.Failed.Load()}} {
+			gauges = append(gauges, telemetry.Gauge{Name: "freightctl_otlp_spans_total", Help: "Request spans by export outcome; dropped means the bounded queue was full, failed means the collector refused or was unreachable.", Labels: [][2]string{{"outcome", c.outcome}}, Value: float64(c.value), Counter: true})
+		}
+	}
 	samples := make([]metrics.Sample, len(runtimeSamples))
 	for i, m := range runtimeSamples {
 		samples[i].Name = m.source

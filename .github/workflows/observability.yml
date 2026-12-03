@@ -1,4 +1,4 @@
-name: Stock Prometheus observability
+name: Stock Prometheus and OpenTelemetry observability
 
 on:
   push:
@@ -67,3 +67,38 @@ jobs:
       - name: Stock promtool rules and exposition, stock Prometheus TLS bearer scrape
         run: |
           sh scripts/go.sh test -timeout=10m -tags=integration,prometheuspeer -run '^TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint$' -count=1 -v ./internal/api
+
+  stock-opentelemetry-collector:
+    name: Stock OpenTelemetry Collector OTLP/HTTP spans (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+      FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+      # otel/opentelemetry-collector 0.166.0 multi-architecture index, pinned by digest.
+      FREIGHTCTL_OTEL_COLLECTOR_IMAGE: otel/opentelemetry-collector@sha256:5dfb40297a8da893e4e9b6b98d3ddbdd9082f73611170d6381e355e08b235334
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: "1.27.4"
+          cache: false
+      - name: Exact stock collector identity
+        run: |
+          docker pull "$FREIGHTCTL_OTEL_COLLECTOR_IMAGE"
+          docker image inspect --format '{{.Architecture}} {{.Os}} {{index .RepoDigests 0}}' "$FREIGHTCTL_OTEL_COLLECTOR_IMAGE"
+          docker run --rm "$FREIGHTCTL_OTEL_COLLECTOR_IMAGE" --version
+      - name: Task-owned loopback PostgreSQL
+        run: python3 scripts/dev-db.py
+      - name: Stock collector receives OTLP/HTTP JSON request spans
+        run: |
+          sh scripts/go.sh test -timeout=10m -tags=integration,otelpeer -run '^TestStockOpenTelemetryCollectorReceivesRequestSpans$' -count=1 -v ./internal/api
