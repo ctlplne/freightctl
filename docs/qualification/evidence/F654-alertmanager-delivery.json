@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "F654",
+  "observed_at": "2026-12-03",
+  "base_candidate": "b4c5482",
+  "qualification_claim": false,
+  "scope": "Ship an Alertmanager routing example so shipped Prometheus alerts reach a person, checked structurally now and end to end through stock Prometheus and stock Alertmanager in CI.",
+  "first_failures": [
+    "The new routing check failed first on the real rule file: 'FreightctlMetricsSeriesDropped severity \"info\" has no explicit route'. The info alert only reached a receiver by falling through to the root default; an explicit info route to freightctl-ticket (24h repeat) was added and the test returned green.",
+    "Mutation checks each failed the test and were restored: an inline receiver url, follow_redirects true, critical routed to freightctl-ticket ('critical must page and warning must not'), and an inhibit rule with empty equal labels ('would silence every instance')."
+  ],
+  "contract": "deploy/alertmanager/freightctl-alertmanager.yml (JSON flow YAML) groups by alertname and dependency, routes Freightctl* critical to freightctl-page (1h repeat) and warning/info to freightctl-ticket, mutes FreightctlNotReady while FreightctlDependencyDown fires for the same instance, and gives each webhook receiver a url_file and Bearer credentials_file under /etc/alertmanager/secrets/, max_alerts 20, send_resolved and follow_redirects false. TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers decodes it with unknown fields refused and requires every shipped rule severity to have an explicit route.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU; no Alertmanager, Prometheus or Grafana process locally; no inference.",
+    "https": "The metrics integration test passes with the routing check over real PostgreSQL and a real scrape.",
+    "stock_preparation": "The prometheuspeer CI test now starts digest-pinned prom/alertmanager v0.35.1 (256 MiB, one CPU, read-only root, clustering off) with the shipped file unchanged after amtool check-config, points stock Prometheus at it, then closes custody storage and requires a page at the test-owned bearer-protected /page webhook carrying firing FreightctlDependencyDown{dependency=custody_storage,severity=critical} with no tenant, partner, scrape-token or webhook-token value. go vet (integration,prometheuspeer) and actionlint pass locally; not yet run."
+  },
+  "limits": "Stock Alertmanager delivery is owed until the native GitHub run is terminal and green. Resolved notifications, real pager or ticket integrations, Alertmanager high availability, publication, deployment and inference are not covered."
+}

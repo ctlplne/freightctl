@@ -178,6 +178,7 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 	}
 	checkShippedAlertRules(t, out)
 	checkShippedDashboard(t, out)
+	checkShippedAlertRouting(t)
 	// Losing custody storage shows as a dependency down, not a failed scrape.
 	if err := service.Disk.Close(); err != nil {
 		t.Fatal(err)
@@ -255,6 +256,126 @@ func checkShippedAlertRules(t *testing.T, scrape string) {
 			if !strings.Contains(scrape, "# TYPE "+name+" ") {
 				t.Fatalf("%s references %s, which the server does not export", r.Alert, name)
 			}
+		}
+	}
+}
+
+// The shipped Alertmanager file must send every shipped severity to a
+// named webhook receiver whose URL and token come from mounted files (never
+// inline), and its inhibit rule must name alerts that exist.
+func checkShippedAlertRouting(t *testing.T) {
+	t.Helper()
+	rulesRaw, err := os.ReadFile("../../deploy/prometheus/freightctl-alerts.rules.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rules struct {
+		Groups []struct {
+			Rules []struct {
+				Alert  string
+				Labels map[string]string
+			}
+		}
+	}
+	if err = json.Unmarshal(rulesRaw, &rules); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("../../deploy/alertmanager/freightctl-alertmanager.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type webhook struct {
+		URL          string `json:"url"`
+		URLFile      string `json:"url_file"`
+		SendResolved bool   `json:"send_resolved"`
+		MaxAlerts    int    `json:"max_alerts"`
+		HTTPConfig   struct {
+			Authorization struct {
+				Type            string `json:"type"`
+				Credentials     string `json:"credentials"`
+				CredentialsFile string `json:"credentials_file"`
+			} `json:"authorization"`
+			FollowRedirects *bool `json:"follow_redirects"`
+		} `json:"http_config"`
+	}
+	type route struct {
+		Receiver       string   `json:"receiver"`
+		GroupBy        []string `json:"group_by"`
+		GroupWait      string   `json:"group_wait"`
+		GroupInterval  string   `json:"group_interval"`
+		RepeatInterval string   `json:"repeat_interval"`
+		Matchers       []string `json:"matchers"`
+		Routes         []route  `json:"routes"`
+	}
+	var file struct {
+		Route        route `json:"route"`
+		InhibitRules []struct {
+			SourceMatchers []string `json:"source_matchers"`
+			TargetMatchers []string `json:"target_matchers"`
+			Equal          []string `json:"equal"`
+		} `json:"inhibit_rules"`
+		Receivers []struct {
+			Name           string    `json:"name"`
+			WebhookConfigs []webhook `json:"webhook_configs"`
+		} `json:"receivers"`
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err = d.Decode(&file); err != nil {
+		t.Fatalf("alertmanager file: %v", err)
+	}
+	receivers := map[string]bool{}
+	for _, r := range file.Receivers {
+		if len(r.WebhookConfigs) != 1 {
+			t.Fatalf("receiver %s: want one webhook", r.Name)
+		}
+		w := r.WebhookConfigs[0]
+		a := w.HTTPConfig.Authorization
+		if w.URL != "" || !strings.HasPrefix(w.URLFile, "/etc/alertmanager/secrets/") || a.Credentials != "" || a.Type != "Bearer" ||
+			!strings.HasPrefix(a.CredentialsFile, "/etc/alertmanager/secrets/") || !w.SendResolved || w.MaxAlerts < 1 || w.MaxAlerts > 100 ||
+			w.HTTPConfig.FollowRedirects == nil || *w.HTTPConfig.FollowRedirects {
+			t.Fatalf("receiver %s must read its URL and bearer token from mounted files, bound batch size, and refuse redirects: %+v", r.Name, w)
+		}
+		receivers[r.Name] = true
+	}
+	if !receivers[file.Route.Receiver] || file.Route.GroupWait == "" || file.Route.RepeatInterval == "" || len(file.Route.GroupBy) == 0 {
+		t.Fatalf("root route: %+v", file.Route)
+	}
+	// Which receiver each severity reaches through the first matching child.
+	bySeverity := map[string]string{}
+	for _, child := range file.Route.Routes {
+		if !receivers[child.Receiver] || len(child.Routes) != 0 {
+			t.Fatalf("child route: %+v", child)
+		}
+		for _, m := range child.Matchers {
+			if sev, ok := strings.CutPrefix(m, `severity="`); ok {
+				if _, dup := bySeverity[strings.TrimSuffix(sev, `"`)]; !dup {
+					bySeverity[strings.TrimSuffix(sev, `"`)] = child.Receiver
+				}
+			}
+		}
+	}
+	alerts := map[string]bool{}
+	for _, g := range rules.Groups {
+		for _, r := range g.Rules {
+			alerts[r.Alert] = true
+			if got := bySeverity[r.Labels["severity"]]; got == "" {
+				t.Fatalf("%s severity %q has no explicit route", r.Alert, r.Labels["severity"])
+			}
+		}
+	}
+	if bySeverity["critical"] != "freightctl-page" || bySeverity["warning"] == "freightctl-page" {
+		t.Fatalf("critical must page and warning must not: %v", bySeverity)
+	}
+	name := regexp.MustCompile(`^alertname="(Freightctl[A-Za-z]+)"$`)
+	for _, in := range file.InhibitRules {
+		for _, m := range append(append([]string{}, in.SourceMatchers...), in.TargetMatchers...) {
+			if got := name.FindStringSubmatch(m); got == nil || !alerts[got[1]] {
+				t.Fatalf("inhibit matcher %q names no shipped alert", m)
+			}
+		}
+		if len(in.Equal) == 0 {
+			t.Fatalf("inhibit rule without equal labels would silence every instance: %+v", in)
 		}
 	}
 }

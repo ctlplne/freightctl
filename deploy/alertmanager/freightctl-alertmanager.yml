@@ -1,0 +1,45 @@
+{
+  "route": {
+    "receiver": "freightctl-ticket",
+    "group_by": ["alertname", "dependency"],
+    "group_wait": "30s",
+    "group_interval": "5m",
+    "repeat_interval": "4h",
+    "routes": [
+      {"matchers": ["alertname=~\"Freightctl.*\"", "severity=\"critical\""], "receiver": "freightctl-page", "repeat_interval": "1h"},
+      {"matchers": ["alertname=~\"Freightctl.*\"", "severity=\"warning\""], "receiver": "freightctl-ticket"},
+      {"matchers": ["alertname=~\"Freightctl.*\"", "severity=\"info\""], "receiver": "freightctl-ticket", "repeat_interval": "24h"}
+    ]
+  },
+  "inhibit_rules": [
+    {
+      "source_matchers": ["alertname=\"FreightctlDependencyDown\""],
+      "target_matchers": ["alertname=\"FreightctlNotReady\""],
+      "equal": ["instance"]
+    }
+  ],
+  "receivers": [
+    {
+      "name": "freightctl-page",
+      "webhook_configs": [
+        {
+          "url_file": "/etc/alertmanager/secrets/freightctl-page-url",
+          "send_resolved": true,
+          "max_alerts": 20,
+          "http_config": {"authorization": {"type": "Bearer", "credentials_file": "/etc/alertmanager/secrets/freightctl-webhook-token"}, "follow_redirects": false}
+        }
+      ]
+    },
+    {
+      "name": "freightctl-ticket",
+      "webhook_configs": [
+        {
+          "url_file": "/etc/alertmanager/secrets/freightctl-ticket-url",
+          "send_resolved": true,
+          "max_alerts": 20,
+          "http_config": {"authorization": {"type": "Bearer", "credentials_file": "/etc/alertmanager/secrets/freightctl-webhook-token"}, "follow_redirects": false}
+        }
+      ]
+    }
+  ]
+}

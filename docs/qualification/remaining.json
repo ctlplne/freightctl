@@ -1484,6 +1484,7 @@
         "docs/qualification/evidence/F651-stock-prometheus-preparation.json",
         "docs/qualification/evidence/F652-otlp-span-export.json",
         "docs/qualification/evidence/F653-grafana-dashboard.json",
+        "docs/qualification/evidence/F654-alertmanager-delivery.json",
         "docs/qualification/evidence/F004-virtual-namespace.json",
         "docs/qualification/evidence/F005-sftp-exchange.json",
         "docs/qualification/evidence/F006-upload-checkpoints.json",
@@ -1536,6 +1537,7 @@
         "docs/qualification/evidence/F373-ssh-participant-identity.json"
       ],
       "remaining_details": [
+        "F654 ships an Alertmanager routing example (critical pages, warning/info tickets, dependency-down mutes not-ready, receiver URL and token from mounted files, no redirects) checked against the shipped rules, and prepares a CI journey where stock Prometheus fires FreightctlDependencyDown after custody storage closes and stock Alertmanager v0.35.1 pages a token-protected webhook. Its native result, resolved notifications and real pager integrations remain owed.",
         "F653 ships a ten-panel Grafana dashboard checked against a real scrape for metric names and layout, and prepares stock Grafana 13.3.2 provisioning with every panel query run through stock Prometheus in CI. Its native result and Alertmanager delivery remain owed.",
         "F652 adds bounded, non-blocking OTLP/HTTP JSON span export (route patterns only, loopback-only plain http) proven against an in-process collector over real PostgreSQL, and prepares a digest-pinned stock OpenTelemetry Collector CI job. Its native result, outbound propagation, dashboards and Alertmanager delivery remain owed.",
         "F651 prepares a native CI workflow where digest-pinned stock Prometheus v3.16.0 checks the rules and a real scrape with promtool and scrapes freightctl over TLS with the bearer token. Its first native result is owed after push; OpenTelemetry export, Alertmanager delivery and dashboards remain owed.",

@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   stock-prometheus:
-    name: Stock Prometheus rules, lint, TLS scrape and Grafana dashboard (${{ matrix.arch }})
+    name: Stock Prometheus rules, lint, TLS scrape, Grafana dashboard and Alertmanager page (${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
@@ -50,6 +50,8 @@ jobs:
       FREIGHTCTL_PROMETHEUS_IMAGE: prom/prometheus@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
       # grafana/grafana 13.3.2 multi-architecture index, pinned by digest.
       FREIGHTCTL_GRAFANA_IMAGE: grafana/grafana@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+      # prom/alertmanager v0.35.1 multi-architecture index, pinned by digest.
+      FREIGHTCTL_ALERTMANAGER_IMAGE: prom/alertmanager@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -66,9 +68,12 @@ jobs:
           docker run --rm --entrypoint promtool "$FREIGHTCTL_PROMETHEUS_IMAGE" --version
           docker pull "$FREIGHTCTL_GRAFANA_IMAGE"
           docker image inspect --format '{{.Architecture}} {{.Os}} {{index .RepoDigests 0}}' "$FREIGHTCTL_GRAFANA_IMAGE"
+          docker pull "$FREIGHTCTL_ALERTMANAGER_IMAGE"
+          docker image inspect --format '{{.Architecture}} {{.Os}} {{index .RepoDigests 0}}' "$FREIGHTCTL_ALERTMANAGER_IMAGE"
+          docker run --rm --entrypoint alertmanager "$FREIGHTCTL_ALERTMANAGER_IMAGE" --version
       - name: Task-owned loopback PostgreSQL
         run: python3 scripts/dev-db.py
-      - name: Stock promtool rules and exposition, stock Prometheus TLS bearer scrape, stock Grafana dashboard queries
+      - name: Stock promtool rules and exposition, stock Prometheus TLS bearer scrape, stock Grafana dashboard queries, stock Alertmanager page
         run: |
           sh scripts/go.sh test -timeout=10m -tags=integration,prometheuspeer -run '^TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint$' -count=1 -v ./internal/api
 

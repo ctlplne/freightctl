@@ -34,7 +34,7 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 	if !strings.Contains(image, "@sha256:") {
 		t.Fatal("digest-pinned FREIGHTCTL_PROMETHEUS_IMAGE required")
 	}
-	service, _, _, _ := browserAPI(t, time.Minute)
+	service, scope, _, _ := browserAPI(t, time.Minute)
 	token := strings.Repeat("9f", 32)
 	server := httptest.NewUnstartedServer(NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: time.Minute, MetricsTokenDigest: secure.Digest([]byte(token))}))
 	server.StartTLS()
@@ -63,12 +63,18 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 	}
 	promAddress := listener.Addr().String()
 	listener.Close()
+	uid := strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid())
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+	defer cancel()
+	// Alertmanager runs the shipped routing file unchanged and pages a
+	// webhook this test owns, so Prometheus is told where it lives first.
+	pages := startStockAlertmanager(t, ctx, uid)
 	write("prometheus.yml", []byte(fmt.Sprintf(`{"global":{"scrape_interval":"1s","evaluation_interval":"1s"},"rule_files":["/work/rules.yml"],
+"alerting":{"alertmanagers":[{"static_configs":[{"targets":[%q]}]}]},
 "scrape_configs":[{"job_name":"freightctl","scheme":"https","metrics_path":"/metrics",
 "authorization":{"type":"Bearer","credentials_file":"/work/token"},
 "tls_config":{"ca_file":"/work/ca.pem","server_name":"example.com"},
-"static_configs":[{"targets":[%q]}]}]}`, target)))
-	uid := strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid())
+"static_configs":[{"targets":[%q]}]}]}`, pages.address, target)))
 	docker := func(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
 		base := []string{"run", "--rm", "--network", "host", "--user", uid, "--read-only", "--tmpfs", "/tmp", "--memory", "512m", "--cpus", "1",
 			"-v", dir + ":/work:ro", "--entrypoint", args[0]}
@@ -81,8 +87,6 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 		}
 		return cmd.CombinedOutput()
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
-	defer cancel()
 	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 9 rules found") {
 		t.Fatalf("promtool check rules: %v\n%s", err, out)
 	}
@@ -161,6 +165,150 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 	t.Log("stock Prometheus scraped freightctl over TLS with the bearer token and loaded all rules healthy")
 	if grafana := os.Getenv("FREIGHTCTL_GRAFANA_IMAGE"); grafana != "" {
 		checkStockGrafanaDashboard(t, ctx, grafana, promAddress)
+	}
+	// Take custody storage away. The scrape keeps working and reports
+	// custody_storage down; after the rule's for: 1m Prometheus fires the
+	// shipped alert, and Alertmanager's shipped route pages the receiver.
+	if err = service.Disk.Close(); err != nil {
+		t.Fatal(err)
+	}
+	pages.waitForPage(t, ctx, 4*time.Minute, func(raw []byte) {
+		for _, private := range []string{scope.Tenant, scope.Partner, token, pages.token} {
+			if private != "" && bytes.Contains(raw, []byte(private)) {
+				t.Fatalf("alert page carried a private value: %s", raw)
+			}
+		}
+	})
+}
+
+type stockAlertmanager struct {
+	address string
+	token   string
+	got     chan alertPage
+	logs    *bytes.Buffer
+}
+
+type alertPage struct {
+	path string
+	raw  []byte
+}
+
+// startStockAlertmanager runs digest-pinned stock Alertmanager with the
+// shipped routing file, its secrets mounted where that file expects them,
+// and a loopback webhook receiver that demands the bearer token.
+func startStockAlertmanager(t *testing.T, ctx context.Context, uid string) *stockAlertmanager {
+	t.Helper()
+	image := os.Getenv("FREIGHTCTL_ALERTMANAGER_IMAGE")
+	if !strings.Contains(image, "@sha256:") {
+		t.Fatal("digest-pinned FREIGHTCTL_ALERTMANAGER_IMAGE required")
+	}
+	routing, err := os.ReadFile("../../deploy/alertmanager/freightctl-alertmanager.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	am := &stockAlertmanager{token: secure.NewID() + secure.NewID(), got: make(chan alertPage, 16), logs: &bytes.Buffer{}}
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer "+am.token {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		if err != nil {
+			http.Error(w, "read", http.StatusBadRequest)
+			return
+		}
+		select {
+		case am.got <- alertPage{path: r.URL.Path, raw: raw}:
+		default:
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(hook.Close)
+	dir, secrets := t.TempDir(), t.TempDir()
+	for name, body := range map[string]string{
+		filepath.Join(dir, "alertmanager.yml"):             string(routing),
+		filepath.Join(secrets, "freightctl-page-url"):      hook.URL + "/page",
+		filepath.Join(secrets, "freightctl-ticket-url"):    hook.URL + "/ticket",
+		filepath.Join(secrets, "freightctl-webhook-token"): am.token,
+	} {
+		if err = os.WriteFile(name, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	am.address = listener.Addr().String()
+	listener.Close()
+	args := func(entrypoint string, rest ...string) []string {
+		return append([]string{"run", "--rm", "--network", "host", "--user", uid, "--read-only", "--tmpfs", "/tmp", "--memory", "256m", "--cpus", "1",
+			"-v", dir + ":/work:ro", "-v", secrets + ":/etc/alertmanager/secrets:ro", "--entrypoint", entrypoint, image}, rest...)
+	}
+	if out, err := exec.CommandContext(ctx, "docker", args("amtool", "check-config", "/work/alertmanager.yml")...).CombinedOutput(); err != nil || !strings.Contains(string(out), "SUCCESS") {
+		t.Fatalf("amtool check-config: %v\n%s", err, out)
+	}
+	run := args("alertmanager", "--config.file=/work/alertmanager.yml", "--storage.path=/tmp/am", "--web.listen-address="+am.address, "--cluster.listen-address=")
+	run = append(run[:1], append([]string{"--name", "freightctl-alertmanager-peer"}, run[1:]...)...)
+	cmd := exec.CommandContext(ctx, "docker", run...)
+	cmd.Stdout, cmd.Stderr = am.logs, am.logs
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = exec.Command("docker", "stop", "--time", "5", "freightctl-alertmanager-peer").Run()
+		_ = cmd.Wait()
+	})
+	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(time.Second) {
+		if resp, err := http.Get("http://" + am.address + "/-/ready"); err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == 200 {
+				return am
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("stock Alertmanager did not become ready:\n%s", am.logs.String())
+		}
+	}
+}
+
+// waitForPage requires the critical FreightctlDependencyDown alert for
+// custody_storage to reach the page receiver (not the ticket one).
+func (am *stockAlertmanager) waitForPage(t *testing.T, ctx context.Context, within time.Duration, check func([]byte)) {
+	t.Helper()
+	timer := time.NewTimer(within)
+	defer timer.Stop()
+	for {
+		select {
+		case page := <-am.got:
+			var body struct {
+				Version, Status, Receiver string
+				Alerts                    []struct {
+					Status      string
+					Labels      map[string]string
+					Annotations map[string]string
+				}
+			}
+			if json.Unmarshal(page.raw, &body) != nil {
+				t.Fatalf("webhook body is not Alertmanager JSON: %s", page.raw)
+			}
+			for _, a := range body.Alerts {
+				if a.Labels["alertname"] != "FreightctlDependencyDown" || a.Labels["dependency"] != "custody_storage" || a.Status != "firing" {
+					continue
+				}
+				if page.path != "/page" || body.Receiver != "freightctl-page" || body.Version != "4" || a.Labels["severity"] != "critical" ||
+					!strings.Contains(a.Annotations["summary"], "custody_storage") {
+					t.Fatalf("dependency alert routed wrong: path=%s %s", page.path, page.raw)
+				}
+				check(page.raw)
+				t.Logf("stock Alertmanager paged %s for FreightctlDependencyDown{dependency=custody_storage}", body.Receiver)
+				return
+			}
+		case <-timer.C:
+			t.Fatalf("no page for FreightctlDependencyDown within %s:\n%s", within, am.logs.String())
+		case <-ctx.Done():
+			t.Fatalf("context ended before the page:\n%s", am.logs.String())
+		}
 	}
 }
 
