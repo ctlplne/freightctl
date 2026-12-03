@@ -1,11 +1,14 @@
 package api
 
 import (
+	"context"
 	"crypto/subtle"
 	"io"
+	"log/slog"
 	"net/http"
 	"runtime/metrics"
 	"strings"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	telemetry "github.com/ctlplne/freightctl/internal/metrics"
@@ -80,7 +83,7 @@ func (s *Server) serveMetrics(w http.ResponseWriter, r *http.Request) {
 	const prefix = "Bearer "
 	if len(header) > 600 || !strings.HasPrefix(header, prefix) ||
 		subtle.ConstantTimeCompare([]byte(secure.Digest([]byte(header[len(prefix):]))), []byte(s.metricsDigest)) != 1 {
-		s.metrics.Reject("metrics_unauthorized")
+		s.reject(r, "metrics_unauthorized")
 		w.Header().Set("WWW-Authenticate", `Bearer realm="freightctl-metrics"`)
 		fail(w, http.StatusUnauthorized, "unauthorized")
 		return
@@ -124,4 +127,29 @@ func (s *Server) serveMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_ = s.metrics.Write(w, gauges)
+}
+
+// logRequest writes one structured line. Like metrics it carries the route
+// pattern, never real tenant, partner, file or account IDs, query strings,
+// headers or bodies; the request ID lets a user quote a failure without
+// revealing anything else.
+func (s *Server) logRequest(ctx context.Context, id, pattern, method string, status int, elapsed time.Duration) {
+	level := slog.LevelInfo
+	if status >= 500 {
+		level = slog.LevelError
+	}
+	s.log.LogAttrs(ctx, level, "request",
+		slog.String("request_id", id),
+		slog.String("route", telemetry.Route(pattern)),
+		slog.String("method", telemetry.Method(method)),
+		slog.Int("status", status),
+		slog.Float64("duration_ms", float64(elapsed.Microseconds())/1000),
+	)
+}
+
+// reject counts and logs a refusal that happened before routing.
+func (s *Server) reject(r *http.Request, reason string) {
+	s.metrics.Reject(reason)
+	s.log.LogAttrs(r.Context(), slog.LevelWarn, "request_rejected",
+		slog.String("reason", reason), slog.String("method", telemetry.Method(r.Method)))
 }

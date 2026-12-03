@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -203,6 +204,7 @@ func run(args []string) error {
 	contextHash := f.String("context-hash", "", "exact reviewed disclosure context SHA-256")
 	aiEnabled := f.Bool("ai-enabled", false, "opt in to requests to explicitly registered inference endpoints; disabled by default")
 	browserSessionSeconds := f.Int("browser-session-seconds", 600, "browser session lifetime in seconds, 1 to 600; new login required after expiry")
+	logFormat := f.String("log-format", "json", "serve request log on stderr: json, text or off")
 	metricsToken := f.String("metrics-token-file", "", "protected bearer token reference that enables GET /metrics for scrapers; empty leaves metrics disabled")
 	exchangeID := f.String("exchange-id", "", "exact artifact receive-view UUID")
 	prepareExchangeIntegrity := f.Bool("prepare-integrity-report", false, "include a report command after verified exchange-download")
@@ -740,6 +742,17 @@ func run(args []string) error {
 		}
 		secret.Close()
 		service := &custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, ReconcileMaxBytes: *reconcileBytes, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes, Exchanges: exchangeSettings}
+		var logs slog.Handler
+		switch *logFormat {
+		case "json":
+			logs = slog.NewJSONHandler(os.Stderr, nil)
+		case "text":
+			logs = slog.NewTextHandler(os.Stderr, nil)
+		case "off":
+			logs = slog.DiscardHandler
+		default:
+			return errors.New("log format must be json, text or off")
+		}
 		var handler http.Handler
 		switch args[0] {
 		case "serve-as2":
@@ -748,7 +761,7 @@ func run(args []string) error {
 			handler, err = configureAS2Callback(ctx, service, *tenant, *partner, *token, *deliveryID, *deliveryHash)
 		default:
 			audits := &audit.Service{DB: db, KeyFile: *auditKey, MaxEvents: *auditMaxEvents, MaxBytes: *auditMaxBytes}
-			options := api.Options{AssistanceEnabled: *aiEnabled, BrowserSessionLifetime: time.Duration(*browserSessionSeconds) * time.Second}
+			options := api.Options{AssistanceEnabled: *aiEnabled, BrowserSessionLifetime: time.Duration(*browserSessionSeconds) * time.Second, Logger: slog.New(logs)}
 			if *metricsToken != "" {
 				if options.MetricsTokenDigest, err = metricsTokenDigest(*metricsToken); err != nil {
 					return err
@@ -759,7 +772,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		server := &http.Server{Addr: *listen, Handler: handler, TLSConfig: secure.TLSConfig(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 90 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024}
+		server := &http.Server{Addr: *listen, Handler: handler, TLSConfig: secure.TLSConfig(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 90 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024, ErrorLog: slog.NewLogLogger(logs, slog.LevelWarn)}
 		stop, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 		go func() {

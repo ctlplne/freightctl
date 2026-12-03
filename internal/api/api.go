@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"log/slog"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -36,6 +37,7 @@ type Server struct {
 	metricsDigest          string
 	metricsSlot            chan struct{}
 	lastReady              atomic.Int32
+	log                    *slog.Logger
 }
 
 // Options is trusted deployment configuration from the serve command.
@@ -45,6 +47,8 @@ type Options struct {
 	// MetricsTokenDigest is the SHA-256 hex of the scrape bearer token. Empty
 	// leaves GET /metrics disabled (404).
 	MetricsTokenDigest string
+	// Logger receives one structured line per request. Nil discards them.
+	Logger *slog.Logger
 }
 
 func New(service *custody.Service, audits *audit.Service, enableAssistance ...bool) http.Handler {
@@ -66,7 +70,10 @@ func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) 
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
 	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
-		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1)}
+		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger}
+	if s.log == nil {
+		s.log = slog.New(slog.DiscardHandler)
+	}
 	s.lastReady.Store(-1)
 	s.Assistance = &assistance.Service{DB: service.DB, Enabled: enabled}
 	s.Checks = &checks.Service{Custody: service}
@@ -350,7 +357,7 @@ func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) 
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		if r.TLS == nil {
-			s.metrics.Reject("tls_required")
+			s.reject(r, "tls_required")
 			fail(w, http.StatusBadRequest, "tls_required")
 			return
 		}
@@ -363,12 +370,17 @@ func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) 
 		case s.slots <- struct{}{}:
 			defer func() { <-s.slots }()
 		default:
-			s.metrics.Reject("capacity_busy")
+			s.reject(r, "capacity_busy")
 			fail(w, http.StatusServiceUnavailable, "capacity_busy")
 			return
 		}
-		started, recorder, routed := time.Now(), &statusRecorder{ResponseWriter: w}, r
-		defer func() { s.metrics.Observe(routed.Pattern, r.Method, recorder.Status(), time.Since(started)) }()
+		started, recorder, routed, id := time.Now(), &statusRecorder{ResponseWriter: w}, r, secure.NewID()
+		w.Header().Set("X-Request-Id", id)
+		defer func() {
+			elapsed := time.Since(started)
+			s.metrics.Observe(routed.Pattern, r.Method, recorder.Status(), elapsed)
+			s.logRequest(r.Context(), id, routed.Pattern, r.Method, recorder.Status(), elapsed)
+		}()
 		w = recorder
 		if !prepareDAVRequest(w, r) {
 			return

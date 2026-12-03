@@ -3,7 +3,11 @@
 package api
 
 import (
+	"bytes"
+	"encoding/json"
 	"io"
+	"log/slog"
+	"sync"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -26,10 +30,12 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 	if resp, err := disabled.Client().Get(disabled.URL + "/metrics"); err != nil || resp.StatusCode != 404 {
 		t.Fatalf("metrics enabled without a token: %v %v", resp, err)
 	}
-	server := httptest.NewTLSServer(NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: time.Minute, MetricsTokenDigest: secure.Digest([]byte(token))}))
+	logs := &lockedBuffer{}
+	server := httptest.NewTLSServer(NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: time.Minute, MetricsTokenDigest: secure.Digest([]byte(token)), Logger: slog.New(slog.NewJSONHandler(logs, nil))}))
 	t.Cleanup(server.Close)
 	client := server.Client()
 	client.Timeout = 10 * time.Second
+	ids := map[string]string{}
 	get := func(path, bearer string, want int) string {
 		t.Helper()
 		r, _ := http.NewRequest("GET", server.URL+path, nil)
@@ -44,6 +50,12 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		if resp.StatusCode != want {
 			t.Fatalf("%s: %d %s", path, resp.StatusCode, raw)
+		}
+		if id := resp.Header.Get("X-Request-Id"); path != "/metrics" {
+			if !secureID(id) {
+				t.Fatalf("%s returned no request ID", path)
+			}
+			ids[id] = path
 		}
 		return string(raw)
 	}
@@ -82,6 +94,42 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 			t.Fatalf("metrics exposed %q", private)
 		}
 	}
+	type line struct {
+		Level, Msg, Route, Method, Reason string
+		RequestID                         string  `json:"request_id"`
+		Status                            int     `json:"status"`
+		Duration                          float64 `json:"duration_ms"`
+	}
+	raw := logs.String()
+	logged, rejected := map[string]line{}, 0
+	for _, text := range strings.Split(strings.TrimSpace(raw), "\n") {
+		var l line
+		if err := json.Unmarshal([]byte(text), &l); err != nil {
+			t.Fatalf("log line is not JSON: %q", text)
+		}
+		switch l.Msg {
+		case "request":
+			logged[l.RequestID] = l
+		case "request_rejected":
+			if l.Reason == "metrics_unauthorized" && l.Level == "WARN" {
+				rejected++
+			}
+		}
+	}
+	if len(logged) != len(ids) || rejected != 2 {
+		t.Fatalf("logged %d of %d requests, %d rejections:\n%s", len(logged), len(ids), rejected, raw)
+	}
+	for id, path := range ids {
+		l, ok := logged[id]
+		if !ok || l.Method != "GET" || l.Status == 0 || l.Duration < 0 || (strings.HasPrefix(path, "/v1/") && !strings.HasPrefix(l.Route, "/v1/tenants/{tenant}/") && l.Route != "unmatched") {
+			t.Fatalf("request %s (%s) logged as %+v", id, path, l)
+		}
+	}
+	for _, private := range []string{scope.Tenant, scope.Partner, string(admin.Bytes), token, strings.Repeat("c3", 32), "no-such-route", "horizon_seconds"} {
+		if strings.Contains(raw, private) {
+			t.Fatalf("request log exposed %q", private)
+		}
+	}
 	if strings.Contains(out, `route="/metrics"`) {
 		t.Fatal("scrapes counted as application traffic")
 	}
@@ -91,3 +139,23 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 		}
 	}
 }
+
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+var secureIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+
+func secureID(v string) bool { return secureIDPattern.MatchString(v) }

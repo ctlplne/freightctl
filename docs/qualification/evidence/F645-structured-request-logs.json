@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "F645",
+  "observed_at": "2026-12-03",
+  "base_candidate": "2c0d54a",
+  "qualification_claim": false,
+  "scope": "Add structured, redacted per-request logs with server-generated correlation IDs, covering the structured-log clause of the GOAL observability requirement.",
+  "first_failures": [
+    "Before this change serve produced no request log and no X-Request-Id; the extended HTTPS metrics test's header and log-line assertions could not be met."
+  ],
+  "contract": "serve --log-format json (default), text or off writes to stderr. Every admitted request receives a fresh server-generated UUID in X-Request-Id and one 'request' line with request_id, registered route pattern, fixed-vocabulary method, status and duration_ms; 5xx at ERROR. Pre-routing refusals log 'request_rejected' at WARN with a fixed reason. http.Server errors go through the same handler at WARN. No tenant, partner, account or file IDs, real paths, queries, headers, tokens or bodies are logged.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU, separate per-test databases, Go httptest TLS server and the real serve binary; no model runtime or local inference.",
+    "https": "TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers now also checks that every non-scrape response has a UUID X-Request-Id with exactly one matching JSON log line (route pattern, method, status, duration), two WARN metrics_unauthorized rejections, and that tenant ID, partner ID, all three bearer values, the unmatched path and the query never appear in the log.",
+    "process": "The cmd/freightctl artifact exchange CLI test, which starts the real serve binary with default JSON logging on stderr, passed its native process-recovery journey (4 starts, 3 kills, original receipt recovered, stock curl receiver) before stopping at the separate 'actual stock XLSX sources required' precondition, whose fixtures exist only in CI."
+  },
+  "limits": "No distributed tracing, OpenTelemetry export, log shipping or retention, audit-event correlation, or per-protocol (SFTP/FTPS/AS2) request logs. No native CI replay, publication, deployment or inference."
+}

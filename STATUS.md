@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F645](docs/qualification/evidence/F645-structured-request-logs.json) adds
+one JSON log line per request, keyed by a server-made `X-Request-Id` a user
+can quote. Lines carry route patterns, never tenant IDs, paths or tokens.
+
 [F644](docs/qualification/evidence/F644-process-metrics.json) adds opt-in
 `GET /metrics` in Prometheus text format, behind a scrape token. It counts
 requests by route pattern, never by tenant or file, and shows admission,
