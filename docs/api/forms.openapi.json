@@ -1,0 +1,2123 @@
+{
+  "components": {
+    "parameters": {
+      "after": {
+        "in": "query",
+        "name": "after",
+        "required": false,
+        "schema": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "form": {
+        "description": "Form UUID",
+        "in": "path",
+        "name": "form",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "key": {
+        "description": "Stable command key. The same key with the same meaning replays the stored result without secrets; the same key with another meaning is refused with 409 idempotency_conflict.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "limit": {
+        "in": "query",
+        "name": "limit",
+        "required": false,
+        "schema": {
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "secret": {
+        "description": "The form link secret",
+        "in": "header",
+        "name": "X-Freightctl-Form-Secret",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "submission": {
+        "description": "Submission UUID from the receipt",
+        "in": "path",
+        "name": "submission",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal. 400 invalid_form_command, form_answers_invalid (a missing required answer, an unknown or duplicate key, a wrong type or an invalid email, number, date or choice) or form_file_invalid (a file name, extension, size or Content-Length outside the form's limits or the declaration); 401 unauthorized; 403 permission_denied; 404 form_not_found (wrong link), form_submission_not_found or not_found (a missing inbox folder); 409 idempotency_conflict, form_submission_conflict (that submission key was used for other answers or another file), form_submission_state (the step needs another state, or the one-hour upload window passed) or form_workflow_not_approved; 410 form_closed (closed or expired), form_full (all submissions used) or form_unavailable (the owner's credential or authority changed); 413 evidence_bound_exceeded; 422 integrity_mismatch (the bytes do not hash to the declared SHA-256); 503 form_capacity_busy (retry after 5 seconds)."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "Form": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "extensions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "fields": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "options": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "required": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "kind",
+                "required"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "inbox": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "last_operation": {
+            "type": "string"
+          },
+          "max_bytes": {
+            "type": "integer"
+          },
+          "max_submissions": {
+            "type": "integer"
+          },
+          "recent_submissions": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "accepted_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "answers": {
+                  "items": {
+                    "maximum": 255,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "file_id": {
+                  "type": "string"
+                },
+                "file_name": {
+                  "type": "string"
+                },
+                "file_sha256": {
+                  "type": "string"
+                },
+                "file_size": {
+                  "type": "integer"
+                },
+                "form_id": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "ordinal": {
+                  "type": "integer"
+                },
+                "received_at": {
+                  "type": "string"
+                },
+                "run_id": {
+                  "type": "string"
+                },
+                "started_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "form_id",
+                "ordinal",
+                "answers",
+                "file_name",
+                "file_size",
+                "file_sha256",
+                "state",
+                "received_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "submissions": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workflow": {
+            "additionalProperties": false,
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "hash"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "instructions",
+          "fields",
+          "inbox",
+          "max_bytes",
+          "extensions",
+          "workflow",
+          "max_submissions",
+          "submissions",
+          "created_at",
+          "expires_at",
+          "state",
+          "status",
+          "revision",
+          "last_operation"
+        ],
+        "type": "object"
+      },
+      "FormInput": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_in_seconds": {
+            "type": "integer"
+          },
+          "extensions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "fields": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "options": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "required": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "kind",
+                "required"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "inbox": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "max_bytes": {
+            "type": "integer"
+          },
+          "max_submissions": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workflow": {
+            "additionalProperties": false,
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "hash"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "title",
+          "instructions",
+          "fields",
+          "inbox",
+          "max_bytes",
+          "extensions",
+          "workflow",
+          "max_submissions",
+          "expires_in_seconds"
+        ],
+        "type": "object"
+      },
+      "FormIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "form": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "extensions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "fields": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "max_length": {
+                      "type": "integer"
+                    },
+                    "options": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": [
+                        "null",
+                        "array"
+                      ]
+                    },
+                    "required": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label",
+                    "kind",
+                    "required"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "inbox": {
+                "type": "string"
+              },
+              "instructions": {
+                "type": "string"
+              },
+              "last_operation": {
+                "type": "string"
+              },
+              "max_bytes": {
+                "type": "integer"
+              },
+              "max_submissions": {
+                "type": "integer"
+              },
+              "recent_submissions": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "accepted_at": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "answers": {
+                      "items": {
+                        "maximum": 255,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": [
+                        "null",
+                        "array"
+                      ]
+                    },
+                    "file_id": {
+                      "type": "string"
+                    },
+                    "file_name": {
+                      "type": "string"
+                    },
+                    "file_sha256": {
+                      "type": "string"
+                    },
+                    "file_size": {
+                      "type": "integer"
+                    },
+                    "form_id": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "ordinal": {
+                      "type": "integer"
+                    },
+                    "received_at": {
+                      "type": "string"
+                    },
+                    "run_id": {
+                      "type": "string"
+                    },
+                    "started_at": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "form_id",
+                    "ordinal",
+                    "answers",
+                    "file_name",
+                    "file_size",
+                    "file_sha256",
+                    "state",
+                    "received_at"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "submissions": {
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "workflow": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "instructions",
+              "fields",
+              "inbox",
+              "max_bytes",
+              "extensions",
+              "workflow",
+              "max_submissions",
+              "submissions",
+              "created_at",
+              "expires_at",
+              "state",
+              "status",
+              "revision",
+              "last_operation"
+            ],
+            "type": "object"
+          },
+          "link_secret": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "form",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "FormList": {
+        "additionalProperties": false,
+        "properties": {
+          "forms": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "created_at": {
+                  "type": "string"
+                },
+                "expires_at": {
+                  "type": "string"
+                },
+                "extensions": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "fields": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "max_length": {
+                        "type": "integer"
+                      },
+                      "options": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": [
+                          "null",
+                          "array"
+                        ]
+                      },
+                      "required": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "label",
+                      "kind",
+                      "required"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "inbox": {
+                  "type": "string"
+                },
+                "instructions": {
+                  "type": "string"
+                },
+                "last_operation": {
+                  "type": "string"
+                },
+                "max_bytes": {
+                  "type": "integer"
+                },
+                "max_submissions": {
+                  "type": "integer"
+                },
+                "recent_submissions": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "accepted_at": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "answers": {
+                        "items": {
+                          "maximum": 255,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "type": [
+                          "null",
+                          "array"
+                        ]
+                      },
+                      "file_id": {
+                        "type": "string"
+                      },
+                      "file_name": {
+                        "type": "string"
+                      },
+                      "file_sha256": {
+                        "type": "string"
+                      },
+                      "file_size": {
+                        "type": "integer"
+                      },
+                      "form_id": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "ordinal": {
+                        "type": "integer"
+                      },
+                      "received_at": {
+                        "type": "string"
+                      },
+                      "run_id": {
+                        "type": "string"
+                      },
+                      "started_at": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "state": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "form_id",
+                      "ordinal",
+                      "answers",
+                      "file_name",
+                      "file_size",
+                      "file_sha256",
+                      "state",
+                      "received_at"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "submissions": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "workflow": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "hash": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "version",
+                    "hash"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "instructions",
+                "fields",
+                "inbox",
+                "max_bytes",
+                "extensions",
+                "workflow",
+                "max_submissions",
+                "submissions",
+                "created_at",
+                "expires_at",
+                "state",
+                "status",
+                "revision",
+                "last_operation"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "forms",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "FormResult": {
+        "additionalProperties": false,
+        "properties": {
+          "form": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "extensions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "fields": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "max_length": {
+                      "type": "integer"
+                    },
+                    "options": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": [
+                        "null",
+                        "array"
+                      ]
+                    },
+                    "required": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label",
+                    "kind",
+                    "required"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "inbox": {
+                "type": "string"
+              },
+              "instructions": {
+                "type": "string"
+              },
+              "last_operation": {
+                "type": "string"
+              },
+              "max_bytes": {
+                "type": "integer"
+              },
+              "max_submissions": {
+                "type": "integer"
+              },
+              "recent_submissions": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "accepted_at": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "answers": {
+                      "items": {
+                        "maximum": 255,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": [
+                        "null",
+                        "array"
+                      ]
+                    },
+                    "file_id": {
+                      "type": "string"
+                    },
+                    "file_name": {
+                      "type": "string"
+                    },
+                    "file_sha256": {
+                      "type": "string"
+                    },
+                    "file_size": {
+                      "type": "integer"
+                    },
+                    "form_id": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "ordinal": {
+                      "type": "integer"
+                    },
+                    "received_at": {
+                      "type": "string"
+                    },
+                    "run_id": {
+                      "type": "string"
+                    },
+                    "started_at": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "form_id",
+                    "ordinal",
+                    "answers",
+                    "file_name",
+                    "file_size",
+                    "file_sha256",
+                    "state",
+                    "received_at"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "submissions": {
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "workflow": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "instructions",
+              "fields",
+              "inbox",
+              "max_bytes",
+              "extensions",
+              "workflow",
+              "max_submissions",
+              "submissions",
+              "created_at",
+              "expires_at",
+              "state",
+              "status",
+              "revision",
+              "last_operation"
+            ],
+            "type": "object"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "form",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "FormSubmissionPage": {
+        "additionalProperties": false,
+        "properties": {
+          "form": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "extensions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "fields": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "max_length": {
+                      "type": "integer"
+                    },
+                    "options": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": [
+                        "null",
+                        "array"
+                      ]
+                    },
+                    "required": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label",
+                    "kind",
+                    "required"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "inbox": {
+                "type": "string"
+              },
+              "instructions": {
+                "type": "string"
+              },
+              "last_operation": {
+                "type": "string"
+              },
+              "max_bytes": {
+                "type": "integer"
+              },
+              "max_submissions": {
+                "type": "integer"
+              },
+              "recent_submissions": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "accepted_at": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "answers": {
+                      "items": {
+                        "maximum": 255,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": [
+                        "null",
+                        "array"
+                      ]
+                    },
+                    "file_id": {
+                      "type": "string"
+                    },
+                    "file_name": {
+                      "type": "string"
+                    },
+                    "file_sha256": {
+                      "type": "string"
+                    },
+                    "file_size": {
+                      "type": "integer"
+                    },
+                    "form_id": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "ordinal": {
+                      "type": "integer"
+                    },
+                    "received_at": {
+                      "type": "string"
+                    },
+                    "run_id": {
+                      "type": "string"
+                    },
+                    "started_at": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "form_id",
+                    "ordinal",
+                    "answers",
+                    "file_name",
+                    "file_size",
+                    "file_sha256",
+                    "state",
+                    "received_at"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "submissions": {
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "workflow": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "instructions",
+              "fields",
+              "inbox",
+              "max_bytes",
+              "extensions",
+              "workflow",
+              "max_submissions",
+              "submissions",
+              "created_at",
+              "expires_at",
+              "state",
+              "status",
+              "revision",
+              "last_operation"
+            ],
+            "type": "object"
+          },
+          "next_after": {
+            "type": "integer"
+          },
+          "submissions": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "accepted_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "answers": {
+                  "items": {
+                    "maximum": 255,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "file_id": {
+                  "type": "string"
+                },
+                "file_name": {
+                  "type": "string"
+                },
+                "file_sha256": {
+                  "type": "string"
+                },
+                "file_size": {
+                  "type": "integer"
+                },
+                "form_id": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "ordinal": {
+                  "type": "integer"
+                },
+                "received_at": {
+                  "type": "string"
+                },
+                "run_id": {
+                  "type": "string"
+                },
+                "started_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "form_id",
+                "ordinal",
+                "answers",
+                "file_name",
+                "file_size",
+                "file_sha256",
+                "state",
+                "received_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "form",
+          "submissions",
+          "next_after"
+        ],
+        "type": "object"
+      },
+      "FormSubmissionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "file_name": {
+            "type": "string"
+          },
+          "file_sha256": {
+            "type": "string"
+          },
+          "file_size": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ordinal": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ordinal",
+          "state",
+          "file_name",
+          "file_size",
+          "file_sha256"
+        ],
+        "type": "object"
+      },
+      "FormSubmitRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "file_sha256": {
+            "type": "string"
+          },
+          "file_size": {
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "key",
+          "answers",
+          "file_name",
+          "file_size",
+          "file_sha256"
+        ],
+        "type": "object"
+      },
+      "FormViewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret"
+        ],
+        "type": "object"
+      },
+      "PublicForm": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "type": "string"
+          },
+          "extensions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "fields": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "options": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "required": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "kind",
+                "required"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "max_bytes": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "instructions",
+          "fields",
+          "max_bytes",
+          "extensions",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "Submission": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "answers": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "file_sha256": {
+            "type": "string"
+          },
+          "file_size": {
+            "type": "integer"
+          },
+          "form_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ordinal": {
+            "type": "integer"
+          },
+          "received_at": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "form_id",
+          "ordinal",
+          "answers",
+          "file_name",
+          "file_size",
+          "file_sha256",
+          "state",
+          "received_at"
+        ],
+        "type": "object"
+      },
+      "SubmissionReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "file_name": {
+            "type": "string"
+          },
+          "file_sha256": {
+            "type": "string"
+          },
+          "file_size": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ordinal": {
+            "type": "integer"
+          },
+          "received_at": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ordinal",
+          "state",
+          "file_name",
+          "file_size",
+          "file_sha256",
+          "received_at",
+          "replayed"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. A secure form collects answers and one file from someone without an account. The owner publishes questions, an inbox folder, file limits and an approved workflow version; the link secret (256 bits, shown once, stored as a digest) resolves to the owner's own live credential, so the form works only while the owner's credential and authority still cover it. Each submission goes received (answers validated, file declared) to accepted (exact bytes stored at <inbox>/<ordinal>-<id8>-<file name>) to started (one run of the approved workflow on that exact file revision). Every step is idempotent per submission; PostgreSQL guards refuse any transition without its event and proof.",
+    "title": "freightctl secure forms",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/shared/{tenant}/{partner}/forms/{form}/submissions": {
+      "post": {
+        "operationId": "submitForm",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/form"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormSubmitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionReceipt"
+                }
+              }
+            },
+            "description": "Replayed receipt"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionReceipt"
+                }
+              }
+            },
+            "description": "Received; now PUT the file bytes within one hour"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Submitter: send validated answers and declare one file (name, exact size, SHA-256). The key is the submitter's own idempotency key: the same key with the same answers and file returns the same receipt; with anything else it is refused"
+      }
+    },
+    "/v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file": {
+      "put": {
+        "operationId": "uploadFormFile",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/form"
+          },
+          {
+            "$ref": "#/components/parameters/submission"
+          },
+          {
+            "$ref": "#/components/parameters/secret"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormSubmissionResult"
+                }
+              }
+            },
+            "description": "Accepted and started (state 'started'), or accepted with the start still to be finished by the owner (state 'accepted')"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Submitter: send the exact declared bytes as the raw body with Content-Length equal to the declared size. They are stored in the form's inbox only if their SHA-256 matches, and the form's approved workflow starts on them. A retry returns the same result without a second copy"
+      }
+    },
+    "/v1/shared/{tenant}/{partner}/forms/{form}/view": {
+      "post": {
+        "operationId": "viewForm",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/form"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormViewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicForm"
+                }
+              }
+            },
+            "description": "The questions"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Submitter: with the form link secret, read the form's questions and file limits. Never shows the inbox, workflow or other submissions"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/forms": {
+      "get": {
+        "operationId": "listForms",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormList"
+                }
+              }
+            },
+            "description": "The caller's forms"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Forms the caller published, newest first (at most 200), each with its open/full/expired/closed status"
+      },
+      "post": {
+        "operationId": "publishForm",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormIssue"
+                }
+              }
+            },
+            "description": "Replayed: the same key with the same meaning returns the stored result, without the link secret"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormIssue"
+                }
+              }
+            },
+            "description": "Published. link_secret is shown once; build the link as #form=<tenant>/<partner>/<form>/<link_secret>"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Publish a secure form: 1 to 24 questions, an existing inbox folder, a file size limit up to 10 GiB, 1 to 16 allowed extensions, an approved workflow version the caller holds, 1 to 10000 submissions and a lifetime of 1 hour to 90 days. Needs read, write and workflow_execute at the root '/'"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/forms/{form}": {
+      "get": {
+        "operationId": "getForm",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Form"
+                }
+              }
+            },
+            "description": "The form"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "One form with its 50 most recent submissions"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/forms/{form}/close": {
+      "post": {
+        "operationId": "closeForm",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/form"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormResult"
+                }
+              }
+            },
+            "description": "Closed"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Close a form: its link stops showing questions and accepting answers or bytes. No request body"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/forms/{form}/submissions": {
+      "get": {
+        "operationId": "listFormSubmissions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/form"
+          },
+          {
+            "$ref": "#/components/parameters/after"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormSubmissionPage"
+                }
+              }
+            },
+            "description": "One page"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "A page of submissions in ordinal order after ?after= (default 0), ?limit= 1 to 500 (default 100). next_after is 0 on the last page"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/forms/{form}/submissions/export": {
+      "get": {
+        "operationId": "exportFormSubmissions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Every submission as CSV, one row each, with one column per question. A value starting with =, +, -, @, tab or carriage return (other than a plain number) gets a leading apostrophe so spreadsheets show it as text. The last row is '# end,<count>' padded with empty cells to the full width; a response without it was cut short"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/forms/{form}/submissions/{submission}/start": {
+      "post": {
+        "operationId": "startFormSubmission",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/form"
+          },
+          {
+            "$ref": "#/components/parameters/submission"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Submission"
+                }
+              }
+            },
+            "description": "Started"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Owner: start the form's workflow on an accepted submission whose run was not yet recorded (for example after a crash). Idempotent: a started submission returns as it is. No request body"
+      }
+    }
+  }
+}

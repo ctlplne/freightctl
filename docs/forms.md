@@ -1,0 +1,207 @@
+# Secure forms
+
+A secure form collects a few answers and one file from someone without a
+freightctl account. Think of a locked drop box with a printed form on it. You
+decide the questions, which room the box empties into (the *inbox* folder),
+what kind of file fits through the slot and how big it may be, and which
+approved checklist (the *workflow*) runs on every file that drops in. You
+hand out the key (the *link*). Anyone with the key can fill in the form until
+you close it, it expires, it fills up or your own access changes.
+
+[Share links](shares.md) and [guest packages](packages.md) send files *out*.
+A [guest account](guests.md) gives someone an ongoing sign-in. A secure form
+is for collecting something *in*, once per submission, from people who never
+sign in.
+
+## What a form is bound to
+
+- **Questions:** 0 to 24. Each has a label, an answer type and whether it is
+  required. Answer types:
+
+  | Type | What is accepted |
+  | --- | --- |
+  | `text` | one line, at most `max_length` characters (default 200, up to 500), no leading or trailing spaces |
+  | `paragraph` | several lines, at most `max_length` characters (default 2000, up to 5000) |
+  | `email` | one plain address such as `name@example.com`, no display name |
+  | `number` | digits with an optional minus sign and up to 6 decimals, such as `-1200.50`; kept as text so nothing is rounded |
+  | `date` | a real calendar date as `YYYY-MM-DD` |
+  | `choice` | exactly one of 2 to 32 options |
+  | `checkbox` | ticked or not; a *required* checkbox must be ticked (a consent) |
+
+  Text that could read differently from what it is is refused everywhere:
+  control characters (a newline only in paragraphs and instructions),
+  bidirectional overrides and isolates, the byte-order mark, and text not in
+  Unicode NFC form.
+- **An inbox folder:** an existing folder, not `/`. The owner must be able to
+  write there. Submission *n* is stored as
+  `<inbox>/<n>-<first 8 characters of its ID>-<file name>`, so two people
+  sending `invoice.pdf` never collide.
+- **File limits:** 1 to 16 allowed extensions such as `.pdf` and a largest
+  size of up to 10 GiB. The browser page sends files up to 1 GiB; larger files
+  go through the HTTPS route with a stock client such as `curl`.
+- **An approved workflow version** the owner holds, named by ID, version and
+  definition hash. Every accepted file starts exactly one run of that version
+  on that exact file revision.
+- **A lifetime and a limit:** 1 hour to 90 days, and 1 to 10,000
+  submissions.
+- **The owner's authority, every time:** the link secret resolves to the
+  owner's credential and authority revision as they were at publishing. If the
+  owner's credential is rotated or revoked, or their account policy changes,
+  the link answers `form_unavailable`. Publishing needs `read`, `write` and
+  `workflow_execute` at the root `/`.
+
+## The link
+
+Publishing returns a link whose fragment
+(`#form=<tenant>/<partner>/<form>/<secret>`) holds a 256-bit secret. Browsers
+never send the fragment to a server, and the form page removes it from the
+address bar and history at once. freightctl stores only its SHA-256
+fingerprint, so it is shown once. There is no passcode: anyone holding the
+link can submit, so send it only to the people who should.
+
+## One submission, step by step
+
+1. **Received.** The submitter's browser fingerprints the chosen file
+   (SHA-256, in a background worker) and sends the answers with the file's
+   name, exact size and fingerprint. The server checks every answer and the
+   declaration against the form and records them under the form's next
+   number. The submitter's own key makes this step idempotent: the same key
+   with the same answers and file returns the same receipt, and with anything
+   else it is refused (`form_submission_conflict`).
+2. **Accepted.** The submitter sends the raw bytes with `Content-Length`
+   equal to the declared size, within one hour. They are stored durably and
+   placed in the inbox only if their SHA-256 matches the declaration;
+   otherwise nothing is stored (`integrity_mismatch`).
+3. **Started.** One run of the approved workflow starts on that exact file.
+   If the server stops between steps 2 and 3, the owner's **Start workflow**
+   button (or `form-start`) finishes it; a retry by the submitter does too.
+
+A retry at any step converges on one file and one run. The receipt shows the
+file's fingerprint, so the submitter can prove exactly what they sent.
+
+## Where to do it
+
+**Browser.** The **Forms** tab has a form builder, your forms with their
+status and counts, and each form's submissions with **Start workflow** for a
+stored submission whose run has not started, **Download all as CSV** and
+**Close**. The link opens a page with no sign-in that shows the questions,
+marks each answer that needs attention, and shows a receipt.
+
+**HTTPS API** (see [api.md](api.md) and `docs/api/forms.openapi.json`):
+
+| Route | Who |
+| --- | --- |
+| `GET /v1/tenants/{tenant}/partners/{partner}/forms` | the owner |
+| `POST …/forms` | the owner; `Idempotency-Key` required |
+| `GET …/forms/{form}` | the owner (with the 50 most recent submissions) |
+| `POST …/forms/{form}/close` | the owner; `Idempotency-Key` required |
+| `GET …/forms/{form}/submissions?after=&limit=` | the owner; pages of 1 to 500 in order |
+| `GET …/forms/{form}/submissions/export` | the owner; CSV |
+| `POST …/forms/{form}/submissions/{submission}/start` | the owner |
+| `POST /v1/shared/{tenant}/{partner}/forms/{form}/view` | the submitter, with `{"secret"}` |
+| `POST /v1/shared/{tenant}/{partner}/forms/{form}/submissions` | the submitter, with `{"secret","key","answers","file_name","file_size","file_sha256"}` |
+| `PUT /v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file` | the submitter, with the secret in `X-Freightctl-Form-Secret` and the raw bytes |
+
+The submitter routes ignore any session cookie. A submission request is at
+most 32 KiB. Submitter requests share a bounded pool, and file uploads have
+their own smaller one, so a slow upload never starves share-link recipients
+(`form_capacity_busy`, retry after 5 seconds).
+
+**CLI**, with the same store and workflow calls and database checks:
+
+```bash
+freightctl form-publish -request-file form.json -idempotency-key f1 -output .private/supplier-form.json
+```
+
+```bash
+freightctl form-export -form-id <form> -output .private/supplier-submissions.csv
+```
+
+`form-publish` writes the form and its link secret to a new protected file
+and prints only the form. `form-list`, `form-status`, `form-close`
+(`-idempotency-key`), `form-start` (`-submission-id`) and `form-export`
+complete the set. Submitters use the link over HTTPS; they have no database
+access.
+
+## The CSV export
+
+One row per submission, in order, with the submission's number, ID, state,
+times, file name, size, SHA-256, stored file ID and run ID, then one column
+per question (named by its ID). A spreadsheet runs a cell that starts with
+`=`, `+`, `-`, `@`, tab or carriage return as a formula, so such values get a
+leading apostrophe and show as text. Plain numbers such as `-12.50` are left
+as they are. The export is read 200 submissions at a time. A complete export
+ends with a row `# end,<count>` padded to full width; if that row is missing,
+the download was cut short.
+
+## Refusals
+
+| Code | HTTP | What to do |
+| --- | --- | --- |
+| `invalid_form_command` | 400 | fix the title, questions, inbox, file types, lifetime or limit |
+| `form_answers_invalid` | 400 | fix the answers: a required one is missing, or one has the wrong type or shape |
+| `form_file_invalid` | 400 | choose a file with an allowed extension and size; send exactly the declared length |
+| `form_not_found` | 404 | check the whole link was copied |
+| `form_submission_not_found` | 404 | check the submission ID |
+| `form_workflow_not_approved` | 409 | approve that workflow version first; it must be yours |
+| `form_submission_conflict` | 409 | that key was used for other answers or another file; start a new submission |
+| `form_submission_state` | 409 | the step does not fit: bytes after the one-hour window, or a start before the bytes arrived |
+| `form_closed` | 410 | closed or expired; ask the owner for a new link |
+| `form_full` | 410 | every submission is used; ask the owner |
+| `form_unavailable` | 410 | the owner's credential or access changed; ask the owner |
+| `integrity_mismatch` | 422 | the bytes do not match the declared fingerprint; choose the file again |
+| `form_capacity_busy` | 503 | wait 5 seconds and retry |
+
+## How the database enforces it
+
+Migration 92 adds `secure_forms`, `secure_form_submissions` and
+`secure_form_commands`, each with `tenant_id`, forced row-level security and
+non-owner runtime grants. Only the owner's columns that may change are
+granted for update; answers, the file declaration, the inbox, the workflow
+and the link fingerprint cannot be rewritten. Each step needs its exact event
+in the same transaction:
+
+- `SecureFormChanged` with `publish`, `submit` or `close`. Publishing checks
+  the owner's credential is current, unrevoked and unexpired at `/` with
+  `read`, `write` and `workflow_execute`, that the inbox exists, and that the
+  workflow version is approved and the owner's. A submission is inserted only
+  with the form's `submit` change that counts it.
+- `SecureFormSubmissionAccepted` only for a stored file with exactly the
+  declared SHA-256 and size, at a path inside the inbox, within one hour of
+  receipt, while the form is open.
+- `SecureFormSubmissionStarted` only for a workflow run of the form's owner,
+  workflow version and hash on that exact file.
+
+Deletes are refused. A submitter can read a form only through the link
+fingerprint, and only as the owner whose live credential it names.
+
+## Evidence and limits
+
+- `TestSecureFormsValidateAcceptStartAndDatabaseRefusals` runs on real
+  PostgreSQL. It covers invalid publishing, a stale workflow hash, a missing
+  inbox, a reader without permissions, replay and conflict, every answer type
+  and invalid file, wrong length and wrong bytes, the limit, close, and raw
+  SQL forgeries beside valid controls, and an owner whose permissions change.
+- `TestSecureFormsOverHTTPSWithStockCurl` has stock `curl` read the form,
+  submit, have tampered and short bytes refused, upload, retry and be refused
+  after close; the owner pages, exports and restarts.
+- `TestFormCLIPublishesExportsStartsAndClosesWithSecretsOffStdout` runs the
+  owner CLI.
+- The `sharebrowser` build tag runs
+  `TestFormNativeBrowserPublishesSubmitsStartsExportsAndCloses`. A real
+  sandboxed Chromium-family browser drives two profiles: the owner builds and
+  publishes a form, the submitter has a wrong answer refused, then sends
+  answers and a file whose fingerprint the receipt shows; the owner sees the
+  run start, downloads the CSV natively and closes the form, and the link
+  stops working. Four axe checks pass, and the database event history must
+  match the screens.
+
+Not yet done:
+
+- freightctl sending the form link by email;
+- a passcode or sign-in on top of the link;
+- picking the inbox and workflow from lists instead of typing them;
+- files over 1 GiB from the browser page (the HTTPS route takes up to 10 GiB);
+- more than one file per submission, or resumable uploads;
+- runs on native Linux and Windows browsers, owed by CI;
+- a side-by-side comparison with a licensed MOVEit Transfer installation.

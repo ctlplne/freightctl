@@ -31,11 +31,11 @@
     },
     {
       "path": "web/src/api.ts",
-      "sha256": "64dbfc32e43ddbdee851f77983ee2f4c62caae88dda5ea59025c4498854493ea"
+      "sha256": "481b0253956556938239238ea77fc257ab155cf99d7bd6a32c62097944394143"
     },
     {
       "path": "web/src/app.tsx",
-      "sha256": "6bcd095de6aa01a0f231ec103888cd333f25a66d5111f9f5aa715660ad55e0c3"
+      "sha256": "1be757118b233984144fc8fe92149dd5c6160ca3fdbee096363fb54332face7f"
     },
     {
       "path": "web/src/arrivals-types.ts",
@@ -176,6 +176,14 @@
     {
       "path": "web/src/crypto.ts",
       "sha256": "686f8faccec9014855a955b985b65c5092b74ccdff8d2007289faee90fddc4ba"
+    },
+    {
+      "path": "web/src/form-types.ts",
+      "sha256": "8149d218a67f89a08a14328fb5b8e94d70150aa9c56dccdccf9c5cfe882e976e"
+    },
+    {
+      "path": "web/src/forms.tsx",
+      "sha256": "037a8c9a6ae06d6bd07efd38354e0fa07eb56a335d560812aa0b115a76a70fed"
     },
     {
       "path": "web/src/ftps-metadata.ts",
@@ -403,7 +411,7 @@
     },
     {
       "path": "web/src/style.css",
-      "sha256": "5d11badb1afb724fb765a9f6d98af09fe21fde18647c583ded02954ad97844cd"
+      "sha256": "752b850a87f8140641ee56ae8889e2a04386b4087f03eb8fdf7471ad708e5c59"
     },
     {
       "path": "web/src/types.ts",
@@ -425,13 +433,13 @@
   "outputs": [
     {
       "name": "app.css",
-      "sha256": "61e30076b5aa898b8f081e3f78e8dc5b0f31ea60ce873eae7653cf95663f3838",
-      "size": 13219
+      "sha256": "93aa0ace4a9efab128266a0e196d734abdf937b65c60e911f455c5e0dd252e08",
+      "size": 13405
     },
     {
       "name": "app.js",
-      "sha256": "634e772c43ae4b2788d6cadbbf7b19c22835b95ab8faa4274961207bad8d4623",
-      "size": 1074867
+      "sha256": "b6b17282f5681f40f909b2ab3034d3ba632cfe820b1953dac3e72048a45bfac4",
+      "size": 1105287
     },
     {
       "name": "app.js.LEGAL.txt",

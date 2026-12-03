@@ -11,6 +11,8 @@ import { GuestPackages, PackageRecipient, packageMessages, packagesAllowed } fro
 import { parsePackageFragment } from "./package-types";
 import { GuestAccounts, InvitationRedeem, guestMessages, guestsAllowed } from "./guests";
 import { parseInvitationFragment } from "./guest-types";
+import { FormSubmit, SecureForms, formMessages, formsAllowed } from "./forms";
+import { parseFormFragment } from "./form-types";
 import { auditHistoryAllowed } from "./audit-history-types";
 import type { ExchangeSourceExpectation } from "./artifact-exchanges-types";
 import { ArtifactEndpointAdmin } from "./artifact-endpoint-admin";
@@ -70,6 +72,7 @@ const messages: Record<string, string> = {
   ...shareMessages,
   ...packageMessages,
   ...guestMessages,
+  ...formMessages,
   invalid_attention_horizon:
     "Choose a look-ahead of one hour to 90 days in whole seconds.",
   invalid_activity_report:
@@ -189,6 +192,7 @@ function App() {
       | "shares"
       | "packages"
       | "guests"
+      | "forms"
       | "retention"
       | "send"
       | "onward"
@@ -806,6 +810,14 @@ function App() {
                 Guests
               </button>
             )}
+            {formsAllowed(session) && (
+              <button
+                aria-current={tab === "forms" ? "page" : undefined}
+                onClick={() => setTab("forms")}
+              >
+                Forms
+              </button>
+            )}
             {retentionAllowed(session) && (
               <button
                 aria-current={tab === "retention" ? "page" : undefined}
@@ -1254,6 +1266,17 @@ function App() {
             )}
             {tab === "guests" && guestsAllowed(session) && (
               <GuestAccounts
+                api={api}
+                session={session}
+                onError={reportError}
+                onNotice={(message) => {
+                  setError("");
+                  setNotice(message);
+                }}
+              />
+            )}
+            {tab === "forms" && formsAllowed(session) && (
+              <SecureForms
                 api={api}
                 session={session}
                 onError={reportError}
@@ -2222,12 +2245,13 @@ function Pagination({
 }
 
 const root = document.getElementById("root");
-// A share link's, package link's or guest invitation's fragment opens its
-// own page, with no sign-in.
+// A share link's, package link's, guest invitation's or secure form's
+// fragment opens its own page, with no sign-in.
 const shareFragment = parseShareFragment(window.location.hash);
 const packageFragment = parsePackageFragment(window.location.hash);
 const invitationFragment = parseInvitationFragment(window.location.hash);
+const formFragment = parseFormFragment(window.location.hash);
 if (root)
   createRoot(root).render(
-    shareFragment ? <ShareRecipient fragment={shareFragment} /> : packageFragment ? <PackageRecipient fragment={packageFragment} /> : invitationFragment ? <InvitationRedeem fragment={invitationFragment} /> : <App />,
+    shareFragment ? <ShareRecipient fragment={shareFragment} /> : packageFragment ? <PackageRecipient fragment={packageFragment} /> : invitationFragment ? <InvitationRedeem fragment={invitationFragment} /> : formFragment ? <FormSubmit fragment={formFragment} /> : <App />,
   );

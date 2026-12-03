@@ -23,6 +23,7 @@ import {
 } from "./activity-report-types";
 import { asAttention } from "./attention-types";
 import { asMFAEnrollment, asMFAResult, asMFAStatus, validMFACode, type MFAEnrollment, type MFAResult, type MFAStatus } from "./mfa-types";
+import { asForm, asFormIssue, asFormList, asFormResult, asFormSubmissionPage, asFormSubmissionResult, asFormWorkflowChoice, asPublicForm, asSubmission, asSubmissionReceipt, maxBrowserFormBytes, validFormFileName, validFormInput, type Form, type FormFragment, type FormInput, type FormIssue, type FormResult, type FormSubmissionPage, type FormSubmissionResult, type FormWorkflowChoice, type PublicForm, type Submission, type SubmissionReceipt } from "./form-types";
 import { asDelegationList, asDelegationResult, asGuest, asGuestCredential, asGuestIssue, asGuestOverview, asGuestResult, validDelegationInput, validGuestInput, type GuestCredential, type GuestDelegation, type GuestDelegationInput, type GuestInput, type GuestIssue, type GuestOverview, type InvitationFragment } from "./guest-types";
 import { asPackage, asPackageAdmission, asPackageContents, asPackageIssue, asPackageList, asPackageResult, validPackageInput, type GuestPackage, type PackageAdmission, type PackageContents, type PackageFragment, type PackageInput, type PackageIssue, type PackageResult } from "./package-types";
 import { asShare, asShareAdmission, asShareIssue, asShareList, asShareResult, validPasscode, validRecipient, validShareFileName, type Share, type ShareAdmission, type ShareFragment, type ShareInput, type ShareIssue, type ShareResult } from "./share-types";
@@ -311,6 +312,78 @@ export class Api {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ secret: f.secret, passcode }),
     }, (v) => asGuestCredential(v, f));
+  }
+  // Secure forms, owner side. Keys come from the caller, the exact input and
+  // a per-form nonce, so a double click replays instead of publishing twice.
+  async forms(signal?: AbortSignal): Promise<Form[]> {
+    return this.request(`${this.prefix}/forms`, { method: "GET", ...(signal ? { signal } : {}) }, asFormList);
+  }
+  async publishForm(input: FormInput, nonce: string): Promise<FormIssue> {
+    if (!validFormInput(input)) throw new ApiError("invalid_form_command", 400);
+    const body = { title: input.title, instructions: input.instructions, fields: input.fields, inbox: input.inbox, max_bytes: input.max_bytes, extensions: input.extensions,
+      workflow: input.workflow, max_submissions: input.max_submissions, expires_in_seconds: input.expires_in_seconds };
+    return this.request(`${this.prefix}/forms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("form-publish", [body, nonce]) },
+      body: JSON.stringify(body),
+    }, asFormIssue);
+  }
+  async formStatus(id: string, signal?: AbortSignal): Promise<Form> {
+    if (!uuid(id)) throw new ApiError("invalid_form_command", 400);
+    return this.request(`${this.prefix}/forms/${id}`, { method: "GET", ...(signal ? { signal } : {}) }, (v) => asForm(v, id));
+  }
+  async closeForm(id: string, revision: number): Promise<FormResult> {
+    if (!uuid(id)) throw new ApiError("invalid_form_command", 400);
+    return this.request(`${this.prefix}/forms/${id}/close`, { method: "POST", headers: { "Idempotency-Key": this.shareKey("form-close", [id, revision]) } }, (v) => asFormResult(v, id));
+  }
+  async formSubmissions(id: string, after = 0, signal?: AbortSignal): Promise<FormSubmissionPage> {
+    if (!uuid(id) || !Number.isSafeInteger(after) || after < 0) throw new ApiError("invalid_form_command", 400);
+    return this.request(`${this.prefix}/forms/${id}/submissions?after=${after}&limit=100`, { method: "GET", ...(signal ? { signal } : {}) }, (v) => asFormSubmissionPage(v, id, after), 30000, 4194304);
+  }
+  formExportPath(id: string): string {
+    if (!uuid(id)) throw new ApiError("invalid_form_command", 400);
+    return `${this.prefix}/forms/${id}/submissions/export`;
+  }
+  async startFormSubmission(id: string, submission: string): Promise<Submission> {
+    if (!uuid(id) || !uuid(submission)) throw new ApiError("invalid_form_command", 400);
+    return this.request(`${this.prefix}/forms/${id}/submissions/${submission}/start`, { method: "POST" }, (v) => {
+      const s = asSubmission(v, id);
+      if (s.id !== submission) throw new ApiError("invalid_server_response", 502);
+      return s;
+    });
+  }
+  async formWorkflow(workflowID: string, version: number, signal?: AbortSignal): Promise<FormWorkflowChoice> {
+    if (!uuid(workflowID) || !Number.isSafeInteger(version) || version < 1) throw new ApiError("invalid_form_command", 400);
+    return this.request(`${this.prefix}/workflows/${workflowID}/${version}`, { method: "GET", ...(signal ? { signal } : {}) }, (v) => asFormWorkflowChoice(v, { id: workflowID, version }));
+  }
+  // Submitter side: no session. The link secret goes only in the body or a
+  // header, never the URL path or query.
+  async viewForm(f: FormFragment, signal?: AbortSignal): Promise<PublicForm> {
+    return this.request(`/v1/shared/${f.tenant}/${f.partner}/forms/${f.form}/view`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: f.secret }),
+      ...(signal ? { signal } : {}),
+    }, (v) => asPublicForm(v, f.form));
+  }
+  async submitForm(f: FormFragment, key: string, answers: Record<string, string | boolean>, file: { file_name: string; file_size: number; file_sha256: string }, extensions: readonly string[]): Promise<SubmissionReceipt> {
+    if (!/^[A-Za-z0-9._:-]{1,128}$/.test(key) || !validFormFileName(file.file_name, extensions) || !/^[0-9a-f]{64}$/.test(file.file_sha256)) throw new ApiError("form_file_invalid", 400);
+    return this.request(`/v1/shared/${f.tenant}/${f.partner}/forms/${f.form}/submissions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: f.secret, key, answers, ...file }),
+    }, (v) => asSubmissionReceipt(v, file));
+  }
+  // The browser streams the File itself as the request body; it is never
+  // read into script memory. The server checks the exact length and SHA-256.
+  async uploadFormFile(f: FormFragment, receipt: SubmissionReceipt, file: File, signal?: AbortSignal): Promise<FormSubmissionResult> {
+    if (file.size !== receipt.file_size || file.size > maxBrowserFormBytes) throw new ApiError("form_file_invalid", 400);
+    return this.request(`/v1/shared/${f.tenant}/${f.partner}/forms/${f.form}/submissions/${receipt.id}/file`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/octet-stream", "X-Freightctl-Form-Secret": f.secret },
+      body: file,
+      ...(signal ? { signal } : {}),
+    }, (v) => asFormSubmissionResult(v, receipt), Math.min(3600000, 120000 + Math.ceil(file.size / 1000)));
   }
   private retentionKey(kind: string, meaning: unknown[]): string {
     if (!this.session) throw new ApiError("unauthorized", 401);

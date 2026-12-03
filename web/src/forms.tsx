@@ -1,0 +1,406 @@
+import { useEffect, useRef, useState } from "react";
+import { Api } from "./api";
+import { ApiError, type Session } from "./types";
+import { auditHistorySessionStamp } from "./audit-history-types";
+import { digestFile, operationKey } from "./crypto";
+import {
+  collectAnswers,
+  fieldIDFor,
+  formKinds,
+  formLink,
+  maxBrowserFormBytes,
+  maxFormFields,
+  normalizeExtensions,
+  validFormFileName,
+  validFormInput,
+  type Form,
+  type FormField,
+  type FormFragment,
+  type FormIssue,
+  type FormKind,
+  type FormSubmissionPage,
+  type FormSubmissionResult,
+  type FormWorkflowChoice,
+  type PublicForm,
+  type SubmissionReceipt,
+} from "./form-types";
+
+// Refusals only secure forms return, in words that say what to do next.
+export const formMessages: Record<string, string> = {
+  invalid_form_command: "That form was not valid. Check the title, the questions (each needs a label; a choice needs at least two different options), the inbox folder, the file types, the lifetime and the submission limit.",
+  form_not_found: "This form does not exist. Check that you copied the whole link.",
+  form_closed: "This form is closed or has expired. Ask the person who sent it for a new link.",
+  form_full: "This form has received all the submissions it accepts. Ask the person who sent it.",
+  form_answers_invalid: "Some answers were not accepted. Check the questions marked as needing attention.",
+  form_file_invalid: "That file does not fit this form: check its type and size, and choose it again.",
+  form_workflow_not_approved: "That workflow version is not approved, or it is not yours. Approve it in Workflows first, then check it again here.",
+  form_submission_not_found: "That submission does not exist.",
+  form_submission_state: "That step does not fit the submission's state. If its file never arrived within one hour, the submitter must send the form again.",
+  form_submission_conflict: "This submission was already sent with different answers or a different file. Start a new submission.",
+  form_unavailable: "This form no longer works because its owner's access changed. Ask the person who sent it.",
+  form_capacity_busy: "The server is busy with other uploads. Wait a few seconds and try again.",
+  integrity_mismatch: "The file changed while it was being sent. Choose it again and resend.",
+};
+
+// The Forms tab needs what publishing needs: read and write for the inbox
+// and workflow_execute for the run each submission starts.
+export function formsAllowed(session: Session): boolean {
+  const p = session.identity.permissions;
+  return p.includes("read") && p.includes("write") && p.includes("workflow_execute");
+}
+
+const lifetimes: [string, number][] = [["1 day", 86400], ["7 days", 7 * 86400], ["30 days", 30 * 86400], ["90 days", 90 * 86400]];
+const sizes: [string, number][] = [["1 MiB", 1048576], ["10 MiB", 10485760], ["100 MiB", 104857600], ["1 GiB", 1073741824]];
+const kindWords: Record<FormKind, string> = {
+  text: "Short text",
+  paragraph: "Paragraph",
+  email: "Email address",
+  number: "Number",
+  date: "Date",
+  choice: "One of a list",
+  checkbox: "Tick box",
+};
+const statusWords: Record<Form["status"], string> = { open: "Open", full: "Full", expired: "Expired", closed: "Closed" };
+const stateWords: Record<string, string> = { received: "Answers received, file not yet arrived", accepted: "File stored, workflow not yet started", started: "Workflow started" };
+const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KiB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MiB` : `${(n / 1073741824).toFixed(1)} GiB`);
+
+interface Draft {
+  label: string;
+  kind: FormKind;
+  required: boolean;
+  options: string;
+}
+function toField(d: Draft, taken: string[]): FormField {
+  const f: FormField = { id: fieldIDFor(d.label.trim(), taken), label: d.label.trim(), kind: d.kind, required: d.required };
+  if (d.kind === "choice") f.options = d.options.split("\n").map((o) => o.trim()).filter((o) => o !== "");
+  return f;
+}
+
+// Secure forms: questions and one file from someone without an account. The
+// link works only while you still have the access it needs; each answer
+// starts your approved workflow on the exact file that arrived.
+export function SecureForms({ api, session, onError, onNotice }: { api: Api; session: Session; onError: (error: unknown) => void; onNotice: (message: string) => void }) {
+  const [forms, setForms] = useState<Form[]>([]),
+    [title, setTitle] = useState(""),
+    [instructions, setInstructions] = useState(""),
+    [drafts, setDrafts] = useState<Draft[]>([{ label: "", kind: "text", required: true, options: "" }]),
+    [inbox, setInbox] = useState(""),
+    [maxBytes, setMaxBytes] = useState(10485760),
+    [types, setTypes] = useState(".pdf"),
+    [workflowID, setWorkflowID] = useState(""),
+    [workflowVersion, setWorkflowVersion] = useState(1),
+    [workflow, setWorkflow] = useState<FormWorkflowChoice | null>(null),
+    [lifetime, setLifetime] = useState(7 * 86400),
+    [limit, setLimit] = useState(100),
+    [issued, setIssued] = useState<FormIssue | null>(null),
+    [selected, setSelected] = useState<FormSubmissionPage | null>(null),
+    [busy, setBusy] = useState(false),
+    [reload, setReload] = useState(0);
+  const nonce = useRef(operationKey());
+  const stamp = auditHistorySessionStamp(session),
+    owner = useRef(stamp);
+  const current = () => api.session === session && owner.current === stamp;
+  async function run<T>(work: () => Promise<T>, done: (value: T) => void) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const value = await work();
+      if (current()) done(value);
+    } catch (error) {
+      if (current()) onError(error);
+    } finally {
+      if (current()) setBusy(false);
+    }
+  }
+  useEffect(() => {
+    const c = new AbortController();
+    api.forms(c.signal).then((f) => current() && setForms(f)).catch((e) => current() && !c.signal.aborted && onError(e));
+    return () => c.abort();
+  }, [api, session, reload]);
+  const fields: FormField[] = [];
+  for (const d of drafts) if (d.label.trim() !== "") fields.push(toField(d, fields.map((f) => f.id)));
+  const extensions = normalizeExtensions(types);
+  const input = workflow && extensions ? { title: title.trim(), instructions, fields, inbox, max_bytes: maxBytes, extensions, workflow: { id: workflow.id, version: workflow.version, hash: workflow.hash }, max_submissions: limit, expires_in_seconds: lifetime } : null;
+  const valid = input !== null && validFormInput(input);
+  const change = (n: number, patch: Partial<Draft>) => setDrafts((list) => list.map((d, i) => (i === n ? { ...d, ...patch } : d)));
+  function check() {
+    setWorkflow(null);
+    void run(() => api.formWorkflow(workflowID, workflowVersion), (w) => {
+      setWorkflow(w);
+      onNotice(`Each submission will start “${w.name}”, version ${w.version}.`);
+    });
+  }
+  function publish() {
+    if (!input) return;
+    void run(() => api.publishForm(input, nonce.current), (issue) => {
+      nonce.current = operationKey();
+      setIssued(issue);
+      setReload((v) => v + 1);
+      onNotice(issue.replayed ? "That form was already published. Its link was shown once and cannot be shown again; close it and publish a new one if the link was lost." : `Published “${issue.form.title}”. Copy the link now: it is shown only once.`);
+    });
+  }
+  function open(f: Form) {
+    void run(() => api.formSubmissions(f.id), (page) => setSelected(page));
+  }
+  function more() {
+    if (!selected?.next_after) return;
+    const prior = selected;
+    void run(() => api.formSubmissions(prior.form.id, prior.next_after), (page) => setSelected({ ...page, submissions: [...prior.submissions, ...page.submissions] }));
+  }
+  function close(f: Form) {
+    void run(() => api.closeForm(f.id, f.revision), (r) => {
+      setReload((v) => v + 1);
+      if (selected?.form.id === f.id) setSelected({ ...selected, form: r.form });
+      onNotice(`Closed “${f.title}”. Its link no longer shows questions or accepts files. Submissions already stored keep their runs.`);
+    });
+  }
+  function start(f: Form, id: string) {
+    void run(() => api.startFormSubmission(f.id, id), (s) => {
+      if (selected) setSelected({ ...selected, submissions: selected.submissions.map((x) => (x.id === s.id ? s : x)) });
+      onNotice(`Started the workflow for submission ${s.ordinal}.`);
+    });
+  }
+  const link = issued?.link_secret ? formLink(window.location.origin, { tenant: session.identity.tenant_id, partner: session.identity.partner_id, form: issued.form.id, secret: issued.link_secret }) : "";
+  return (
+    <section aria-label="Secure forms" className="panel">
+      <h2>Secure forms</h2>
+      <p className="help">
+        A secure form asks someone without an account a few questions and takes one file. You send them the link. Their answers are checked, the file is stored in your inbox folder only if it arrives exactly as declared (same size and SHA-256 fingerprint), and then your approved workflow starts on that exact file. The link stops working when you close the form, when it expires or fills up, or when your own access changes.
+      </p>
+      <form aria-label="Publish a form" onSubmit={(e) => { e.preventDefault(); if (valid) publish(); }}>
+        <label>Form title<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Supplier invoices" autoComplete="off" maxLength={120} /></label>
+        <label>Instructions for the person filling it in<textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={3} maxLength={2000} /></label>
+        <fieldset>
+          <legend>Questions (at most {maxFormFields})</legend>
+          {drafts.map((d, n) => (
+            <div key={n} className="form-question">
+              <label>Question {n + 1}<input value={d.label} onChange={(e) => change(n, { label: e.target.value })} placeholder="Company name" autoComplete="off" maxLength={120} /></label>
+              <label>Answer type for question {n + 1}
+                <select value={d.kind} onChange={(e) => change(n, { kind: e.target.value as FormKind })}>
+                  {formKinds.map((k) => <option key={k} value={k}>{kindWords[k]}</option>)}
+                </select>
+              </label>
+              <label className="schedule-checkbox"><input type="checkbox" checked={d.required} onChange={(e) => change(n, { required: e.target.checked })} />Question {n + 1} is required{d.kind === "checkbox" ? " (the box must be ticked)" : ""}</label>
+              {d.kind === "choice" && <label>Options for question {n + 1}, one per line<textarea value={d.options} onChange={(e) => change(n, { options: e.target.value })} rows={3} /></label>}
+              {drafts.length > 1 && <button type="button" className="quiet" onClick={() => setDrafts((list) => list.filter((_, i) => i !== n))}>Remove question {n + 1}</button>}
+            </div>
+          ))}
+          {drafts.length < maxFormFields && <button type="button" className="secondary" onClick={() => setDrafts((list) => [...list, { label: "", kind: "text", required: false, options: "" }])}>Add a question</button>}
+        </fieldset>
+        <label>Inbox folder<input value={inbox} onChange={(e) => setInbox(e.target.value.trim())} placeholder="/forms/invoices" spellCheck={false} autoComplete="off" aria-describedby="form-inbox-help" /></label>
+        <p id="form-inbox-help" className="help">An existing folder you can write to. Each file is stored there as its submission number, a short ID and its own name.</p>
+        <label>Allowed file types<input value={types} onChange={(e) => setTypes(e.target.value)} placeholder=".pdf, .csv" spellCheck={false} autoComplete="off" /></label>
+        {types !== "" && !extensions && <p role="note">List 1 to 16 extensions such as .pdf or .csv: a dot, then up to ten lowercase letters or digits.</p>}
+        <label>Largest file
+          <select value={maxBytes} onChange={(e) => setMaxBytes(Number(e.target.value))}>
+            {sizes.map(([l, n]) => <option key={n} value={n}>{l}</option>)}
+          </select>
+        </label>
+        <fieldset>
+          <legend>Workflow each submission starts</legend>
+          <label>Workflow ID<input value={workflowID} onChange={(e) => { setWorkflowID(e.target.value.trim()); setWorkflow(null); }} spellCheck={false} autoComplete="off" /></label>
+          <label>Workflow version<input type="number" min={1} value={workflowVersion} onChange={(e) => { setWorkflowVersion(Number(e.target.value)); setWorkflow(null); }} /></label>
+          <button type="button" className="secondary" disabled={busy || workflowID === ""} onClick={check}>Check workflow</button>
+          {workflow && <p role="status">Approved: “{workflow.name}”, version {workflow.version}.</p>}
+        </fieldset>
+        <label>Link stops working after
+          <select value={lifetime} onChange={(e) => setLifetime(Number(e.target.value))}>
+            {lifetimes.map(([l, s]) => <option key={s} value={s}>{l}</option>)}
+          </select>
+        </label>
+        <label>Most submissions<input type="number" min={1} max={10000} value={limit} onChange={(e) => setLimit(Number(e.target.value))} /></label>
+        <button type="submit" disabled={busy || !valid}>Publish form</button>
+      </form>
+      {issued && link && (
+        <section aria-label="New form link" className="notice-box">
+          <h3>Copy this link now</h3>
+          <p>It is shown only once. freightctl keeps only its fingerprint. Anyone with the link can fill in the form until {issued.form.expires_at}, so send it only to the people who should.</p>
+          <p>Link: <code aria-label="Form link">{link}</code></p>
+          <button type="button" className="quiet" onClick={() => setIssued(null)}>I copied it</button>
+        </section>
+      )}
+      <table aria-label="Your forms">
+        <thead><tr><th>Form</th><th>Inbox</th><th>Status</th><th>Submissions</th><th>Expires</th><th><span className="sr-only">Actions</span></th></tr></thead>
+        <tbody>
+          {forms.map((f) => (
+            <tr key={f.id}>
+              <td>{f.title}<br /><code className="help">{f.id}</code></td>
+              <td><code>{f.inbox}</code></td>
+              <td>{statusWords[f.status]}</td>
+              <td>{f.submissions} of {f.max_submissions}</td>
+              <td>{f.expires_at}</td>
+              <td>
+                <button type="button" className="secondary" disabled={busy} onClick={() => open(f)} aria-label={`Show submissions to ${f.title}`}>Submissions</button>
+                {f.state === "active" && <button type="button" className="secondary" disabled={busy} onClick={() => close(f)} aria-label={`Close ${f.title}`}>Close</button>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {forms.length === 0 && <p>No forms yet.</p>}
+      {selected && (
+        <section aria-label={`Submissions to ${selected.form.title}`}>
+          <h3>Submissions to “{selected.form.title}”</h3>
+          <p>
+            <a href={api.formExportPath(selected.form.id)} download>Download all as CSV</a>{" "}
+            <span className="help">Answers that start with =, +, -, @ or a tab get a leading apostrophe so a spreadsheet shows them as text instead of running them. The last row says “# end” and the count; if it is missing, the download was cut short.</span>
+          </p>
+          <table aria-label="Form submissions">
+            <thead><tr><th>#</th><th>Received</th><th>File</th><th>Answers</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              {selected.submissions.map((s) => (
+                <tr key={s.id}>
+                  <td>{s.ordinal}</td>
+                  <td>{s.received_at}</td>
+                  <td>{s.file_name} ({bytes(s.file_size)})<br /><code className="help">{s.file_sha256}</code></td>
+                  <td>
+                    <dl>
+                      {selected.form.fields.filter((f) => s.answers[f.id] !== undefined).map((f) => (
+                        <div key={f.id}><dt>{f.label}</dt><dd>{String(s.answers[f.id])}</dd></div>
+                      ))}
+                    </dl>
+                  </td>
+                  <td>{stateWords[s.state]}</td>
+                  <td>{s.state === "accepted" && <button type="button" className="secondary" disabled={busy} onClick={() => start(selected.form, s.id)} aria-label={`Start the workflow for submission ${s.ordinal}`}>Start workflow</button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {selected.submissions.length === 0 && <p>No submissions yet.</p>}
+          {selected.next_after !== 0 && <button type="button" className="secondary" disabled={busy} onClick={more}>Show more</button>}
+        </section>
+      )}
+    </section>
+  );
+}
+
+// The submitter's page. It reads the form link from the URL fragment,
+// removes it from the address bar and history, shows the questions, and
+// sends the answers and then the file's exact bytes.
+export function FormSubmit({ fragment }: { fragment: FormFragment }) {
+  const api = useRef(new Api()).current;
+  const [form, setForm] = useState<PublicForm | null>(null),
+    [values, setValues] = useState<Record<string, string | boolean>>({}),
+    [file, setFile] = useState<File | null>(null),
+    [problems, setProblems] = useState<string[]>([]),
+    [phase, setPhase] = useState<"" | "hashing" | "sending" | "uploading">(""),
+    [hashed, setHashed] = useState(0),
+    [done, setDone] = useState<FormSubmissionResult | null>(null),
+    [error, setError] = useState("");
+  // One key per exact set of answers and file, so a retry after a lost reply
+  // returns the same receipt instead of a second submission.
+  const intent = useRef<{ meaning: string; key: string } | null>(null);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => {
+    history.replaceState(null, "", "/");
+    const c = new AbortController();
+    api.viewForm(fragment, c.signal).then(setForm).catch((e) => !c.signal.aborted && explain(e));
+    return () => {
+      c.abort();
+      active.current?.abort();
+    };
+  }, []);
+  function explain(e: unknown) {
+    setError(e instanceof ApiError ? formMessages[e.code] ?? "That did not work. Try again." : "That did not work. Try again.");
+  }
+  async function send() {
+    if (!form || !file || phase !== "") return;
+    setError("");
+    const collected = collectAnswers(form.fields, values);
+    if ("problems" in collected) {
+      setProblems(collected.problems);
+      setError("Some answers need attention.");
+      return;
+    }
+    setProblems([]);
+    if (!validFormFileName(file.name, form.extensions) || file.size > form.max_bytes || file.size > maxBrowserFormBytes) {
+      setError(formMessages.form_file_invalid ?? "");
+      return;
+    }
+    const c = new AbortController();
+    active.current = c;
+    try {
+      setPhase("hashing");
+      setHashed(0);
+      const digest = await digestFile(file, setHashed, c.signal);
+      const declared = { file_name: file.name, file_size: file.size, file_sha256: digest };
+      const meaning = JSON.stringify([collected.answers, declared]);
+      if (intent.current?.meaning !== meaning) intent.current = { meaning, key: operationKey() };
+      setPhase("sending");
+      const receipt: SubmissionReceipt = await api.submitForm(fragment, intent.current.key, collected.answers, declared, form.extensions);
+      setPhase("uploading");
+      setDone(await api.uploadFormFile(fragment, receipt, file, c.signal));
+    } catch (e) {
+      if (!c.signal.aborted) explain(e);
+    } finally {
+      setPhase("");
+    }
+  }
+  const set = (id: string, v: string | boolean) => setValues((old) => ({ ...old, [id]: v }));
+  if (done)
+    return (
+      <main id="main" className="share-recipient">
+        <h1>Sent</h1>
+        <section aria-label="Your submission receipt">
+          <p role="status">Your answers and file arrived. Submission number {done.ordinal}.</p>
+          <p>File <strong>{done.file_name}</strong>, {bytes(done.file_size)}, SHA-256 fingerprint <code aria-label="File fingerprint">{done.file_sha256}</code>. Keep this page or note the fingerprint if you want proof of exactly what you sent.</p>
+          <p>{done.state === "started" ? "Its review has started." : "It is stored; its review will start shortly."}</p>
+        </section>
+      </main>
+    );
+  return (
+    <main id="main" className="share-recipient">
+      <h1>{form ? form.title : "Secure form"}</h1>
+      {error && <p role="alert">{error}</p>}
+      {form && (
+        <>
+          {form.instructions && <p className="form-instructions">{form.instructions}</p>}
+          <p className="help">This form works until {form.expires_at}. Your file is checked by its SHA-256 fingerprint, so what arrives is exactly what you chose.</p>
+          <form aria-label={`Fill in ${form.title}`} onSubmit={(e) => { e.preventDefault(); void send(); }}>
+            {form.fields.map((f) => {
+              const wrong = problems.includes(f.id);
+              const describe = wrong ? { "aria-invalid": true, "aria-describedby": `form-problem-${f.id}` } : {};
+              const label = `${f.label}${f.required ? " (required)" : ""}`;
+              return (
+                <div key={f.id}>
+                  {f.kind === "checkbox" ? (
+                    <label className="schedule-checkbox"><input type="checkbox" checked={values[f.id] === true} onChange={(e) => set(f.id, e.target.checked)} {...describe} />{label}</label>
+                  ) : f.kind === "choice" ? (
+                    <label>{label}
+                      <select value={String(values[f.id] ?? "")} onChange={(e) => set(f.id, e.target.value)} {...describe}>
+                        <option value="">Choose one</option>
+                        {(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
+                      </select>
+                    </label>
+                  ) : f.kind === "paragraph" ? (
+                    <label>{label}<textarea value={String(values[f.id] ?? "")} onChange={(e) => set(f.id, e.target.value)} maxLength={f.max_length} rows={4} {...describe} /></label>
+                  ) : (
+                    <label>{label}
+                      <input
+                        type={f.kind === "email" ? "email" : f.kind === "date" ? "date" : "text"}
+                        inputMode={f.kind === "number" ? "decimal" : undefined}
+                        value={String(values[f.id] ?? "")}
+                        onChange={(e) => set(f.id, e.target.value)}
+                        maxLength={f.max_length}
+                        autoComplete="off"
+                        {...describe}
+                      />
+                    </label>
+                  )}
+                  {wrong && <p id={`form-problem-${f.id}`} className="field-problem">This answer needs attention{f.kind === "number" ? ": use digits, an optional minus sign and up to six decimals, such as 1200.50" : f.kind === "email" ? ": use one plain address such as name@example.com" : f.kind === "checkbox" ? ": tick the box to continue" : ""}.</p>}
+                </div>
+              );
+            })}
+            <label>File ({form.extensions.join(", ")}, at most {bytes(Math.min(form.max_bytes, maxBrowserFormBytes))})
+              <input type="file" accept={form.extensions.join(",")} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            </label>
+            {phase === "hashing" && file && <p role="status">Checking your file: {bytes(hashed)} of {bytes(file.size)}.</p>}
+            {phase === "sending" && <p role="status">Sending your answers.</p>}
+            {phase === "uploading" && <p role="status">Sending your file.</p>}
+            <button type="submit" disabled={phase !== "" || !file}>Send</button>
+          </form>
+        </>
+      )}
+    </main>
+  );
+}

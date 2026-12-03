@@ -23,13 +23,15 @@ Each operation carries:
     `X-CSRF-Token` and a same-origin request.
   - `metricsToken`: the operator's metrics token, for `GET /metrics`.
   - an empty list: public. That means the browser page and its assets,
-    `/healthz`, `/readyz`, the two [share-link](shares.md) recipient routes
-    and the three [guest-package](packages.md) recipient routes. Their link
-    secret is their only authority.
+    `/healthz`, `/readyz`, the two [share-link](shares.md) recipient routes,
+    the three [guest-package](packages.md) recipient routes, the
+    [guest invitation](guests.md) redemption route and the three
+    [secure form](forms.md) submitter routes. Their link secret is their
+    only authority.
 - **`x-freightctl-contract`**: the detailed contract (`docs/api/*.openapi.json`)
-  that publishes the request and response schemas. 101 routes have one today.
+  that publishes the request and response schemas. 111 routes have one today.
   Some contracts are bound to the Go types by their own tests (shares, guest
-  packages, MFA,
+  packages, guest accounts, secure forms, MFA,
   retention, namespace properties and receipts, record projections); the
   index test checks every contract's routes, not the others' bodies. `null` means the bodies are not yet
   published as a schema; the route still exists and still enforces

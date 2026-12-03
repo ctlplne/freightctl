@@ -5,6 +5,21 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F677](docs/qualification/evidence/F677-secure-forms.json) adds secure forms
+([docs/forms.md](docs/forms.md)). A secure form works like a locked drop box
+with a printed form on it. The owner picks the questions, the folder the box
+empties into, the file types and size that fit, and the approved workflow that
+runs on every file. Someone without an account opens the link, answers, and
+sends one file. The file is stored only if it arrives exactly as declared
+(same size and SHA-256 fingerprint), and then exactly one workflow run starts
+on it. PostgreSQL (migration 92) checks each step against its event and the
+owner's live access, so closing, expiry, a full form or a change to the owner
+stops the link. Store, stock-curl HTTPS, CLI and a two-profile native browser
+run pass; 12 of 12 source mutations are killed. H-FORMS is implementing.
+Scanning submitted file contents under an intake policy, email delivery, list
+pickers, browser uploads over 1 GiB, native Linux/Windows browser runs and the
+GoAnywhere Secure Forms comparison remain open.
+
 [F676](docs/qualification/evidence/F676-guest-accounts.json) adds temporary
 guest accounts ([docs/guests.md](docs/guests.md)). A guest account works like a
 visitor badge. An account manager decides which folders a colleague may hand

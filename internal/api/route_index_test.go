@@ -27,12 +27,15 @@ var publicRoutes = map[string]string{
 	"GET /healthz": "Process liveness only. It does not claim transfer readiness.",
 	"GET /readyz":  "Local dependency readiness (database, row security, storage). It names no tenant data.",
 	"GET /metrics": "Prometheus text, only when the operator configured a metrics token; 404 otherwise.",
-	"GET /v1/shared/{tenant}/{partner}/{share}/retrievals/{retrieval}":            "Share-link download. The link secret is the authority, never a session.",
-	"POST /v1/shared/{tenant}/{partner}/{share}/retrievals":                       "Share-link admission. The link secret and passcode in the body are the authority.",
-	"POST /v1/shared/{tenant}/{partner}/packages/{package}/contents":              "Guest-package contents. The link secret and passcode in the body are the authority; it lists this one package only.",
-	"POST /v1/shared/{tenant}/{partner}/packages/{package}/retrievals":            "Guest-package member admission. The link secret and passcode in the body are the authority.",
-	"GET /v1/shared/{tenant}/{partner}/packages/{package}/retrievals/{retrieval}": "Guest-package member download. The link secret is the authority, never a session.",
-	"POST /v1/shared/{tenant}/{partner}/invitations/{invitation}/redeem":          "Guest invitation redemption. The link secret and passcode in the body are the authority; it issues only this invitation's guest credential.",
+	"GET /v1/shared/{tenant}/{partner}/{share}/retrievals/{retrieval}":             "Share-link download. The link secret is the authority, never a session.",
+	"POST /v1/shared/{tenant}/{partner}/{share}/retrievals":                        "Share-link admission. The link secret and passcode in the body are the authority.",
+	"POST /v1/shared/{tenant}/{partner}/packages/{package}/contents":               "Guest-package contents. The link secret and passcode in the body are the authority; it lists this one package only.",
+	"POST /v1/shared/{tenant}/{partner}/packages/{package}/retrievals":             "Guest-package member admission. The link secret and passcode in the body are the authority.",
+	"GET /v1/shared/{tenant}/{partner}/packages/{package}/retrievals/{retrieval}":  "Guest-package member download. The link secret is the authority, never a session.",
+	"POST /v1/shared/{tenant}/{partner}/invitations/{invitation}/redeem":           "Guest invitation redemption. The link secret and passcode in the body are the authority; it issues only this invitation's guest credential.",
+	"POST /v1/shared/{tenant}/{partner}/forms/{form}/view":                         "Secure form questions. The form link secret in the body is the authority; it shows only this form's questions and file limits.",
+	"POST /v1/shared/{tenant}/{partner}/forms/{form}/submissions":                  "Secure form submission. The form link secret in the body is the authority; it records validated answers and one declared file.",
+	"PUT /v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file": "Secure form file bytes. The form link secret header is the authority; it accepts only the exact declared bytes of this one submission.",
 }
 
 var httpMethods = map[string]bool{"get": true, "put": true, "post": true, "delete": true, "options": true, "head": true, "patch": true, "trace": true}
@@ -61,6 +64,8 @@ func routeArea(path string) string {
 	switch {
 	case strings.HasPrefix(path, "/v1/shared/") && strings.Contains(path, "/packages/"):
 		return "packages"
+	case strings.HasPrefix(path, "/v1/shared/") && strings.Contains(path, "/forms/"):
+		return "forms"
 	case strings.HasPrefix(path, "/v1/shared/") && strings.Contains(path, "/invitations/"):
 		return "guests"
 	case strings.Contains(path, "/partners/{partner}/guest-delegations"):

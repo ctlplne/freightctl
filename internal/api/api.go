@@ -44,6 +44,7 @@ type Server struct {
 	spans                  *otlp.Exporter
 	mfaKey                 *secure.MFAKey
 	shareSlots             chan struct{}
+	formSlots              chan struct{}
 }
 
 // Options is trusted deployment configuration from the serve command.
@@ -88,7 +89,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 		return nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
 	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
-		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8)}
+		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4)}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -287,6 +288,12 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 		m.HandleFunc(pattern, s.guests)
 	}
 	m.HandleFunc(invitationRoutes[0], s.redeemInvitation)
+	for _, pattern := range formRoutes {
+		m.HandleFunc(pattern, s.forms)
+	}
+	m.HandleFunc(formPublicRoutes[0], s.viewForm)
+	m.HandleFunc(formPublicRoutes[1], s.submitForm)
+	m.HandleFunc(formPublicRoutes[2], s.uploadFormFile)
 	for _, pattern := range mfaRoutes {
 		m.HandleFunc(pattern, s.mfa)
 	}
@@ -540,6 +547,9 @@ func errorStatus(err error) (int, string) {
 		return code, message
 	}
 	if code, message, ok := mfaStatus(err); ok {
+		return code, message
+	}
+	if code, message, ok := formStatus(err); ok {
 		return code, message
 	}
 	if code, message, ok := guestStatus(err); ok {

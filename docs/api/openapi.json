@@ -165,6 +165,149 @@
         "x-freightctl-pattern": "GET /v1/browser/session"
       }
     },
+    "/v1/shared/{tenant}/{partner}/forms/{form}/submissions": {
+      "post": {
+        "description": "Secure form submission. The form link secret in the body is the authority; it records validated answers and one declared file.",
+        "operationId": "postSharedFormsFormSubmissions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "forms"
+        ],
+        "x-freightctl-contract": [
+          "forms.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/shared/{tenant}/{partner}/forms/{form}/submissions"
+      }
+    },
+    "/v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file": {
+      "put": {
+        "description": "Secure form file bytes. The form link secret header is the authority; it accepts only the exact declared bytes of this one submission.",
+        "operationId": "putSharedFormsFormSubmissionsSubmissionFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "submission",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "forms"
+        ],
+        "x-freightctl-contract": [
+          "forms.openapi.json"
+        ],
+        "x-freightctl-pattern": "PUT /v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file"
+      }
+    },
+    "/v1/shared/{tenant}/{partner}/forms/{form}/view": {
+      "post": {
+        "description": "Secure form questions. The form link secret in the body is the authority; it shows only this form's questions and file limits.",
+        "operationId": "postSharedFormsFormView",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "forms"
+        ],
+        "x-freightctl-contract": [
+          "forms.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/shared/{tenant}/{partner}/forms/{form}/view"
+      }
+    },
     "/v1/shared/{tenant}/{partner}/invitations/{invitation}/redeem": {
       "post": {
         "description": "Guest invitation redemption. The link secret and passcode in the body are the authority; it issues only this invitation's guest credential.",
@@ -3819,6 +3962,353 @@
           "retention.openapi.json"
         ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/files/{file}/retention"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/forms": {
+      "get": {
+        "operationId": "getForms",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "forms"
+        ],
+        "x-freightctl-contract": [
+          "forms.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/forms"
+      },
+      "post": {
+        "operationId": "postForms",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "forms"
+        ],
+        "x-freightctl-contract": [
+          "forms.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/forms"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/forms/{form}": {
+      "get": {
+        "operationId": "getFormsForm",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "forms"
+        ],
+        "x-freightctl-contract": [
+          "forms.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/forms/{form}"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/forms/{form}/close": {
+      "post": {
+        "operationId": "postFormsFormClose",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "forms"
+        ],
+        "x-freightctl-contract": [
+          "forms.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/forms/{form}/close"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/forms/{form}/submissions": {
+      "get": {
+        "operationId": "getFormsFormSubmissions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "forms"
+        ],
+        "x-freightctl-contract": [
+          "forms.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/forms/{form}/submissions"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/forms/{form}/submissions/export": {
+      "get": {
+        "operationId": "getFormsFormSubmissionsExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "forms"
+        ],
+        "x-freightctl-contract": [
+          "forms.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/forms/{form}/submissions/export"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/forms/{form}/submissions/{submission}/start": {
+      "post": {
+        "operationId": "postFormsFormSubmissionsSubmissionStart",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "submission",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "forms"
+        ],
+        "x-freightctl-contract": [
+          "forms.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/forms/{form}/submissions/{submission}/start"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/guest-delegations": {
@@ -13399,6 +13889,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 287,
-  "x-freightctl-schema-routes": 101
+  "x-freightctl-route-count": 297,
+  "x-freightctl-schema-routes": 111
 }

@@ -987,3 +987,19 @@ section[aria-label="Share links"] {
   margin-bottom: 18px;
   overflow-wrap: anywhere;
 }
+
+/* Secure forms: one bordered group per question in the builder, the
+   submitter's instructions keep their line breaks, and a problem line sits
+   under the answer it describes. */
+.form-question {
+  border-left: 3px solid var(--line, #c9ced6);
+  margin: 0 0 1rem;
+  padding-left: 0.75rem;
+}
+.form-instructions {
+  white-space: pre-line;
+}
+.field-problem {
+  color: #8a1c1c;
+  margin: 0.25rem 0 0.75rem;
+}
