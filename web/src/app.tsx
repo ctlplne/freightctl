@@ -9,6 +9,8 @@ import { ShareLinks, ShareRecipient, shareMessages, sharesAllowed } from "./shar
 import { parseShareFragment } from "./share-types";
 import { GuestPackages, PackageRecipient, packageMessages, packagesAllowed } from "./packages";
 import { parsePackageFragment } from "./package-types";
+import { GuestAccounts, InvitationRedeem, guestMessages, guestsAllowed } from "./guests";
+import { parseInvitationFragment } from "./guest-types";
 import { auditHistoryAllowed } from "./audit-history-types";
 import type { ExchangeSourceExpectation } from "./artifact-exchanges-types";
 import { ArtifactEndpointAdmin } from "./artifact-endpoint-admin";
@@ -67,6 +69,7 @@ const messages: Record<string, string> = {
   ...mfaMessages,
   ...shareMessages,
   ...packageMessages,
+  ...guestMessages,
   invalid_attention_horizon:
     "Choose a look-ahead of one hour to 90 days in whole seconds.",
   invalid_activity_report:
@@ -185,6 +188,7 @@ function App() {
       | "security"
       | "shares"
       | "packages"
+      | "guests"
       | "retention"
       | "send"
       | "onward"
@@ -794,6 +798,14 @@ function App() {
                 Guest packages
               </button>
             )}
+            {guestsAllowed(session) && (
+              <button
+                aria-current={tab === "guests" ? "page" : undefined}
+                onClick={() => setTab("guests")}
+              >
+                Guests
+              </button>
+            )}
             {retentionAllowed(session) && (
               <button
                 aria-current={tab === "retention" ? "page" : undefined}
@@ -1231,6 +1243,17 @@ function App() {
             )}
             {tab === "packages" && packagesAllowed(session) && (
               <GuestPackages
+                api={api}
+                session={session}
+                onError={reportError}
+                onNotice={(message) => {
+                  setError("");
+                  setNotice(message);
+                }}
+              />
+            )}
+            {tab === "guests" && guestsAllowed(session) && (
+              <GuestAccounts
                 api={api}
                 session={session}
                 onError={reportError}
@@ -2199,8 +2222,12 @@ function Pagination({
 }
 
 const root = document.getElementById("root");
-// A share link's or package link's fragment opens its recipient page, with
-// no sign-in.
+// A share link's, package link's or guest invitation's fragment opens its
+// own page, with no sign-in.
 const shareFragment = parseShareFragment(window.location.hash);
 const packageFragment = parsePackageFragment(window.location.hash);
-if (root) createRoot(root).render(shareFragment ? <ShareRecipient fragment={shareFragment} /> : packageFragment ? <PackageRecipient fragment={packageFragment} /> : <App />);
+const invitationFragment = parseInvitationFragment(window.location.hash);
+if (root)
+  createRoot(root).render(
+    shareFragment ? <ShareRecipient fragment={shareFragment} /> : packageFragment ? <PackageRecipient fragment={packageFragment} /> : invitationFragment ? <InvitationRedeem fragment={invitationFragment} /> : <App />,
+  );

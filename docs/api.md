@@ -1,7 +1,7 @@
 # HTTPS API route index
 
 Everything freightctl does over HTTPS goes through one server, and
-[api/openapi.json](api/openapi.json) lists every route it serves: all 278 of
+[api/openapi.json](api/openapi.json) lists every route it serves: all 287 of
 them. Think of it as the building directory by the front door. It names every
 door, who may open it and where the detailed floor plan is kept. It is not
 typed up by hand: the server keeps a ledger of each route as it registers it,
@@ -27,7 +27,7 @@ Each operation carries:
     and the three [guest-package](packages.md) recipient routes. Their link
     secret is their only authority.
 - **`x-freightctl-contract`**: the detailed contract (`docs/api/*.openapi.json`)
-  that publishes the request and response schemas. 92 routes have one today.
+  that publishes the request and response schemas. 101 routes have one today.
   Some contracts are bound to the Go types by their own tests (shares, guest
   packages, MFA,
   retention, namespace properties and receipts, record projections); the

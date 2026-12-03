@@ -1,0 +1,193 @@
+# Guest accounts
+
+A guest account is a temporary freightctl account for someone outside your
+company. Think of a visitor badge. An account manager decides which rooms a
+colleague may hand out badges for (the *delegation*). The colleague, the
+*inviter*, writes a badge for one room, with what the visitor may do there
+and when the badge stops working. The visitor collects the badge once, with
+a link and a separate passcode, and from then on signs in like anyone else.
+The badge never opens any other room, and the inviter or an account manager
+can take it back at any time.
+
+[Share links](shares.md) and [guest packages](packages.md) hand someone a
+fixed set of files with no account. A guest account is for an ongoing
+exchange: the guest can come back, list a folder, download and upload, with
+their own credential and their own audit trail.
+
+## The three roles
+
+| Role | Who | What they can do |
+| --- | --- | --- |
+| Account manager | an account with `admin` and `accounts_manage` at the partner root | delegate folders to an inviter, change or withdraw a delegation, see and revoke every guest |
+| Inviter | a regular account (not a guest) holding an active delegation | invite guests into delegated folders, send a recovery invitation, revoke their own guests |
+| Guest | the person outside | sign in with their own credential; reach one folder with the permissions they were given, until it expires |
+
+## What a guest is bound to
+
+- **One folder:** the guest's root is a delegated folder or a folder inside
+  one. It must exist when the guest is invited. The guest sees it as `/`, so
+  paths outside it do not exist for them. Like any account, folder modes
+  still apply inside it: to let a guest upload, the folder must allow its
+  group to write (for example mode `0770`).
+- **At most `list`, `read` and `write`:** never `delete`, `deliver`, `admin`,
+  `accounts_manage` or any workflow permission. They are also capped by the
+  delegation and by the inviter's own permissions.
+- **An expiry:** 1 hour to 30 days, and no longer than the delegation's
+  `max_days`. The expiry is fixed when the guest is invited.
+- **The inviter's authority, every time:** PostgreSQL checks the guest at
+  each sign-in, each API call, each SFTP or FTPS session and each browser
+  session. Every one of these must hold:
+  - the guest is active and unexpired and has a credential;
+  - the delegation is active and still covers the folder and permissions;
+  - the inviter is unrevoked and unexpired, still reaches the folder, and
+    still holds those permissions.
+
+  If any of these stops being true, the guest is *suspended* at once. If it
+  becomes true again (for example, the manager grants the delegation again),
+  the guest resumes. Nothing is deleted.
+- **Limits:** at most 8 folders per delegation and 50 open guests per
+  inviter (the manager sets a lower `max_guests` if they want). Invitations
+  last 5 minutes to 7 days and never outlive the account.
+
+A guest cannot invite guests, hold a delegation or forward anything they
+received. Being a guest grants no authority to run anything.
+
+## The invitation
+
+Inviting a guest creates the account in state `invited` and issues an
+invitation. The invitation is a single-use locker key in two halves:
+
+- a **link** whose fragment (`#invite=<tenant>/<partner>/<invitation>/<secret>`)
+  holds a 256-bit secret. Browsers never send the fragment to a server, and
+  the invitation page removes it from the address bar and history at once;
+- a **passcode** of ten Crockford base32 characters, like `K7M2Q-9XRTB`.
+
+Send them by different routes, for example the link by email and the
+passcode by phone. freightctl stores only SHA-256 fingerprints of both, so
+neither can be shown again. Five wrong passcodes lock the invitation.
+
+When the guest opens the link and enters the passcode, freightctl creates
+their credential: 64 hex digits from 256 random bits, made in a protected
+buffer behind `internal/crypto`. It is shown once, as a file to save.
+PostgreSQL stores only its fingerprint, in an insert-only credential journal
+(`issue`, `rotate`, `revoke`). The guest then signs in with the tenant ID,
+the partner ID and that file, exactly like any account.
+
+The invitation is also bound to the inviter's credential and authority at
+the moment it was issued. If the inviter's credential is rotated or their
+authority changes, unused invitations stop working (`invitation_unavailable`),
+but guests who already signed up keep working while the delegation still
+covers them.
+
+## Recovery and revocation
+
+- **Recover** issues a fresh invitation for the same guest, with a new link
+  and passcode. Any older unused invitation is withdrawn. When the guest uses
+  the recovery invitation, their old credential stops working and a new one
+  replaces it (`rotate`). Use this when a guest loses their credential file.
+- **Revoke** ends the guest for good. Their credential, browser sessions
+  and unused invitations stop working at once, and SFTP and FTPS refuse new
+  sign-ins. The
+  inviter or an account manager can revoke. To give access again, invite a
+  new guest.
+- **Withdraw a delegation** suspends every guest of that inviter until it is
+  granted again. Narrowing a delegation suspends only the guests outside it.
+
+## Where to do it
+
+**Browser.** The **Guests** tab shows your delegation, an invite form, your
+guests with **Recover** and **Revoke**, and, for account managers, **Who may
+invite guests**. The invitation link opens a page with no sign-in that asks
+for the passcode and offers **Download credential file**.
+
+**HTTPS API** (see [api.md](api.md) and `docs/api/guests.openapi.json`):
+
+| Route | Who |
+| --- | --- |
+| `GET /v1/tenants/{tenant}/partners/{partner}/guests` | inviter (own guests) or manager (all) |
+| `POST …/guests` | inviter; `Idempotency-Key` required |
+| `GET …/guests/{guest}` | inviter or manager |
+| `POST …/guests/{guest}/recover` | the guest's inviter |
+| `POST …/guests/{guest}/revoke` | the guest's inviter or a manager |
+| `GET …/guest-delegations` | manager |
+| `POST …/guest-delegations` | manager |
+| `POST …/guest-delegations/{inviter}/withdraw` | manager |
+| `POST /v1/shared/{tenant}/{partner}/invitations/{invitation}/redeem` | the guest, with `{"secret","passcode"}` and no session |
+
+**CLI**, with the same store calls and database checks:
+
+```bash
+freightctl guest-delegate -request-file delegation.json -idempotency-key d1
+```
+
+```bash
+freightctl guest-invite -request-file invite.json -idempotency-key i1 -output .private/acme-invitation.json
+```
+
+`guest-invite` and `guest-recover` write the link secret and passcode to a
+new protected file and print only the guest. `guest-list`, `guest-status`,
+`guest-recover`, `guest-revoke`, `guest-delegation-list` and
+`guest-delegation-withdraw` (`-guest-id <inviter>`) complete the set. Guests
+redeem over HTTPS with the browser or any stock client such as `curl`; they
+have no database access.
+
+## Refusals
+
+| Code | HTTP | What to do |
+| --- | --- | --- |
+| `invalid_guest_command` | 400 | fix the name, folder, permissions or lifetimes |
+| `guest_not_found` | 404 | the guest does not exist or is not yours |
+| `guest_not_delegated` | 403 | stay inside your delegation, or ask a manager to change it |
+| `guest_limit` | 429 | revoke guests you no longer need, or ask for a higher limit |
+| `guest_closed` | 409 | the guest was revoked or expired; invite a new one |
+| `invitation_not_found` | 404 | check the whole link was copied |
+| `invitation_passcode_rejected` | 401 | check the passcode; five wrong tries lock it |
+| `invitation_expired` | 410 | ask for a recovery invitation |
+| `invitation_used` | 410 | each invitation works once; ask for a recovery invitation |
+| `invitation_locked` | 410 | ask for a recovery invitation |
+| `invitation_unavailable` | 410 | the guest was revoked or the inviter's access changed |
+
+## How the database enforces it
+
+Migration 91 adds `guest_delegations`, `guest_accounts`, `guest_invitations`,
+`guest_credentials` and `guest_commands`, each with `tenant_id`, forced
+row-level security and non-owner runtime grants. Each change needs an exact
+`GuestDelegationChanged`, `GuestAccountChanged` or `GuestInvitationChanged`
+event written in the same transaction by the account allowed to make it.
+Guards refuse a guest outside the delegation, a forged redemption, a
+credential issued without one, and any change to a guest's folder,
+permissions or expiry. Only a `SECURITY DEFINER` function owned by the
+accounts writer turns a journal row into the credential row that sign-in
+reads. `freightctl_guest_live` is part of the token, SSH key and browser
+session lookups, so a suspended, expired or revoked guest stops at the next
+request.
+
+## Evidence and limits
+
+- `TestGuestAccountsInviteRedeemRecoverRevokeAndDatabaseRefusals` runs on
+  real PostgreSQL. It covers invalid input, replay, redemption, used, locked
+  and expired invitations, inviter rotation, suspension by each delegation
+  change, the guest limit, revocation, expiry, and raw SQL forgeries beside
+  valid controls.
+- `TestGuestAccountsOverHTTPSWithStockCurl` has stock `curl` redeem an
+  invitation, download, list, upload, get refused outside its folder, recover
+  and be revoked.
+- `TestGuestCLIDelegatesInvitesRecoversRevokesAndKeepsSecretsOffStdout`
+  runs the manager and inviter CLI.
+- The `sharebrowser` build tag runs
+  `TestGuestNativeBrowserDelegatesInvitesRedeemsAndRevokes`. A real
+  sandboxed Chromium-family browser drives three profiles: the manager
+  delegates, the inviter invites, and the guest redeems after a wrong
+  passcode, saves its credential file, signs in, sees only its folder,
+  downloads a file natively and loses access when revoked. Six axe checks
+  pass, and the database event history must match the screens.
+
+Not yet done:
+
+- freightctl sending the invitation link or passcode by email;
+- guest sign-in through an external identity provider (SSO);
+- picking the inviter and folder from lists instead of typing them;
+- a test of an SFTP or FTPS session that is already open when its guest
+  is suspended or revoked;
+- runs on native Linux and Windows browsers, owed by CI;
+- a side-by-side comparison with a licensed MOVEit Transfer installation.

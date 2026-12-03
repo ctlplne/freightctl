@@ -18,6 +18,8 @@ An account with [two-step sign-in](mfa.md) on is asked for an authentication cod
 
 **Guest packages** sends a set of exact file revisions to someone without an account, once a colleague you name approves the exact list. The approver reviews and decides in the same tab. A package link opens a passcode page that lists only that package's files; see [guest packages](packages.md).
 
+**Guests** lets an inviter invite someone outside the company into one folder an account manager delegated to them, with list, read and/or write and an expiry, and recover or revoke them. Account managers also delegate folders there. The invitation link opens a passcode page that hands the guest their own credential file once; they then sign in like any account. See [guest accounts](guests.md).
+
 Sessions default to ten minutes. The server flag `--browser-session-seconds` selects an absolute lifetime of 1–600 seconds for a deployment; clients cannot extend it. Reload restores an unexpired session without rereading the account credential. Expiry, sign-out, changed account policy or parent credential changes stop later actions and bounded reads. Sign in again to resume owned work. Login replay retains its original expiry. Signing out revokes the session in PostgreSQL and clears its cookie; it does not delete files or checkpoints.
 
 ## Send and resume a file

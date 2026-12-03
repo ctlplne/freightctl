@@ -32,6 +32,7 @@ var publicRoutes = map[string]string{
 	"POST /v1/shared/{tenant}/{partner}/packages/{package}/contents":              "Guest-package contents. The link secret and passcode in the body are the authority; it lists this one package only.",
 	"POST /v1/shared/{tenant}/{partner}/packages/{package}/retrievals":            "Guest-package member admission. The link secret and passcode in the body are the authority.",
 	"GET /v1/shared/{tenant}/{partner}/packages/{package}/retrievals/{retrieval}": "Guest-package member download. The link secret is the authority, never a session.",
+	"POST /v1/shared/{tenant}/{partner}/invitations/{invitation}/redeem":          "Guest invitation redemption. The link secret and passcode in the body are the authority; it issues only this invitation's guest credential.",
 }
 
 var httpMethods = map[string]bool{"get": true, "put": true, "post": true, "delete": true, "options": true, "head": true, "patch": true, "trace": true}
@@ -60,6 +61,10 @@ func routeArea(path string) string {
 	switch {
 	case strings.HasPrefix(path, "/v1/shared/") && strings.Contains(path, "/packages/"):
 		return "packages"
+	case strings.HasPrefix(path, "/v1/shared/") && strings.Contains(path, "/invitations/"):
+		return "guests"
+	case strings.Contains(path, "/partners/{partner}/guest-delegations"):
+		return "guests"
 	case strings.HasPrefix(path, "/v1/shared/"):
 		return "shares"
 	case strings.HasPrefix(path, "/v1/browser/"):

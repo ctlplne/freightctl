@@ -93,10 +93,10 @@ export interface PackageFragment {
   secret: string;
 }
 
-function bad(): never {
+export function bad(): never {
   throw new ApiError("invalid_server_response", 502);
 }
-function exact(value: unknown, required: string[], optional: string[] = []) {
+export function exact(value: unknown, required: string[], optional: string[] = []) {
   let o: Record<string, unknown>;
   try {
     o = object(value);
@@ -106,26 +106,26 @@ function exact(value: unknown, required: string[], optional: string[] = []) {
   if (required.some((k) => !Object.hasOwn(o, k)) || Object.keys(o).some((k) => !required.includes(k) && !optional.includes(k))) bad();
   return o;
 }
-function id(value: unknown): string {
+export function id(value: unknown): string {
   if (typeof value !== "string" || !uuid(value)) bad();
   return value;
 }
-function count(value: unknown, minimum: number, maximum: number): number {
+export function count(value: unknown, minimum: number, maximum: number): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < minimum || value > maximum) bad();
   return value;
 }
-function text(value: unknown, maximum: number): string {
+export function text(value: unknown, maximum: number): string {
   if (typeof value !== "string" || value === "" || [...value].length > maximum || /[\u0000-\u001f\u007f]/.test(value)) bad();
   return value;
 }
-function when(value: unknown): string {
+export function when(value: unknown): string {
   try {
     return instant(value);
   } catch {
     bad();
   }
 }
-function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T {
+export function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T {
   if (typeof value !== "string" || !(allowed as readonly string[]).includes(value)) bad();
   return value as T;
 }

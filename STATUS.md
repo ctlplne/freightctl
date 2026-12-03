@@ -5,6 +5,21 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F676](docs/qualification/evidence/F676-guest-accounts.json) adds temporary
+guest accounts ([docs/guests.md](docs/guests.md)). A guest account works like a
+visitor badge. An account manager decides which folders a colleague may hand
+out badges for. The colleague invites someone outside the company into one of
+those folders, with list, read and/or write, for up to 30 days. The guest
+collects the badge once, with a link and a separate passcode, gets their own
+credential file, and then signs in like anyone else. PostgreSQL (migration 91)
+checks the guest at every sign-in and request: if the delegation narrows or is
+withdrawn, or the inviter loses access or is revoked, the guest is suspended at
+once. Store, stock-curl HTTPS, two-account CLI and a three-profile native
+browser run pass; 8 of 10 source mutations are killed and 2 are equivalent.
+H-TEMP is implementing. Email delivery, external identity for guests, an open
+SFTP/FTPS session under suspension, native Linux/Windows browser runs and the
+MOVEit temporary-user comparison remain open.
+
 [F675](docs/qualification/evidence/F675-guest-packages.json) adds guest
 packages ([docs/packages.md](docs/packages.md)). A package works like a sealed
 box with a list taped to the lid. The sender packs 1 to 32 exact file versions

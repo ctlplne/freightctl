@@ -1,0 +1,1340 @@
+{
+  "components": {
+    "parameters": {
+      "guest": {
+        "description": "Guest account UUID",
+        "in": "path",
+        "name": "guest",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "invitation": {
+        "description": "Invitation UUID from the link",
+        "in": "path",
+        "name": "invitation",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "inviter": {
+        "description": "Inviter account UUID",
+        "in": "path",
+        "name": "inviter",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "key": {
+        "description": "Stable command key. The same key with the same meaning replays the stored result without secrets; the same key with another meaning is refused with 409 idempotency_conflict.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal. 400 invalid_guest_command; 401 unauthorized or invitation_passcode_rejected; 403 permission_denied (delegations need admin and accounts_manage at the partner root) or guest_not_delegated (no active delegation covers this folder, these permissions or this lifetime); 404 guest_not_found, invitation_not_found or not_found (a folder that does not exist); 409 idempotency_conflict or guest_closed (revoked, expired, or no longer covered); 410 invitation_expired, invitation_used (redeemed or withdrawn), invitation_locked (five wrong passcodes) or invitation_unavailable (the inviter's credential or authority changed); 429 guest_limit (the delegation's open-guest limit); 503 share_capacity_busy (retry after 5 seconds)."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "Guest": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invitations": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "created_at": {
+                  "type": "string"
+                },
+                "expires_at": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "passcode_failures": {
+                  "type": "integer"
+                },
+                "purpose": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "purpose",
+                "state",
+                "status",
+                "passcode_failures",
+                "created_at",
+                "expires_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "inviter_id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "last_operation": {
+            "type": "string"
+          },
+          "namespace_root": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "inviter_id",
+          "label",
+          "namespace_root",
+          "permissions",
+          "created_at",
+          "expires_at",
+          "state",
+          "status",
+          "revision",
+          "last_operation",
+          "invitations"
+        ],
+        "type": "object"
+      },
+      "GuestCredential": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "credential": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "namespace_root": {
+            "type": "string"
+          },
+          "partner_id": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "tenant_id",
+          "partner_id",
+          "label",
+          "namespace_root",
+          "permissions",
+          "expires_at",
+          "purpose",
+          "credential"
+        ],
+        "type": "object"
+      },
+      "GuestDelegationInput": {
+        "additionalProperties": false,
+        "properties": {
+          "folders": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "inviter_id": {
+            "type": "string"
+          },
+          "max_days": {
+            "type": "integer"
+          },
+          "max_guests": {
+            "type": "integer"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "inviter_id",
+          "folders",
+          "permissions",
+          "max_days",
+          "max_guests"
+        ],
+        "type": "object"
+      },
+      "GuestDelegationList": {
+        "additionalProperties": false,
+        "properties": {
+          "delegations": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "folders": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "granted_by": {
+                  "type": "string"
+                },
+                "inviter_id": {
+                  "type": "string"
+                },
+                "max_days": {
+                  "type": "integer"
+                },
+                "max_guests": {
+                  "type": "integer"
+                },
+                "open_guests": {
+                  "type": "integer"
+                },
+                "permissions": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "inviter_id",
+                "folders",
+                "permissions",
+                "max_days",
+                "max_guests",
+                "state",
+                "granted_by",
+                "revision",
+                "open_guests"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "delegations",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "GuestDelegationResult": {
+        "additionalProperties": false,
+        "properties": {
+          "delegation": {
+            "additionalProperties": false,
+            "properties": {
+              "folders": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "granted_by": {
+                "type": "string"
+              },
+              "inviter_id": {
+                "type": "string"
+              },
+              "max_days": {
+                "type": "integer"
+              },
+              "max_guests": {
+                "type": "integer"
+              },
+              "open_guests": {
+                "type": "integer"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "inviter_id",
+              "folders",
+              "permissions",
+              "max_days",
+              "max_guests",
+              "state",
+              "granted_by",
+              "revision",
+              "open_guests"
+            ],
+            "type": "object"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "delegation",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "GuestInput": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_in_seconds": {
+            "type": "integer"
+          },
+          "invitation_expires_in_seconds": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "namespace_root": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "label",
+          "namespace_root",
+          "permissions",
+          "expires_in_seconds",
+          "invitation_expires_in_seconds"
+        ],
+        "type": "object"
+      },
+      "GuestIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "guest": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "invitations": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "expires_at": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "passcode_failures": {
+                      "type": "integer"
+                    },
+                    "purpose": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "purpose",
+                    "state",
+                    "status",
+                    "passcode_failures",
+                    "created_at",
+                    "expires_at"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "inviter_id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "last_operation": {
+                "type": "string"
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "inviter_id",
+              "label",
+              "namespace_root",
+              "permissions",
+              "created_at",
+              "expires_at",
+              "state",
+              "status",
+              "revision",
+              "last_operation",
+              "invitations"
+            ],
+            "type": "object"
+          },
+          "invitation": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "passcode_failures": {
+                "type": "integer"
+              },
+              "purpose": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "purpose",
+              "state",
+              "status",
+              "passcode_failures",
+              "created_at",
+              "expires_at"
+            ],
+            "type": "object"
+          },
+          "link_secret": {
+            "type": "string"
+          },
+          "passcode": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "guest",
+          "invitation",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "GuestOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "account_manager": {
+            "type": "boolean"
+          },
+          "delegation": {
+            "additionalProperties": false,
+            "properties": {
+              "folders": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "granted_by": {
+                "type": "string"
+              },
+              "inviter_id": {
+                "type": "string"
+              },
+              "max_days": {
+                "type": "integer"
+              },
+              "max_guests": {
+                "type": "integer"
+              },
+              "open_guests": {
+                "type": "integer"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "inviter_id",
+              "folders",
+              "permissions",
+              "max_days",
+              "max_guests",
+              "state",
+              "granted_by",
+              "revision",
+              "open_guests"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "guests": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "created_at": {
+                  "type": "string"
+                },
+                "expires_at": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "invitations": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "expires_at": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "passcode_failures": {
+                        "type": "integer"
+                      },
+                      "purpose": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "purpose",
+                      "state",
+                      "status",
+                      "passcode_failures",
+                      "created_at",
+                      "expires_at"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "inviter_id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "last_operation": {
+                  "type": "string"
+                },
+                "namespace_root": {
+                  "type": "string"
+                },
+                "permissions": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "inviter_id",
+                "label",
+                "namespace_root",
+                "permissions",
+                "created_at",
+                "expires_at",
+                "state",
+                "status",
+                "revision",
+                "last_operation",
+                "invitations"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "delegation",
+          "account_manager",
+          "guests"
+        ],
+        "type": "object"
+      },
+      "GuestRecoverInput": {
+        "additionalProperties": false,
+        "properties": {
+          "invitation_expires_in_seconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "invitation_expires_in_seconds"
+        ],
+        "type": "object"
+      },
+      "GuestResult": {
+        "additionalProperties": false,
+        "properties": {
+          "guest": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "invitations": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "expires_at": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "passcode_failures": {
+                      "type": "integer"
+                    },
+                    "purpose": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "purpose",
+                    "state",
+                    "status",
+                    "passcode_failures",
+                    "created_at",
+                    "expires_at"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "inviter_id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "last_operation": {
+                "type": "string"
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "inviter_id",
+              "label",
+              "namespace_root",
+              "permissions",
+              "created_at",
+              "expires_at",
+              "state",
+              "status",
+              "revision",
+              "last_operation",
+              "invitations"
+            ],
+            "type": "object"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "guest",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "InvitationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "passcode": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "passcode"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. Temporary guest accounts: an account manager delegates to one regular account (the inviter) 1 to 8 existing folders inside its root, with list, read and/or write, a longest lifetime of 1 to 30 days and 1 to 50 open guests. The inviter invites a guest into one of those folders (or beneath one) with some of those permissions and an expiry of at least one hour. Each invitation is single-use: a 256-bit link secret and a 10-character passcode, shown once, stored only as digests, valid 5 minutes to 7 days and never past the guest's expiry, issued under the inviter's exact current credential. Redemption returns the guest's own 64-hex credential once; the guest signs in with it like any account. Recovery issues a new invitation whose redemption replaces the credential. The inviter or an account manager revokes. A guest authenticates only while unexpired and while the delegation and the inviter's own current credential still cover its folder and permissions; a guest can never deliver, share, approve, administer or invite.",
+    "title": "freightctl guest accounts",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/shared/{tenant}/{partner}/invitations/{invitation}/redeem": {
+      "post": {
+        "operationId": "redeemGuestInvitation",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/invitation"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestCredential"
+                }
+              }
+            },
+            "description": "The guest's new credential, shown once, with its account ID, folder, permissions and expiry"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Guest: with the invitation link secret and passcode, receive this guest's own credential. Single use; a wrong passcode is counted and five lock the invitation"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guest-delegations": {
+      "get": {
+        "operationId": "listGuestDelegations",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestDelegationList"
+                }
+              }
+            },
+            "description": "Every delegation, by inviter"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account manager: every inviter's delegation with its open guest count"
+      },
+      "post": {
+        "operationId": "setGuestDelegation",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestDelegationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestDelegationResult"
+                }
+              }
+            },
+            "description": "Granted or replaced"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account manager: let one account invite guests into 1 to 8 existing folders inside its root, with list, read and/or write, for at most 1 to 30 days and 1 to 50 open guests"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guest-delegations/{inviter}/withdraw": {
+      "post": {
+        "operationId": "withdrawGuestDelegation",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/inviter"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestDelegationResult"
+                }
+              }
+            },
+            "description": "Withdrawn; every guest it covered stops at its next request"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account manager: withdraw a delegation. No request body"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guests": {
+      "get": {
+        "operationId": "listGuests",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestOverview"
+                }
+              }
+            },
+            "description": "The caller's own delegation (or null), whether it is an account manager, and the guests it may manage, newest first (at most 200)"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Guests the caller invited, or every guest for an account manager, with each guest's recent invitations"
+      },
+      "post": {
+        "operationId": "inviteGuest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestIssue"
+                }
+              }
+            },
+            "description": "Replay of the same Idempotency-Key and body: the guest and invitation without secrets"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestIssue"
+                }
+              }
+            },
+            "description": "Invited, with link_secret and passcode shown once"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Invite a guest into one folder of the caller's delegation, with list, read and/or write and an expiry; returns the first invitation's secrets once"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guests/{guest}": {
+      "get": {
+        "operationId": "getGuest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/guest"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Guest"
+                }
+              }
+            },
+            "description": "One guest with derived status and its recent invitations"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "One guest the caller invited, or any guest for an account manager"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guests/{guest}/recover": {
+      "post": {
+        "operationId": "recoverGuest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/guest"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestRecoverInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestIssue"
+                }
+              }
+            },
+            "description": "Replay: the recovery invitation without secrets"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestIssue"
+                }
+              }
+            },
+            "description": "Recovery invitation with link_secret and passcode shown once"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Inviter: issue a recovery invitation for an active guest. Redeeming it replaces the guest's credential; a pending invitation is withdrawn first"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guests/{guest}/revoke": {
+      "post": {
+        "operationId": "revokeGuest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/guest"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestResult"
+                }
+              }
+            },
+            "description": "Revoked for good; any credential stops at once and a pending invitation is withdrawn"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Inviter or account manager: revoke a guest. No request body"
+      }
+    }
+  }
+}

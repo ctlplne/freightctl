@@ -75,7 +75,7 @@ func TestPackageContractMatchesTypesAndRoutes(t *testing.T) {
 		}
 	}
 	if update {
-		if len(schemas) != 10 {
+		if len(schemas) != 11 {
 			t.Fatal("unexpected schema set", len(schemas))
 		}
 		var out bytes.Buffer

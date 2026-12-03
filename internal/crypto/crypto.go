@@ -85,6 +85,22 @@ func (s *Secret) Close() {
 	}
 	s.Bytes = nil
 }
+
+// NewAccountCredential returns a fresh account credential in the same form
+// WriteToken stores (64 hex digits from 256 random bits) in a protected
+// buffer, with the SHA-256 digest that authentication compares. The server
+// keeps only the digest.
+func NewAccountCredential() (*Secret, string, error) {
+	b := make([]byte, 32)
+	defer Clear(b)
+	if _, err := rand.Read(b); err != nil {
+		return nil, "", err
+	}
+	out := make([]byte, 64)
+	hex.Encode(out, b)
+	return ProtectBytes(out), Digest(out), nil
+}
+
 func WriteToken(path string) error {
 	b := make([]byte, 32)
 	defer Clear(b)

@@ -63,6 +63,17 @@
       }
     },
     "schemas": {
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
       "Package": {
         "additionalProperties": false,
         "properties": {

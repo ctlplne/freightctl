@@ -2033,8 +2033,10 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J05",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F676-guest-accounts.json"
+      ],
       "qualification_blockers": [
         "Authorized MOVEit Transfer installation and exact edition/version for observed comparison"
       ]

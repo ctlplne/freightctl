@@ -23,6 +23,7 @@ import {
 } from "./activity-report-types";
 import { asAttention } from "./attention-types";
 import { asMFAEnrollment, asMFAResult, asMFAStatus, validMFACode, type MFAEnrollment, type MFAResult, type MFAStatus } from "./mfa-types";
+import { asDelegationList, asDelegationResult, asGuest, asGuestCredential, asGuestIssue, asGuestOverview, asGuestResult, validDelegationInput, validGuestInput, type GuestCredential, type GuestDelegation, type GuestDelegationInput, type GuestInput, type GuestIssue, type GuestOverview, type InvitationFragment } from "./guest-types";
 import { asPackage, asPackageAdmission, asPackageContents, asPackageIssue, asPackageList, asPackageResult, validPackageInput, type GuestPackage, type PackageAdmission, type PackageContents, type PackageFragment, type PackageInput, type PackageIssue, type PackageResult } from "./package-types";
 import { asShare, asShareAdmission, asShareIssue, asShareList, asShareResult, validPasscode, validRecipient, validShareFileName, type Share, type ShareAdmission, type ShareFragment, type ShareInput, type ShareIssue, type ShareResult } from "./share-types";
 import { asDeletionLedgerPage, asFileRetention, asOptionalRetentionPolicy, asReapplyResult, asRetentionResult, caseReferencePattern, DELETION_LEDGER_PROFILE, LEDGER_BATCH, LEDGER_PAGE, MAX_LEDGER_ENTRIES, MAX_RETENTION_SECONDS, type DeletionLedger, type DeletionLedgerPage, type FileRetention, type ReapplyResult, type RetentionPolicy, type RetentionResult } from "./retention-types";
@@ -252,6 +253,64 @@ export class Api {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ secret: f.secret, passcode, member }),
     }, (v) => asPackageAdmission(v, f, member));
+  }
+  // Guest accounts. An account manager delegates folders to an inviter; the
+  // inviter invites, recovers and revokes guests inside them. Keys are
+  // derived like share keys, so a double click replays instead of repeating.
+  async guests(signal?: AbortSignal): Promise<GuestOverview> {
+    return this.request(`${this.prefix}/guests`, { method: "GET", ...(signal ? { signal } : {}) }, asGuestOverview);
+  }
+  async inviteGuest(input: GuestInput, nonce: string): Promise<GuestIssue> {
+    if (!validGuestInput(input)) throw new ApiError("invalid_guest_command", 400);
+    const body = { label: input.label, namespace_root: input.namespace_root, permissions: input.permissions, expires_in_seconds: input.expires_in_seconds, invitation_expires_in_seconds: input.invitation_expires_in_seconds };
+    return this.request(`${this.prefix}/guests`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("guest-invite", [body, nonce]) },
+      body: JSON.stringify(body),
+    }, (v) => asGuestIssue(v));
+  }
+  async guestStatus(id: string, signal?: AbortSignal) {
+    if (!uuid(id)) throw new ApiError("invalid_guest_command", 400);
+    return this.request(`${this.prefix}/guests/${id}`, { method: "GET", ...(signal ? { signal } : {}) }, (v) => asGuest(v, id));
+  }
+  async recoverGuest(id: string, revision: number, invitationSeconds: number, nonce: string): Promise<GuestIssue> {
+    if (!uuid(id) || !Number.isSafeInteger(invitationSeconds) || invitationSeconds < 300 || invitationSeconds > 7 * 86400) throw new ApiError("invalid_guest_command", 400);
+    const body = { invitation_expires_in_seconds: invitationSeconds };
+    return this.request(`${this.prefix}/guests/${id}/recover`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("guest-recover", [id, revision, body, nonce]) },
+      body: JSON.stringify(body),
+    }, (v) => asGuestIssue(v, id));
+  }
+  async revokeGuest(id: string, revision: number) {
+    if (!uuid(id)) throw new ApiError("invalid_guest_command", 400);
+    return this.request(`${this.prefix}/guests/${id}/revoke`, { method: "POST", headers: { "Idempotency-Key": this.shareKey("guest-revoke", [id, revision]) } }, (v) => asGuestResult(v, id));
+  }
+  async guestDelegations(signal?: AbortSignal): Promise<GuestDelegation[]> {
+    return this.request(`${this.prefix}/guest-delegations`, { method: "GET", ...(signal ? { signal } : {}) }, asDelegationList);
+  }
+  async setGuestDelegation(input: GuestDelegationInput, revision: number) {
+    if (!validDelegationInput(input)) throw new ApiError("invalid_guest_command", 400);
+    const body = { inviter_id: input.inviter_id, folders: input.folders, permissions: input.permissions, max_days: input.max_days, max_guests: input.max_guests };
+    return this.request(`${this.prefix}/guest-delegations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("guest-delegate", [body, revision]) },
+      body: JSON.stringify(body),
+    }, (v) => asDelegationResult(v, body.inviter_id));
+  }
+  async withdrawGuestDelegation(inviter: string, revision: number) {
+    if (!uuid(inviter)) throw new ApiError("invalid_guest_command", 400);
+    return this.request(`${this.prefix}/guest-delegations/${inviter}/withdraw`, { method: "POST", headers: { "Idempotency-Key": this.shareKey("guest-withdraw", [inviter, revision]) } }, (v) => asDelegationResult(v, inviter));
+  }
+  // Guest side: no session. The link secret and passcode go only in the body;
+  // the answer is the guest's own credential, shown once.
+  async redeemInvitation(f: InvitationFragment, passcode: string): Promise<GuestCredential> {
+    if (!validPasscode(passcode)) throw new ApiError("invalid_share_passcode", 400);
+    return this.request(`/v1/shared/${f.tenant}/${f.partner}/invitations/${f.invitation}/redeem`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: f.secret, passcode }),
+    }, (v) => asGuestCredential(v, f));
   }
   private retentionKey(kind: string, meaning: unknown[]): string {
     if (!this.session) throw new ApiError("unauthorized", 401);
