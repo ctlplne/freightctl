@@ -31,11 +31,11 @@
     },
     {
       "path": "web/src/api.ts",
-      "sha256": "4593e06e9a3955de3259a509d542c22ff34d6de4c0f8ea8d21b591183776d4e0"
+      "sha256": "7c1ebc87f78c3a49fa3f7f02a267f1f98869a8a8be2eddd63fd65068c439bae1"
     },
     {
       "path": "web/src/app.tsx",
-      "sha256": "2690e256556053e0524d9c5f878902300c1b99a54f65344ede46b5a64dd47da6"
+      "sha256": "100e6e1ed39c3a65ee7185a74874eb08b286f6226cdc9716d3f7abf3c4bc4b7d"
     },
     {
       "path": "web/src/arrivals-types.ts",
@@ -196,6 +196,14 @@
     {
       "path": "web/src/intake-policy.tsx",
       "sha256": "b035c57ce0ce4c80a698c1bd3044d8706cbf40a1a5b1a10b24c9975e455cc6e1"
+    },
+    {
+      "path": "web/src/mfa-types.ts",
+      "sha256": "9aaf1d737b16483a12d667fdb2197d3f468f20933337ec73a6487287e775e56e"
+    },
+    {
+      "path": "web/src/mfa.tsx",
+      "sha256": "35da25ddae477a47ad758bd471a05ca1c228263948179b037f6bd26992bdc4ab"
     },
     {
       "path": "web/src/onboarding-approvals-types.ts",
@@ -398,8 +406,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "daa36ddc2fc3c2bac8abcbd331c7fed961047f587ce633d076924a480ff4e33a",
-      "size": 999928
+      "sha256": "b096b8e619000bea1c0015122afcc5fff551437d380d911985d989690c816a11",
+      "size": 1012511
     },
     {
       "name": "app.js.LEGAL.txt",

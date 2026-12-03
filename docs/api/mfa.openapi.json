@@ -1,0 +1,515 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "freightctl two-step sign-in (local TOTP MFA)",
+  "version": "1",
+  "description": "Structural interface. The account credential is the house key; an authenticator app is a second lock whose six-digit RFC 6238 code changes every 30 seconds. Once an account turns MFA on, PostgreSQL refuses a new browser session unless that sign-in just spent a fresh code or one single-use recovery code (sent in the X-Freightctl-MFA-Code header of POST /browser-session). API and CLI calls that present the credential itself are unchanged. Seeds are sealed under a deployment key outside the database; a server without the matching key answers 503 mfa_unavailable. Cookie-authenticated calls also need same-origin and X-CSRF-Token."
+ },
+ "paths": {
+  "/v1/tenants/{tenant}/partners/{partner}/mfa": {
+   "get": {
+    "operationId": "getOwnMFA",
+    "summary": "The caller's own two-step sign-in state",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "State without seed or recovery digests",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MFAStatus"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/mfa/enrollment": {
+   "post": {
+    "operationId": "beginMFAEnrollment",
+    "summary": "Draw a new sealed seed for the caller; shows the key, otpauth link and ten recovery codes once (not while MFA is on). Empty body.",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "$ref": "#/components/parameters/key"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Pending enrollment; Cache-Control no-store",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MFAEnrollment"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/mfa/confirmation": {
+   "post": {
+    "operationId": "confirmMFAEnrollment",
+    "summary": "Turn MFA on with a code from the app (recovery codes are refused here); closes every browser session of the account",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "$ref": "#/components/parameters/key"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Result",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MFAResult"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MFACodeRequest"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/mfa/disable": {
+   "post": {
+    "operationId": "disableMFA",
+    "summary": "Turn MFA off with a current code or an unused recovery code; a pending enrollment is cancelled without one",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "$ref": "#/components/parameters/key"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Result",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MFAResult"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MFACodeRequest"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/accounts/{account}/mfa": {
+   "get": {
+    "operationId": "getAccountMFA",
+    "summary": "Another account's state; needs root admin and accounts_manage",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "$ref": "#/components/parameters/account"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Result",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MFAStatus"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/accounts/{account}/mfa/reset": {
+   "post": {
+    "operationId": "resetAccountMFA",
+    "summary": "Turn another account's MFA off so it can enroll again; needs root admin and accounts_manage, never for the caller's own account. Empty body.",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "$ref": "#/components/parameters/account"
+     },
+     {
+      "$ref": "#/components/parameters/key"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Result",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MFAResult"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "bearerAuth": {
+    "type": "http",
+    "scheme": "bearer",
+    "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest"
+   }
+  },
+  "parameters": {
+   "tenant": {
+    "name": "tenant",
+    "in": "path",
+    "required": true,
+    "schema": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+   },
+   "partner": {
+    "name": "partner",
+    "in": "path",
+    "required": true,
+    "schema": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+   },
+   "account": {
+    "name": "account",
+    "in": "path",
+    "required": true,
+    "description": "Exact account (actor) UUID",
+    "schema": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+   },
+   "key": {
+    "name": "Idempotency-Key",
+    "in": "header",
+    "required": true,
+    "description": "Stable command key. The same key with the same meaning replays the stored result (an enrollment is shown again only while it is still the pending one); the same key with another meaning is refused with 409 idempotency_conflict.",
+    "schema": {
+     "type": "string",
+     "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    }
+   }
+  },
+  "responses": {
+   "Refusal": {
+    "description": "Named refusal. 400 invalid_mfa_command; 401 unauthorized; 403 permission_denied; 404 not_found; 409 mfa_state_conflict or idempotency_conflict; 422 mfa_required or mfa_code_rejected (the caller stays signed in); 429 mfa_locked (five misses lock for 15 minutes); 503 mfa_unavailable.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   }
+  },
+  "schemas": {
+   "MFACodeRequest": {
+    "type": "object",
+    "properties": {
+     "code": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code"
+    ],
+    "additionalProperties": false
+   },
+   "MFAEnrollment": {
+    "type": "object",
+    "properties": {
+     "status": {
+      "type": "object",
+      "properties": {
+       "account_id": {
+        "type": "string"
+       },
+       "state": {
+        "type": "string"
+       },
+       "revision": {
+        "type": "integer"
+       },
+       "enrollment_id": {
+        "type": "string"
+       },
+       "recovery_codes_remaining": {
+        "type": "integer"
+       },
+       "failures": {
+        "type": "integer"
+       },
+       "locked_until": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "last_operation": {
+        "type": "string"
+       },
+       "changed_by": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "account_id",
+       "state",
+       "revision",
+       "recovery_codes_remaining",
+       "failures"
+      ],
+      "additionalProperties": false
+     },
+     "secret": {
+      "type": "string"
+     },
+     "otpauth_uri": {
+      "type": "string"
+     },
+     "recovery_codes": {
+      "type": [
+       "null",
+       "array"
+      ],
+      "items": {
+       "type": "string"
+      }
+     },
+     "replayed": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "status",
+     "secret",
+     "otpauth_uri",
+     "recovery_codes",
+     "replayed"
+    ],
+    "additionalProperties": false
+   },
+   "MFAResult": {
+    "type": "object",
+    "properties": {
+     "status": {
+      "type": "object",
+      "properties": {
+       "account_id": {
+        "type": "string"
+       },
+       "state": {
+        "type": "string"
+       },
+       "revision": {
+        "type": "integer"
+       },
+       "enrollment_id": {
+        "type": "string"
+       },
+       "recovery_codes_remaining": {
+        "type": "integer"
+       },
+       "failures": {
+        "type": "integer"
+       },
+       "locked_until": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "last_operation": {
+        "type": "string"
+       },
+       "changed_by": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "account_id",
+       "state",
+       "revision",
+       "recovery_codes_remaining",
+       "failures"
+      ],
+      "additionalProperties": false
+     },
+     "revoked_sessions": {
+      "type": "integer"
+     },
+     "replayed": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "status",
+     "revoked_sessions",
+     "replayed"
+    ],
+    "additionalProperties": false
+   },
+   "MFAStatus": {
+    "type": "object",
+    "properties": {
+     "account_id": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string"
+     },
+     "revision": {
+      "type": "integer"
+     },
+     "enrollment_id": {
+      "type": "string"
+     },
+     "recovery_codes_remaining": {
+      "type": "integer"
+     },
+     "failures": {
+      "type": "integer"
+     },
+     "locked_until": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "last_operation": {
+      "type": "string"
+     },
+     "changed_by": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "account_id",
+     "state",
+     "revision",
+     "recovery_codes_remaining",
+     "failures"
+    ],
+    "additionalProperties": false
+   },
+   "Error": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error"
+    ]
+   }
+  }
+ }
+}

@@ -207,6 +207,10 @@ Migrations 14–15 add short-lived browser sessions and immutable logout receipt
 
 `python3 scripts/qualify-browser.py` exercises actual Chromium over TLS with real PostgreSQL/storage and independent stock-curl byte comparison. `python3 scripts/qualify-browser-controls.py --pgp-fixture-reference PATH` also runs the current serial foundation controls and preserves required failures. Neither command starts a model or scanner engine. The current independent signature regression remains red until a fresh bounded GnuPG peer can start; no age policy is relaxed to make it pass. Full native crypto, real malware detection, independent adoption, complete onboarding and production/release gates remain open.
 
+## Two-step sign-in
+
+[Two-step sign-in](mfa.md) adds local RFC 6238 TOTP with single-use recovery codes, a five-failure 15-minute lock and an administrator reset, for browser sign-in, with no outside service. Migration 88 adds `account_mfa` and `account_mfa_commands` (92 tables, 91 forced row security) and a guard that refuses a browser session for an account with MFA on unless it names the verification event its own sign-in just wrote. Seeds are sealed with AES-256-GCM under `--mfa-key-file`, which never enters PostgreSQL; a server without the matching key fails closed. `mfa-status`, `mfa-enroll`, `mfa-confirm`, `mfa-disable` and `mfa-reset` are the CLI face. API and CLI calls with the credential itself are unchanged.
+
 ## Full regression and CI
 
 The [CI contract](qualification/ci.md) documents the actual checked-in workflow and its limits. Local `scripts/qualify-foundation.py` runs the implemented core gates serially with one Go thread and a bounded Node heap. A failure remains a failure and stops the aggregate. The optional [native macOS GnuPG profile](openpgp.md#explicit-native-macos-qualification-peer) restores fresh independent crypto fixtures when a new Docker peer cannot start; it is selected explicitly, measures its child memory separately, and changes no application signature-age policy. Neither a local pass nor workflow syntax lint proves GitHub ran or qualifies a native Linux deployment.

@@ -4,6 +4,7 @@ import { ArtifactOnward } from "./artifact-onward";
 import { AuditHistory } from "./audit-history";
 import { Attention } from "./attention";
 import { Retention, retentionAllowed, retentionMessages } from "./retention";
+import { TwoStepSignIn, mfaMessages } from "./mfa";
 import { auditHistoryAllowed } from "./audit-history-types";
 import type { ExchangeSourceExpectation } from "./artifact-exchanges-types";
 import { ArtifactEndpointAdmin } from "./artifact-endpoint-admin";
@@ -59,6 +60,7 @@ const aborted = (error: unknown) =>
   error instanceof DOMException && error.name === "AbortError";
 const messages: Record<string, string> = {
   ...retentionMessages,
+  ...mfaMessages,
   invalid_attention_horizon:
     "Choose a look-ahead of one hour to 90 days in whole seconds.",
   invalid_activity_report:
@@ -164,7 +166,9 @@ function App() {
     [starting, setStarting] = useState(true);
   const [tenant, setTenant] = useState(""),
     [partner, setPartner] = useState(""),
-    [credential, setCredential] = useState<File | null>(null);
+    [credential, setCredential] = useState<File | null>(null),
+    [mfaNeeded, setMfaNeeded] = useState(false),
+    [mfaCode, setMfaCode] = useState("");
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [signingIn, setSigningIn] = useState(false);
@@ -172,6 +176,7 @@ function App() {
       | "receive"
       | "audit"
       | "attention"
+      | "security"
       | "retention"
       | "send"
       | "onward"
@@ -371,27 +376,39 @@ function App() {
     active.current = c;
     setSigningIn(true);
     setError("");
+    let keep = false;
     try {
       const s = await api.login(
         tenant.trim().toLowerCase(),
         partner.trim().toLowerCase(),
         credential,
         c.signal,
+        mfaNeeded ? mfaCode.trim() : "",
       );
       if (!c.signal.aborted) {
         epoch.current++;
         resetWork();
+        setMfaNeeded(false);
         setSession(s);
         setNotice(
           "Connected. Access and intake rules are checked by your server.",
         );
       }
     } catch (e) {
+      // A second-step refusal keeps the chosen credential file so the person
+      // only types the code; every other outcome forgets it.
+      if (e instanceof ApiError && ["mfa_required", "mfa_code_rejected", "invalid_mfa_code"].includes(e.code)) {
+        keep = true;
+        setMfaNeeded(true);
+      }
       reportError(e);
     } finally {
       setSigningIn(false);
-      setCredential(null);
-      if (credentialInput.current) credentialInput.current.value = "";
+      setMfaCode("");
+      if (!keep) {
+        setCredential(null);
+        if (credentialInput.current) credentialInput.current.value = "";
+      }
     }
   }
   async function logout() {
@@ -747,6 +764,12 @@ function App() {
             >
               Attention
             </button>
+            <button
+              aria-current={tab === "security" ? "page" : undefined}
+              onClick={() => setTab("security")}
+            >
+              Sign-in security
+            </button>
             {retentionAllowed(session) && (
               <button
                 aria-current={tab === "retention" ? "page" : undefined}
@@ -984,6 +1007,25 @@ function App() {
                 The account credential is used only in memory to establish a
                 short-lived session. That session uses a protected cookie.
               </p>
+              {mfaNeeded && (
+                <>
+                  <label htmlFor="mfa-code">Authentication code</label>
+                  <input
+                    id="mfa-code"
+                    required
+                    value={mfaCode}
+                    onChange={(e) => setMfaCode(e.target.value)}
+                    autoComplete="one-time-code"
+                    maxLength={19}
+                    spellCheck={false}
+                    aria-describedby="mfa-help"
+                  />
+                  <p id="mfa-help" className="help">
+                    Six digits from your authenticator app, or one unused
+                    recovery code. Each code works once.
+                  </p>
+                </>
+              )}
               <button
                 className="primary wide"
                 type="submit"
@@ -1015,6 +1057,8 @@ function App() {
                     ? "Record processing"
                     : tab === "attention"
                       ? "Needs attention"
+                      : tab === "security"
+                      ? "Sign-in security"
                       : tab === "retention"
                       ? "Retention and legal holds"
                       : tab === "audit"
@@ -1056,6 +1100,8 @@ function App() {
                     ? "Review approved column mappings,held outputs and separate release outcomes."
                     : tab === "attention"
                       ? "Expiring credentials, stalled reports, undecided deliveries and held files you are allowed to see."
+                      : tab === "security"
+                      ? "Turn on two-step sign-in for your account, and reset it for someone who lost their app."
                       : tab === "retention"
                       ? "How long files are kept, which are frozen for a case, and deleting stored bytes while keeping the evidence."
                       : tab === "audit"
@@ -1120,6 +1166,25 @@ function App() {
                     : {})}
                 />
               </div>
+            )}
+            {tab === "security" && (
+              <TwoStepSignIn
+                api={api}
+                session={session}
+                onError={reportError}
+                onNotice={(message) => {
+                  setError("");
+                  setNotice(message);
+                }}
+                onSignedOut={(message) => {
+                  epoch.current++;
+                  api.clear();
+                  resetWork();
+                  setSession(null);
+                  setError("");
+                  setNotice(message);
+                }}
+              />
             )}
             {tab === "retention" && retentionAllowed(session) && (
               <Retention

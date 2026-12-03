@@ -144,7 +144,14 @@ func (s *Server) createBrowserSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer token.Close()
-	session, identity, now, err := s.Service.DB.CreateBrowserSession(r.Context(), scope, r.Header.Get("Idempotency-Key"), secure.Digest(token.Bytes), s.BrowserSessionLifetime)
+	// For an account with MFA on, the second factor rides in a header so the
+	// request body stays empty; the store spends it once.
+	code := r.Header.Get("X-Freightctl-MFA-Code")
+	if len(code) > 32 {
+		fail(w, 400, "invalid_browser_session_request")
+		return
+	}
+	session, identity, now, err := s.Service.DB.CreateBrowserSessionMFA(r.Context(), scope, r.Header.Get("Idempotency-Key"), secure.Digest(token.Bytes), s.BrowserSessionLifetime, store.MFAProof{Code: code, Key: s.mfaKey})
 	if err != nil {
 		failure(w, err)
 		return

@@ -2,7 +2,7 @@
 
 The HTTPS service now serves a file workspace at `/`. It supports enrolled-account sign-in, file browsing, bounded upload, pause/reload/resume, intake inspection, required checks, separate release review and native streaming download. These actions use the existing PostgreSQL custody and permission services.
 
-This is a development profile. A clean installer, first-admin/partner onboarding, human identities, SSO/MFA, delegated review, broad browser/platform coverage and independent operator qualification remain required. Real malware detection and the fresh independent signature regression are still open. Local inference stays off.
+This is a development profile. A clean installer, first-admin/partner onboarding, human identities, SSO (local [two-step sign-in](mfa.md) exists), delegated review, broad browser/platform coverage and independent operator qualification remain required. Real malware detection and the fresh independent signature regression are still open. Local inference stays off.
 
 ## Connect an enrolled account
 
@@ -11,6 +11,8 @@ Follow [the development setup](development.md) to initialize task-owned PostgreS
 Use a dedicated trusted HTTPS hostname for an actual deployment. Browser cookies belong to a host, not a TCP port; unrelated applications on that host are part of its trust boundary. The loopback qualification uses synthetic identities in an isolated browser context and an explicit fixture certificate SPKI pin. It changes no host/browser certificate trust store. Reverse-proxy and production deployment profiles remain unqualified.
 
 The account credential is read into a bounded byte buffer for sign-in, then cleared where the application controls it. No account token, file contents or filename is saved in localStorage, sessionStorage or an application database in the browser. The browser necessarily retains its short-lived session cookie. It is HttpOnly/Secure/SameSite=Strict; JavaScript cannot read it. Browser/HTTP libraries and JavaScript strings make copies the application cannot reliably lock or erase. No RAM-erasure or browser-at-rest certification is claimed.
+
+An account with [two-step sign-in](mfa.md) on is asked for an authentication code after choosing its credential file; the chosen file is kept for that second step only.
 
 Sessions default to ten minutes. The server flag `--browser-session-seconds` selects an absolute lifetime of 1–600 seconds for a deployment; clients cannot extend it. Reload restores an unexpired session without rereading the account credential. Expiry, sign-out, changed account policy or parent credential changes stop later actions and bounded reads. Sign in again to resume owned work. Login replay retains its original expiry. Signing out revokes the session in PostgreSQL and clears its cookie; it does not delete files or checkpoints.
 

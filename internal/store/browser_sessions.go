@@ -26,7 +26,10 @@ type BrowserSession struct {
 	ExpiresAt       time.Time `json:"expires_at"`
 	State           string    `json:"state"`
 	Revision        int64     `json:"revision"`
-	Replayed        bool      `json:"-"`
+	// MFAEventID names the AccountMFAChanged verify/recover event that admitted
+	// this session when the account has MFA on; PostgreSQL checks it.
+	MFAEventID *string `json:"mfa_event_id,omitempty"`
+	Replayed   bool    `json:"-"`
 }
 
 func (t *Transaction) currentBrowserSession(ctx context.Context) error {
@@ -34,7 +37,7 @@ func (t *Transaction) currentBrowserSession(ctx context.Context) error {
 		return ErrUnauthorized
 	}
 	var id string
-	query := `SELECT session_id::text FROM browser_sessions WHERE session_id=$1 AND secret_hash=$2 AND actor_id=$3 AND namespace_root=$4 AND authority_revision=$5 AND state='active' AND expires_at>clock_timestamp() AND credential_hash=$6`
+	query := `SELECT session_id::text FROM browser_sessions WHERE session_id=$1 AND secret_hash=$2 AND actor_id=$3 AND namespace_root=$4 AND authority_revision=$5 AND state='active' AND expires_at>clock_timestamp() AND credential_hash=$6 AND (mfa_event_id IS NOT NULL OR NOT EXISTS(SELECT 1 FROM account_mfa m WHERE m.actor_id=browser_sessions.actor_id AND m.state='active'))`
 	if t.lockedBrowserSession != t.Scope.BrowserSessionID {
 		query += ` FOR SHARE`
 	}
@@ -51,6 +54,14 @@ func (t *Transaction) currentBrowserSession(ctx context.Context) error {
 }
 
 func (s *Store) CreateBrowserSession(ctx context.Context, scope Scope, key, hash string, lifetime time.Duration) (*BrowserSession, *Identity, time.Time, error) {
+	return s.CreateBrowserSessionMFA(ctx, scope, key, hash, lifetime, MFAProof{})
+}
+
+// CreateBrowserSessionMFA admits a session; for an account with MFA on it
+// first spends a fresh TOTP step or one recovery code (a wrong code is
+// counted and committed), and the new row names that verification event. A
+// retried request key also needs a fresh code before it returns its session.
+func (s *Store) CreateBrowserSessionMFA(ctx context.Context, scope Scope, key, hash string, lifetime time.Duration, proof MFAProof) (*BrowserSession, *Identity, time.Time, error) {
 	if lifetime < time.Second || lifetime > 10*time.Minute || lifetime%time.Second != 0 || !ValidBrowserOperationKey(key) || !browserSecretHash.MatchString(hash) || scope.TokenHash == "" || scope.BrowserSessionID != "" || scope.BrowserSessionHash != "" {
 		return nil, nil, time.Time{}, ErrUnauthorized
 	}
@@ -67,6 +78,28 @@ func (s *Store) CreateBrowserSession(ctx context.Context, scope Scope, key, hash
 	now, err := t.DatabaseTime(ctx)
 	if err != nil {
 		return nil, nil, now, err
+	}
+	mfa, err := t.mfaRow(ctx, t.Actor, true)
+	if err != nil {
+		return nil, nil, now, err
+	}
+	var mfaEvent *string
+	if mfa != nil && mfa.State == "active" {
+		if proof.Code == "" {
+			return nil, nil, now, ErrMFARequired
+		}
+		checked, err := t.checkMFA(proof.Key, t.Actor, mfa, proof.Code, now, true)
+		if errors.Is(err, ErrMFAInvalid) {
+			return nil, nil, now, t.recordMFAFailure(ctx, t.Actor, mfa, checked)
+		}
+		if err != nil {
+			return nil, nil, now, err
+		}
+		event, err := t.saveMFA(ctx, t.Actor, mfa, checked)
+		if err != nil {
+			return nil, nil, now, err
+		}
+		mfaEvent = &event
 	}
 	b := &BrowserSession{}
 	err = t.Tx.QueryRow(ctx, `SELECT session_id::text,secret_hash,credential_hash,request_key,namespace_root,authority_revision,lifetime_seconds,expires_at,state,revision FROM browser_sessions WHERE actor_id=$1 AND request_key=$2`, t.Actor, key).Scan(&b.ID, &b.SecretHash, &b.CredentialHash, &b.RequestKey, &b.Root, &b.Authority, &b.LifetimeSeconds, &b.ExpiresAt, &b.State, &b.Revision)
@@ -91,7 +124,7 @@ func (s *Store) CreateBrowserSession(ctx context.Context, scope Scope, key, hash
 	if active >= 8 {
 		return nil, nil, now, ErrLimit
 	}
-	b = &BrowserSession{ID: secure.NewID(), SecretHash: hash, CredentialHash: scope.TokenHash, RequestKey: key, Root: t.Root, Authority: t.AuthorityRevision, LifetimeSeconds: int(lifetime / time.Second), ExpiresAt: now.UTC().Add(lifetime), State: "active", Revision: 1}
+	b = &BrowserSession{ID: secure.NewID(), SecretHash: hash, CredentialHash: scope.TokenHash, RequestKey: key, Root: t.Root, Authority: t.AuthorityRevision, LifetimeSeconds: int(lifetime / time.Second), ExpiresAt: now.UTC().Add(lifetime), State: "active", Revision: 1, MFAEventID: mfaEvent}
 	if t.ExpiresAt != nil && b.ExpiresAt.After(*t.ExpiresAt) {
 		b.ExpiresAt = *t.ExpiresAt
 	}
@@ -99,7 +132,7 @@ func (s *Store) CreateBrowserSession(ctx context.Context, scope Scope, key, hash
 	if err != nil {
 		return nil, nil, now, err
 	}
-	if _, err = t.Tx.Exec(ctx, `INSERT INTO browser_sessions(tenant_id,partner_id,actor_id,session_id,secret_hash,credential_hash,request_key,namespace_root,authority_revision,lifetime_seconds,expires_at,state,revision,changed_event_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, scope.Tenant, scope.Partner, t.Actor, b.ID, b.SecretHash, b.CredentialHash, b.RequestKey, b.Root, b.Authority, b.LifetimeSeconds, b.ExpiresAt, b.State, b.Revision, event); err != nil {
+	if _, err = t.Tx.Exec(ctx, `INSERT INTO browser_sessions(tenant_id,partner_id,actor_id,session_id,secret_hash,credential_hash,request_key,namespace_root,authority_revision,lifetime_seconds,expires_at,state,revision,changed_event_id,mfa_event_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, scope.Tenant, scope.Partner, t.Actor, b.ID, b.SecretHash, b.CredentialHash, b.RequestKey, b.Root, b.Authority, b.LifetimeSeconds, b.ExpiresAt, b.State, b.Revision, event, b.MFAEventID); err != nil {
 		return nil, nil, now, err
 	}
 	if err = t.Reauthorize(ctx); err != nil {
@@ -128,7 +161,7 @@ func (s *Store) BrowserScope(ctx context.Context, tenant, partner, hash string) 
 	}
 	defer tx.Rollback(ctx)
 	b := &BrowserSession{}
-	err = tx.QueryRow(ctx, `SELECT b.session_id::text,b.secret_hash,b.credential_hash,b.request_key,b.namespace_root,b.authority_revision,b.lifetime_seconds,b.expires_at,b.state,b.revision,c.token_hash FROM browser_sessions b JOIN credentials c USING(tenant_id,partner_id,actor_id) WHERE b.secret_hash=$1 AND b.state='active' AND b.expires_at>clock_timestamp() AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp()) AND c.token_hash=b.credential_hash AND (c.namespace_root,c.authority_revision)=(b.namespace_root,b.authority_revision)`, hash).Scan(&b.ID, &b.SecretHash, &b.CredentialHash, &b.RequestKey, &b.Root, &b.Authority, &b.LifetimeSeconds, &b.ExpiresAt, &b.State, &b.Revision, &scope.TokenHash)
+	err = tx.QueryRow(ctx, `SELECT b.session_id::text,b.secret_hash,b.credential_hash,b.request_key,b.namespace_root,b.authority_revision,b.lifetime_seconds,b.expires_at,b.state,b.revision,c.token_hash FROM browser_sessions b JOIN credentials c USING(tenant_id,partner_id,actor_id) WHERE b.secret_hash=$1 AND b.state='active' AND b.expires_at>clock_timestamp() AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp()) AND c.token_hash=b.credential_hash AND (c.namespace_root,c.authority_revision)=(b.namespace_root,b.authority_revision) AND (b.mfa_event_id IS NOT NULL OR NOT EXISTS(SELECT 1 FROM account_mfa m WHERE (m.tenant_id,m.partner_id,m.actor_id)=(b.tenant_id,b.partner_id,b.actor_id) AND m.state='active'))`, hash).Scan(&b.ID, &b.SecretHash, &b.CredentialHash, &b.RequestKey, &b.Root, &b.Authority, &b.LifetimeSeconds, &b.ExpiresAt, &b.State, &b.Revision, &scope.TokenHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Scope{}, nil, ErrUnauthorized
 	}

@@ -22,6 +22,7 @@ import {
   type ActivityReportSchedule,
 } from "./activity-report-types";
 import { asAttention } from "./attention-types";
+import { asMFAEnrollment, asMFAResult, asMFAStatus, validMFACode, type MFAEnrollment, type MFAResult, type MFAStatus } from "./mfa-types";
 import { asDeletionLedgerPage, asFileRetention, asOptionalRetentionPolicy, asReapplyResult, asRetentionResult, caseReferencePattern, DELETION_LEDGER_PROFILE, LEDGER_BATCH, LEDGER_PAGE, MAX_LEDGER_ENTRIES, MAX_RETENTION_SECONDS, type DeletionLedger, type DeletionLedgerPage, type FileRetention, type ReapplyResult, type RetentionPolicy, type RetentionResult } from "./retention-types";
 import {
   ApiError,
@@ -121,6 +122,48 @@ export class Api {
   // Retention keys are derived from the caller and the command's meaning, so
   // a repeated click replays the stored result instead of acting twice, and
   // a different meaning gets a different key.
+  // Two-step sign-in for the signed-in account, and an administrator's view
+  // and reset for another. Codes travel only in request bodies, never URLs.
+  private mfaKey(kind: string, meaning: unknown[]): string {
+    if (!this.session) throw new ApiError("unauthorized", 401);
+    const who = this.session.identity;
+    return `browser-mfa-${kind}-` + digestBytes(new TextEncoder().encode(JSON.stringify([who.tenant_id, who.partner_id, who.actor_id, ...meaning])));
+  }
+  private mfaAccount(account: string): string {
+    if (!uuid(account)) throw new ApiError("invalid_mfa_command", 400);
+    return account;
+  }
+  async mfaStatus(account = "", signal?: AbortSignal): Promise<MFAStatus> {
+    const self = this.session?.identity.actor_id ?? "";
+    const path = account === "" ? `${this.prefix}/mfa` : `${this.prefix}/accounts/${this.mfaAccount(account)}/mfa`;
+    return this.request(path, { method: "GET", ...(signal ? { signal } : {}) }, (v) => asMFAStatus(v, account || self));
+  }
+  async beginMFAEnrollment(): Promise<MFAEnrollment> {
+    const self = this.session?.identity.actor_id ?? "";
+    return this.request(`${this.prefix}/mfa/enrollment`, { method: "POST", headers: { "Idempotency-Key": "browser-mfa-enroll-" + operationKey() } }, (v) => asMFAEnrollment(v, self));
+  }
+  async confirmMFAEnrollment(enrollment: string, code: string): Promise<MFAResult> {
+    if (!uuid(enrollment) || !validMFACode(code, false)) throw new ApiError("invalid_mfa_code", 400);
+    const self = this.session?.identity.actor_id ?? "";
+    return this.request(`${this.prefix}/mfa/confirmation`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.mfaKey("confirm", [enrollment]) },
+      body: JSON.stringify({ code }),
+    }, (v) => asMFAResult(v, self, "active"));
+  }
+  async disableMFA(code: string): Promise<MFAResult> {
+    if (code !== "" && !validMFACode(code, true)) throw new ApiError("invalid_mfa_code", 400);
+    const self = this.session?.identity.actor_id ?? "";
+    return this.request(`${this.prefix}/mfa/disable`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": "browser-mfa-disable-" + operationKey() },
+      body: JSON.stringify({ code }),
+    }, (v) => asMFAResult(v, self, "disabled"));
+  }
+  async resetMFA(account: string, revision: number): Promise<MFAResult> {
+    const id = this.mfaAccount(account);
+    return this.request(`${this.prefix}/accounts/${id}/mfa/reset`, { method: "POST", headers: { "Idempotency-Key": this.mfaKey("reset", [id, revision]) } }, (v) => asMFAResult(v, id, "disabled"));
+  }
   private retentionKey(kind: string, meaning: unknown[]): string {
     if (!this.session) throw new ApiError("unauthorized", 401);
     const who = this.session.identity;
@@ -486,9 +529,12 @@ export class Api {
     partner: string,
     file: File,
     signal: AbortSignal,
+    mfaCode = "",
   ): Promise<Session> {
     if (!uuid(tenant) || !uuid(partner) || file.size > 128 || file.size < 64)
       throw new ApiError("invalid_credential_file", 400);
+    if (mfaCode !== "" && !validMFACode(mfaCode, true))
+      throw new ApiError("invalid_mfa_code", 400);
     const bytes = new Uint8Array(await file.arrayBuffer());
     let token = "";
     try {
@@ -522,6 +568,7 @@ export class Api {
           headers: {
             Authorization: `Bearer ${token}`,
             "Idempotency-Key": this.loginAttempt.key,
+            ...(mfaCode ? { "X-Freightctl-MFA-Code": mfaCode } : {}),
           },
           signal,
         },

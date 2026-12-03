@@ -41,6 +41,7 @@ type Server struct {
 	lastReady              atomic.Int32
 	log                    *slog.Logger
 	spans                  *otlp.Exporter
+	mfaKey                 *secure.MFAKey
 }
 
 // Options is trusted deployment configuration from the serve command.
@@ -54,6 +55,9 @@ type Options struct {
 	Logger *slog.Logger
 	// Spans, when set, receives one finished span per admitted request.
 	Spans *otlp.Exporter
+	// MFAKey opens sealed TOTP seeds. Nil leaves enrollment unavailable and
+	// makes sign-in for an account with MFA on fail closed (503).
+	MFAKey *secure.MFAKey
 }
 
 func New(service *custody.Service, audits *audit.Service, enableAssistance ...bool) http.Handler {
@@ -75,7 +79,7 @@ func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) 
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
 	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
-		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans}
+		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -257,6 +261,9 @@ func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) 
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/accounts", s.accounts)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/accounts/{account}", s.accounts)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/accounts/commands", s.accounts)
+	for _, pattern := range mfaRoutes {
+		m.HandleFunc(pattern, s.mfa)
+	}
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/partner-directory", s.partners)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/partner-directory", s.partners)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/browser-session", s.createBrowserSession)
@@ -502,6 +509,9 @@ func requestFailure(w http.ResponseWriter, r *http.Request, err error) {
 
 func errorStatus(err error) (int, string) {
 	if code, message, ok := retentionStatus(err); ok {
+		return code, message
+	}
+	if code, message, ok := mfaStatus(err); ok {
 		return code, message
 	}
 	switch {
