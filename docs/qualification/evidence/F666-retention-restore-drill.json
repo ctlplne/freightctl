@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "F666",
+  "observed_at": "2026-12-03",
+  "base_candidate": "507913f",
+  "qualification_claim": false,
+  "scope": "Replace F665's simulated post-restore state with a real disaster drill. Stock pg_dump backs up a throwaway database and the custody directory is copied. A file is deleted after the backup and the ledger exported. Stock pg_restore then rebuilds a second database from the old dump, and the old custody copy becomes the new root. Re-applying the ledger through the real command must delete exactly the bytes the restore brought back.",
+  "first_failures": [
+    "The first drill run passed every assertion, but its cleanup failed with 'conn closed': the admin connection was closed by defer before t.Cleanup dropped the two drill databases. The connection now closes in a cleanup registered first, so it runs last. The two exact leftover databases matching ^freightctl_drill_[ab]_[0-9a-f]{32}$ were dropped by name and none remain."
+  ],
+  "contract": "Build tags integration,restoredrill and FREIGHTCTL_RESTORE_DRILL_CONTAINER naming the task-owned freightctl PostgreSQL container. The admin role creates freightctl_drill_a_<id> and freightctl_drill_b_<id> from template0; migrate and provision run on A. Three files are accepted into custody; one is deleted before the backup. Backup: docker exec pg_dump --format=custom --lock-wait-timeout=10000 to a 0600 file, plus a mode-preserving copy of custody. After the backup a second file is deleted, then retention-ledger-export runs through run(). Restore: docker exec -i pg_restore --single-transaction --exit-on-error into B, plus the custody copy. store.Open on B must pass the full runtime startup gate (non-owner role, forced RLS, migration ledger digests). Before re-apply, B shows the later-deleted file alive and downloadable, the earlier deletion still deleted, and the kept file alive. retention-ledger-reapply through run() reports exactly {later: deleted, earlier: already_deleted} with deleted=1. Afterwards the later file is deleted with its object gone, the earlier file stays deleted, and the kept file and its object are untouched. Both databases are dropped WITH (FORCE) at cleanup.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL 16.15 container freightctl-postgres-v1 on 127.0.0.1, using its own pg_dump and pg_restore; a real custody directory; the real CLI entry point; no inference.",
+    "integration": "TestRetentionRestoreDrillReappliesTheLedger passes in 3.4 s with a pg_dump of 1324740 bytes. The restored database passes the runtime startup gate, the restore really brings the deleted bytes back, and the ledger deletes them again and nothing else.",
+    "mutations": "Two re-apply mutations were caught by the drill: treating every present file as already_deleted, and inverting the size/SHA-256 match.",
+    "cleanup": "After the green run and the mutation runs, no freightctl_drill_* database remains."
+  },
+  "limits": "This is a database restore with stock PostgreSQL tools and a file-level custody copy on one macOS host. It is not a volume snapshot, a point-in-time-recovery replay, a replica promotion, or a restore onto another machine. The drill tag is not in CI, because CI has no named task-owned container; it is run by hand. The ledger is still unsigned and still CLI-only. Native Linux and Windows runs, publication, deployment and inference are not covered."
+}

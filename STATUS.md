@@ -5,6 +5,12 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F666](docs/qualification/evidence/F666-retention-restore-drill.json)
+runs the fire drill for real. Stock `pg_dump` backs up a throwaway database,
+and stock `pg_restore` brings it back after a later deletion. The deleted
+bytes come back as expected, and re-applying the ledger deletes exactly those
+again.
+
 [F665](docs/qualification/evidence/F665-deletion-ledger.json) keeps a
 copy of the shredding orders outside the backups. `retention-ledger-export`
 lists every deleted file's ID, size and SHA-256. After a whole-system restore,

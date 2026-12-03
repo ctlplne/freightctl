@@ -148,6 +148,19 @@ Running it again is safe. Treat the ledger like any administrative input: it
 cannot widen the operator's authority, and anyone who can edit it can only
 add files whose exact size and SHA-256 they already know.
 
+### Restore drill
+
+`TestRetentionRestoreDrillReappliesTheLedger` (build tags
+`integration,restoredrill`) rehearses the disaster on two throwaway databases
+inside a task-owned PostgreSQL container named by
+`FREIGHTCTL_RESTORE_DRILL_CONTAINER`. Stock `pg_dump` and a copy of custody
+take the backup. A file is deleted afterwards and the ledger exported. Stock
+`pg_restore` and the old custody copy rebuild the system. The test checks that
+the restored database passes the runtime startup gate and that the deleted
+bytes really came back. Then `retention-ledger-reapply` must delete exactly
+those bytes and nothing else. Both databases are dropped afterwards. Run the
+same rehearsal with your own backup tooling before relying on it.
+
 ## What this does not promise
 
 - **Backups.** Backups taken before the deletion still hold the bytes until
