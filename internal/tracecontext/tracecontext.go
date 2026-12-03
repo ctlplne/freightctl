@@ -101,6 +101,7 @@ const (
 	DeliveryAttempt    = "freightctl delivery attempt"
 	CollectionRead     = "freightctl collection read"
 	AS2ReceiptCallback = "freightctl AS2 receipt callback"
+	TransferCanary     = "freightctl transfer canary"
 )
 
 // Finished is one outbound operation, handed to the recorder when it ends.

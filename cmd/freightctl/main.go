@@ -27,6 +27,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 	"github.com/ctlplne/freightctl/internal/sftpd"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/tracecontext"
 	"github.com/ctlplne/freightctl/internal/vpath"
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
@@ -210,9 +211,9 @@ func run(args []string) error {
 	contextHash := f.String("context-hash", "", "exact reviewed disclosure context SHA-256")
 	aiEnabled := f.Bool("ai-enabled", false, "opt in to requests to explicitly registered inference endpoints; disabled by default")
 	browserSessionSeconds := f.Int("browser-session-seconds", 600, "browser session lifetime in seconds, 1 to 600; new login required after expiry")
-	otlpEndpoint := f.String("otlp-traces-endpoint", "", "OTLP/HTTP JSON traces URL (https, or http on a loopback IP) that receives one span per request; empty disables export")
+	otlpEndpoint := f.String("otlp-traces-endpoint", "", "OTLP/HTTP JSON traces URL (https, or http on a loopback IP) that receives one span per request, and for other commands one CLIENT span per outbound delivery attempt, collection read or AS2 callback; empty disables export")
 	otlpCA := f.String("otlp-ca-file", "", "PEM CA bundle trusted for an https OTLP endpoint, in addition to system roots")
-	logFormat := f.String("log-format", "json", "serve request log on stderr: json, text or off")
+	logFormat := f.String("log-format", "json", "serve request log on stderr: json, text or off; for other commands, when given, one stderr line per outbound delivery attempt, collection read or AS2 callback naming its trace_id")
 	metricsToken := f.String("metrics-token-file", "", "protected bearer token reference that enables GET /metrics for scrapers; empty leaves metrics disabled")
 	exchangeID := f.String("exchange-id", "", "exact artifact receive-view UUID")
 	prepareExchangeIntegrity := f.Bool("prepare-integrity-report", false, "include a report command after verified exchange-download")
@@ -254,6 +255,24 @@ func run(args []string) error {
 		}
 	}
 	ctx := context.Background()
+	if !strings.HasPrefix(args[0], "serve") {
+		// Workers run from timers or by hand: their outbound spans are
+		// exported and logged only when the operator asks for it.
+		workerLogFormat := ""
+		f.Visit(func(set *flag.Flag) {
+			if set.Name == "log-format" {
+				workerLogFormat = *logFormat
+			}
+		})
+		record, closeTracing, err := workerTracing(*otlpEndpoint, *otlpCA, workerLogFormat, os.Stderr)
+		if err != nil {
+			return err
+		}
+		defer closeTracing()
+		if record != nil {
+			ctx = tracecontext.WithRecorder(ctx, record)
+		}
+	}
 	exchangeSettings := custody.ExchangeSettings{}
 	if *exchangeEnabled {
 		exchangeSettings = custody.ExchangeSettings{MaxLifetime: *exchangeLifetime, MaxSenders: *exchangeSenders, MaxOpenViews: *exchangeViews, MaxEndpoints: *exchangeEndpoints}

@@ -18,6 +18,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/tracecontext"
 )
 
 // A transfer canary answers "can this server take a file and give it back
@@ -35,10 +36,12 @@ type canaryResult struct {
 	Cleanup     string             `json:"cleanup"`
 	Seconds     map[string]float64 `json:"stage_seconds"`
 	StartedAt   time.Time          `json:"started_at"`
+	TraceID     string             `json:"trace_id"`
 }
 
 type canaryOptions struct {
 	Base, Tenant, Partner, Token, CA, Metrics string
+	OTLP, OTLPCA, LogFormat                   string
 	Size                                      int64
 	Timeout                                   time.Duration
 	Delete                                    bool
@@ -58,6 +61,9 @@ func runTransferCanary(args []string, stdout io.Writer) error {
 	f.Int64Var(&o.Size, "size-bytes", 65536, "random bytes sent per run, 1 to 16777216")
 	f.DurationVar(&o.Timeout, "timeout", time.Minute, "whole-run deadline, 1s to 10m")
 	f.BoolVar(&o.Delete, "delete", true, "delete the canary bytes afterwards (needs root admin and manage_paths in the canary partner)")
+	f.StringVar(&o.OTLP, "otlp-traces-endpoint", "", "OTLP/HTTP JSON traces URL (https, or http on a loopback IP) that receives the run's CLIENT span; empty disables export")
+	f.StringVar(&o.OTLPCA, "otlp-ca-file", "", "PEM CA bundle trusted for an https OTLP endpoint, in addition to system roots")
+	f.StringVar(&o.LogFormat, "log-format", "off", "one stderr line for the run's outbound span: json, text or off")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -73,8 +79,16 @@ func runTransferCanary(args []string, stdout io.Writer) error {
 	if len(token.Bytes) != 64 {
 		return errCanaryInput
 	}
+	record, closeTracing, err := workerTracing(o.OTLP, o.OTLPCA, o.LogFormat, os.Stderr)
+	if err != nil {
+		return err
+	}
+	defer closeTracing()
 	ctx, cancel := context.WithTimeout(context.Background(), o.Timeout)
 	defer cancel()
+	if record != nil {
+		ctx = tracecontext.WithRecorder(ctx, record)
+	}
 	result := transferCanary(ctx, client, o, token.Bytes)
 	if o.Metrics != "" {
 		if err := writeCanaryMetrics(o.Metrics, result); err != nil {
@@ -114,6 +128,11 @@ func canaryClient(o canaryOptions) (*http.Client, error) {
 
 func transferCanary(ctx context.Context, client *http.Client, o canaryOptions, token []byte) *canaryResult {
 	r := &canaryResult{Result: "failed", Size: o.Size, Cleanup: "not_attempted", Seconds: map[string]float64{}, StartedAt: time.Now().UTC()}
+	// One run is one outbound span. Every request carries its traceparent,
+	// so the server's request log lines for this run share r.TraceID.
+	_, span, finish := tracecontext.Outbound(ctx, tracecontext.TransferCanary)
+	r.TraceID = span.TraceID
+	defer func() { finish(r.Result != "passed" || r.Cleanup == "failed") }()
 	prefix := strings.TrimSuffix(o.Base, "/") + "/v1/tenants/" + o.Tenant + "/partners/" + o.Partner
 	data := make([]byte, o.Size)
 	secure.FillRandom(data)
@@ -137,6 +156,7 @@ func transferCanary(ctx context.Context, client *http.Client, o canaryOptions, t
 			return nil, err
 		}
 		req.Header.Set("Authorization", "Bearer "+string(token))
+		req.Header.Set("traceparent", span.Header())
 		for k, v := range headers {
 			req.Header.Set(k, v)
 		}

@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F669](docs/qualification/evidence/F669-worker-trace-logging.json)
+gives workers a tracking number you can see. A delivery worker or canary run
+can log and export each outbound attempt with its `trace_id`. Search the
+receiver's log for that ID to find the other side.
+
 [F668](docs/qualification/evidence/F668-browser-deletion-ledger.json)
 adds the ledger to the browser's Retention tab. Save it as the same file the
 CLI writes, or choose a saved ledger and, after confirming, delete its exact

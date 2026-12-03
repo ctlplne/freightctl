@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "F669",
+  "observed_at": "2026-12-03",
+  "base_candidate": "47119fa",
+  "qualification_claim": false,
+  "scope": "Close F663's 'worker-trace logging' gap. Command-line and scheduled workers already sent a traceparent on every outbound call, but they recorded nothing, so the sending side of a trace was invisible. Workers can now export their outbound spans and log one line per span. The transfer canary becomes a traced outbound operation whose result names its trace ID.",
+  "first_failures": [
+    "Audit: tracecontext.Outbound reports finished spans only to a recorder, and only the HTTPS server installed one. A delivery-work run from a timer therefore sent trace IDs nobody on the sending side could find.",
+    "Mutation pass: one mutation survived because the canary passed its traced context to a client that ignores it (the header is set explicitly). That context was removed, so no dead wiring remains. One mutation first broke the build instead of the test and was rewritten to compile."
+  ],
+  "contract": "cmd/freightctl/worker_trace.go workerTracing(endpoint, caFile, logFormat) returns a recorder only when export or logging was asked for. Export offers otlp.Span{Kind CLIENT, Name, Failed, Start, End, TraceID, SpanID, ParentID} through the same validated exporter as serve (https, or plain http only on a numeric loopback). Logging writes one 'outbound' line: trace_id, span_id, parent_span_id when present, operation (fixed list), failed, and duration_ms, at INFO, or WARN when failed. run() installs it for every non-serve command from --otlp-traces-endpoint/--otlp-ca-file and an explicitly given --log-format (detected with flag.Visit), so the serve default of json does not make workers noisy. An unknown format or unsafe endpoint is refused before the command runs. transfer-canary opens one 'freightctl transfer canary' span per run, sends its traceparent on upload, download and deletion, reports trace_id in the result JSON, fails the span when the transfer or cleanup failed, and takes --otlp-traces-endpoint, --otlp-ca-file and --log-format (default off).",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL 16 freightctl-postgres-v1 on loopback; real api.NewWithOptions HTTPS server with its own OTLP exporter; a loopback httptest OTLP collector; real custody; no inference.",
+    "integration": "TestTransferCanaryTraceJoinsTheServersRequestSpans: a passing canary run produces one CLIENT span named 'freightctl transfer canary' with no parent, whose span ID matches the stderr line. The server's three request spans (POST upload, GET download, POST deletion) are its children in the same trace. No exported body names the tenant, partner or credential. delivery-work through run() with -log-format json on an unknown delivery logs exactly one WARN 'freightctl delivery attempt' line with a fresh 32-hex trace; without the switch stderr stays empty. TestTransferCanaryProvesARealRoundTrip still passes.",
+    "unit": "TestWorkerTracingLogsOneLinePerOutboundSpan: one line per finished span, even if finish is called twice; WARN when failed; a child of a request span logs the parent; empty or off records nothing; xml and a non-loopback plain-http endpoint are refused. TestWorkerCommandsRefuseUnsafeTracingSwitches: delivery-work and workflow-collection-work refuse both with the named reason.",
+    "mutations": "Six mutations were caught: canary traceparent header removed, run() recorder not installed, export removed, worker logging made unconditional, result trace_id removed, failure level removed."
+  },
+  "limits": "Fresh worker traces are unsampled (flags 00); freightctl receivers log and export them regardless, but a third-party receiver may drop unsampled traces. SFTP and FTPS have no header to carry a trace, so those deliveries are correlated only by the worker's own line and span. Native AS2 header proof, a deployed collector, and native Linux and Windows runs are not covered."
+}
