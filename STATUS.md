@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F648](docs/qualification/evidence/F648-dependency-and-capacity-metrics.json)
+adds dependency and capacity signals to metrics: whether PostgreSQL and
+custody storage answer, and how full custody is against its quota.
+
 [F647](docs/qualification/evidence/F647-missing-file-attention.json) adds
 the missing-file alarm. An expected partner file whose cutoff passed was
 previously invisible: the job just stayed "queued". Attention now lists it,

@@ -84,7 +84,7 @@ func (d *Disk) Capacity(incoming, maximum int64) error {
 				continue
 			}
 			count++
-			if count >= 10000 {
+			if count >= MaxObjects {
 				return ErrCapacity
 			}
 			st, err := e.Info()
@@ -101,6 +101,49 @@ func (d *Disk) Capacity(incoming, maximum int64) error {
 		}
 		if err == io.EOF {
 			return nil
+		}
+	}
+}
+// MaxObjects is the custody root's object ceiling; Capacity refuses new
+// bytes at it.
+const MaxObjects = 10000
+
+// Usage reports stored bytes and objects under the same bounds Capacity
+// enforces. It reads directory metadata only, never file contents, and stops
+// counting one past MaxObjects.
+func (d *Disk) Usage() (bytes, objects int64, err error) {
+	if err = d.CheckIdentity(); err != nil {
+		return 0, 0, err
+	}
+	f, err := d.root.Open(".")
+	if err != nil {
+		return 0, 0, err
+	}
+	defer f.Close()
+	for {
+		entries, readErr := f.ReadDir(128)
+		if readErr != nil && readErr != io.EOF {
+			return 0, 0, readErr
+		}
+		for _, e := range entries {
+			if e.Name() == StorageIdentityName {
+				continue
+			}
+			st, err := e.Info()
+			if err != nil {
+				return 0, 0, err
+			}
+			if !st.Mode().IsRegular() {
+				return 0, 0, errors.New("unexpected non-file in custody root")
+			}
+			objects++
+			bytes += st.Size()
+			if objects > MaxObjects {
+				return bytes, objects, nil
+			}
+		}
+		if readErr == io.EOF {
+			return bytes, objects, nil
 		}
 	}
 }

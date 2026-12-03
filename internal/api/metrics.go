@@ -11,6 +11,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/custody"
 	telemetry "github.com/ctlplne/freightctl/internal/metrics"
 	"github.com/ctlplne/freightctl/internal/tracecontext"
 )
@@ -114,6 +115,37 @@ func (s *Server) serveMetrics(w http.ResponseWriter, r *http.Request) {
 			telemetry.Gauge{Name: "freightctl_db_pool_canceled_acquires_total", Help: "Acquisitions abandoned because the request context ended.", Value: float64(st.CanceledAcquireCount()), Counter: true},
 			telemetry.Gauge{Name: "freightctl_db_pool_acquire_seconds_total", Help: "Total time spent acquiring connections.", Value: st.AcquireDuration().Seconds(), Counter: true},
 		)
+	}
+	// Dependencies and shared capacity. These are process-wide operator
+	// figures (every tenant shares the custody root), so they live here
+	// behind the scrape token, not in any tenant's attention list.
+	up := func(name string, ok bool) telemetry.Gauge {
+		v := 0.0
+		if ok {
+			v = 1
+		}
+		return telemetry.Gauge{Name: "freightctl_dependency_up", Help: "1 when a dependency answered this scrape: postgresql (ping within one second) or custody_storage (identity and directory readable). 0 means transfers needing it will fail.", Labels: [][2]string{{"dependency", name}}, Value: v}
+	}
+	dbUp := false
+	if s.Service != nil && s.Service.DB != nil && s.Service.DB.Pool != nil {
+		ping, cancel := context.WithTimeout(r.Context(), time.Second)
+		dbUp = s.Service.DB.Pool.Ping(ping) == nil
+		cancel()
+	}
+	gauges = append(gauges, up("postgresql", dbUp))
+	if s.Service != nil && s.Service.Disk != nil {
+		stored, objects, err := s.Service.Disk.Usage()
+		gauges = append(gauges, up("custody_storage", err == nil))
+		if err == nil {
+			gauges = append(gauges,
+				telemetry.Gauge{Name: "freightctl_custody_stored_bytes", Help: "Bytes held in the shared custody root, staged and published.", Value: float64(stored)},
+				telemetry.Gauge{Name: "freightctl_custody_quota_bytes", Help: "Custody byte quota (--max-stored-bytes); new bytes are refused at it.", Value: float64(s.Service.MaxStored)},
+				telemetry.Gauge{Name: "freightctl_custody_objects", Help: "Objects in the custody root (counting stops one past the limit).", Value: float64(objects)},
+				telemetry.Gauge{Name: "freightctl_custody_object_limit", Help: "Custody object ceiling; new bytes are refused at it.", Value: float64(custody.MaxObjects)},
+			)
+		}
+	} else {
+		gauges = append(gauges, up("custody_storage", false))
 	}
 	samples := make([]metrics.Sample, len(runtimeSamples))
 	for i, m := range runtimeSamples {

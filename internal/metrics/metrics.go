@@ -143,6 +143,11 @@ func number(v float64) string {
 	case math.IsNaN(v):
 		return "NaN"
 	}
+	// Whole numbers below 2^53 print exactly, without an exponent, so byte
+	// counts read and grep as written.
+	if v == math.Trunc(v) && math.Abs(v) < 1<<53 {
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	}
 	return strconv.FormatFloat(v, 'g', -1, 64)
 }
 

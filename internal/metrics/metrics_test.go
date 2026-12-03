@@ -56,6 +56,14 @@ func TestSeriesBoundCountsDropsInsteadOfGrowing(t *testing.T) {
 	}
 }
 
+func TestWholeNumbersPrintWithoutExponent(t *testing.T) {
+	for v, want := range map[float64]string{67108864: "67108864", 0: "0", -3: "-3", 0.005: "0.005", 1.5e300: "1.5e+300"} {
+		if got := number(v); got != want {
+			t.Fatalf("%v printed %q, want %q", v, got, want)
+		}
+	}
+}
+
 func TestLabelValuesAreEscaped(t *testing.T) {
 	if got := labels([2]string{"route", "a\"b\\c\nd"}); got != `{route="a\"b\\c\nd"}` {
 		t.Fatal(got)

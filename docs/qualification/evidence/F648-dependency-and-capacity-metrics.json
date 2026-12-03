@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "F648",
+  "observed_at": "2026-12-03",
+  "base_candidate": "f5f7ea3",
+  "qualification_claim": false,
+  "scope": "Cover the capacity and loss-of-dependency signals from the GOAL alert list in the token-protected metrics, where server-wide figures belong.",
+  "first_failures": [
+    "The extended HTTPS test first failed on 'freightctl_custody_quota_bytes 67108864' because whole numbers were printed as 6.7108864e+07; whole numbers below 2^53 now print exactly, with a unit test."
+  ],
+  "contract": "Each authorized scrape reports freightctl_dependency_up for postgresql (Pool.Ping within one second) and custody_storage (identity check and directory read), plus freightctl_custody_stored_bytes, _quota_bytes, _objects and _object_limit from Disk.Usage, which reads directory metadata only, applies Capacity's MaxObjects bound and refuses non-file entries. Lost storage reports custody_storage 0 and omits usage while the scrape still answers 200. Figures are process-wide and stay behind the scrape token, never in tenant attention.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU, Go httptest TLS server, real custody directory; no model runtime or local inference.",
+    "unit": "internal/custody TestUsageCountsCustodyObjectsAndRefusesForeignEntries (0, then 1003 bytes in 3 objects, then refusal of a directory); internal/metrics whole-number formatting.",
+    "https": "TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers: both dependencies up, quota equals the configured 67108864, object limit 10000; after closing custody storage the next scrape answers 200 with custody_storage 0 and no usage figures; readiness tests still pass."
+  },
+  "limits": "No stock Prometheus scrape or promtool rule check, no shipped alert-rule files or alert delivery, no per-tenant quota (the custody quota is server-wide), no quarantine-scanner dependency gauge, native CI replay, publication, deployment or inference."
+}

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -90,6 +91,12 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 		"freightctl_http_capacity 8",
 		"# TYPE freightctl_db_pool_waited_acquires_total counter",
 		"# TYPE go_goroutines gauge",
+		`freightctl_dependency_up{dependency="postgresql"} 1`,
+		`freightctl_dependency_up{dependency="custody_storage"} 1`,
+		"freightctl_custody_quota_bytes " + strconv.FormatInt(service.MaxStored, 10),
+		"freightctl_custody_object_limit 10000",
+		"freightctl_custody_stored_bytes ",
+		"freightctl_custody_objects ",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in:\n%s", want, out)
@@ -159,6 +166,14 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 	}
 	if strings.Contains(out, `route="/metrics"`) {
 		t.Fatal("scrapes counted as application traffic")
+	}
+	// Losing custody storage shows as a dependency down, not a failed scrape.
+	if err := service.Disk.Close(); err != nil {
+		t.Fatal(err)
+	}
+	lost := get("/metrics", token, 200)
+	if !strings.Contains(lost, `freightctl_dependency_up{dependency="custody_storage"} 0`) || strings.Contains(lost, "freightctl_custody_stored_bytes") {
+		t.Fatalf("lost storage not reported:\n%s", lost)
 	}
 	for i, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
 		if !expositionLine.MatchString(line) {
