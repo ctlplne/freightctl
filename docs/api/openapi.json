@@ -165,6 +165,149 @@
         "x-freightctl-pattern": "GET /v1/browser/session"
       }
     },
+    "/v1/shared/{tenant}/{partner}/packages/{package}/contents": {
+      "post": {
+        "description": "Guest-package contents. The link secret and passcode in the body are the authority; it lists this one package only.",
+        "operationId": "postSharedPackagesPackageContents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "packages"
+        ],
+        "x-freightctl-contract": [
+          "packages.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/shared/{tenant}/{partner}/packages/{package}/contents"
+      }
+    },
+    "/v1/shared/{tenant}/{partner}/packages/{package}/retrievals": {
+      "post": {
+        "description": "Guest-package member admission. The link secret and passcode in the body are the authority.",
+        "operationId": "postSharedPackagesPackageRetrievals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "packages"
+        ],
+        "x-freightctl-contract": [
+          "packages.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/shared/{tenant}/{partner}/packages/{package}/retrievals"
+      }
+    },
+    "/v1/shared/{tenant}/{partner}/packages/{package}/retrievals/{retrieval}": {
+      "get": {
+        "description": "Guest-package member download. The link secret is the authority, never a session.",
+        "operationId": "getSharedPackagesPackageRetrievalsRetrieval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "retrieval",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "packages"
+        ],
+        "x-freightctl-contract": [
+          "packages.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/shared/{tenant}/{partner}/packages/{package}/retrievals/{retrieval}"
+      }
+    },
     "/v1/shared/{tenant}/{partner}/{share}/retrievals": {
       "post": {
         "description": "Share-link admission. The link secret and passcode in the body are the authority.",
@@ -7348,6 +7491,294 @@
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/outgoing-exchanges/{exchange}"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/packages": {
+      "get": {
+        "operationId": "getPackages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "packages"
+        ],
+        "x-freightctl-contract": [
+          "packages.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/packages"
+      },
+      "post": {
+        "operationId": "postPackages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "packages"
+        ],
+        "x-freightctl-contract": [
+          "packages.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/packages"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/packages/{package}": {
+      "get": {
+        "operationId": "getPackagesPackage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "packages"
+        ],
+        "x-freightctl-contract": [
+          "packages.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/packages/{package}"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/packages/{package}/approve": {
+      "post": {
+        "operationId": "postPackagesPackageApprove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "packages"
+        ],
+        "x-freightctl-contract": [
+          "packages.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/packages/{package}/approve"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/packages/{package}/recall": {
+      "post": {
+        "operationId": "postPackagesPackageRecall",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "packages"
+        ],
+        "x-freightctl-contract": [
+          "packages.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/packages/{package}/recall"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/packages/{package}/reject": {
+      "post": {
+        "operationId": "postPackagesPackageReject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "packages"
+        ],
+        "x-freightctl-contract": [
+          "packages.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/packages/{package}/reject"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/partner-directory": {
       "get": {
         "operationId": "getDirectory",
@@ -12551,6 +12982,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 269,
-  "x-freightctl-schema-routes": 83
+  "x-freightctl-route-count": 278,
+  "x-freightctl-schema-routes": 92
 }

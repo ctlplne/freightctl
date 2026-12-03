@@ -380,17 +380,19 @@ func (w *RevisionWriter) Close() error {
 // RevisionReader rechecks current key/account/mount/mode authority for each
 // bounded read from the verified immutable descriptor.
 type RevisionReader struct {
-	mu              sync.Mutex
-	service         *Service
-	ctx             context.Context
-	scope           store.Scope
-	file            *store.File
-	data            *os.File
-	closed          bool
-	exchangeID      string
-	integrityReport *store.ExchangeIntegrityCommand
-	shareID         string
-	shareRetrieval  string
+	mu               sync.Mutex
+	service          *Service
+	ctx              context.Context
+	scope            store.Scope
+	file             *store.File
+	data             *os.File
+	closed           bool
+	exchangeID       string
+	integrityReport  *store.ExchangeIntegrityCommand
+	shareID          string
+	shareRetrieval   string
+	packageID        string
+	packageRetrieval string
 }
 
 func (s *Service) OpenRevisionReader(ctx context.Context, scope store.Scope, virtual string) (*RevisionReader, error) {
@@ -444,6 +446,11 @@ func (r *RevisionReader) ReadAt(p []byte, offset int64) (int, error) {
 	if err == nil && r.shareID != "" {
 		// A recalled, locked or expired link stops at the next bounded read.
 		err = t.ShareReadable(readContext, r.shareID, r.shareRetrieval)
+	}
+	if err == nil && r.packageID != "" {
+		// So does a recalled, locked or expired package, or one whose
+		// approver's authority changed.
+		err = t.PackageReadable(readContext, r.packageID, r.packageRetrieval)
 	}
 	if err != nil {
 		return 0, err

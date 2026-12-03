@@ -169,6 +169,15 @@ jobs:
           test "$(uname -m)" = x86_64
           sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=180s -count=1 \
             -run '^TestShareNativeBrowserCreatesDownloadsAndRecalls$' -v ./internal/api
+      - name: Browser proposes a guest package, a named approver approves its exact list, a separate profile downloads each file, and the sender recalls it
+        if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          test "$(uname -m)" = x86_64
+          sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=180s -count=1 \
+            -run '^TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls$' -v ./internal/api
       - name: Collected stock SFTP artifact through browser custody to stock SFTP
         if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
         env:

@@ -1,0 +1,1424 @@
+{
+  "components": {
+    "parameters": {
+      "key": {
+        "description": "Stable command key. The same key with the same meaning replays the stored result (an enrollment is shown again only while it is still the pending one); the same key with another meaning is refused with 409 idempotency_conflict.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "package": {
+        "description": "Guest package UUID",
+        "in": "path",
+        "name": "package",
+        "required": true,
+        "schema": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "retrieval": {
+        "description": "Retrieval ID from the admission; a 60-second single-use ticket",
+        "in": "path",
+        "name": "retrieval",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal. 400 invalid_share_command; 401 unauthorized or share_passcode_rejected; 403 permission_denied (the creator needs read and deliver); 404 share_not_found or not_found; 409 idempotency_conflict; 410 share_expired, share_used_up, share_recalled, share_locked (five wrong passcodes), share_ticket_expired (not requested within 60 seconds, or already used) or share_unavailable (the creator's credential or authority changed, or the file is no longer readable); 429 share_limit (200 open links per account); 503 share_capacity_busy (retry after 5 seconds)."
+      }
+    },
+    "schemas": {
+      "Package": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "decided_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "downloads": {
+            "type": "integer"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_operation": {
+            "type": "string"
+          },
+          "manifest_sha256": {
+            "type": "string"
+          },
+          "max_downloads": {
+            "type": "integer"
+          },
+          "member_count": {
+            "type": "integer"
+          },
+          "members": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "completed_retrievals": {
+                  "type": "integer"
+                },
+                "downloads": {
+                  "type": "integer"
+                },
+                "file_id": {
+                  "type": "string"
+                },
+                "file_name": {
+                  "type": "string"
+                },
+                "file_sha256": {
+                  "type": "string"
+                },
+                "file_size": {
+                  "type": "integer"
+                },
+                "ordinal": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "ordinal",
+                "file_id",
+                "file_sha256",
+                "file_size",
+                "file_name",
+                "downloads",
+                "completed_retrievals"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "passcode_failures": {
+            "type": "integer"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "retrievals": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "admitted_at": {
+                  "type": "string"
+                },
+                "bytes_sent": {
+                  "type": "integer"
+                },
+                "finished_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "member": {
+                  "type": "integer"
+                },
+                "ordinal": {
+                  "type": "integer"
+                },
+                "started_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "ordinal",
+                "state",
+                "bytes_sent",
+                "admitted_at",
+                "member"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "reviewer_id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "sender_id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "total_size": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "sender_id",
+          "reviewer_id",
+          "recipient",
+          "manifest_sha256",
+          "member_count",
+          "total_size",
+          "max_downloads",
+          "downloads",
+          "passcode_failures",
+          "created_at",
+          "expires_at",
+          "state",
+          "status",
+          "revision",
+          "last_operation"
+        ],
+        "type": "object"
+      },
+      "PackageAdmission": {
+        "additionalProperties": false,
+        "properties": {
+          "download": {
+            "type": "string"
+          },
+          "member": {
+            "additionalProperties": false,
+            "properties": {
+              "downloads_remaining": {
+                "type": "integer"
+              },
+              "file_name": {
+                "type": "string"
+              },
+              "file_sha256": {
+                "type": "string"
+              },
+              "file_size": {
+                "type": "integer"
+              },
+              "ordinal": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "ordinal",
+              "file_name",
+              "file_size",
+              "file_sha256",
+              "downloads_remaining"
+            ],
+            "type": "object"
+          },
+          "retrieval_id": {
+            "type": "string"
+          },
+          "ticket_seconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "retrieval_id",
+          "download",
+          "ticket_seconds",
+          "member"
+        ],
+        "type": "object"
+      },
+      "PackageContents": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "downloads_remaining": {
+                  "type": "integer"
+                },
+                "file_name": {
+                  "type": "string"
+                },
+                "file_sha256": {
+                  "type": "string"
+                },
+                "file_size": {
+                  "type": "integer"
+                },
+                "ordinal": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "ordinal",
+                "file_name",
+                "file_size",
+                "file_sha256",
+                "downloads_remaining"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "recipient": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipient",
+          "expires_at",
+          "members"
+        ],
+        "type": "object"
+      },
+      "PackageContentsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "passcode": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "passcode"
+        ],
+        "type": "object"
+      },
+      "PackageDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "manifest_sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "manifest_sha256"
+        ],
+        "type": "object"
+      },
+      "PackageInput": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_in_seconds": {
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "file_id": {
+                  "type": "string"
+                },
+                "file_name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file_id",
+                "file_name"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "max_downloads": {
+            "type": "integer"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "reviewer_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipient",
+          "reviewer_id",
+          "expires_in_seconds",
+          "max_downloads",
+          "files"
+        ],
+        "type": "object"
+      },
+      "PackageIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "link_secret": {
+            "type": "string"
+          },
+          "package": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "decided_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "downloads": {
+                "type": "integer"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "last_operation": {
+                "type": "string"
+              },
+              "manifest_sha256": {
+                "type": "string"
+              },
+              "max_downloads": {
+                "type": "integer"
+              },
+              "member_count": {
+                "type": "integer"
+              },
+              "members": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "completed_retrievals": {
+                      "type": "integer"
+                    },
+                    "downloads": {
+                      "type": "integer"
+                    },
+                    "file_id": {
+                      "type": "string"
+                    },
+                    "file_name": {
+                      "type": "string"
+                    },
+                    "file_sha256": {
+                      "type": "string"
+                    },
+                    "file_size": {
+                      "type": "integer"
+                    },
+                    "ordinal": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "ordinal",
+                    "file_id",
+                    "file_sha256",
+                    "file_size",
+                    "file_name",
+                    "downloads",
+                    "completed_retrievals"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "passcode_failures": {
+                "type": "integer"
+              },
+              "recipient": {
+                "type": "string"
+              },
+              "retrievals": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "admitted_at": {
+                      "type": "string"
+                    },
+                    "bytes_sent": {
+                      "type": "integer"
+                    },
+                    "finished_at": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "member": {
+                      "type": "integer"
+                    },
+                    "ordinal": {
+                      "type": "integer"
+                    },
+                    "started_at": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "ordinal",
+                    "state",
+                    "bytes_sent",
+                    "admitted_at",
+                    "member"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "reviewer_id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "role": {
+                "type": "string"
+              },
+              "sender_id": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "total_size": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "role",
+              "sender_id",
+              "reviewer_id",
+              "recipient",
+              "manifest_sha256",
+              "member_count",
+              "total_size",
+              "max_downloads",
+              "downloads",
+              "passcode_failures",
+              "created_at",
+              "expires_at",
+              "state",
+              "status",
+              "revision",
+              "last_operation"
+            ],
+            "type": "object"
+          },
+          "passcode": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "package",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "PackageList": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer"
+          },
+          "packages": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "created_at": {
+                  "type": "string"
+                },
+                "decided_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "downloads": {
+                  "type": "integer"
+                },
+                "expires_at": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "last_operation": {
+                  "type": "string"
+                },
+                "manifest_sha256": {
+                  "type": "string"
+                },
+                "max_downloads": {
+                  "type": "integer"
+                },
+                "member_count": {
+                  "type": "integer"
+                },
+                "members": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "completed_retrievals": {
+                        "type": "integer"
+                      },
+                      "downloads": {
+                        "type": "integer"
+                      },
+                      "file_id": {
+                        "type": "string"
+                      },
+                      "file_name": {
+                        "type": "string"
+                      },
+                      "file_sha256": {
+                        "type": "string"
+                      },
+                      "file_size": {
+                        "type": "integer"
+                      },
+                      "ordinal": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "ordinal",
+                      "file_id",
+                      "file_sha256",
+                      "file_size",
+                      "file_name",
+                      "downloads",
+                      "completed_retrievals"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "passcode_failures": {
+                  "type": "integer"
+                },
+                "recipient": {
+                  "type": "string"
+                },
+                "retrievals": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "admitted_at": {
+                        "type": "string"
+                      },
+                      "bytes_sent": {
+                        "type": "integer"
+                      },
+                      "finished_at": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "member": {
+                        "type": "integer"
+                      },
+                      "ordinal": {
+                        "type": "integer"
+                      },
+                      "started_at": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "state": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "ordinal",
+                      "state",
+                      "bytes_sent",
+                      "admitted_at",
+                      "member"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "reviewer_id": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "sender_id": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "total_size": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "role",
+                "sender_id",
+                "reviewer_id",
+                "recipient",
+                "manifest_sha256",
+                "member_count",
+                "total_size",
+                "max_downloads",
+                "downloads",
+                "passcode_failures",
+                "created_at",
+                "expires_at",
+                "state",
+                "status",
+                "revision",
+                "last_operation"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "packages",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "PackageResult": {
+        "additionalProperties": false,
+        "properties": {
+          "package": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "decided_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "downloads": {
+                "type": "integer"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "last_operation": {
+                "type": "string"
+              },
+              "manifest_sha256": {
+                "type": "string"
+              },
+              "max_downloads": {
+                "type": "integer"
+              },
+              "member_count": {
+                "type": "integer"
+              },
+              "members": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "completed_retrievals": {
+                      "type": "integer"
+                    },
+                    "downloads": {
+                      "type": "integer"
+                    },
+                    "file_id": {
+                      "type": "string"
+                    },
+                    "file_name": {
+                      "type": "string"
+                    },
+                    "file_sha256": {
+                      "type": "string"
+                    },
+                    "file_size": {
+                      "type": "integer"
+                    },
+                    "ordinal": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "ordinal",
+                    "file_id",
+                    "file_sha256",
+                    "file_size",
+                    "file_name",
+                    "downloads",
+                    "completed_retrievals"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "passcode_failures": {
+                "type": "integer"
+              },
+              "recipient": {
+                "type": "string"
+              },
+              "retrievals": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "admitted_at": {
+                      "type": "string"
+                    },
+                    "bytes_sent": {
+                      "type": "integer"
+                    },
+                    "finished_at": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "member": {
+                      "type": "integer"
+                    },
+                    "ordinal": {
+                      "type": "integer"
+                    },
+                    "started_at": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "ordinal",
+                    "state",
+                    "bytes_sent",
+                    "admitted_at",
+                    "member"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "reviewer_id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "role": {
+                "type": "string"
+              },
+              "sender_id": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "total_size": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "role",
+              "sender_id",
+              "reviewer_id",
+              "recipient",
+              "manifest_sha256",
+              "member_count",
+              "total_size",
+              "max_downloads",
+              "downloads",
+              "passcode_failures",
+              "created_at",
+              "expires_at",
+              "state",
+              "status",
+              "revision",
+              "last_operation"
+            ],
+            "type": "object"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "package",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "PackageRetrievalRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "member": {
+            "type": "integer"
+          },
+          "passcode": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "passcode",
+          "member"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. A guest package is a sealed box for someone without an account: 1 to 32 exact, verified file revisions with unique names, an expiry (5 minutes to 30 days), a per-file download limit (1 to 20) and a passcode. The sender needs read and deliver and names an approver: a different account with read, inspect and workflow_approve at the partner root, who can read every file. The link opens only after that approver approves the exact manifest SHA-256 (the database recomputes it from the member rows). The recipient sees this package's list and nothing else. A package closes when it expires, is recalled, is rejected, locks after five wrong passcodes, or when the sender's or the approver's credential or authority changes. The link secret and passcode are shown once and stored only as digests. Retrieval follows share links: list contents, admit one member (one download, 60-second single-use ticket), then GET the ticket. Refusal codes are shared with share links (share_expired, share_used_up, share_recalled, share_locked, share_passcode_rejected, share_ticket_expired, share_unavailable, share_capacity_busy) plus package_not_found, package_awaiting_approval, package_rejected, package_already_decided, package_manifest_changed, package_reviewer_not_eligible and invalid_package_command.",
+    "title": "freightctl guest packages",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/shared/{tenant}/{partner}/packages/{package}/contents": {
+      "post": {
+        "operationId": "packageContents",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/package"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackageContentsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageContents"
+                }
+              }
+            },
+            "description": "This package's files and downloads left for each"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Recipient: with the link secret and passcode, list this one package's files; uses no download. A wrong passcode is counted; five lock the package"
+      }
+    },
+    "/v1/shared/{tenant}/{partner}/packages/{package}/retrievals": {
+      "post": {
+        "operationId": "admitPackageMember",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/package"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackageRetrievalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageAdmission"
+                }
+              }
+            },
+            "description": "Admitted"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Recipient: use one download of one member; the answer is a 60-second single-use ticket and a path-scoped HttpOnly cookie"
+      }
+    },
+    "/v1/shared/{tenant}/{partner}/packages/{package}/retrievals/{retrieval}": {
+      "get": {
+        "operationId": "streamPackageMember",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/package"
+          },
+          {
+            "$ref": "#/components/parameters/retrieval"
+          },
+          {
+            "description": "The package link secret; browsers send the admission cookie instead",
+            "in": "header",
+            "name": "X-Freightctl-Share-Secret",
+            "required": false,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "application/octet-stream with Content-Length, Content-Disposition attachment filename, X-Content-SHA256 and X-File-Revision-ID. A package recalled, expired or whose approver's authority changed mid-stream ends the body early."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Recipient: spend the ticket and receive the member's whole verified revision as an attachment"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/packages": {
+      "get": {
+        "operationId": "listPackages",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageList"
+                }
+              }
+            },
+            "description": "Packages with derived status"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Packages the caller sent or must approve, newest first (at most 100); role says which"
+      },
+      "post": {
+        "operationId": "proposePackage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackageInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageIssue"
+                }
+              }
+            },
+            "description": "Replay of the same Idempotency-Key and body: the package without its secrets"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageIssue"
+                }
+              }
+            },
+            "description": "Proposed and awaiting approval, with link_secret and passcode"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Propose a package of 1 to 32 exact file revisions the caller can read, for a named approver; the link secret and passcode are shown once"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/packages/{package}": {
+      "get": {
+        "operationId": "getPackage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/package"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Package"
+                }
+              }
+            },
+            "description": "The package"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "One package the caller sent or must approve, with its exact member list and every download attempt"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/packages/{package}/approve": {
+      "post": {
+        "operationId": "approvePackage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/package"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackageDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageResult"
+                }
+              }
+            },
+            "description": "Approved (or the replay of the same approval)"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Named approver only: approve the exact manifest SHA-256 they reviewed; the link then opens"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/packages/{package}/recall": {
+      "post": {
+        "operationId": "recallPackage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/package"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageResult"
+                }
+              }
+            },
+            "description": "Recalled (or the replay of the same recall)"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Sender only: close a pending, active or locked package for good; downloads in progress stop at their next bounded read"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/packages/{package}/reject": {
+      "post": {
+        "operationId": "rejectPackage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/package"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackageDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageResult"
+                }
+              }
+            },
+            "description": "Rejected (or the replay of the same rejection)"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Named approver only: reject the exact manifest; the link never opens"
+      }
+    }
+  }
+}

@@ -23,6 +23,7 @@ import {
 } from "./activity-report-types";
 import { asAttention } from "./attention-types";
 import { asMFAEnrollment, asMFAResult, asMFAStatus, validMFACode, type MFAEnrollment, type MFAResult, type MFAStatus } from "./mfa-types";
+import { asPackage, asPackageAdmission, asPackageContents, asPackageIssue, asPackageList, asPackageResult, validPackageInput, type GuestPackage, type PackageAdmission, type PackageContents, type PackageFragment, type PackageInput, type PackageIssue, type PackageResult } from "./package-types";
 import { asShare, asShareAdmission, asShareIssue, asShareList, asShareResult, validPasscode, validRecipient, validShareFileName, type Share, type ShareAdmission, type ShareFragment, type ShareInput, type ShareIssue, type ShareResult } from "./share-types";
 import { asDeletionLedgerPage, asFileRetention, asOptionalRetentionPolicy, asReapplyResult, asRetentionResult, caseReferencePattern, DELETION_LEDGER_PROFILE, LEDGER_BATCH, LEDGER_PAGE, MAX_LEDGER_ENTRIES, MAX_RETENTION_SECONDS, type DeletionLedger, type DeletionLedgerPage, type FileRetention, type ReapplyResult, type RetentionPolicy, type RetentionResult } from "./retention-types";
 import {
@@ -203,6 +204,54 @@ export class Api {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ secret: f.secret, passcode }),
     }, (v) => asShareAdmission(v, f));
+  }
+  // Guest packages: the sender proposes, a named approver decides on the
+  // exact manifest, the sender may recall. Keys are derived like share keys.
+  async createPackage(input: PackageInput, nonce: string): Promise<PackageIssue> {
+    if (!validPackageInput(input)) throw new ApiError("invalid_package_command", 400);
+    const body = { recipient: input.recipient, reviewer_id: input.reviewer_id, expires_in_seconds: input.expires_in_seconds, max_downloads: input.max_downloads, files: input.files.map((f) => ({ file_id: f.file_id, file_name: f.file_name })) };
+    return this.request(`${this.prefix}/packages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("package-create", [body, nonce]) },
+      body: JSON.stringify(body),
+    }, (v) => asPackageIssue(v, body));
+  }
+  async packages(signal?: AbortSignal): Promise<GuestPackage[]> {
+    return this.request(`${this.prefix}/packages`, { method: "GET", ...(signal ? { signal } : {}) }, asPackageList);
+  }
+  async packageStatus(id: string, signal?: AbortSignal): Promise<GuestPackage> {
+    if (!uuid(id)) throw new ApiError("invalid_package_command", 400);
+    return this.request(`${this.prefix}/packages/${id}`, { method: "GET", ...(signal ? { signal } : {}) }, (v) => asPackage(v, id));
+  }
+  async decidePackage(id: string, approve: boolean, manifest: string): Promise<PackageResult> {
+    if (!uuid(id) || !/^[0-9a-f]{64}$/.test(manifest)) throw new ApiError("invalid_package_command", 400);
+    const action = approve ? "approve" : "reject";
+    return this.request(`${this.prefix}/packages/${id}/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("package-" + action, [id, manifest]) },
+      body: JSON.stringify({ manifest_sha256: manifest }),
+    }, (v) => asPackageResult(v, id));
+  }
+  async recallPackage(id: string, revision: number): Promise<PackageResult> {
+    if (!uuid(id)) throw new ApiError("invalid_package_command", 400);
+    return this.request(`${this.prefix}/packages/${id}/recall`, { method: "POST", headers: { "Idempotency-Key": this.shareKey("package-recall", [id, revision]) } }, (v) => asPackageResult(v, id));
+  }
+  // Recipient side: no session. The secret and passcode go only in bodies.
+  async packageContents(f: PackageFragment, passcode: string): Promise<PackageContents> {
+    if (!validPasscode(passcode)) throw new ApiError("invalid_share_passcode", 400);
+    return this.request(`/v1/shared/${f.tenant}/${f.partner}/packages/${f.package}/contents`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: f.secret, passcode }),
+    }, asPackageContents);
+  }
+  async admitPackageMember(f: PackageFragment, passcode: string, member: number): Promise<PackageAdmission> {
+    if (!validPasscode(passcode) || !Number.isSafeInteger(member) || member < 1 || member > 32) throw new ApiError("invalid_share_passcode", 400);
+    return this.request(`/v1/shared/${f.tenant}/${f.partner}/packages/${f.package}/retrievals`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: f.secret, passcode, member }),
+    }, (v) => asPackageAdmission(v, f, member));
   }
   private retentionKey(kind: string, meaning: unknown[]): string {
     if (!this.session) throw new ApiError("unauthorized", 401);

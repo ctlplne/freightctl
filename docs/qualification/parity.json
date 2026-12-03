@@ -2071,8 +2071,10 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J04",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F675-guest-packages.json"
+      ],
       "qualification_blockers": [
         "Authorized MOVEit Transfer installation and exact edition/version for observed comparison"
       ]

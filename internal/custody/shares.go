@@ -63,6 +63,7 @@ type ShareStream struct {
 	Retrieval string
 	scope     store.Scope
 	service   *Service
+	pkg       bool
 }
 
 // OpenShareStream spends an admitted retrieval's ticket and opens the bytes.
@@ -115,5 +116,8 @@ func (r *ShareStream) Finish(sent int64) error {
 	r.Reader.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	if r.pkg {
+		return r.service.DB.FinishPackageRetrieval(ctx, r.scope, r.ShareID, r.Retrieval, sent, r.File.Size)
+	}
 	return r.service.DB.FinishShareRetrieval(ctx, r.scope, r.ShareID, r.Retrieval, sent, r.File.Size)
 }

@@ -7,6 +7,8 @@ import { Retention, retentionAllowed, retentionMessages } from "./retention";
 import { TwoStepSignIn, mfaMessages } from "./mfa";
 import { ShareLinks, ShareRecipient, shareMessages, sharesAllowed } from "./shares";
 import { parseShareFragment } from "./share-types";
+import { GuestPackages, PackageRecipient, packageMessages, packagesAllowed } from "./packages";
+import { parsePackageFragment } from "./package-types";
 import { auditHistoryAllowed } from "./audit-history-types";
 import type { ExchangeSourceExpectation } from "./artifact-exchanges-types";
 import { ArtifactEndpointAdmin } from "./artifact-endpoint-admin";
@@ -64,6 +66,7 @@ const messages: Record<string, string> = {
   ...retentionMessages,
   ...mfaMessages,
   ...shareMessages,
+  ...packageMessages,
   invalid_attention_horizon:
     "Choose a look-ahead of one hour to 90 days in whole seconds.",
   invalid_activity_report:
@@ -181,6 +184,7 @@ function App() {
       | "attention"
       | "security"
       | "shares"
+      | "packages"
       | "retention"
       | "send"
       | "onward"
@@ -782,6 +786,14 @@ function App() {
                 Share links
               </button>
             )}
+            {packagesAllowed(session) && (
+              <button
+                aria-current={tab === "packages" ? "page" : undefined}
+                onClick={() => setTab("packages")}
+              >
+                Guest packages
+              </button>
+            )}
             {retentionAllowed(session) && (
               <button
                 aria-current={tab === "retention" ? "page" : undefined}
@@ -1073,6 +1085,8 @@ function App() {
                       ? "Sign-in security"
                       : tab === "shares"
                       ? "Share links"
+                      : tab === "packages"
+                      ? "Guest packages"
                       : tab === "retention"
                       ? "Retention and legal holds"
                       : tab === "audit"
@@ -1118,6 +1132,8 @@ function App() {
                       ? "Turn on two-step sign-in for your account, and reset it for someone who lost their app."
                       : tab === "shares"
                       ? "Send one exact file version to someone without an account, with a passcode, a download limit and an expiry."
+                      : tab === "packages"
+                      ? "Send a set of exact file versions to someone without an account, after a colleague approves the exact list."
                       : tab === "retention"
                       ? "How long files are kept, which are frozen for a case, and deleting stored bytes while keeping the evidence."
                       : tab === "audit"
@@ -1204,6 +1220,17 @@ function App() {
             )}
             {tab === "shares" && sharesAllowed(session) && (
               <ShareLinks
+                api={api}
+                session={session}
+                onError={reportError}
+                onNotice={(message) => {
+                  setError("");
+                  setNotice(message);
+                }}
+              />
+            )}
+            {tab === "packages" && packagesAllowed(session) && (
+              <GuestPackages
                 api={api}
                 session={session}
                 onError={reportError}
@@ -2172,6 +2199,8 @@ function Pagination({
 }
 
 const root = document.getElementById("root");
-// A share link's fragment opens the recipient page, with no sign-in.
+// A share link's or package link's fragment opens its recipient page, with
+// no sign-in.
 const shareFragment = parseShareFragment(window.location.hash);
-if (root) createRoot(root).render(shareFragment ? <ShareRecipient fragment={shareFragment} /> : <App />);
+const packageFragment = parsePackageFragment(window.location.hash);
+if (root) createRoot(root).render(shareFragment ? <ShareRecipient fragment={shareFragment} /> : packageFragment ? <PackageRecipient fragment={packageFragment} /> : <App />);

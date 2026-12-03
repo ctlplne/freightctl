@@ -277,6 +277,12 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	}
 	m.HandleFunc(sharedRoutes[0], s.admitShare)
 	m.HandleFunc(sharedRoutes[1], s.streamShare)
+	for _, pattern := range packageRoutes {
+		m.HandleFunc(pattern, s.packages)
+	}
+	m.HandleFunc(packagedRoutes[0], s.packageContents)
+	m.HandleFunc(packagedRoutes[1], s.admitPackageMember)
+	m.HandleFunc(packagedRoutes[2], s.streamPackageMember)
 	for _, pattern := range mfaRoutes {
 		m.HandleFunc(pattern, s.mfa)
 	}
@@ -530,6 +536,9 @@ func errorStatus(err error) (int, string) {
 		return code, message
 	}
 	if code, message, ok := mfaStatus(err); ok {
+		return code, message
+	}
+	if code, message, ok := packageStatus(err); ok {
 		return code, message
 	}
 	if code, message, ok := shareStatus(err); ok {

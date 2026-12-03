@@ -16,6 +16,8 @@ An account with [two-step sign-in](mfa.md) on is asked for an authentication cod
 
 **Share links** gives one exact file revision to someone without an account. A link opened in any browser shows a passcode page instead of the workspace; see [share links](shares.md).
 
+**Guest packages** sends a set of exact file revisions to someone without an account, once a colleague you name approves the exact list. The approver reviews and decides in the same tab. A package link opens a passcode page that lists only that package's files; see [guest packages](packages.md).
+
 Sessions default to ten minutes. The server flag `--browser-session-seconds` selects an absolute lifetime of 1–600 seconds for a deployment; clients cannot extend it. Reload restores an unexpired session without rereading the account credential. Expiry, sign-out, changed account policy or parent credential changes stop later actions and bounded reads. Sign in again to resume owned work. Login replay retains its original expiry. Signing out revokes the session in PostgreSQL and clears its cookie; it does not delete files or checkpoints.
 
 ## Send and resume a file

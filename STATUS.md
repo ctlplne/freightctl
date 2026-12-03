@@ -1,9 +1,24 @@
 # freightctl status
 
-Updated 2026-12-03. Owner decision S008 resumes the full [GOAL.md](GOAL.md)
+Updated 2026-12-04. Owner decision S008 resumes the full [GOAL.md](GOAL.md)
 from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
+
+[F675](docs/qualification/evidence/F675-guest-packages.json) adds guest
+packages ([docs/packages.md](docs/packages.md)). A package works like a sealed
+box with a list taped to the lid. The sender packs 1 to 32 exact file versions
+and names a colleague, who must sign that exact list before the box opens. The
+recipient, who has no account, gets a link and a separate passcode. These open
+this box only: no folders, no other packages, no other links. Each file has
+its own download limit. PostgreSQL (migration 90) recomputes the list's
+fingerprint from its rows at approval and lets only the named approver decide.
+It closes the package if the sender's or the approver's authority changes,
+even mid-download. Store, stock-curl HTTPS, two-account CLI and a
+three-profile native browser run pass, and all 19 source mutations are killed.
+H-GUEST is implementing. Email delivery, guest identity, approval policy
+options, native Linux/Windows browser runs and the MOVEit Ad Hoc comparison
+remain open.
 
 [F674](docs/qualification/evidence/F674-route-index.json) publishes
 [docs/api/openapi.json](docs/api/openapi.json) ([docs/api.md](docs/api.md)):
