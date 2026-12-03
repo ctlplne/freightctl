@@ -247,6 +247,8 @@ func run(args []string) error {
 	ftpsList := f.Int("ftps-list-limit", 1000, "maximum entries buffered for one FTP directory listing")
 	ftpsSession := f.Duration("ftps-session-limit", 5*time.Minute, "absolute FTPS connection lifetime")
 	ftpsIdle := f.Duration("ftps-idle-limit", 30*time.Second, "maximum FTPS socket inactivity")
+	plainFTP := f.Bool("plain-ftp-compat", false, "UNENCRYPTED compatibility (ftp-plain-compat-v1): let listed client networks skip AUTH TLS with a folder-confined, transfer-only credential")
+	plainNetworks := f.String("plain-ftp-networks", "", "comma-separated client CIDRs allowed to use plain FTP; required with --plain-ftp-compat")
 	if err := f.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -690,6 +692,10 @@ func run(args []string) error {
 		if err != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() {
 			return errors.New("development FTPS profile requires numeric loopback")
 		}
+		plain, err := plainFTPPolicy(*plainFTP, *plainNetworks, *ftpsImplicit)
+		if err != nil {
+			return err
+		}
 		identity, err := secure.LoadFTPSIdentity(*cert, *key)
 		if err != nil {
 			return err
@@ -704,7 +710,7 @@ func run(args []string) error {
 			return err
 		}
 		defer disk.Close()
-		service, err := ftpsd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes}, ftpsd.Options{Identity: identity, Implicit: *ftpsImplicit, EnableActive: *ftpsActive, MaxConnections: *ftpsConnections, MaxWriters: *ftpsWriters, ListLimit: *ftpsList, SessionLimit: *ftpsSession, IdleLimit: *ftpsIdle})
+		service, err := ftpsd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes}, ftpsd.Options{Identity: identity, Implicit: *ftpsImplicit, EnableActive: *ftpsActive, MaxConnections: *ftpsConnections, MaxWriters: *ftpsWriters, ListLimit: *ftpsList, SessionLimit: *ftpsSession, IdleLimit: *ftpsIdle, Plain: plain})
 		if err != nil {
 			return err
 		}
@@ -716,6 +722,9 @@ func run(args []string) error {
 		stop, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 		fmt.Println("freightctl FTPS custody listening on", *listen, "(TLS1.3 session-bound data; development profile)")
+		if plain != nil {
+			fmt.Fprintln(os.Stderr, "freightctl WARNING: plain FTP compatibility ("+ftpsd.PlainProfile+") is on for", *plainNetworks+". Clients there may send passwords and files unencrypted; only folder-confined read/list/write/manage_paths credentials can log in that way.")
+		}
 		return service.Serve(stop, listener)
 	case "serve-sftp":
 		host, _, err := net.SplitHostPort(*listen)

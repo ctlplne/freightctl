@@ -47,6 +47,71 @@ Each data connection must resume the authenticated control session's TLS ticket.
 
 Listings are paged from PostgreSQL and bounded by `--ftps-list-limit`. `--ftps-max-connections`, `--ftps-max-writers`, `--ftps-session-limit` and `--ftps-idle-limit` protect the initial shared database pool. Connections and data sockets have absolute and idle deadlines. SITE, recursive host operations, symlinks, arbitrary ownership changes, compression and unimplemented metadata operations are unavailable. These operational limits do not qualify the scale or large-file gates.
 
+## Plain FTP compatibility (`ftp-plain-compat-v1`)
+
+Some older partner systems can only speak plain FTP. Plain FTP is a postcard
+rather than a sealed letter: anyone on the network path can read the password
+and the file, and can change them in transit. Plain FTP also has no
+end-of-file marker. The client closing the data connection *is* the end, so a
+connection cut at the wrong moment can look like a finished, shorter file.
+freightctl therefore keeps plain FTP off unless the operator asks for it in
+two places, and then narrows what such a session can do:
+
+```sh
+sh scripts/go.sh run ./cmd/freightctl serve-ftps \
+  --listen 127.0.0.1:28449 \
+  --dsn-file .private/pg-runtime.dsn \
+  --storage .private/custody \
+  --cert .private/ftps.crt --key .private/ftps.key \
+  --plain-ftp-compat --plain-ftp-networks 127.0.0.1/32
+```
+
+- **Both flags, or neither.** `--plain-ftp-networks` without
+  `--plain-ftp-compat`, the opt-in without networks, a network that matches
+  every address (`0.0.0.0/0`, `::/0`), a non-canonical CIDR such as
+  `127.0.0.1/8`, more than 16 networks, or `--ftps-implicit` (which has no
+  unencrypted phase) all stop the server from starting.
+- **Only listed client networks.** A client outside them still has to send
+  `AUTH TLS` first and gets `534 TLS is required from this network`.
+- **Only a folder-confined, transfer-only credential.** A login without TLS is
+  accepted only for a credential whose namespace root is a folder, not `/`, and
+  whose permissions are drawn from `read`, `list`, `write` and `manage_paths`.
+  An administrator, or a credential that may also deliver, run workflows,
+  manage keys or use AI, is refused (`530`) even with the right password. This
+  is checked against the credential's current policy in the same database
+  transaction that records the session. Create a dedicated credential for
+  each partner that needs plain FTP and expect it to be exposed.
+- **Visible warnings.** The `220` greeting says the session is unencrypted
+  and that a dropped connection can look finished. Startup prints a warning
+  naming the networks. Each plain login is recorded as a
+  `ProtocolSessionStarted` event with `protocol: ftp-plain`,
+  `tls_profile: none`, `compatibility_profile: ftp-plain-compat-v1` and the
+  warning `credential_and_payload_unencrypted; end_of_file_is_connection_close`.
+- **TLS stays available and cannot be mixed in late.** `AUTH TLS` on the same
+  port gives the ordinary encrypted profile with its normal credential rules.
+  `AUTH TLS` after a plain login is refused (`503`), because the credential
+  rule was chosen for how the password arrived. `PBSZ` and `PROT P` without
+  TLS are refused (`534`), and plain data stays plain.
+
+The paths a plain session sees start at its credential's folder, as for any
+scoped account. The same custody, intake policy, quotas, listing bounds and
+deadlines apply as for FTPS. A plain upload still stages, hashes and records
+the file before the `226` reply, but nothing can prove the bytes are the ones
+the partner sent or that the partner meant to stop there. Ask such partners
+for a size or digest manifest, or move them to FTPS or SFTP.
+
+`TestPlainFTPCompatibilityIsOptInConfinedAndRecorded` (integration, real
+PostgreSQL and custody) uses stock `curl` with its credential in an owner-only
+config file. It shows plain uploads refused without the opt-in and from an
+unlisted network, the warning greeting, `PBSZ`/`PROT P` refused, `AUTH TLS`
+after login refused, and the root administrator, a delivering folder
+credential and a whole-namespace transfer credential refused. It then uploads,
+lists and downloads exact bytes with the confined credential, logs in over
+`AUTH TLS` on the same listener with the root credential, and requires four
+`ftp-plain` sessions and one `ftps-explicit` session in the event journal.
+`TestOnlyPlainDataSocketsTreatConnectionCloseAsEndOfFile` keeps a bare TCP
+close an error for every encrypted data socket.
+
 ## Reproduce qualification
 
 `scripts/qualify-ftps.py --postgres-container-id <exact task-owned64-character ID>` requires a bounded512MiB/oneCPU PostgreSQL resource with initialized schema35. It creates a fresh test database, runs the real service/stock-curl/TLS-client integration cases and both public CLI listener modes, compares retained metadata and roles before/after, removes only its test database and restores the initial running state. All raw data, credentials and diagnostics remain in ignored owner-only evidence. The public CI summary validates the original native outputs and actual downloaded bytes before publishing only counts and hashes.

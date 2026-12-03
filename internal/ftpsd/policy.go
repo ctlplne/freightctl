@@ -19,7 +19,11 @@ func (d *sessionDriver) BeforeCommand(cc ftp.ClientContext, command, parameter s
 	if d.closed || d.ctx.Err() != nil {
 		return refuse(421, "Session closed")
 	}
-	if !cc.HasTLSForControl() && command != "AUTH" && command != "FEAT" && command != "QUIT" && command != "NOOP" {
+	plain := !cc.HasTLSForControl()
+	if plain && command != "AUTH" && command != "FEAT" && command != "QUIT" && command != "NOOP" && !d.plainPeer(cc) {
+		if d.server.options.Plain != nil {
+			return refuse(534, "TLS is required from this network before authentication or file commands")
+		}
 		return refuse(534, "TLS is required before authentication or file commands")
 	}
 	switch command {
@@ -27,12 +31,23 @@ func (d *sessionDriver) BeforeCommand(cc ftp.ClientContext, command, parameter s
 		if cc.HasTLSForControl() || !(strings.EqualFold(parameter, "TLS") || strings.EqualFold(parameter, "TLS-C")) {
 			return refuse(504, "A fresh AUTH TLS is required")
 		}
+		// The credential policy was chosen for how the password arrived;
+		// encryption cannot be added after a plain login.
+		if d.fs != nil {
+			return refuse(503, "AUTH TLS must come before login")
+		}
 	case "PBSZ":
+		if plain {
+			return refuse(534, "PBSZ and PROT need AUTH TLS first; plain FTP data is unencrypted")
+		}
 		if parameter != "0" {
 			return refuse(501, "PBSZ must be zero")
 		}
 		d.pbsz = true
 	case "PROT":
+		if plain {
+			return refuse(534, "PBSZ and PROT need AUTH TLS first; plain FTP data is unencrypted")
+		}
 		if !d.pbsz {
 			return refuse(503, "PBSZ 0 must precede PROT P")
 		}
@@ -45,7 +60,9 @@ func (d *sessionDriver) BeforeCommand(cc ftp.ClientContext, command, parameter s
 			return refuse(501, "Active data must use the control peer's numeric address and an unprivileged port")
 		}
 	case "STOR", "APPE", "RETR", "LIST", "NLST", "MLSD":
-		if !d.pbsz || !d.prot {
+		// A plain session reached here only under PlainPolicy and was logged
+		// in with a confined transfer-only credential; its data stays plain.
+		if !plain && (!d.pbsz || !d.prot) {
 			return refuse(534, "PBSZ 0 and PROT P are required before transfer")
 		}
 	}

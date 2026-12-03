@@ -2,10 +2,12 @@ package ftpsd
 
 import (
 	"errors"
+	"io"
 	"net"
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFTPReservedUploadPathsDoNotBecomeOrdinaryFiles(t *testing.T) {
@@ -90,4 +92,33 @@ func FuzzActiveDestination(f *testing.F) {
 		_ = safeActiveDestination("PORT", s, peer)
 		_ = safeActiveDestination("EPRT", s, peer)
 	})
+}
+
+// An encrypted session's data socket must end with TLS close_notify, so a bare
+// TCP close stays an error and cannot seal a short file. Only a plain FTP
+// session, whose stream mode has no other end-of-file marker, may take the
+// close as the end.
+func TestOnlyPlainDataSocketsTreatConnectionCloseAsEndOfFile(t *testing.T) {
+	for _, plain := range []bool{false, true} {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		client, err := net.Dial("tcp", listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		server, err := listener.Accept()
+		_ = listener.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := &deadlineConn{Conn: server, end: time.Now().Add(time.Minute), idle: 5 * time.Second, plainEOF: plain}
+		_ = client.Close()
+		_, err = c.Read(make([]byte, 1))
+		if plain != (err == io.EOF) || err == nil || (!plain && !strings.Contains(err.Error(), "without TLS completion")) {
+			t.Fatalf("plain=%v read error %v", plain, err)
+		}
+		_ = c.Close()
+	}
 }

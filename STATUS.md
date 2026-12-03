@@ -5,6 +5,19 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F679](docs/qualification/evidence/F679-plain-ftp-compatibility.json) adds
+plain FTP as an explicit compatibility option (P-FTP,
+[docs/ftps.md](docs/ftps.md)). Plain FTP is a postcard: the password and file
+are readable on the way, and a cut connection can look like a finished file.
+So it stays off unless the operator turns it on and names the client
+networks. Only a credential confined to one folder that can just move files may
+log in that way. Administrators and credentials that can deliver or run
+workflows are refused even with the right password. Every session greets with
+a warning and is journaled as `ftp-plain`. Stock `curl` sends, lists and
+fetches exact bytes against real PostgreSQL, every bypass is refused, and
+`AUTH TLS` still works on the same port. Owed: other stock clients, production
+listeners and a licensed GoAnywhere comparison.
+
 [F678](docs/qualification/evidence/F678-scheduled-arrival-attention.json) puts
 calendar-expected files on the operator's **Attention** list (O-MONITOR). A
 scheduled arrival is like a delivery van due at 9:00. The new `arrival_missing`

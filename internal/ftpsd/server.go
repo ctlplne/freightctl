@@ -23,7 +23,29 @@ type Options struct {
 	MaxConnections, MaxWriters int
 	ListLimit                  int
 	SessionLimit, IdleLimit    time.Duration
+	// Plain enables the ftp-plain-compat-v1 profile. Nil (the default) keeps
+	// every session encrypted.
+	Plain *PlainPolicy
 }
+
+// PlainPolicy is the explicit opt-in for plain FTP: a session that skips AUTH
+// TLS sends its password and file bytes as readable text, like a postcard
+// instead of a sealed letter. It is allowed only from the listed client
+// networks, only for a credential confined to one folder with transfer-only
+// permissions, and every session says so. AUTH TLS still works on the same
+// listener and then the ordinary encrypted rules apply.
+type PlainPolicy struct {
+	Networks []*net.IPNet
+}
+
+// PlainProfile names the compatibility profile in events and documentation.
+const PlainProfile = "ftp-plain-compat-v1"
+
+// A password that crosses the network readable may only move files inside
+// its own folder: no administration, delivery, workflow, key or AI rights.
+var plainPermissions = map[string]bool{"read": true, "list": true, "write": true, "manage_paths": true}
+
+const plainBanner = "freightctl WARNING: plain FTP compatibility. Without AUTH TLS your password and files cross the network unencrypted, and a dropped connection can look like a finished file. Use AUTH TLS if your client supports it."
 
 type Server struct {
 	custody *custody.Service
@@ -42,6 +64,17 @@ func New(service *custody.Service, options Options) (*Server, error) {
 	}
 	if options.SessionLimit < time.Second || options.SessionLimit > time.Hour || options.IdleLimit < time.Second || options.IdleLimit > options.SessionLimit {
 		return nil, errSession
+	}
+	if options.Plain != nil {
+		// Implicit FTPS has no unencrypted phase, so the two cannot combine.
+		if options.Implicit || len(options.Plain.Networks) < 1 || len(options.Plain.Networks) > 16 {
+			return nil, errSession
+		}
+		for _, n := range options.Plain.Networks {
+			if n == nil || n.IP == nil || n.Mask == nil {
+				return nil, errSession
+			}
+		}
 	}
 	return &Server{custody: service, options: options, writers: make(chan struct{}, options.MaxWriters)}, nil
 }
@@ -141,6 +174,7 @@ type sessionDriver struct {
 	passive    map[*passiveListener]struct{}
 	data       map[*deadlineConn]struct{}
 	pbsz, prot bool
+	plain      bool // authenticated without AUTH TLS under PlainPolicy
 	stopOnce   sync.Once
 	departed   chan struct{}
 }
@@ -150,6 +184,10 @@ func (d *sessionDriver) GetSettings() (*ftp.Settings, error) {
 	mode := ftp.MandatoryEncryption
 	if d.server.options.Implicit {
 		mode = ftp.ImplicitEncryption
+	} else if d.server.options.Plain != nil {
+		// The engine lets USER through without TLS; BeforeCommand, PreAuthUser
+		// and AuthUser still apply the plain network and credential policy.
+		mode = ftp.ClearOrEncrypted
 	}
 	public := ""
 	if local.IP.To4() != nil {
@@ -169,7 +207,28 @@ func (d *sessionDriver) ClientConnected(cc ftp.ClientContext) (string, error) {
 	if d.ctx.Err() != nil {
 		return "", errSession
 	}
+	if d.server.options.Plain != nil {
+		return plainBanner, nil
+	}
 	return "freightctl: encrypted commands and session-bound encrypted data required", nil
+}
+
+// plainPeer reports whether this control connection may continue without
+// TLS: the profile is enabled and the peer's numeric address is listed.
+func (d *sessionDriver) plainPeer(cc ftp.ClientContext) bool {
+	if d.server.options.Plain == nil || cc.HasTLSForControl() {
+		return false
+	}
+	peer, ok := cc.RemoteAddr().(*net.TCPAddr)
+	if !ok || peer == nil || peer.IP == nil {
+		return false
+	}
+	for _, n := range d.server.options.Plain.Networks {
+		if n.Contains(peer.IP) {
+			return true
+		}
+	}
+	return false
 }
 func (d *sessionDriver) ClientDisconnected(ftp.ClientContext) {
 	d.stop()
@@ -178,7 +237,7 @@ func (d *sessionDriver) ClientDisconnected(ftp.ClientContext) {
 func (d *sessionDriver) PreAuthUser(cc ftp.ClientContext, user string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.closed || d.fs != nil || !cc.HasTLSForControl() || len(user) != 73 {
+	if d.closed || d.fs != nil || !(cc.HasTLSForControl() || d.plainPeer(cc)) || len(user) != 73 {
 		return errSession
 	}
 	return nil
@@ -186,7 +245,8 @@ func (d *sessionDriver) PreAuthUser(cc ftp.ClientContext, user string) error {
 func (d *sessionDriver) AuthUser(cc ftp.ClientContext, user, pass string) (ftp.ClientDriver, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.closed || d.fs != nil || !cc.HasTLSForControl() || len(user) != 73 || user[36] != '/' || !store.ValidID(user[:36]) || !store.ValidID(user[37:]) || len(pass) != 64 {
+	plain := d.plainPeer(cc)
+	if d.closed || d.fs != nil || !(cc.HasTLSForControl() || plain) || len(user) != 73 || user[36] != '/' || !store.ValidID(user[:36]) || !store.ValidID(user[37:]) || len(pass) != 64 {
 		return nil, errSession
 	}
 	for _, c := range pass {
@@ -208,16 +268,34 @@ func (d *sessionDriver) AuthUser(cc ftp.ClientContext, user, pass string) (ftp.C
 	if d.server.options.Implicit {
 		protocol = "ftps-implicit"
 	}
-	_, err = t.Append(ctx, "ProtocolSessionStarted", scope.SessionID, map[string]any{"protocol": protocol, "authority_revision": t.AuthorityRevision, "tls_profile": "tls13-resumed-data-v1"})
+	session := map[string]any{"protocol": protocol, "authority_revision": t.AuthorityRevision, "tls_profile": "tls13-resumed-data-v1"}
+	if plain {
+		// Checked against the credential's current policy in the same
+		// transaction that records the session, so a later grant change
+		// cannot slip a broader credential through a stale decision.
+		if t.Root == "/" || len(t.Permissions) == 0 {
+			return nil, errSession
+		}
+		for _, p := range t.Permissions {
+			if !plainPermissions[p] {
+				return nil, errSession
+			}
+		}
+		protocol = "ftp-plain"
+		session = map[string]any{"protocol": protocol, "authority_revision": t.AuthorityRevision, "tls_profile": "none", "compatibility_profile": PlainProfile,
+			"warning": "credential_and_payload_unencrypted; end_of_file_is_connection_close"}
+	}
+	_, err = t.Append(ctx, "ProtocolSessionStarted", scope.SessionID, session)
 	if err == nil {
 		err = t.Reauthorize(ctx)
 	}
 	if err == nil {
 		err = t.Tx.Commit(ctx)
 	}
-	if err != nil || d.binding.AllowData() != nil {
+	if err != nil || (!plain && d.binding.AllowData() != nil) {
 		return nil, errSession
 	}
+	d.plain = plain
 	scope.AuthorityRevision = t.AuthorityRevision
 	d.fs = &filesystem{driver: d, scope: scope, context: cc, open: make(map[*transfer]struct{})}
 	return d.fs, nil
@@ -287,7 +365,7 @@ func (d *sessionDriver) WrapActiveConnection(c net.Conn) (net.Conn, error) {
 		_ = c.Close()
 		return nil, errSession
 	}
-	w := &deadlineConn{Conn: c, end: d.end, idle: d.server.options.IdleLimit}
+	w := &deadlineConn{Conn: c, end: d.end, idle: d.server.options.IdleLimit, plainEOF: d.plain}
 	w.release = func() { d.mu.Lock(); delete(d.data, w); d.mu.Unlock() }
 	d.data[w] = struct{}{}
 	return w, nil
@@ -339,6 +417,9 @@ type deadlineConn struct {
 	idle    time.Duration
 	once    sync.Once
 	release func()
+	// plainEOF is set only for data sockets of a plain FTP session, where
+	// stream mode has no other end-of-file marker than the client closing.
+	plainEOF bool
 }
 
 func (c *deadlineConn) bound(t time.Time) time.Time {
@@ -360,7 +441,7 @@ func (c *deadlineConn) Read(p []byte) (int, error) {
 	// TLS close_notify is processed inside tls.Conn before a raw socket EOF.
 	// An unnotified EOF must remain a transfer error; Go TLS otherwise accepts
 	// a record-boundary TCP EOF for compatibility, which can seal a short file.
-	if err == io.EOF {
+	if err == io.EOF && !c.plainEOF {
 		err = errors.New("FTPS transport closed without TLS completion")
 	}
 	return n, err
