@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "F634",
+  "observed_at": "2026-12-03",
+  "candidate": "fcd3f55384e70a353b359ddfbbbca7cce33c63fc",
+  "qualification_claim": false,
+  "original_ci": {
+    "total": 17,
+    "terminal": 17,
+    "success": 13,
+    "failure": 4,
+    "passing_run_ids": [47083165587, 47083165585, 47083165643, 47083165813, 47083165646, 47083165621, 47083165607, 47083165886, 47083165677, 47083165564, 47083165634, 47083165574, 47083165705],
+    "failed_runs": [
+      {"id": 47083165780, "name": "Native Linux Go, PostgreSQL and fuzz", "first_gate": "Both architectures failed metadata backup/restore, the all-integration PostgreSQL step, the encrypted FTPS/OpenPGP workflow and the stock FTPS-to-HTTPS-to-SFTP custody step"},
+      {"id": 47083165694, "name": "Native artifact receive browser", "first_gate": "Actual recipient UI, exact bytes, unrelated user and endpoint revocation step failed"},
+      {"id": 47083166021, "name": "Native independent DAV application", "first_gate": "Both stock rclone source/binary security gates retained GO-2026-5932, GO-2026-6974 and GO-2026-6975"},
+      {"id": 47083165564, "name": "Native Windows and macOS unit checks", "first_gate": "windows-amd64 Go unit step failed"}
+    ]
+  },
+  "security_triage": "Source vulnerability configurations and core correctness/security passed. The only failed security gate is DAV, whose failed log contains exactly the three previously recorded rclone advisory IDs and no new ID. The FTPS consent and core refusal failures recorded in F631 did not recur after the F630 metadata profile repair.",
+  "limits": "Four original workflows remain red. Their nonsecurity log diagnosis and replay stay owed at FINISH under S003. No run was cancelled, rerun or substituted; no publication, deployment or inference occurred."
+}

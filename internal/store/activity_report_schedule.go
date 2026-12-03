@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+	"unicode/utf8"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/jackc/pgx/v5"
@@ -51,6 +52,16 @@ func NormalizeActivityReportSchedule(input ActivityReportScheduleInput) (Activit
 		return ActivityReportScheduleInput{}, ErrExchangeInput
 	}
 	return input, nil
+}
+
+// DecodeActivityReportSchedule accepts one bounded strict JSON schedule plan.
+func DecodeActivityReportSchedule(raw []byte) (*ActivityReportScheduleInput, error) {
+	var d ActivityReportScheduleInput
+	if !utf8.Valid(raw) || decodeExchangeJSONBound(raw, &d, 8<<10) != nil {
+		return nil, ErrExchangeInput
+	}
+	n, err := NormalizeActivityReportSchedule(d)
+	return &n, err
 }
 
 // ActivityReportScheduleDue returns the earliest still-eligible due instant.

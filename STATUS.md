@@ -5,6 +5,19 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F635](docs/qualification/evidence/F635-report-schedule-worker-cli.json) adds
+the first unattended report worker and CLI schedule controls. Real PostgreSQL
+shows an unconfigured worker journaling two expired windows and stopping. A
+second worker then recovers the expired lease and signs both due windows
+exactly once. Paused schedules and other tenants are untouched. Through the
+CLI, a created schedule is signed once, exported with exact selectors and
+verified by stock OpenSSL; stale pause revisions are refused. HTTPS/browser
+controls, a supervised service, retention, delivery and native replay remain
+open. [F634](docs/qualification/evidence/F634-fcd3f55-terminal-ci.json) records
+all17 `fcd3f55` runs terminal:13 passed,four failed. DAV repeated only the
+three known rclone advisories; Linux Go/PostgreSQL, artifact receive browser
+and Windows unit remain red for FINISH diagnosis.
+
 [F633](docs/qualification/evidence/F633-scheduled-signed-results.json) adds
 migration86 for immutable actor-owned scheduled-report results. A live fenced
 claim now signs one saved-definition due window, stores exact envelope bytes

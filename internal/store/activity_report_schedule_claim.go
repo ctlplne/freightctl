@@ -140,3 +140,47 @@ func (t *Transaction) AssertActivityReportScheduleClaim(ctx context.Context, cla
 	}
 	return nil
 }
+
+// DueActivityReportSchedules lists this actor's active schedules whose current
+// due instant has arrived and whose lease is free or expired. It only names
+// candidates: ClaimActivityReportSchedule rechecks every condition under lock.
+func (s *Store) DueActivityReportSchedules(ctx context.Context, scope Scope, limit int) ([]string, error) {
+	if limit < 1 || limit > 100 {
+		return nil, ErrLimit
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.begin(ctx, scope, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = t.reportDefinitionAuthority(); err != nil {
+		return nil, err
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT schedule_id::text FROM activity_report_schedules WHERE actor_id=$1 AND state='active' AND authority_revision=$2 AND next_due<=clock_timestamp() AND (lease_owner IS NULL OR lease_until<=clock_timestamp()) ORDER BY next_due,schedule_id LIMIT $3`, t.Actor, t.AuthorityRevision, limit)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, limit)
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	if err = t.Reauthorize(ctx); err != nil {
+		return nil, err
+	}
+	if err = t.reportDefinitionAuthority(); err != nil {
+		return nil, err
+	}
+	return ids, t.Tx.Commit(ctx)
+}

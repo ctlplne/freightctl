@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/audit"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -217,5 +218,87 @@ func TestActivityReportCLIRecountsScopedEventsAgainstHistory(t *testing.T) {
 		"--report-request", savedOutput+".selectors.json")
 	if proof, err := verifier.CombinedOutput(); err != nil || !bytes.Contains(proof, []byte("verified")) {
 		t.Fatalf("stock OpenSSL independent saved report verification failed: %v %s", err, proof)
+	}
+
+	// Unattended schedule: the CLI worker signs the leased due window, then the
+	// retained bytes and their selectors are exported for stock OpenSSL.
+	// The due instant closes a window that contains both fixture events.
+	due := at.Truncate(time.Second).Add(time.Second)
+	time.Sleep(time.Until(due) + 50*time.Millisecond)
+	plan := store.ActivityReportScheduleInput{RequestKey: "cli-schedule", DefinitionID: saved.ID, FirstDue: due.Format(time.RFC3339), EverySeconds: 3600, GraceSeconds: 300}
+	wire, _ = json.Marshal(plan)
+	if err = os.WriteFile(file, wire, 0600); err != nil {
+		t.Fatal(err)
+	}
+	so := reportScheduleOptions{auditHistoryOptions: o, Limit: 20, MaxEvents: 100, MaxBytes: 8 << 20, Poll: time.Second, Lease: 30 * time.Second, MaxPolls: 1}
+	out.Reset()
+	if err = runActivityReportSchedule(ctx, "audit-report-schedule-create", so, &out); err != nil {
+		t.Fatal(err)
+	}
+	var schedule store.ActivityReportSchedule
+	if json.Unmarshal(out.Bytes(), &schedule) != nil || !store.ValidID(schedule.ID) || schedule.State != "active" || !schedule.NextDue.Equal(due) {
+		t.Fatalf("CLI did not create the schedule: %s", out.Bytes())
+	}
+	out.Reset()
+	if err = runActivityReportSchedule(ctx, "audit-report-schedule-work", so, &out); !errors.Is(err, audit.ErrUnconfigured) || out.Len() != 0 {
+		t.Fatalf("worker without signing identity started: %v %s", err, out.Bytes())
+	}
+	so.Key = key
+	out.Reset()
+	if err = runActivityReportSchedule(ctx, "audit-report-schedule-work", so, &out); err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.Split(bytes.TrimSpace(out.Bytes()), []byte("\n"))
+	var completed audit.ScheduledReportOutcome
+	if len(lines) != 2 || json.Unmarshal(lines[1], &completed) != nil || completed.State != "completed" || completed.ScheduleID != schedule.ID || completed.Due == nil || !completed.Due.Equal(due) || completed.NextDue != nil || completed.Total != 2 {
+		t.Fatalf("CLI worker did not sign exactly one due window: %s", out.Bytes())
+	}
+	out.Reset()
+	if err = runActivityReportSchedule(ctx, "audit-report-schedule-work", so, &out); err != nil || bytes.Count(out.Bytes(), []byte("\n")) != 1 {
+		t.Fatalf("second worker pass repeated a signed run: %v %s", err, out.Bytes())
+	}
+	scheduledOutput := filepath.Join(t.TempDir(), "scheduled-report.json")
+	if err = run([]string{"audit-report-schedule-result-export", "--dsn-file", refs[1], "--token-file", token,
+		"--tenant", scope.Tenant, "--partner", scope.Partner, "--report-schedule-id", schedule.ID,
+		"--report-due", due.Add(time.Second).Format(time.RFC3339), "--output", scheduledOutput}); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal("export invented a result for an unscheduled instant", err)
+	}
+	if err = run([]string{"audit-report-schedule-result-export", "--dsn-file", refs[1], "--token-file", token,
+		"--tenant", scope.Tenant, "--partner", scope.Partner, "--report-schedule-id", schedule.ID,
+		"--report-due", due.Format(time.RFC3339), "--output", scheduledOutput}); err != nil {
+		t.Fatal("CLI did not export the retained scheduled result", err)
+	}
+	scheduledWire, err := os.ReadFile(scheduledOutput)
+	if err != nil || json.Unmarshal(scheduledWire, &envelope) != nil || json.Unmarshal(envelope.Payload, &snapshot) != nil || snapshot.Report.Total != 2 || bytes.Contains(scheduledWire, []byte("cli-private-sentinel")) {
+		t.Fatal("scheduled export changed counts or leaked payload", err)
+	}
+	verifier = exec.CommandContext(ctx, "python3", "../../scripts/verify-audit.py", "--export", scheduledOutput,
+		"--trusted-key", public, "--tenant", scope.Tenant, "--partner", scope.Partner,
+		"--report-request", scheduledOutput+".selectors.json")
+	if proof, err := verifier.CombinedOutput(); err != nil || !bytes.Contains(proof, []byte(`"verified": true`)) {
+		t.Fatalf("stock OpenSSL scheduled report verification failed: %v %s", err, proof)
+	}
+	if err = run([]string{"audit-report-schedule-result-export", "--dsn-file", refs[1], "--token-file", token,
+		"--tenant", scope.Tenant, "--partner", scope.Partner, "--report-schedule-id", schedule.ID,
+		"--report-due", due.Format(time.RFC3339), "--output", scheduledOutput}); err == nil {
+		t.Fatal("scheduled export overwrote an existing artifact")
+	}
+	so.ID, so.Revision = schedule.ID, schedule.Revision
+	out.Reset()
+	if err = runActivityReportSchedule(ctx, "audit-report-schedule-pause", so, &out); !errors.Is(err, store.ErrRevision) {
+		t.Fatalf("pause accepted a stale revision: %v", err)
+	}
+	out.Reset()
+	if err = runActivityReportSchedule(ctx, "audit-report-schedule-status", so, &out); err != nil || json.Unmarshal(out.Bytes(), &schedule) != nil || !schedule.NextDue.Equal(due.Add(time.Hour)) {
+		t.Fatalf("status did not show the advanced due: %v %s", err, out.Bytes())
+	}
+	so.Revision = schedule.Revision
+	out.Reset()
+	if err = runActivityReportSchedule(ctx, "audit-report-schedule-pause", so, &out); err != nil || json.Unmarshal(out.Bytes(), &schedule) != nil || schedule.State != "paused" {
+		t.Fatalf("pause: %v %s", err, out.Bytes())
+	}
+	out.Reset()
+	if err = runActivityReportSchedule(ctx, "audit-report-schedule-list", so, &out); err != nil || !bytes.Contains(out.Bytes(), []byte(schedule.ID)) {
+		t.Fatalf("list: %v %s", err, out.Bytes())
 	}
 }

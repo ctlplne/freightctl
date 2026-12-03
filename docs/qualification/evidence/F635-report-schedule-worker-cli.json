@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "F635",
+  "observed_at": "2026-12-03",
+  "base_candidate": "ca47a3e",
+  "qualification_claim": false,
+  "scope": "An unattended bounded worker and actor-scoped CLI controls for fixed-UTC activity report schedules: create, list, status, pause, resume, signed result export and polling work.",
+  "first_failures": [
+    "Before this change no process invoked due claims; the worker and CLI tests failed compilation because WorkDueActivityReports, DueActivityReportSchedules and runActivityReportSchedule were absent.",
+    "The first CLI journey run signed a zero-count window: the test chose a due two seconds before its own fixture events. The due now closes a window containing them and waits for it. The same run showed an absent next_due printed as year 0001; outcome times became optional fields."
+  ],
+  "contract": "Each poll lists only the caller's active, current-authority schedules whose due instant has arrived and whose lease is free or expired; the claim rechecks every condition under lock. One pass records at most one missed-window record and one signed run per schedule. A completed outcome exists only after the F633 transaction stores the exact signed bytes and advances the schedule. Unconfigured signing or lost root audit_read stops the worker; other run failures leave the lease to expire for a later worker within grace, after which the window is journaled as missed. Result export writes the retained bytes and the exact selectors the saved definition fixes at that due instant as new protected files.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU, separate per-test databases, stock OpenSSL through scripts/verify-audit.py, no model runtime or local inference.",
+    "worker": "TestReportScheduleWorkerRecordsMissedRecoversLeaseAndSignsDueWindows: an unconfigured worker journaled exactly two expired minute windows, left its lease and no result, then stopped with ErrUnconfigured. While that lease was live, only the other schedule was listed as due. After the two-second lease expired, a configured worker completed both due windows with durable verified signed results and advanced the hourly due. A second pass did nothing; a paused schedule was untouched; another tenant saw no work; an invalid worker identity was refused.",
+    "cli": "TestActivityReportCLIRecountsScopedEventsAgainstHistory now creates a schedule through the CLI, refuses to start a worker without a signing identity, signs exactly one due window with both events, does nothing on the next pass, refuses export for an instant without a result, exports through the real command parser, verifies with stock OpenSSL against a separately trusted key and exact selectors, refuses overwriting, refuses a stale pause revision, shows the advanced due, pauses and lists.",
+    "regression": "All ActivityReport integration tests in store and audit, the F633 signed-result test, cmd/freightctl, audit and store unit tests, gofmt and go vet with the integration tag passed."
+  },
+  "limits": "No supervised service unit, HTTPS/browser schedule controls, retention expiry, recipient delivery, native CI replay, independently operated J12 or incumbent comparison is claimed. No publication, deployment or inference occurred."
+}
