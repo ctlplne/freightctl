@@ -193,6 +193,9 @@ Migration 4 adds namespace projections/history/command receipts, actor-scoped up
 
 [Encrypted delivery](encrypted-delivery.md) extends the normal approved typed SFTP step with an exact enrolled recipient and explicit format. Migration 12 adds an immutable ciphertext relation and deferred source/recipient/fence/publication guards. All thirty domain relations require forced row security; the nineteen grants are unchanged. Generation has separate two-slot admission, then releases its slot before transfer. Accepted ciphertext is reused after restart and retry. The independent GnuPG peer owns only synthetic private recipient fixtures; the application receives public keys. Decryption/private signing inside freightctl, malware scanning and complete journeys remain open.
 
+## Retention and byte deletion
+
+[Retention, legal holds and byte deletion](retention.md) explain the versioned per-partner policy, opaque-case legal holds, in-use refusals, two-phase deletion of every stored copy (accepted object, other actors' upload checkpoints, delivery ciphertexts and AS2 envelopes) and the expiry sweep. Migration 87 adds four forced-RLS journal-backed relations (90 tables, 89 forced) and an isolated `NOLOGIN NOBYPASSRLS` reader role that lists every copy without row security hiding another actor's work and without reading credential hashes. Deleted files keep their size, SHA-256, events and receipts. Earlier backups, copy-on-write remnants and copies already delivered elsewhere are outside this promise.
 
 ## Browser workspace and short-lived sessions
 

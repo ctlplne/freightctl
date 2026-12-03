@@ -1,0 +1,784 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "freightctl retention, legal hold and byte deletion",
+  "version": "1",
+  "description": "Structural interface. Think of a file as a sealed box plus its paperwork: deletion removes every box that holds the content (the accepted object, upload checkpoints, delivery ciphertexts, prepared AS2 envelopes) and keeps the paperwork (size, SHA-256, acceptance event, receipts, journal). A legal hold or the minimum period blocks deletion; so does any current path, active delivery, run, open exchange, running check or pending re-check/projection/collection. The database re-checks every rule. Earlier backups keep bytes until their own retention ends, and copy-on-write or remapping storage may keep physical remnants: this is logical deletion, not secure erasure."
+ },
+ "paths": {
+  "/v1/tenants/{tenant}/partners/{partner}/retention/policy": {
+   "get": {
+    "operationId": "getRetentionPolicy",
+    "summary": "Current tenant/partner retention policy (null when none was set: no minimum, no expiry)",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Current policy revision or null",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetentionPolicy"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   },
+   "put": {
+    "operationId": "setRetentionPolicy",
+    "summary": "Append the next policy revision; needs root admin and accounts_manage",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "$ref": "#/components/parameters/key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RetentionPolicyCommand"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Recorded or replayed revision",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetentionResult"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/retention/sweep": {
+   "post": {
+    "operationId": "sweepExpiredFiles",
+    "summary": "Delete up to limit files whose expiry has passed; held, retained or in-use files are skipped with their reason, never forced",
+    "description": "Each file uses Idempotency-Key + ':' + file id, so a repeated sweep resumes instead of duplicating. Needs root admin and manage_paths.",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "$ref": "#/components/parameters/key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RetentionSweepRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Deleted ids and skipped reasons",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SweepResult"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/files/{file}/retention": {
+   "get": {
+    "operationId": "getFileRetention",
+    "summary": "Retention state of one file: retained, held, in_use, deletable, expired, removing or deleted",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "$ref": "#/components/parameters/file"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Observed retention view",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FileRetention"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/files/{file}/legal-holds": {
+   "post": {
+    "operationId": "placeLegalHold",
+    "summary": "Place a legal hold with an opaque case reference; needs root admin and audit_read",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "$ref": "#/components/parameters/file"
+     },
+     {
+      "$ref": "#/components/parameters/key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LegalHoldRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Placed or replayed hold",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetentionResult"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/files/{file}/deletion": {
+   "post": {
+    "operationId": "deleteFileBytes",
+    "summary": "Delete every stored copy of a file's content after policy, hold and in-use checks; resend the same key to resume an interrupted deletion",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "$ref": "#/components/parameters/file"
+     },
+     {
+      "$ref": "#/components/parameters/key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FileDeletionRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Deletion record",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetentionResult"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/legal-holds/{hold}/release": {
+   "post": {
+    "operationId": "releaseLegalHold",
+    "summary": "Release an active hold exactly once; needs root admin and audit_read",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "$ref": "#/components/parameters/hold"
+     },
+     {
+      "$ref": "#/components/parameters/key"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Released or replayed hold",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetentionResult"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "bearerAuth": {
+    "type": "http",
+    "scheme": "bearer",
+    "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest"
+   }
+  },
+  "parameters": {
+   "tenant": {
+    "name": "tenant",
+    "in": "path",
+    "required": true,
+    "schema": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+   },
+   "partner": {
+    "name": "partner",
+    "in": "path",
+    "required": true,
+    "schema": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+   },
+   "file": {
+    "name": "file",
+    "in": "path",
+    "required": true,
+    "description": "Immutable accepted file UUID",
+    "schema": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+   },
+   "hold": {
+    "name": "hold",
+    "in": "path",
+    "required": true,
+    "schema": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+   },
+   "key": {
+    "name": "Idempotency-Key",
+    "in": "header",
+    "required": true,
+    "description": "Stable command key. The same key with the same meaning replays the stored result; the same key with another meaning is refused with 409 idempotency_conflict. A sweep key is a prefix of at most 64 characters.",
+    "schema": {
+     "type": "string",
+     "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    }
+   }
+  },
+  "responses": {
+   "Refusal": {
+    "description": "Named refusal. 400 invalid_retention_command; 401 unauthorized; 403 permission_denied; 404 not_found; 409 legal_hold_active, retention_period_active, file_in_use_<reason>, revision_conflict, idempotency_conflict or operation_state_conflict; 410 file_bytes_deleted; 503 deletion_incomplete_retry (resend the same key to resume).",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   }
+  },
+  "schemas": {
+   "FileDeletionRequest": {
+    "type": "object",
+    "properties": {
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "FileRetention": {
+    "type": "object",
+    "properties": {
+     "observed_at": {
+      "type": "string"
+     },
+     "file_id": {
+      "type": "string"
+     },
+     "size_bytes": {
+      "type": "integer"
+     },
+     "sha256": {
+      "type": "string"
+     },
+     "accepted_at": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string"
+     },
+     "policy": {
+      "type": [
+       "null",
+       "object"
+      ],
+      "properties": {
+       "revision": {
+        "type": "integer"
+       },
+       "minimum_seconds": {
+        "type": "integer"
+       },
+       "expire_after_seconds": {
+        "type": [
+         "null",
+         "integer"
+        ]
+       },
+       "changed_at": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "revision",
+       "minimum_seconds",
+       "expire_after_seconds",
+       "changed_at"
+      ],
+      "additionalProperties": false
+     },
+     "deletable_from": {
+      "type": "string"
+     },
+     "expires_at": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "holds": {
+      "type": [
+       "null",
+       "array"
+      ],
+      "items": {
+       "type": "object",
+       "properties": {
+        "hold_id": {
+         "type": "string"
+        },
+        "file_id": {
+         "type": "string"
+        },
+        "case_reference": {
+         "type": "string"
+        },
+        "placed_at": {
+         "type": "string"
+        },
+        "released_at": {
+         "type": [
+          "null",
+          "string"
+         ]
+        }
+       },
+       "required": [
+        "hold_id",
+        "file_id",
+        "case_reference",
+        "placed_at"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "in_use": {
+      "type": "string"
+     },
+     "deletion": {
+      "type": [
+       "null",
+       "object"
+      ],
+      "properties": {
+       "file_id": {
+        "type": "string"
+       },
+       "reason": {
+        "type": "string"
+       },
+       "state": {
+        "type": "string"
+       },
+       "policy_revision": {
+        "type": [
+         "null",
+         "integer"
+        ]
+       },
+       "object_count": {
+        "type": "integer"
+       },
+       "requested_at": {
+        "type": "string"
+       },
+       "completed_at": {
+        "type": [
+         "null",
+         "string"
+        ]
+       }
+      },
+      "required": [
+       "file_id",
+       "reason",
+       "state",
+       "policy_revision",
+       "object_count",
+       "requested_at"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "observed_at",
+     "file_id",
+     "size_bytes",
+     "sha256",
+     "accepted_at",
+     "state",
+     "policy",
+     "deletable_from",
+     "holds"
+    ],
+    "additionalProperties": false
+   },
+   "LegalHoldRequest": {
+    "type": "object",
+    "properties": {
+     "case_reference": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "case_reference"
+    ],
+    "additionalProperties": false
+   },
+   "RetentionPolicy": {
+    "type": "object",
+    "properties": {
+     "revision": {
+      "type": "integer"
+     },
+     "minimum_seconds": {
+      "type": "integer"
+     },
+     "expire_after_seconds": {
+      "type": [
+       "null",
+       "integer"
+      ]
+     },
+     "changed_at": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "revision",
+     "minimum_seconds",
+     "expire_after_seconds",
+     "changed_at"
+    ],
+    "additionalProperties": false
+   },
+   "RetentionPolicyCommand": {
+    "type": "object",
+    "properties": {
+     "expected_revision": {
+      "type": "integer"
+     },
+     "minimum_seconds": {
+      "type": "integer"
+     },
+     "expire_after_seconds": {
+      "type": [
+       "null",
+       "integer"
+      ]
+     }
+    },
+    "required": [
+     "expected_revision",
+     "minimum_seconds",
+     "expire_after_seconds"
+    ],
+    "additionalProperties": false
+   },
+   "RetentionResult": {
+    "type": "object",
+    "properties": {
+     "policy": {
+      "type": [
+       "null",
+       "object"
+      ],
+      "properties": {
+       "revision": {
+        "type": "integer"
+       },
+       "minimum_seconds": {
+        "type": "integer"
+       },
+       "expire_after_seconds": {
+        "type": [
+         "null",
+         "integer"
+        ]
+       },
+       "changed_at": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "revision",
+       "minimum_seconds",
+       "expire_after_seconds",
+       "changed_at"
+      ],
+      "additionalProperties": false
+     },
+     "hold": {
+      "type": [
+       "null",
+       "object"
+      ],
+      "properties": {
+       "hold_id": {
+        "type": "string"
+       },
+       "file_id": {
+        "type": "string"
+       },
+       "case_reference": {
+        "type": "string"
+       },
+       "placed_at": {
+        "type": "string"
+       },
+       "released_at": {
+        "type": [
+         "null",
+         "string"
+        ]
+       }
+      },
+      "required": [
+       "hold_id",
+       "file_id",
+       "case_reference",
+       "placed_at"
+      ],
+      "additionalProperties": false
+     },
+     "deletion": {
+      "type": [
+       "null",
+       "object"
+      ],
+      "properties": {
+       "file_id": {
+        "type": "string"
+       },
+       "reason": {
+        "type": "string"
+       },
+       "state": {
+        "type": "string"
+       },
+       "policy_revision": {
+        "type": [
+         "null",
+         "integer"
+        ]
+       },
+       "object_count": {
+        "type": "integer"
+       },
+       "requested_at": {
+        "type": "string"
+       },
+       "completed_at": {
+        "type": [
+         "null",
+         "string"
+        ]
+       }
+      },
+      "required": [
+       "file_id",
+       "reason",
+       "state",
+       "policy_revision",
+       "object_count",
+       "requested_at"
+      ],
+      "additionalProperties": false
+     },
+     "replayed": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "replayed"
+    ],
+    "additionalProperties": false
+   },
+   "RetentionSweepRequest": {
+    "type": "object",
+    "properties": {
+     "limit": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "limit"
+    ],
+    "additionalProperties": false
+   },
+   "SweepResult": {
+    "type": "object",
+    "properties": {
+     "deleted": {
+      "type": [
+       "null",
+       "array"
+      ],
+      "items": {
+       "type": "string"
+      }
+     },
+     "skipped": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "deleted",
+     "skipped"
+    ],
+    "additionalProperties": false
+   },
+   "Error": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error"
+    ]
+   }
+  }
+ }
+}

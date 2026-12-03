@@ -1,0 +1,104 @@
+# Retention, legal holds and byte deletion
+
+Think of every accepted file as a sealed box plus its paperwork. The box is
+the bytes on disk; the paperwork is the file row (size, SHA-256), its
+acceptance event, receipts and the journal. Retention decides when the box
+may be thrown away. Deletion throws away every box that holds the content
+and keeps the paperwork, so audits still show what arrived, when, and who
+deleted it.
+
+## The three rules
+
+1. **Policy.** Each tenant/partner has a versioned policy:
+   `minimum_seconds` (0 to 10 years) keeps every file at least that long, and
+   optional `expire_after_seconds` (at least one hour and at least the
+   minimum) marks files as due for the sweep. Each change appends the next
+   revision with its own `RetentionPolicyChanged` event; an old revision is
+   never edited. Changing the policy needs root `admin` and
+   `accounts_manage`.
+2. **Legal hold.** A hold names one file and an opaque case reference
+   (`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$`, no free text). While any hold is
+   active, nothing deletes the file, not even an expired policy. A hold is
+   released exactly once. Holds need root `admin` and `audit_read`.
+3. **In use.** A file is not deleted while it is still doing a job: a
+   current path, an active delivery, a queued or running workflow, an open
+   exchange, a running check, or a pending re-check, projection or
+   collection input. The refusal names the reason (`file_in_use_current_path`
+   and so on), so you know what to finish first.
+
+Deletion needs root `admin` and `manage_paths`.
+
+## What deletion removes
+
+The database lists every custody object holding the content: the accepted
+object, the upload checkpoints it was assembled from (even another actor's,
+which row security would normally hide), delivery ciphertexts and prepared
+AS2 envelopes. `freightctl_file_objects` builds that list inside an isolated
+`NOLOGIN NOBYPASSRLS` reader role. That role has fixed function bodies,
+column-limited credential reads (never `token_hash`), and
+`freightctl_retention_reader_safe()` checks it before every deletion.
+
+Deletion runs in two phases:
+
+1. **Start.** Insert a `file_deletions` row with the exact object list and a
+   `FileDeletionStarted` event carrying the object count and the list's
+   SHA-256. From this moment the file is unavailable: downloads return
+   `410 file_bytes_deleted`, publishing it to a path is refused, and new
+   deliveries, runs, exchanges, re-checks, projections, ciphertexts or AS2
+   envelopes cannot reference it.
+2. **Remove.** Unlink each object, sync the directory, and confirm every name
+   is absent. Only then is the row stamped `deleted` with a
+   `FileBytesDeleted` event. A crash between the phases leaves the row
+   `removing`. Resend the same idempotency key (or any authorized caller's
+   new key) and the deletion resumes; an already-missing object counts as
+   removed.
+
+The runtime role cannot rewind `deleted` to `removing`, change the object
+list, or delete the record. Read-only reconcile reports `deletion_pending`
+for a started deletion and `deleted_bytes_present` if a deleted object
+reappears on disk.
+
+## Expiry sweep
+
+`retention-sweep` (`POST …/retention/sweep`) deletes up to 100 files whose
+`expire_after_seconds` has passed. Each file uses the key
+`<sweep key>:<file id>`, so a repeated sweep resumes instead of duplicating.
+Held, retained or in-use files are skipped and listed with their reason,
+never forced.
+
+## Surfaces
+
+| Action | HTTPS | CLI |
+|---|---|---|
+| Read policy | `GET …/retention/policy` | `retention-policy-status` |
+| Set policy | `PUT …/retention/policy` | `retention-policy-set --request-file` |
+| File view | `GET …/files/{file}/retention` | `retention-status --file-id` |
+| Place hold | `POST …/files/{file}/legal-holds` | `legal-hold-place --file-id --case-reference` |
+| Release hold | `POST …/legal-holds/{hold}/release` | `legal-hold-release --hold-id` |
+| Delete bytes | `POST …/files/{file}/deletion` | `file-delete --file-id` |
+| Sweep expired | `POST …/retention/sweep` | `retention-sweep --retention-limit` |
+
+Every write takes an `Idempotency-Key` (`--idempotency-key`). The same key
+with the same meaning replays the stored result. The same key with a
+different meaning is refused with `409 idempotency_conflict`. The contract is
+[docs/api/retention.openapi.json](api/retention.openapi.json); a test keeps
+its paths and schemas equal to the registered routes and Go types.
+
+## What this does not promise
+
+- **Backups.** Backups taken before the deletion still hold the bytes until
+  their own retention ends. Restoring one brings back files the journal
+  says were deleted. Reconcile flags them as `deleted_bytes_present`; delete
+  them again.
+- **Physical erasure.** This is logical deletion, not secure erasure.
+  Copy-on-write filesystems, snapshots, SSD wear levelling and remapped
+  blocks can keep physical remnants. Use encrypted storage with key
+  destruction, or media sanitization, where that matters.
+- **Replicas and receivers.** Copies already delivered to partners, agents
+  or other systems are outside custody, and deletion does not recall them.
+- **Platforms.** Unlinking sealed objects is proven locally on macOS
+  (APFS); the Linux CI run is owed after push. Windows sealed-object
+  removal is not natively proven.
+- **Browser and agent tools.** HTTPS and CLI are implemented. Browser
+  controls and MCP tools for retention are not built yet; deletion through
+  an agent tool would need the same root authority and explicit approval.

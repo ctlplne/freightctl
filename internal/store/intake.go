@@ -197,6 +197,12 @@ func (t *Transaction) FileAvailable(ctx context.Context, id string) error {
 	if _, err := t.File(ctx, id); err != nil {
 		return err
 	}
+	if deleted, err := t.fileDeleted(ctx, id); err != nil || deleted {
+		if err == nil {
+			err = ErrFileDeleted
+		}
+		return err
+	}
 	var available bool
 	err := t.Tx.QueryRow(ctx, `SELECT freightctl_file_available($1,$2,$3)`, t.Scope.Tenant, t.Scope.Partner, id).Scan(&available)
 	if err != nil {

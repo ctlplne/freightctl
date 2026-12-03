@@ -237,6 +237,9 @@ func NewWithOptions(service *custody.Service, audits *audit.Service, o Options) 
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/onboarding-probes/{probe}", s.onboardingProbe)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-probes/{probe}/work", s.onboardingProbe)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/custody/reconcile", s.reconcile)
+	for _, route := range retentionRoutes {
+		m.HandleFunc(route, s.retention)
+	}
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/audit/export", s.exportAudit)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/audit/history/search", s.searchAuditHistory)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/audit/activity/report", s.activityReport)
@@ -491,6 +494,9 @@ func requestFailure(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func errorStatus(err error) (int, string) {
+	if code, message, ok := retentionStatus(err); ok {
+		return code, message
+	}
 	switch {
 	case errors.Is(err, store.ErrExchangeInput):
 		return 400, "invalid_artifact_exchange_contract"

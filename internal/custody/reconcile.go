@@ -137,6 +137,28 @@ func (s *Service) Reconcile(ctx context.Context, scope store.Scope) (*Reconcilia
 	if len(files) > 10000 {
 		return nil, ErrCapacity
 	}
+	// Objects a retention deletion has claimed are expected to be absent once
+	// it completes; while it is still removing, either way is pending.
+	removed := map[string]string{}
+	deletionRows, err := t.Tx.Query(ctx, `SELECT o->>'object_id',d.state FROM file_deletions d CROSS JOIN LATERAL jsonb_array_elements(d.objects) o LIMIT 100001`)
+	if err != nil {
+		return nil, err
+	}
+	for deletionRows.Next() {
+		var id, state string
+		if err = deletionRows.Scan(&id, &state); err != nil {
+			deletionRows.Close()
+			return nil, err
+		}
+		removed[id] = state
+	}
+	deletionRows.Close()
+	if err = deletionRows.Err(); err != nil {
+		return nil, err
+	}
+	if len(removed) > 100000 {
+		return nil, ErrCapacity
+	}
 	objects, err := s.Disk.inventory(scope.Tenant, scope.Partner)
 	if err != nil {
 		return nil, err
@@ -154,7 +176,7 @@ func (s *Service) Reconcile(ctx context.Context, scope store.Scope) (*Reconcilia
 	report := &Reconciliation{Consistent: true, Counts: make(map[string]int), Entries: make([]ReconciliationEntry, 0), VerificationLimit: limit, Mutations: "none; observation only"}
 	add := func(reference, state string, size int64) {
 		report.Counts[state]++
-		if state != "verified" && state != "verified_checkpoint" && state != "verified_signature" && state != "verified_ciphertext" && state != "verified_receipt" {
+		if state != "verified" && state != "verified_checkpoint" && state != "verified_signature" && state != "verified_ciphertext" && state != "verified_receipt" && state != "deleted" {
 			report.Consistent = false
 		}
 		if len(report.Entries) < 200 {
@@ -183,6 +205,14 @@ func (s *Service) Reconcile(ctx context.Context, scope store.Scope) (*Reconcilia
 			verified, corrupt, missingState = "verified_receipt", "receipt_integrity_mismatch", "missing_receipt_bytes"
 		}
 		delete(files, object.reference)
+		if state, claimed := removed[object.reference]; claimed {
+			if state == "deleted" {
+				add(object.reference, "deleted_bytes_present", object.size)
+			} else {
+				add(object.reference, "deletion_pending", object.size)
+			}
+			continue
+		}
 		if !object.safe {
 			add(object.reference, "unsafe_entry", object.size)
 			continue
@@ -219,6 +249,14 @@ func (s *Service) Reconcile(ctx context.Context, scope store.Scope) (*Reconcilia
 	}
 	sort.Strings(missing)
 	for _, id := range missing {
+		if claimed, ok := removed[id]; ok {
+			if claimed == "deleted" {
+				add(id, "deleted", files[id].Size)
+			} else {
+				add(id, "deletion_pending", files[id].Size)
+			}
+			continue
+		}
 		state := "missing_bytes"
 		if classes[id] == "checkpoint" {
 			state = "missing_checkpoint_bytes"

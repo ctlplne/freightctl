@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F657](docs/qualification/evidence/F657-retention-legal-hold-deletion.json)
+starts retention. A partner sets how long files must be kept; a legal hold
+freezes one file; deletion finds and removes every stored copy, even another
+user's half-finished upload pieces, then keeps the size, SHA-256 and history.
+HTTPS and CLI pass on real PostgreSQL. Browser controls, backups and Linux and
+Windows runs remain open; this is logical deletion, not secure erasure.
+
 [F656](docs/qualification/evidence/F656-b1ec5e4-terminal-ci.json) records
 b1ec5e4's CI: 13 of 18 green. Two new reds were ours and are fixed locally:
 unformatted Go and a cryptography import outside internal/crypto.
