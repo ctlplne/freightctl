@@ -102,6 +102,23 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 		 ORDER BY happened_at DESC,event_id LIMIT $4`, t.Actor, now, int64(horizon/time.Second)); err != nil {
 		return nil, err
 	}
+	// Deliveries that need a person: ambiguous (the receiver may or may not
+	// have the file), blocked, or waiting to retry. Same authority as status.
+	if err = read("delivery_attention", t.Root == "/" && t.Has("read") && t.Has("deliver"),
+		`SELECT delivery_id::text,'',next_at,state||' after '||attempts||' attempt(s)'
+		 FROM delivery_intents WHERE actor_id=$1 AND state IN ('ambiguous','blocked','retry')
+		 ORDER BY CASE state WHEN 'ambiguous' THEN 0 WHEN 'blocked' THEN 1 ELSE 2 END,next_at,delivery_id LIMIT $2`, t.Actor); err != nil {
+		return nil, err
+	}
+	// Files held, rejected or failed by intake checks under the caller's root,
+	// matching the check list's visibility.
+	if err = read("held_files", t.Has("write") || t.Has("check_run") || t.Has("check_release"),
+		`SELECT c.file_id::text,'',e.happened_at,c.state||':'||c.code
+		 FROM file_checks c JOIN events e ON e.tenant_id=c.tenant_id AND e.partner_id=c.partner_id AND e.event_id=c.changed_event_id
+		 WHERE c.actor_id=$1 AND c.binding->>'namespace_root'=$2 AND c.state IN ('held','rejected','failed')
+		 ORDER BY e.happened_at,c.file_id LIMIT $3`, t.Actor, t.Root); err != nil {
+		return nil, err
+	}
 	if err = t.Reauthorize(ctx); err != nil {
 		return nil, err
 	}

@@ -803,7 +803,7 @@
       "get": {
         "operationId": "getOperationalAttention",
         "summary": "Permission-filtered items an operator should act on soon",
-        "description": "One repeatable-read observation. credential_expiry needs root admin and accounts_manage; report sections need root audit_read and show only the caller's schedules. At most 20 items per section.",
+        "description": "One repeatable-read observation. credential_expiry needs root admin and accounts_manage; report sections need root audit_read and show only the caller's schedules. At most 20 items per section. delivery_attention needs root read and deliver and lists the caller's ambiguous, blocked or retrying deliveries. held_files needs write, check_run or check_release and lists the caller's held, rejected or failed intake checks under their root.",
         "security": [
           {
             "bearerAuth": []
@@ -1443,7 +1443,9 @@
                   "enum": [
                     "credential_expiry",
                     "report_schedule_overdue",
-                    "report_windows_missed"
+                    "report_windows_missed",
+                    "delivery_attention",
+                    "held_files"
                   ]
                 },
                 "visible": {

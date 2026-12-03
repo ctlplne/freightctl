@@ -21,7 +21,7 @@ func TestAttentionHTTPSFiltersSectionsByCallerPermission(t *testing.T) {
 	path := "/v1/tenants/" + scope.Tenant + "/partners/" + scope.Partner + "/attention"
 	_, raw := exchangeAPIRequest(t, server, "GET", path+"?horizon_seconds=7200", cookie, nil, nil, 200)
 	var a store.Attention
-	if json.Unmarshal(raw, &a) != nil || a.Horizon != 7200 || len(a.Sections) != 3 {
+	if json.Unmarshal(raw, &a) != nil || a.Horizon != 7200 || len(a.Sections) != 5 {
 		t.Fatalf("attention: %s", raw)
 	}
 	for _, s := range a.Sections {
@@ -34,7 +34,7 @@ func TestAttentionHTTPSFiltersSectionsByCallerPermission(t *testing.T) {
 	}
 	reader, _ := exchangeAPIParticipant(t, server, "/v1/tenants/"+scope.Tenant+"/partners/"+scope.Partner, cookie, csrf, []string{"read", "list"})
 	_, raw = exchangeAPIRequest(t, server, "GET", path, nil, map[string]string{"Authorization": "Bearer " + string(reader.Bytes)}, nil, 200)
-	if json.Unmarshal(raw, &a) != nil || a.Horizon != 86400 || len(a.Sections) != 3 {
+	if json.Unmarshal(raw, &a) != nil || a.Horizon != 86400 || len(a.Sections) != 5 {
 		t.Fatalf("reader attention: %s", raw)
 	}
 	for _, s := range a.Sections {

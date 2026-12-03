@@ -3,6 +3,7 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -52,6 +53,45 @@ func TestAttentionListsExpiringCredentialsOverdueAndMissedReportsByPermission(t 
 		t.Fatal(err)
 	}
 
+	tx, err := f.db.Begin(f.ctx, f.scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := &File{ID: secure.NewID(), Size: 3, SHA256: secure.Digest([]byte("abc")), Policy: "integrity-only-v1"}
+	if err = tx.Accept(f.ctx, "attention-file", Meaning(file.Size, file.SHA256), file); err != nil {
+		t.Fatal(err)
+	}
+	at, err := tx.DatabaseTime(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delivery := &Delivery{ID: secure.NewID(), FileID: file.ID, Definition: json.RawMessage(`{"schema_version":1}`), DefinitionHash: secure.Digest([]byte("attention")), State: "draft", Revision: 1, NextAt: at, Observation: json.RawMessage(`{}`)}
+	if err = tx.SaveDelivery(f.ctx, delivery, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Tx.Commit(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, next := range []string{"queued", "blocked"} {
+		tx, err = f.db.Begin(f.ctx, f.scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := tx.Delivery(f.ctx, delivery.ID, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		previous := got.Revision
+		got.Revision++
+		got.State = next
+		if err = tx.SaveDelivery(f.ctx, got, previous); err != nil {
+			t.Fatal(next, err)
+		}
+		if err = tx.Tx.Commit(f.ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	a, err := f.db.Attention(f.ctx, f.scope, 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +100,7 @@ func TestAttentionListsExpiringCredentialsOverdueAndMissedReportsByPermission(t 
 	for _, s := range a.Sections {
 		sections[s.Kind] = s
 	}
-	if a.Horizon != 86400 || len(a.Sections) != 3 {
+	if a.Horizon != 86400 || len(a.Sections) != 5 {
 		t.Fatalf("attention shape: %+v", a)
 	}
 	expiry := sections["credential_expiry"]
@@ -76,9 +116,16 @@ func TestAttentionListsExpiringCredentialsOverdueAndMissedReportsByPermission(t 
 		t.Fatalf("missed windows: %+v", gone)
 	}
 
+	blocked := sections["delivery_attention"]
+	if !blocked.Visible || len(blocked.Items) != 1 || blocked.Items[0].ResourceID != delivery.ID || blocked.Items[0].Detail != "blocked after 0 attempt(s)" {
+		t.Fatalf("delivery attention: %+v", blocked)
+	}
+	if held := sections["held_files"]; !held.Visible || len(held.Items) != 0 {
+		t.Fatalf("integrity-only file was listed as held: %+v", held)
+	}
 	child := Scope{Tenant: f.scope.Tenant, Partner: f.scope.Partner, TokenHash: reader.CredentialHash}
 	limited, err := f.db.Attention(f.ctx, child, 24*time.Hour)
-	if err != nil || len(limited.Sections) != 3 {
+	if err != nil || len(limited.Sections) != 5 {
 		t.Fatalf("limited attention: %+v %v", limited, err)
 	}
 	for _, s := range limited.Sections {

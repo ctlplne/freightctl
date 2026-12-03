@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "F640",
+  "observed_at": "2026-12-03",
+  "base_candidate": "7e9bf1b",
+  "qualification_claim": false,
+  "scope": "Extend the F639 attention list with failed or uncertain deliveries and held intake files, using each domain's existing read authority.",
+  "first_failures": [
+    "Before this change the F639 store, HTTPS and CLI tests expected three sections; the five-section expectations and blocked-delivery assertion failed until delivery_attention and held_files existed."
+  ],
+  "contract": "delivery_attention requires root, read and deliver (delivery status authority) and lists the caller's ambiguous, blocked and retry intents ordered ambiguous first, with state and attempt count. held_files requires write, check_run or check_release (check list authority) and lists the caller's held, rejected and failed file_checks under the caller's namespace root, timed by their last change event. Both keep the 20-item bound, truncation flag and visible=false refusal semantics.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU, separate per-test databases, Go httptest TLS server; no model runtime or local inference.",
+    "store": "A real delivery intent moved draft to queued to blocked through journaled SaveDelivery transitions and appeared once as 'blocked after 0 attempt(s)'. An integrity-only accepted file produced no held item. A read/list credential saw all five sections hidden. The F639 credential, overdue and missed assertions still passed.",
+    "regression": "HTTPS attention and the CLI activity-report journey passed with five sections; go vet with the integration tag passed."
+  },
+  "limits": "The ambiguous and retry orderings and a held/rejected intake file were not exercised end to end here: ambiguous needs a 30-second publishing lease expiry and held needs an intake policy. No alert delivery, missing-file, capacity, quarantine-scanner or lost-dependency sections, native CI replay, publication, deployment or inference."
+}

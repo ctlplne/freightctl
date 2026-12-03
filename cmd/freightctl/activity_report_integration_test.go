@@ -306,12 +306,12 @@ func TestActivityReportCLIRecountsScopedEventsAgainstHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	var attention store.Attention
-	if json.Unmarshal(out.Bytes(), &attention) != nil || attention.Horizon != 3600 || len(attention.Sections) != 3 {
+	if json.Unmarshal(out.Bytes(), &attention) != nil || attention.Horizon != 3600 || len(attention.Sections) != 5 {
 		t.Fatalf("CLI attention: %s", out.Bytes())
 	}
 	for _, section := range attention.Sections {
 		// The schedule is paused and its only window was signed: nothing is owed.
-		if section.Kind != "credential_expiry" && (!section.Visible || len(section.Items) != 0) {
+		if strings.HasPrefix(section.Kind, "report_") && (!section.Visible || len(section.Items) != 0) {
 			t.Fatalf("CLI attention section %s: %s", section.Kind, out.Bytes())
 		}
 	}

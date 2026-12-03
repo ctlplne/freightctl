@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F640](docs/qualification/evidence/F640-delivery-and-held-attention.json)
+adds blocked, ambiguous and retrying deliveries and held intake files to
+attention, under each domain's existing read authority. A real blocked
+delivery is listed exactly; held/ambiguous paths still need end-to-end cases.
+
 [F639](docs/qualification/evidence/F639-operational-attention.json) adds a
 permission-filtered attention list over HTTPS and CLI. It shows credentials
 expiring within the horizon, report schedules overdue because no worker
