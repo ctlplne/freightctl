@@ -11,7 +11,8 @@ const id = (n) => n.toString(16).padStart(8, "0") + "-1111-4111-8111-11111111111
 const tenant = id(1), partner = id(2), me = id(3);
 // RFC 6238's public seed, the ASCII "1234567890" twice: each half encodes to
 // the same 16 base32 characters.
-const secret = "GEZDGNBVGY3TQOJQ".repeat(2);
+const rfc6238Seed = "GEZDGNBVGY3TQOJQ".repeat(2);
+const secret = rfc6238Seed;
 const codes = Array.from({ length: 10 }, (_, i) => `AAAA-BBBB-CCCC-DDD${"ABCDEFGHIJ"[i]}`);
 const pending = { account_id: me, state: "pending", revision: 1, enrollment_id: id(7), recovery_codes_remaining: 10, failures: 0, last_operation: "enroll", changed_by: me };
 const enrollment = (extra = {}) => ({ status: pending, secret, otpauth_uri: `otpauth://totp/freightctl:ops?algorithm=SHA1&digits=6&issuer=freightctl&period=30&secret=${secret}`, recovery_codes: codes, replayed: false, ...extra });

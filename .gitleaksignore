@@ -10,3 +10,7 @@ fb76c4cbc4fb25ba3bf993ef7d5b8bb8daadc354:cmd/freightctl/as2_preparation_integrat
 # "abcdefghijklmnopqrst", used to prove the decoder refuses a link whose key
 # differs. Not a credential. Bound to the one commit, file, rule and line.
 061a177447104122a2188ebc869984e02f79a26b:web/tests/mfa.test.mjs:generic-api-key:56
+# F672: the same public RFC 6238 seed, written as its repeated 16-character
+# base32 block in the commit that moved it out of a single literal. Bound to
+# that one commit, file, rule and line.
+847ae1133c4f466f07a584ae4d3646896a36e886:web/tests/mfa.test.mjs:generic-api-key:14
