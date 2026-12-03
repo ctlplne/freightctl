@@ -65,32 +65,58 @@ func TestAttentionListsExpiringCredentialsOverdueAndMissedReportsByPermission(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	delivery := &Delivery{ID: secure.NewID(), FileID: file.ID, Definition: json.RawMessage(`{"schema_version":1}`), DefinitionHash: secure.Digest([]byte("attention")), State: "draft", Revision: 1, NextAt: at, Observation: json.RawMessage(`{}`)}
-	if err = tx.SaveDelivery(f.ctx, delivery, 0); err != nil {
-		t.Fatal(err)
+	draft := func(name string) *Delivery {
+		d := &Delivery{ID: secure.NewID(), FileID: file.ID, Definition: json.RawMessage(`{"schema_version":1}`), DefinitionHash: secure.Digest([]byte(name)), State: "draft", Revision: 1, NextAt: at, Observation: json.RawMessage(`{}`)}
+		if err = tx.SaveDelivery(f.ctx, d, 0); err != nil {
+			t.Fatal(err)
+		}
+		return d
 	}
+	delivery, ambiguous, retrying, succeeded := draft("blocked"), draft("ambiguous"), draft("retry"), draft("succeeded")
 	if err = tx.Tx.Commit(f.ctx); err != nil {
 		t.Fatal(err)
 	}
-	for _, next := range []string{"queued", "blocked"} {
-		tx, err = f.db.Begin(f.ctx, f.scope)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := tx.Delivery(f.ctx, delivery.ID, true)
-		if err != nil {
-			t.Fatal(err)
-		}
-		previous := got.Revision
-		got.Revision++
-		got.State = next
-		if err = tx.SaveDelivery(f.ctx, got, previous); err != nil {
-			t.Fatal(next, err)
-		}
-		if err = tx.Tx.Commit(f.ctx); err != nil {
-			t.Fatal(err)
+	// Each step is a journaled, fenced transition checked by the database
+	// trigger, the same path a delivery worker takes.
+	advance := func(d *Delivery, steps ...string) {
+		t.Helper()
+		for _, next := range steps {
+			tx, err := f.db.Begin(f.ctx, f.scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := tx.Delivery(f.ctx, d.ID, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			previous := got.Revision
+			got.Revision++
+			got.State = next
+			switch next {
+			case "staging":
+				now, err := tx.DatabaseTime(f.ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				until := now.Add(30 * time.Second)
+				got.LeaseUntil, got.LeaseOwner = &until, secure.NewID()
+				got.Fence++
+				got.Attempts++
+			case "ambiguous", "succeeded", "retry", "blocked":
+				got.LeaseUntil, got.LeaseOwner = nil, ""
+			}
+			if err = tx.SaveDelivery(f.ctx, got, previous); err != nil {
+				t.Fatal(next, err)
+			}
+			if err = tx.Tx.Commit(f.ctx); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
+	advance(retrying, "queued", "staging", "retry")
+	advance(delivery, "queued", "blocked")
+	advance(ambiguous, "queued", "staging", "publishing", "ambiguous")
+	advance(succeeded, "queued", "staging", "publishing", "succeeded")
 
 	a, err := f.db.Attention(f.ctx, f.scope, 24*time.Hour)
 	if err != nil {
@@ -116,8 +142,13 @@ func TestAttentionListsExpiringCredentialsOverdueAndMissedReportsByPermission(t 
 		t.Fatalf("missed windows: %+v", gone)
 	}
 
+	// Ambiguous first (the receiver may have the file), then blocked, then
+	// retry; a succeeded delivery needs nothing.
 	blocked := sections["delivery_attention"]
-	if !blocked.Visible || len(blocked.Items) != 1 || blocked.Items[0].ResourceID != delivery.ID || blocked.Items[0].Detail != "blocked after 0 attempt(s)" {
+	if !blocked.Visible || len(blocked.Items) != 3 ||
+		blocked.Items[0].ResourceID != ambiguous.ID || blocked.Items[0].Detail != "ambiguous after 1 attempt(s)" ||
+		blocked.Items[1].ResourceID != delivery.ID || blocked.Items[1].Detail != "blocked after 0 attempt(s)" ||
+		blocked.Items[2].ResourceID != retrying.ID || blocked.Items[2].Detail != "retry after 1 attempt(s)" {
 		t.Fatalf("delivery attention: %+v", blocked)
 	}
 	if held := sections["held_files"]; !held.Visible || len(held.Items) != 0 {

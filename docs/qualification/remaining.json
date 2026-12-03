@@ -1473,6 +1473,7 @@
         "docs/qualification/evidence/F640-delivery-and-held-attention.json",
         "docs/qualification/evidence/F641-browser-attention.json",
         "docs/qualification/evidence/F642-held-file-attention.json",
+        "docs/qualification/evidence/F643-delivery-attention-ordering.json",
         "docs/qualification/evidence/F004-virtual-namespace.json",
         "docs/qualification/evidence/F005-sftp-exchange.json",
         "docs/qualification/evidence/F006-upload-checkpoints.json",
@@ -1525,6 +1526,7 @@
         "docs/qualification/evidence/F373-ssh-participant-identity.json"
       ],
       "remaining_details": [
+        "F643 proves delivery_attention ordering (ambiguous, blocked, retry) and attempt counts with real journaled, fenced transitions, and omits succeeded deliveries. A live-worker/stock-receiver attention journey, alert delivery and remaining alert kinds remain owed.",
         "F642 proves held_files end to end with files held and rejected by the real intake policy and check runner: exact state:code details, passed files excluded, no file content, and no cross-account visibility. End-to-end ambiguous/retry delivery ordering, alert delivery and remaining alert kinds remain owed.",
         "F641 adds a browser Attention tab with a strict validator that refuses hidden sections carrying items, proven in Brave with in-memory responses, and prepares a native served-Chrome/PostgreSQL attention phase gated by attention_reads. Native GitHub replay, alert delivery and remaining alert kinds remain owed.",
         "F640 adds delivery_attention (ambiguous/blocked/retry) and held_files (held/rejected/failed checks) to attention under existing domain read authority; a real blocked delivery is listed exactly. End-to-end ambiguous and held cases, alert delivery and remaining alert kinds remain owed.",

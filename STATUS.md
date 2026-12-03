@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F643](docs/qualification/evidence/F643-delivery-attention-ordering.json)
+proves deliveries needing a decision are listed ambiguous first, then blocked,
+then retry, with exact attempt counts; finished deliveries are not listed.
+
 [F642](docs/qualification/evidence/F642-held-file-attention.json) proves
 the held-files attention section with files the real intake checks held and
 rejected. It shows exact state and code, never file contents, and only to

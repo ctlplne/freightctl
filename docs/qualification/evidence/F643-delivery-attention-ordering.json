@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "id": "F643",
+  "observed_at": "2026-12-03",
+  "base_candidate": "5d7545b",
+  "qualification_claim": false,
+  "scope": "Close the F640 gap for delivery attention ordering: prove ambiguous, blocked and retry deliveries are listed in that order with exact attempt counts, and that a succeeded delivery is not listed.",
+  "first_failures": [
+    "No product defect: the extended case passed on its first run against the F640 query. Mutation check: swapping the ambiguous and blocked ranks in the ORDER BY made it fail; restoring the query returned green."
+  ],
+  "contract": "delivery_attention orders ambiguous first (the receiver may or may not have the file, so a person must reconcile it before any resend), then blocked, then retry, and reports 'state after N attempt(s)' from the fenced attempt counter. Succeeded deliveries are omitted.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback with 512 MiB and one CPU, separate per-test database; no model runtime or local inference.",
+    "store": "Four real delivery intents moved through journaled, fenced SaveDelivery transitions checked by the delivery trigger: queued-staging-retry, queued-blocked, queued-staging-publishing-ambiguous and queued-staging-publishing-succeeded. Attention listed exactly ambiguous after 1 attempt(s), blocked after 0 attempt(s), retry after 1 attempt(s), in that order; the F639 credential, overdue and missed assertions and the hidden-section check still passed."
+  },
+  "limits": "Transitions are driven at the store boundary, not by a live delivery worker against a stock receiver. No alert delivery, missing-file, capacity, quarantine-scanner or lost-dependency sections, native CI replay, publication, deployment or inference."
+}
