@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F649](docs/qualification/evidence/F649-ca47a3e-terminal-ci.json) records
+ca47a3e's 18 terminal CI runs: 13 green, 5 long-standing red gates, and no
+new security finding.
+
 [F648](docs/qualification/evidence/F648-dependency-and-capacity-metrics.json)
 adds dependency and capacity signals to metrics: whether PostgreSQL and
 custody storage answer, and how full custody is against its quota.

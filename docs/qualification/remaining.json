@@ -1479,6 +1479,7 @@
         "docs/qualification/evidence/F646-trace-context-logs.json",
         "docs/qualification/evidence/F647-missing-file-attention.json",
         "docs/qualification/evidence/F648-dependency-and-capacity-metrics.json",
+        "docs/qualification/evidence/F649-ca47a3e-terminal-ci.json",
         "docs/qualification/evidence/F004-virtual-namespace.json",
         "docs/qualification/evidence/F005-sftp-exchange.json",
         "docs/qualification/evidence/F006-upload-checkpoints.json",

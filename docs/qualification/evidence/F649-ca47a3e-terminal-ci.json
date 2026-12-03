@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F649",
+  "observed_at": "2026-12-03",
+  "candidate": "ca47a3e0cd5239b152827659f117ef4935ee2a11",
+  "qualification_claim": false,
+  "original_ci": {
+    "total": 18,
+    "terminal": 18,
+    "success": 13,
+    "failure": 5,
+    "passing_run_ids": [47110249823, 47110249728, 47110249854, 47110249757, 47110249939, 47110249750, 47110249918, 47110249722, 47110249912, 47110249779, 47110249944, 47110250007, 47110249934],
+    "failed_runs": [
+      {"id": 47110249838, "name": "Native Linux Go, PostgreSQL and fuzz", "first_gate": "Both architectures failed metadata backup/restore, the all-integration PostgreSQL step, the encrypted FTPS/OpenPGP workflow and the stock FTPS-to-HTTPS-to-SFTP custody step; bounded fuzz passed. Same gates as F634."},
+      {"id": 47110250117, "name": "Native artifact receive browser", "first_gate": "Same receive-browser failure recorded in F634; the F637 schedule and F641 attention phases are not in this candidate."},
+      {"id": 47110249914, "name": "Native independent DAV application", "first_gate": "Both stock rclone source/binary security gates retained exactly GO-2026-5932, GO-2026-6974 and GO-2026-6975."},
+      {"id": 47110249731, "name": "Native Windows and macOS unit checks", "first_gate": "Same platform unit failure recorded in F634."},
+      {"id": 47110249920, "name": "Native FTPS client and independent stock receiver", "first_gate": "Path-triggered workflow; both x86_64 profiles failed the native-stock-receiver command as on every run since 5525129 (recorded in F629)."}
+    ]
+  },
+  "security_triage": "Core correctness and security and source vulnerability configurations passed. The only failed security gate is DAV, whose findings are exactly the three previously recorded rclone advisory IDs. The other four failures are long-standing functional/interoperability gates, not security findings.",
+  "limits": "Five original workflows remain red; their nonsecurity log diagnosis and replay stay owed at FINISH under S003. No run was cancelled, rerun or substituted; no publication, deployment or inference occurred."
+}
