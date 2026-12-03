@@ -5,6 +5,15 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F689](docs/qualification/evidence/F689-approved-script-isolation.json) starts
+W-SCRIPTS ([docs/script-isolation.md](docs/script-isolation.md)): a glovebox
+for legacy scripts. `script-run` opens the box only for the exact script an
+operator approved, in a digest-pinned container with no network, no writable
+walls, no privileges and a fixed allowance of memory, processes, time and
+output; only a completed run produces a file. Process creation now exists only
+in `internal/isolation`, so importers cannot execute what they read. Next: bind
+runs to custody revisions as a workflow processing step with stored approvals.
+
 [F688](docs/qualification/evidence/F688-ldap-directory-sign-in.json) starts
 I-LDAP ([docs/ldap-sign-in.md](docs/ldap-sign-in.md)): the club door checks the
 member list. `POST /v1/ldap/sign-in` asks the directory over TLS 1.3 to check

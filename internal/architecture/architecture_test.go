@@ -4,6 +4,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -43,6 +44,13 @@ func TestCoreImportBoundaries(t *testing.T) {
 				if strings.HasPrefix(rel, "internal/zipcontainer/") && !strings.HasSuffix(rel, "_test.go") && (name == "os" || strings.HasPrefix(name, "os/") || name == "net" || strings.HasPrefix(name, "net/") || name == "path/filepath") {
 					t.Errorf("%s may only read supplied document streams,not host files,processes or networks", rel)
 				}
+				// Only the isolated runner starts processes, and only for an
+				// operator-approved script by digest. Importers, migration plans,
+				// AI assistance and every other package cannot execute what they
+				// read.
+				if name == "os/exec" && !strings.HasSuffix(rel, "_test.go") && !strings.HasPrefix(rel, "internal/isolation/") {
+					t.Errorf("%s may not start processes; approved scripts run only through internal/isolation", rel)
+				}
 				if strings.HasPrefix(rel, "internal/assistance/") && !strings.HasSuffix(rel, "_test.go") && name == "os/exec" {
 					t.Errorf("%s may not launch model runtimes or shell tools", rel)
 				}
@@ -57,6 +65,32 @@ func TestCoreImportBoundaries(t *testing.T) {
 				}
 				if strings.HasPrefix(name, "golang.org/x/crypto/openpgp") {
 					t.Errorf("%s imports unmaintained OpenPGP (GO-2026-5932): %s", rel, name)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Process creation that does not go through os/exec is refused outright in
+// product code, so the os/exec boundary above cannot be sidestepped.
+func TestNoOtherProcessCreation(t *testing.T) {
+	root := filepath.Join("..", "..")
+	for _, directory := range []string{"internal", "cmd"} {
+		err := filepath.WalkDir(filepath.Join(root, directory), func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			src, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			for _, call := range []string{"os.StartProcess(", "syscall.ForkExec(", "syscall.Exec(", "unix.Exec(", "syscall.StartProcess("} {
+				if strings.Contains(string(src), call) {
+					t.Errorf("%s creates a process with %s", path, call)
 				}
 			}
 			return nil

@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F689",
+  "observed_at": "2026-12-04",
+  "base_candidate": "275e5ec",
+  "qualification_claim": false,
+  "scope": "Start W-SCRIPTS: script-run executes one operator-approved script (exact SHA-256) over one input in a digest-pinned container with explicit network, filesystem, identity and resource rights; output is published only on completion; only internal/isolation may start processes, so imports cannot execute scripts.",
+  "first_failures": [
+    "The first probe expected only lo in /sys/class/net; Docker Desktop's kernel lists inert tunnel stub devices in an empty network namespace, so the check now asserts zero routes and zero non-loopback addresses.",
+    "The first fork-storm case expected a completed run; ash itself aborts (exit 2, 'can't fork') at the process limit, so the case now asserts a failed run with the fork diagnostic and no output.",
+    "The first mutation pass left two survivors: enabling exec on /tmp (busybox copied as 'bb' refused to run for an unrelated reason) and a writable input mount (file mode alone blocked writes). The probe now runs the copy as /tmp/true and reads the mount options from /proc/mounts; both mutations and a writable-script mutation are killed.",
+    "Probing showed Docker's default /dev/shm is a 64 MiB writable tmpfs outside the scratch allowance; it is now capped at 1 MiB and probed."
+  ],
+  "contract": "Approval (strict JSON): name, script_sha256, image by digest, absolute interpreter, fixed arguments, approver, reason, capabilities {network: none} only, limits for memory, CPUs, processes, timeout, scratch, input and output bytes. Run: read and compare the script once (constant time), stage the checked copy and a bounded copy of the input read-only, require the image locally by digest (--pull never), run as 65534 with --network none, --read-only, noexec /tmp tmpfs, 1 MiB /dev/shm, --cap-drop ALL, no-new-privileges, memory without swap, CPUs, pids, nofile and a wall-clock kill; read stdout up to the output limit (exceeding kills), keep 4 KiB of stderr; state completed/failed/resource_exceeded/timed_out/output_exceeded; create the output exclusively only for completed; report binds approval, script, image, input and output digests. Architecture: os/exec only in internal/isolation; os.StartProcess, syscall.Exec/ForkExec and unix.Exec refused in product code.",
+  "focused_green": {
+    "environment": "Shared development Mac; stock Docker Desktop engine; the local stock alpine image addressed only by its repository digest (alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf); task-owned containers named freightctl-script-*, removed by --rm and checked absent afterwards. No PostgreSQL needed for this slice. No inference.",
+    "process": "TestApprovedScriptsRunSealedInStockDocker (tag isolationpeer): a transform's output and report digests; an inside-the-box probe prints uid 65534, CapEff and CapBnd zero, NoNewPrivs 1, read-only root (/var/tmp unwritable), /dev/shm refusing 2 MB, /approved/script and /in/input mounted ro, noexec scratch, no network with zero routes and addresses, host canary file invisible and host environment unset; a tampered script is refused before any container; a 120 MB shell variable gives resource_exceeded; a 64-process fork storm fails with the shell's fork diagnostic; sleep 60 under a 3 s timeout gives timed_out; 3 MB of output under a 1 MiB limit gives output_exceeded; exit 3 gives failed with diagnostics; 2 KiB input over a 1 KiB limit and an absent image digest are refused; none of these publish output and no container remains. TestScriptRunCommandPublishesOnlyCompletedRuns: the built command exits zero with the output for a completed run and non-zero with no output for a failed one.",
+    "unit": "internal/isolation: 14 approval refusals (tag image, network or extra capability, unknown privileged field, relative or traversing interpreter, digest shape, limits, empty approver, NUL argument, trailing document) and the bounded output buffer. internal/architecture: process creation only in internal/isolation; a planted os/exec import in internal/portability is reported.",
+    "mutations": "Killed (13): bridge network, no --read-only, root user, no --cap-drop, exec /tmp, default /dev/shm, pids 512, memory 1 GiB, no timeout, no digest check, writable input mount, writable script mount; plus the architecture boundary against a planted os/exec import.",
+    "log": {
+      "sha256": "5b89b9b47617a7d054198e4d16381b5e99a019b060c0337cadaee229a8dfff3d",
+      "bytes": 728
+    }
+  },
+  "limits": "CLI only over local files (no custody revision binding, workflow processing step, API or browser view yet); approvals are operator-reviewed files, not stored, versioned and approved in PostgreSQL; network none is the only capability; one input and one output; Docker default seccomp only (no gVisor/Kata); no MOVEit Automation comparison, native CI replay, publication, deployment or inference."
+}
