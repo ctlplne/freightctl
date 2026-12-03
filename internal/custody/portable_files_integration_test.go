@@ -119,3 +119,65 @@ func TestPortableRestoreBindsSourceToOrdinaryCreateAndReplay(t *testing.T) {
 		t.Fatal("restore acceptance lacked one exact immutable origin", count, err)
 	}
 }
+
+// TestPortableRestoreCannotResurrectRetentionDeletedBytes: a backup must not
+// quietly undo a retention deletion. After this partner deletes a revision's
+// bytes, a fresh restore of that exact revision into the same partner is
+// refused before any byte is staged; a restore receipt from before the
+// deletion still replays, and another partner's restore is that custodian's
+// own decision because this partner's tombstones are invisible there.
+func TestPortableRestoreCannotResurrectRetentionDeletedBytes(t *testing.T) {
+	f := setup(t)
+	source := accept(t, f, "resurrection-source", []byte("bytes the owner later deleted"))
+	var archive bytes.Buffer
+	report, err := f.service.PreparePortableFiles(f.ctx, f.a, []string{source.ID}, &archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restore := func(scope store.Scope, key, path string) (*store.File, bool, error) {
+		t.Helper()
+		member, err := portability.VerifySelectedFile(bytes.NewReader(archive.Bytes()), int64(archive.Len()), report.ArchiveSHA256, source.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.service.RestorePortableFile(f.ctx, scope, key, path, member)
+	}
+	early, replayed, err := restore(f.a, "restore-before-deletion", "/early.txt")
+	if err != nil || replayed {
+		t.Fatal("restore before deletion refused", err)
+	}
+	if r, err := f.service.DeleteFile(f.ctx, f.a, "delete-source", source.ID, "operator"); err != nil || r.Deletion.State != "deleted" {
+		t.Fatal("source deletion failed", r, err)
+	}
+	counts := func(scope store.Scope) [2]int {
+		t.Helper()
+		tx, err := f.db.Begin(f.ctx, scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Tx.Rollback(f.ctx)
+		var n [2]int
+		if err = tx.Tx.QueryRow(f.ctx, `SELECT (SELECT count(*) FROM files),(SELECT count(*) FROM events WHERE kind='PortableFileRecovered')`).Scan(&n[0], &n[1]); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := counts(f.a)
+	if _, _, err = restore(f.a, "restore-after-deletion", "/again.txt"); !errors.Is(err, store.ErrFileDeleted) {
+		t.Fatal("restore resurrected retention-deleted bytes", err)
+	}
+	if after := counts(f.a); after != before {
+		t.Fatalf("refused restore left traces: %v -> %v", before, after)
+	}
+	if _, err = f.service.StatPath(f.ctx, f.a, "/again.txt"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal("refused restore published a path", err)
+	}
+	// The earlier receipt replays: it describes a copy made before the deletion.
+	if again, replayed, err := restore(f.a, "restore-before-deletion", "/early.txt"); err != nil || !replayed || again.ID != early.ID {
+		t.Fatal("pre-deletion restore receipt no longer replays", err)
+	}
+	// Another partner cannot see this partner's tombstones; its restore is its own decision.
+	if other, _, err := restore(f.b, "restore-elsewhere", "/elsewhere.txt"); err != nil || other.SHA256 != source.SHA256 {
+		t.Fatal("restore into another partner refused", err)
+	}
+}

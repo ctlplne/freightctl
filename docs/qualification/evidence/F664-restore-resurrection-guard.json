@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F664",
+  "observed_at": "2026-12-03",
+  "base_candidate": "14c4435",
+  "qualification_claim": false,
+  "scope": "Audit the backup boundary of retention deletion: find every path that can bring deleted bytes back, and stop the one freightctl controls. A portable bundle restore into the same partner could re-accept a revision whose bytes that partner had deleted under retention, as a new file ID, quietly undoing the deletion.",
+  "first_failures": [
+    "Audit: custody.Service.RestorePortableFile accepted the verified archive member through ordinary intake and only appended PortableFileRecovered; nothing consulted file_deletions. The new integration test, run before the guard, restored a deleted revision into the same partner successfully (mutations R1/R3 reproduce that state and fail the test).",
+    "The first test draft used deletion reason privacy, which the retention contract does not accept (invalid retention command); it now uses operator."
+  ],
+  "contract": "accept() with a recovery source calls store.Transaction.RefuseDeletedRecovery after the idempotency replay and before any copy source, path preparation, capacity lock or staging. When the source tenant and partner equal the caller's, it takes pg_advisory_xact_lock(hashtextextended(tenant:partner:retention)), the same lock deletion takes, then refuses with ErrFileDeleted if file_deletions holds the source file in any state. file_deletions row security is tenant and partner scoped without an actor restriction, so every writer in the partner sees the tombstone. Other tenants or partners return without a check, because their tombstones are invisible by design.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL16 freightctl-postgres-v1 on loopback; real custody directory; no inference.",
+    "integration": "TestPortableRestoreCannotResurrectRetentionDeletedBytes: a restore made before the deletion succeeds; DeleteFile removes the source; a fresh same-partner restore is refused with ErrFileDeleted and leaves the files count, PortableFileRecovered count and destination path unchanged; the pre-deletion receipt still replays the same file; a restore into another partner succeeds. TestPortableRestoreBindsSourceToOrdinaryCreateAndReplay still passes.",
+    "mutations": "Three mutations were caught: guard removed, scope comparison inverted, and guard skipped."
+  },
+  "audit": {
+    "guarded": "Portable bundle restore into the same partner.",
+    "detected": "Custody objects reappearing after a filesystem restore while the journal still records the deletion: reconcile reports deleted_bytes_present (F657).",
+    "outside_custody": "Whole-system restores from before the deletion (they lose the tombstone too), restores into other tenants or partners, earlier exported bundles, delivered copies and physical remnants. docs/retention.md says so and asks operators to re-apply later deletions after a whole-system restore."
+  },
+  "limits": "No exportable deletion ledger exists yet to re-apply deletions automatically after a whole-system restore. The concurrency argument rests on the shared advisory lock and is not exercised by a racing test. Linux and Windows native runs, publication, deployment and inference are not covered."
+}

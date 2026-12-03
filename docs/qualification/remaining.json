@@ -145,9 +145,11 @@
         "docs/qualification/evidence/F657-retention-legal-hold-deletion.json",
         "docs/qualification/evidence/F658-browser-retention.json",
         "docs/qualification/evidence/F659-mcp-retention-tools.json",
-        "docs/qualification/evidence/F660-retention-expiry-sweep.json"
+        "docs/qualification/evidence/F660-retention-expiry-sweep.json",
+        "docs/qualification/evidence/F664-restore-resurrection-guard.json"
       ],
       "remaining_details": [
+        "F664 audits the backup boundary: a portable bundle restore into the same partner can no longer re-accept a revision whose bytes that partner deleted. The check shares deletion's retention lock and runs before staging; earlier receipts still replay and other partners decide for themselves. Reconcile already flags deleted bytes reappearing on disk. Whole-system restores, an exportable deletion ledger and native platform runs remain owed.",
         "F660 proves the retention expiry sweep: with simulated passage of time, it deletes the aged plain file and leaves held and in-use aged files alone, and a repeat does nothing.",
         "F659 gives agents six retention MCP tools under their own credential (exchange-tools-v23, 53 tools); deletion must name the file's SHA-256 and the database re-checks holds, period and use. The stock Go MCP client journey passes on real PostgreSQL; the expiry sweep stays operator-only.",
         "F658 puts retention in the browser: policy, one-file view, legal holds and confirmed deletion, with exact decoders and keys bound to the account and the command's meaning. 294 web tests and a real-renderer harness pass with in-memory responses; a native served-browser/PostgreSQL phase and MCP tools remain owed.",

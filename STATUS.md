@@ -5,6 +5,12 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F664](docs/qualification/evidence/F664-restore-resurrection-guard.json)
+stops a backup from quietly undoing a deletion. Restoring a carried bundle
+into the same partner is refused for a file whose bytes that partner deleted,
+before anything is stored. Whole-system restores from before a deletion still
+bring the bytes back, so operators must re-apply later deletions.
+
 [F663](docs/qualification/evidence/F663-outbound-trace-propagation.json)
 writes the trace number on outgoing parcels too. Deliveries, WebDAV
 collection reads and AS2 receipt callbacks send a `traceparent`, so the

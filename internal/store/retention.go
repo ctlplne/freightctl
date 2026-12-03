@@ -719,6 +719,33 @@ func (s *Store) ExpiredFiles(ctx context.Context, scope Scope, limit int) ([]str
 	return ids, t.Tx.Commit(ctx)
 }
 
+// RefuseDeletedRecovery refuses restoring, into this same partner, a source
+// revision whose bytes this partner deleted under retention (in any phase).
+// It takes the partner's retention lock first, so a deletion running at the
+// same moment either finishes before this check sees it or waits until the
+// restore commits and then treats the restored copy as a separate file.
+// Another partner's or tenant's deletions are not visible here (row security)
+// and a restore there is that custodian's own decision.
+func (t *Transaction) RefuseDeletedRecovery(ctx context.Context, sourceTenant, sourcePartner, sourceFile string) error {
+	if sourceTenant != t.Scope.Tenant || sourcePartner != t.Scope.Partner {
+		return nil
+	}
+	if !ValidID(sourceFile) {
+		return ErrRetentionInput
+	}
+	if _, err := t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, t.Scope.Tenant+":"+t.Scope.Partner+":retention"); err != nil {
+		return err
+	}
+	deleted, err := t.fileDeleted(ctx, sourceFile)
+	if err != nil {
+		return err
+	}
+	if deleted {
+		return ErrFileDeleted
+	}
+	return nil
+}
+
 func (t *Transaction) fileDeleted(ctx context.Context, id string) (bool, error) {
 	var deleted bool
 	err := t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM file_deletions WHERE file_id=$1)`, id).Scan(&deleted)

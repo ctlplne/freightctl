@@ -98,12 +98,31 @@ different meaning is refused with `409 idempotency_conflict`. The contract is
 [docs/api/retention.openapi.json](api/retention.openapi.json); a test keeps
 its paths and schemas equal to the registered routes and Go types.
 
+## Portable bundle restores
+
+A portable bundle (`bundle-export`) is a backup you can carry. Each restored
+file remembers which tenant, partner and file it came from. Think of it as a
+spare key with a tag saying which door it opens: if that door was bricked up
+on purpose, the spare key must not open it again.
+
+`bundle-restore` into the same partner is refused with `file bytes were
+deleted under retention` when that partner deleted the source revision's
+bytes, in either deletion phase. The
+check runs before any byte is staged and under the same per-partner retention
+lock as deletion, so a deletion running at the same moment cannot slip
+between check and commit. A restore receipt recorded before the deletion
+still replays, because it describes a separate copy made earlier; delete
+that copy on its own if it must go too. Another partner or tenant cannot see
+this partner's deletions, so a restore there is that custodian's decision.
+
 ## What this does not promise
 
 - **Backups.** Backups taken before the deletion still hold the bytes until
   their own retention ends. Restoring one brings back files the journal
   says were deleted. Reconcile flags them as `deleted_bytes_present`; delete
-  them again.
+  them again. A whole-system restore from before the deletion also loses the
+  deletion record itself, so re-apply later deletions from your own record of
+  them. Portable bundle restores into the same partner are refused (above).
 - **Physical erasure.** This is logical deletion, not secure erasure.
   Copy-on-write filesystems, snapshots, SSD wear levelling and remapped
   blocks can keep physical remnants. Use encrypted storage with key

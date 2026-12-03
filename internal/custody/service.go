@@ -133,6 +133,14 @@ func (s *Service) accept(ctx context.Context, scope store.Scope, key string, siz
 			return nil, false, err
 		}
 	}
+	if recovery != nil {
+		// A backup must not quietly undo a retention deletion: restoring the
+		// very revision whose bytes this partner deleted is refused. A
+		// receipt recorded before the deletion still replays above.
+		if err = t.RefuseDeletedRecovery(ctx, recovery.Tenant, recovery.Partner, recovery.Revision.ID); err != nil {
+			return nil, false, err
+		}
+	}
 	if copySource != nil {
 		reader, openErr := copySource.open(ctx, t, s)
 		if openErr != nil {
