@@ -2282,13 +2282,15 @@
         "docs/qualification/evidence/F567-original-as2-receipt-and-restore.json",
         "docs/qualification/evidence/F568-terminal-as2-and-revocation-fast-forward.json",
         "docs/qualification/evidence/F570-native-recipient-revocation-replay.json",
-        "docs/qualification/evidence/F572-original-as2-closure-and-guard-refusal.json"
+        "docs/qualification/evidence/F572-original-as2-closure-and-guard-refusal.json",
+        "docs/qualification/evidence/F670-collection-overwrite-postgresql-runs.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
         "docs/qualification/artifact-exchange.json"
       ],
       "remaining_details": [
+        "F670 runs F425's prepared collection-overwrite journeys unchanged on real PostgreSQL: API move, full copy and shallow copy replace whole targets with no merge and refuse missing management, private or read-only targets, stale/wrong/absent/ABA identities, overlap and combined capacity, and a revoked member blocks the overwrite. CLI tree overwrite and its sibling namespace qualifications pass, as do the affected WebDAV move/copy/delete/replacement and MCP namespace-receipt journeys. Stock curl, the CLI journey's XLSX-dependent remainder and native platforms remain owed.",
         "Implement and qualify AX01-AX08 and the three engineering profiles using existing custody, identity, workflow, approval, intent and receipt services.",
         "Canonical request/receive/receipt and initial custody-poll adapter contracts are implemented. Qualify a two-agent exact-byte exchange and separately authorized reply with ordinary credentials and inference disabled.",
         "Qualify human/system ingress, governed source collection and independently verified agent-to-system onward delivery. Every handoff requires current permission; notification never grants retrieval or forwarding.",

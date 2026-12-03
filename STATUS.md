@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F670](docs/qualification/evidence/F670-collection-overwrite-postgresql-runs.json)
+runs the collection-overwrite journeys that F425 could only compile, now on
+real PostgreSQL. Whole-folder replacement over API and CLI passes with no
+merge, and every refusal leaves both folders untouched.
+
 [F669](docs/qualification/evidence/F669-worker-trace-logging.json)
 gives workers a tracking number you can see. A delivery worker or canary run
 can log and export each outbound attempt with its `trace_id`. Search the

@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "F670",
+  "observed_at": "2026-12-03",
+  "base_candidate": "becadf5",
+  "qualification_claim": false,
+  "scope": "Turn F425's prepared collection-overwrite proofs into observed runtime outcomes. When F425 was written there was no local PostgreSQL, so its API and CLI journeys were only compiled. They now ran unchanged on real PostgreSQL and custody at becadf5, together with the neighbouring WebDAV move, copy, delete, conditional-replacement and namespace-receipt journeys F425 listed as affected.",
+  "first_failures": [
+    "TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload stopped at exchanges_integration_test.go:484 with 'actual stock XLSX sources required'. That is the JSON-intake step after every namespace qualification, and it needs the stock XLSX fixtures only CI supplies. The CLI copy, copy-overwrite, properties, tree-move and tree-overwrite qualifications before it ran and passed; nothing was changed to get past the prerequisite."
+  ],
+  "contract": "Unchanged from F425: explicit Overwrite:T with exact source and destination namespace UUID:revision pairs; MOVE needs read/list/manage_paths, COPY adds write; whole-target removal with no merge; exact events and one private receipt; the combined 1000-entry bound and projected quota are checked before any transition.",
+  "focused_green": {
+    "environment": "Task-owned PostgreSQL 16 freightctl-postgres-v1 on loopback; real custody directories; real HTTPS httptest servers; the real CLI run() entry point; the stock Go MCP SDK client; no inference.",
+    "api": "TestWebDAVCollectionOverwritePinsBothTreesAndCommitsNoMergeAtomically passes for move, copy-full and copy-shallow. It refuses: missing management (403); a private target despite a readable outside alias (403); a read-only target member (403); stale, wrong and absent target identities (412); overlap in both directions (403/412); a recreated same-revision ABA target (412); and combined capacity (507). Replacement then fits at a lowered full quota and commits with no merge. TestWebDAVCollectionOverwriteCannotRemoveAnUnavailableTargetMember passes: a released-then-revoked target file blocks the overwrite with nothing changed.",
+    "cli": "Inside TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload on real PostgreSQL, qualifyNamespaceTreeOverwriteCLI passes. It checks: the ordinary writer is refused; full and shallow COPY and MOVE replace exactly with their identities; old destination members are not merged; the source property snapshot is kept; shallow copies exclude children; member custody is equal; old destination custody stays readable; historical commit recovery is exact; COPY leaves the source and MOVE removes it. The earlier qualifyNamespaceCopyCLI, qualifyNamespaceCopyOverwriteCLI, qualifyNamespacePropertiesCLI and qualifyNamespaceTreeMoveCLI also pass.",
+    "affected": "Also pass: TestWebDAVCollectionCopySeparatesMappingsAndPreservesExactPropertiesAndCustody, TestWebDAVCollectionDeleteIsWholeAtomicAndRetainsImmutableCustody, TestWebDAVCollectionMoveIsCompleteAtomicAuthorizedAndPreservesCustody, TestWebDAVFileCopyRequiresReadWriteVerifiedCustodyAndIndependentMappings, TestWebDAVFileCopyOverwriteRequiresManagementVerifiedBytesAndAtomicCapacity, TestWebDAVCollectionCreationUsesOrdinaryNamespaceAuthorityAndOriginalReceipts, TestWebDAVFileMoveOverwriteRequiresTargetAuthorityAndAtomicReceipt, TestWebDAVConditionalReplacementPinsIdentityRaceAndHeldRelease and TestMCPStockClientRecoversMetadataOnlyNamespaceReceiptWithoutRepeatingDelete."
+  },
+  "limits": "Stock curl overwrite (TestWebDAVNativeStockCurlDiscoveryInterruptedReadAndExactResume requires GitHub Actions on Linux), the rest of the CLI journey after the XLSX prerequisite, outbound stock DAV servers, independent DAV applications and native Linux and Windows runs remain owed. This is one macOS host, not a native platform qualification."
+}
