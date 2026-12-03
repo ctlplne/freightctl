@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "id": "F662",
+  "observed_at": "2026-12-03",
+  "candidate": "4dd06c3b087ab0d3a731d8ae404f0f74a63f2a2e",
+  "qualification_claim": false,
+  "original_ci": {
+    "total": 19,
+    "terminal": 19,
+    "success": 14,
+    "failure": 5,
+    "passing_run_ids": [
+      47124554255,
+      47124554256,
+      47124554266,
+      47124554277,
+      47124554285,
+      47124554312,
+      47124554322,
+      47124554325,
+      47124554367,
+      47124554383,
+      47124554451,
+      47124554547,
+      47124554586,
+      47124554800
+    ],
+    "failed_runs": [
+      {
+        "id": 47124554309,
+        "name": "Native FTPS client and independent stock receiver",
+        "first_gate": "Same native-stock-receiver signature as every run since 5525129 (F629): failed_tls_probes explicit-refuse-tls12 under the crypto-policy profile. No TLS code changed in this candidate."
+      },
+      {
+        "id": 47124554342,
+        "name": "Native Windows and macOS unit checks",
+        "first_gate": "windows-amd64 failed only the retained TestStockAS2ReceiptRouteUsesExactPinnedPath; TestCoreImportBoundaries no longer fails. macos-arm64 never ran a step: it waited 27 minutes under its job-level concurrency group and was then cancelled by Actions, not by this task, so macOS is unobserved for this candidate."
+      },
+      {
+        "id": 47124554343,
+        "name": "Native independent DAV application",
+        "first_gate": "Both stock rclone source/binary security gates retained exactly GO-2026-5932, GO-2026-6974 and GO-2026-6975."
+      },
+      {
+        "id": 47124554401,
+        "name": "Native artifact receive browser",
+        "first_gate": "Same 'Actual recipient UI, exact bytes, unrelated user and endpoint revocation' step failure recorded in F634, F649 and F656."
+      },
+      {
+        "id": 47124554788,
+        "name": "Native Linux Go, PostgreSQL and fuzz",
+        "first_gate": "Both architectures failed the same four steps as F634, F649 and F656: metadata backup/restore, the all-integration PostgreSQL step, the encrypted FTPS/OpenPGP workflow and stock FTPS-to-HTTPS-to-SFTP custody; bounded fuzz passed. TestCoreImportBoundaries now passes on both, confirming a9692f5. Every failing test is in internal/workflow and stops at one line: 'receiver table observation incomplete 85'. Root cause (found while triaging, repair deferred to FINISH under S003): snapshotReceiverReads in internal/workflow/ftps_delivery_integration_test.go hard-codes 82 public tables besides events ('Migration 82'); every later migration made the lost-reply and ambiguous-readback snapshots refuse before asserting anything. Schema 87 has 89. It is a stale test constant, not a product or security fault, and it hides whatever those recovery assertions would show."
+      }
+    ]
+  },
+  "confirmed_by_green": "Core correctness and security is green, so the F656 gofmt stop and the a9692f5 import-boundary fix are confirmed natively. Stock Prometheus and OpenTelemetry observability is green: digest-pinned promtool, Prometheus, Grafana, Alertmanager and the OpenTelemetry Collector accepted the F650-F655 rules, dashboard, routing and span export, including the FreightctlDependencyDown page and the attention scrape.",
+  "security_triage": "No new security failure. Core correctness and security (gitleaks, govulncheck reachability, npm audit, import boundaries, records) and source vulnerability configurations passed. The DAV security gate holds exactly the three previously recorded rclone advisories. The remaining reds are retained functional and interoperability gates with unchanged signatures.",
+  "limits": "Five original workflows remain red. Their repair is owed at FINISH under S003; the internal/workflow receiver-snapshot constant is diagnosed but not yet changed. This candidate predates retention (F657-F660), the transfer canary (F661) and outbound trace propagation, which need their own native runs. No run was cancelled, rerun or substituted; no publication, deployment or inference."
+}

@@ -1985,7 +1985,8 @@
         "docs/qualification/evidence/F654-alertmanager-delivery.json",
         "docs/qualification/evidence/F655-attention-metrics-alerts.json",
         "docs/qualification/evidence/F656-b1ec5e4-terminal-ci.json",
-        "docs/qualification/evidence/F661-transfer-canary.json"
+        "docs/qualification/evidence/F661-transfer-canary.json",
+        "docs/qualification/evidence/F662-4dd06c3-terminal-ci.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"

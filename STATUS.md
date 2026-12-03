@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F662](docs/qualification/evidence/F662-4dd06c3-terminal-ci.json) records
+the 19 finished CI runs for 4dd06c3: 14 green, 5 red, nothing new on security.
+The stock Prometheus, Grafana, Alertmanager and Collector run is green. The
+long-red Linux FTPS recovery tests all stop at one stale count: a test expects
+82 database tables and there are now 89, so it never reaches its real checks.
+That fix waits for the finishing pass.
+
 [F661](docs/qualification/evidence/F661-transfer-canary.json) adds a
 transfer canary, so "the server is up" and "a file can move" are measured
 separately. `freightctl transfer-canary` posts fresh random bytes through the
