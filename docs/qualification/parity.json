@@ -94,7 +94,8 @@
       "state": "implementing",
       "evidence": [
         "docs/qualification/evidence/F007-outbound-intents.json",
-        "docs/qualification/evidence/F008-versioned-workflows.json"
+        "docs/qualification/evidence/F008-versioned-workflows.json",
+        "docs/qualification/evidence/F697-remote-sftp-openssh.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -3325,8 +3326,10 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J03",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F697-remote-sftp-openssh.json"
+      ],
       "qualification_blockers": [
         "Authorized SFTPGo installation and exact edition/version for observed comparison"
       ]

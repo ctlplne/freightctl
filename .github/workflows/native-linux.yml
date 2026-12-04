@@ -207,6 +207,16 @@ jobs:
       - name: FTPS client stock receiver profile against pure-ftpd
         if: ${{ !cancelled() && steps.pureftpd.outcome == 'success' }}
         run: python3 scripts/pureftpd-stock-receiver.py
+      - name: Remote SFTP storage against stock OpenSSH with outage and lost-reply recovery
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' && steps.stock_clients.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,sshpeer -count=1 -p 1 -race -v \
+            -run '^TestRemoteSFTPStorageStockOpenSSHIdentityBytesOutageAndRecovery$' ./internal/workflow
       - name: Remote FTPS storage and AS3 sending against stock pure-ftpd
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' && steps.pureftpd.outcome == 'success' }}
         env:

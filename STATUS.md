@@ -5,6 +5,15 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F697](docs/qualification/evidence/F697-remote-sftp-openssh.json) starts
+C-REMOTE-SFTP ([outbound SFTP](docs/protocols/outbound-sftp.md#remote-sftp-storage-against-stock-openssh-f697)):
+the same back-of-the-locker check against stock OpenSSH. A server with the
+wrong key gets nothing. A name already taken is never overwritten. When the
+line drops mid-upload, nothing was published, so freightctl waits its
+backoff and tries again under a new name, keeping the broken copy. When only
+the "done" answer is lost, it stays unsure, never resends, and a look-only
+check confirms the exact file. Three mutations were killed.
+
 [F696](docs/qualification/evidence/F696-remote-ftps-pureftpd.json) starts
 C-REMOTE-FTP ([FTPS sending](docs/protocols/ftps-sending.md#independent-receiver-stock-pure-ftpd-f696)):
 the FTPS delivery now meets a server freightctl did not write. Stock

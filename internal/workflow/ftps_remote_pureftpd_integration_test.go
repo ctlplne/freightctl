@@ -9,14 +9,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -96,16 +94,6 @@ func (p *remoteFTPD) tree(t *testing.T) map[string]string {
 		t.Fatal(err)
 	}
 	return out
-}
-
-func freeTCPPort(t *testing.T) int {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port
 }
 
 type remoteFTPSKit struct {
@@ -211,79 +199,6 @@ func (k *remoteFTPSKit) definition(address, mode string) delivery.FTPSDefinition
 	}
 }
 
-// replyCutProxy relays one FTPS control connection to the server and closes
-// it, instead of relaying, the first time the server answers after cut()
-// becomes true. TLS stays end to end: the proxy never sees a command, only
-// that the server spoke. Data connections go straight to the server.
-type replyCutProxy struct {
-	net.Listener
-	target string
-	cut    atomic.Pointer[func() bool]
-	fired  atomic.Bool
-	wg     sync.WaitGroup
-}
-
-func newReplyCutProxy(t *testing.T, target string) *replyCutProxy {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := &replyCutProxy{Listener: l, target: target}
-	p.wg.Add(1)
-	go func() {
-		defer p.wg.Done()
-		for {
-			client, err := l.Accept()
-			if err != nil {
-				return
-			}
-			server, err := net.Dial("tcp", target)
-			if err != nil {
-				client.Close()
-				continue
-			}
-			p.wg.Add(2)
-			go func() { defer p.wg.Done(); io.Copy(server, client); server.Close() }()
-			go func() {
-				defer p.wg.Done()
-				defer client.Close()
-				buf := make([]byte, 32<<10)
-				for {
-					n, err := server.Read(buf)
-					if n > 0 {
-						if f := p.cut.Load(); f != nil && !p.fired.Load() && (*f)() && p.fired.CompareAndSwap(false, true) {
-							server.Close()
-							return
-						}
-						if _, werr := client.Write(buf[:n]); werr != nil {
-							return
-						}
-					}
-					if err != nil {
-						return
-					}
-				}
-			}()
-		}
-	}()
-	t.Cleanup(func() { l.Close(); p.wg.Wait() })
-	return p
-}
-
-func (p *replyCutProxy) after(f func() bool) { p.cut.Store(&f) }
-
-func observationCode(t *testing.T, d *store.Delivery) string {
-	t.Helper()
-	var o struct {
-		Code string `json:"code"`
-	}
-	if err := json.Unmarshal(d.Observation, &o); err != nil {
-		t.Fatal(err)
-	}
-	return o.Code
-}
-
 func queueRemoteFTPS(t *testing.T, f *fixture, s *delivery.Service, spec delivery.FTPSDefinition, file *store.File, key string) *store.Delivery {
 	t.Helper()
 	r := delivery.Request{FileID: file.ID, Directory: "/inbox", Filename: "payroll.csv", FTPS: &spec}
@@ -296,27 +211,6 @@ func queueRemoteFTPS(t *testing.T, f *fixture, s *delivery.Service, spec deliver
 		t.Fatal(err)
 	}
 	return queued.Delivery
-}
-
-func acceptRemotePayload(t *testing.T, f *fixture, name string, data []byte) *store.File {
-	t.Helper()
-	file, _, err := f.s.Custody.Accept(f.ctx, f.scope, name, int64(len(data)), secure.Digest(data), bytes.NewReader(data))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return file
-}
-
-// remotePayload holds bytes FTP or a text-mode client would be tempted to
-// change: CRLF, bare LF and CR, NUL and every other byte value.
-func remotePayload(size int) []byte {
-	out := make([]byte, 0, size)
-	seed := []byte("account,amount\r\n0001,1.01\n0002,2.02\r\x00")
-	for i := 0; len(out) < size; i++ {
-		out = append(out, seed...)
-		out = append(out, byte(i))
-	}
-	return out[:size]
 }
 
 func requireRemoteBytes(t *testing.T, p *remoteFTPD, name string, want []byte) {
