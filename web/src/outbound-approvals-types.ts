@@ -33,7 +33,8 @@ export interface DispatchEffect {
     | "nats-jetstream"
     | "as1-smtps"
     | "as3-ftps"
-    | "s3";
+    | "s3"
+    | "azure-blob";
   address: string;
   user: string;
   directory: string;
@@ -52,6 +53,25 @@ export interface DispatchEffect {
   as1?: AS1ReviewEffect;
   as3?: AS3ReviewEffect;
   s3?: S3ReviewEffect;
+  azure_blob?: AzureBlobReviewEffect;
+}
+export interface AzureBlobReviewEffect {
+  profile: "freightctl-azure-blob-block-v1";
+  server_name: string;
+  ca_sha256: string;
+  ca_reference_sha256: string;
+  sas_reference_sha256: string;
+  account: string;
+  container: string;
+  prefix: string;
+  receiver_contract: {
+    schema_version: 1;
+    document_sha256: string;
+    visibility: "put-block-list";
+    overwrite: "if-none-match";
+    duplicates: "blob-names-delivery-id";
+    receipt: "metadata-and-full-readback";
+  };
 }
 export interface S3ReviewEffect {
   profile: "freightctl-s3-multipart-v1";
@@ -211,7 +231,7 @@ export interface DispatchSelection {
   reviewer_id: string;
 }
 export interface DispatchDefinition {
-  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
   author_id: string;
   authority_revision: number;
   reviewer_id: string;
@@ -1168,6 +1188,111 @@ function s3Key(key: string): boolean {
       .every((part) => s3Segment.test(part) && part !== "." && part !== "..")
   );
 }
+// One block blob per delivery: the name is the reviewed prefix, then the
+// delivery id and filename, inside one container of the account the TLS
+// server name names.
+function azureBlobEffect(
+  o: Record<string, unknown>,
+  deliveryID: string,
+): DispatchEffect {
+  exact(o, [
+    "protocol",
+    "address",
+    "user",
+    "directory",
+    "filename",
+    "final_path",
+    "host_fingerprint",
+    "key_fingerprint",
+    "key_reference_sha256",
+    "recipient_fingerprint",
+    "azure_blob",
+  ]);
+  const a = object(o.azure_blob),
+    c = object(a.receiver_contract);
+  exact(a, [
+    "profile",
+    "server_name",
+    "ca_sha256",
+    "ca_reference_sha256",
+    "sas_reference_sha256",
+    "account",
+    "container",
+    "prefix",
+    "receiver_contract",
+  ]);
+  exact(c, [
+    "schema_version",
+    "document_sha256",
+    "visibility",
+    "overwrite",
+    "duplicates",
+    "receipt",
+  ]);
+  const filename = text(o, "filename", 128),
+    name = text(o, "final_path", 1024),
+    serverName = text(a, "server_name", 253),
+    account = text(a, "account", 24),
+    container = text(a, "container", 63),
+    prefix = text(a, "prefix", 512),
+    user = text(o, "user", 24),
+    address = text(o, "address", 128);
+  if (
+    a.profile !== "freightctl-azure-blob-block-v1" ||
+    !/^[a-z0-9]{3,24}$/.test(account) ||
+    user !== account ||
+    !/^[a-z0-9.\-]+$/.test(serverName) ||
+    !serverName.startsWith(`${account}.blob.`) ||
+    serverName.length <= account.length + 6 ||
+    !/^[a-z0-9](?:[a-z0-9]|-[a-z0-9]){2,62}$/.test(container) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(filename) ||
+    !s3Key(prefix) ||
+    name !== `${prefix}/${deliveryID}-${filename}` ||
+    !s3Key(name) ||
+    o.directory !== "" ||
+    o.host_fingerprint !== "" ||
+    o.key_fingerprint !== "" ||
+    o.key_reference_sha256 !== "" ||
+    o.recipient_fingerprint !== "" ||
+    c.schema_version !== 1 ||
+    c.visibility !== "put-block-list" ||
+    c.overwrite !== "if-none-match" ||
+    c.duplicates !== "blob-names-delivery-id" ||
+    c.receipt !== "metadata-and-full-readback"
+  )
+    bad();
+  validatePinnedHTTPSAddress(address);
+  return {
+    protocol: "azure-blob",
+    address,
+    user,
+    directory: "",
+    filename,
+    final_path: name,
+    host_fingerprint: "",
+    key_fingerprint: "",
+    key_reference_sha256: "",
+    recipient_fingerprint: "",
+    azure_blob: {
+      profile: "freightctl-azure-blob-block-v1",
+      server_name: serverName,
+      ca_sha256: hash(a, "ca_sha256"),
+      ca_reference_sha256: hash(a, "ca_reference_sha256"),
+      sas_reference_sha256: hash(a, "sas_reference_sha256"),
+      account,
+      container,
+      prefix,
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: hash(c, "document_sha256"),
+        visibility: "put-block-list",
+        overwrite: "if-none-match",
+        duplicates: "blob-names-delivery-id",
+        receipt: "metadata-and-full-readback",
+      },
+    },
+  };
+}
 function s3Effect(
   o: Record<string, unknown>,
   deliveryID: string,
@@ -1272,6 +1397,8 @@ function s3Effect(
 }
 function effect(v: unknown, deliveryID: string): DispatchEffect {
   const o = object(v);
+  if (o.protocol === "azure-blob") return azureBlobEffect(o, deliveryID);
+  if (o.azure_blob !== undefined) bad();
   if (o.protocol === "s3") return s3Effect(o, deliveryID);
   if (o.s3 !== undefined) bad();
   if (o.protocol === "as3-ftps") return as3Effect(o, deliveryID);
@@ -1365,7 +1492,9 @@ export function asDispatchDefinition(v: unknown): DispatchDefinition {
       schema !== 5 &&
       schema !== 6 &&
       schema !== 7 &&
-      schema !== 8) ||
+      schema !== 8 &&
+      schema !== 9) ||
+    (schema === 9) !== (fx.protocol === "azure-blob") ||
     (schema === 8) !== (fx.protocol === "s3") ||
     (schema === 7) !== (fx.protocol === "as3-ftps") ||
     (schema === 6) !== (fx.protocol === "as1-smtps") ||

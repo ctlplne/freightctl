@@ -454,6 +454,95 @@ test("S3 review decodes one exact key in the granted prefix and refuses weaker c
   mixed.effect.protocol = "sftp";
   assert.throws(() => asDispatchDefinition(mixed));
 });
+test("Azure Blob review decodes one exact blob in the agreed prefix and refuses weaker contracts", () => {
+  const azure = () => {
+    const f = fresh("direct");
+    const d = f.preview.definition;
+    d.schema_version = 9;
+    const e = d.effect;
+    e.protocol = "azure-blob";
+    e.address = "127.0.0.1:10000";
+    e.user = "freightctlrecv";
+    e.directory = "";
+    e.final_path = `acme/invoices/${d.delivery_id}-${e.filename}`;
+    e.host_fingerprint = "";
+    e.key_fingerprint = "";
+    e.key_reference_sha256 = "";
+    e.recipient_fingerprint = "";
+    delete e.encryption;
+    delete e.workflow_binding;
+    e.azure_blob = {
+      profile: "freightctl-azure-blob-block-v1",
+      server_name: "freightctlrecv.blob.core.windows.net",
+      ca_sha256: "a".repeat(64),
+      ca_reference_sha256: "b".repeat(64),
+      sas_reference_sha256: "c".repeat(64),
+      account: "freightctlrecv",
+      container: "partner-inbound",
+      prefix: "acme/invoices",
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: "d".repeat(64),
+        visibility: "put-block-list",
+        overwrite: "if-none-match",
+        duplicates: "blob-names-delivery-id",
+        receipt: "metadata-and-full-readback",
+      },
+    };
+    return d;
+  };
+  const d = azure();
+  assert.deepEqual(asDispatchDefinition(d), d);
+  const html = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: asDispatchDefinition(d) }),
+  );
+  for (const expected of [
+    "Azure Blob Storage over HTTPS with TLS 1.3, shared access signature",
+    "Exact blob name in container partner-inbound",
+    `acme/invoices/${d.delivery_id}-${d.effect.filename}`,
+    "agreed prefix <code>acme/invoices</code>",
+    "Storage account <code>freightctlrecv</code>",
+    "SAS reference",
+    "refused if anything already sits at the name",
+    "caught there, not prevented",
+    "stops automatic resend",
+  ])
+    assert.ok(html.includes(expected), expected);
+  assert.ok(!html.includes("Host identity"));
+  const refused = [
+    (d) => (d.schema_version = 8),
+    (d) => (d.effect.final_path = "acme/invoices/other.csv"),
+    (d) =>
+      (d.effect.final_path = `acme/other/${d.delivery_id}-${d.effect.filename}`),
+    (d) => (d.effect.azure_blob.prefix = "acme/../invoices"),
+    (d) => (d.effect.azure_blob.prefix = "/acme"),
+    (d) => (d.effect.azure_blob.container = "Partner"),
+    (d) => (d.effect.azure_blob.container = "a--b"),
+    (d) => (d.effect.azure_blob.account = "Freightctl"),
+    (d) => (d.effect.azure_blob.server_name = "other.blob.core.windows.net"),
+    (d) => (d.effect.azure_blob.server_name = "freightctlrecv.blob."),
+    (d) => (d.effect.user = "other"),
+    (d) => (d.effect.directory = "/inbox"),
+    (d) =>
+      (d.effect.azure_blob.receiver_contract.overwrite = "last-writer-wins"),
+    (d) => (d.effect.azure_blob.receiver_contract.receipt = "etag-only"),
+    (d) => (d.effect.azure_blob.receiver_contract.visibility = "put-blob"),
+    (d) => (d.effect.azure_blob.sas = "sv=x&sig=inline"),
+    (d) => (d.effect.azure_blob.profile = "freightctl-azure-blob-put-v1"),
+    (d) => (d.effect.address = "freightctlrecv.blob.core.windows.net:443"),
+    (d) => (d.effect.address = "0.0.0.0:10000"),
+    (d) => (d.effect.s3 = {}),
+    (d) => (d.effect.host_fingerprint = "SHA256:abc"),
+  ];
+  for (const change of refused) {
+    const bad = azure();
+    change(bad);
+    assert.throws(() => asDispatchDefinition(bad), String(change));
+  }
+  const mixed = azure();
+  mixed.effect.protocol = "s3";
+  assert.throws(() => asDispatchDefinition(mixed));
+});
 test("AS1 review decodes one exact mailbox and message and refuses weaker receipts", () => {
   const as1 = () => {
     const f = fresh("direct");

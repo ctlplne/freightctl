@@ -281,6 +281,26 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,s3peer -count=1 -p 1 -race -v \
             -run '^TestS3DeliveryStockMinIOPrefixPolicyMultipartResumeAndLostCompletion$' ./internal/api
+      - name: Azure Blob delivery against stock Azurite with SAS, restaged blocks and lost commit
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          # Microsoft's emulator and Blob client at exact versions; npm ci
+          # checks every package against the lockfile's integrity hashes and
+          # runs no install scripts.
+          tools="$RUNNER_TEMP/freightctl-azure"
+          mkdir -p "$tools"
+          cp internal/api/testdata/azure-peer/package.json internal/api/testdata/azure-peer/package-lock.json "$tools/"
+          (cd "$tools" && npm ci --ignore-scripts --no-audit --no-fund)
+          node --version
+          "$tools/node_modules/.bin/azurite-blob" --version
+          export FREIGHTCTL_AZURE_TOOLS="$tools"
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,azurepeer -count=1 -p 1 -race -v \
+            -run '^TestAzureBlobDeliveryStockAzuriteBlocksConditionalCommitAndLostAnswer$' ./internal/api
       - name: Encrypted FTPS workflow with independent OpenPGP recipient
         if: ${{ !cancelled() && steps.aead_peer.outcome == 'success' }}
         env:

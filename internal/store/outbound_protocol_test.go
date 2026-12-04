@@ -3,9 +3,9 @@ package store
 import "testing"
 
 func TestDispatchReviewSchemaCannotAcquireAnotherProtocolCapability(t *testing.T) {
-	profiles := map[int]OutboundDispatchEffect{1: {Protocol: "sftp"}, 2: {Protocol: "ftps", FTPS: &OutboundFTPSEffect{}}, 3: {Protocol: "webdav", DAV: &OutboundDAVEffect{}}, 4: {Protocol: "as2", AS2: &OutboundAS2Effect{}}, 5: {Protocol: "nats-jetstream", JetStream: &OutboundJetStreamEffect{}}, 6: {Protocol: "as1-smtps", AS1: &OutboundAS1Effect{}}, 7: {Protocol: "as3-ftps", AS3: &OutboundAS3Effect{}}, 8: {Protocol: "s3", S3: &OutboundS3Effect{}}}
+	profiles := map[int]OutboundDispatchEffect{1: {Protocol: "sftp"}, 2: {Protocol: "ftps", FTPS: &OutboundFTPSEffect{}}, 3: {Protocol: "webdav", DAV: &OutboundDAVEffect{}}, 4: {Protocol: "as2", AS2: &OutboundAS2Effect{}}, 5: {Protocol: "nats-jetstream", JetStream: &OutboundJetStreamEffect{}}, 6: {Protocol: "as1-smtps", AS1: &OutboundAS1Effect{}}, 7: {Protocol: "as3-ftps", AS3: &OutboundAS3Effect{}}, 8: {Protocol: "s3", S3: &OutboundS3Effect{}}, 9: {Protocol: "azure-blob", AzureBlob: &OutboundAzureBlobEffect{}}}
 	for want, profile := range profiles {
-		for schema := 1; schema <= 8; schema++ {
+		for schema := 1; schema <= 9; schema++ {
 			if validOutboundDispatchProtocol(schema, profile) != (schema == want) {
 				t.Fatal("dispatch review schema and protocol capability diverged")
 			}
@@ -21,8 +21,10 @@ func TestDispatchReviewSchemaCannotAcquireAnotherProtocolCapability(t *testing.T
 		{Protocol: "as1-smtps", AS1: &OutboundAS1Effect{}, AS3: &OutboundAS3Effect{}},
 		{Protocol: "s3"}, {Protocol: "s3", S3: &OutboundS3Effect{}, DAV: &OutboundDAVEffect{}}, {Protocol: "s3", S3: &OutboundS3Effect{}, AS3: &OutboundAS3Effect{}},
 		{Protocol: "s3", S3: &OutboundS3Effect{}, Encryption: &EncryptionPolicy{}}, {Protocol: "s3", S3: &OutboundS3Effect{}, Workflow: &ExecutionBinding{}}, {Protocol: "webdav", DAV: &OutboundDAVEffect{}, S3: &OutboundS3Effect{}},
-		{Protocol: "sftp", S3: &OutboundS3Effect{}}} {
-		for schema := 1; schema <= 8; schema++ {
+		{Protocol: "sftp", S3: &OutboundS3Effect{}},
+		{Protocol: "azure-blob"}, {Protocol: "azure-blob", AzureBlob: &OutboundAzureBlobEffect{}, S3: &OutboundS3Effect{}}, {Protocol: "s3", S3: &OutboundS3Effect{}, AzureBlob: &OutboundAzureBlobEffect{}},
+		{Protocol: "azure-blob", AzureBlob: &OutboundAzureBlobEffect{}, Encryption: &EncryptionPolicy{}}, {Protocol: "azure-blob", AzureBlob: &OutboundAzureBlobEffect{}, Workflow: &ExecutionBinding{}}, {Protocol: "sftp", AzureBlob: &OutboundAzureBlobEffect{}}} {
+		for schema := 1; schema <= 9; schema++ {
 			if validOutboundDispatchProtocol(schema, bad) {
 				t.Fatal("mixed or unknown capability acquired dispatch authority")
 			}

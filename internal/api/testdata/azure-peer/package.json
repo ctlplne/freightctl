@@ -1,0 +1,9 @@
+{
+  "name": "freightctl-azure-peer",
+  "private": true,
+  "description": "Stock Microsoft Azurite and @azure/storage-blob for the Azure Blob delivery journey; test-only, never shipped.",
+  "dependencies": {
+    "@azure/storage-blob": "12.34.0",
+    "azurite": "3.38.0"
+  }
+}

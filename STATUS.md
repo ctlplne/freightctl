@@ -1,9 +1,27 @@
 # freightctl status
 
 Updated 2026-12-04. Owner decision S008 resumes the full [GOAL.md](GOAL.md)
-from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
-parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
+from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
+parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
+
+[F701](docs/qualification/evidence/F701-azure-blob-delivery-azurite.json)
+starts C-AZURE ([Azure Blob delivery](docs/azure-blob-delivery.md)):
+freightctl can deliver an accepted file as one block blob into a partner's
+Azure Blob Storage container, with a shared access signature (SAS) that
+never leaves the request's query string. It works like a jigsaw laid face
+down: 8 MiB pieces (blocks) are staged invisibly, each fingerprinted with MD5
+and the fingerprint echoed back, and the picture turns face up only when the
+list of pieces (Put Block List) is handed in. That list is refused if a
+picture already hangs in the frame. Unlike S3, Azure checks the list by
+labels, not contents, and cannot say what a staged piece holds. So every
+attempt stages all pieces again under fresh random labels, and a writer who
+swaps a labelled piece before the commit is caught by the full read-back.
+The delivery then stays ambiguous; it is never called delivered. Stock
+Azurite, driven by the operator's own Microsoft client, proves broken
+blocks, foreign and restaged blocks, racing and swapped blobs, SAS and trust
+refusals, lost commits and forged receipts; 14 of 14 mutations are killed.
+A real Azure account is still needed to qualify the row.
 
 [F700](docs/qualification/evidence/F700-s3-delivery-minio.json) starts
 C-S3-COMPAT ([S3-compatible delivery](docs/s3-delivery.md)): freightctl can

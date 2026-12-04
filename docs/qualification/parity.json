@@ -2323,10 +2323,13 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J03",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F701-azure-blob-delivery-azurite.json"
+      ],
       "qualification_blockers": [
-        "Authorized MOVEit Automation installation and exact edition/version for observed comparison"
+        "Authorized MOVEit Automation installation and exact edition/version for observed comparison",
+        "Owner-provided Azure Storage account and least-privilege service SAS for the real-service journey (F701 covers the stock Azurite emulator only)"
       ]
     },
     {

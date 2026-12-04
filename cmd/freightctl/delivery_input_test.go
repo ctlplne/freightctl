@@ -105,3 +105,21 @@ func TestDeliveryCLISelectsAnExactS3Prefix(t *testing.T) {
 		}
 	}
 }
+
+func TestDeliveryCLISelectsAnExactAzureBlobPrefix(t *testing.T) {
+	input := `{"file_id":"560c7064-e908-42b7-82a0-b45aa56c7828","filename":"invoices.csv","azure_blob":{"destination":{"address":"127.0.0.1:10000","server_name":"acct.blob.core.windows.net","ca_reference":"/private/azure-ca.pem","ca_sha256":"` + strings.Repeat("a", 64) + `","account":"acct","container":"partner-inbound","sas_reference":"/private/blob.sas","sas_sha256":"` + strings.Repeat("b", 64) + `"},"prefix":"acme/invoices","receiver_contract":{"schema_version":1,"document_sha256":"` + strings.Repeat("c", 64) + `","visibility":"put-block-list","overwrite":"if-none-match","duplicates":"blob-names-delivery-id","receipt":"metadata-and-full-readback"}}}`
+	r, err := decodeDeliveryRequest(strings.NewReader(input))
+	if err != nil || r.AzureBlob == nil || !r.AzureBlob.Valid() || r.AzureBlob.Prefix != "acme/invoices" || r.Directory != "" {
+		t.Fatal("delivery CLI did not decode the exact Azure Blob profile", err)
+	}
+	for _, bad := range []string{
+		`{"azure_blob":{"prefix":"acme/invoices","prefix":"other"}}`,
+		`{"azure_blob":{"destination":{"sas":"sv=x&sig=inline"}}}`,
+		`{"azure_blob":{"destination":{"container":"partner-inbound","container":"other"}}}`,
+		`{"azure_blob":{"receiver_contract":{"overwrite":"if-none-match","overwrite":"last-writer-wins"}}}`,
+	} {
+		if _, err := decodeDeliveryRequest(strings.NewReader(bad)); err == nil {
+			t.Error("delivery CLI admitted ambiguous or inline Azure Blob authority:", bad)
+		}
+	}
+}

@@ -37,6 +37,7 @@ type OutboundDispatchEffect struct {
 	AS1                  *OutboundAS1Effect       `json:"as1,omitempty"`
 	AS3                  *OutboundAS3Effect       `json:"as3,omitempty"`
 	S3                   *OutboundS3Effect        `json:"s3,omitempty"`
+	AzureBlob            *OutboundAzureBlobEffect `json:"azure_blob,omitempty"`
 }
 
 type AS2DispatchMessage struct {
@@ -225,6 +226,35 @@ type OutboundS3Effect struct {
 	ReceiverContract    S3ReceiverContract `json:"receiver_contract"`
 }
 
+// AzureBlobReceiverContract is the receiver operator's documented promise: a
+// blob becomes visible only when its block list is committed, the commit is
+// refused if the name exists, the name belongs to one delivery, and the
+// committed blob's metadata and full bytes can be read back.
+type AzureBlobReceiverContract struct {
+	Schema         int    `json:"schema_version"`
+	DocumentSHA256 string `json:"document_sha256"`
+	Visibility     string `json:"visibility"`
+	Overwrite      string `json:"overwrite"`
+	Duplicates     string `json:"duplicates"`
+	Receipt        string `json:"receipt"`
+}
+
+// OutboundAzureBlobEffect is what a reviewer approves for an Azure Blob
+// send: the account, its pinned trust, the container and the granted
+// prefix. The SAS reference appears only as a hash; the account is the
+// effect's user.
+type OutboundAzureBlobEffect struct {
+	Profile          string                    `json:"profile"`
+	ServerName       string                    `json:"server_name"`
+	CASHA256         string                    `json:"ca_sha256"`
+	CAReferenceHash  string                    `json:"ca_reference_sha256"`
+	SASReferenceHash string                    `json:"sas_reference_sha256"`
+	Account          string                    `json:"account"`
+	Container        string                    `json:"container"`
+	Prefix           string                    `json:"prefix"`
+	ReceiverContract AzureBlobReceiverContract `json:"receiver_contract"`
+}
+
 type OutboundAS3Effect struct {
 	Profile               string              `json:"profile"`
 	Mode                  string              `json:"mode"`
@@ -346,6 +376,12 @@ func (t *Transaction) OutboundDispatchReview(ctx context.Context, id string, loc
 }
 
 func validOutboundDispatchProtocol(schema int, effect OutboundDispatchEffect) bool {
+	if schema == 9 {
+		return effect.Protocol == "azure-blob" && effect.AzureBlob != nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+	}
+	if effect.AzureBlob != nil {
+		return false
+	}
 	if schema == 8 {
 		return effect.Protocol == "s3" && effect.S3 != nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
 	}
