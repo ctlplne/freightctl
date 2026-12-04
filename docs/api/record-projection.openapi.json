@@ -2846,23 +2846,40 @@
                           },
                           "version": {
                             "type": "object",
-                            "properties": {
-                              "engine_version": {
-                                "type": "string"
+                            "description": "clamd: engine_version, database_version and database_date from the exact VERSION reply. ICAP: service_tag, the pinned ISTag.",
+                            "oneOf": [
+                              {
+                                "properties": {
+                                  "engine_version": {
+                                    "type": "string"
+                                  },
+                                  "database_version": {
+                                    "type": "integer"
+                                  },
+                                  "database_date": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "engine_version",
+                                  "database_version",
+                                  "database_date"
+                                ],
+                                "additionalProperties": false
                               },
-                              "database_version": {
-                                "type": "integer"
-                              },
-                              "database_date": {
-                                "type": "string"
+                              {
+                                "properties": {
+                                  "service_tag": {
+                                    "type": "string",
+                                    "maxLength": 32
+                                  }
+                                },
+                                "required": [
+                                  "service_tag"
+                                ],
+                                "additionalProperties": false
                               }
-                            },
-                            "required": [
-                              "engine_version",
-                              "database_version",
-                              "database_date"
-                            ],
-                            "additionalProperties": false
+                            ]
                           },
                           "version_sha256": {
                             "type": "string"

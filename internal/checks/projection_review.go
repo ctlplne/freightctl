@@ -156,7 +156,7 @@ func projectionSourceReportBound(view *RecheckPreview, c *store.FileCheck, now t
 	if policy := old.Definition.Scanner; policy != nil {
 		proof := report.Scanner
 		result := proof.Result
-		if result == nil || proof.Profile != *policy || result.Backend != scanner.Backend || result.Verdict != "clean" || result.DetectionSHA256 != "" || result.SHA256 != p.Source.File.SHA256 || result.Bytes != p.Source.File.Size || !hashPattern.MatchString(result.VersionSHA256) || !hashPattern.MatchString(result.ConfigurationSHA256) || !hashPattern.MatchString(result.ResponseSHA256) || proof.StartedAt.IsZero() || proof.CompletedAt.IsZero() || proof.StartedAt.After(proof.CompletedAt) || proof.CompletedAt.After(now) || !proof.CompletedAt.Before(proof.ValidUntil) || !now.Before(proof.ValidUntil) {
+		if result == nil || proof.Profile != *policy || (result.Backend != scanner.Backend && result.Backend != scanner.ICAPBackend) || result.Verdict != "clean" || result.DetectionSHA256 != "" || result.SHA256 != p.Source.File.SHA256 || result.Bytes != p.Source.File.Size || !hashPattern.MatchString(result.VersionSHA256) || !hashPattern.MatchString(result.ConfigurationSHA256) || !hashPattern.MatchString(result.ResponseSHA256) || proof.StartedAt.IsZero() || proof.CompletedAt.IsZero() || proof.StartedAt.After(proof.CompletedAt) || proof.CompletedAt.After(now) || !proof.CompletedAt.Before(proof.ValidUntil) || !now.Before(proof.ValidUntil) {
 			return fail()
 		}
 		include(proof.ValidUntil)
@@ -275,8 +275,8 @@ func projectionProtectionCurrent(ctx context.Context, t *store.Transaction, poli
 			return err
 		}
 		proof := report.Scanner
-		version, err := scanner.ParseVersion(profile.ExpectedVersion)
-		if err != nil || proof.Result.Version != version || proof.Result.VersionSHA256 != secure.Digest([]byte(profile.ExpectedVersion)) || proof.Result.ConfigurationSHA256 != profile.ConfigurationSHA256 || !proof.ValidUntil.Equal(minTime(profile.ValidUntil, proof.StartedAt.Add(time.Duration(profile.MaxResultAgeSeconds)*time.Second))) {
+		version, err := scanner.ExpectedEngine(*profile)
+		if err != nil || proof.Result.Backend != profile.Kind || proof.Result.Version != version || proof.Result.VersionSHA256 != secure.Digest([]byte(profile.ExpectedVersion)) || proof.Result.ConfigurationSHA256 != profile.ConfigurationSHA256 || !proof.ValidUntil.Equal(minTime(profile.ValidUntil, proof.StartedAt.Add(time.Duration(profile.MaxResultAgeSeconds)*time.Second))) {
 			return store.ErrState
 		}
 		if err = scanner.ConfigurationCurrent(ctx, *profile); err != nil {

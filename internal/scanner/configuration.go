@@ -36,6 +36,16 @@ func privateDirectory(path string) error {
 // local deployment profile. It does not remotely attest what a hostile daemon
 // loaded; the socket process and its operator remain an explicit trust boundary.
 func ConfigurationCurrent(ctx context.Context, d Definition) error {
+	if d.Kind == ICAPBackend {
+		// For ICAP the protected reference is the pinned CA: the service's
+		// own engine configuration lives behind its authenticated endpoint.
+		trust, err := icapTrust(ctx, d)
+		if err != nil {
+			return err
+		}
+		trust.Close()
+		return ctx.Err()
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}

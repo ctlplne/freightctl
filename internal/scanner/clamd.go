@@ -55,6 +55,9 @@ func write(w io.Writer, data []byte) error {
 // path. One IDSESSION ties before/after engine versions to one private socket.
 // Concurrent bounded reply reading avoids a deadlock on early engine errors.
 func Scan(ctx context.Context, d Definition, now time.Time, source io.Reader, size int64, digest string, check func() error) (*Result, error) {
+	if d.Kind == ICAPBackend {
+		return scanICAP(ctx, d, now, source, size, digest, check)
+	}
 	if err := Validate(d, now); err != nil {
 		return nil, err
 	}

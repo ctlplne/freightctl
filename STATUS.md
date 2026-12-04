@@ -5,6 +5,19 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F698](docs/qualification/evidence/F698-icap-cicap-clamd.json) starts
+S-ICAP ([ICAP antivirus service](docs/scanners.md#icap-antivirus-service-s-icap)):
+freightctl can now hand files to a separate antivirus desk over ICAP, the
+protocol proxies use, inside TLS 1.3 with a pinned CA. Before each file it
+first hands over the harmless EICAR test file and requires a "found it"
+from the same pinned engine label (ISTag), so a desk that stamps "clean"
+without looking is caught. It sends the whole file and trusts only an
+answer that comes after the last byte. PostgreSQL accepts a clean proof
+only for the scanner kind and version the profile pinned. Stock c-icap and
+ClamAV clamd prove clean, infected, infected-at-the-end, a refused early
+answer, a stranger CA, a changed engine and an engine outage. Nine mutations
+were killed.
+
 [F697](docs/qualification/evidence/F697-remote-sftp-openssh.json) starts
 C-REMOTE-SFTP ([outbound SFTP](docs/protocols/outbound-sftp.md#remote-sftp-storage-against-stock-openssh-f697)):
 the same back-of-the-locker check against stock OpenSSH. A server with the

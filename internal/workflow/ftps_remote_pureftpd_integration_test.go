@@ -4,8 +4,6 @@ package workflow
 
 import (
 	"bytes"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -121,11 +119,12 @@ func newRemoteFTPSKit(t *testing.T) *remoteFTPSKit {
 		t.Fatal(err)
 	}
 	k.caPEM = ca
-	random := make([]byte, 32)
-	if _, err = rand.Read(random); err != nil {
+	credential, _, err := secure.NewAccountCredential()
+	if err != nil {
 		t.Fatal(err)
 	}
-	k.password = hex.EncodeToString(random)
+	k.password = string(credential.Bytes)
+	credential.Close()
 	k.write(t, "password", []byte(k.password))
 	return k
 }

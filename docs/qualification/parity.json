@@ -3406,8 +3406,10 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J02",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F698-icap-cicap-clamd.json"
+      ],
       "qualification_blockers": [
         "Authorized SFTPGo installation and exact edition/version for observed comparison"
       ]

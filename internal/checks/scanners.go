@@ -45,7 +45,7 @@ func scannerView(p *store.ScannerProfile) (*ScannerView, error) {
 	if json.Unmarshal(p.Definition, &d) != nil {
 		return nil, store.ErrState
 	}
-	version, err := scanner.ParseVersion(d.ExpectedVersion)
+	version, err := scanner.ExpectedEngine(d)
 	if err != nil {
 		return nil, store.ErrState
 	}

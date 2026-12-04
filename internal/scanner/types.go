@@ -14,6 +14,11 @@ import (
 
 const Backend = "clamd-instream-v1"
 
+// ICAPBackend is an ICAP (RFC 3507) antivirus service reached over TLS 1.3
+// with a pinned CA: RESPMOD with the exact bytes, a verdict only from a
+// pinned service URI and ISTag, and an EICAR canary before every scan.
+const ICAPBackend = "icap-respmod-v1"
+
 var ErrInput = errors.New("invalid local scanner definition")
 var ErrUnavailable = errors.New("scanner unavailable or unverified")
 var ErrProtocol = errors.New("scanner reply is malformed, ambiguous or incomplete")
@@ -22,21 +27,24 @@ var hashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 var enginePattern = regexp.MustCompile(`^1\.(4|5)\.[0-9]{1,4}$`)
 
 type Definition struct {
-	Schema              int       `json:"schema_version"`
-	Kind                string    `json:"kind"`
-	Socket              string    `json:"socket_reference"`
-	Configuration       string    `json:"configuration_reference"`
-	ConfigurationSHA256 string    `json:"configuration_sha256"`
-	ExpectedVersion     string    `json:"expected_version"`
-	ValidUntil          time.Time `json:"valid_until"`
-	MaxBytes            int64     `json:"max_bytes"`
-	TimeoutSeconds      int       `json:"timeout_seconds"`
-	MaxResultAgeSeconds int       `json:"max_result_age_seconds"`
+	Schema              int          `json:"schema_version"`
+	Kind                string       `json:"kind"`
+	ICAP                *ICAPService `json:"icap,omitempty"`
+	Socket              string       `json:"socket_reference"`
+	Configuration       string       `json:"configuration_reference"`
+	ConfigurationSHA256 string       `json:"configuration_sha256"`
+	ExpectedVersion     string       `json:"expected_version"`
+	ValidUntil          time.Time    `json:"valid_until"`
+	MaxBytes            int64        `json:"max_bytes"`
+	TimeoutSeconds      int          `json:"timeout_seconds"`
+	MaxResultAgeSeconds int          `json:"max_result_age_seconds"`
 }
 type Version struct {
-	Engine       string `json:"engine_version"`
-	Database     int64  `json:"database_version"`
-	DatabaseDate string `json:"database_date"`
+	Engine       string `json:"engine_version,omitempty"`
+	Database     int64  `json:"database_version,omitempty"`
+	DatabaseDate string `json:"database_date,omitempty"`
+	// ServiceTag is the ICAP ISTag the service answered with (ICAP only).
+	ServiceTag string `json:"service_tag,omitempty"`
 }
 type Result struct {
 	Backend             string  `json:"backend"`
@@ -75,8 +83,24 @@ func ParseVersion(value string) (Version, error) {
 	v.DatabaseDate = parts[2]
 	return v, nil
 }
+
+// ExpectedEngine is the engine identity a profile pins: the ClamAV
+// VERSION reply, or the ICAP service's ISTag.
+func ExpectedEngine(d Definition) (Version, error) {
+	if d.Kind == ICAPBackend {
+		if !icapTagPattern.MatchString(d.ExpectedVersion) {
+			return Version{}, ErrProtocol
+		}
+		return Version{ServiceTag: d.ExpectedVersion}, nil
+	}
+	return ParseVersion(d.ExpectedVersion)
+}
+
 func Validate(d Definition, now time.Time) error {
-	if now.IsZero() || d.Schema != 1 || d.Kind != Backend || !filepath.IsAbs(d.Socket) || filepath.Clean(d.Socket) != d.Socket || len(d.Socket) > 100 || strings.ContainsAny(d.Socket, "\x00\r\n") || !filepath.IsAbs(d.Configuration) || filepath.Clean(d.Configuration) != d.Configuration || len(d.Configuration) > 4096 || strings.ContainsAny(d.Configuration, "\x00\r\n") || !hashPattern.MatchString(d.ConfigurationSHA256) || !d.ValidUntil.After(now) || d.ValidUntil.After(now.Add(72*time.Hour)) || d.MaxBytes < 1 || d.MaxBytes > 1<<30 || d.TimeoutSeconds < 1 || d.TimeoutSeconds > 60 || d.MaxResultAgeSeconds < 60 || d.MaxResultAgeSeconds > 3600 {
+	if d.Kind == ICAPBackend {
+		return validateICAP(d, now)
+	}
+	if now.IsZero() || d.Schema != 1 || d.Kind != Backend || d.ICAP != nil || !filepath.IsAbs(d.Socket) || filepath.Clean(d.Socket) != d.Socket || len(d.Socket) > 100 || strings.ContainsAny(d.Socket, "\x00\r\n") || !filepath.IsAbs(d.Configuration) || filepath.Clean(d.Configuration) != d.Configuration || len(d.Configuration) > 4096 || strings.ContainsAny(d.Configuration, "\x00\r\n") || !hashPattern.MatchString(d.ConfigurationSHA256) || !d.ValidUntil.After(now) || d.ValidUntil.After(now.Add(72*time.Hour)) || d.MaxBytes < 1 || d.MaxBytes > 1<<30 || d.TimeoutSeconds < 1 || d.TimeoutSeconds > 60 || d.MaxResultAgeSeconds < 60 || d.MaxResultAgeSeconds > 3600 {
 		return ErrInput
 	}
 	version, err := ParseVersion(d.ExpectedVersion)

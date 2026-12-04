@@ -25,6 +25,7 @@ on:
       - 'scripts/lftp-probe.py'
       - 'scripts/install-ftps-clients.sh'
       - 'scripts/install-pureftpd-nonroot.sh'
+      - 'scripts/install-cicap-nonroot.sh'
       - 'scripts/pureftpd-stock-receiver.py'
       - 'scripts/qualify-ftps.py'
       - 'scripts/browser-session-proof.mjs'
@@ -71,6 +72,7 @@ on:
       - 'scripts/lftp-probe.py'
       - 'scripts/install-ftps-clients.sh'
       - 'scripts/install-pureftpd-nonroot.sh'
+      - 'scripts/install-cicap-nonroot.sh'
       - 'scripts/pureftpd-stock-receiver.py'
       - 'scripts/qualify-ftps.py'
       - 'scripts/browser-session-proof.mjs'
@@ -229,6 +231,22 @@ jobs:
             -run '^TestRemoteFTPSStorageStockPureFTPDBytesRenameAndRecovery$' ./internal/workflow
           sh scripts/go.sh test -tags=integration,as3peer -count=1 -p 1 -race -v \
             -run '^TestAS3DeliveryStockPureFTPDPartnerPulledSignedReceipt$' ./internal/api
+      - name: ICAP antivirus scanning against stock c-icap and ClamAV clamd
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          sudo apt-get install --yes --no-install-recommends build-essential autoconf automake libtool libssl-dev clamav-daemon
+          # The journey starts its own clamd with one test signature; the
+          # packaged services (and their signature download) are not used.
+          sudo systemctl stop clamav-daemon clamav-freshclam || true
+          clamd --version
+          prefix=$(sh scripts/install-cicap-nonroot.sh)
+          sh scripts/go.sh run ./cmd/freightctl init
+          FREIGHTCTL_TEST_CICAP_PREFIX="$prefix" sh scripts/go.sh test -tags=integration,icappeer -count=1 -p 1 -race -v \
+            -run '^TestICAPScannerStockCICAPClamdVerdictsIdentityAndOutage$' ./internal/checks
       - name: Encrypted FTPS workflow with independent OpenPGP recipient
         if: ${{ !cancelled() && steps.aead_peer.outcome == 'success' }}
         env:
