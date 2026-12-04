@@ -10,7 +10,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
+	"net/url"
 	"regexp"
+	"strconv"
+	"strings"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -47,6 +52,112 @@ type Config struct {
 	// to complete a sent AS1 delivery as soon as the partner's receipt for it
 	// is filed. Without it, an operator or scheduler runs reconcile.
 	AS1Reconcile *ReconcileCredential `json:"as1_reconcile,omitempty"`
+	// SecureMail lets bound senders mail attachments to outside recipients
+	// as share links instead of bytes. Without it the listener never sends
+	// mail and accepts only its own drop addresses.
+	SecureMail *SecureMail `json:"secure_mail,omitempty"`
+}
+
+// SecureMail is the outbound side: attachments land in Folder, each becomes
+// one share link for the one recipient, and the links go out through Relay
+// from NotifyFrom. Only Senders may use it, each address bound to exactly
+// one credential, and only to RecipientDomains.
+type SecureMail struct {
+	Folder           string          `json:"folder"`
+	LinkBase         string          `json:"link_base_url"`
+	NotifyFrom       string          `json:"notify_from"`
+	Relay            SecureMailRelay `json:"relay"`
+	Senders          []SecureSender  `json:"senders"`
+	RecipientDomains []string        `json:"recipient_domains"`
+	ExpiresInSeconds int64           `json:"expires_in_seconds,omitempty"`
+	MaxDownloads     int             `json:"max_downloads,omitempty"`
+}
+
+// SecureMailRelay is the operator's mail server: implicit TLS 1.3 to a
+// numeric address, verified against a pinned CA file. freightctl does not
+// sign in to it, so the relay must accept this host by its own rules.
+type SecureMailRelay struct {
+	Address    string `json:"address"`
+	ServerName string `json:"server_name"`
+	CAFile     string `json:"ca_reference"`
+	CASHA256   string `json:"ca_sha256"`
+}
+
+// SecureSender binds one mailbox address to one credential. A session may
+// send secure mail only as an address bound to the credential it signed in
+// with, so one person's token cannot send in another's name.
+type SecureSender struct {
+	Address string `json:"address"`
+	Tenant  string `json:"tenant_id"`
+	Partner string `json:"partner_id"`
+	Actor   string `json:"actor_id"`
+}
+
+var (
+	mailLocal = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+/=?^_` + "`" + `{|}~.-]{1,64}$`)
+	hexDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+// mailAddress accepts a plain dot-atom address with a lower-case domain,
+// the only form secure mail writes into headers.
+func mailAddress(v string) bool {
+	local, domain, ok := strings.Cut(v, "@")
+	return ok && len(v) <= 200 && mailLocal.MatchString(local) && !strings.HasPrefix(local, ".") && !strings.HasSuffix(local, ".") && !strings.Contains(local, "..") &&
+		len(domain) <= 253 && domainName.MatchString(domain) && strings.Contains(domain, ".")
+}
+
+func validPort(p string) bool {
+	n, err := strconv.Atoi(p)
+	return err == nil && n >= 1 && n <= 65535 && strconv.Itoa(n) == p
+}
+
+func (m *SecureMail) valid(domain string) bool {
+	if m.ExpiresInSeconds == 0 {
+		m.ExpiresInSeconds = 7 * 24 * 3600
+	}
+	if m.MaxDownloads == 0 {
+		m.MaxDownloads = 3
+	}
+	dir, err := vpath.Canonical(m.Folder)
+	if err != nil || dir != m.Folder || dir == "/" || vpath.ControlPath(dir) || len(dir) > 512 {
+		return false
+	}
+	u, err := url.Parse(m.LinkBase)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" || u.String() != m.LinkBase {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host != u.Hostname() || !domainName.MatchString(host) && net.ParseIP(host) == nil {
+		return false
+	}
+	if _, d, _ := strings.Cut(m.NotifyFrom, "@"); !mailAddress(m.NotifyFrom) || d != domain {
+		return false
+	}
+	r := m.Relay
+	host, port, err := net.SplitHostPort(r.Address)
+	if err != nil || net.ParseIP(host) == nil || !validPort(port) || !domainName.MatchString(r.ServerName) || len(r.ServerName) > 253 ||
+		!secure.ValidAS2CertificateReference(r.CAFile) || !hexDigest.MatchString(r.CASHA256) {
+		return false
+	}
+	if m.ExpiresInSeconds < int64(store.ShareMinLifetime/time.Second) || m.ExpiresInSeconds > int64(store.ShareMaxLifetime/time.Second) ||
+		m.MaxDownloads < 1 || m.MaxDownloads > store.ShareMaxDownloads || len(m.Senders) < 1 || len(m.Senders) > 256 || len(m.RecipientDomains) < 1 || len(m.RecipientDomains) > 64 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, s := range m.Senders {
+		if !mailAddress(s.Address) || seen[strings.ToLower(s.Address)] || !store.ValidID(s.Tenant) || !store.ValidID(s.Partner) || !store.ValidID(s.Actor) {
+			return false
+		}
+		seen[strings.ToLower(s.Address)] = true
+	}
+	domains := map[string]bool{}
+	for _, d := range m.RecipientDomains {
+		if len(d) > 253 || !domainName.MatchString(d) || !strings.Contains(d, ".") || domains[d] || d == domain {
+			return false
+		}
+		domains[d] = true
+	}
+	return true
 }
 
 // ReconcileCredential is a protected reference to a delivery operator's
@@ -92,6 +203,9 @@ func ParseConfig(r io.Reader) (*Config, error) {
 		c.MaxMessageBytes < 1<<10 || c.MaxMessageBytes > 64<<20 || c.MaxAttachments < 1 || c.MaxAttachments > 64 ||
 		c.MaxSessions < 1 || c.MaxSessions > 1024 || c.MaxReceiving < 1 || c.MaxReceiving > 16 ||
 		c.CommandTimeoutSeconds < 5 || c.CommandTimeoutSeconds > 600 || c.DataTimeoutSeconds < 10 || c.DataTimeoutSeconds > 1800 {
+		return nil, ErrConfiguration
+	}
+	if c.SecureMail != nil && !c.SecureMail.valid(c.Domain) {
 		return nil, ErrConfiguration
 	}
 	if a := c.AS1Reconcile; a != nil && (!store.ValidID(a.Tenant) || !store.ValidID(a.Partner) || !secure.ValidAS2CertificateReference(a.CredentialReference)) {

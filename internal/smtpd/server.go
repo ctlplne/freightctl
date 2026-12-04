@@ -130,9 +130,12 @@ type session struct {
 	id    string
 	greet bool
 	scope *store.Scope
-	// The current transaction.
-	mail  bool
-	route string
+	actor string
+	// The current transaction: a drop route, or one secure-mail recipient.
+	mail     bool
+	from     string
+	route    string
+	secureTo string
 	// Bad commands and failed sign-ins end the session after a few tries.
 	errors, authFailures int
 }
@@ -209,7 +212,7 @@ func (ss *session) run(ctx context.Context) {
 				err = ss.reply(501, "5.5.4", "domain required")
 				break
 			}
-			ss.greet, ss.mail, ss.route = true, false, ""
+			ss.greet, ss.mail, ss.route, ss.secureTo = true, false, "", ""
 			if strings.ToUpper(verb) == "HELO" {
 				err = ss.reply(250, "", ss.s.cfg.Domain)
 				break
@@ -225,7 +228,7 @@ func (ss *session) run(ctx context.Context) {
 		case "DATA":
 			err = ss.data(ctx, arg)
 		case "RSET":
-			ss.mail, ss.route = false, ""
+			ss.mail, ss.route, ss.secureTo = false, "", ""
 			err = ss.reply(250, "2.0.0", "reset")
 		case "NOOP":
 			err = ss.reply(250, "2.0.0", "ok")
@@ -278,9 +281,12 @@ func (ss *session) auth(ctx context.Context, arg string) error {
 		return ss.reply(501, "5.0.0", "authentication cancelled")
 	}
 	scope, ok := plainScope(initial)
+	var actor string
 	if ok {
 		actx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		ok = ss.checkWriter(actx, scope) == nil
+		var err error
+		actor, err = ss.checkWriter(actx, scope)
+		ok = err == nil
 		cancel()
 	}
 	if !ok {
@@ -292,7 +298,7 @@ func (ss *session) auth(ctx context.Context, arg string) error {
 		}
 		return ss.reply(535, "5.7.8", "authentication credentials invalid")
 	}
-	ss.scope = scope
+	ss.scope, ss.actor = scope, actor
 	return ss.reply(235, "2.7.0", "authenticated")
 }
 
@@ -320,16 +326,16 @@ func plainScope(initial string) (*store.Scope, bool) {
 	return &store.Scope{Tenant: tenant, Partner: partner, TokenHash: secure.Digest(parts[2])}, true
 }
 
-func (ss *session) checkWriter(ctx context.Context, scope *store.Scope) error {
+func (ss *session) checkWriter(ctx context.Context, scope *store.Scope) (string, error) {
 	t, err := ss.s.custody.DB.Begin(ctx, *scope)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer t.Tx.Rollback(ctx)
 	if err = t.Require("write"); err != nil {
-		return err
+		return "", err
 	}
-	return t.Tx.Commit(ctx)
+	return t.Actor, t.Tx.Commit(ctx)
 }
 
 func (ss *session) mailFrom(arg string) error {
@@ -365,7 +371,10 @@ func (ss *session) mailFrom(arg string) error {
 			return ss.reply(555, "5.5.4", "unsupported MAIL parameter")
 		}
 	}
-	ss.mail, ss.route = true, ""
+	ss.mail, ss.route, ss.secureTo, ss.from = true, "", "", address
+	if local, domain, ok := strings.Cut(address, "@"); ok {
+		ss.from = local + "@" + strings.ToLower(domain)
+	}
 	return ss.reply(250, "2.1.0", "sender ok")
 }
 
@@ -380,10 +389,19 @@ func (ss *session) rcptTo(arg string) error {
 	if !ok || len(params) != 0 {
 		return ss.reply(501, "5.1.3", "bad recipient address syntax")
 	}
-	if ss.route != "" {
-		return ss.reply(452, "4.5.3", "one mail drop per message; send the rest separately")
+	if ss.route != "" || ss.secureTo != "" {
+		return ss.reply(452, "4.5.3", "one recipient per message; send the rest separately")
 	}
 	local, domain, ok := strings.Cut(address, "@")
+	if ok && ss.s.cfg.SecureMail != nil && !strings.EqualFold(domain, ss.s.cfg.Domain) {
+		to, verdict := ss.secureRecipient(address)
+		if verdict != nil {
+			ss.s.log.Warn("secure mail recipient refused", "event", "secure_mail_refused", "session", ss.id, "reason", verdict.reason)
+			return ss.refused(verdict)
+		}
+		ss.secureTo = to
+		return ss.reply(250, "2.1.5", "secure mail recipient ok")
+	}
 	if _, known := ss.s.routes[strings.ToLower(local)]; !ok || !known || !strings.EqualFold(domain, ss.s.cfg.Domain) {
 		return ss.reply(550, "5.1.1", "no such mail drop")
 	}
@@ -412,7 +430,7 @@ func (ss *session) data(ctx context.Context, arg string) error {
 	if strings.TrimSpace(arg) != "" {
 		return ss.reply(501, "5.5.4", "DATA takes no argument")
 	}
-	if ss.route == "" {
+	if ss.route == "" && ss.secureTo == "" {
 		return ss.reply(503, "5.5.1", "RCPT first")
 	}
 	if !take(ss.s.receiving) {
@@ -420,8 +438,8 @@ func (ss *session) data(ctx context.Context, arg string) error {
 		return ss.reply(451, "4.3.2", "mail drop busy, try again later")
 	}
 	defer func() { <-ss.s.receiving }()
-	route := ss.route
-	ss.mail, ss.route = false, ""
+	route, secureTo := ss.route, ss.secureTo
+	ss.mail, ss.route, ss.secureTo = false, "", ""
 	if err := ss.reply(354, "", "end data with <CRLF>.<CRLF>"); err != nil {
 		return err
 	}
@@ -434,6 +452,19 @@ func (ss *session) data(ctx context.Context, arg string) error {
 		return err
 	}
 	defer secure.Clear(raw)
+	if verdict == nil && secureTo != "" {
+		var m *message
+		if m, verdict = parseMessage(raw, ss.s.cfg.MaxAttachments, ss.s.custody.MaxFile); verdict == nil {
+			sctx, cancel := context.WithTimeout(ctx, secureSendWindow)
+			defer cancel()
+			var text string
+			if text, verdict = ss.secureSend(sctx, secureTo, m); verdict == nil {
+				return ss.reply(250, "2.0.0", text)
+			}
+		}
+		ss.s.log.Warn("secure mail refused", "event", "secure_mail_refused", "session", ss.id, "reason", verdict.reason)
+		return ss.refused(verdict)
+	}
 	if verdict == nil {
 		var m *message
 		as1 := ss.s.as1[route]
@@ -502,39 +533,47 @@ type readyManifest struct {
 // Publication never replaces an existing path: only the original key can
 // have put a file there.
 func (ss *session) store(ctx context.Context, route string, m *message) (string, int, int, int64, *refusal) {
-	identity := secure.Digest([]byte(route + "\n" + m.id))
+	batch, stored, replayed, size, _, verdict := ss.storeIn(ctx, ss.s.routes[route], secure.Digest([]byte(route+"\n"+m.id)), m)
+	return batch, stored, replayed, size, verdict
+}
+
+// storeIn writes one message's attachments under root/mail-<identity>/ and
+// returns the files it holds, in attachment order.
+func (ss *session) storeIn(ctx context.Context, root, identity string, m *message) (string, int, int, int64, []*store.File, *refusal) {
 	batch := "mail-" + identity[:24]
-	folder := ss.s.routes[route] + "/" + batch
+	folder := root + "/" + batch
+	var files []*store.File
 	manifest := readyManifest{Schema: 1, Batch: batch}
 	replayed := 0
 	var total int64
 	if _, err := ss.s.custody.PathCommand(ctx, *ss.scope, "mail:"+secure.Digest([]byte(identity+"\nfolder")), store.PathCommand{Operation: "mkdir", Path: folder}); err != nil {
-		return "", 0, 0, 0, storeRefusal(err)
+		return "", 0, 0, 0, nil, storeRefusal(err)
 	}
 	for i, a := range m.attachments {
 		digest := secure.Digest(a.data)
 		key := "mail:" + secure.Digest([]byte(identity+"\n"+strconv.Itoa(i)))
-		_, replay, err := ss.s.custody.AcceptAt(ctx, *ss.scope, key, int64(len(a.data)), digest, bytes.NewReader(a.data),
+		f, replay, err := ss.s.custody.AcceptAt(ctx, *ss.scope, key, int64(len(a.data)), digest, bytes.NewReader(a.data),
 			custody.UploadTarget{Path: folder + "/" + a.name})
 		if err != nil {
-			return "", 0, 0, 0, storeRefusal(err)
+			return "", 0, 0, 0, nil, storeRefusal(err)
 		}
 		if replay {
 			replayed++
 		}
+		files = append(files, f)
 		total += int64(len(a.data))
 		manifest.Files = append(manifest.Files, workflow.CollectionFile{Name: a.name, Size: int64(len(a.data)), SHA256: digest})
 	}
 	body, err := json.Marshal(manifest)
 	if err != nil {
-		return "", 0, 0, 0, storeRefusal(err)
+		return "", 0, 0, 0, nil, storeRefusal(err)
 	}
 	key := "mail:" + secure.Digest([]byte(identity+"\nready"))
 	if _, _, err = ss.s.custody.AcceptAt(ctx, *ss.scope, key, int64(len(body)), secure.Digest(body), bytes.NewReader(body),
 		custody.UploadTarget{Path: folder + "/ready.json"}); err != nil {
-		return "", 0, 0, 0, storeRefusal(err)
+		return "", 0, 0, 0, nil, storeRefusal(err)
 	}
-	return batch, len(m.attachments), replayed, total, nil
+	return batch, len(m.attachments), replayed, total, files, nil
 }
 
 func storeRefusal(err error) *refusal {

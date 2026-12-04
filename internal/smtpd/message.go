@@ -127,6 +127,10 @@ type attachment struct {
 type message struct {
 	id          string
 	attachments []attachment
+	// subject and note are the sender's Subject and first plain-text body,
+	// kept only for a secure-mail notification: bounded, decoded, control
+	// characters other than line breaks removed.
+	subject, note string
 	// receipt marks a partner's signed receipt for one of our AS1 messages.
 	receipt bool
 }
@@ -154,6 +158,12 @@ func parseMessage(raw []byte, maxAttachments int, maxFile int64) (*message, *ref
 		return nil, errNoAttachment
 	}
 	out.attachments = w.found
+	subject := m.Header.Get("Subject")
+	if decoded, err := new(mime.WordDecoder).DecodeHeader(subject); err == nil {
+		subject = decoded
+	}
+	out.subject = cleanText(strings.Join(strings.Fields(subject), " "), 200)
+	out.note = cleanText(w.note, maxNote)
 	return out, nil
 }
 
@@ -163,6 +173,33 @@ type walker struct {
 	parts          int
 	names          map[string]bool
 	found          []attachment
+	note           string
+	noted          bool
+}
+
+// maxNote bounds the sender's note carried into a secure-mail notification.
+const maxNote = 4000
+
+// cleanText keeps valid UTF-8 text up to max runes, with LF line breaks and
+// no other control characters, so it can be placed in a new message safely.
+func cleanText(v string, max int) string {
+	v = strings.ToValidUTF8(strings.ReplaceAll(v, "\r\n", "\n"), "")
+	var b strings.Builder
+	n := 0
+	for _, r := range v {
+		if n >= max {
+			break
+		}
+		if r == '\t' {
+			r = ' '
+		}
+		if r != '\n' && (unicode.IsControl(r) || r == unicode.ReplacementChar || unicode.Is(unicode.Cf, r)) {
+			continue
+		}
+		b.WriteRune(r)
+		n++
+	}
+	return strings.TrimSpace(b.String())
 }
 
 func (w *walker) walk(h textproto.MIMEHeader, body io.Reader, depth int) *refusal {
@@ -207,7 +244,30 @@ func (w *walker) walk(h textproto.MIMEHeader, body io.Reader, depth int) *refusa
 		name = params["name"]
 	}
 	if disposition != "attachment" && name == "" {
-		return nil // a text body, not a file
+		// A text body, not a file. The first plain-text one in UTF-8 or
+		// ASCII is kept as the sender's note; others are not stored.
+		charset := strings.ToLower(params["charset"])
+		if w.noted || mediaType != "text/plain" || charset != "" && charset != "utf-8" && charset != "us-ascii" {
+			return nil
+		}
+		w.noted = true
+		var text io.Reader
+		switch strings.ToLower(strings.TrimSpace(h.Get("Content-Transfer-Encoding"))) {
+		case "base64":
+			text = base64.NewDecoder(base64.StdEncoding, body)
+		case "quoted-printable":
+			text = quotedprintable.NewReader(body)
+		case "", "7bit", "8bit":
+			text = body
+		default:
+			return nil
+		}
+		data, err := io.ReadAll(io.LimitReader(text, maxNote*4))
+		if err != nil {
+			return nil
+		}
+		w.note = string(data)
+		return nil
 	}
 	if len(w.found) >= w.maxAttachments {
 		return errAttachments

@@ -5,6 +5,19 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F719](docs/qualification/evidence/F719-secure-mail.json) starts secure
+mail from an ordinary mail client ([Secure mail](docs/secure-mail.md)). Think of
+a front desk that will not let parcels leave in a courier's bag: each
+attachment goes into its own locker (a share link), the recipient is posted
+the locker addresses and the sender gets the combinations to pass on another
+way. The mail client hears "sent" only after the operator's relay took both
+letters; if the relay is down, refuses, or goes silent after taking a letter,
+every lock is changed before the client is told to retry. Only an address
+bound to the signed-in credential may send, and only to allowlisted domains.
+Stock Python smtplib and curl through a stock nginx + Python smtpd relay passed
+send, resend, refusals, a down relay, a lost reply and a refusal. Microsoft
+Outlook itself, an add-in, relay sign-in and the GoAnywhere comparison remain.
+
 [F718](docs/qualification/evidence/F718-accelerated-upload-wan.json) starts
 accelerated upload ([Accelerated upload](docs/accelerated-upload.md)). Think
 of moving house down a bumpy road: one van that brakes hard at every pothole

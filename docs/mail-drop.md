@@ -8,8 +8,10 @@ slot leads to exactly one shelf (a virtual folder), and the receipt ("250 OK")
 is handed back only after every attachment and the packing list are on that
 shelf.
 
-This is an inbound-only drop. It is not a mail server: it never relays, keeps
-no mailboxes and sends no mail.
+This is a drop, not a mail server: it never relays mail as it was sent and
+keeps no mailboxes. The one exception is opt-in [secure mail](secure-mail.md):
+bound senders mail attachments to outside recipients, and freightctl sends
+those recipients share links (never the files) through the operator's relay.
 
 ## What the three answers mean
 

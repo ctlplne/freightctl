@@ -1785,10 +1785,14 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J04",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F719-secure-mail.json"
+      ],
       "qualification_blockers": [
-        "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
+        "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
+        "F719 proves secure mail with stock Python smtplib and curl as mail clients through a mac-local stock Python smtpd behind nginx; a native Microsoft Outlook run, an Outlook add-in and a production relay are not qualified",
+        "Relay AUTH and STARTTLS relays, several recipients per message and HTML bodies are not implemented; an observed Linux CI run of the securemailpeer journey is owed"
       ]
     },
     {
