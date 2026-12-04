@@ -2282,10 +2282,13 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J03",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F700-s3-delivery-minio.json"
+      ],
       "qualification_blockers": [
-        "Authorized MOVEit Automation installation and exact edition/version for observed comparison"
+        "Authorized MOVEit Automation installation and exact edition/version for observed comparison",
+        "Owner-provided Amazon S3 account and least-privilege access key for the real-service journey (F700 covers the stock MinIO emulator only)"
       ]
     },
     {

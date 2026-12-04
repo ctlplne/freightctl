@@ -19,7 +19,8 @@ prefix-limited policy proves resume, foreign parts, racing and swapped
 objects, refusals and forged receipts. The journey caught a real gap: an
 ETag does not name one object, because the same bytes uploaded the same way
 get the same ETag. The read-back now requires the delivery's metadata on the
-GET as well.
+GET as well. The same code also starts C-S3 (Amazon S3); a real AWS account
+is still needed to qualify it.
 
 [F699](docs/qualification/evidence/F699-radius-radsec-totp.json) starts
 I-RADIUS ([RADIUS sign-in](docs/radius-sign-in.md)): a person can sign in
