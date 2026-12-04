@@ -16,3 +16,5 @@ the FTP engine. The local test driver observes the listeners; production
 listener code and the pinned upstream source identity are unchanged.
 
 The optional `ClientContextExtensionTransferType` exposes the engine’s accepted TYPE state to file-open callbacks. Upload tickets require binary bytes; the adapter does not infer state from a command-policy hook that runs before execution. No transfer parsing, TLS or authentication rule is changed by this getter. Native ticket journeys exercise ASCII refusal, exact REST, interrupted checkpoints and verified completion.
+
+A driver error may implement `ReplyCoder` to choose its own 4xx or 5xx reply for a transfer. freightctl's AS3 receiving uses it so that a temporary refusal (key material unreadable, storage not ready) answers 451 and the partner retries, while a refused message keeps 550. A code outside 400-599 falls back to the engine's default. `TestFreightctlDriverErrorChoosesItsReplyCode` covers both.

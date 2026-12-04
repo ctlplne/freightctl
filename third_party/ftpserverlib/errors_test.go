@@ -3,6 +3,7 @@ package ftpserver
 import (
 	"bufio"
 	"bytes"
+	"fmt"
 	"os"
 	"testing"
 
@@ -19,6 +20,22 @@ func TestCustomErrorsCode(t *testing.T) {
 	assert.Equal(t, StatusActionNotTaken, code)
 	code = getErrorCode(os.ErrClosed, StatusNotLoggedIn)
 	assert.Equal(t, StatusNotLoggedIn, code)
+}
+
+type freightctlReplyCode int
+
+func (c freightctlReplyCode) Error() string     { return "coded refusal" }
+func (c freightctlReplyCode) FTPReplyCode() int { return int(c) }
+
+func TestFreightctlDriverErrorChoosesItsReplyCode(t *testing.T) {
+	buf := bytes.Buffer{}
+	h := clientHandler{writer: bufio.NewWriter(&buf)}
+	h.TransferClose(nil, fmt.Errorf("wrapped: %w", freightctlReplyCode(451)))
+	require.Equal(t, "451 Issue during transfer: wrapped: coded refusal\r\n", buf.String())
+	// Codes outside 4xx/5xx never escape; the caller's default applies.
+	for _, code := range []int{0, 226, 399, 600} {
+		require.Equal(t, StatusActionNotTaken, getErrorCode(freightctlReplyCode(code), StatusActionNotTaken))
+	}
 }
 
 func TestTransferCloseStorageExceeded(t *testing.T) {

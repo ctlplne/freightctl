@@ -24,6 +24,9 @@ type filesystem struct {
 	mu      sync.Mutex
 	closed  bool
 	open    map[*transfer]struct{}
+	// AS3 route folders as this session sees them (see sessionAS3).
+	as3       []as3View
+	as3Inside bool
 }
 
 func publicError(err error) error {
@@ -137,6 +140,9 @@ func (f *filesystem) command(c store.PathCommand) error {
 	if err := virtual(c.Path); err != nil {
 		return err
 	}
+	if f.as3Owned(c.Path) || (c.Target != "" && f.as3Owned(c.Target)) {
+		return os.ErrPermission
+	}
 	if c.Target != "" {
 		if err := virtual(c.Target); err != nil {
 			return err
@@ -171,7 +177,7 @@ func (f *filesystem) Rename(old, next string) error {
 		if err != nil {
 			return f.failure(err)
 		}
-		if next != u.Path {
+		if next != u.Path || f.as3Owned(next) {
 			return os.ErrPermission
 		}
 		// This historical opaque key is shared with the SFTP ticket writer.
@@ -218,12 +224,34 @@ func (f *filesystem) GetHandle(name string, flags int, offset int64) (ftp.FileTr
 	if flags != os.O_RDONLY && flags != os.O_WRONLY|os.O_CREATE && flags != os.O_WRONLY|os.O_CREATE|os.O_TRUNC && flags != os.O_WRONLY|os.O_CREATE|os.O_APPEND {
 		return nil, os.ErrPermission
 	}
+	var route *as3View
+	if flags != os.O_RDONLY && !ticket {
+		if route = f.as3Route(name); route != nil {
+			// One whole message per STOR: binary, from byte zero, over TLS.
+			state, ok := f.context.(ftp.ClientContextExtensionTransferType)
+			if f.driver.plain || offset != 0 || flags&os.O_APPEND != 0 || !ok || state.GetTransferType() != ftp.TransferTypeBinary {
+				return nil, os.ErrPermission
+			}
+		} else if f.as3Protected(name) {
+			return nil, os.ErrPermission
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.closed || len(f.open) >= 2 {
 		return nil, errSession
 	}
 	t := &transfer{fs: f}
+	if route != nil {
+		select {
+		case f.driver.server.writers <- struct{}{}:
+		default:
+			return nil, errSession
+		}
+		t.as3 = &as3Upload{view: route}
+		f.open[t] = struct{}{}
+		return t, nil
+	}
 	if flags == os.O_RDONLY {
 		file, reader, err := f.driver.server.custody.OpenPathReader(f.driver.ctx, f.scope, name)
 		if err != nil {
@@ -313,6 +341,7 @@ type transfer struct {
 	reader       *custody.RevisionReader
 	writer       transferWriter
 	ticket       bool
+	as3          *as3Upload
 	offset, size int64
 	closed       bool
 	failure      error
@@ -334,8 +363,17 @@ func (t *transfer) Read(p []byte) (int, error) {
 func (t *transfer) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.closed || t.writer == nil {
+	if t.closed || (t.writer == nil && t.as3 == nil) {
 		return 0, os.ErrPermission
+	}
+	if t.as3 != nil {
+		n, err := t.as3.WriteAt(p, t.offset)
+		t.offset += int64(n)
+		t.size = t.offset
+		if err != nil && t.failure == nil {
+			t.failure = err
+		}
+		return n, err
 	}
 	n, err := t.writer.WriteAt(p, t.offset)
 	t.offset += int64(n)
@@ -364,7 +402,7 @@ func (t *transfer) Seek(offset int64, whence int) (int64, error) {
 		return 0, t.badSeek()
 	}
 	next := base + offset
-	if t.ticket && next != t.offset {
+	if (t.ticket || t.as3 != nil) && next != t.offset {
 		return 0, t.badSeek()
 	}
 	if next < 0 || (t.reader != nil && next > t.size) || (t.writer != nil && next > t.fs.driver.server.custody.MaxFile) {
@@ -377,7 +415,9 @@ func (t *transfer) badSeek() error {
 	if t.writer != nil {
 		t.writer.TransferError(errSession)
 	}
-	t.failure = errSession
+	if t.failure == nil || t.as3 == nil {
+		t.failure = errSession
+	}
 	return errSession
 }
 func (t *transfer) TransferError(err error) {
@@ -401,6 +441,9 @@ func (t *transfer) Close() error {
 		return publicError(t.failure)
 	}
 	t.closed = true
+	if t.as3 != nil {
+		return t.closeAS3()
+	}
 	var err error
 	if t.reader != nil {
 		err = t.reader.Close()
@@ -419,4 +462,41 @@ func (t *transfer) Close() error {
 		t.failure = err
 	}
 	return t.fs.failure(t.failure)
+}
+
+// closeAS3 verifies the whole message before anything is stored. The
+// partner sees 226 only after the payload, record and receipt are durable;
+// any refusal leaves nothing behind.
+func (t *transfer) closeAS3() error {
+	defer func() {
+		<-t.fs.driver.server.writers
+		t.fs.mu.Lock()
+		delete(t.fs.open, t)
+		t.fs.mu.Unlock()
+	}()
+	data := t.as3.data
+	t.as3.data = nil
+	defer secure.Clear(data)
+	if t.failure != nil {
+		if AS3RefusalReason(t.failure) != "" {
+			return t.failure
+		}
+		return errSession
+	}
+	if err := t.fs.driver.ctx.Err(); err != nil {
+		t.failure = err
+		return errSession
+	}
+	server := t.fs.driver.server
+	m, err := parseAS3(data, t.as3.view.route, server.custody.MaxFile, time.Now())
+	if err == nil {
+		err = server.storeAS3(t.fs.driver.ctx, t.fs.scope, t.as3.view.dir, m)
+	}
+	if err != nil {
+		t.failure = err
+		if errors.Is(err, store.ErrUnauthorized) || errors.Is(err, store.ErrForbidden) {
+			return t.fs.failure(err)
+		}
+	}
+	return err
 }

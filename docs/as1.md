@@ -255,6 +255,8 @@ writes the wrong code is refused by that check.
   so it is not yet part of CI.
 - One trading partner per route and one file per message.
 - SHA-256 receipts only. Unsigned and SHA-1 receipt requests are refused.
+- Compressed signed content (`smime-type=compressed-data`) is refused, not
+  filed.
 - No certificate rollover window yet. Replace the files and pins together.
 - The mail drop's message size limit applies, and the whole message is held
   in memory while it is checked.

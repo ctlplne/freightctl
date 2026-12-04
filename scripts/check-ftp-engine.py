@@ -7,7 +7,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 DIRECTORY = ROOT / "third_party/ftpserverlib"
-CHANGED = {"driver.go", "server.go", "transfer_pasv.go", "client_handler.go", "transfer_active.go", "handle_misc.go", "driver_test.go", "transfer_test.go"}
+CHANGED = {"driver.go", "server.go", "transfer_pasv.go", "client_handler.go", "transfer_active.go", "handle_misc.go", "driver_test.go", "transfer_test.go", "errors.go", "errors_test.go"}
 ADDED = {"freightctl_active_test.go", "freightctl_passive_test.go", "freightctl_tls_fixture_test.go"}
 
 

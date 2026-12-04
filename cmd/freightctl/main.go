@@ -717,6 +717,19 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
+		var as3 []ftpsd.AS3Route
+		if *requestFile != "" {
+			// The AS3 route file holds references and pins, never key values.
+			f, err := os.Open(*requestFile)
+			if err != nil {
+				return errors.New("cannot read the AS3 route configuration")
+			}
+			as3, err = ftpsd.LoadAS3Config(f)
+			f.Close()
+			if err != nil {
+				return errors.New("AS3 route configuration is invalid: check names, folders, references and SHA-256 pins")
+			}
+		}
 		db, err := store.Open(ctx, *dsn)
 		if err != nil {
 			return err
@@ -727,7 +740,7 @@ func run(args []string) error {
 			return err
 		}
 		defer disk.Close()
-		service, err := ftpsd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes}, ftpsd.Options{Identity: identity, Implicit: *ftpsImplicit, EnableActive: *ftpsActive, MaxConnections: *ftpsConnections, MaxWriters: *ftpsWriters, ListLimit: *ftpsList, SessionLimit: *ftpsSession, IdleLimit: *ftpsIdle, Plain: plain})
+		service, err := ftpsd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes}, ftpsd.Options{Identity: identity, Implicit: *ftpsImplicit, EnableActive: *ftpsActive, MaxConnections: *ftpsConnections, MaxWriters: *ftpsWriters, ListLimit: *ftpsList, SessionLimit: *ftpsSession, IdleLimit: *ftpsIdle, Plain: plain, AS3: as3})
 		if err != nil {
 			return err
 		}
@@ -738,7 +751,7 @@ func run(args []string) error {
 		defer listener.Close()
 		stop, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer cancel()
-		fmt.Println("freightctl FTPS custody listening on", *listen, "(TLS1.3 session-bound data; development profile)")
+		fmt.Println("freightctl FTPS custody listening on", listener.Addr().String(), "(TLS1.3 session-bound data; development profile)")
 		if plain != nil {
 			fmt.Fprintln(os.Stderr, "freightctl WARNING: plain FTP compatibility ("+ftpsd.PlainProfile+") is on for", *plainNetworks+". Clients there may send passwords and files unencrypted; only folder-confined read/list/write/manage_paths credentials can log in that way.")
 		}

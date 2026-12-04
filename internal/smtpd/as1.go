@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"mime"
-	"mime/quotedprintable"
 	"net/mail"
 	"regexp"
 	"strings"
@@ -244,48 +244,19 @@ func parseAS1(raw []byte, route, domain string, a *AS1Route, maxFile int64, now 
 }
 
 // as1Payload decodes the signed content: one non-multipart MIME part whose
-// body is the file. Its file name comes from Content-Disposition or the
-// Content-Type name parameter.
+// body is the file.
 func as1Payload(entity []byte, maxFile int64) ([]byte, string, *refusal) {
-	part, err := mail.ReadMessage(bytes.NewReader(entity))
-	if err != nil {
+	data, name, err := as2.DecodeFilePart(entity, maxFile)
+	switch {
+	case errors.Is(err, as2.ErrFilePartEncoding):
+		return nil, "", errEncoding
+	case errors.Is(err, as2.ErrFilePartTooBig):
+		return nil, "", errFileTooBig
+	case err != nil:
 		return nil, "", errAS1Payload
-	}
-	contentType, ok := oneHeader(part.Header, "Content-Type")
-	if !ok {
-		return nil, "", errAS1Payload
-	}
-	media, params, err := mime.ParseMediaType(contentType)
-	if err != nil || strings.HasPrefix(media, "multipart/") || strings.HasPrefix(media, "message/") {
-		return nil, "", errAS1Payload
-	}
-	name := params["name"]
-	if v, ok := oneHeader(part.Header, "Content-Disposition"); ok {
-		if _, dparams, err := mime.ParseMediaType(v); err == nil && dparams["filename"] != "" {
-			name = dparams["filename"]
-		}
 	}
 	if name == "" {
 		name = as1PayloadName
-	}
-	var decoded io.Reader
-	encoding, _ := oneHeader(part.Header, "Content-Transfer-Encoding")
-	switch strings.ToLower(encoding) {
-	case "base64":
-		decoded = base64.NewDecoder(base64.StdEncoding, part.Body)
-	case "quoted-printable":
-		decoded = quotedprintable.NewReader(part.Body)
-	case "", "7bit", "8bit", "binary":
-		decoded = part.Body
-	default:
-		return nil, "", errEncoding
-	}
-	data, err := io.ReadAll(io.LimitReader(decoded, maxFile+1))
-	if err != nil {
-		return nil, "", errAS1Payload
-	}
-	if int64(len(data)) > maxFile {
-		return nil, "", errFileTooBig
 	}
 	return data, name, nil
 }

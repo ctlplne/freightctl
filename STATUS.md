@@ -5,6 +5,17 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F693](docs/qualification/evidence/F693-as3-receive.json) starts P-AS3-RECEIVE
+([docs/as3.md](docs/as3.md)): a night-deposit slot on the FTPS server. The
+partner drops one sealed AS3 pouch per upload into its route folder.
+freightctl opens and checks it while the upload is closing, and says 226 only
+after the file, its record and our signed receipt are on the shelf. A bad
+pouch is refused with its reason and leaves nothing behind. The partner picks
+the receipt up from the same folder, and nothing else can be written there.
+OpenSSL plays the partner's AS3 system. On this Mac the partner's FTP client
+is a standard-library stand-in; stock curl runs on Linux CI. Twenty-one
+mutations were killed. Next: the native stock curl run and AS3 sending.
+
 [F692](docs/qualification/evidence/F692-as1-send.json) starts P-AS1-SEND
 ([docs/as1.md](docs/as1.md)): the courier pouch in the other direction. One
 accepted file is signed with our key, locked to the partner's key and handed

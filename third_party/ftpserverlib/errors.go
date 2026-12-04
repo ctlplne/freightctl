@@ -14,7 +14,20 @@ var (
 	ErrFileNameNotAllowed = errors.New("filename not allowed")
 )
 
+// ReplyCoder lets a driver error choose its own 4xx or 5xx reply, so a
+// temporary refusal can answer 451 and the client retries. (freightctl)
+type ReplyCoder interface {
+	FTPReplyCode() int
+}
+
 func getErrorCode(err error, defaultCode int) int {
+	var coded ReplyCoder
+	if errors.As(err, &coded) {
+		if code := coded.FTPReplyCode(); code >= 400 && code <= 599 {
+			return code
+		}
+	}
+
 	switch {
 	case errors.Is(err, ErrStorageExceeded):
 		return StatusActionAborted

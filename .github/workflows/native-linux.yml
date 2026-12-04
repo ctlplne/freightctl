@@ -181,16 +181,18 @@ jobs:
           openssl version
           sh scripts/go.sh test -tags=cmspeer -count=1 -p 1 -race -v \
             -run '^TestNativeAS2(MDNVerification|EncryptedMessage)$' ./cmd/freightctl
-      - name: Durable AS2 and AS1 preparation, sending, receiving and signed receipt recovery with OpenSSL
+      - name: Durable AS2, AS1 and AS3 preparation, sending, receiving and signed receipt recovery with OpenSSL and stock curl
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:
           FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
           FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+          FREIGHTCTL_AS3_REQUIRE_STOCK_CURL: '1'
         run: |
           umask 077
+          curl --version | head -1
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,cmspeer -count=1 -p 1 -race -v \
-            -run '^TestNativeAS(2(DurablePreparation|HTTPDelivery|InboundCustody|InboundCallback|MessageCertificateRollover|OutboundReceiptRollover|EnvelopedDataDelivery)|1MailDropReceive)$' ./cmd/freightctl
+            -run '^TestNativeAS(2(DurablePreparation|HTTPDelivery|InboundCustody|InboundCallback|MessageCertificateRollover|OutboundReceiptRollover|EnvelopedDataDelivery)|1MailDropReceive|3FTPSReceive)$' ./cmd/freightctl
       - name: Encrypted FTPS workflow with independent OpenPGP recipient
         if: ${{ !cancelled() && steps.aead_peer.outcome == 'success' }}
         env:

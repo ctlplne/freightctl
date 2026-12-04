@@ -448,7 +448,7 @@
         }
       ],
       "remaining_profile_details": [
-        "Pin FTP client/server push/pull mapping and secure transport before implementation; current SFTP evidence does not qualify this FTP carrier."
+        "Receiving pins FTPS (AUTH TLS, TLS 1.3, data channels bound to the control session's ticket) and a pull mapping in which the partner fetches the signed receipt from the route folder (F693). Sending, pushing receipts to the partner's ftp:// address and an independent stock FTP server peer remain to be pinned; current SFTP evidence does not qualify this FTP carrier."
       ],
       "qualification": {}
     },

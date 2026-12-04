@@ -26,6 +26,9 @@ type Options struct {
 	// Plain enables the ftp-plain-compat-v1 profile. Nil (the default) keeps
 	// every session encrypted.
 	Plain *PlainPolicy
+	// AS3 makes route folders AS3 receiving points. Plain sessions may never
+	// use them: RFC 4823 requires AUTH TLS.
+	AS3 []AS3Route
 }
 
 // PlainPolicy is the explicit opt-in for plain FTP: a session that skips AUTH
@@ -63,6 +66,9 @@ func New(service *custody.Service, options Options) (*Server, error) {
 		return nil, errSession
 	}
 	if options.SessionLimit < time.Second || options.SessionLimit > time.Hour || options.IdleLimit < time.Second || options.IdleLimit > options.SessionLimit {
+		return nil, errSession
+	}
+	if !ValidAS3Routes(options.AS3) {
 		return nil, errSession
 	}
 	if options.Plain != nil {
@@ -297,7 +303,8 @@ func (d *sessionDriver) AuthUser(cc ftp.ClientContext, user, pass string) (ftp.C
 	}
 	d.plain = plain
 	scope.AuthorityRevision = t.AuthorityRevision
-	d.fs = &filesystem{driver: d, scope: scope, context: cc, open: make(map[*transfer]struct{})}
+	as3, inside := sessionAS3(d.server.options.AS3, t.Root)
+	d.fs = &filesystem{driver: d, scope: scope, context: cc, open: make(map[*transfer]struct{}), as3: as3, as3Inside: inside}
 	return d.fs, nil
 }
 

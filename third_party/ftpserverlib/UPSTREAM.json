@@ -58,12 +58,12 @@
     {
       "path": "errors.go",
       "upstream_sha256": "f286a77f16b7f66193aa43d603ab90eb82696b84b899eabc7b2bb988306de361",
-      "local_sha256": "f286a77f16b7f66193aa43d603ab90eb82696b84b899eabc7b2bb988306de361"
+      "local_sha256": "c16cbe26122975d908a818e2948a632a2349321163acdf1ab05b7e03ba39a8bd"
     },
     {
       "path": "errors_test.go",
       "upstream_sha256": "d455c55c7426367693094f6e4c86fac02e1cd9f0fe58904023536ada04854074",
-      "local_sha256": "d455c55c7426367693094f6e4c86fac02e1cd9f0fe58904023536ada04854074"
+      "local_sha256": "a4b3d249207221550c967d43c037dacabe6e8b28696e91be4344ac8059f8b608"
     },
     {
       "path": "handle_auth.go",
@@ -201,6 +201,7 @@
     "PORT/EPRT construct numeric endpoints without DNS; EPRT honors RFC2428 delimiters and address families. PROT handles letter case consistently with the application policy.",
     "Upstream TLS tests generate a fresh ephemeral identity instead of committing a reusable private key. New tests cover the local changes.",
     "Expand TestBogusTransferStart to assert syntax refusal for a mismatched address family, preserve the valid-family peer-refusal assertion, and prove that disabling the generic engine peer check never relaxes parsing. Product peer policy is unchanged.",
-    "Optional accepted-transfer-type getter lets scoped upload tickets require binary data without guessing whether a TYPE command executed."
+    "Optional accepted-transfer-type getter lets scoped upload tickets require binary data without guessing whether a TYPE command executed.",
+    "A driver error may implement ReplyCoder to choose its own 4xx/5xx transfer reply, so a temporary refusal answers 451 and the client retries; codes outside 400-599 fall back to the default. TestFreightctlDriverErrorChoosesItsReplyCode covers both."
   ]
 }

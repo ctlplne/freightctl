@@ -47,6 +47,10 @@ Each data connection must resume the authenticated control session's TLS ticket.
 
 Listings are paged from PostgreSQL and bounded by `--ftps-list-limit`. `--ftps-max-connections`, `--ftps-max-writers`, `--ftps-session-limit` and `--ftps-idle-limit` protect the initial shared database pool. Connections and data sockets have absolute and idle deadlines. SITE, recursive host operations, symlinks, arbitrary ownership changes, compression and unimplemented metadata operations are unavailable. These operational limits do not qualify the scale or large-file gates.
 
+## AS3 route folders
+
+`serve-ftps --request-file <file>` can turn folders into [AS3 receiving](as3.md) points. An upload directly into such a folder is held in memory, verified as a signed and encrypted AS3 message while it closes, and filed with its record and signed receipt. A refused message answers `550` with its reason and leaves nothing behind. Inside the folder, nothing else can be written, renamed or removed over FTPS. Plain FTP sessions cannot use AS3 folders.
+
 ## Plain FTP compatibility (`ftp-plain-compat-v1`)
 
 Some older partner systems can only speak plain FTP. Plain FTP is a postcard

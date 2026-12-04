@@ -14,6 +14,13 @@ var mailAddress = regexp.MustCompile(`^[A-Za-z0-9._%+-]{1,64}@[a-z0-9](?:[a-z0-9
 
 func ValidMailAddress(value string) bool { return mailAddress.MatchString(value) }
 
+// AS3 (RFC 4823) names are 1 to 128 printable ASCII characters and are
+// compared exactly. freightctl takes the unquoted atom subset only: no
+// spaces, quotes or controls, so a name never needs MIME quoting.
+var as3Name = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+./=?^_` + "`" + `{|}~-]{1,128}$`)
+
+func ValidAS3Name(value string) bool { return as3Name.MatchString(value) }
+
 // SignedReceiptRequested reports whether Disposition-Notification-Options
 // asks for exactly the receipt freightctl signs: pkcs7-signature over SHA-256.
 func SignedReceiptRequested(options string) bool { return signedSHA256Requested(options) }
@@ -24,8 +31,25 @@ func SignedReceiptRequested(options string) bool { return signedSHA256Requested(
 // message gives the same bytes already held in custody. Only a caller with
 // confirmed durable acceptance may publish the result.
 func SignMailMDN(expect ExpectedMDN, identity string, certificate, key []byte, now time.Time) (contentType string, body []byte, err error) {
+	if !ValidMailAddress(expect.FinalRecipient) {
+		return "", nil, ErrMDN
+	}
+	return signDeterministicMDN(expect, identity, "freightctl-as1-", certificate, key, now)
+}
+
+// SignAS3MDN signs an AS3 (RFC 4823) "processed" receipt. It is the AS1
+// receipt with an AS3 name as the final recipient, and is just as
+// deterministic for one message identity.
+func SignAS3MDN(expect ExpectedMDN, identity string, certificate, key []byte, now time.Time) (contentType string, body []byte, err error) {
+	if !ValidAS3Name(expect.FinalRecipient) {
+		return "", nil, ErrMDN
+	}
+	return signDeterministicMDN(expect, identity, "freightctl-as3-", certificate, key, now)
+}
+
+func signDeterministicMDN(expect ExpectedMDN, identity, prefix string, certificate, key []byte, now time.Time) (string, []byte, error) {
 	if _, ok := MessageIDIdentity(expect.OriginalMessageID); !ok || expect.Schema != 1 ||
-		!ValidMailAddress(expect.FinalRecipient) || !lowerHexSHA256(expect.ContentMIC) || !lowerHexSHA256(identity) {
+		!lowerHexSHA256(expect.ContentMIC) || !lowerHexSHA256(identity) {
 		return "", nil, ErrMDN
 	}
 	report, err := dispositionReport(expect, "freightctl-report-"+identity[:32], "processed",
@@ -37,7 +61,7 @@ func SignMailMDN(expect ExpectedMDN, identity string, certificate, key []byte, n
 	if err != nil {
 		return "", nil, err
 	}
-	boundary := "freightctl-as1-" + identity[32:]
+	boundary := prefix + identity[32:]
 	var signed bytes.Buffer
 	if err = writeSignedBody(&signed, boundary, report, sig); err != nil {
 		return "", nil, err
