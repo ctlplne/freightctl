@@ -22,6 +22,18 @@ const (
 var ErrAS2Signature = errors.New("AS2 CMS signature or pinned peer certificate verification failed")
 
 func SignAS2DetachedCMS(entity, certificate, pkcs8 []byte, pin string, now time.Time) ([]byte, error) {
+	return signAS2DetachedCMS(entity, certificate, pkcs8, pin, now, false)
+}
+
+// SignAS2DetachedCMSUntimed omits the optional signing-time attribute
+// (RFC 5652 section 11.3). RSA PKCS#1 v1.5 signing is deterministic, so the
+// same entity and key always give the same signature: a receipt rebuilt for
+// a resent message is byte-identical to the one already in custody.
+func SignAS2DetachedCMSUntimed(entity, certificate, pkcs8 []byte, pin string, now time.Time) ([]byte, error) {
+	return signAS2DetachedCMS(entity, certificate, pkcs8, pin, now, true)
+}
+
+func signAS2DetachedCMS(entity, certificate, pkcs8 []byte, pin string, now time.Time, untimed bool) ([]byte, error) {
 	if len(entity) == 0 || len(entity) > MaxAS2SignedEntity {
 		return nil, ErrAS2Signature
 	}
@@ -39,7 +51,7 @@ func SignAS2DetachedCMS(entity, certificate, pkcs8 []byte, pin string, now time.
 	}
 	signed.SetDigestAlgorithm(pkcs7.OIDDigestAlgorithmSHA256)
 	signed.SetEncryptionAlgorithm(pkcs7.OIDEncryptionAlgorithmRSASHA256)
-	if err = signed.AddSigner(signer, private, pkcs7.SignerInfoConfig{}); err != nil {
+	if err = signed.AddSigner(signer, private, pkcs7.SignerInfoConfig{SkipSigningTime: untimed}); err != nil {
 		return nil, ErrAS2Signature
 	}
 	signed.Detach()

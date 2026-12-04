@@ -204,12 +204,30 @@ func signDispositionMDN(expect ExpectedMDN, certificate, key []byte, now time.Ti
 		!ValidParty(expect.FinalRecipient) || !lowerHexSHA256(expect.ContentMIC) {
 		return "", nil, ErrMDN
 	}
-	mic, err := hex.DecodeString(expect.ContentMIC)
+	report, err := dispositionReport(expect, "freightctl-report-"+secure.NewID(), disposition, text)
 	if err != nil {
-		return "", nil, ErrMDN
+		return "", nil, err
 	}
-	boundary := "freightctl-report-" + secure.NewID()
-	report := []byte(strings.Join([]string{
+	sig, err := secure.SignAS2DetachedCMS(report, certificate, key, expect.SignerPin, now)
+	if err != nil {
+		return "", nil, err
+	}
+	boundary := "freightctl-as2-" + secure.NewID()
+	var signed bytes.Buffer
+	if err = writeSignedBody(&signed, boundary, report, sig); err != nil {
+		return "", nil, err
+	}
+	return signedContentType(boundary), signed.Bytes(), nil
+}
+
+// dispositionReport is the multipart/report shared by AS2 and AS1 receipts:
+// a human line and the machine-readable disposition over the original MIC.
+func dispositionReport(expect ExpectedMDN, boundary, disposition, text string) ([]byte, error) {
+	mic, err := hex.DecodeString(expect.ContentMIC)
+	if err != nil || len(mic) != 32 {
+		return nil, ErrMDN
+	}
+	return []byte(strings.Join([]string{
 		fmt.Sprintf("Content-Type: multipart/report; report-type=disposition-notification; boundary=%q", boundary),
 		"", "--" + boundary, "Content-Type: text/plain", "", text,
 		"--" + boundary, "Content-Type: message/disposition-notification", "Content-Transfer-Encoding: 7bit", "",
@@ -218,15 +236,5 @@ func signDispositionMDN(expect ExpectedMDN, certificate, key []byte, now time.Ti
 		"Disposition: automatic-action/MDN-sent-automatically; " + disposition,
 		"Received-Content-MIC: " + base64.StdEncoding.EncodeToString(mic) + ", sha-256",
 		"", "--" + boundary + "--", "",
-	}, "\r\n"))
-	sig, err := secure.SignAS2DetachedCMS(report, certificate, key, expect.SignerPin, now)
-	if err != nil {
-		return "", nil, err
-	}
-	boundary = "freightctl-as2-" + secure.NewID()
-	var signed bytes.Buffer
-	if err = writeSignedBody(&signed, boundary, report, sig); err != nil {
-		return "", nil, err
-	}
-	return signedContentType(boundary), signed.Bytes(), nil
+	}, "\r\n")), nil
 }

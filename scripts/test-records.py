@@ -55,8 +55,10 @@ class RecordContracts(unittest.TestCase):
         self.assertEqual(VALIDATE(self.records, ROOT), (83, 12, 6))
         for profile in self.records["protocol-profiles"]["profiles"]:
             self.assertFalse(profile["qualification"])
+            # Work may be under way, but no row tied to an unqualified
+            # protocol profile may claim more than implementation.
             for ident in profile["parity_rows"]:
-                self.assertEqual(self.row(ident)["state"], "planned")
+                self.assertIn(self.row(ident)["state"], ("planned", "implementing"))
 
     def test_unknown_profile_is_refused(self):
         self.row("P-AS4-SEND")["protocol_profile"] = "PP-NOT-PINNED"

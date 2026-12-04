@@ -5,6 +5,16 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F691](docs/qualification/evidence/F691-as1-receive.json) starts
+P-AS1-RECEIVE ([docs/as1.md](docs/as1.md)): a locked courier pouch by email.
+An AS1 mail drop route opens only mail encrypted to our pinned key and sealed
+by the agreed partner's pinned certificate, from the agreed address. The file,
+a record of every hash and a signed SHA-256 receipt land in custody before the
+partner hears 250. The receipt is rebuilt byte for byte on a resend. Stock
+OpenSSL plays the partner and checks the receipt, stock curl and Python carry
+the mail, and fifteen mutations were killed. Next: mail the receipt back and
+send AS1 (P-AS1-SEND).
+
 [F690](docs/qualification/evidence/F690-jetstream-delivery.json) starts P-MQ
 ([docs/jetstream-delivery.md](docs/jetstream-delivery.md)): registered mail
 into a message queue. One accepted file becomes one NATS JetStream message on

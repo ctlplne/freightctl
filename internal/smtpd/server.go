@@ -34,6 +34,7 @@ type Server struct {
 	custody   *custody.Service
 	log       *slog.Logger
 	routes    map[string]string
+	as1       map[string]*AS1Route
 	sessions  chan struct{}
 	refusing  chan struct{}
 	receiving chan struct{}
@@ -43,10 +44,13 @@ func New(cfg *Config, service *custody.Service, log *slog.Logger) (*Server, erro
 	if cfg == nil || service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 || log == nil {
 		return nil, ErrConfiguration
 	}
-	s := &Server{cfg: cfg, custody: service, log: log, routes: map[string]string{},
+	s := &Server{cfg: cfg, custody: service, log: log, routes: map[string]string{}, as1: map[string]*AS1Route{},
 		sessions: make(chan struct{}, cfg.MaxSessions), refusing: make(chan struct{}, 64), receiving: make(chan struct{}, cfg.MaxReceiving)}
 	for _, r := range cfg.Routes {
 		s.routes[r.Name] = r.Directory
+		if r.AS1 != nil {
+			s.as1[r.Name] = r.AS1
+		}
 	}
 	return s, nil
 }
@@ -423,7 +427,13 @@ func (ss *session) data(ctx context.Context, arg string) error {
 	defer secure.Clear(raw)
 	if verdict == nil {
 		var m *message
-		if m, verdict = parseMessage(raw, ss.s.cfg.MaxAttachments, ss.s.custody.MaxFile); verdict == nil {
+		as1 := ss.s.as1[route]
+		if as1 != nil {
+			m, verdict = parseAS1(raw, route, ss.s.cfg.Domain, as1, ss.s.custody.MaxFile, time.Now())
+		} else {
+			m, verdict = parseMessage(raw, ss.s.cfg.MaxAttachments, ss.s.custody.MaxFile)
+		}
+		if verdict == nil {
 			sctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 			defer cancel()
 			var batch string
@@ -432,7 +442,10 @@ func (ss *session) data(ctx context.Context, arg string) error {
 			batch, stored, replayed, size, verdict = ss.store(sctx, route, m)
 			if verdict == nil {
 				ss.s.log.Info("mail accepted", "event", "mail_accepted", "session", ss.id, "route", route, "batch", batch,
-					"attachments", stored, "replayed", replayed, "bytes", size)
+					"attachments", stored, "replayed", replayed, "bytes", size, "as1", as1 != nil)
+				if as1 != nil {
+					return ss.reply(250, "2.0.0", "accepted verified AS1 message as "+batch)
+				}
 				return ss.reply(250, "2.0.0", fmt.Sprintf("accepted %d attachment(s) as %s", stored, batch))
 			}
 		}

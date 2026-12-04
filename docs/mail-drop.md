@@ -147,8 +147,8 @@ bytes.
 
 ## Not covered yet
 
-Outbound mail (sending files by email), retrieval over IMAP/POP3, S/MIME or
-OpenPGP mail encryption, DKIM/SPF/DMARC checks on the sender domain, and a
+Outbound mail (sending files by email), retrieval over IMAP/POP3, OpenPGP
+mail encryption, S/MIME outside an [AS1 route](as1.md), DKIM/SPF/DMARC checks on the sender domain, and a
 non-loopback production profile are not implemented. The envelope sender
 address is self-asserted and is not recorded as identity; the authenticated
 credential is.

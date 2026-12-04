@@ -22,6 +22,9 @@ var ErrConfiguration = errors.New("invalid mail drop configuration")
 type Route struct {
 	Name      string `json:"name"`
 	Directory string `json:"directory"`
+	// AS1 makes this route an AS1 receiving point for one trading partner:
+	// only signed and encrypted S/MIME from that partner is accepted.
+	AS1 *AS1Route `json:"as1,omitempty"`
 }
 
 type Config struct {
@@ -80,7 +83,7 @@ func ParseConfig(r io.Reader) (*Config, error) {
 	seen := map[string]bool{}
 	for _, r := range c.Routes {
 		dir, err := vpath.Canonical(r.Directory)
-		if !routeName.MatchString(r.Name) || seen[r.Name] || err != nil || dir != r.Directory || dir == "/" || vpath.ControlPath(dir) || len(dir) > 512 {
+		if !routeName.MatchString(r.Name) || seen[r.Name] || err != nil || dir != r.Directory || dir == "/" || vpath.ControlPath(dir) || len(dir) > 512 || (r.AS1 != nil && !r.AS1.valid()) {
 			return nil, ErrConfiguration
 		}
 		seen[r.Name] = true
