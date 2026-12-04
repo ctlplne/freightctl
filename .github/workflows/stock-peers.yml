@@ -187,7 +187,7 @@ jobs:
           test "$(uname -m)" = x86_64
           sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=180s -count=1 \
             -run '^TestGuestNativeBrowserDelegatesInvitesRedeemsAndRevokes$' -v ./internal/api
-      - name: Browser watches remote agents, queues and cancels jobs, rotates an agent to its proposed credential and revokes it
+      - name: Browser watches remote agents, queues and cancels jobs, pauses a recurring drain, rotates an agent to its proposed credential and revokes it
         if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
         env:
           FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn

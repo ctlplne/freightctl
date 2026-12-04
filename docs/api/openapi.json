@@ -1006,6 +1006,282 @@
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/accounts/{account}/mfa/reset"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-job-schedules": {
+      "get": {
+        "operationId": "getAgentJobSchedules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agent-job-schedules"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules"
+      },
+      "post": {
+        "operationId": "postAgentJobSchedules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agent-job-schedules"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}": {
+      "get": {
+        "operationId": "getAgentJobSchedulesSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "schedule",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agent-job-schedules"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}/cancel": {
+      "post": {
+        "operationId": "postAgentJobSchedulesScheduleCancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "schedule",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agent-job-schedules"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}/cancel"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}/pause": {
+      "post": {
+        "operationId": "postAgentJobSchedulesSchedulePause",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "schedule",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agent-job-schedules"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}/pause"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}/resume": {
+      "post": {
+        "operationId": "postAgentJobSchedulesScheduleResume",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "schedule",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agent-job-schedules"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}/resume"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/agent-jobs": {
       "get": {
         "operationId": "getAgentJobs",
@@ -14704,6 +14980,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 320,
+  "x-freightctl-route-count": 326,
   "x-freightctl-schema-routes": 111
 }

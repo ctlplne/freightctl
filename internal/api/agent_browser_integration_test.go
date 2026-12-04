@@ -25,8 +25,9 @@ import (
 // sandboxed Chromium-family browser as an account manager. One agent has
 // checked in and proposed its next credential; another never checked in.
 // The manager reads their health, queues a collect and an update job, meets
-// a page refusal and a server refusal, cancels a job, rotates the agent to
-// exactly the credential it proposed and revokes it. The database must then
+// a page refusal and a server refusal, cancels a job, schedules a recurring
+// draining collect and pauses it, rotates the agent to exactly the credential
+// it proposed and revokes it, which also cancels the recurring job. The database must then
 // hold exactly what the screens said.
 func TestAgentNativeBrowserWatchesQueuesRotatesAndRevokes(t *testing.T) {
 	service, scope, _, _ := browserAPI(t, 10*time.Minute)
@@ -135,6 +136,7 @@ func TestAgentNativeBrowserWatchesQueuesRotatesAndRevokes(t *testing.T) {
 		Browser   string   `json:"browser"`
 		Node      string   `json:"node"`
 		Jobs      []string `json:"jobs"`
+		Schedule  string   `json:"schedule"`
 		Refusals  []string `json:"refusals"`
 		RotatedTo string   `json:"rotated_to"`
 		Revoked   bool     `json:"revoked"`
@@ -144,7 +146,7 @@ func TestAgentNativeBrowserWatchesQueuesRotatesAndRevokes(t *testing.T) {
 	raw, _ := os.ReadFile(result)
 	decodeErr := json.Unmarshal(raw, &observed)
 	if runErr != nil || len(raw) > 4096 || decodeErr != nil || observed.Phase != "complete" || observed.Browser == "" || len(observed.Jobs) != 2 ||
-		len(observed.Refusals) != 2 || observed.RotatedTo != next || !observed.Revoked || observed.Axe != 6 || observed.External != 0 {
+		len(observed.Refusals) != 2 || observed.RotatedTo != next || !observed.Revoked || observed.Axe != 7 || !store.ValidID(observed.Schedule) || observed.External != 0 {
 		t.Fatalf("native agent browser proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 
@@ -160,6 +162,11 @@ func TestAgentNativeBrowserWatchesQueuesRotatesAndRevokes(t *testing.T) {
 	update, err := service.DB.AgentJobStatus(ctx, scope, observed.Jobs[1])
 	if err != nil || update.Kind != "update" || update.Folder != "self" || update.RemotePath != "/releases/2/release.json" || update.State != "cancelled" || update.Error != "agent_revoked" {
 		t.Fatalf("update job: %+v %v", update, err)
+	}
+	sc, err := service.DB.AgentJobScheduleStatus(ctx, scope, observed.Schedule)
+	if err != nil || sc.Kind != "collect" || sc.Folder != "outbox" || sc.RemotePath != "/in" || sc.IntervalSeconds != 300 || !sc.Drain ||
+		sc.State != "cancelled" || sc.Reason != "agent_revoked" || sc.Fires != 0 || sc.FiredJobID != nil {
+		t.Fatalf("recurring job: %+v %v", sc, err)
 	}
 	if page, err := service.DB.AgentJobs(ctx, scope, branch.ID, "", 10); err != nil || len(page.Jobs) != 2 {
 		t.Fatalf("the refused job was stored: %+v %v", page, err)
@@ -184,5 +191,13 @@ func TestAgentNativeBrowserWatchesQueuesRotatesAndRevokes(t *testing.T) {
 	if strings.Join(hashes, ",") != branchScope.TokenHash+":create,"+next+":rotate,"+next+":revoke" {
 		t.Fatalf("account history %v, want create, rotate to exactly the proposed %s, revoke", hashes, next)
 	}
-	t.Logf("sandboxed %s, Node %s: manager saw online and never-seen agents, queued collect and update jobs, met %v, cancelled one, rotated to the proposed credential and revoked, releasing the other; %d axe checks", observed.Browser, observed.Node, observed.Refusals, observed.Axe)
+	var operations []string
+	if err = tx.Tx.QueryRow(ctx, `SELECT coalesce(array_agg((payload->>'operation')||':'||(payload->>'state') ORDER BY happened_at,event_id),'{}')
+		FROM events WHERE kind='AgentJobScheduleChanged' AND resource_id=$1`, observed.Schedule).Scan(&operations); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(operations, ",") != "create:active,pause:paused,cancel:cancelled" {
+		t.Fatalf("recurring job history %v", operations)
+	}
+	t.Logf("sandboxed %s, Node %s: manager saw online and never-seen agents, queued collect and update jobs, met %v, cancelled one, scheduled and paused a recurring drain, rotated to the proposed credential and revoked, releasing the other; %d axe checks", observed.Browser, observed.Node, observed.Refusals, observed.Axe)
 }

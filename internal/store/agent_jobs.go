@@ -60,6 +60,9 @@ type AgentJob struct {
 	Error          string          `json:"error"`
 	Revision       int64           `json:"revision"`
 	EventID        string          `json:"changed_event_id"`
+	// ScheduleID names the recurring schedule that fired this job; manual
+	// jobs carry null.
+	ScheduleID *string `json:"schedule_id"`
 }
 
 type AgentJobCommandResult struct {
@@ -168,16 +171,16 @@ func containsString(list []string, v string) bool {
 func jobPayload(j AgentJob, resultHash *string) map[string]any {
 	return map[string]any{"job_id": j.ID, "agent_id": j.AgentID, "kind": j.Kind, "folder": j.Folder, "remote_path": j.RemotePath,
 		"max_files": j.MaxFiles, "lease_seconds": j.LeaseSeconds, "max_attempts": j.MaxAttempts, "state": j.State, "operation": j.Operation,
-		"fence": j.Fence, "attempt": j.Attempt, "revision": j.Revision, "result_sha256": resultHash, "error": j.Error}
+		"fence": j.Fence, "attempt": j.Attempt, "revision": j.Revision, "result_sha256": resultHash, "error": j.Error, "schedule_id": j.ScheduleID}
 }
 
-const jobColumns = `job_id::text,agent_id::text,kind,folder,remote_path,max_files,lease_seconds,max_attempts,created_by::text,created_at,state,operation,fence,attempt,lease_expires_at,result,error,revision,changed_event_id::text`
+const jobColumns = `job_id::text,agent_id::text,kind,folder,remote_path,max_files,lease_seconds,max_attempts,created_by::text,created_at,state,operation,fence,attempt,lease_expires_at,result,error,revision,changed_event_id::text,schedule_id::text`
 
 func scanJob(row pgx.Row) (*AgentJob, error) {
 	j := &AgentJob{}
 	var result []byte
 	err := row.Scan(&j.ID, &j.AgentID, &j.Kind, &j.Folder, &j.RemotePath, &j.MaxFiles, &j.LeaseSeconds, &j.MaxAttempts, &j.CreatedBy, &j.CreatedAt,
-		&j.State, &j.Operation, &j.Fence, &j.Attempt, &j.LeaseExpiresAt, &result, &j.Error, &j.Revision, &j.EventID)
+		&j.State, &j.Operation, &j.Fence, &j.Attempt, &j.LeaseExpiresAt, &result, &j.Error, &j.Revision, &j.EventID, &j.ScheduleID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -216,9 +219,9 @@ func (t *Transaction) transitionJob(ctx context.Context, j *AgentJob, result jso
 		resultArg = string(result)
 	}
 	if j.Revision == 1 {
-		_, err = t.Tx.Exec(ctx, `INSERT INTO agent_jobs(tenant_id,partner_id,job_id,agent_id,kind,folder,remote_path,max_files,lease_seconds,max_attempts,created_by,created_at,state,operation,fence,attempt,revision,changed_event_id)
-VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,0,0,1,$15)`, t.Scope.Tenant, t.Scope.Partner, j.ID, j.AgentID, j.Kind, j.Folder, j.RemotePath,
-			j.MaxFiles, j.LeaseSeconds, j.MaxAttempts, j.CreatedBy, j.CreatedAt, j.State, j.Operation, j.EventID)
+		_, err = t.Tx.Exec(ctx, `INSERT INTO agent_jobs(tenant_id,partner_id,job_id,agent_id,kind,folder,remote_path,max_files,lease_seconds,max_attempts,created_by,created_at,state,operation,fence,attempt,revision,changed_event_id,schedule_id)
+VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,0,0,1,$15,$16)`, t.Scope.Tenant, t.Scope.Partner, j.ID, j.AgentID, j.Kind, j.Folder, j.RemotePath,
+			j.MaxFiles, j.LeaseSeconds, j.MaxAttempts, j.CreatedBy, j.CreatedAt, j.State, j.Operation, j.EventID, j.ScheduleID)
 		return err
 	}
 	tag, err := t.Tx.Exec(ctx, `UPDATE agent_jobs SET state=$2,operation=$3,fence=$4,attempt=$5,result=$6::jsonb,result_sha256=$7,error=$8,revision=$9,changed_event_id=$10
@@ -229,7 +232,11 @@ WHERE job_id=$1 AND revision=$9-1`, j.ID, j.State, j.Operation, j.Fence, j.Attem
 	if err != nil {
 		return err
 	}
-	return t.Tx.QueryRow(ctx, `SELECT lease_expires_at FROM agent_jobs WHERE job_id=$1`, j.ID).Scan(&j.LeaseExpiresAt)
+	if err = t.Tx.QueryRow(ctx, `SELECT lease_expires_at FROM agent_jobs WHERE job_id=$1`, j.ID).Scan(&j.LeaseExpiresAt); err == nil && j.LeaseExpiresAt != nil {
+		utc := j.LeaseExpiresAt.UTC()
+		j.LeaseExpiresAt = &utc
+	}
+	return err
 }
 
 func (t *Transaction) jobReceipt(ctx context.Context, key, meaning string, j *AgentJob) (*AgentJobCommandResult, error) {
@@ -449,6 +456,13 @@ func (s *Store) AgentJobStatus(ctx context.Context, scope Scope, id string) (*Ag
 func (s *Store) LeaseAgentJob(ctx context.Context, scope Scope) (*AgentJob, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+	// Due schedules first become ordinary queued jobs in their own
+	// transaction (every event must still match its row at commit, so a job
+	// is not created and leased at once); they then take their turn with
+	// the rest of the queue.
+	if err := s.fireAgentSchedules(ctx, scope); err != nil {
+		return nil, err
+	}
 	t, err := s.Begin(ctx, scope)
 	if err != nil {
 		return nil, err
@@ -542,6 +556,8 @@ func (s *Store) RenewAgentJob(ctx context.Context, scope Scope, id string, fence
 		}
 		return nil, err
 	}
+	utc := j.LeaseExpiresAt.UTC()
+	j.LeaseExpiresAt = &utc
 	return j, t.Tx.Commit(ctx)
 }
 

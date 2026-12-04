@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -28,6 +29,12 @@ var agentRoutes = []string{
 	"POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs/lease",
 	"POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/renew",
 	"POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/complete",
+	"POST /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules",
+	"GET /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules",
+	"GET /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}",
+	"POST /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}/pause",
+	"POST /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}/resume",
+	"POST /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}/cancel",
 }
 
 // The one route an agent calls before it has an account: the one-time code
@@ -147,6 +154,31 @@ func (s *Server) agents(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		result, err = s.Service.DB.CompleteAgentJob(r.Context(), scope, r.PathValue("job"), in)
+	case agentRoutes[14]:
+		var in store.AgentJobScheduleRequest
+		if boundedControlInput(w, r, 4<<10, &in) != nil {
+			err = store.ErrAgentJobInput
+			break
+		}
+		var created *store.AgentJobScheduleResult
+		if created, err = s.Service.DB.CreateAgentJobSchedule(r.Context(), scope, key, in); err == nil && !created.Replayed {
+			code = 201
+		}
+		result = created
+	case agentRoutes[15]:
+		limit := 50
+		if value := r.URL.Query().Get("limit"); value != "" {
+			if limit, err = strconv.Atoi(value); err != nil {
+				err = store.ErrAgentJobInput
+				break
+			}
+		}
+		result, err = s.Service.DB.AgentJobSchedules(r.Context(), scope, r.URL.Query().Get("agent_id"), r.URL.Query().Get("after"), limit)
+	case agentRoutes[16]:
+		result, err = s.Service.DB.AgentJobScheduleStatus(r.Context(), scope, r.PathValue("schedule"))
+	case agentRoutes[17], agentRoutes[18], agentRoutes[19]:
+		action := r.Pattern[strings.LastIndex(r.Pattern, "/")+1:]
+		result, err = s.Service.DB.ChangeAgentJobSchedule(r.Context(), scope, key, r.PathValue("schedule"), action)
 	}
 	if err != nil {
 		failure(w, err)

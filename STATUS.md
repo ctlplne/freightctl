@@ -5,6 +5,17 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F713](docs/qualification/evidence/F713-agent-recurring-jobs.json) gives remote
+agents recurring jobs ([Recurring jobs](docs/agents.md#recurring-jobs)): a
+standing collect or deliver order that becomes an ordinary job only when the
+agent asks for work and it is due, never over a run that is still open. A
+draining collect runs again at once after a full run that moved files out, so
+the real agent emptied a folder of 250 files in three runs within 19 seconds
+against an hour-long interval, leaving a permanent conflict in place. Writing
+that journey caught a rule that would have rerun forever on files that never
+leave; the database now refuses it too. Service packaging and separate Linux
+and Windows agent hosts remain, so E-AGENT stays implementing.
+
 [F712](docs/qualification/evidence/F712-agent-browser-view.json) puts remote
 agents in the browser ([Remote agents](docs/agents.md#browser)). A manager
 sees which agents are online, late or never checked in, what release each

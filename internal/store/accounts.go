@@ -358,6 +358,9 @@ func (t *Transaction) changeAccount(ctx context.Context, key string, c AccountCo
 	if c.Operation == "revoke" {
 		// A revoked remote agent's open jobs are released in the same
 		// transaction (none for other accounts).
+		if err = t.cancelAgentSchedules(ctx, c.ID); err != nil {
+			return nil, err
+		}
 		if err = t.cancelAgentJobs(ctx, c.ID); err != nil {
 			return nil, err
 		}

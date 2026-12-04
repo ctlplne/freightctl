@@ -93,6 +93,7 @@ export interface AgentJob {
   error: string;
   revision: number;
   changed_event_id: string;
+  schedule_id: string | null;
 }
 export interface AgentJobInput {
   agent_id: string;
@@ -284,6 +285,7 @@ export function asAgentJob(value: unknown, expected?: string): AgentJob {
     "error",
     "revision",
     "changed_event_id",
+    "schedule_id",
   ]);
   const kind = oneOf(o.kind, jobKinds);
   const j: AgentJob = {
@@ -307,6 +309,7 @@ export function asAgentJob(value: unknown, expected?: string): AgentJob {
     error: note(o.error, 256),
     revision: count(o.revision, 1, Number.MAX_SAFE_INTEGER),
     changed_event_id: id(o.changed_event_id),
+    schedule_id: o.schedule_id === null ? null : id(o.schedule_id),
   };
   if (
     (expected !== undefined && j.id !== expected) ||
@@ -315,7 +318,137 @@ export function asAgentJob(value: unknown, expected?: string): AgentJob {
   )
     bad();
   if (j.kind === "update" && (j.folder !== "self" || j.max_files !== 1)) bad();
+  if (j.kind === "update" && j.schedule_id !== null) bad();
   return j;
+}
+
+// Recurring jobs: a job template with an interval. The agent turns a due
+// schedule into an ordinary job when it asks for work; a drain schedule
+// (collect only) runs again at once after a run that took max_files files.
+export const scheduleStates = ["active", "paused", "cancelled"] as const;
+export const scheduleOperations = ["create", "pause", "resume", "cancel", "fire"] as const;
+export interface AgentJobSchedule {
+  id: string;
+  agent_id: string;
+  kind: "collect" | "deliver";
+  folder: string;
+  remote_path: string;
+  max_files: number;
+  lease_seconds: number;
+  max_attempts: number;
+  interval_seconds: number;
+  drain: boolean;
+  created_by: string;
+  created_at: string;
+  state: (typeof scheduleStates)[number];
+  operation: (typeof scheduleOperations)[number];
+  next_due_at: string;
+  fired_job_id: string | null;
+  fires: number;
+  reason: "" | "cancelled" | "agent_revoked";
+  revision: number;
+  changed_event_id: string;
+}
+export interface AgentJobScheduleInput {
+  agent_id: string;
+  kind: "collect" | "deliver";
+  folder: string;
+  remote_path: string;
+  lease_seconds: number;
+  max_attempts: number;
+  interval_seconds: number;
+  drain: boolean;
+}
+
+export function validScheduleInput(s: AgentJobScheduleInput): boolean {
+  const { interval_seconds, drain, ...job } = s;
+  return (
+    (s.kind === "collect" || s.kind === "deliver") &&
+    validJobInput(job) &&
+    Number.isSafeInteger(interval_seconds) &&
+    interval_seconds >= 60 &&
+    interval_seconds <= 86400 &&
+    (!drain || s.kind === "collect")
+  );
+}
+
+export function asAgentJobSchedule(value: unknown, expected?: string): AgentJobSchedule {
+  const o = exact(value, [
+    "id",
+    "agent_id",
+    "kind",
+    "folder",
+    "remote_path",
+    "max_files",
+    "lease_seconds",
+    "max_attempts",
+    "interval_seconds",
+    "drain",
+    "created_by",
+    "created_at",
+    "state",
+    "operation",
+    "next_due_at",
+    "fired_job_id",
+    "fires",
+    "reason",
+    "revision",
+    "changed_event_id",
+  ]);
+  if (typeof o.drain !== "boolean") bad();
+  const s: AgentJobSchedule = {
+    id: id(o.id),
+    agent_id: id(o.agent_id),
+    kind: oneOf(o.kind, ["collect", "deliver"] as const),
+    folder: pattern(o.folder, folderName),
+    remote_path: folder(o.remote_path),
+    max_files: count(o.max_files, 1, 100),
+    lease_seconds: count(o.lease_seconds, 30, 900),
+    max_attempts: count(o.max_attempts, 1, 10),
+    interval_seconds: count(o.interval_seconds, 60, 86400),
+    drain: o.drain,
+    created_by: id(o.created_by),
+    created_at: when(o.created_at),
+    state: oneOf(o.state, scheduleStates),
+    operation: oneOf(o.operation, scheduleOperations),
+    next_due_at: when(o.next_due_at),
+    fired_job_id: o.fired_job_id === null ? null : id(o.fired_job_id),
+    fires: count(o.fires, 0, Number.MAX_SAFE_INTEGER),
+    reason: oneOf(o.reason, ["", "cancelled", "agent_revoked"] as const),
+    revision: count(o.revision, 1, Number.MAX_SAFE_INTEGER),
+    changed_event_id: id(o.changed_event_id),
+  };
+  if (
+    (expected !== undefined && s.id !== expected) ||
+    (s.state === "cancelled") !== (s.reason !== "") ||
+    (s.fires === 0) !== (s.fired_job_id === null) ||
+    (s.drain && s.kind !== "collect") ||
+    (s.kind === "deliver" && s.max_files !== 1)
+  )
+    bad();
+  return s;
+}
+
+export function asAgentJobSchedulePage(value: unknown): { schedules: AgentJobSchedule[]; next?: string } {
+  const o = exact(value, ["schedules"], ["next"]);
+  if (!Array.isArray(o.schedules) || o.schedules.length > 100) bad();
+  const page: { schedules: AgentJobSchedule[]; next?: string } = { schedules: o.schedules.map((s) => asAgentJobSchedule(s)) };
+  if (o.next !== undefined) page.next = id(o.next);
+  return page;
+}
+
+export function asAgentJobScheduleResult(value: unknown, expected?: string): { schedule: AgentJobSchedule; replayed: boolean } {
+  const o = exact(value, ["schedule", "replayed"]);
+  if (typeof o.replayed !== "boolean") bad();
+  return { schedule: asAgentJobSchedule(o.schedule, expected), replayed: o.replayed };
+}
+
+export function scheduleSummary(s: AgentJobSchedule): string {
+  const every = s.interval_seconds % 3600 === 0 ? `${s.interval_seconds / 3600} h` : s.interval_seconds % 60 === 0 ? `${s.interval_seconds / 60} min` : `${s.interval_seconds} s`;
+  const runs = `${s.fires} run${s.fires === 1 ? "" : "s"} so far`;
+  if (s.state === "cancelled") return `Cancelled${s.reason === "agent_revoked" ? " when the agent was revoked" : ""}; ${runs}`;
+  if (s.state === "paused") return `Paused; every ${every}; ${runs}`;
+  return `Every ${every}${s.drain ? ", draining full runs at once" : ""}; next due ${s.next_due_at}; ${runs}`;
 }
 
 export function asAgentJobPage(value: unknown): {

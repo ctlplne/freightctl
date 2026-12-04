@@ -146,6 +146,43 @@ server's digest check refuses a file that changes during the upload. The
 remote folder must let the agent's account write (namespace folders have
 modes like POSIX directories).
 
+## Recurring jobs
+
+A recurring job is a standing order: a job template plus an interval
+(60 seconds to a day), like asking the post office to "collect from this
+shelf every hour". A manager creates one with `agent-schedule-create` and a
+request such as
+`{"agent_id":"…","kind":"collect","folder":"outbox","remote_path":"/in","interval_seconds":3600,"drain":true}`
+(or `POST …/agent-job-schedules`), and follows it with `agent-schedule-list`,
+`agent-schedule-status`, `agent-schedule-pause`, `agent-schedule-resume` and
+`agent-schedule-cancel`. Collect and deliver can recur; updates cannot.
+
+Nothing on the server keeps time. When the agent asks for work, the server
+first looks at that agent's active recurring jobs and turns each due one into
+an ordinary job (its `schedule_id` names where it came from) in a short
+transaction of its own, then leases work as usual. The first run is due at
+once; each later run is due one interval after the previous run was handed
+out. A run never starts while the previous run is still waiting or running,
+so an agent that was off for a day does one run when it comes back, not 24.
+
+**Drain** (collect only) handles folders with more files than one run takes
+(`max_files`, at most 100). When a run took a full `max_files` files and
+moved at least one of them into `.freightctl-sent`, the next run starts at
+the agent's next request instead of waiting the interval; a shorter run ends
+the drain. Files that stay in the folder (`conflict`, `changed`, `refused`)
+cannot make it spin: every immediate rerun follows a run that made the
+folder smaller, and a full run that moved nothing waits the interval.
+
+PostgreSQL enforces this too (migration 106): only managers create, pause,
+resume or cancel; only the agent itself fires its own schedule, and only
+while it is live, while the manager who created the schedule still has a
+live credential, when the schedule is due or draining a qualifying run, and
+when no earlier run is open; the fired job must carry exactly the
+schedule's template and creator. A schedule of a manager whose credential
+was revoked stays quiet. Revoking the agent cancels its recurring jobs
+(`agent_revoked`) in the revocation's own transaction. An agent holds at
+most 32 recurring jobs.
+
 ## Signed updates
 
 An update replaces the agent's own program. Think of a sealed letter from
@@ -210,7 +247,11 @@ its jobs, newest first, each with what it did ("Done: 3 stored", "Failed:
 release_downgrade_refused: …", "Cancelled when the agent was revoked"). From
 there a manager queues collect, deliver and update jobs, cancels a waiting or
 running job, rotates the agent to the next credential it proposed (the
-review shows that fingerprint) and revokes it. Every change goes through a
+review shows that fingerprint) and revokes it. Ticking **Repeat this job**
+turns a collect or deliver into a recurring job with an interval in minutes
+(and, for collect, **Drain**); the recurring jobs table shows each one's next
+due time and run count with pause, resume and cancel, and each job made by
+one names it. Every change goes through a
 review dialog and the same API, authority checks and idempotency keys as the
 CLI; the page refuses obviously invalid jobs before asking, and decodes only
 the server's exact answers. Enrollment codes are issued only with the CLI,
@@ -218,7 +259,7 @@ so a code never passes through a browser.
 
 ## Not yet
 
-- Recurring jobs, and Windows service and Linux systemd packaging.
+- Windows service and Linux systemd packaging.
 - Agent hosts on separate Linux and Windows machines.
 
 ## What is proven
@@ -252,11 +293,20 @@ once without touching `current`; it installs release 2, exits 75, and the
 restarted `current` checks in as release 2; release 1, though properly
 signed, is then refused as a downgrade, and release 2 again is `current`.
 
+`TestRemoteAgentDrainsAFolderThroughARecurringJob` gives the running agent
+a draining recurring collect with an hour-long interval over a folder of 250
+files plus one whose name custody already holds with other content. Three
+runs follow each other without waiting the hour (99, 99 and 52 files stored,
+the conflict left on both sides each time); every file is in custody byte
+for byte and moved aside; a file written after the short third run waits
+for the next due time; pause and cancel stop the schedule.
+
 `TestAgentNativeBrowserWatchesQueuesRotatesAndRevokes` in `internal/api`
 (tags `integration sharebrowser`) drives the served page in a real sandboxed
 Chromium-family browser as a manager: an online agent and a never-seen one,
 a queued collect and update job, a page refusal and a server refusal, a
-cancellation, a rotation whose shown fingerprint must equal the agent's
+cancellation, a recurring draining collect that is paused (and later
+cancelled by the revocation), a rotation whose shown fingerprint must equal the agent's
 proposal, and a revocation that cancels the remaining job; the database
 must then hold exactly that history.
 

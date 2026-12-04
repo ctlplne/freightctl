@@ -5,23 +5,38 @@ import { ApiError, asAccount, object } from "./types";
 import {
   asAgentJobPage,
   asAgentJobResult,
+  asAgentJobSchedulePage,
+  asAgentJobScheduleResult,
   asAgentPage,
   healthText,
   jobKinds,
   jobSummary,
+  scheduleSummary,
   validJobInput,
+  validScheduleInput,
   type Agent,
   type AgentJob,
   type AgentJobInput,
+  type AgentJobSchedule,
+  type AgentJobScheduleInput,
 } from "./agent-types";
 
 // A reviewed command: what the manager saw when they asked for it, and the
 // idempotency key that makes a retry after a lost answer the same command.
 type AgentCommand =
   | { kind: "job"; input: AgentJobInput; key: string }
+  | { kind: "schedule"; input: AgentJobScheduleInput; key: string }
+  | {
+      kind: "schedule-change";
+      schedule: AgentJobSchedule;
+      action: "pause" | "resume" | "cancel";
+      key: string;
+    }
   | { kind: "cancel"; job: AgentJob; key: string }
   | { kind: "rotate"; agent: Agent; next: string; key: string }
   | { kind: "revoke"; agent: Agent; key: string };
+
+const actionText = { pause: "Pause", resume: "Resume", cancel: "Cancel" } as const;
 
 const kindText: Record<AgentJob["kind"], string> = {
   collect:
@@ -46,6 +61,7 @@ export function Agents({
     [reload, setReload] = useState(0),
     [target, setTarget] = useState<Agent | null>(null),
     [jobs, setJobs] = useState<AgentJob[]>([]),
+    [schedules, setSchedules] = useState<AgentJobSchedule[]>([]),
     [notice, setNotice] = useState(""),
     [failure, setFailure] = useState(""),
     [busy, setBusy] = useState(false),
@@ -54,7 +70,10 @@ export function Agents({
     [folder, setFolder] = useState(""),
     [remote, setRemote] = useState("/"),
     [lease, setLease] = useState(120),
-    [attempts, setAttempts] = useState(3);
+    [attempts, setAttempts] = useState(3),
+    [repeat, setRepeat] = useState(false),
+    [everyMinutes, setEveryMinutes] = useState(60),
+    [drain, setDrain] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null),
     alive = useRef(true);
   useEffect(() => {
@@ -84,18 +103,26 @@ export function Agents({
   useEffect(() => {
     if (!target) {
       setJobs([]);
+      setSchedules([]);
       return;
     }
     const c = new AbortController();
-    api
-      .request(
+    Promise.all([
+      api.request(
         `${api.prefix}/agent-jobs?agent_id=${target.id}&limit=50`,
         { signal: c.signal },
         asAgentJobPage,
-      )
-      .then((p) => {
-        if (!c.signal.aborted)
-          setJobs(p.jobs.filter((j) => j.agent_id === target.id));
+      ),
+      api.request(
+        `${api.prefix}/agent-job-schedules?agent_id=${target.id}&limit=50`,
+        { signal: c.signal },
+        asAgentJobSchedulePage,
+      ),
+    ])
+      .then(([p, q]) => {
+        if (c.signal.aborted) return;
+        setJobs(p.jobs.filter((j) => j.agent_id === target.id));
+        setSchedules(q.schedules.filter((s) => s.agent_id === target.id));
       })
       .catch((e) => {
         if (!c.signal.aborted) onError(e);
@@ -121,6 +148,27 @@ export function Agents({
       max_attempts: attempts,
     };
     if (kind !== "update") input.folder = folder;
+    if (repeat && kind !== "update") {
+      const recurring: AgentJobScheduleInput = {
+        agent_id: target.id,
+        kind,
+        folder,
+        remote_path: remote,
+        lease_seconds: lease,
+        max_attempts: attempts,
+        interval_seconds: everyMinutes * 60,
+        drain: kind === "collect" && drain,
+      };
+      if (!validScheduleInput(recurring)) {
+        setNotice(
+          "Name a folder the agent host offers (lowercase letters, digits and dashes), a custody path as the agent sees it, starting with /, and repeat every 1 to 1440 minutes.",
+        );
+        return;
+      }
+      setFailure("");
+      setPending({ kind: "schedule", input: recurring, key: operationKey() });
+      return;
+    }
     if (!validJobInput(input)) {
       setNotice(
         kind === "update"
@@ -155,6 +203,20 @@ export function Agents({
           (v) => asAgentJobResult(v),
         );
         message = `Queued ${r.job.kind} job ${r.job.id}${r.replayed ? " (already queued by this review)" : ""}.`;
+      } else if (pending.kind === "schedule") {
+        const r = await api.request(
+          `${api.prefix}/agent-job-schedules`,
+          { ...post, body: JSON.stringify(pending.input) },
+          (v) => asAgentJobScheduleResult(v),
+        );
+        message = `Scheduled recurring ${r.schedule.kind} job ${r.schedule.id}${r.replayed ? " (already scheduled by this review)" : ""}. The agent runs it at its next check-in.`;
+      } else if (pending.kind === "schedule-change") {
+        const r = await api.request(
+          `${api.prefix}/agent-job-schedules/${pending.schedule.id}/${pending.action}`,
+          post,
+          (v) => asAgentJobScheduleResult(v, pending.schedule.id),
+        );
+        message = `Recurring job ${r.schedule.id} is ${r.schedule.state}.`;
       } else if (pending.kind === "cancel") {
         const r = await api.request(
           `${api.prefix}/agent-jobs/${pending.job.id}/cancel`,
@@ -356,6 +418,12 @@ export function Agents({
                     · <code>{j.remote_path}</code>
                     <br />
                     <code>{j.id}</code>
+                    {j.schedule_id && (
+                      <>
+                        <br />
+                        from recurring job <code>{j.schedule_id}</code>
+                      </>
+                    )}
                   </td>
                   <td>
                     {jobSummary(j)}
@@ -388,6 +456,62 @@ export function Agents({
                         Cancel
                       </button>
                     )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <table>
+            <caption>Recurring jobs for {target.label}, newest first</caption>
+            <thead>
+              <tr>
+                <th scope="col">Recurring job</th>
+                <th scope="col">Schedule</th>
+                <th scope="col">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {schedules.length === 0 && (
+                <tr>
+                  <td colSpan={3}>No recurring jobs.</td>
+                </tr>
+              )}
+              {schedules.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    {r.kind} · folder <code>{r.folder}</code> ·{" "}
+                    <code>{r.remote_path}</code>
+                    <br />
+                    <code>{r.id}</code>
+                  </td>
+                  <td>{scheduleSummary(r)}</td>
+                  <td>
+                    {r.state !== "cancelled" &&
+                      (["pause", "resume", "cancel"] as const)
+                        .filter((a) =>
+                          a === "pause"
+                            ? r.state === "active"
+                            : a === "resume"
+                              ? r.state === "paused"
+                              : true,
+                        )
+                        .map((a) => (
+                          <button
+                            key={a}
+                            aria-label={`${actionText[a]} recurring job ${r.id}`}
+                            onClick={() => {
+                              setFailure("");
+                              setPending({
+                                kind: "schedule-change",
+                                schedule: r,
+                                action: a,
+                                key: operationKey(),
+                              });
+                            }}
+                          >
+                            {actionText[a]}
+                          </button>
+                        ))}
                   </td>
                 </tr>
               ))}
@@ -458,6 +582,38 @@ export function Agents({
                   onChange={(e) => setAttempts(Number(e.target.value))}
                 />
               </label>
+              {kind !== "update" && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={repeat}
+                    onChange={(e) => setRepeat(e.target.checked)}
+                  />{" "}
+                  Repeat this job
+                </label>
+              )}
+              {kind !== "update" && repeat && (
+                <label>
+                  Repeat every (minutes, 1 to 1440)
+                  <input
+                    type="number"
+                    min={1}
+                    max={1440}
+                    value={everyMinutes}
+                    onChange={(e) => setEveryMinutes(Number(e.target.value))}
+                  />
+                </label>
+              )}
+              {kind === "collect" && repeat && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={drain}
+                    onChange={(e) => setDrain(e.target.checked)}
+                  />{" "}
+                  Drain: when a run takes 100 files, run again at once
+                </label>
+              )}
               <button type="submit">Review job</button>
             </fieldset>
             {!active && <p>This agent is {target.state}; it takes no jobs.</p>}
@@ -476,7 +632,11 @@ export function Agents({
         <h2 id="agent-review-title">
           {pending?.kind === "job"
             ? "Review new job"
-            : pending?.kind === "cancel"
+            : pending?.kind === "schedule"
+              ? "Review recurring job"
+              : pending?.kind === "schedule-change"
+                ? `Review recurring job ${pending.action}`
+                : pending?.kind === "cancel"
               ? "Review job cancellation"
               : pending?.kind === "rotate"
                 ? "Review credential rotation"
@@ -505,6 +665,44 @@ export function Agents({
                 signed it and it is newer than the installed one.
               </>
             )}
+          </p>
+        )}
+        {pending?.kind === "schedule" && (
+          <p>
+            {kindText[pending.input.kind]}, repeated every{" "}
+            {pending.input.interval_seconds / 60} minutes.
+            <br />
+            Agent: {target?.label} (<code>{pending.input.agent_id}</code>)
+            <br />
+            Agent folder: <code>{pending.input.folder}</code>
+            <br />
+            Custody path: <code>{pending.input.remote_path}</code>
+            <br />
+            Lease {pending.input.lease_seconds} seconds, at most{" "}
+            {pending.input.max_attempts} attempts per run.
+            <br />
+            The first run starts at the agent's next check-in. A new run never
+            starts while the previous one is still waiting or running.
+            {pending.input.drain && (
+              <>
+                {" "}
+                When a run takes the full 100 files, the next run starts at once
+                instead of waiting the interval.
+              </>
+            )}
+          </p>
+        )}
+        {pending?.kind === "schedule-change" && (
+          <p>
+            {actionText[pending.action]}{" "}
+            recurring {pending.schedule.kind} job{" "}
+            <code>{pending.schedule.id}</code> (
+            {scheduleSummary(pending.schedule)}).{" "}
+            {pending.action === "pause"
+              ? "No new run starts until you resume it; a run already started finishes."
+              : pending.action === "resume"
+                ? "The next run starts at the agent's next check-in if it is due."
+                : "Cancellation is permanent; a run already started finishes, and no new run starts."}
           </p>
         )}
         {pending?.kind === "cancel" && (

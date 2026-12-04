@@ -163,6 +163,19 @@ func runAgentAdmin(ctx context.Context, command string, o shareCLI, agentID stri
 		result, err = db.AgentJobStatus(ctx, scope, o.ID)
 	case "agent-job-cancel":
 		result, err = db.CancelAgentJob(ctx, scope, o.Key, o.ID)
+	case "agent-schedule-create":
+		var schedule store.AgentJobScheduleRequest
+		if err = readPackageRequest(o.Input, 4<<10, &schedule); err != nil {
+			err = errAgentInput
+			break
+		}
+		result, err = db.CreateAgentJobSchedule(ctx, scope, o.Key, schedule)
+	case "agent-schedule-list":
+		result, err = db.AgentJobSchedules(ctx, scope, agentID, o.ID, limit)
+	case "agent-schedule-status":
+		result, err = db.AgentJobScheduleStatus(ctx, scope, o.ID)
+	case "agent-schedule-pause", "agent-schedule-resume", "agent-schedule-cancel":
+		result, err = db.ChangeAgentJobSchedule(ctx, scope, o.Key, o.ID, strings.TrimPrefix(command, "agent-schedule-"))
 	default:
 		err = errAgentInput
 	}

@@ -3,8 +3,9 @@
 // on real PostgreSQL, as an account manager: it reads each agent's health and
 // last check-in, queues a collect and an update job, meets a client-side and
 // a server-side refusal, cancels a job, rotates the agent to the credential
-// it proposed (the fingerprint shown must be the one the agent proposed) and
-// revokes it, which cancels its remaining job. The Go test then reads the
+// it proposed (the fingerprint shown must be the one the agent proposed),
+// schedules a recurring draining collect and pauses it, and revokes the agent,
+// which cancels its remaining job and its recurring job. The Go test then reads the
 // database to confirm each screen told the truth.
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
@@ -28,7 +29,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, jobs: [], refusals: [], rotated_to: "", revoked: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, jobs: [], schedule: "", refusals: [], rotated_to: "", revoked: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   // Evaluated through the DevTools protocol, not an inline script, so the
@@ -131,6 +132,33 @@ try {
   summary.jobs.push(updated[1]);
   await jobs.getByRole("row").filter({ hasText: updated[1] }).getByText("Waiting for the agent").waitFor();
 
+  summary.phase = "schedule";
+  const recurring = detail.getByRole("table", { name: "Recurring jobs for Branch 7 server, newest first" });
+  await recurring.getByText("No recurring jobs.").waitFor();
+  await detail.getByLabel("Kind").selectOption("collect");
+  await detail.getByLabel("Repeat this job").check();
+  await detail.getByLabel("Repeat every", { exact: false }).fill("5");
+  await detail.getByLabel("Drain", { exact: false }).check();
+  await detail.getByLabel("Agent folder name", { exact: false }).fill("outbox");
+  await detail.getByLabel(/as the agent sees it/).fill("/in");
+  await detail.getByRole("button", { name: "Review job" }).click();
+  await dialog.getByRole("heading", { name: "Review recurring job" }).waitFor();
+  await dialog.getByText("repeated every 5 minutes", { exact: false }).waitFor();
+  await dialog.getByText("the next run starts at once", { exact: false }).waitFor();
+  await accessible(page, "recurring job review");
+  await dialog.getByRole("button", { name: "Apply reviewed change" }).click();
+  const scheduled = /Scheduled recurring collect job ([0-9a-f-]{36})\./.exec(await status.getByText("Scheduled recurring collect job", { exact: false }).textContent());
+  assert.ok(scheduled);
+  summary.schedule = scheduled[1];
+  const row = recurring.getByRole("row").filter({ hasText: scheduled[1] });
+  await row.getByText("Every 5 min, draining full runs at once", { exact: false }).waitFor();
+  await row.getByRole("button", { name: "Pause recurring job " + scheduled[1] }).click();
+  await dialog.getByRole("heading", { name: "Review recurring job pause" }).waitFor();
+  await dialog.getByRole("button", { name: "Apply reviewed change" }).click();
+  await status.getByText(`Recurring job ${scheduled[1]} is paused.`).waitFor();
+  await row.getByText("Paused; every 5 min; 0 runs so far").waitFor();
+  await row.getByRole("button", { name: "Resume recurring job " + scheduled[1] }).waitFor();
+
   summary.phase = "cancel";
   await jobs.getByRole("button", { name: "Cancel job " + collected[1] }).click();
   await dialog.getByRole("heading", { name: "Review job cancellation" }).waitFor();
@@ -155,6 +183,8 @@ try {
   await status.getByText("Revoked Branch 7 server.", { exact: false }).waitFor();
   await branch.getByText("Revoked").waitFor();
   await jobs.getByRole("row").filter({ hasText: updated[1] }).getByText("Cancelled when the agent was revoked").waitFor();
+  await recurring.getByRole("row").filter({ hasText: summary.schedule }).getByText("Cancelled when the agent was revoked; 0 runs so far").waitFor();
+  assert.equal(await recurring.getByRole("button").count(), 0);
   assert.equal(await detail.getByRole("button", { name: "Review revocation" }).isDisabled(), true);
   assert.equal(await detail.getByRole("button", { name: "Review job" }).isDisabled(), true);
   await detail.getByText("This agent is revoked; it takes no jobs.").waitFor();

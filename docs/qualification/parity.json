@@ -1867,11 +1867,11 @@
         "docs/qualification/evidence/F709-remote-agent-enrollment.json",
         "docs/qualification/evidence/F710-remote-agent-jobs.json",
         "docs/qualification/evidence/F711-agent-signed-updates.json",
-        "docs/qualification/evidence/F712-agent-browser-view.json"
+        "docs/qualification/evidence/F712-agent-browser-view.json",
+        "docs/qualification/evidence/F713-agent-recurring-jobs.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
-        "Recurring agent jobs and collect runs over 100 files not built",
         "Native Linux and Windows agent hosts on a separate network host not exercised",
         "Agent service packaging (systemd unit, Windows service) for the exit-75 restart not built"
       ]
