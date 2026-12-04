@@ -62,6 +62,13 @@ func validFTPSDefinition(f *FTPSDefinition, finalDirectory string) bool {
 }
 
 func validProtocolDefinition(d *Definition) bool {
+	if d.Schema == 5 {
+		return d.FTPS == nil && d.DAV == nil && d.AS2 == nil && d.Binding == nil && d.Encryption == nil && d.Transfer == nil &&
+			reflect.DeepEqual(d.Destination, secure.SSHDestination{}) && d.Directory == "" && ValidFTPSFilename(d.Filename) && d.JetStream.Valid()
+	}
+	if d.JetStream != nil {
+		return false
+	}
 	if d.Schema == 4 {
 		return d.FTPS == nil && d.DAV == nil && d.Binding == nil && d.Encryption == nil && d.Transfer == nil &&
 			reflect.DeepEqual(d.Destination, secure.SSHDestination{}) && d.Directory == "" && d.Filename == "" && d.AS2.valid()

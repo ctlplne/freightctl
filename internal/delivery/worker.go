@@ -239,6 +239,9 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 		}
 	}
 	defer source.Close()
+	if spec.JetStream != nil {
+		return s.workJetStream(ctx, scope, d, spec, owner, fence, check, source)
+	}
 	if spec.DAV != nil {
 		return s.workDAV(ctx, scope, d, spec, owner, fence, check, source)
 	}
@@ -423,7 +426,10 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 		// ambiguous result or the sealed MDN already recorded by Work.
 		return nil
 	}
-	if spec.DAV != nil {
+	var sequence uint64
+	if spec.JetStream != nil {
+		sequence, err = observeJetStream(ctx, d, spec, check)
+	} else if spec.DAV != nil {
 		err = observeDAV(ctx, d, spec, check)
 	} else if spec.FTPS != nil {
 		err = observeFTPS(ctx, d, spec, check)
@@ -461,6 +467,9 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 	}
 	if spec.FTPS != nil {
 		d.Observation = ftpsReceipt(d, spec, true)
+	}
+	if spec.JetStream != nil {
+		d.Observation = jetstreamReceipt(d, spec, jetstreamOutcome{Sequence: sequence}, true)
 	}
 	return t.SaveDelivery(ctx, d, previous)
 }

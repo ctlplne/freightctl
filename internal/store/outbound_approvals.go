@@ -18,21 +18,22 @@ type OutboundDispatchPolicy struct {
 	EventID string `json:"event_id,omitempty"`
 }
 type OutboundDispatchEffect struct {
-	Protocol             string              `json:"protocol"`
-	Address              string              `json:"address"`
-	User                 string              `json:"user"`
-	Directory            string              `json:"directory"`
-	Filename             string              `json:"filename"`
-	FinalPath            string              `json:"final_path"`
-	HostFingerprint      string              `json:"host_fingerprint"`
-	KeyFingerprint       string              `json:"key_fingerprint"`
-	KeyReferenceHash     string              `json:"key_reference_sha256"`
-	Encryption           *EncryptionPolicy   `json:"encryption,omitempty"`
-	RecipientFingerprint string              `json:"recipient_fingerprint"`
-	Workflow             *ExecutionBinding   `json:"workflow_binding,omitempty"`
-	FTPS                 *OutboundFTPSEffect `json:"ftps,omitempty"`
-	DAV                  *OutboundDAVEffect  `json:"dav,omitempty"`
-	AS2                  *OutboundAS2Effect  `json:"as2,omitempty"`
+	Protocol             string                   `json:"protocol"`
+	Address              string                   `json:"address"`
+	User                 string                   `json:"user"`
+	Directory            string                   `json:"directory"`
+	Filename             string                   `json:"filename"`
+	FinalPath            string                   `json:"final_path"`
+	HostFingerprint      string                   `json:"host_fingerprint"`
+	KeyFingerprint       string                   `json:"key_fingerprint"`
+	KeyReferenceHash     string                   `json:"key_reference_sha256"`
+	Encryption           *EncryptionPolicy        `json:"encryption,omitempty"`
+	RecipientFingerprint string                   `json:"recipient_fingerprint"`
+	Workflow             *ExecutionBinding        `json:"workflow_binding,omitempty"`
+	FTPS                 *OutboundFTPSEffect      `json:"ftps,omitempty"`
+	DAV                  *OutboundDAVEffect       `json:"dav,omitempty"`
+	AS2                  *OutboundAS2Effect       `json:"as2,omitempty"`
+	JetStream            *OutboundJetStreamEffect `json:"jetstream,omitempty"`
 }
 
 type AS2DispatchMessage struct {
@@ -125,6 +126,29 @@ type OutboundDAVEffect struct {
 	StagingPath           string              `json:"staging_path"`
 	ReceiverContract      DAVReceiverContract `json:"receiver_contract"`
 }
+
+// JetStreamReceiverContract is the receiver operator's documented promise:
+// a stream acknowledgement means stored, Nats-Msg-Id duplicates are
+// recognized inside the stream's window, and the last message on the exact
+// subject can be read back.
+type JetStreamReceiverContract struct {
+	Schema          int    `json:"schema_version"`
+	DocumentSHA256  string `json:"document_sha256"`
+	Acknowledgement string `json:"acknowledgement"`
+	Duplicates      string `json:"duplicates"`
+	Receipt         string `json:"receipt"`
+}
+
+type OutboundJetStreamEffect struct {
+	Profile               string                    `json:"profile"`
+	ServerName            string                    `json:"server_name"`
+	CASHA256              string                    `json:"ca_sha256"`
+	CAReferenceHash       string                    `json:"ca_reference_sha256"`
+	PasswordReferenceHash string                    `json:"password_reference_sha256"`
+	Stream                string                    `json:"stream"`
+	ReceiverContract      JetStreamReceiverContract `json:"receiver_contract"`
+}
+
 type OutboundDispatchDefinition struct {
 	Schema            int                    `json:"schema_version"`
 	Author            string                 `json:"author_id"`
@@ -226,6 +250,12 @@ func (t *Transaction) OutboundDispatchReview(ctx context.Context, id string, loc
 }
 
 func validOutboundDispatchProtocol(schema int, effect OutboundDispatchEffect) bool {
+	if schema == 5 {
+		return effect.Protocol == "nats-jetstream" && effect.JetStream != nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+	}
+	if effect.JetStream != nil {
+		return false
+	}
 	if schema == 4 {
 		return effect.Protocol == "as2" && effect.AS2 != nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
 	}

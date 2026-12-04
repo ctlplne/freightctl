@@ -79,7 +79,7 @@ func (s *Service) createAS2Delivery(ctx context.Context, scope store.Scope, key 
 		(selected.ReceiptProfile != "" && (selected.ReceiptProfile != as2.CanonicalDispositionProfile || selected.ReceiptURL == "")) ||
 		!validAS2ReceiverContract(selected.ReceiverContract, selected.ReceiptURL) ||
 		!selected.ReceiptRollover.valid(selected.ReceiptPin) ||
-		r.FTPS != nil || r.DAV != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.Filename != "" ||
+		r.FTPS != nil || r.DAV != nil || r.JetStream != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.Filename != "" ||
 		r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" {
 		return nil, ErrInput
 	}

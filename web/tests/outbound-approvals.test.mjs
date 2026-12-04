@@ -303,6 +303,74 @@ test("DAV review decodes the distinct exact non-overwriting receiver profile", (
   };
   assert.deepEqual(asDispatchDefinition(d), d);
 });
+test("JetStream review decodes one exact subject and refuses mixed or weaker contracts", () => {
+  const jetstream = () => {
+    const f = fresh("direct");
+    const d = f.preview.definition;
+    d.schema_version = 5;
+    const e = d.effect;
+    e.protocol = "nats-jetstream";
+    e.address = "127.0.0.1:4222";
+    e.user = "freightctl";
+    e.directory = "";
+    e.final_path = `files.acme.${d.delivery_id}`;
+    e.host_fingerprint = "";
+    e.key_fingerprint = "";
+    e.key_reference_sha256 = "";
+    e.recipient_fingerprint = "";
+    delete e.encryption;
+    delete e.workflow_binding;
+    e.jetstream = {
+      profile: "freightctl-jetstream-publish-v1",
+      server_name: "127.0.0.1",
+      ca_sha256: "a".repeat(64),
+      ca_reference_sha256: "b".repeat(64),
+      password_reference_sha256: "c".repeat(64),
+      stream: "FILES",
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: "d".repeat(64),
+        acknowledgement: "jetstream-puback",
+        duplicates: "nats-msg-id-window",
+        receipt: "stream-last-by-subject",
+      },
+    };
+    return d;
+  };
+  const d = jetstream();
+  assert.deepEqual(asDispatchDefinition(d), d);
+  const html = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: asDispatchDefinition(d) }),
+  );
+  for (const expected of [
+    "NATS JetStream over TLS 1.3",
+    "Exact subject",
+    `files.acme.${d.delivery_id}`,
+    "FILES",
+    "stops automatic resend",
+  ])
+    assert.ok(html.includes(expected), expected);
+  assert.ok(!html.includes('reference_sha256":'));
+  const refused = [
+    (d) => (d.schema_version = 3),
+    (d) => (d.effect.final_path = "files.acme.other"),
+    (d) => (d.effect.final_path = `files.*.${d.delivery_id}`),
+    (d) => (d.effect.directory = "/inbox"),
+    (d) => (d.effect.jetstream.receiver_contract.duplicates = "none"),
+    (d) =>
+      (d.effect.jetstream.receiver_contract.acknowledgement = "core-publish"),
+    (d) => (d.effect.jetstream.stream = "FILES.>"),
+    (d) => (d.effect.jetstream.password = "secret"),
+    (d) => (d.effect.address = "0.0.0.0:4222"),
+    (d) => (d.effect.dav = {}),
+    (d) => (d.effect.recipient_fingerprint = "f".repeat(64)),
+  ];
+  for (const change of refused) {
+    const bad = jetstream();
+    change(bad);
+    assert.throws(() => asDispatchDefinition(bad), String(change));
+  }
+});
 test("DAV review preserves fixed Go hashes and refuses mixed,private or weaker contracts", async () => {
   const fixtures = JSON.parse(
     await readFile(

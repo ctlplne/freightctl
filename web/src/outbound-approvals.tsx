@@ -34,21 +34,38 @@ export function DispatchDetails({
         <code>{d.source.policy}</code>.
       </p>
       <p>
-        {e.protocol === "as2"
-          ? "AS2 over HTTPS"
-          : e.protocol === "webdav"
-            ? "WebDAV"
-            : e.protocol === "ftps"
-              ? "FTPS"
-              : "SFTP"}{" "}
+        {e.protocol === "nats-jetstream"
+          ? "NATS JetStream over TLS 1.3"
+          : e.protocol === "as2"
+            ? "AS2 over HTTPS"
+            : e.protocol === "webdav"
+              ? "WebDAV"
+              : e.protocol === "ftps"
+                ? "FTPS"
+                : "SFTP"}{" "}
         <code>{e.user ? `${e.user}@${e.address}` : e.address}</code>.{" "}
-        {e.as2
-          ? "Exact POST path"
-          : e.ftps || e.dav
-            ? "Exact final path"
-            : "Exact reserved final path"}{" "}
+        {e.jetstream
+          ? "Exact subject"
+          : e.as2
+            ? "Exact POST path"
+            : e.ftps || e.dav
+              ? "Exact final path"
+              : "Exact reserved final path"}{" "}
         <code>{e.final_path}</code>.
       </p>
+      {e.jetstream ? (
+        <p>
+          Stream <code>{e.jetstream.stream}</code>; message id is the delivery
+          id, so a repeated publish inside the stream&apos;s duplicate window is
+          recognized, not stored twice. TLS 1.3 hostname{" "}
+          <code>{e.jetstream.server_name}</code>, CA SHA-256{" "}
+          <code>{e.jetstream.ca_sha256}</code>, CA reference SHA-256{" "}
+          <code>{e.jetstream.ca_reference_sha256}</code>, password reference
+          SHA-256 <code>{e.jetstream.password_reference_sha256}</code>. Receiver
+          contract SHA-256{" "}
+          <code>{e.jetstream.receiver_contract.document_sha256}</code>.
+        </p>
+      ) : null}
       {e.as2 ? (
         <>
           <p>
@@ -210,7 +227,15 @@ export function DispatchDetails({
           <code>{e.workflow_binding.connection_hash}</code>.
         </p>
       )}
-      {e.as2 ? (
+      {e.jetstream ? (
+        <p>
+          Approval permits one publish of the exact file as one message. A
+          stream acknowledgement plus an exact read-back on the subject confirm
+          it is stored. A missing acknowledgement keeps the result ambiguous and
+          stops automatic resend; recovery only reads the subject back. Consumer
+          processing and business acceptance remain unknown.
+        </p>
+      ) : e.as2 ? (
         <p>
           Approval permits a POST of the sealed envelope. A signed MDN confirms
           the peer reported the matching message and MIME digest. Missing or

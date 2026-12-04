@@ -27,3 +27,20 @@ func TestDeliveryCLISelectsAnExactPreparedAS2Envelope(t *testing.T) {
 		t.Fatal("delivery CLI rejected an exact prepared AS2 selection", err)
 	}
 }
+
+func TestDeliveryCLISelectsAnExactJetStreamSubject(t *testing.T) {
+	input := `{"file_id":"560c7064-e908-42b7-82a0-b45aa56c7828","filename":"invoices.csv","jetstream":{"destination":{"address":"127.0.0.1:4222","server_name":"nats.example","ca_reference":"/private/nats-ca.pem","ca_sha256":"` + strings.Repeat("a", 64) + `","user":"freightctl","password_reference":"/private/nats.password","password_sha256":"` + strings.Repeat("b", 64) + `"},"stream":"FILES","subject":"files.acme.invoices","receiver_contract":{"schema_version":1,"document_sha256":"` + strings.Repeat("c", 64) + `","acknowledgement":"jetstream-puback","duplicates":"nats-msg-id-window","receipt":"stream-last-by-subject"}}}`
+	r, err := decodeDeliveryRequest(strings.NewReader(input))
+	if err != nil || r.JetStream == nil || !r.JetStream.Valid() || r.JetStream.Subject != "files.acme.invoices" || r.Directory != "" {
+		t.Fatal("delivery CLI did not decode the exact JetStream profile", err)
+	}
+	for _, bad := range []string{
+		`{"jetstream":{"subject":"files.acme","subject":"files.>"}}`,
+		`{"jetstream":{"destination":{"password":"inline secret"}}}`,
+		`{"jetstream":{"receiver_contract":{"duplicates":"nats-msg-id-window","duplicates":"none"}}}`,
+	} {
+		if _, err := decodeDeliveryRequest(strings.NewReader(bad)); err == nil {
+			t.Error("delivery CLI admitted ambiguous or inline JetStream authority:", bad)
+		}
+	}
+}

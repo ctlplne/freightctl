@@ -23,17 +23,18 @@ var keyPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 type Request struct {
-	FileID         string          `json:"file_id"`
-	Address        string          `json:"address"`
-	User           string          `json:"user"`
-	Directory      string          `json:"directory"`
-	Filename       string          `json:"filename"`
-	HostPublicFile string          `json:"host_public_file"`
-	KeyFile        string          `json:"key_file"`
-	KeyPublicFile  string          `json:"key_public_file"`
-	FTPS           *FTPSDefinition `json:"ftps,omitempty"`
-	DAV            *DAVDefinition  `json:"dav,omitempty"`
-	AS2            *AS2Selection   `json:"as2,omitempty"`
+	FileID         string               `json:"file_id"`
+	Address        string               `json:"address"`
+	User           string               `json:"user"`
+	Directory      string               `json:"directory"`
+	Filename       string               `json:"filename"`
+	HostPublicFile string               `json:"host_public_file"`
+	KeyFile        string               `json:"key_file"`
+	KeyPublicFile  string               `json:"key_public_file"`
+	FTPS           *FTPSDefinition      `json:"ftps,omitempty"`
+	DAV            *DAVDefinition       `json:"dav,omitempty"`
+	AS2            *AS2Selection        `json:"as2,omitempty"`
+	JetStream      *JetStreamDefinition `json:"jetstream,omitempty"`
 }
 type Definition struct {
 	Schema         int                          `json:"schema_version"`
@@ -51,6 +52,7 @@ type Definition struct {
 	FTPS           *FTPSDefinition              `json:"ftps,omitempty"`
 	DAV            *DAVDefinition               `json:"dav,omitempty"`
 	AS2            *AS2Definition               `json:"as2,omitempty"`
+	JetStream      *JetStreamDefinition         `json:"jetstream,omitempty"`
 }
 type Result struct {
 	Delivery *store.Delivery `json:"delivery"`
@@ -83,8 +85,15 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 	if !keyPattern.MatchString(key) || !store.ValidID(r.FileID) || !namePattern.MatchString(r.Filename) {
 		return nil, ErrInput
 	}
-	directory, err := vpath.Canonical(r.Directory)
-	if err != nil || directory != r.Directory || vpath.ControlPath(directory) {
+	// A JetStream message has a subject, not a directory.
+	directory := ""
+	if r.JetStream == nil {
+		canonical, err := vpath.Canonical(r.Directory)
+		if err != nil || canonical != r.Directory || vpath.ControlPath(canonical) {
+			return nil, ErrInput
+		}
+		directory = canonical
+	} else if r.Directory != "" {
 		return nil, ErrInput
 	}
 	destination, ftps, err := requestDestination(r)
@@ -106,7 +115,7 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 	if err != nil {
 		return nil, err
 	}
-	if file.Size > s.Custody.MaxFile {
+	if file.Size > s.Custody.MaxFile || (r.JetStream != nil && file.Size > maxJetStreamFile) {
 		return nil, store.ErrLimit
 	}
 	if s.Custody.Disk == nil {
@@ -122,6 +131,10 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 	if r.DAV != nil {
 		copy := *r.DAV
 		definition.Schema, definition.DAV = 3, &copy
+	}
+	if r.JetStream != nil {
+		copy := *r.JetStream
+		definition.Schema, definition.JetStream = 5, &copy
 	}
 	return s.saveDraft(ctx, t, key, definition)
 }
@@ -224,6 +237,12 @@ func scopedDelivery(ctx context.Context, t *store.Transaction, id string, lock b
 }
 
 func requestDestination(r Request) (secure.SSHDestination, *FTPSDefinition, error) {
+	if r.JetStream != nil {
+		if r.FTPS != nil || r.DAV != nil || r.AS2 != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !ValidFTPSFilename(r.Filename) || !r.JetStream.Valid() {
+			return secure.SSHDestination{}, nil, ErrInput
+		}
+		return secure.SSHDestination{}, nil, nil
+	}
 	if r.DAV != nil {
 		if r.FTPS != nil || r.Address != "" || r.User != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !ValidFTPSFilename(r.Filename) || !r.DAV.Valid(r.Directory) {
 			return secure.SSHDestination{}, nil, ErrInput

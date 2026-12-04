@@ -25,7 +25,7 @@ export interface WorkflowBinding {
   connection_hash: string;
 }
 export interface DispatchEffect {
-  protocol: "sftp" | "ftps" | "webdav" | "as2";
+  protocol: "sftp" | "ftps" | "webdav" | "as2" | "nats-jetstream";
   address: string;
   user: string;
   directory: string;
@@ -40,6 +40,22 @@ export interface DispatchEffect {
   ftps?: FTPSReviewEffect;
   dav?: DAVReviewEffect;
   as2?: AS2ReviewEffect;
+  jetstream?: JetStreamReviewEffect;
+}
+export interface JetStreamReviewEffect {
+  profile: "freightctl-jetstream-publish-v1";
+  server_name: string;
+  ca_sha256: string;
+  ca_reference_sha256: string;
+  password_reference_sha256: string;
+  stream: string;
+  receiver_contract: {
+    schema_version: 1;
+    document_sha256: string;
+    acknowledgement: "jetstream-puback";
+    duplicates: "nats-msg-id-window";
+    receipt: "stream-last-by-subject";
+  };
 }
 export interface AS2ReviewEffect {
   profile:
@@ -121,7 +137,7 @@ export interface DispatchSelection {
   reviewer_id: string;
 }
 export interface DispatchDefinition {
-  schema_version: 1 | 2 | 3 | 4;
+  schema_version: 1 | 2 | 3 | 4 | 5;
   author_id: string;
   authority_revision: number;
   reviewer_id: string;
@@ -391,6 +407,101 @@ function validatePinnedHTTPSAddress(address: string): void {
       Number(endpoint[1].split(".")[0]) <= 239)
   )
     bad();
+}
+
+// One message per delivery: the subject is the reviewed prefix plus the
+// delivery id, and the stream is named by the receiver's operator.
+function jetstreamEffect(
+  o: Record<string, unknown>,
+  deliveryID: string,
+): DispatchEffect {
+  exact(o, [
+    "protocol",
+    "address",
+    "user",
+    "directory",
+    "filename",
+    "final_path",
+    "host_fingerprint",
+    "key_fingerprint",
+    "key_reference_sha256",
+    "recipient_fingerprint",
+    "jetstream",
+  ]);
+  const j = object(o.jetstream),
+    c = object(j.receiver_contract);
+  exact(j, [
+    "profile",
+    "server_name",
+    "ca_sha256",
+    "ca_reference_sha256",
+    "password_reference_sha256",
+    "stream",
+    "receiver_contract",
+  ]);
+  exact(c, [
+    "schema_version",
+    "document_sha256",
+    "acknowledgement",
+    "duplicates",
+    "receipt",
+  ]);
+  const filename = text(o, "filename", 128),
+    subject = text(o, "final_path", 255),
+    serverName = text(j, "server_name", 253),
+    stream = text(j, "stream", 64),
+    user = text(o, "user", 256),
+    address = text(o, "address", 128),
+    suffix = "." + deliveryID,
+    prefix = subject.endsWith(suffix) ? subject.slice(0, -suffix.length) : "";
+  if (
+    j.profile !== "freightctl-jetstream-publish-v1" ||
+    !/^[a-z0-9:.\-]+$/.test(serverName) ||
+    !/^[A-Za-z0-9._@-]{1,256}$/.test(user) ||
+    !/^[A-Za-z0-9_-]{1,64}$/.test(stream) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(filename) ||
+    prefix.length < 1 ||
+    prefix.length > 200 ||
+    !/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+){0,13}$/.test(prefix) ||
+    o.directory !== "" ||
+    o.host_fingerprint !== "" ||
+    o.key_fingerprint !== "" ||
+    o.key_reference_sha256 !== "" ||
+    o.recipient_fingerprint !== "" ||
+    c.schema_version !== 1 ||
+    c.acknowledgement !== "jetstream-puback" ||
+    c.duplicates !== "nats-msg-id-window" ||
+    c.receipt !== "stream-last-by-subject"
+  )
+    bad();
+  validatePinnedHTTPSAddress(address);
+  return {
+    protocol: "nats-jetstream",
+    address,
+    user,
+    directory: "",
+    filename,
+    final_path: subject,
+    host_fingerprint: "",
+    key_fingerprint: "",
+    key_reference_sha256: "",
+    recipient_fingerprint: "",
+    jetstream: {
+      profile: "freightctl-jetstream-publish-v1",
+      server_name: serverName,
+      ca_sha256: hash(j, "ca_sha256"),
+      ca_reference_sha256: hash(j, "ca_reference_sha256"),
+      password_reference_sha256: hash(j, "password_reference_sha256"),
+      stream,
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: hash(c, "document_sha256"),
+        acknowledgement: "jetstream-puback",
+        duplicates: "nats-msg-id-window",
+        receipt: "stream-last-by-subject",
+      },
+    },
+  };
 }
 
 function davEffect(
@@ -735,6 +846,8 @@ function as2TimeBoundary(value: string): boolean {
 }
 function effect(v: unknown, deliveryID: string): DispatchEffect {
   const o = object(v);
+  if (o.protocol === "nats-jetstream") return jetstreamEffect(o, deliveryID);
+  if (o.jetstream !== undefined) bad();
   if (o.protocol === "as2") return as2Effect(o);
   if (o.as2 !== undefined) bad();
   if (o.protocol === "webdav") return davEffect(o, deliveryID);
@@ -813,7 +926,12 @@ export function asDispatchDefinition(v: unknown): DispatchDefinition {
       "attempt_limit",
     ]);
   if (
-    (schema !== 1 && schema !== 2 && schema !== 3 && schema !== 4) ||
+    (schema !== 1 &&
+      schema !== 2 &&
+      schema !== 3 &&
+      schema !== 4 &&
+      schema !== 5) ||
+    (schema === 5) !== (fx.protocol === "nats-jetstream") ||
     (schema === 2) !== (fx.protocol === "ftps") ||
     (schema === 3) !== (fx.protocol === "webdav") ||
     (schema === 4) !== (fx.protocol === "as2") ||

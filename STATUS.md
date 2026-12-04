@@ -5,6 +5,17 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F690](docs/qualification/evidence/F690-jetstream-delivery.json) starts P-MQ
+([docs/jetstream-delivery.md](docs/jetstream-delivery.md)): registered mail
+into a message queue. One accepted file becomes one NATS JetStream message on
+its own subject, tracked by the delivery id. The send is promised in
+PostgreSQL before the message leaves, and is confirmed by the stream's
+acknowledgement plus an exact read-back. A lost acknowledgement is never
+resent: reconcile only reads the shelf. The journey runs against the stock
+nats-server, with independent review, a real lost acknowledgement and ten
+killed mutations. Next: inbound queue intake, then the IBM MQ/JMS and Kafka
+adapters.
+
 [F689](docs/qualification/evidence/F689-approved-script-isolation.json) starts
 W-SCRIPTS ([docs/script-isolation.md](docs/script-isolation.md)): a glovebox
 for legacy scripts. `script-run` opens the box only for the exact script an
