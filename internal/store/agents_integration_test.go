@@ -4,6 +4,7 @@ package store
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -262,5 +263,228 @@ func TestAgentEnrollmentRefusals(t *testing.T) {
 	var accounts int
 	if err = admin.QueryRow(f.ctx, `SELECT count(*) FROM agents`).Scan(&accounts); err != nil || accounts != 0 {
 		t.Fatal("refused claims created agents", accounts, err)
+	}
+}
+
+// enrollTestAgent issues and claims an enrollment and returns the agent and
+// its scope.
+func enrollTestAgent(t *testing.T, f *browserFixture, root string, maxJobs int) (*Agent, Scope) {
+	t.Helper()
+	code := "code-" + secure.NewID()
+	request := agentRequest(code)
+	request.Root, request.MaxJobs = root, maxJobs
+	issued, err := f.db.CreateAgentEnrollment(f.ctx, f.scope, "enroll-"+secure.NewID(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	credential := secure.Digest([]byte("credential-" + secure.NewID()))
+	a, err := f.db.ClaimAgentEnrollment(f.ctx, f.scope.Tenant, f.scope.Partner, issued.Enrollment.ID, request.CodeHash, credential)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a, Scope{Tenant: f.scope.Tenant, Partner: f.scope.Partner, TokenHash: credential}
+}
+
+func TestAgentJobsLeaseFenceRenewCompleteAndRelease(t *testing.T) {
+	f := newBrowserFixture(t)
+	tx, err := f.db.Begin(f.ctx, f.scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"/branch", "/branch/in", "/branch/out"} {
+		if _, err = tx.ApplyPathCommand(f.ctx, "mkdir"+strings.ReplaceAll(dir, "/", "-"), PathCommand{Operation: "mkdir", Path: dir}, 1000); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := &File{ID: secure.NewID(), Size: 5, SHA256: secure.Digest([]byte("hello")), Policy: "integrity-only-v1"}
+	if err = tx.Accept(f.ctx, secure.NewID(), Meaning(file.Size, file.SHA256), file); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.ApplyPathCommand(f.ctx, "publish-report", PathCommand{Operation: "publish", Path: "/branch/out/report.txt", FileID: file.ID}, 1000); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Tx.Commit(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	a, agent := enrollTestAgent(t, f, "/branch", 1)
+
+	// Paths are as the agent sees them, inside its root.
+	collect := AgentJobRequest{AgentID: a.ID, Kind: "collect", Folder: "outbox", RemotePath: "/in", LeaseSeconds: 30, MaxAttempts: 2}
+	created, err := f.db.CreateAgentJob(f.ctx, f.scope, "job-collect", collect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j := created.Job; j.State != "queued" || j.MaxFiles != 100 || j.Fence != 0 || j.LeaseExpiresAt != nil {
+		t.Fatalf("queued job: %+v", j)
+	}
+	if r, err := f.db.CreateAgentJob(f.ctx, f.scope, "job-collect", collect); err != nil || !r.Replayed || r.Job.ID != created.Job.ID {
+		t.Fatal("lost job receipt", err)
+	}
+	for name, bad := range map[string]AgentJobRequest{
+		"outside the root":   {AgentID: a.ID, Kind: "collect", Folder: "outbox", RemotePath: "/branch/in"},
+		"a missing file":     {AgentID: a.ID, Kind: "deliver", Folder: "inbox", RemotePath: "/out/missing.txt"},
+		"a folder path name": {AgentID: a.ID, Kind: "collect", Folder: "../etc", RemotePath: "/in"},
+		"several deliveries": {AgentID: a.ID, Kind: "deliver", Folder: "inbox", RemotePath: "/out/report.txt", MaxFiles: 2},
+	} {
+		if _, err = f.db.CreateAgentJob(f.ctx, f.scope, "bad-"+strings.ReplaceAll(name, " ", "-"), bad); err == nil {
+			t.Fatal("queued a job with", name)
+		}
+	}
+	if _, err = f.db.CreateAgentJob(f.ctx, agent, "agent-queues", collect); !errors.Is(err, ErrForbidden) {
+		t.Fatal("an agent queued its own job", err)
+	}
+	deliver, err := f.db.CreateAgentJob(f.ctx, f.scope, "job-deliver", AgentJobRequest{AgentID: a.ID, Kind: "deliver", Folder: "inbox", RemotePath: "/out/report.txt", LeaseSeconds: 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// One job at a time (max_jobs 1), oldest first, with fence 1.
+	if _, err = f.db.LeaseAgentJob(f.ctx, f.scope); !errors.Is(err, ErrForbidden) {
+		t.Fatal("a manager leased a job", err)
+	}
+	first, err := f.db.LeaseAgentJob(f.ctx, agent)
+	if err != nil || first == nil || first.ID != created.Job.ID || first.Fence != 1 || first.Attempt != 1 || first.LeaseExpiresAt == nil {
+		t.Fatalf("lease: %+v %v", first, err)
+	}
+	if busy, err := f.db.LeaseAgentJob(f.ctx, agent); err != nil || busy != nil {
+		t.Fatal("leased past max_jobs", busy, err)
+	}
+	renewed, err := f.db.RenewAgentJob(f.ctx, agent, first.ID, 1)
+	if err != nil || !renewed.LeaseExpiresAt.After(*first.LeaseExpiresAt) {
+		t.Fatal("renewal", err)
+	}
+	if _, err = f.db.RenewAgentJob(f.ctx, agent, first.ID, 2); !errors.Is(err, ErrAgentLease) {
+		t.Fatal("renewed with a wrong fence", err)
+	}
+
+	// The lease lapses (aged by the owner with triggers off; the clock is
+	// what is tested): the next lease of the same job has fence 2, and the
+	// holder of fence 1 can neither renew nor report.
+	admin, err := connect(f.ctx, f.adminPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close()
+	lapse := func(id string) {
+		t.Helper()
+		aging, err := admin.Begin(f.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer aging.Rollback(f.ctx)
+		if _, err = aging.Exec(f.ctx, `SET LOCAL session_replication_role=replica`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = aging.Exec(f.ctx, `UPDATE agent_jobs SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE job_id=$1`, id); err != nil {
+			t.Fatal(err)
+		}
+		if err = aging.Commit(f.ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lapse(first.ID)
+	if _, err = f.db.RenewAgentJob(f.ctx, agent, first.ID, 1); !errors.Is(err, ErrAgentLease) {
+		t.Fatal("renewed a lapsed lease", err)
+	}
+	second, err := f.db.LeaseAgentJob(f.ctx, agent)
+	if err != nil || second == nil || second.ID != first.ID || second.Fence != 2 || second.Attempt != 2 {
+		t.Fatalf("re-lease: %+v %v", second, err)
+	}
+	report := AgentJobReport{Fence: 1, Files: []AgentJobFile{{Name: "a.csv", Size: 1, SHA256: secure.Digest([]byte("a")), Outcome: "stored"}}}
+	if _, err = f.db.CompleteAgentJob(f.ctx, agent, first.ID, report); !errors.Is(err, ErrAgentLease) {
+		t.Fatal("a stale fence reported", err)
+	}
+	report.Fence = 2
+	report.Files[0].Outcome = "written"
+	if _, err = f.db.CompleteAgentJob(f.ctx, agent, first.ID, report); !errors.Is(err, ErrAgentJobInput) {
+		t.Fatal("a deliver outcome on a collect job", err)
+	}
+	report.Files[0].Outcome = "stored"
+	done, err := f.db.CompleteAgentJob(f.ctx, agent, first.ID, report)
+	if err != nil || done.State != "succeeded" || done.LeaseExpiresAt != nil || !strings.Contains(string(done.Result), "a.csv") {
+		t.Fatalf("complete: %+v %v", done, err)
+	}
+	if again, err := f.db.CompleteAgentJob(f.ctx, agent, first.ID, report); err != nil || again.Revision != done.Revision {
+		t.Fatal("lost completion replay", err)
+	}
+	report.Error = "different"
+	if _, err = f.db.CompleteAgentJob(f.ctx, agent, first.ID, report); !errors.Is(err, ErrAgentLease) {
+		t.Fatal("a finished job took another report", err)
+	}
+
+	// The deliver job: leased, lapses on its last attempt, then failed as
+	// exhausted at the next lease.
+	d, err := f.db.LeaseAgentJob(f.ctx, agent)
+	if err != nil || d == nil || d.ID != deliver.Job.ID {
+		t.Fatal("deliver lease", d, err)
+	}
+	for i := 0; i < 2; i++ {
+		lapse(d.ID)
+		if d, err = f.db.LeaseAgentJob(f.ctx, agent); err != nil || d == nil {
+			t.Fatal("deliver re-lease", err)
+		}
+	}
+	lapse(d.ID)
+	if none, err := f.db.LeaseAgentJob(f.ctx, agent); err != nil || none != nil {
+		t.Fatal("leased an exhausted job", none, err)
+	}
+	if j, err := f.db.AgentJobStatus(f.ctx, f.scope, d.ID); err != nil || j.State != "failed" || j.Error != "attempts_exhausted" || j.Attempt != 3 {
+		t.Fatalf("exhausted: %+v %v", j, err)
+	}
+
+	// Forged changes: the agent cannot rewrite or finish a job without its
+	// event, and a manager cannot lease or complete.
+	for scope, forged := range map[*Scope]string{&agent: `UPDATE agent_jobs SET state='succeeded'`, &f.scope: `UPDATE agent_jobs SET fence=fence+1`} {
+		tx, err := f.db.Begin(f.ctx, *scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tag, err := tx.Tx.Exec(f.ctx, forged)
+		tx.Tx.Rollback(f.ctx)
+		if err == nil && tag.RowsAffected() != 0 {
+			t.Fatal("forged a job change", forged)
+		}
+	}
+
+	// Cancel, and release on revocation.
+	queued, err := f.db.CreateAgentJob(f.ctx, f.scope, "job-cancel", collect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, err := f.db.CancelAgentJob(f.ctx, f.scope, "cancel", queued.Job.ID); err != nil || c.Job.State != "cancelled" {
+		t.Fatal("cancel", err)
+	}
+	if _, err = f.db.CancelAgentJob(f.ctx, f.scope, "cancel-again", queued.Job.ID); !errors.Is(err, ErrState) {
+		t.Fatal("cancelled twice", err)
+	}
+	open, err := f.db.CreateAgentJob(f.ctx, f.scope, "job-open", collect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	running, err := f.db.LeaseAgentJob(f.ctx, agent)
+	if err != nil || running == nil || running.ID != open.Job.ID {
+		t.Fatal("lease before revocation", err)
+	}
+	pending, err := f.db.CreateAgentJob(f.ctx, f.scope, "job-pending", collect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.db.RevokeAgent(f.ctx, f.scope, "revoke-jobs", a.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{running.ID, pending.Job.ID} {
+		if j, err := f.db.AgentJobStatus(f.ctx, f.scope, id); err != nil || j.State != "cancelled" || j.Error != "agent_revoked" {
+			t.Fatalf("not released on revocation: %+v %v", j, err)
+		}
+	}
+	if _, err = f.db.CreateAgentJob(f.ctx, f.scope, "job-after", collect); !errors.Is(err, ErrState) {
+		t.Fatal("queued a job for a revoked agent", err)
+	}
+	page, err := f.db.AgentJobs(f.ctx, f.scope, a.ID, "", 3)
+	if err != nil || len(page.Jobs) != 3 || page.Next == "" || page.Jobs[0].ID != pending.Job.ID {
+		t.Fatalf("list: %+v %v", page, err)
+	}
+	if rest, err := f.db.AgentJobs(f.ctx, f.scope, a.ID, page.Next, 3); err != nil || len(rest.Jobs) != 2 || rest.Next != "" {
+		t.Fatalf("second page: %+v %v", rest, err)
 	}
 }

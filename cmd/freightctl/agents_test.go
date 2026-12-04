@@ -2,6 +2,8 @@ package main
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode"
@@ -21,5 +23,51 @@ func TestAgentErrorTextFitsTheReport(t *testing.T) {
 	}
 	if agentErrorText(errors.New("short")) != "short" {
 		t.Fatal("a short error was changed")
+	}
+}
+
+// The operator's --folder list takes only plain names and absolute
+// directories, each name once.
+func TestAgentFolderFlag(t *testing.T) {
+	dir := t.TempDir()
+	f := agentFolders{}
+	if err := f.Set("outbox=" + dir); err != nil || f["outbox"] != dir {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"outbox=" + dir, "Out=" + dir, "../x=" + dir, "inbox=relative", "inbox=" + filepath.Join(dir, "missing"), "inbox"} {
+		if f.Set(bad) == nil {
+			t.Fatal("accepted", bad)
+		}
+	}
+}
+
+// A sent file is moved aside without replacing an earlier one of the same
+// name; a third identical copy is removed.
+func TestMoveSentKeepsEarlierFiles(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	digest := strings.Repeat("ab", 32)
+	for i, want := range []string{"a.csv", "a.csv." + digest[:12], ""} {
+		if err := os.WriteFile(filepath.Join(dir, "a.csv"), []byte{byte(i)}, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := moveSent(root, "a.csv", digest); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, "a.csv")); !os.IsNotExist(err) {
+			t.Fatal("left in the folder", i)
+		}
+		if want != "" {
+			if b, err := os.ReadFile(filepath.Join(dir, agentSentFolder, want)); err != nil || b[0] != byte(i) {
+				t.Fatal("not moved to", want, err)
+			}
+		}
+	}
+	if entries, _ := os.ReadDir(filepath.Join(dir, agentSentFolder)); len(entries) != 2 {
+		t.Fatal("sent folder", entries)
 	}
 }

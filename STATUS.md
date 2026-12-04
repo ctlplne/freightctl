@@ -5,6 +5,21 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F710](docs/qualification/evidence/F710-remote-agent-jobs.json) gives remote
+agents work to do ([jobs](docs/agents.md#jobs)): collect a local folder into
+custody, or deliver a custody file into a local folder. The agent host's
+operator names the folders; head office can only refer to them by name.
+Each pickup of a job is a numbered ticket with a deadline: the agent renews
+the deadline while it works, and if it vanishes the job goes back on the
+counter and the next pickup gets a higher number, so a late report from the
+vanished attempt is turned away. Uploads carry a key made from the file's
+content, so a retry never stores a second copy, and nothing ever overwrites a
+file of the same name on either side. The real agent was killed in the
+middle of a 160 MiB upload; after its lease ran out it finished the job with
+ticket 2 and one stored copy, and ticket 1's report was refused. Signed
+updates, a browser view, recurring jobs and agents on separate Linux and
+Windows hosts remain open.
+
 [F709](docs/qualification/evidence/F709-remote-agent-enrollment.json) starts
 E-AGENT ([remote agents](docs/agents.md)): a small freightctl process on another
 host can now join with a one-time pass and keep a badge of its own. Think of

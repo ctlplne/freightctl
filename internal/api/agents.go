@@ -2,11 +2,13 @@ package api
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
 // Remote agents: managers issue one-time enrollments, list, rotate and
@@ -19,6 +21,13 @@ var agentRoutes = []string{
 	"POST /v1/tenants/{tenant}/partners/{partner}/agents/{agent}/rotate",
 	"POST /v1/tenants/{tenant}/partners/{partner}/agents/{agent}/revoke",
 	"POST /v1/tenants/{tenant}/partners/{partner}/agents/heartbeat",
+	"POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs",
+	"GET /v1/tenants/{tenant}/partners/{partner}/agent-jobs",
+	"GET /v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}",
+	"POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/cancel",
+	"POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs/lease",
+	"POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/renew",
+	"POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/complete",
 }
 
 // The one route an agent calls before it has an account: the one-time code
@@ -91,6 +100,53 @@ func (s *Server) agents(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		result, err = s.Service.DB.AgentHeartbeat(r.Context(), scope, in)
+	case agentRoutes[7]:
+		var in store.AgentJobRequest
+		if boundedControlInput(w, r, 4<<10, &in) != nil {
+			err = store.ErrAgentJobInput
+			break
+		}
+		var created *store.AgentJobCommandResult
+		if created, err = s.Service.DB.CreateAgentJob(r.Context(), scope, key, in); err == nil && !created.Replayed {
+			code = 201
+		}
+		result = created
+	case agentRoutes[8]:
+		limit := 50
+		if value := r.URL.Query().Get("limit"); value != "" {
+			if limit, err = strconv.Atoi(value); err != nil {
+				err = store.ErrAgentJobInput
+				break
+			}
+		}
+		result, err = s.Service.DB.AgentJobs(r.Context(), scope, r.URL.Query().Get("agent_id"), r.URL.Query().Get("after"), limit)
+	case agentRoutes[9]:
+		result, err = s.Service.DB.AgentJobStatus(r.Context(), scope, r.PathValue("job"))
+	case agentRoutes[10]:
+		result, err = s.Service.DB.CancelAgentJob(r.Context(), scope, key, r.PathValue("job"))
+	case agentRoutes[11]:
+		var job *store.AgentJob
+		job, err = s.Service.DB.LeaseAgentJob(r.Context(), scope)
+		result = map[string]any{"job": job}
+	case agentRoutes[12]:
+		var in struct {
+			Fence int64 `json:"fence"`
+		}
+		if boundedControlInput(w, r, 1<<10, &in) != nil {
+			err = store.ErrAgentJobInput
+			break
+		}
+		result, err = s.Service.DB.RenewAgentJob(r.Context(), scope, r.PathValue("job"), in.Fence)
+	case agentRoutes[13]:
+		// Up to 100 files of up to 255-byte names: larger than other control
+		// bodies, still bounded.
+		var in store.AgentJobReport
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		if data, readErr := io.ReadAll(r.Body); readErr != nil || workflow.Decode(data, &in) != nil {
+			err = store.ErrAgentJobInput
+			break
+		}
+		result, err = s.Service.DB.CompleteAgentJob(r.Context(), scope, r.PathValue("job"), in)
 	}
 	if err != nil {
 		failure(w, err)
@@ -136,6 +192,10 @@ func agentStatus(err error) (int, string, bool) {
 		return 410, "agent_enrollment_unavailable", true
 	case errors.Is(err, store.ErrAgentProposal):
 		return 409, "agent_proposal_mismatch", true
+	case errors.Is(err, store.ErrAgentJobInput):
+		return 400, "invalid_agent_job", true
+	case errors.Is(err, store.ErrAgentLease):
+		return 409, "agent_job_lease_lost", true
 	}
 	return 0, "", false
 }

@@ -1006,6 +1006,323 @@
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/accounts/{account}/mfa/reset"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-jobs": {
+      "get": {
+        "operationId": "getAgentJobs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agent-jobs"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/agent-jobs"
+      },
+      "post": {
+        "operationId": "postAgentJobs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agent-jobs"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-jobs/lease": {
+      "post": {
+        "operationId": "postAgentJobsLease",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agent-jobs"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs/lease"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}": {
+      "get": {
+        "operationId": "getAgentJobsJob",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agent-jobs"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/cancel": {
+      "post": {
+        "operationId": "postAgentJobsJobCancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agent-jobs"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/cancel"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/complete": {
+      "post": {
+        "operationId": "postAgentJobsJobComplete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agent-jobs"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/complete"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/renew": {
+      "post": {
+        "operationId": "postAgentJobsJobRenew",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agent-jobs"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/renew"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/agents": {
       "get": {
         "operationId": "getAgents",
@@ -14387,6 +14704,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 313,
+  "x-freightctl-route-count": 320,
   "x-freightctl-schema-routes": 111
 }

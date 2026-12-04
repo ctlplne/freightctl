@@ -16,7 +16,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unicode"
@@ -148,6 +151,19 @@ func runAgentAdmin(ctx context.Context, command string, o shareCLI, agentID stri
 		result, err = db.RotateAgent(ctx, scope, o.Key, agentID, a.Presence.NextCredentialHash)
 	case "agent-revoke":
 		result, err = db.RevokeAgent(ctx, scope, o.Key, agentID)
+	case "agent-job-create":
+		var job store.AgentJobRequest
+		if err = readPackageRequest(o.Input, 4<<10, &job); err != nil {
+			err = errAgentInput
+			break
+		}
+		result, err = db.CreateAgentJob(ctx, scope, o.Key, job)
+	case "agent-job-list":
+		result, err = db.AgentJobs(ctx, scope, agentID, o.ID, limit)
+	case "agent-job-status":
+		result, err = db.AgentJobStatus(ctx, scope, o.ID)
+	case "agent-job-cancel":
+		result, err = db.CancelAgentJob(ctx, scope, o.Key, o.ID)
 	default:
 		err = errAgentInput
 	}
@@ -321,12 +337,18 @@ func writePrivateFile(path string, data []byte) error {
 
 // agentRun is one running agent process.
 type agentRun struct {
-	client   *agentClient
-	dir      string
-	interval time.Duration
-	started  time.Time
-	lastErr  string
-	log      *slog.Logger
+	client      *agentClient
+	dir         string
+	interval    time.Duration
+	started     time.Time
+	lastErr     string
+	log         *slog.Logger
+	folders     agentFolders
+	maxFile     int64
+	credentials sync.Mutex     // one promotion at a time
+	running     atomic.Int32   // jobs in progress
+	jobs        sync.WaitGroup // their goroutines
+	wake        chan struct{}  // a job finished: lease more
 }
 
 func runAgent(args []string, stdout, stderr io.Writer) error {
@@ -334,7 +356,10 @@ func runAgent(args []string, stdout, stderr io.Writer) error {
 	f.SetOutput(stderr)
 	stateDir := f.String("state-dir", "", "state directory made by agent-enroll")
 	interval := f.Duration("interval", 30*time.Second, "check-in interval, 5s to 5m")
-	once := f.Bool("once", false, "check in once and exit")
+	once := f.Bool("once", false, "check in once, run the jobs leased then, and exit")
+	folders := agentFolders{}
+	f.Var(folders, "folder", "name=absolute-path of a local folder jobs may use; repeat for each folder")
+	maxFile := f.Int64("max-file-bytes", 1<<30, "largest file a deliver job writes")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -370,8 +395,20 @@ func runAgent(args []string, stdout, stderr io.Writer) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	a := &agentRun{client: client, dir: *stateDir, interval: *interval, started: time.Now().UTC(), log: slog.New(slog.NewJSONHandler(stderr, nil))}
-	a.log.Info("agent started", "agent_id", config.AgentID, "server", config.Server, "interval_seconds", int(interval.Seconds()))
+	if *maxFile < 1 {
+		return errors.New("--max-file-bytes must be positive")
+	}
+	a := &agentRun{client: client, dir: *stateDir, interval: *interval, started: time.Now().UTC(), log: slog.New(slog.NewJSONHandler(stderr, nil)),
+		folders: folders, maxFile: *maxFile, wake: make(chan struct{}, 1)}
+	names := make([]string, 0, len(folders))
+	for name := range folders {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	a.log.Info("agent started", "agent_id", config.AgentID, "server", config.Server, "interval_seconds", int(interval.Seconds()), "folders", names)
+	// Stopping cancels running jobs; their leases lapse and they run again.
+	jobs, stopJobs := context.WithCancel(ctx)
+	defer func() { stopJobs(); a.jobs.Wait() }()
 	for {
 		agent, err := a.checkIn(ctx)
 		switch {
@@ -383,14 +420,17 @@ func runAgent(args []string, stdout, stderr io.Writer) error {
 			a.log.Warn("check-in failed; will retry", "error", err.Error())
 		case err == nil:
 			a.lastErr = ""
+			a.startJobs(jobs, agent.MaxJobs)
 			if *once {
+				a.jobs.Wait()
 				return json.NewEncoder(stdout).Encode(agent)
 			}
 		}
 		select {
 		case <-ctx.Done():
-			a.log.Info("agent stopping", "agent_id", config.AgentID)
+			a.log.Info("agent stopping", "agent_id", config.AgentID, "running_jobs", a.running.Load())
 			return nil
+		case <-a.wake:
 		case <-time.After(a.interval):
 		}
 	}
@@ -426,7 +466,7 @@ func (a *agentRun) checkIn(ctx context.Context) (*store.Agent, error) {
 			return nil, err
 		}
 		report := store.AgentReport{Version: agentBuildVersion(), Platform: runtime.GOOS + "/" + runtime.GOARCH, IntervalSeconds: int(a.interval.Seconds()),
-			NextCredentialHash: next, LastError: a.lastErr, StartedAt: a.started}
+			RunningJobs: int(a.running.Load()), NextCredentialHash: next, LastError: a.lastErr, StartedAt: a.started}
 		var agent store.Agent
 		status, err := a.client.call(ctx, http.MethodPost, a.client.prefix+"/agents/heartbeat", current.Bytes, report, &agent)
 		current.Close()
@@ -436,7 +476,10 @@ func (a *agentRun) checkIn(ctx context.Context) (*store.Agent, error) {
 		// The current credential is refused. If a manager rotated this
 		// agent to its proposal, the proposed credential works: promote it
 		// and check in again with a fresh proposal.
-		if promoted, err := a.promote(ctx); err != nil || !promoted {
+		a.credentials.Lock()
+		promoted, err := a.promote(ctx)
+		a.credentials.Unlock()
+		if err != nil || !promoted {
 			if err == nil {
 				err = errAgentRefused
 			}

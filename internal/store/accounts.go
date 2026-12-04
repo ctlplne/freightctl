@@ -355,6 +355,13 @@ func (t *Transaction) changeAccount(ctx context.Context, key string, c AccountCo
 	if _, err = t.Tx.Exec(ctx, `INSERT INTO account_commands(tenant_id,partner_id,actor_id,request_key,request_hash,account_id,event_id,result) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, t.Scope.Tenant, t.Scope.Partner, t.Actor, key, meaning, c.ID, id, result); err != nil {
 		return nil, err
 	}
+	if c.Operation == "revoke" {
+		// A revoked remote agent's open jobs are released in the same
+		// transaction (none for other accounts).
+		if err = t.cancelAgentJobs(ctx, c.ID); err != nil {
+			return nil, err
+		}
+	}
 	return r, nil
 }
 func sameExpiry(a, b *time.Time) bool {

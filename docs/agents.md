@@ -4,8 +4,9 @@ A remote agent is a small freightctl process on another host (a branch
 server, a factory PC, a host in a private network) that works for freightctl
 over HTTPS. It is not a remote shell and it never gets database access: it
 holds one account of its own, confined to one namespace folder and to file
-permissions only (`list`, `read`, `write`, `manage_paths`), and it can be
-cut off at any moment.
+permissions only (`list`, `read`, `write`, `manage_paths`), it can only
+collect files from and deliver files into local folders its host's operator
+named, and it can be cut off at any moment.
 
 Think of a courier with a badge. Head office (an account manager) writes a
 one-time pass (the enrollment code) for a courier who will work in one aisle
@@ -101,15 +102,55 @@ key opens the door and the courier goes home and says why.
 - Receiving files never gives an agent more authority: its account has no
   administrative permissions and stays inside its root.
 
+## Jobs
+
+A manager queues work for one agent (`agent-job-create` with a request such
+as `{"agent_id":"…","kind":"collect","folder":"outbox","remote_path":"/in"}`,
+or `POST …/agent-jobs`); `agent-job-list`, `agent-job-status` and
+`agent-job-cancel` follow it. `remote_path` is as the agent sees it, inside
+its root, and must exist when the job is queued. `folder` is only a *name*:
+the agent host's operator decides what it means when starting the agent,
+for example
+
+```sh
+freightctl agent --state-dir /var/lib/freightctl-agent --folder outbox=/data/outbox --folder inbox=/data/inbox
+```
+
+The agent opens each folder as an `os.Root`, so no job reaches outside it,
+and a job naming a folder the host did not offer fails with
+`folder_not_allowed`.
+
+| Kind | What the agent does | Exactly once because |
+| --- | --- | --- |
+| `collect` | Uploads each regular file in the folder (names in order, skipping dot-files, at most `max_files`, 1–100, default 100) into the remote folder, then moves it into the folder's `.freightctl-sent` subfolder (an earlier same-named file there keeps its place; this one gets its digest appended) | The upload's idempotency key is derived from the agent, folder, remote folder, name and the file's SHA-256: a crash before the move replays the stored file instead of storing a second copy. An existing remote file of that name is never replaced (`conflict`, the local file stays); a file that changed while it was read is left for the next run (`changed`) |
+| `deliver` | Downloads one remote file into the folder: a private temporary file, checked against the server's size and SHA-256, synced, then hard-linked under its name only if that name is absent | The name is created absent-only: identical bytes already there are reported `identical`; different bytes are a `conflict` and are not touched |
+
+Each pickup of a job is a **lease** with a **fence**, like a numbered ticket
+with a deadline. The agent renews the deadline every third of
+`lease_seconds` (30–900, default 120). If the agent dies or loses the
+network, the deadline passes and the job is picked up again with the next
+number; a report carrying an older number is refused with
+`409 agent_job_lease_lost`, so a slow or resurrected agent cannot overwrite
+the newer attempt's result. After `max_attempts` pickups (1–10, default 3)
+the job fails with `attempts_exhausted`. An agent runs at most its enrolled
+`max_jobs` at once, at most 256 jobs wait per agent, and a revoked agent's
+waiting and running jobs are cancelled (`agent_revoked`) in the revocation's
+own transaction. Failures that may pass (server unavailable, storage full,
+network) end the attempt without a report so the job is retried; refusals
+(no permission, missing remote file) fail the job with the reason.
+
+Write files into a collect folder under another name and rename them in
+when complete: the agent sends what is there when it looks, and the
+server's digest check refuses a file that changes during the upload. The
+remote folder must let the agent's account write (namespace folders have
+modes like POSIX directories).
+
 ## Not yet
 
-- Jobs: `collect` (upload each file in a folder the agent host's operator
-  allowed) and `deliver` (download into an allowed folder, publish
-  absent-only), leased with fencing tokens so a lost agent's late report is
-  refused, and released on revocation.
-- Signed updates (an Ed25519-signed manifest with a pinned key and no
-  downgrade), a browser view of agents, Windows service and Linux systemd
-  packaging.
+- Signed agent updates (an Ed25519-signed manifest with a pinned key and no
+  downgrade), a browser view of agents and jobs, recurring jobs, and Windows
+  service and Linux systemd packaging.
+- Agent hosts on separate Linux and Windows machines.
 
 ## What is proven
 
@@ -121,7 +162,21 @@ It checks that the code reaches only the private output file, that a second
 enrollment with the same code is refused, that the agent checks in, keeps
 running through a server outage and reports it, is rotated to its own
 proposal without stopping (the old credential is then refused and the new
-one accepted), and exits when revoked. `TestAgentEnrollmentClaimHeartbeatRotateRevoke`
-and `TestAgentEnrollmentRefusals` in `internal/store` cover replays,
-conflicts, wrong codes, cross-tenant claims, a replaced manager credential,
-withdrawal, expiry and forged writes against the database rules.
+one accepted), and exits when revoked.
+
+`TestRemoteAgentCollectsAndDeliversWithLeasesAndFencing` runs the same
+processes through jobs: a folder of three files (one empty, one with mixed
+line endings) is collected byte for byte and moved aside; a changed file of
+the same name is a conflict and stays; a delivery is written, then
+identical, and a different local file of the same name is left alone; an
+unknown folder fails; the agent is killed in the middle of uploading a
+160 MiB file, and after the lease lapses the restarted agent finishes the
+job with fence 2 and custody holds the exact bytes once, while a report for
+fence 1 is refused; revocation cancels the waiting job and the agent exits.
+
+`TestAgentEnrollmentClaimHeartbeatRotateRevoke`, `TestAgentEnrollmentRefusals`
+and `TestAgentJobsLeaseFenceRenewCompleteAndRelease` in `internal/store`
+cover replays, conflicts, wrong codes, cross-tenant claims, a replaced
+manager credential, withdrawal, expiry, leases past `max_jobs`, renewal
+with a wrong or lapsed fence, stale reports, exhaustion, cancellation,
+release on revocation and forged writes against the database rules.

@@ -6,9 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -30,108 +28,9 @@ import (
 func TestRemoteAgentEnrollsChecksInRotatesAndStopsOnRevocation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
-	adminRef, runtimeRef := os.Getenv("FREIGHTCTL_TEST_ADMIN_FILE"), os.Getenv("FREIGHTCTL_TEST_RUNTIME_FILE")
-	if adminRef == "" || runtimeRef == "" {
-		t.Fatal("real PostgreSQL references required")
-	}
-	work := t.TempDir()
-	server, host := filepath.Join(work, "server"), filepath.Join(work, "agent-host")
-	for _, d := range []string{server, host} {
-		if err := os.Mkdir(d, 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	root, _ := filepath.Abs("../..")
-	binary := filepath.Join(work, "freightctl")
-	build := exec.CommandContext(ctx, "sh", "scripts/go.sh", "build", "-o", binary, "./cmd/freightctl")
-	build.Dir = root
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v %s", err, out)
-	}
-	scope := store.Scope{Tenant: secure.NewID(), Partner: secure.NewID()}
-	manager := filepath.Join(server, "manager.token")
-	if err := secure.WriteToken(manager); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Provision(ctx, adminRef, scope.Tenant, scope.Partner, manager); err != nil {
-		t.Fatal(err)
-	}
-	cert, key := filepath.Join(server, "tls.crt"), filepath.Join(server, "tls.key")
-	if err := secure.DevCertificate(cert, key); err != nil {
-		t.Fatal(err)
-	}
-	// The agent host's operator receives the server's public certificate.
-	ca := filepath.Join(host, "server-ca.pem")
-	if pem, err := os.ReadFile(cert); err != nil || os.WriteFile(ca, pem, 0o600) != nil {
-		t.Fatal("copy CA", err)
-	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := listener.Addr().String()
-	listener.Close()
-	origin := "https://" + address
-
-	cli := func(name string, extra ...string) ([]byte, error) {
-		t.Helper()
-		c := exec.CommandContext(ctx, binary, append([]string{name, "--dsn-file", runtimeRef, "--token-file", manager, "--tenant", scope.Tenant, "--partner", scope.Partner}, extra...)...)
-		var stderr bytes.Buffer
-		c.Stderr = &stderr
-		out, err := c.Output()
-		if err != nil {
-			return out, fmt.Errorf("%s: %v: %s", name, err, stderr.Bytes())
-		}
-		return out, nil
-	}
-	hostRun := func(name string, extra ...string) ([]byte, []byte, error) {
-		t.Helper()
-		c := exec.CommandContext(ctx, binary, append([]string{name}, extra...)...)
-		c.Dir = host
-		var stderr bytes.Buffer
-		c.Stderr = &stderr
-		out, err := c.Output()
-		return out, stderr.Bytes(), err
-	}
-
-	var daemon *exec.Cmd
-	var daemonLog *os.File
-	startServer := func() {
-		t.Helper()
-		var err error
-		if daemonLog, err = os.CreateTemp(server, "serve-*.log"); err != nil {
-			t.Fatal(err)
-		}
-		daemon = exec.CommandContext(ctx, binary, "serve", "--dsn-file", runtimeRef, "--storage", filepath.Join(server, "custody"), "--listen", address, "--cert", cert, "--key", key)
-		daemon.Stdout, daemon.Stderr = daemonLog, daemonLog
-		if err = daemon.Start(); err != nil {
-			t.Fatal(err)
-		}
-		for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-			if c, err := net.Dial("tcp", address); err == nil {
-				c.Close()
-				return
-			}
-			if time.Now().After(deadline) {
-				t.Fatal("serve did not listen")
-			}
-		}
-	}
-	stopServer := func() {
-		t.Helper()
-		daemon.Process.Signal(os.Interrupt)
-		daemon.Wait()
-		daemonLog.Close()
-		daemon = nil
-	}
-	t.Cleanup(func() {
-		if daemon != nil {
-			daemon.Process.Kill()
-			daemon.Wait()
-			daemonLog.Close()
-		}
-	})
-	startServer()
+	fx := newAgentFixture(t, ctx)
+	server, host, binary, scope, cert, ca, origin := fx.server, fx.host, fx.binary, fx.scope, fx.cert, fx.ca, fx.origin
+	cli, hostRun, startServer, stopServer := fx.cli, fx.hostRun, fx.startServer, fx.stopServer
 
 	// 1. The manager issues a one-time enrollment; the code goes only to a
 	// new protected file.
