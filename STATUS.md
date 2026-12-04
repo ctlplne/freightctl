@@ -5,6 +5,16 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F696](docs/qualification/evidence/F696-remote-ftps-pureftpd.json) starts
+C-REMOTE-FTP ([FTPS sending](docs/protocols/ftps-sending.md#independent-receiver-stock-pure-ftpd-f696)):
+the FTPS delivery now meets a server freightctl did not write. Stock
+pure-ftpd, in explicit and implicit builds, is the parcel locker; the test
+opens it from the back to see what truly arrived. The exact bytes land, a
+rename may replace an old file (as the contract says), and a killed upload
+or a lost answer stays "unsure" and is never sent twice. Recovery only
+looks, and leaves the server untouched. The FTPS client's stock receiver
+test also passes against it. Three mutations were killed.
+
 [F695](docs/qualification/evidence/F695-as3-send.json) starts P-AS3-SEND
 ([docs/as3.md](docs/as3.md#sending)): the same sealed pouch going the other
 way. freightctl seals one file with our key, locks it with the partner's key

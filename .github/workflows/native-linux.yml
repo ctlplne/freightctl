@@ -24,6 +24,8 @@ on:
       - 'scripts/ftps_contract.py'
       - 'scripts/lftp-probe.py'
       - 'scripts/install-ftps-clients.sh'
+      - 'scripts/install-pureftpd-nonroot.sh'
+      - 'scripts/pureftpd-stock-receiver.py'
       - 'scripts/qualify-ftps.py'
       - 'scripts/browser-session-proof.mjs'
       - 'scripts/browser_session_evidence.py'
@@ -68,6 +70,8 @@ on:
       - 'scripts/ftps_contract.py'
       - 'scripts/lftp-probe.py'
       - 'scripts/install-ftps-clients.sh'
+      - 'scripts/install-pureftpd-nonroot.sh'
+      - 'scripts/pureftpd-stock-receiver.py'
       - 'scripts/qualify-ftps.py'
       - 'scripts/browser-session-proof.mjs'
       - 'scripts/browser_session_evidence.py'
@@ -193,17 +197,26 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,cmspeer -count=1 -p 1 -race -v \
             -run '^TestNativeAS(2(DurablePreparation|HTTPDelivery|InboundCustody|InboundCallback|MessageCertificateRollover|OutboundReceiptRollover|EnvelopedDataDelivery)|1MailDropReceive|3FTPSReceive)$' ./cmd/freightctl
-      - name: AS3 sending to stock pure-ftpd with an OpenSSL partner and pulled signed receipts
-        if: ${{ !cancelled() && steps.postgres.outcome == 'success' && steps.stock_clients.outcome == 'success' }}
+      - name: Stock pure-ftpd as an independent FTPS server (explicit and implicit builds)
+        id: pureftpd
+        if: ${{ !cancelled() && steps.stock_clients.outcome == 'success' }}
+        run: |
+          sudo apt-get install --yes --no-install-recommends build-essential libssl-dev libsodium-dev
+          sh scripts/install-pureftpd-nonroot.sh explicit
+          sh scripts/install-pureftpd-nonroot.sh implicit
+      - name: FTPS client stock receiver profile against pure-ftpd
+        if: ${{ !cancelled() && steps.pureftpd.outcome == 'success' }}
+        run: python3 scripts/pureftpd-stock-receiver.py
+      - name: Remote FTPS storage and AS3 sending against stock pure-ftpd
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' && steps.pureftpd.outcome == 'success' }}
         env:
           FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
           FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
         run: |
           umask 077
-          sudo apt-get install --yes --no-install-recommends build-essential libssl-dev libsodium-dev
-          sh scripts/install-pureftpd-nonroot.sh
-          "$PWD/.cache/freightctl-pureftpd-1.0.54-nonroot/sbin/pure-ftpd" --help 2>&1 | head -1 || true
           sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,ftpdpeer -count=1 -p 1 -race -v \
+            -run '^TestRemoteFTPSStorageStockPureFTPDBytesRenameAndRecovery$' ./internal/workflow
           sh scripts/go.sh test -tags=integration,as3peer -count=1 -p 1 -race -v \
             -run '^TestAS3DeliveryStockPureFTPDPartnerPulledSignedReceipt$' ./internal/api
       - name: Encrypted FTPS workflow with independent OpenPGP recipient

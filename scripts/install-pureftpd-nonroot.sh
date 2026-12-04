@@ -9,14 +9,26 @@
 # cut it mid-transfer. TLS uses the platform OpenSSL; virtual users live in
 # a task-owned PureDB file.
 #
-# Output: .cache/freightctl-pureftpd-1.0.54-nonroot/{sbin/pure-ftpd,bin/pure-pw}
+# pure-ftpd chooses explicit (AUTH TLS) or implicit FTPS at build time, so
+# "implicit" builds a second copy with upstream's --with-implicittls.
+#
+# Output: .cache/freightctl-pureftpd-1.0.54-nonroot[-implicit]/{sbin/pure-ftpd,bin/pure-pw}
 set -eu
 version=1.0.54
 pin=dc9140420ec44f7829579591ff378aa6396b4604b9c6aeae847368e0f35bd7b2
 root=$(cd "$(dirname "$0")/.." && pwd)
-prefix="$root/.cache/freightctl-pureftpd-$version-nonroot"
-work="$root/.cache/freightctl-pureftpd-$version-build"
 options="--with-nonroot --with-virtualchroot --with-throttling --with-tls --with-puredb --without-inetd --without-humor --without-banner"
+suffix=""
+case "${1:-explicit}" in
+explicit) ;;
+implicit) suffix="-implicit" options="$options --with-implicittls" ;;
+*)
+	echo "usage: $0 [explicit|implicit]" >&2
+	exit 2
+	;;
+esac
+prefix="$root/.cache/freightctl-pureftpd-$version-nonroot$suffix"
+work="$root/.cache/freightctl-pureftpd-$version-build$suffix"
 if [ -x "$prefix/sbin/pure-ftpd" ] && [ -x "$prefix/bin/pure-pw" ] && [ -f "$prefix/build.txt" ] &&
 	[ "$(cat "$prefix/build.txt")" = "$pin $options" ]; then
 	echo "$prefix/sbin/pure-ftpd"

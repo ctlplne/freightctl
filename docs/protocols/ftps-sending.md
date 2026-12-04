@@ -76,3 +76,24 @@ The first native F071 replay passes five governed sending/approval/withdrawal/SQ
 At `153d24c`, both original native Linux Go/PostgreSQL suites pass all 642 records with no failures/skips, including the eight governed FTPS records and the corrected strict receiver-table/event audit proof. This qualifies only the named application-receiver development profile. F072 adds matching Go/browser explicit/implicit review fixtures and rendered disclosure of the weaker receiver promise. Its 119 frontend contracts and 26 native ARM architecture/delivery records pass, including refusal of private reference values, rehashed destination/contract substitutions and unusable trailing-dot final names. Actual Chrome, accessibility, public CLI receipt recovery and receiver-contact observations remain required.
 
 F072 now passes its native x86 public CLI/HTTPS/Chrome consent profile at `34f94bb`: both modes complete author disclosure, separate reviewer approval and withdrawal, six original-key lost-response recoveries and18WCAG audits. Original file/delivery access remains denied to the least-privilege reviewer; the queued intents keepzero attempts/fences and both stopped contact spies showzero connections. A spy closes TCP contacts without speaking FTPS, so this result establishes only metadata/no-send behavior. Registered FTPS connections/workflows, independent x86 receiver compatibility and the full sending journey remain open. The separate browser receiving regression D145 is still red and is being replayed independently.
+
+## Independent receiver: stock pure-ftpd (F696)
+
+The vsftpd receiver above stayed red on x86, so the doc asked for an explicitly identified supported receiver. Stock pure-ftpd 1.0.54 is that second, independent server. Think of it as a parcel locker run by a different company: freightctl can only hand parcels through its slot (FTPS), and the test opens the locker from the back (the server's own folder) to see what really arrived.
+
+`scripts/install-pureftpd-nonroot.sh explicit` and `… implicit` build the unmodified upstream release, checked against a pinned SHA-256. Upstream's `--with-nonroot` and `--with-virtualchroot` let it run as the task user on loopback with one virtual account confined to its home folder. pure-ftpd picks explicit (AUTH TLS) or implicit FTPS at build time, so there are two builds. Both require TLS 1.3 on control and data connections (`-Y 3`). Stock OpenSSL makes the certificate authority.
+
+Two journeys use it:
+
+- `python3 scripts/pureftpd-stock-receiver.py` runs the FTPS client's unchanged `TestNativeStockReceiver` (tag `ftpspeer`) against both builds: store, size, exact read-back, rename, renamed read-back, suffix resume after `REST`, a zero-byte file, and refusal of a wrong host name and a wrong password.
+- `TestRemoteFTPSStorageStockPureFTPDBytesRenameAndRecovery` (tags `integration ftpdpeer`, in `internal/workflow`) runs the governed schema 2 delivery, with independent approval, against real PostgreSQL and custody:
+  1. explicit and implicit: nothing reaches the server before approval; after it, the final file holds exactly the accepted bytes (CRLF, bare CR and LF, NUL and every byte value), the staged copy is gone, and the receipt claims no fsync and no business acceptance;
+  2. a different file already at the final name is replaced by `RNTO`, which is what `rename: "may-replace"` declares, and the read-back proves our bytes won;
+  3. the server is killed mid-upload: the delivery is ambiguous (`ftps_stage_outcome_uncertain`), nothing appears under the final name, a second Work is refused, and reconcile stays ambiguous without changing anything on the server;
+  4. the server's answer to `STOR` or to `RNTO` is lost after it acted, cut by a proxy that never sees inside TLS: both are ambiguous and never resent; reconcile leaves the server's folder unchanged and succeeds only for the lost rename, recording `rename_acknowledged: false` and `reconciled: true`;
+  5. consent withdrawn while the staged copy sits on the server: no rename happens;
+  6. a stranger CA or a wrong password: no bytes reach the server, and the delivery waits to retry.
+
+Mutants that turned a cut upload into a retry, a lost rename into success, or let reconcile accept the staged copy were all killed; the first is refused by PostgreSQL's delivery guard before the journey's own check.
+
+What this does not show: pure-ftpd's consumers seeing or ignoring the staging folder, receiver-side deduplication, power-loss durability of a rename, non-loopback destinations, and the x86 vsftpd result above. Linux CI builds both copies and runs both journeys; that run is not yet observed.
