@@ -1,0 +1,204 @@
+# OFTP2 receive
+
+A trading partner's ODETTE FTP 2.0 station (RFC 5024, the protocol the
+European automotive industry uses for EDI and engineering files) can send
+virtual files straight into freightctl custody. `serve-oftp2` is the
+responder for one partner agreement: the partner's station calls in over
+TLS 1.3, identifies itself, sends files, and receives end-to-end responses
+(EERPs), signed with freightctl's own pinned key when it asks for signed
+ones.
+
+Think of a goods-in dock for one supplier. The driver shows a badge (the
+SSID: the partner's OFTP code and password). Each parcel comes with a
+delivery note (the SFID: dataset name, the sender's date and time stamp,
+originator, destination, format). The dock checks the note before the
+parcel is unloaded, unloads it onto one labelled shelf, counts it against
+the note's totals (the EFID), and only then signs "received in good order"
+(the EFPA). Later, when the driver hands over the conversation, the dock
+gives back a signed delivery confirmation for every parcel it owes one
+(the EERP), and writes down that the driver took it (the RTR). A
+confirmation the driver never took is offered again the next time the
+partner calls; one the driver took is never sent twice.
+
+## What is accepted
+
+The first profile, `freightctl-oftp2-receive-tls-v1`:
+
+- OFTP 2.0 (SSID level 5) over TLS 1.3, as a responder (the partner calls
+  freightctl). freightctl identifies itself as a receive-only station
+  (SSID mode `R`); a partner that only wants to receive is refused.
+- One partner per listener: its SSID code must be the configured one and
+  its password's SHA-256 must equal the configured pin (compared in
+  constant time). Secure authentication (SSIDAUTH, the challenge exchange
+  with certificates) is refused with ESID 12; TLS protects the session.
+- Buffer size and credit are the smaller of what each side offers
+  (defaults 4096 octets and 64 buffers). OFTP buffer compression
+  (repeated-octet runs) is decoded when the partner asks for it.
+- Files from the partner, addressed to this station (SFIDORIG is the
+  partner's code, SFIDDEST is this station's code), format `U`
+  (unstructured) or `T` (text), not encrypted, not signed, not
+  CMS-enveloped and not file-compressed. Text files are kept as the exact
+  octets sent.
+- A signed EERP (SFIDSIGN `Y`) is answered with cipher suites 03 to 06:
+  SHA-256 for 03 and 04, SHA-512 for 05 and 06. Suites 01 and 02 (SHA-1)
+  and 07 (SHA3) are refused before any octet travels.
+- Restart (resuming a broken transfer at an offset) is not offered: a file
+  always starts from octet 0.
+
+## What the partner gets back
+
+| Situation | Answer | Partner's station |
+| --- | --- | --- |
+| Wrong code, wrong password | ESID 03 or 04, session ends | Records a failed connection |
+| Partner wants to receive only, OFTP 1.x, secure authentication | ESID 10 or 12 | Records a failed connection |
+| File for another station, from another originator | SFNA 02 or 03 | Records a refused file |
+| Records (F, V), encrypted, signed, enveloped or compressed file | SFNA 04, 16, 19 or 18 | Records a refused file |
+| Signed EERP with suite 00, 01, 02 or 07 | SFNA 15 | Records a refused file |
+| Announced size above the file limit | SFNA 06 | Records a refused file |
+| Same dataset, date and time already received | SFNA 13 (duplicate, no retry) | Records a duplicate |
+| Database or storage unavailable before any octet | SFNA 99 with retry `Y` | Retries later |
+| Octet or record count disagrees with what arrived | EFNA 11 or 10 | Records a failed file |
+| File grows past the limit while sending | ESID 99, session ends, nothing kept | Records a failure |
+| Storage or database failure after the octets arrived | ESID 08, session ends, nothing accepted | Retries later |
+| Accepted | EFPA (asking for the turn) after the file is durable | Marks the file sent |
+| Partner hands over the turn | One EERP per accepted file not yet acknowledged, each waiting for RTR, then CD | Marks each file delivered |
+| Nothing owed and the partner handed over the turn unasked | ESID 00 | Ends normally |
+
+"Received in good order" (EFPA) is sent only after the file, its
+publication and the OFTP record have committed in one PostgreSQL
+transaction. If anything fails before that commit, freightctl ends the
+session without EFPA, so the partner's station still holds the file as
+unsent and calls again.
+
+## Where the file goes
+
+Each virtual file is stored as `<directory>/<key>.bin`, where `key` is
+`oftp-in-` followed by the SHA-256 of the originator, destination, dataset
+name, date and time: the five fields RFC 5024 uses to identify a virtual
+file. The custody id is derived from the same key, so a transmission that
+broke off after the octets were sealed but before acceptance reuses the
+same object (its octets must be identical; otherwise the file is refused
+with EFNA 13 and the earlier object stays as a retained orphan). The folder
+must already exist and the account must be able to write there.
+
+Migration 108 keeps two append-only tables:
+
+- `oftp_inbound_files`: one row per accepted virtual file, binding the
+  delivery note, the session's two codes, the format, description and
+  suite, the SHA-256 of the octets (which must be the file's), the suite's
+  hash for a signed EERP (equal to the SHA-256 for suites 03 and 04, 128
+  hex digits for 05 and 06), the EERP certificate pin, the storage and the
+  authority revision, and checking that its key is the one derived from the
+  delivery note.
+- `oftp_inbound_responses`: at most one row per file, written when the
+  partner acknowledged the EERP (RTR), naming the SHA-256 of the exact EERP
+  command sent, whether it was signed (exactly when the file asked for it)
+  and the pin it was signed under.
+
+The file and its record commit together with their domain events
+(`FileAccepted` carrying `oftp_receive`, `OFTPInboundAccepted`), and each
+response with `OFTPResponseDelivered`; rows are readable and insertable only
+inside their own tenant and partner by the runtime role, and never updated
+or deleted.
+
+## Signed EERPs
+
+The signature is the one RFC 5024 §5.3.10 defines: CMS SignedData that
+carries the signed octets inside it (id-data), over the dataset name, date,
+time, destination, originator and file hash, each in its full padded width.
+The file hash is computed over the octets as they arrived, with the suite's
+algorithm, while they stream into custody. freightctl signs with RSA
+PKCS#1 v1.5 and the suite's digest, adds no signing time, and uses the
+certificate pinned in the agreement (RSA-3072 to 8192, `digitalSignature`,
+not a CA, within its validity). The same EERP therefore always signs to the
+same octets, and a resent EERP is identical to the first.
+
+The key and certificate files are read each time an EERP is signed. If the
+certificate file changes, its pin no longer matches and no EERP is sent
+(the session ends with ESID 08) until the pinned file is restored; files
+accepted under one pin are always answered under that pin.
+
+## Configure and run
+
+Write an owner-only JSON agreement. It names references and pins, never
+secret values.
+
+```json
+{
+  "schema_version": 1,
+  "station_code": "O0013FREIGHTCTL",
+  "station_password_reference": "/etc/freightctl/oftp-station.password",
+  "partner_code": "O0013PARTNER",
+  "partner_password_sha256": "<sha256 of the partner's password>",
+  "directory": "/inbound/partner",
+  "eerp_certificate_reference": "/etc/freightctl/oftp-eerp.der",
+  "eerp_key_reference": "/etc/freightctl/oftp-eerp.p8",
+  "eerp_certificate_sha256": "<sha256 of that certificate file>",
+  "buffer_size": 4096,
+  "credit": 64,
+  "max_concurrent": 2
+}
+```
+
+- Codes are OFTP strings: upper-case letters, digits and `/ - . & ( )`, at
+  most 25 characters; the two differ.
+- The station password file holds the password freightctl sends in its own
+  SSID (1 to 8 upper-case letters or digits). The partner's password is
+  pinned as `printf %s PASSWORD | sha256sum`.
+- The three references are distinct absolute paths. The certificate is
+  DER, the key PKCS#8 DER.
+- `buffer_size` (128 to 99999), `credit` (1 to 999) and `max_concurrent` (1
+  to 8, default 2) bound one session's memory and the number of sessions;
+  a call beyond `max_concurrent` is closed before the greeting.
+
+Run the listener with a root-scoped account that has `write`:
+
+```sh
+freightctl serve-oftp2 --listen 127.0.0.1:28457 \
+  --tenant "$tenant_id" --partner "$partner_id" \
+  --dsn-file .private/pg-runtime.dsn --token-file .private/oftp-writer.token \
+  --storage .private/custody --request-file .private/oftp-receiver.json \
+  --cert .private/receiver-tls.pem --key .private/receiver-tls.key
+```
+
+Give the partner your station code, the TLS certificate it should trust,
+the EERP certificate it should verify signed EERPs with, and the address.
+
+## Proven so far
+
+[F716](qualification/evidence/F716-oftp2-receive-mendelson.json):
+`TestOFTPReceiveFromStockMendelsonWithSignedEERPs` (tags
+`integration oftppeer`) drives the stock mendelson opensource OFTP2 1.1b53
+station against `serve-oftp2`'s TLS 1.3 listener. With suite 04 it sent a
+4 MB CSV and a 106-byte EDIFACT file, and with suite 06 a 1 MiB CSV; freightctl
+kept each byte for byte, and for every file mendelson verified the signed
+EERP with freightctl's certificate, found the hash in it equal to the hash
+of what it sent, and deleted its outbound copy. With a wrong password
+mendelson was turned away six times with ESID 04 ("Invalid password") and
+nothing got in.
+`TestOFTPReceiveCustodyEERPsAndRefusals` (tag `integration`) drives the
+responder with an OFTP2 initiator against real PostgreSQL and custody: the
+configuration refusals, a wrong password, a signed-EERP file and a text
+file accepted before EFPA, seven refusals before any octet, a SHA-256
+signed EERP verified against the pinned certificate, a duplicate, a count
+mismatch and a file past the limit leaving nothing behind, and a SHA-512
+EERP that the partner did not acknowledge sent again, identical, in the
+next session and recorded once. The codec and session rules have unit
+tests in `internal/oftp`.
+
+Build the peer with
+`docker build --tag freightctl-oftp2-peer:mendelson-1.1b53 scripts/peers/mendelson-oftp2`
+and run the journey with the PostgreSQL references and `openssl` on the
+path.
+
+## Not yet
+
+- Sending: freightctl as the initiator (P-OFTP2-SEND), and receiving
+  through a clearing centre (files whose originator is not the calling
+  station), NERPs, and acting as speaker in a responder session.
+- File services: CMS encryption, signed files, zlib file compression,
+  record formats F and V, restart from an offset.
+- Secure authentication (SSIDAUTH), OFTP over plain TCP or X.25/ISDN, more
+  than one partner per listener, listeners on non-loopback addresses.
+- A commercial or Odette-certified OFTP2 station as the partner, and an
+  observed Linux CI run of the mendelson journey.

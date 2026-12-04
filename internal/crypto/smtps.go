@@ -22,3 +22,10 @@ func NewSMTPSListener(inner net.Listener, certFile, keyFile string) (net.Listene
 	c.SessionTicketsDisabled = true
 	return tls.NewListener(inner, c), nil
 }
+
+// NewOFTPListener wraps a TCP listener in TLS 1.3 for OFTP2 (RFC 5024
+// §7: ODETTE FTP over TLS, encrypted from the first octet), with the same
+// identity loading and no session tickets as SMTPS.
+func NewOFTPListener(inner net.Listener, certFile, keyFile string) (net.Listener, error) {
+	return NewSMTPSListener(inner, certFile, keyFile)
+}

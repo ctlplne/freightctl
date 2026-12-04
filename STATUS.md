@@ -5,6 +5,20 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F716](docs/qualification/evidence/F716-oftp2-receive-mendelson.json) starts
+OFTP2 receive with `serve-oftp2` ([OFTP2 receive](docs/oftp2-receive.md)).
+Think of a goods-in dock for one supplier: the driver shows a badge (partner
+code and password), every parcel arrives with a delivery note checked before
+unloading, the parcel goes onto one labelled shelf and is counted against
+the note, and only once the shelf, the paperwork and the logbook are
+committed together does the dock say "received in good order" (EFPA). Later
+it hands back a signed delivery confirmation (EERP) for every parcel, until
+the driver signs for it (RTR). Stock mendelson OFTP2 1.1b53 sent 4 MB,
+106-byte and 1 MiB files over TLS 1.3 and verified every SHA-256 and
+SHA-512 signed EERP; a wrong password was turned away with ESID 04. Sending,
+encrypted, signed or compressed files, restart, NERPs, a commercial station
+and the JSCAPE comparison remain, so P-OFTP2-RECEIVE is implementing.
+
 [F715](docs/qualification/evidence/F715-as4-receive-gzip.json) lets
 `serve-as4` receive AS4-compressed payloads ([Compressed payloads](docs/as4-receive.md#compressed-payloads)).
 The partner shrink-wraps the parcel before sealing it, so freightctl checks

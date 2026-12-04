@@ -1,0 +1,346 @@
+// Package oftprecv receives ODETTE FTP 2.0 virtual files from one trading
+// partner's station (P-OFTP2-RECEIVE).
+//
+// It is the goods-in dock for one supplier: the partner's station calls
+// in over TLS, says who it is (SSID code and password), and hands over
+// virtual files one at a time. Each file is checked against the delivery
+// note (SFID), streamed into custody and accepted durably before the
+// station hears "received in good order" (EFPA). When the partner hands
+// over the turn, the dock sends back the end-to-end responses (EERP) it
+// owes, signed with freightctl's pinned key when the partner asked for a
+// signed one, and records each once the partner acknowledges it (RTR).
+//
+// Refusals use the protocol's own answers: a file this station will not
+// take is refused before any octet travels (SFNA, with "retry" only for
+// temporary problems); a file whose counts do not match after it arrived
+// is refused at its end (EFNA). A problem that leaves the outcome unknown
+// ends the session (ESID) without "received", so the partner sends the
+// file again later and the delivery note makes that safe.
+package oftprecv
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"io"
+	"log"
+	"net"
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/oftp"
+	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/vpath"
+)
+
+var ErrConfiguration = errors.New("invalid protected OFTP2 receive configuration")
+
+// Config is one partner agreement: this station's identity, the one
+// partner station allowed to call, where its files are published and which
+// key signs end-to-end responses. Secrets are references, never values;
+// the partner's password is pinned by its SHA-256.
+type Config struct {
+	Schema          int    `json:"schema_version"`
+	StationCode     string `json:"station_code"`
+	StationPassword string `json:"station_password_reference"`
+	PartnerCode     string `json:"partner_code"`
+	PartnerPassword string `json:"partner_password_sha256"`
+	Directory       string `json:"directory"`
+	EERPCert        string `json:"eerp_certificate_reference"`
+	EERPKey         string `json:"eerp_key_reference"`
+	EERPPin         string `json:"eerp_certificate_sha256"`
+	BufferSize      int    `json:"buffer_size,omitempty"`
+	Credit          int    `json:"credit,omitempty"`
+	MaxConcurrent   int    `json:"max_concurrent,omitempty"`
+}
+
+type Server struct {
+	custody   *custody.Service
+	scope     store.Scope
+	actor     string
+	authority int64
+	cfg       Config
+	slots     chan struct{}
+	now       func() time.Time
+	// Timeout bounds each wait for the partner (RFC 5024 suggests minutes
+	// for the inactivity timer; the default is two).
+	Timeout time.Duration
+}
+
+var (
+	pinPattern  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	codePattern = regexp.MustCompile(`^[A-Z0-9/.&()-]{1,25}$`)
+)
+
+func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg Config) (*Server, error) {
+	directory, err := vpath.Canonical(cfg.Directory)
+	if cfg.Schema != 1 || err != nil || directory != cfg.Directory || directory == "/" || len(directory) > 768 || vpath.ControlPath(directory) ||
+		!codePattern.MatchString(cfg.StationCode) || !codePattern.MatchString(cfg.PartnerCode) || cfg.StationCode == cfg.PartnerCode ||
+		!pinPattern.MatchString(cfg.PartnerPassword) || !pinPattern.MatchString(cfg.EERPPin) ||
+		cfg.BufferSize != 0 && (cfg.BufferSize < oftp.MinExchangeBuffer || cfg.BufferSize > oftp.MaxExchangeBuffer) ||
+		cfg.Credit < 0 || cfg.Credit > 999 || cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 8 ||
+		service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 {
+		return nil, ErrConfiguration
+	}
+	refs := []string{cfg.StationPassword, cfg.EERPCert, cfg.EERPKey}
+	for i, ref := range refs {
+		if !secure.ValidAS2CertificateReference(ref) {
+			return nil, ErrConfiguration
+		}
+		for _, other := range refs[:i] {
+			if ref == other {
+				return nil, ErrConfiguration
+			}
+		}
+	}
+	t, err := service.DB.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if t.Root != "/" || !t.Has("write") {
+		return nil, store.ErrForbidden
+	}
+	if err = t.Tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	if cfg.BufferSize == 0 {
+		cfg.BufferSize = 4096
+	}
+	if cfg.Credit == 0 {
+		cfg.Credit = 64
+	}
+	slots := cfg.MaxConcurrent
+	if slots == 0 {
+		slots = 2
+	}
+	return &Server{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg,
+		slots: make(chan struct{}, slots), now: time.Now, Timeout: 2 * time.Minute}, nil
+}
+
+// Serve accepts sessions until ctx ends. A session beyond the concurrency
+// limit is closed at once, before the greeting, so the partner retries.
+func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
+	stop := context.AfterFunc(ctx, func() { listener.Close() })
+	defer stop()
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			var ne net.Error
+			if errors.As(err, &ne) && ne.Timeout() {
+				continue
+			}
+			return err
+		}
+		select {
+		case s.slots <- struct{}{}:
+		default:
+			conn.Close()
+			continue
+		}
+		go func() {
+			defer func() { <-s.slots }()
+			defer conn.Close()
+			if err := s.Session(ctx, conn); err != nil {
+				log.Printf("OFTP2 session from %s ended: %v", conn.RemoteAddr(), err)
+			}
+		}()
+	}
+}
+
+// Session runs one responder session on an accepted connection.
+func (s *Server) Session(ctx context.Context, conn net.Conn) error {
+	password, err := secure.ReadSecret(s.cfg.StationPassword, 64)
+	if err != nil {
+		return err
+	}
+	defer password.Close()
+	own := strings.TrimRight(string(password.Bytes), "\r\n")
+	if len(own) < 1 || len(own) > 8 || !codePattern.MatchString(own) {
+		return ErrConfiguration
+	}
+	cfg := oftp.ResponderConfig{
+		OwnCode: s.cfg.StationCode, OwnPassword: []byte(own), PartnerCode: s.cfg.PartnerCode,
+		PartnerPassword: func(offered []byte) bool { return secure.EqualDigest(secure.Digest(offered), s.cfg.PartnerPassword) },
+		BufferSize:      s.cfg.BufferSize, Credit: s.cfg.Credit, Timeout: s.Timeout,
+	}
+	defer clear(cfg.OwnPassword)
+	return oftp.Serve(ctx, conn, cfg, &receiver{s: s})
+}
+
+type receiver struct{ s *Server }
+
+func refuse(reason int, text string) *oftp.Answer { return &oftp.Answer{Reason: reason, Text: text} }
+
+func retryLater() *oftp.Answer {
+	return &oftp.Answer{Reason: oftp.FileUnspecified, Retry: true, Text: "temporarily unavailable; retry later"}
+}
+
+func printable(s string) bool {
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, *oftp.Answer) {
+	s := r.s
+	switch {
+	case f.Destination != s.cfg.StationCode:
+		return nil, refuse(oftp.FileInvalidDestination, "this station is "+s.cfg.StationCode)
+	case f.Originator != s.cfg.PartnerCode:
+		return nil, refuse(oftp.FileInvalidOrigin, "only files originated by "+s.cfg.PartnerCode+" are accepted")
+	case f.Format != 'U' && f.Format != 'T':
+		return nil, refuse(oftp.FileFormat, "only unstructured (U) and text (T) files are accepted")
+	case f.Security&1 != 0 || f.Envelope != 0:
+		return nil, refuse(oftp.FileEncryptedRefused, "encrypted or enveloped files are not accepted; TLS protects the session")
+	case f.Security&2 != 0:
+		return nil, refuse(oftp.FileSignedRefused, "signed files are not accepted yet")
+	case f.Compression != 0:
+		return nil, refuse(oftp.FileCompressionRefused, "file compression is not accepted")
+	case f.SignedEERP && secure.OFTPFileHash(f.CipherSuite) == nil:
+		return nil, refuse(oftp.FileCipherSuite, "signed EERPs use cipher suites 03 to 06 (SHA-256 or SHA-512)")
+	case !printable(f.Description):
+		return nil, refuse(oftp.FileUnspecified, "the file description contains control characters")
+	case f.FileSize > s.custody.MaxFile/1024+1:
+		return nil, refuse(oftp.FileTooBig, "the file is larger than this station accepts")
+	}
+	b := store.OFTPInboundBinding{Profile: store.OFTPReceiveProfile, StationCode: s.cfg.StationCode, PartnerCode: s.cfg.PartnerCode,
+		Originator: f.Originator, Destination: f.Destination, Dataset: f.Dataset, Date: f.Date, Time: f.Time, UserData: f.User,
+		Format: string(f.Format), Description: f.Description, CipherSuite: f.CipherSuite, SignedEERP: f.SignedEERP,
+		StorageID: s.custody.Disk.Identity(), Authority: s.authority}
+	if f.SignedEERP {
+		b.EERPPin = s.cfg.EERPPin
+	}
+	var err error
+	if b.Target, err = vpath.Resolve(s.cfg.Directory, "/"+b.Key()+".bin"); err != nil {
+		return nil, refuse(oftp.FileInvalidName, "the file cannot be named")
+	}
+	seen, err := s.custody.OFTPInboundSeen(ctx, s.scope, s.actor, b)
+	switch {
+	case errors.Is(err, store.ErrConflict):
+		return nil, refuse(oftp.FileDuplicate, "a different file with this dataset name, date and time was already received")
+	case errors.Is(err, custody.ErrInput):
+		return nil, refuse(oftp.FileUnspecified, "the file's identification is not accepted")
+	case err != nil:
+		transient(err)
+		return nil, retryLater()
+	case seen:
+		return nil, refuse(oftp.FileDuplicate, "already received")
+	}
+	return &transfer{r: r, b: b}, nil
+}
+
+type transfer struct {
+	r *receiver
+	b store.OFTPInboundBinding
+}
+
+func (t *transfer) Receive(ctx context.Context, data io.Reader, finish func() error) error {
+	s := t.r.s
+	staged, err := s.custody.StageOFTPFile(ctx, s.scope, s.actor, t.b, s.custody.MaxFile, data, finish)
+	var answer *oftp.Answer
+	switch {
+	case errors.As(err, &answer):
+		return answer
+	case errors.Is(err, custody.ErrCapacity):
+		return refuse(oftp.FileTooBig, "the file is larger than this station accepts")
+	case errors.Is(err, custody.ErrInput):
+		return refuse(oftp.FileUnspecified, "empty files are not accepted")
+	case errors.Is(err, custody.ErrIntegrity):
+		return refuse(oftp.FileDuplicate, "different octets arrived earlier under this dataset name, date and time")
+	case err != nil:
+		return err
+	}
+	b := t.b
+	b.PayloadSHA256, b.FileHash = staged.SHA256, staged.FileHash
+	_, _, err = s.custody.AcceptOFTP(ctx, s.scope, s.actor, b, staged.Size)
+	if errors.Is(err, store.ErrConflict) {
+		return refuse(oftp.FileDuplicate, "a different file with this dataset name, date and time was already received")
+	}
+	if err != nil {
+		transient(err)
+	}
+	return err
+}
+
+func transient(err error) {
+	if errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrUnauthorized) {
+		log.Printf("OFTP2 receive refused: the configured credential no longer has write authority")
+	}
+}
+
+// Responses builds the EERPs owed to the partner. Each is signed when the
+// partner asked for a signed one, with the key read now, so a changed key
+// file is caught here.
+func (r *receiver) Responses(ctx context.Context, limit int) ([]oftp.Response, error) {
+	s := r.s
+	owed, err := s.custody.OFTPResponsesOwed(ctx, s.scope, s.actor, s.cfg.StationCode, s.cfg.PartnerCode, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]oftp.Response, 0, len(owed))
+	for i := range owed {
+		record := owed[i]
+		command, signed, err := s.eerp(&record.Binding)
+		if err != nil {
+			return nil, err
+		}
+		response := &store.OFTPResponseRecord{Command: "EERP", ResponseSHA256: secure.Digest(command), Signed: signed,
+			EERPPin: record.Binding.EERPPin, SessionPartner: s.cfg.PartnerCode, Authority: s.authority}
+		out = append(out, oftp.Response{Command: command, Delivered: func(ctx context.Context) error {
+			err := s.custody.RecordOFTPResponse(ctx, s.scope, s.actor, &record, response)
+			if errors.Is(err, store.ErrExists) {
+				return nil
+			}
+			return err
+		}})
+	}
+	return out, nil
+}
+
+func (s *Server) eerp(b *store.OFTPInboundBinding) ([]byte, bool, error) {
+	e := &oftp.EERP{Dataset: b.Dataset, Date: b.Date, Time: b.Time, Destination: b.Originator, Originator: b.Destination}
+	if !b.SignedEERP {
+		command, err := e.Marshal()
+		return command, false, err
+	}
+	if b.EERPPin != s.cfg.EERPPin {
+		// The signing certificate changed since the file was accepted: the
+		// record names the one the partner expects.
+		return nil, false, ErrConfiguration
+	}
+	hash, err := hex.DecodeString(b.FileHash)
+	if err != nil {
+		return nil, false, store.ErrState
+	}
+	e.Hash = hash
+	content, err := e.SignedContent()
+	if err != nil {
+		return nil, false, err
+	}
+	cert, err := secure.ReadSecret(s.cfg.EERPCert, secure.MaxAS2Certificate)
+	if err != nil {
+		return nil, false, err
+	}
+	defer cert.Close()
+	key, err := secure.ReadSecret(s.cfg.EERPKey, secure.MaxAS2PrivateKey)
+	if err != nil {
+		return nil, false, err
+	}
+	defer key.Close()
+	if e.Signature, err = secure.SignOFTPEERP(content, b.CipherSuite, cert.Bytes, key.Bytes, s.cfg.EERPPin, s.now()); err != nil {
+		return nil, false, err
+	}
+	command, err := e.Marshal()
+	return command, true, err
+}

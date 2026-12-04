@@ -39,6 +39,7 @@ on:
       - 'scripts/peers/openpgp/**'
       - 'scripts/peers/stock-ftps-producer/**'
       - 'scripts/peers/holodeck/**'
+      - 'scripts/peers/mendelson-oftp2/**'
       - 'scripts/peers/nfs/**'
       - 'scripts/qualify-stock-ftps-producer.py'
       - 'scripts/scan-peer-image.py'
@@ -88,6 +89,7 @@ on:
       - 'scripts/peers/openpgp/**'
       - 'scripts/peers/stock-ftps-producer/**'
       - 'scripts/peers/holodeck/**'
+      - 'scripts/peers/mendelson-oftp2/**'
       - 'scripts/peers/nfs/**'
       - 'scripts/qualify-stock-ftps-producer.py'
       - 'scripts/scan-peer-image.py'
@@ -381,6 +383,22 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,as4peer -count=1 -p 1 -race -v \
             -run '^TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends$' ./internal/as4recv
+      - name: OFTP2 receive from stock mendelson OFTP2 with signed EERPs over TLS 1.3
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          # Stock mendelson opensource OFTP2 1.1b53, release archive checked
+          # by SHA-256, calls serve-oftp2 and verifies its signed EERPs; on
+          # Linux the receiver listens only on the task-owned network's gateway.
+          docker build --quiet --label "freightctl.workspace=$PWD" \
+            --label freightctl.purpose=oftp2-interoperability \
+            --tag freightctl-oftp2-peer:mendelson-1.1b53 scripts/peers/mendelson-oftp2
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,oftppeer -count=1 -p 1 -race -v -timeout 25m \
+            -run '^TestOFTPReceiveFromStockMendelsonWithSignedEERPs$' ./internal/oftprecv
       - name: Custody on stock NFS-Ganesha with a server crash mid-upload, stale handles, foreign storage and a soft mount
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:

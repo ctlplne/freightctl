@@ -2847,10 +2847,15 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J02",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F716-oftp2-receive-mendelson.json"
+      ],
       "qualification_blockers": [
-        "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison"
+        "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison",
+        "CMS-encrypted, signed and zlib-compressed virtual files, record formats F and V, restart from an offset, NERPs and receiving through a clearing centre are not implemented; F716 covers unencrypted, unsigned, uncompressed U and T files with signed EERPs",
+        "Owner-provided independent commercial or Odette-certified OFTP2 station and partner certificates; F716 covers stock mendelson opensource OFTP2 1.1b53 as the sending station only",
+        "SSIDAUTH secure authentication, plain TCP and more than one partner per listener are not implemented"
       ],
       "protocol_profile": "PP-OFTP2"
     },

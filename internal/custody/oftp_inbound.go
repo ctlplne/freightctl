@@ -1,0 +1,273 @@
+package custody
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"hash"
+	"io"
+	"io/fs"
+	"regexp"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/protectedfs"
+	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/vpath"
+)
+
+// OFTP2 receive in custody terms: a virtual file's octets stream into one
+// sealed object named after its delivery note (originator, destination,
+// dataset name, date and time), so a retried transmission can never leave
+// a second copy. The file, its publication and the OFTP record commit in
+// one transaction before the partner hears "received" (EFPA). The
+// end-to-end response is owed from then on and is recorded once the
+// partner acknowledges it.
+
+type oftpAcceptance struct {
+	binding store.OFTPInboundBinding
+	actor   string
+}
+
+var oftpString = regexp.MustCompile(`^[A-Z0-9/.&()-]{1,26}$`)
+
+func validOFTPInboundBinding(b store.OFTPInboundBinding, actor string) bool {
+	target, err := vpath.Canonical(b.Target)
+	code := func(s string) bool { return len(s) <= 25 && oftpString.MatchString(s) }
+	signed := b.SignedEERP && secure.OFTPFileHash(b.CipherSuite) != nil && digestPattern.MatchString(b.EERPPin) ||
+		!b.SignedEERP && b.EERPPin == "" && b.FileHash == ""
+	return err == nil && target == b.Target && target != "/" && !vpath.ControlPath(target) && store.ValidID(actor) &&
+		b.Profile == store.OFTPReceiveProfile && code(b.StationCode) && code(b.PartnerCode) && b.StationCode != b.PartnerCode &&
+		b.Originator == b.PartnerCode && b.Destination == b.StationCode && oftpString.MatchString(b.Dataset) &&
+		len(b.Date) == 8 && len(b.Time) == 10 && (b.Format == "U" || b.Format == "T") && len(b.Description) <= 999 &&
+		(b.UserData == "" || len(b.UserData) <= 8 && oftpString.MatchString(b.UserData)) &&
+		b.CipherSuite >= 0 && b.CipherSuite <= 99 && signed && b.Authority > 0
+}
+
+func (a *oftpAcceptance) authorize(ctx context.Context, t *store.Transaction, s *Service) error {
+	if t.Root != "/" || t.Actor != a.actor || t.AuthorityRevision != a.binding.Authority || s.Disk.Identity() != a.binding.StorageID {
+		return store.ErrUnauthorized
+	}
+	if err := t.ConnectionAuthorityFence(ctx); err != nil {
+		return err
+	}
+	if err := t.Reauthorize(ctx); err != nil {
+		return err
+	}
+	return t.LockOFTPInbound(ctx, a.binding.Key())
+}
+
+// OFTPInboundSeen reports whether this virtual file was already accepted.
+// A different announcement under the same delivery note is a conflict.
+func (s *Service) OFTPInboundSeen(ctx context.Context, scope store.Scope, actor string, b store.OFTPInboundBinding) (bool, error) {
+	if !validOFTPInboundBinding(b, actor) || s.Disk == nil {
+		return false, ErrInput
+	}
+	t, err := s.DB.Begin(ctx, scope)
+	if err != nil {
+		return false, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = (&oftpAcceptance{binding: b, actor: actor}).authorize(ctx, t, s); err != nil {
+		return false, err
+	}
+	record, err := t.OFTPInbound(ctx, b.Key())
+	if errors.Is(err, store.ErrNotFound) {
+		return false, t.Tx.Commit(ctx)
+	}
+	if err != nil {
+		return false, err
+	}
+	if !record.Binding.SameFile(b) {
+		return false, store.ErrConflict
+	}
+	return true, t.Tx.Commit(ctx)
+}
+
+// OFTPStaged is what arrived: the octet count, their SHA-256 and, when the
+// partner asked for a signed EERP, the cipher suite's hash of them.
+type OFTPStaged struct {
+	Size     int64
+	SHA256   string
+	FileHash string
+}
+
+// StageOFTPFile streams a virtual file's octets into its own sealed object.
+// finish runs after the last octet and before sealing (it checks the
+// partner's end-of-file counts). More than bound octets is ErrCapacity. If
+// an earlier attempt already sealed the object, this transmission must
+// carry exactly the same octets (ErrIntegrity otherwise).
+func (s *Service) StageOFTPFile(ctx context.Context, scope store.Scope, actor string, b store.OFTPInboundBinding, bound int64, data io.Reader, finish func() error) (*OFTPStaged, error) {
+	if !validOFTPInboundBinding(b, actor) || b.PayloadSHA256 != "" || b.FileHash != "" || s.Disk == nil || bound < 1 || bound > s.MaxFile {
+		return nil, ErrInput
+	}
+	name := Name(scope.Tenant, scope.Partner, store.OFTPInboundFileID(scope, b.Key()))
+	copyCounted := func(w io.Writer) (*OFTPStaged, error) {
+		digest := secure.NewDigest()
+		writers := []io.Writer{w, digest}
+		var suite hash.Hash
+		if b.SignedEERP {
+			suite = secure.OFTPFileHash(b.CipherSuite)
+			writers = append(writers, suite)
+		}
+		n, err := io.Copy(io.MultiWriter(writers...), io.LimitReader(data, bound+1))
+		if err == nil && n > bound {
+			err = ErrCapacity
+		}
+		if err != nil {
+			return nil, err
+		}
+		if err = finish(); err != nil {
+			return nil, err
+		}
+		if n < 1 {
+			return nil, ErrInput
+		}
+		staged := &OFTPStaged{Size: n, SHA256: hex.EncodeToString(digest.Sum(nil))}
+		if suite != nil {
+			staged.FileHash = hex.EncodeToString(suite.Sum(nil))
+		}
+		return staged, nil
+	}
+	check, release, err := s.DB.CustodyGenerationSlot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	if err = s.Disk.Capacity(bound, s.MaxStored); err != nil {
+		return nil, err
+	}
+	var staged *OFTPStaged
+	_, _, err = s.Disk.StageGenerated(ctx, name, bound, func(output io.Writer) error {
+		if err := check(); err != nil {
+			return err
+		}
+		var err error
+		staged, err = copyCounted(output)
+		return err
+	})
+	if !errors.Is(err, fs.ErrExist) {
+		return staged, err
+	}
+	if staged, err = copyCounted(io.Discard); err != nil {
+		return nil, err
+	}
+	existing, err := s.Disk.VerifiedContext(ctx, name, staged.Size, staged.SHA256)
+	if err != nil {
+		return nil, err
+	}
+	defer existing.Close()
+	if state, err := protectedfs.Protection(existing); err != nil || state != protectedfs.PrivateSealed {
+		return nil, ErrIntegrity
+	}
+	return staged, nil
+}
+
+// AcceptOFTP accepts the sealed virtual file: file, publication and OFTP
+// record in one transaction. It reports whether the file had already been
+// accepted (a concurrent session, or a retry after an unanswered EFPA).
+func (s *Service) AcceptOFTP(ctx context.Context, scope store.Scope, actor string, b store.OFTPInboundBinding, size int64) (string, bool, error) {
+	if !validOFTPInboundBinding(b, actor) || !digestPattern.MatchString(b.PayloadSHA256) || s.Disk == nil || size < 1 || size > s.MaxFile ||
+		b.SignedEERP == (b.FileHash == "") {
+		return "", false, ErrInput
+	}
+	file := store.File{ID: store.OFTPInboundFileID(scope, b.Key()), Size: size, SHA256: b.PayloadSHA256}
+	data, err := s.Disk.VerifiedContext(ctx, Name(scope.Tenant, scope.Partner, file.ID), file.Size, file.SHA256)
+	if err != nil {
+		return "", false, err
+	}
+	state, err := protectedfs.Protection(data)
+	if closeErr := data.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil || state != protectedfs.PrivateSealed {
+		return "", false, ErrIntegrity
+	}
+	mode := uint32(0600)
+	target := UploadTarget{Path: b.Target, Mode: &mode, RequireAbsent: true}
+	key := b.Key()
+	bind := func(ctx context.Context, t *store.Transaction, f *store.File, held bool) error {
+		if !held {
+			if _, err := t.ApplyPathCommand(ctx, key, targetCommand(&target, f.ID), s.NamespaceMaxEntries); err != nil {
+				return err
+			}
+		}
+		return t.SaveOFTPInbound(ctx, &store.OFTPInbound{Binding: b, File: *f, Held: held})
+	}
+	_, replayed, err := s.accept(ctx, scope, key, file.Size, file.SHA256, nil,
+		acceptanceOptions{target: &target, sealed: &sealedAcceptance{id: file.ID, bind: bind}, oftp: &oftpAcceptance{binding: b, actor: actor}})
+	if errors.Is(err, store.ErrExists) || (err == nil && replayed) {
+		seen, err := s.OFTPInboundSeen(ctx, scope, actor, b)
+		if err == nil && !seen {
+			// The path is taken by something that is not this file.
+			err = store.ErrConflict
+		}
+		return file.ID, true, err
+	}
+	return file.ID, false, err
+}
+
+// OFTPResponsesOwed lists accepted files whose end-to-end response the
+// partner has not acknowledged yet.
+func (s *Service) OFTPResponsesOwed(ctx context.Context, scope store.Scope, actor, station, partner string, limit int) ([]store.OFTPInbound, error) {
+	t, err := s.DB.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if t.Root != "/" || t.Actor != actor {
+		return nil, store.ErrUnauthorized
+	}
+	if err = t.Require("write"); err != nil {
+		return nil, err
+	}
+	owed, err := t.OFTPResponsesOwed(ctx, station, partner, limit)
+	if err != nil {
+		return nil, err
+	}
+	return owed, t.Tx.Commit(ctx)
+}
+
+// RecordOFTPResponse records that the partner acknowledged (RTR) the
+// end-to-end response for one file. Recording it twice is a conflict the
+// caller can ignore: the response was delivered.
+func (s *Service) RecordOFTPResponse(ctx context.Context, scope store.Scope, actor string, record *store.OFTPInbound, response *store.OFTPResponseRecord) error {
+	if record == nil || response == nil || response.Command != "EERP" || !digestPattern.MatchString(response.ResponseSHA256) {
+		return ErrInput
+	}
+	t, err := s.DB.Begin(ctx, scope)
+	if err != nil {
+		return err
+	}
+	defer t.Tx.Rollback(ctx)
+	if t.Root != "/" || t.Actor != actor || t.AuthorityRevision != response.Authority {
+		return store.ErrUnauthorized
+	}
+	if err = t.ConnectionAuthorityFence(ctx); err != nil {
+		return err
+	}
+	if err = t.Require("write"); err != nil {
+		return err
+	}
+	if err = t.LockOFTPInbound(ctx, record.Binding.Key()); err != nil {
+		return err
+	}
+	stored, err := t.OFTPInbound(ctx, record.Binding.Key())
+	if err != nil {
+		return err
+	}
+	if stored.File.ID != record.File.ID {
+		return store.ErrConflict
+	}
+	if _, err = t.OFTPResponse(ctx, record.Binding.Key()); err == nil {
+		return store.ErrExists
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	if err = t.SaveOFTPResponse(ctx, stored, response); err != nil {
+		return err
+	}
+	if err = t.Reauthorize(ctx); err != nil {
+		return err
+	}
+	return t.Tx.Commit(ctx)
+}

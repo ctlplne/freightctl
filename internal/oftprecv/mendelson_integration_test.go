@@ -1,0 +1,262 @@
+//go:build integration && oftppeer && (linux || darwin)
+
+package oftprecv_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/oftprecv"
+	"github.com/ctlplne/freightctl/internal/store"
+)
+
+const mendelsonPeerImage = "freightctl-oftp2-peer:mendelson-1.1b53"
+
+func docker(ctx context.Context, stdin []byte, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	if stdin != nil {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+// mendelsonRun is one stock mendelson station sending files to freightctl.
+type mendelsonRun struct {
+	console, runtime, transfers string
+	exit                        string
+}
+
+func runMendelson(t *testing.T, ctx context.Context, network, addHost string, port int, env map[string]string, inputs map[string][]byte, files map[string][]byte) mendelsonRun {
+	t.Helper()
+	container := "freightctl-oftp2-mendelson-" + secure.NewID()[:8]
+	args := []string{"run", "-d", "--name", container, "--network", network, "--add-host", addHost,
+		"--memory", "1g", "--cpus", "1", "--pids-limit", "512",
+		"-e", "FREIGHTCTL_STATION=" + station, "-e", "FREIGHTCTL_PARTNER=" + partner,
+		"-e", "FREIGHTCTL_ADDRESS=freightctl.test", "-e", fmt.Sprintf("FREIGHTCTL_PORT=%d", port)}
+	for k, v := range env {
+		args = append(args, "-e", k+"="+v)
+	}
+	if out, err := docker(ctx, nil, append(args, mendelsonPeerImage)...); err != nil {
+		t.Fatal(out, err)
+	}
+	t.Cleanup(func() { docker(context.Background(), nil, "rm", "-f", container) })
+	put := func(path string, data []byte) {
+		t.Helper()
+		if out, err := docker(ctx, data, "exec", "-i", container, "sh", "-c", "cat > "+path); err != nil {
+			t.Fatal(out, err)
+		}
+	}
+	if out, err := docker(ctx, nil, "exec", container, "mkdir", "/work/files"); err != nil {
+		t.Fatal(out, err)
+	}
+	for name, data := range inputs {
+		put("/work/"+name, data)
+	}
+	for name, data := range files {
+		put("/work/files/"+name, data)
+	}
+	put("/work/ready", nil)
+	wait, cancel := context.WithTimeout(ctx, 6*time.Minute)
+	defer cancel()
+	exit, err := docker(wait, nil, "wait", container)
+	if err != nil {
+		logs, _ := docker(context.Background(), nil, "logs", "--tail", "80", container)
+		t.Fatalf("mendelson did not finish: %v %s\n%s", err, exit, logs)
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	if msg, err := docker(ctx, nil, "cp", container+":/out", out); err != nil {
+		t.Fatal(msg, err)
+	}
+	read := func(name string) string {
+		b, _ := os.ReadFile(filepath.Join(out, name))
+		return string(b)
+	}
+	return mendelsonRun{console: read("mendelson.log"), runtime: read("runtime.txt"), transfers: read("transfers.log"), exit: strings.TrimSpace(exit)}
+}
+
+// TestOFTPReceiveFromStockMendelsonWithSignedEERPs: the stock mendelson
+// opensource OFTP2 1.1b53 station calls serve-oftp2 over TLS 1.3, sends
+// files and asks for signed EERPs; freightctl keeps the exact octets and
+// answers with EERPs signed by its pinned key, which mendelson verifies
+// with freightctl's certificate (it marks a transfer failed otherwise).
+// Run once with suite 04 (AES-256, SHA-256) and once with suite 06
+// (AES-256, SHA-512); then a wrong password gets nothing in.
+func TestOFTPReceiveFromStockMendelsonWithSignedEERPs(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Minute)
+	defer cancel()
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Fatal("docker is required for the mendelson peer")
+	}
+	fx := newFixture(t, ctx, 32<<20)
+	dir := fx.dir
+	ssl := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("openssl", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("openssl %v: %v %s", args, err, out)
+		}
+	}
+	// freightctl's TLS identity for freightctl.test, the name mendelson
+	// dials; mendelson trusts exactly this certificate.
+	ssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-noenc", "-days", "1", "-subj", "/CN=freightctl.test",
+		"-addext", "subjectAltName=DNS:freightctl.test", "-addext", "extendedKeyUsage=serverAuth", "-keyout", "tls.key", "-out", "tls.pem")
+	ssl("x509", "-in", "tls.pem", "-outform", "DER", "-out", "tls.der")
+	if err := os.Chmod(filepath.Join(dir, "tls.key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(dir, "tls.pem"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	read := func(path string) []byte {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+
+	id := secure.NewID()[:8]
+	network := "freightctl-oftp2-" + id
+	if out, err := docker(ctx, nil, "network", "create", network); err != nil {
+		t.Fatal(out, err)
+	}
+	t.Cleanup(func() { docker(context.Background(), nil, "network", "rm", network) })
+	// Docker Desktop forwards host-gateway to the host's loopback; on
+	// Linux the receiver listens on this network's own gateway only.
+	host, addHost := "127.0.0.1", "freightctl.test:host-gateway"
+	if runtime.GOOS == "linux" {
+		gw, err := docker(ctx, nil, "network", "inspect", "-f", "{{(index .IPAM.Config 0).Gateway}}", network)
+		if err != nil {
+			t.Fatal(gw, err)
+		}
+		host = strings.TrimSpace(gw)
+		addHost = "freightctl.test:" + host
+	}
+	tcp, err := net.Listen("tcp", host+":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := secure.NewOFTPListener(tcp, filepath.Join(dir, "tls.pem"), filepath.Join(dir, "tls.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := oftprecv.New(ctx, fx.service, fx.writerScope, fx.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serving, stop := context.WithCancel(ctx)
+	defer stop()
+	go srv.Serve(serving, listener)
+	port := tcp.Addr().(*net.TCPAddr).Port
+
+	records := func() []store.OFTPInbound {
+		t.Helper()
+		x, err := fx.db.Begin(ctx, fx.writerScope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer x.Tx.Rollback(ctx)
+		rows, err := x.Tx.Query(ctx, `SELECT m.evidence FROM oftp_inbound_files m ORDER BY m.request_key`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []store.OFTPInbound
+		for rows.Next() {
+			var raw []byte
+			var r store.OFTPInbound
+			if err = rows.Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			if err = json.Unmarshal(raw, &r); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, r)
+		}
+		return out
+	}
+	inputs := map[string][]byte{"tls.der": read(filepath.Join(dir, "tls.der")), "eerp.der": read(fx.eerp.certPath)}
+	csv := bytes.Repeat([]byte("ORDER;4711;2026-12-04;PART-0815;12;PCS\r\n"), 100000) // 3.9 MB
+	edi := []byte("UNA:+.? 'UNB+UNOC:3+PARTNER+FREIGHTCTL+261204:1530+1'UNH+1+DELFOR:D:96A:UN'BGM+241+4711+9'UNT+3+1'UNZ+1+1'")
+	runs := []struct {
+		name, signalg string
+		suite         int
+		files         map[string][]byte
+	}{
+		{"SHA-256", "sha-256", secure.OFTPSuiteAESSHA256, map[string][]byte{"ORDERS.CSV": csv, "DELFOR.EDI": edi}},
+		{"SHA-512", "sha-512", secure.OFTPSuiteAESSHA512, map[string][]byte{"INVOICES.CSV": csv[:1<<20]}},
+	}
+	accepted := 0
+	for _, run := range runs {
+		before := accepted
+		r := runMendelson(t, ctx, network, addHost, port, map[string]string{"FREIGHTCTL_PASSWORD": password,
+			"FREIGHTCTL_CIPHER": "aes256-cbc", "FREIGHTCTL_SIGNALG": run.signalg}, inputs, run.files)
+		t.Logf("%s run: exit %s\nmendelson transmissions:\n%s\nmendelson transfer log:\n%s", run.name, r.exit, r.runtime, r.transfers)
+		got := records()
+		accepted = len(got)
+		if accepted-before != len(run.files) {
+			t.Fatalf("%s: freightctl accepted %d files, want %d\nmendelson console tail:\n%s", run.name, accepted-before, len(run.files), tail(r.console, 60))
+		}
+		for _, rec := range got {
+			want, ok := run.files[rec.Binding.Dataset]
+			if !ok {
+				continue
+			}
+			if !rec.Binding.SignedEERP || rec.Binding.CipherSuite != run.suite || rec.Binding.PartnerCode != partner {
+				t.Fatalf("%s binding %+v", run.name, rec.Binding)
+			}
+			if stored := fx.stored(t, rec.Binding.Key()); !bytes.Equal(stored, want) {
+				t.Fatalf("%s: %s stored %d octets, want %d", run.name, rec.Binding.Dataset, len(stored), len(want))
+			}
+		}
+		if r := fx.count(t, "oftp_inbound_responses"); r != accepted {
+			t.Fatalf("%s: %d EERPs acknowledged for %d files", run.name, r, accepted)
+		}
+		// mendelson's own verdicts: the EERP signature verified with
+		// freightctl's certificate, and the hash in it is the hash of
+		// what mendelson sent, once per file.
+		for _, verdict := range []string{"Acknowledgement signature (EERP) verified successfully",
+			"The computed hash value of the transmitted data matches the received hash value", "Outbound transfer file deleted"} {
+			if n := strings.Count(r.transfers, verdict); n != len(run.files) {
+				t.Fatalf("%s: mendelson logged %q %d times for %d files", run.name, verdict, n, len(run.files))
+			}
+		}
+		if !strings.Contains(r.transfers, "(TLSv1.3)") || strings.Contains(strings.ToLower(r.transfers), "error") {
+			t.Fatalf("%s: mendelson transfer log:\n%s", run.name, r.transfers)
+		}
+	}
+
+	// A station that sends the wrong password gets nothing in.
+	r := runMendelson(t, ctx, network, addHost, port, map[string]string{"FREIGHTCTL_PASSWORD": "WRONGPW", "FREIGHTCTL_WAIT": "60"},
+		inputs, map[string][]byte{"REFUSED.CSV": edi})
+	if len(records()) != accepted {
+		t.Fatalf("a wrong password got a file in:\n%s", r.transfers)
+	}
+	// freightctl answers ESID 04 before any file; mendelson records the
+	// reason and keeps the file to retry.
+	if strings.Contains(r.transfers, "Outbound transfer file deleted") || !strings.Contains(r.transfers, `("Invalid password", internal code 4)`) {
+		t.Fatalf("wrong password run:\n%s", r.transfers)
+	}
+	t.Logf("wrong password run, mendelson transfer log:\n%s", tail(r.transfers, 30))
+}
+
+func tail(s string, n int) string {
+	lines := strings.Split(s, "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
+}
