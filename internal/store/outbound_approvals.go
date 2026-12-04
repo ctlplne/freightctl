@@ -40,6 +40,7 @@ type OutboundDispatchEffect struct {
 	AzureBlob            *OutboundAzureBlobEffect `json:"azure_blob,omitempty"`
 	GCS                  *OutboundGCSEffect       `json:"gcs,omitempty"`
 	SMB                  *OutboundSMBEffect       `json:"smb,omitempty"`
+	AS4                  *OutboundAS4Effect       `json:"as4,omitempty"`
 }
 
 type AS2DispatchMessage struct {
@@ -287,6 +288,40 @@ type OutboundGCSEffect struct {
 	ReceiverContract GCSReceiverContract `json:"receiver_contract"`
 }
 
+// AS4ReceiverContract is the receiver operator's documented promise: a
+// signed non-repudiation receipt in the HTTP response, duplicate
+// elimination by message id (so an identical resend is safe and answered
+// with a receipt again), and the attachment stored as its exact octets.
+type AS4ReceiverContract struct {
+	Schema         int    `json:"schema_version"`
+	DocumentSHA256 string `json:"document_sha256"`
+	Receipt        string `json:"receipt"`
+	Duplicates     string `json:"duplicates"`
+	Payload        string `json:"payload"`
+}
+
+// OutboundAS4Effect is what a reviewer approves for an AS4 send: the
+// endpoint and its pinned TLS CA, both parties, the business collaboration
+// and the two pinned certificates. Key references never appear.
+type OutboundAS4Effect struct {
+	Profile          string              `json:"profile"`
+	ServerName       string              `json:"server_name"`
+	Path             string              `json:"path"`
+	CASHA256         string              `json:"ca_sha256"`
+	From             string              `json:"from_party_id"`
+	FromRole         string              `json:"from_role"`
+	To               string              `json:"to_party_id"`
+	ToRole           string              `json:"to_role"`
+	Agreement        string              `json:"agreement"`
+	Service          string              `json:"service"`
+	ServiceType      string              `json:"service_type"`
+	Action           string              `json:"action"`
+	PayloadMIME      string              `json:"payload_mime_type"`
+	SignerPin        string              `json:"signer_certificate_sha256"`
+	ReceiverPin      string              `json:"receiver_certificate_sha256"`
+	ReceiverContract AS4ReceiverContract `json:"receiver_contract"`
+}
+
 // SMBReceiverContract is the receiver operator's documented promise: a
 // delivery is written under a hidden partial name that consumers ignore,
 // becomes visible only by a rename that never replaces an existing file,
@@ -434,6 +469,12 @@ func (t *Transaction) OutboundDispatchReview(ctx context.Context, id string, loc
 }
 
 func validOutboundDispatchProtocol(schema int, effect OutboundDispatchEffect) bool {
+	if schema == 12 {
+		return effect.Protocol == "as4" && effect.AS4 != nil && effect.SMB == nil && effect.GCS == nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+	}
+	if effect.AS4 != nil {
+		return false
+	}
 	if schema == 11 {
 		return effect.Protocol == "smb" && effect.SMB != nil && effect.GCS == nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
 	}

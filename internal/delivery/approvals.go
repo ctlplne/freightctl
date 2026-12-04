@@ -224,6 +224,8 @@ func dispatchEffect(ctx context.Context, t *store.Transaction, d *store.Delivery
 		effect = gcsEffect(d, spec)
 	} else if spec.SMB != nil {
 		effect = smbEffect(d, spec)
+	} else if spec.AS4 != nil {
+		effect = as4Effect(spec)
 	} else if spec.JetStream != nil {
 		effect = jetstreamEffect(d, spec)
 	} else if spec.DAV != nil {

@@ -346,6 +346,22 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,smbpeer -count=1 -p 1 -race -v \
             -run '^TestSMBDeliveryStockSambaEncryptedHiddenPartialNoReplaceRenameAndLostAnswer$' ./internal/api
+      - name: AS4 delivery against stock Holodeck B2B with signed receipt, duplicate elimination and lost answer
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          # Stock Holodeck B2B 8.1.1 release archive, checked by SHA-256, on a
+          # digest-pinned JRE; stock nginx (digest-pinned) terminates TLS.
+          docker build --quiet --label "freightctl.workspace=$PWD" \
+            --label freightctl.purpose=as4-interoperability \
+            --tag freightctl-as4-peer:holodeck-8.1.1 scripts/peers/holodeck
+          docker pull --quiet nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,as4peer -count=1 -p 1 -race -v \
+            -run '^TestAS4DeliveryStockHolodeckSignedReceiptDuplicateEliminationAndLostAnswer$' ./internal/api
       - name: PostgreSQL failover with synchronous standby, unconfirmed commits, promotion and old-primary fence
         if: ${{ !cancelled() }}
         run: |

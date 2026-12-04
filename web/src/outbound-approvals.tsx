@@ -34,49 +34,70 @@ export function DispatchDetails({
         <code>{d.source.policy}</code>.
       </p>
       <p>
-        {e.protocol === "smb"
-          ? "SMB 3.1.1 with signing and encryption required, NTLMv2 account"
-          : e.protocol === "gcs"
-            ? "Google Cloud Storage over HTTPS with TLS 1.3, service account"
-            : e.protocol === "azure-blob"
-              ? "Azure Blob Storage over HTTPS with TLS 1.3, shared access signature"
-              : e.protocol === "s3"
-                ? "S3-compatible object storage over HTTPS with TLS 1.3, access key"
-                : e.protocol === "as3-ftps"
-                  ? "AS3 over FTPS with TLS 1.3"
-                  : e.protocol === "as1-smtps"
-                    ? "AS1 email over SMTP with implicit TLS 1.3"
-                    : e.protocol === "nats-jetstream"
-                      ? "NATS JetStream over TLS 1.3"
-                      : e.protocol === "as2"
-                        ? "AS2 over HTTPS"
-                        : e.protocol === "webdav"
-                          ? "WebDAV"
-                          : e.protocol === "ftps"
-                            ? "FTPS"
-                            : "SFTP"}{" "}
+        {e.protocol === "as4"
+          ? "AS4 (ebMS 3.0 one-way push) over HTTPS with TLS 1.3, signed message and signed receipt"
+          : e.protocol === "smb"
+            ? "SMB 3.1.1 with signing and encryption required, NTLMv2 account"
+            : e.protocol === "gcs"
+              ? "Google Cloud Storage over HTTPS with TLS 1.3, service account"
+              : e.protocol === "azure-blob"
+                ? "Azure Blob Storage over HTTPS with TLS 1.3, shared access signature"
+                : e.protocol === "s3"
+                  ? "S3-compatible object storage over HTTPS with TLS 1.3, access key"
+                  : e.protocol === "as3-ftps"
+                    ? "AS3 over FTPS with TLS 1.3"
+                    : e.protocol === "as1-smtps"
+                      ? "AS1 email over SMTP with implicit TLS 1.3"
+                      : e.protocol === "nats-jetstream"
+                        ? "NATS JetStream over TLS 1.3"
+                        : e.protocol === "as2"
+                          ? "AS2 over HTTPS"
+                          : e.protocol === "webdav"
+                            ? "WebDAV"
+                            : e.protocol === "ftps"
+                              ? "FTPS"
+                              : "SFTP"}{" "}
         <code>{e.user ? `${e.user}@${e.address}` : e.address}</code>.{" "}
-        {e.smb
-          ? `Exact file path on share ${e.smb.share}`
-          : e.gcs
-            ? `Exact object name in bucket ${e.gcs.bucket}`
-            : e.azure_blob
-              ? `Exact blob name in container ${e.azure_blob.container}`
-              : e.s3
-                ? `Exact object key in bucket ${e.s3.bucket}`
-                : e.as3
-                  ? "Exact upload path"
-                  : e.as1
-                    ? "Exact recipient mailbox"
-                    : e.jetstream
-                      ? "Exact subject"
-                      : e.as2
-                        ? "Exact POST path"
-                        : e.ftps || e.dav
-                          ? "Exact final path"
-                          : "Exact reserved final path"}{" "}
+        {e.as4
+          ? "Exact AS4 message id"
+          : e.smb
+            ? `Exact file path on share ${e.smb.share}`
+            : e.gcs
+              ? `Exact object name in bucket ${e.gcs.bucket}`
+              : e.azure_blob
+                ? `Exact blob name in container ${e.azure_blob.container}`
+                : e.s3
+                  ? `Exact object key in bucket ${e.s3.bucket}`
+                  : e.as3
+                    ? "Exact upload path"
+                    : e.as1
+                      ? "Exact recipient mailbox"
+                      : e.jetstream
+                        ? "Exact subject"
+                        : e.as2
+                          ? "Exact POST path"
+                          : e.ftps || e.dav
+                            ? "Exact final path"
+                            : "Exact reserved final path"}{" "}
         <code>{e.final_path}</code>.
       </p>
+      {e.as4 ? (
+        <p>
+          From <code>{e.as4.from_party_id}</code> as{" "}
+          <code>{e.as4.from_role}</code> to <code>{e.as4.to_party_id}</code> as{" "}
+          <code>{e.as4.to_role}</code>, agreement <code>{e.as4.agreement}</code>
+          , service <code>{e.as4.service}</code> (type{" "}
+          <code>{e.as4.service_type}</code>), action <code>{e.as4.action}</code>
+          . The file is the only attachment, labelled{" "}
+          <code>{e.as4.payload_mime_type}</code>. Endpoint{" "}
+          <code>{`https://${e.as4.server_name}${e.as4.path}`}</code>, CA SHA-256{" "}
+          <code>{e.as4.ca_sha256}</code>. Signer certificate SHA-256{" "}
+          <code>{e.as4.signer_certificate_sha256}</code>, receipt signer
+          certificate SHA-256 <code>{e.as4.receiver_certificate_sha256}</code>.
+          Receiver contract SHA-256{" "}
+          <code>{e.as4.receiver_contract.document_sha256}</code>.
+        </p>
+      ) : null}
       {e.smb ? (
         <p>
           The file stays inside the agreed folder{" "}
@@ -196,7 +217,7 @@ export function DispatchDetails({
           </p>
         </>
       ) : null}
-      {e.s3 || e.azure_blob || e.gcs || e.smb ? null : e.as2 ? (
+      {e.s3 || e.azure_blob || e.gcs || e.smb || e.as4 ? null : e.as2 ? (
         <>
           <p>
             Sender <code>{e.as2.as2_from}</code>, recipient{" "}
@@ -357,7 +378,19 @@ export function DispatchDetails({
           <code>{e.workflow_binding.connection_hash}</code>.
         </p>
       )}
-      {e.smb ? (
+      {e.as4 ? (
+        <p>
+          Approval permits signing one AS4 message with this message id and
+          sending it, the exact bytes as its only attachment, to that endpoint.
+          It succeeds only when the partner answers with a receipt signed by the
+          pinned receipt certificate that repeats exactly what was signed,
+          including the SHA-256 of these bytes. A lost or unverifiable answer
+          keeps the result ambiguous; recovery resends the identical message,
+          which the partner promises to recognise by its id and deliver once. An
+          error answer is not proof of anything and also stays ambiguous.
+          Receiver processing and business acceptance remain unknown.
+        </p>
+      ) : e.smb ? (
         <p>
           Approval permits writing the exact file under a hidden partial name in
           that folder, reading it back, then one rename to the final name that

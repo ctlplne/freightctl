@@ -159,3 +159,25 @@ func TestDeliveryCLISelectsAnExactSMBFolder(t *testing.T) {
 		}
 	}
 }
+
+func TestDeliveryCLISelectsAnExactAS4Message(t *testing.T) {
+	input := `{"file_id":"560c7064-e908-42b7-82a0-b45aa56c7828","filename":"invoices.csv","as4":{"destination":{"address":"192.0.2.10:8443","server_name":"as4.partner.test","path":"/holodeckb2b/as4","ca_reference":"/private/as4-ca.pem","ca_sha256":"` + strings.Repeat("a", 64) + `"},` +
+		`"keys":{"signer_key_reference":"/private/as4-sender.p8","signer_certificate_reference":"/private/as4-sender.der","signer_certificate_sha256":"` + strings.Repeat("b", 64) + `","receiver_certificate_reference":"/private/as4-receiver.der","receiver_certificate_sha256":"` + strings.Repeat("e", 64) + `"},` +
+		`"from":{"party_id":"urn:freightctl:acme","role":"Sender"},"to":{"party_id":"urn:partner:receiver","role":"Receiver"},"agreement":"urn:agreement:invoices","service":"Invoices","service_type":"urn:services","action":"Deliver","conversation_id":"invoices-2026-12","payload_mime_type":"text/csv",` +
+		`"receiver_contract":{"schema_version":1,"document_sha256":"` + strings.Repeat("c", 64) + `","receipt":"signed-nrr-response","duplicates":"duplicate-elimination","payload":"octet-stream-exact-bytes"}}}`
+	r, err := decodeDeliveryRequest(strings.NewReader(input))
+	if err != nil || r.AS4 == nil || !r.AS4.Valid() || r.AS4.To.ID != "urn:partner:receiver" || r.Directory != "" {
+		t.Fatal("delivery CLI did not decode the exact AS4 profile", err)
+	}
+	for _, bad := range []string{
+		`{"as4":{"action":"Deliver","action":"Cancel"}}`,
+		`{"as4":{"keys":{"signer_key":"-----BEGIN PRIVATE KEY"}}}`,
+		`{"as4":{"to":{"party_id":"urn:partner:receiver","party_id":"urn:other"}}}`,
+		`{"as4":{"message":{"message_id":"m@freightctl.invalid"}}}`,
+		`{"as4":{"receiver_contract":{"duplicates":"duplicate-elimination","duplicates":"none"}}}`,
+	} {
+		if _, err := decodeDeliveryRequest(strings.NewReader(bad)); err == nil {
+			t.Error("delivery CLI admitted ambiguous, inline or caller-chosen AS4 authority:", bad)
+		}
+	}
+}

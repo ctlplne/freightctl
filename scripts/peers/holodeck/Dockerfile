@@ -12,7 +12,11 @@ RUN wget -q -O /tmp/holodeck.zip "$HOLODECK_URL" \
 
 FROM eclipse-temurin:17-jre@sha256:d5ba8a33c5ed157816c148ec3010926438430d197cd435324c9ef17fd86df75f
 COPY --from=fetch --chown=10001:10001 /opt/holodeckb2b /opt/holodeckb2b
+COPY --chmod=0555 freightctl-peer.sh /usr/local/bin/freightctl-peer.sh
+LABEL freightctl.peer.holodeck=8.1.1
 USER 10001:10001
 WORKDIR /opt/holodeckb2b
 EXPOSE 8080
-ENTRYPOINT ["sh", "bin/startServer.sh"]
+# Without FREIGHTCTL_SENDER_PEM the script refuses to start: the peer never
+# runs with the distribution's example keys.
+ENTRYPOINT ["sh", "/usr/local/bin/freightctl-peer.sh"]

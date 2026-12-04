@@ -36,7 +36,8 @@ export interface DispatchEffect {
     | "s3"
     | "azure-blob"
     | "gcs"
-    | "smb";
+    | "smb"
+    | "as4";
   address: string;
   user: string;
   directory: string;
@@ -58,6 +59,31 @@ export interface DispatchEffect {
   azure_blob?: AzureBlobReviewEffect;
   gcs?: GCSReviewEffect;
   smb?: SMBReviewEffect;
+  as4?: AS4ReviewEffect;
+}
+export interface AS4ReviewEffect {
+  profile: "freightctl-as4-push-signed-nrr-v1";
+  server_name: string;
+  path: string;
+  ca_sha256: string;
+  from_party_id: string;
+  from_role: string;
+  to_party_id: string;
+  to_role: string;
+  agreement: string;
+  service: string;
+  service_type: string;
+  action: string;
+  payload_mime_type: string;
+  signer_certificate_sha256: string;
+  receiver_certificate_sha256: string;
+  receiver_contract: {
+    schema_version: 1;
+    document_sha256: string;
+    receipt: "signed-nrr-response";
+    duplicates: "duplicate-elimination";
+    payload: "octet-stream-exact-bytes";
+  };
 }
 export interface SMBReviewEffect {
   profile: "freightctl-smb3-encrypted-v1";
@@ -269,7 +295,7 @@ export interface DispatchSelection {
   reviewer_id: string;
 }
 export interface DispatchDefinition {
-  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
   author_id: string;
   authority_revision: number;
   reviewer_id: string;
@@ -1672,8 +1698,135 @@ function smbEffect(
     },
   };
 }
+// An AS4 party, service, action or agreement: one printable token, the
+// same pattern the Go profile and PostgreSQL enforce.
+function as4Token(o: Record<string, unknown>, k: string): string {
+  const v = text(o, k, 255);
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:@/+=-]{0,254}$/.test(v)) bad();
+  return v;
+}
+// One AS4 user message per delivery: the message id freightctl minted is the
+// "final path", sent to one pinned HTTPS endpoint, from one party to another,
+// signed with the pinned sender certificate and answered by a receipt signed
+// with the pinned receiver certificate.
+function as4Effect(o: Record<string, unknown>): DispatchEffect {
+  exact(o, [
+    "protocol",
+    "address",
+    "user",
+    "directory",
+    "filename",
+    "final_path",
+    "host_fingerprint",
+    "key_fingerprint",
+    "key_reference_sha256",
+    "recipient_fingerprint",
+    "as4",
+  ]);
+  const m = object(o.as4),
+    c = object(m.receiver_contract);
+  exact(m, [
+    "profile",
+    "server_name",
+    "path",
+    "ca_sha256",
+    "from_party_id",
+    "from_role",
+    "to_party_id",
+    "to_role",
+    "agreement",
+    "service",
+    "service_type",
+    "action",
+    "payload_mime_type",
+    "signer_certificate_sha256",
+    "receiver_certificate_sha256",
+    "receiver_contract",
+  ]);
+  exact(c, [
+    "schema_version",
+    "document_sha256",
+    "receipt",
+    "duplicates",
+    "payload",
+  ]);
+  const filename = text(o, "filename", 128),
+    messageID = text(o, "final_path", 84),
+    serverName = text(m, "server_name", 253),
+    path = text(m, "path", 256),
+    mime = text(m, "payload_mime_type", 127),
+    address = text(o, "address", 128),
+    from = as4Token(m, "from_party_id"),
+    to = as4Token(m, "to_party_id"),
+    signer = hash(m, "signer_certificate_sha256"),
+    receiver = hash(m, "receiver_certificate_sha256");
+  if (
+    m.profile !== "freightctl-as4-push-signed-nrr-v1" ||
+    !/^[a-z0-9.:\-]+$/.test(serverName) ||
+    !/^\/[A-Za-z0-9/._-]{0,255}$/.test(path) ||
+    /(^|\/)\.\.?(\/|$)|\/\/|.\/$/.test(path) ||
+    !/^[a-z0-9][a-z0-9!#$&^_.+-]{0,62}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,62}$/.test(
+      mime,
+    ) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}@freightctl\.invalid$/.test(messageID) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(filename) ||
+    filename.endsWith(".") ||
+    from === to ||
+    signer === receiver ||
+    o.user !== "" ||
+    o.directory !== "" ||
+    o.host_fingerprint !== "" ||
+    o.key_fingerprint !== "" ||
+    o.key_reference_sha256 !== "" ||
+    o.recipient_fingerprint !== "" ||
+    c.schema_version !== 1 ||
+    c.receipt !== "signed-nrr-response" ||
+    c.duplicates !== "duplicate-elimination" ||
+    c.payload !== "octet-stream-exact-bytes"
+  )
+    bad();
+  validatePinnedHTTPSAddress(address);
+  return {
+    protocol: "as4",
+    address,
+    user: "",
+    directory: "",
+    filename,
+    final_path: messageID,
+    host_fingerprint: "",
+    key_fingerprint: "",
+    key_reference_sha256: "",
+    recipient_fingerprint: "",
+    as4: {
+      profile: "freightctl-as4-push-signed-nrr-v1",
+      server_name: serverName,
+      path,
+      ca_sha256: hash(m, "ca_sha256"),
+      from_party_id: from,
+      from_role: as4Token(m, "from_role"),
+      to_party_id: to,
+      to_role: as4Token(m, "to_role"),
+      agreement: as4Token(m, "agreement"),
+      service: as4Token(m, "service"),
+      service_type: as4Token(m, "service_type"),
+      action: as4Token(m, "action"),
+      payload_mime_type: mime,
+      signer_certificate_sha256: signer,
+      receiver_certificate_sha256: receiver,
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: hash(c, "document_sha256"),
+        receipt: "signed-nrr-response",
+        duplicates: "duplicate-elimination",
+        payload: "octet-stream-exact-bytes",
+      },
+    },
+  };
+}
 function effect(v: unknown, deliveryID: string): DispatchEffect {
   const o = object(v);
+  if (o.protocol === "as4") return as4Effect(o);
+  if (o.as4 !== undefined) bad();
   if (o.protocol === "smb") return smbEffect(o, deliveryID);
   if (o.smb !== undefined) bad();
   if (o.protocol === "gcs") return gcsEffect(o, deliveryID);
@@ -1776,7 +1929,9 @@ export function asDispatchDefinition(v: unknown): DispatchDefinition {
       schema !== 8 &&
       schema !== 9 &&
       schema !== 10 &&
-      schema !== 11) ||
+      schema !== 11 &&
+      schema !== 12) ||
+    (schema === 12) !== (fx.protocol === "as4") ||
     (schema === 11) !== (fx.protocol === "smb") ||
     (schema === 10) !== (fx.protocol === "gcs") ||
     (schema === 9) !== (fx.protocol === "azure-blob") ||

@@ -5,6 +5,22 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F706](docs/qualification/evidence/F706-as4-delivery-holodeck.json) starts
+P-AS4-SEND ([AS4 delivery](docs/as4-delivery.md)): freightctl can send an
+accepted file to a partner's AS4 access point, the signed-message gateway
+that e-invoicing and customs networks use. It works like registered mail with
+a tamper seal: freightctl seals the envelope (an XML signature over the
+header, the body and the file's exact SHA-256) and counts it as delivered only
+when the partner returns a slip stamped with the pinned partner certificate
+that lists exactly those seals. If the slip is lost, freightctl sends the
+identical envelope again; the partner recognises its tracking number and files
+it once. Stock Holodeck B2B behind nginx proves lost receipts, cut requests,
+an unpinned receipt key, unknown signers and actions, a swapped signing key
+pair and forged receipts; 19 of 20 code mutations are caught and the 20th
+removes a duplicated check. The journey also found a shared HTTPS bug: any upload
+slower than 10 seconds was cut while it was still sending. Pull, receiving,
+encryption and a production access point remain open.
+
 [F705](docs/qualification/evidence/F705-postgresql-failover-rehearsal.json)
 starts R-FAILOVER on the database side
 ([PostgreSQL failover](docs/postgresql-failover.md)): when the database server

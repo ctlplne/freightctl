@@ -41,6 +41,7 @@ type Request struct {
 	AzureBlob      *AzureBlobDefinition `json:"azure_blob,omitempty"`
 	GCS            *GCSDefinition       `json:"gcs,omitempty"`
 	SMB            *SMBDefinition       `json:"smb,omitempty"`
+	AS4            *AS4Request          `json:"as4,omitempty"`
 }
 type Definition struct {
 	Schema         int                          `json:"schema_version"`
@@ -65,6 +66,7 @@ type Definition struct {
 	AzureBlob      *AzureBlobDefinition         `json:"azure_blob,omitempty"`
 	GCS            *GCSDefinition               `json:"gcs,omitempty"`
 	SMB            *SMBDefinition               `json:"smb,omitempty"`
+	AS4            *AS4Definition               `json:"as4,omitempty"`
 }
 type Result struct {
 	Delivery *store.Delivery `json:"delivery"`
@@ -99,10 +101,10 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 	}
 	// A JetStream message has a subject, an AS1 message a mailbox, an AS3
 	// message its own partner folder, an S3 object, Azure blob or Cloud
-	// Storage object a name, and an SMB file its own folder on the share,
-	// not a directory.
+	// Storage object a name, an SMB file its own folder on the share, and an
+	// AS4 message an endpoint, not a directory.
 	directory := ""
-	if r.JetStream == nil && r.AS1 == nil && r.AS3 == nil && r.S3 == nil && r.AzureBlob == nil && r.GCS == nil && r.SMB == nil {
+	if r.JetStream == nil && r.AS1 == nil && r.AS3 == nil && r.S3 == nil && r.AzureBlob == nil && r.GCS == nil && r.SMB == nil && r.AS4 == nil {
 		canonical, err := vpath.Canonical(r.Directory)
 		if err != nil || canonical != r.Directory || vpath.ControlPath(canonical) {
 			return nil, ErrInput
@@ -183,6 +185,11 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 		copy := *r.SMB
 		definition.Schema, definition.SMB = 11, &copy
 	}
+	if r.AS4 != nil {
+		// The message identity is minted in saveDraft, after the replay check.
+		definition.Schema, definition.AS4 = 12, &AS4Definition{Destination: r.AS4.Destination, Keys: r.AS4.Keys,
+			Message: r.AS4.message(*file, "", "", ""), ReceiverContract: r.AS4.ReceiverContract}
+	}
 	return s.saveDraft(ctx, t, key, definition)
 }
 
@@ -200,6 +207,16 @@ func (s *Service) saveDraft(ctx context.Context, t *store.Transaction, key strin
 		return &Result{prior, true}, t.Tx.Commit(ctx)
 	}
 	meaning := hash
+	if definition.AS4 != nil {
+		minted, err := t.DatabaseTime(ctx)
+		if err != nil {
+			return nil, err
+		}
+		mintAS4Identity(&definition, minted)
+		if !definition.AS4.Valid(definition.Source) {
+			return nil, ErrInput
+		}
+	}
 	if err = BindDispatchPolicy(ctx, t, &definition); err != nil {
 		return nil, err
 	}
@@ -284,6 +301,12 @@ func scopedDelivery(ctx context.Context, t *store.Transaction, id string, lock b
 }
 
 func requestDestination(r Request) (secure.SSHDestination, *FTPSDefinition, error) {
+	if r.AS4 != nil {
+		if r.FTPS != nil || r.DAV != nil || r.AS2 != nil || r.JetStream != nil || r.AS1 != nil || r.AS3 != nil || r.S3 != nil || r.AzureBlob != nil || r.GCS != nil || r.SMB != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !ValidFTPSFilename(r.Filename) || !r.AS4.Valid() {
+			return secure.SSHDestination{}, nil, ErrInput
+		}
+		return secure.SSHDestination{}, nil, nil
+	}
 	if r.SMB != nil {
 		if r.FTPS != nil || r.DAV != nil || r.AS2 != nil || r.JetStream != nil || r.AS1 != nil || r.AS3 != nil || r.S3 != nil || r.AzureBlob != nil || r.GCS != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !ValidFTPSFilename(r.Filename) || !secure.ValidSMBName(r.Filename) || !r.SMB.Valid() {
 			return secure.SSHDestination{}, nil, ErrInput

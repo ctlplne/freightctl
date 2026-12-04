@@ -97,6 +97,13 @@ func canonicalPortableObservation(d *store.Delivery, spec *Definition) (string, 
 		}
 		protocol, observation = "smb", smbReceipt(d, spec, reconciled)
 	}
+	if spec.AS4 != nil {
+		outcome, reconciled, err := historicalAS4Outcome(d.Observation)
+		if err != nil {
+			return "", nil, err
+		}
+		protocol, observation = "as4", as4Receipt(spec, outcome, reconciled)
+	}
 	decode := func(raw []byte) (any, error) {
 		var value any
 		decoder := json.NewDecoder(bytes.NewReader(raw))

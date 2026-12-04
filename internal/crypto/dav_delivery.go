@@ -70,6 +70,13 @@ type guardedDeliverySource struct {
 	read   atomic.Int64
 	mu     sync.Mutex
 	closed atomic.Bool
+	// every, when set, rechecks authority before the first byte, then
+	// before any read that starts at least every bytes after the last check,
+	// and after the read that releases the last bytes. Zero checks before
+	// and after every read. A check is a database transaction, so a large
+	// upload uses the same per-MiB cadence as the SMB writer.
+	every   int64
+	checked int64
 }
 
 func (s *guardedDeliverySource) Read(data []byte) (int, error) {
@@ -81,11 +88,18 @@ func (s *guardedDeliverySource) Read(data []byte) (int, error) {
 	if err := s.ctx.Err(); err != nil {
 		return 0, err
 	}
-	if err := s.check(); err != nil {
-		return 0, err
+	done := s.read.Load()
+	if s.every == 0 || done == 0 || done-s.checked >= s.every {
+		if err := s.check(); err != nil {
+			return 0, err
+		}
+		s.checked = done
 	}
 	n, err := s.source.Read(data[:min(len(data), 32<<10)])
-	check := errors.Join(s.ctx.Err(), s.check())
+	check := s.ctx.Err()
+	if s.every == 0 || done+int64(n) >= s.source.Size() || err != nil {
+		check = errors.Join(check, s.check())
+	}
 	if s.closed.Load() {
 		check = errors.Join(check, io.ErrClosedPipe)
 	}

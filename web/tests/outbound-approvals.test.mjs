@@ -739,6 +739,108 @@ test("SMB review decodes one exact file in the agreed folder and refuses weaker 
   mixed.effect.protocol = "gcs";
   assert.throws(() => asDispatchDefinition(mixed));
 });
+test("AS4 review decodes one exact signed message and refuses weaker receipts", () => {
+  const as4 = () => {
+    const f = fresh("direct");
+    const d = f.preview.definition;
+    d.schema_version = 12;
+    const e = d.effect;
+    e.protocol = "as4";
+    e.address = "192.0.2.10:8443";
+    e.user = "";
+    e.directory = "";
+    e.final_path = "m-V4SkyQFkSis3D0OcoCMBam@freightctl.invalid";
+    e.host_fingerprint = "";
+    e.key_fingerprint = "";
+    e.key_reference_sha256 = "";
+    e.recipient_fingerprint = "";
+    delete e.encryption;
+    delete e.workflow_binding;
+    e.as4 = {
+      profile: "freightctl-as4-push-signed-nrr-v1",
+      server_name: "as4.partner.test",
+      path: "/holodeckb2b/as4",
+      ca_sha256: "a".repeat(64),
+      from_party_id: "urn:freightctl:acme",
+      from_role: "Sender",
+      to_party_id: "urn:partner:receiver",
+      to_role: "Receiver",
+      agreement: "urn:agreement:invoices",
+      service: "Invoices",
+      service_type: "urn:services",
+      action: "Deliver",
+      payload_mime_type: "text/csv",
+      signer_certificate_sha256: "b".repeat(64),
+      receiver_certificate_sha256: "e".repeat(64),
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: "d".repeat(64),
+        receipt: "signed-nrr-response",
+        duplicates: "duplicate-elimination",
+        payload: "octet-stream-exact-bytes",
+      },
+    };
+    return d;
+  };
+  const d = as4();
+  assert.deepEqual(asDispatchDefinition(d), d);
+  const html = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: asDispatchDefinition(d) }),
+  );
+  for (const expected of [
+    "AS4 (ebMS 3.0 one-way push) over HTTPS with TLS 1.3",
+    "Exact AS4 message id",
+    "m-V4SkyQFkSis3D0OcoCMBam@freightctl.invalid",
+    "<code>urn:freightctl:acme</code>",
+    "<code>urn:partner:receiver</code>",
+    "action <code>Deliver</code>",
+    "https://as4.partner.test/holodeckb2b/as4",
+    "receipt signer",
+    "repeats exactly what was signed",
+    "resends the identical message",
+    "An error answer is not proof",
+  ])
+    assert.ok(html.includes(expected), expected);
+  assert.ok(!html.includes("Host identity"));
+  const refused = [
+    (d) => (d.schema_version = 11),
+    (d) => (d.effect.final_path = "m@partner.test"),
+    (d) => (d.effect.final_path = "../m@freightctl.invalid"),
+    (d) => (d.effect.user = "acme"),
+    (d) => (d.effect.directory = "/inbox"),
+    (d) => (d.effect.as4.path = "/a/../as4"),
+    (d) => (d.effect.as4.path = "as4"),
+    (d) => (d.effect.as4.path = "/as4/"),
+    (d) => (d.effect.as4.server_name = "AS4.partner.test"),
+    (d) => (d.effect.as4.to_party_id = "urn:freightctl:acme"),
+    (d) => (d.effect.as4.from_party_id = "acme corp"),
+    (d) => (d.effect.as4.action = ""),
+    (d) => (d.effect.as4.payload_mime_type = "text/csv; charset=utf-8"),
+    (d) => (d.effect.as4.receiver_certificate_sha256 = "b".repeat(64)),
+    (d) => (d.effect.as4.ca_sha256 = "x"),
+    (d) => delete d.effect.as4.ca_sha256,
+    (d) => (d.effect.as4.receiver_contract.receipt = "none"),
+    (d) => (d.effect.as4.receiver_contract.duplicates = "none"),
+    (d) => (d.effect.as4.receiver_contract.payload = "text-canonicalised"),
+    (d) => (d.effect.as4.signer_key = "-----BEGIN PRIVATE KEY"),
+    (d) => (d.effect.as4.profile = "freightctl-as4-pull-v1"),
+    (d) => (d.effect.address = "as4.partner.test:8443"),
+    (d) => (d.effect.address = "0.0.0.0:8443"),
+    (d) => (d.effect.smb = {}),
+    (d) => (d.effect.host_fingerprint = "SHA256:abc"),
+  ];
+  for (const change of refused) {
+    const bad = as4();
+    change(bad);
+    assert.throws(() => asDispatchDefinition(bad), String(change));
+  }
+  const mixed = as4();
+  mixed.effect.protocol = "smb";
+  assert.throws(() => asDispatchDefinition(mixed));
+  const smbSchema = as4();
+  smbSchema.effect.protocol = "as2";
+  assert.throws(() => asDispatchDefinition(smbSchema));
+});
 test("AS1 review decodes one exact mailbox and message and refuses weaker receipts", () => {
   const as1 = () => {
     const f = fresh("direct");

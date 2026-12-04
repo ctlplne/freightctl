@@ -1,4 +1,4 @@
-//go:build integration && (s3peer || azurepeer || gcspeer) && (linux || darwin)
+//go:build integration && (s3peer || azurepeer || gcspeer || as4peer) && (linux || darwin)
 
 package api
 
@@ -58,6 +58,9 @@ type faultProxy struct {
 	target   int32
 	cutAfter int64
 	hook     func()
+	// dropWait is how long a dropped connection keeps forwarding the
+	// request before it closes; zero means three seconds.
+	dropWait time.Duration
 }
 
 func startFaultProxy(t *testing.T, upstream string) *faultProxy {
@@ -120,7 +123,11 @@ func startFaultProxy(t *testing.T, upstream string) *faultProxy {
 				buf := make([]byte, 32<<10)
 				var sent int64
 				if drop {
-					time.AfterFunc(3*time.Second, func() { client.Close(); server.Close() })
+					wait := p.dropWait
+					if wait == 0 {
+						wait = 3 * time.Second
+					}
+					time.AfterFunc(wait, func() { client.Close(); server.Close() })
 				}
 				for {
 					n, err := client.Read(buf)

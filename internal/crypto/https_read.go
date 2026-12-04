@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -167,19 +168,42 @@ func httpsReadTrust(d HTTPSReadDestination) (*tls.Config, error) {
 
 // Each socket operation has an idle deadline,not an aggregate file deadline.
 // Large streams can continue while making progress and retaining live authority.
-type httpsReadConn struct{ net.Conn }
+// httpsIdleTimeout is how long a pinned HTTPS connection may make no
+// progress in either direction before it is abandoned.
+var httpsIdleTimeout = 10 * time.Second
+
+// httpsReadConn abandons a peer that stalls. Go's HTTP client starts
+// waiting for the answer while it is still sending the request body, so a
+// read that times out while the peer is still accepting bytes is not a
+// stall: it waits another interval. A peer that neither reads nor answers
+// for one interval is still abandoned.
+type httpsReadConn struct {
+	net.Conn
+	wrote *atomic.Int64 // Unix nanoseconds of the last write that moved bytes
+}
 
 func (c httpsReadConn) Read(data []byte) (int, error) {
-	if err := c.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
-		return 0, err
+	for {
+		if err := c.SetReadDeadline(time.Now().Add(httpsIdleTimeout)); err != nil {
+			return 0, err
+		}
+		n, err := c.Conn.Read(data)
+		var timeout net.Error
+		if n == 0 && errors.As(err, &timeout) && timeout.Timeout() && time.Since(time.Unix(0, c.wrote.Load())) < httpsIdleTimeout {
+			continue
+		}
+		return n, err
 	}
-	return c.Conn.Read(data)
 }
 func (c httpsReadConn) Write(data []byte) (int, error) {
-	if err := c.SetWriteDeadline(time.Now().Add(10 * time.Second)); err != nil {
+	if err := c.SetWriteDeadline(time.Now().Add(httpsIdleTimeout)); err != nil {
 		return 0, err
 	}
-	return c.Conn.Write(data)
+	n, err := c.Conn.Write(data)
+	if n > 0 {
+		c.wrote.Store(time.Now().UnixNano())
+	}
+	return n, err
 }
 
 type HTTPSReadClient struct {
@@ -223,7 +247,7 @@ func pinnedHTTPTransport(trust *tls.Config, peer string) *http.Transport {
 		if err != nil {
 			return nil, ErrHTTPSRead
 		}
-		return httpsReadConn{socket}, nil
+		return httpsReadConn{Conn: socket, wrote: new(atomic.Int64)}, nil
 	}
 	return transport
 }
