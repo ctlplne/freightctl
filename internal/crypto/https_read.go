@@ -172,6 +172,16 @@ func httpsReadTrust(d HTTPSReadDestination) (*tls.Config, error) {
 // progress in either direction before it is abandoned.
 var httpsIdleTimeout = 10 * time.Second
 
+// httpsSendBuffer bounds the kernel's send buffer for pinned HTTPS
+// connections. Progress is judged by writes the kernel accepts; with
+// Linux's auto-tuned buffers (several MiB) the last write is accepted long
+// before a slow peer has read it, so the idle bound and the answer timer
+// would start while the peer is still reading. With 256 KiB (Linux doubles
+// it) a peer reading at least about 100 KiB/s is never taken for stalled,
+// at the cost of capping one connection at roughly that buffer per
+// round trip.
+const httpsSendBuffer = 256 << 10
+
 // httpsReadConn abandons a peer that stalls. Go's HTTP client starts
 // waiting for the answer while it is still sending the request body, so a
 // read that times out while the peer is still accepting bytes is not a
@@ -245,6 +255,10 @@ func pinnedHTTPTransport(trust *tls.Config, peer string) *http.Transport {
 		}
 		socket, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, network, address)
 		if err != nil {
+			return nil, ErrHTTPSRead
+		}
+		if tcp, ok := socket.(*net.TCPConn); !ok || tcp.SetWriteBuffer(httpsSendBuffer) != nil {
+			socket.Close()
 			return nil, ErrHTTPSRead
 		}
 		return httpsReadConn{Conn: socket, wrote: new(atomic.Int64)}, nil
