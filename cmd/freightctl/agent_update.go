@@ -42,6 +42,10 @@ const (
 	agentReleasesDir    = "releases"
 	// AgentRestartStatus is EX_TEMPFAIL: "start me again".
 	agentRestartStatus = 75
+	// agentRefusedStatus is EX_CONFIG: the server refused this agent's
+	// credentials (revoked, or rotated to a credential it never held).
+	// Starting it again cannot help, so service units must not restart it.
+	agentRefusedStatus = 78
 )
 
 // agentVersion is set at build time with
@@ -54,6 +58,9 @@ var errAgentRestart = errors.New("installed a new agent release; exiting with st
 func exitStatus(err error) int {
 	if errors.Is(err, errAgentRestart) {
 		return agentRestartStatus
+	}
+	if errors.Is(err, errAgentRefused) {
+		return agentRefusedStatus
 	}
 	return 1
 }

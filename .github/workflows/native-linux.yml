@@ -397,6 +397,23 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,nfspeer -count=1 -p 1 -v \
             -run '^TestCustodyOnStockNFSGanesha$' ./cmd/freightctl
+      - name: Remote agent under stock systemd restarts into a signed release on exit 75 and stays stopped when revoked
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          # Stock systemd 257 is PID 1 in one privileged task-owned container
+          # (the agent host); the real Linux freightctl serves and runs the
+          # agent there under the unit agent-service writes. The test removes
+          # what it starts.
+          docker build --quiet --label "freightctl.workspace=$PWD" \
+            --label freightctl.purpose=agent-systemd \
+            --tag freightctl-systemd-host:257.13 scripts/peers/systemd
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,systemdpeer -count=1 -p 1 -v \
+            -run '^TestRemoteAgentRunsUnderSystemd$' ./cmd/freightctl
       - name: PostgreSQL failover with synchronous standby, unconfirmed commits, promotion and old-primary fence
         if: ${{ !cancelled() }}
         run: |

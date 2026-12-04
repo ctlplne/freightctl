@@ -5,6 +5,16 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F714](docs/qualification/evidence/F714-agent-systemd-service.json) lets a
+service manager run remote agents ([Running as a service](docs/agents.md#running-as-a-service)).
+The agent's exit status is the instruction: 75 "start the release I just
+installed", 78 "the server refused me, do not restart", anything else "try
+again". `freightctl agent-service` writes a hardened systemd unit; under
+stock systemd 257 the real agent collected inside its sandbox, restarted into
+signed release 2 and after a SIGKILL, and stayed stopped once revoked. The
+Windows service and separate Linux and Windows agent hosts remain, so E-AGENT
+stays implementing.
+
 [F713](docs/qualification/evidence/F713-agent-recurring-jobs.json) gives remote
 agents recurring jobs ([Recurring jobs](docs/agents.md#recurring-jobs)): a
 standing collect or deliver order that becomes an ordinary job only when the

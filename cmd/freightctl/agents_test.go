@@ -74,7 +74,7 @@ func TestMoveSentKeepsEarlierFiles(t *testing.T) {
 }
 
 func TestAgentRestartStatusAndReleaseRecord(t *testing.T) {
-	if exitStatus(errAgentRestart) != 75 || exitStatus(fmt.Errorf("wrapped: %w", errAgentRestart)) != 75 || exitStatus(errAgentRefused) != 1 {
+	if exitStatus(errAgentRestart) != 75 || exitStatus(fmt.Errorf("wrapped: %w", errAgentRestart)) != 75 || exitStatus(errAgentRefused) != 78 || exitStatus(fmt.Errorf("check-in: %w", errAgentRefused)) != 78 || exitStatus(errors.New("other")) != 1 {
 		t.Fatal("exit status")
 	}
 	dir := t.TempDir()

@@ -343,11 +343,16 @@ func runAgentEnroll(args []string, stdout, stderr io.Writer) error {
 		return errors.New("server enrolled a different agent than the enrollment file names")
 	}
 	config.Label = agent.Label
+	// Release 0: a private copy of this program behind `current`, so a
+	// service manager can always start <state-dir>/current.
+	if err = seedAgentRelease(*stateDir); err != nil {
+		return err
+	}
 	if err = writeArtifact(filepath.Join(*stateDir, agentConfigName), config); err != nil {
 		return err
 	}
 	return json.NewEncoder(stdout).Encode(map[string]any{"agent": agent, "state_dir": *stateDir,
-		"next_action": "Delete the enrollment file; it cannot be used again. Start the agent with: freightctl agent --state-dir " + *stateDir})
+		"next_action": "Delete the enrollment file; it cannot be used again. Start the agent with: " + filepath.Join(*stateDir, agentCurrentName) + " agent --state-dir " + *stateDir + " (or write a service unit with freightctl agent-service)"})
 }
 
 func writePrivateFile(path string, data []byte) error {

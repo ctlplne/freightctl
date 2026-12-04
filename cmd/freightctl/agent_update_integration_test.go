@@ -248,10 +248,15 @@ func TestRemoteAgentInstallsSignedReleasesAndRefusesTampering(t *testing.T) {
 		default:
 		}
 	}
+	// Enrollment seeded release 0 (a copy of the enrolling program) behind
+	// current; a refused release must leave it there.
 	noCurrent := func() {
 		t.Helper()
-		if _, err := os.Lstat(filepath.Join(state, "current")); !errors.Is(err, os.ErrNotExist) {
-			t.Fatal("a refused release changed current", err)
+		if target, err := os.Readlink(filepath.Join(state, "current")); err != nil || target != filepath.Join("releases", "0", agentProgramName()) {
+			t.Fatal("a refused release changed current", target, err)
+		}
+		if _, err := os.Lstat(filepath.Join(state, "release.json")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("a refused release left a release record", err)
 		}
 	}
 

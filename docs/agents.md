@@ -56,8 +56,10 @@ key opens the door and the courier goes home and says why.
    withdrawn and orphaned codes are `410 agent_enrollment_expired`,
    `agent_enrollment_used` and `agent_enrollment_unavailable`. The CA bundle
    is copied into the state directory and trusted from then on, in addition
-   to the system roots.
-3. **Run** (agent host). `freightctl agent --state-dir … --interval 30s`
+   to the system roots. Enrollment also installs a private copy of the
+   program as release 0 behind `<state-dir>/current`.
+3. **Run** (agent host). `<state-dir>/current agent --state-dir … --interval 30s`,
+   normally under a service manager ([Running as a service](#running-as-a-service)),
    checks in every interval (5 seconds to 5 minutes) with its version,
    platform, interval, running jobs, last error (cut to 256 bytes) and start
    time, and the SHA-256 of its next credential (`credential.next`, made on
@@ -223,11 +225,11 @@ refuses.
    points the `current` symlink at it in one rename, records the release in
    `release.json`, reports `installed`, lets running jobs finish, and exits
    with status **75**.
-6. **Restart** (service manager). The agent never re-executes itself; run it
-   as `<state-dir>/current agent --state-dir <state-dir> …` under a service
-   manager that restarts on exit 75 (for systemd,
-   `Restart=on-failure` with `RestartForceExitStatus=75`; status 75 is
-   `EX_TEMPFAIL`, "try again"). The new process checks in with its version.
+6. **Restart** (service manager). The agent never re-executes itself; it
+   runs as `<state-dir>/current agent --state-dir <state-dir> …` under a
+   service manager that starts it again on exit 75 (`EX_TEMPFAIL`, "try
+   again"); see [Running as a service](#running-as-a-service). The new
+   process checks in with its version.
 
 A crash before the symlink flip leaves the old release current and the job
 is retried; a crash between the flip and the record leaves the new release
@@ -236,6 +238,51 @@ nothing and the agent keeps running. Rolling back means signing the older
 program as a *new, higher* release number: replaying an old manifest is
 exactly what the no-downgrade rule refuses. To change the pinned key, the
 operator replaces `release-key.pem` on the agent host; the server cannot.
+
+## Running as a service
+
+A service manager is the building's caretaker: it starts the agent at boot,
+starts it again when it stopped for a reason worth retrying, and leaves it
+stopped when retrying cannot help. The agent tells it which with its exit
+status:
+
+| Exit | Meaning | Caretaker |
+| --- | --- | --- |
+| 75 (`EX_TEMPFAIL`) | A signed release was installed; `current` points at it | Start `<state-dir>/current` again |
+| 78 (`EX_CONFIG`) | The server refused the agent's credentials (revoked, or rotated to a credential it never held) | Leave it stopped; enroll again with a new code |
+| other non-zero, or killed | A crash or an operator's kill | Start again after a pause |
+
+`agent-enroll` installs a private copy of the enrolling program as release 0
+(`<state-dir>/releases/0/freightctl`, mode 0700) and points `current` at it,
+so the caretaker always starts `current` and a signed release takes effect
+at the next start. Release 0 leaves no record, so release 1 and up are newer.
+
+On Linux, `freightctl agent-service` writes the systemd unit:
+
+```sh
+sudo useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin freightctl-agent
+sudo install -d -m 700 -o freightctl-agent /var/lib/freightctl-agent /srv/outbox
+sudo -u freightctl-agent freightctl agent-enroll --server https://mft.example.com \
+  --enrollment-file branch7.enrollment --state-dir /var/lib/freightctl-agent --release-key-file release.pub
+sudo freightctl agent-service --manager systemd --state-dir /var/lib/freightctl-agent \
+  --user freightctl-agent --folder outbox=/srv/outbox --output /etc/systemd/system/freightctl-agent.service
+sudo systemctl daemon-reload && sudo systemctl enable --now freightctl-agent
+```
+
+The unit restarts on failure and on 75 (`Restart=on-failure`,
+`RestartForceExitStatus=75`), never on 78 (`RestartPreventExitStatus=78`),
+and stops with SIGTERM (running jobs are cancelled; their leases lapse and
+they run again). Its sandbox lets the agent write only its state directory
+and the folders named with `--folder` (`ProtectSystem=strict`,
+`ReadWritePaths=`), see the rest of the system read-only, hold no
+capabilities and gain no privileges, reach the network only over IP, and
+use only the ordinary service system calls; `systemd-analyze security`
+rates it 1.3, "OK". `agent-service` refuses a folder that overlaps the state
+directory (credentials stay apart from exchanged files), a root `--user`,
+and any path a unit would expand or split (quotes, backslashes, `%`, `$`,
+`` ` ``, `;`, control characters), and refuses to write a unit for a state
+directory without `current`. It writes a new file only (`--output` never
+overwrites); without `--output` it prints the unit.
 
 ## Browser
 
@@ -259,7 +306,8 @@ so a code never passes through a browser.
 
 ## Not yet
 
-- Windows service and Linux systemd packaging.
+- A Windows service (the agent does not yet answer the Windows service
+  control manager) and a macOS launchd definition.
 - Agent hosts on separate Linux and Windows machines.
 
 ## What is proven
@@ -300,6 +348,16 @@ runs follow each other without waiting the hour (99, 99 and 52 files stored,
 the conflict left on both sides each time); every file is in custody byte
 for byte and moved aside; a file written after the short third run waits
 for the next due time; pause and cancel stop the schedule.
+
+`TestRemoteAgentRunsUnderSystemd` (tags `integration systemdpeer`) boots
+stock systemd 257 as PID 1 in a task-owned container and runs the real
+Linux freightctl there: the server on its own account, and the agent
+enrolled as its own system account under the unit `agent-service` wrote.
+`systemd-analyze verify` accepts the unit; inside the sandbox the agent
+collects its folder; it installs signed release 2 and exits 75, and systemd
+starts `current` again as release 2; a SIGKILL is restarted; after
+revocation the agent exits 78 and systemd leaves it stopped, with no further
+restarts; the journal holds no credential.
 
 `TestAgentNativeBrowserWatchesQueuesRotatesAndRevokes` in `internal/api`
 (tags `integration sharebrowser`) drives the served page in a real sandboxed
