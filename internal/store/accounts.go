@@ -211,8 +211,6 @@ func (s *Store) ChangeAccount(ctx context.Context, scope Scope, key string, requ
 	if err != nil || !ValidBrowserOperationKey(key) {
 		return nil, ErrAccountInput
 	}
-	data, _ := json.Marshal(c)
-	meaning := secure.Digest(data)
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	t, err := s.beginAuthenticated(ctx, scope, pgx.TxOptions{}, true)
@@ -220,7 +218,23 @@ func (s *Store) ChangeAccount(ctx context.Context, scope Scope, key string, requ
 		return nil, err
 	}
 	defer t.Tx.Rollback(ctx)
-	if err = t.requireAccountManager(); err != nil {
+	r, err := t.changeAccount(ctx, key, c)
+	if err != nil {
+		return nil, err
+	}
+	if err = t.Reauthorize(ctx); err != nil {
+		return nil, err
+	}
+	return r, t.Tx.Commit(ctx)
+}
+
+// changeAccount applies one normalized account command inside the caller's
+// transaction; the caller reauthorizes and commits. A replayed key returns
+// the recorded result with Replayed set.
+func (t *Transaction) changeAccount(ctx context.Context, key string, c AccountCommand) (*AccountResult, error) {
+	data, _ := json.Marshal(c)
+	meaning := secure.Digest(data)
+	if err := t.requireAccountManager(); err != nil {
 		return nil, err
 	}
 	if c.ID == t.Actor {
@@ -228,7 +242,7 @@ func (s *Store) ChangeAccount(ctx context.Context, scope Scope, key string, requ
 	}
 	var prior string
 	var receipt []byte
-	err = t.Tx.QueryRow(ctx, `SELECT request_hash,result FROM account_commands WHERE actor_id=$1 AND request_key=$2`, t.Actor, key).Scan(&prior, &receipt)
+	err := t.Tx.QueryRow(ctx, `SELECT request_hash,result FROM account_commands WHERE actor_id=$1 AND request_key=$2`, t.Actor, key).Scan(&prior, &receipt)
 	if err == nil {
 		if prior != meaning {
 			return nil, ErrConflict
@@ -238,10 +252,7 @@ func (s *Store) ChangeAccount(ctx context.Context, scope Scope, key string, requ
 			return nil, ErrIsolation
 		}
 		r.Replayed = true
-		if err = t.Reauthorize(ctx); err != nil {
-			return nil, err
-		}
-		return r, t.Tx.Commit(ctx)
+		return r, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
@@ -331,23 +342,20 @@ func (s *Store) ChangeAccount(ctx context.Context, scope Scope, key string, requ
 	event, _ := json.Marshal(payload)
 	definition, _ := json.Marshal(d)
 	result, _ := json.Marshal(r)
-	if _, err = t.Tx.Exec(ctx, `INSERT INTO events(tenant_id,partner_id,event_id,actor_id,kind,resource_id,payload,happened_at) VALUES($1,$2,$3,$4,'AccountChanged',$5,$6,$7)`, scope.Tenant, scope.Partner, id, t.Actor, c.ID, event, now); err != nil {
+	if _, err = t.Tx.Exec(ctx, `INSERT INTO events(tenant_id,partner_id,event_id,actor_id,kind,resource_id,payload,happened_at) VALUES($1,$2,$3,$4,'AccountChanged',$5,$6,$7)`, t.Scope.Tenant, t.Scope.Partner, id, t.Actor, c.ID, event, now); err != nil {
 		return nil, err
 	}
-	if _, err = t.Tx.Exec(ctx, `INSERT INTO account_revisions(tenant_id,partner_id,manager_actor_id,account_id,revision,authority_revision,operation,request_key,request_hash,definition,event_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, scope.Tenant, scope.Partner, t.Actor, c.ID, a.Revision, a.AuthorityRevision, c.Operation, key, meaning, definition, id); err != nil {
+	if _, err = t.Tx.Exec(ctx, `INSERT INTO account_revisions(tenant_id,partner_id,manager_actor_id,account_id,revision,authority_revision,operation,request_key,request_hash,definition,event_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, t.Scope.Tenant, t.Scope.Partner, t.Actor, c.ID, a.Revision, a.AuthorityRevision, c.Operation, key, meaning, definition, id); err != nil {
 		var pe *pgconn.PgError
 		if errors.As(err, &pe) && pe.Code == "23505" {
 			return nil, ErrConflict
 		}
 		return nil, err
 	}
-	if _, err = t.Tx.Exec(ctx, `INSERT INTO account_commands(tenant_id,partner_id,actor_id,request_key,request_hash,account_id,event_id,result) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, scope.Tenant, scope.Partner, t.Actor, key, meaning, c.ID, id, result); err != nil {
+	if _, err = t.Tx.Exec(ctx, `INSERT INTO account_commands(tenant_id,partner_id,actor_id,request_key,request_hash,account_id,event_id,result) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, t.Scope.Tenant, t.Scope.Partner, t.Actor, key, meaning, c.ID, id, result); err != nil {
 		return nil, err
 	}
-	if err = t.Reauthorize(ctx); err != nil {
-		return nil, err
-	}
-	return r, t.Tx.Commit(ctx)
+	return r, nil
 }
 func sameExpiry(a, b *time.Time) bool {
 	return a == nil && b == nil || a != nil && b != nil && a.Equal(*b)

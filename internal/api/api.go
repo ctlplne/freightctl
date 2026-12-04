@@ -294,6 +294,10 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/accounts", s.accounts)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/accounts/{account}", s.accounts)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/accounts/commands", s.accounts)
+	for _, pattern := range agentRoutes {
+		m.HandleFunc(pattern, s.agents)
+	}
+	m.HandleFunc(agentEnrollRoutes[0], s.claimAgentEnrollment)
 	for _, pattern := range shareRoutes {
 		m.HandleFunc(pattern, s.shares)
 	}
@@ -582,6 +586,9 @@ func errorStatus(err error) (int, string) {
 		return code, message
 	}
 	if code, message, ok := guestStatus(err); ok {
+		return code, message
+	}
+	if code, message, ok := agentStatus(err); ok {
 		return code, message
 	}
 	if code, message, ok := packageStatus(err); ok {

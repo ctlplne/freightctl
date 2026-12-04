@@ -41,6 +41,7 @@ var publicRoutes = map[string]string{
 	"POST /v1/shared/{tenant}/{partner}/packages/{package}/retrievals":             "Guest-package member admission. The link secret and passcode in the body are the authority.",
 	"GET /v1/shared/{tenant}/{partner}/packages/{package}/retrievals/{retrieval}":  "Guest-package member download. The link secret is the authority, never a session.",
 	"POST /v1/shared/{tenant}/{partner}/invitations/{invitation}/redeem":           "Guest invitation redemption. The link secret and passcode in the body are the authority; it issues only this invitation's guest credential.",
+	"POST /v1/shared/{tenant}/{partner}/agent-enrollments/{enrollment}/claim":      "Remote agent enrollment. The one-time code in the body is the authority; it creates only this enrollment's agent account, with the credential digest the agent made, under the issuing manager's still-current credential.",
 	"POST /v1/shared/{tenant}/{partner}/forms/{form}/view":                         "Secure form questions. The form link secret in the body is the authority; it shows only this form's questions and file limits.",
 	"POST /v1/shared/{tenant}/{partner}/forms/{form}/submissions":                  "Secure form submission. The form link secret in the body is the authority; it records validated answers and one declared file.",
 	"PUT /v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file": "Secure form file bytes. The form link secret header is the authority; it accepts only the exact declared bytes of this one submission.",
@@ -74,6 +75,8 @@ func routeArea(path string) string {
 		return "packages"
 	case strings.HasPrefix(path, "/v1/shared/") && strings.Contains(path, "/forms/"):
 		return "forms"
+	case strings.HasPrefix(path, "/v1/shared/") && strings.Contains(path, "/agent-enrollments/"):
+		return "agents"
 	case strings.HasPrefix(path, "/v1/shared/") && strings.Contains(path, "/invitations/"):
 		return "guests"
 	case strings.Contains(path, "/partners/{partner}/guest-delegations"):

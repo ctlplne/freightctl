@@ -301,6 +301,49 @@
         "x-freightctl-pattern": "GET /v1/saml/start"
       }
     },
+    "/v1/shared/{tenant}/{partner}/agent-enrollments/{enrollment}/claim": {
+      "post": {
+        "description": "Remote agent enrollment. The one-time code in the body is the authority; it creates only this enrollment's agent account, with the credential digest the agent made, under the issuing manager's still-current credential.",
+        "operationId": "postSharedAgentEnrollmentsEnrollmentClaim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "enrollment",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "agents"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/shared/{tenant}/{partner}/agent-enrollments/{enrollment}/claim"
+      }
+    },
     "/v1/shared/{tenant}/{partner}/forms/{form}/submissions": {
       "post": {
         "description": "Secure form submission. The form link secret in the body is the authority; it records validated answers and one declared file.",
@@ -961,6 +1004,325 @@
           "mfa.openapi.json"
         ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/accounts/{account}/mfa/reset"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agents": {
+      "get": {
+        "operationId": "getAgents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agents"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/agents"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agents/enrollments": {
+      "post": {
+        "operationId": "postAgentsEnrollments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agents"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agents/enrollments"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agents/enrollments/{enrollment}/withdraw": {
+      "post": {
+        "operationId": "postAgentsEnrollmentsEnrollmentWithdraw",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "enrollment",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agents"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agents/enrollments/{enrollment}/withdraw"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agents/heartbeat": {
+      "post": {
+        "operationId": "postAgentsHeartbeat",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agents"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agents/heartbeat"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agents/{agent}": {
+      "get": {
+        "operationId": "getAgentsAgent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agents"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/agents/{agent}"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agents/{agent}/revoke": {
+      "post": {
+        "operationId": "postAgentsAgentRevoke",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agents"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agents/{agent}/revoke"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agents/{agent}/rotate": {
+      "post": {
+        "operationId": "postAgentsAgentRotate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "agents"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agents/{agent}/rotate"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/ai/jobs": {
@@ -14025,6 +14387,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 305,
+  "x-freightctl-route-count": 313,
   "x-freightctl-schema-routes": 111
 }

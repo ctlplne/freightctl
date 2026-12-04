@@ -1862,10 +1862,15 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J11",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F709-remote-agent-enrollment.json"
+      ],
       "qualification_blockers": [
-        "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
+        "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
+        "Agent jobs (collect and deliver) with leases, fencing tokens and lease release on revocation not built",
+        "Signed agent updates (pinned key, no downgrade) and the browser view of agents not built",
+        "Native Linux and Windows agent hosts on a separate network host not exercised"
       ]
     },
     {

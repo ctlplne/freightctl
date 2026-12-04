@@ -5,6 +5,23 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F709](docs/qualification/evidence/F709-remote-agent-enrollment.json) starts
+E-AGENT ([remote agents](docs/agents.md)): a small freightctl process on another
+host can now join with a one-time pass and keep a badge of its own. Think of
+head office writing a single-use pass for a courier who will work in one
+aisle: the courier shows it once, cuts its own key (freightctl only ever sees
+the key's fingerprint), and gets a badge with file permissions in that aisle
+only. The pass works once, expires, and is void if the manager who wrote it
+has lost their own key. The courier checks in regularly and shows the
+fingerprint of the next key it has already cut; when a manager rotates, the
+lock switches to exactly that key, so the courier carries on without
+stopping. A cancelled badge stops it. PostgreSQL enforces these rules
+itself, so neither a manager nor an agent can forge a check-in or a
+registration. Real `serve`, manager CLI, `agent-enroll` and `agent` processes
+passed through a server outage, a live rotation and a revocation. The jobs
+an agent runs (collect and deliver, with leases), signed updates, the browser
+view and agents on separate Linux and Windows hosts remain open.
+
 [F708](docs/qualification/evidence/F708-nfs-custody-ganesha.json) starts
 C-NETWORK ([custody on NFS](docs/network-storage.md)): the custody directory
 can live on an NFS share. Think of a warehouse across the street: freightctl
