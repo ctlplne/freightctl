@@ -24,6 +24,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { Api } from "./api";
 import { Accounts } from "./accounts";
+import { Agents } from "./agents";
 import { ConnectionProvisioning } from "./connection-provisioning";
 import { connectionProvisionAllowed } from "./connection-provisioning-types";
 import { IntakePolicyEditor } from "./intake-policy";
@@ -203,6 +204,7 @@ function App() {
       | "checks"
       | "policy"
       | "accounts"
+      | "agents"
       | "connections"
       | "partners"
       | "onboarding"
@@ -911,6 +913,14 @@ function App() {
                 Accounts
               </button>
             )}
+            {allowed("admin") && allowed("accounts_manage") && (
+              <button
+                aria-current={tab === "agents" ? "page" : undefined}
+                onClick={() => setTab("agents")}
+              >
+                Remote agents
+              </button>
+            )}
             {canProvisionConnection && (
               <button
                 aria-current={tab === "connections" ? "page" : undefined}
@@ -1143,6 +1153,8 @@ function App() {
                                                 ? "Intake policy"
                                                 : tab === "accounts"
                                                   ? "Accounts"
+                                                  : tab === "agents"
+                                                  ? "Remote agents"
                                                   : tab === "connections"
                                                     ? "SFTP routes"
                                                     : "Intake checks"}
@@ -1190,6 +1202,8 @@ function App() {
                                                 ? "Review expected columns, processing limits and exact policy versions before activation or revocation."
                                                 : tab === "accounts"
                                                   ? "Review scoped access, credential rotation, expiry and revocation."
+                                                  : tab === "agents"
+                                                  ? "Watch remote agents check in, queue and cancel their jobs, rotate and revoke them."
                                                   : tab === "connections"
                                                     ? "Assign an exact registered connection to a receiving account, or withdraw a route you assigned."
                                                     : "Held files need their required checks and a separate release decision."}
@@ -1484,6 +1498,9 @@ function App() {
                 refresh={refresh}
                 onError={reportError}
               />
+            )}
+            {tab === "agents" && allowed("admin") && allowed("accounts_manage") && (
+              <Agents api={api} refresh={refresh} onError={reportError} />
             )}
             {tab === "connections" && canProvisionConnection && (
               <ConnectionProvisioning

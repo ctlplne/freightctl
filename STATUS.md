@@ -5,6 +5,18 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F712](docs/qualification/evidence/F712-agent-browser-view.json) puts remote
+agents in the browser ([Remote agents](docs/agents.md#browser)). A manager
+sees which agents are online, late or never checked in, what release each
+runs, and every job with what it did; each change (queue, cancel, rotate,
+revoke) goes through a review dialog and the same API checks as the CLI.
+A real sandboxed browser did each of these; the rotation dialog had to show
+exactly the fingerprint the agent proposed, and afterwards the database had
+to hold exactly the history the screens showed. The run caught job times
+leaving the server in the database's local zone instead of UTC, now fixed.
+Recurring jobs, service packaging and separate Linux and Windows agent hosts
+remain, so E-AGENT stays implementing.
+
 [F711](docs/qualification/evidence/F711-agent-signed-updates.json) gives remote
 agents [signed updates](docs/agents.md#signed-updates). The release builder
 seals each release with an Ed25519 key; the agent host's operator keeps a

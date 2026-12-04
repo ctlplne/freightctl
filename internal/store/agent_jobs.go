@@ -184,6 +184,13 @@ func scanJob(row pgx.Row) (*AgentJob, error) {
 	if result != nil {
 		j.Result = result
 	}
+	// Answers carry UTC instants like every other API timestamp, whatever
+	// the database session's time zone.
+	j.CreatedAt = j.CreatedAt.UTC()
+	if j.LeaseExpiresAt != nil {
+		utc := j.LeaseExpiresAt.UTC()
+		j.LeaseExpiresAt = &utc
+	}
 	return j, err
 }
 

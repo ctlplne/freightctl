@@ -200,10 +200,25 @@ program as a *new, higher* release number: replaying an old manifest is
 exactly what the no-downgrade rule refuses. To change the pinned key, the
 operator replaces `release-key.pem` on the agent host; the server cannot.
 
+## Browser
+
+Account managers (admin and `accounts_manage`) open **Remote agents** in the
+browser. The list shows each agent's health (online, late, never checked in,
+revoked, expired) and its last check-in with release and platform; opening an
+agent shows its folder, permissions, running jobs, last reported error and
+its jobs, newest first, each with what it did ("Done: 3 stored", "Failed:
+release_downgrade_refused: …", "Cancelled when the agent was revoked"). From
+there a manager queues collect, deliver and update jobs, cancels a waiting or
+running job, rotates the agent to the next credential it proposed (the
+review shows that fingerprint) and revokes it. Every change goes through a
+review dialog and the same API, authority checks and idempotency keys as the
+CLI; the page refuses obviously invalid jobs before asking, and decodes only
+the server's exact answers. Enrollment codes are issued only with the CLI,
+so a code never passes through a browser.
+
 ## Not yet
 
-- A browser view of agents and jobs, recurring jobs, and Windows service and
-  Linux systemd packaging.
+- Recurring jobs, and Windows service and Linux systemd packaging.
 - Agent hosts on separate Linux and Windows machines.
 
 ## What is proven
@@ -236,6 +251,14 @@ release for another platform and a manifest that is not one, each failing
 once without touching `current`; it installs release 2, exits 75, and the
 restarted `current` checks in as release 2; release 1, though properly
 signed, is then refused as a downgrade, and release 2 again is `current`.
+
+`TestAgentNativeBrowserWatchesQueuesRotatesAndRevokes` in `internal/api`
+(tags `integration sharebrowser`) drives the served page in a real sandboxed
+Chromium-family browser as a manager: an online agent and a never-seen one,
+a queued collect and update job, a page refusal and a server refusal, a
+cancellation, a rotation whose shown fingerprint must equal the agent's
+proposal, and a revocation that cancels the remaining job; the database
+must then hold exactly that history.
 
 `TestAgentEnrollmentClaimHeartbeatRotateRevoke`, `TestAgentEnrollmentRefusals`
 and `TestAgentJobsLeaseFenceRenewCompleteAndRelease` in `internal/store`

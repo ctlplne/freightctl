@@ -495,6 +495,12 @@ func TestAgentJobsLeaseFenceRenewCompleteAndRelease(t *testing.T) {
 	if err != nil || len(page.Jobs) != 3 || page.Next == "" || page.Jobs[0].ID != pending.Job.ID {
 		t.Fatalf("list: %+v %v", page, err)
 	}
+	// Listed jobs answer in UTC, as the browser's decoders require.
+	for _, j := range page.Jobs {
+		if j.CreatedAt.Location() != time.UTC || j.LeaseExpiresAt != nil && j.LeaseExpiresAt.Location() != time.UTC {
+			t.Fatalf("job %s times are not UTC: %v %v", j.ID, j.CreatedAt, j.LeaseExpiresAt)
+		}
+	}
 	if rest, err := f.db.AgentJobs(f.ctx, f.scope, a.ID, page.Next, 3); err != nil || len(rest.Jobs) != 3 || rest.Next != "" {
 		t.Fatalf("second page: %+v %v", rest, err)
 	}
