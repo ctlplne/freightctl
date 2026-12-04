@@ -591,6 +591,10 @@ func errorStatus(err error) (int, string) {
 		return code, message
 	}
 	switch {
+	case errors.Is(err, store.ErrCommitUnconfirmed):
+		// The database may hold the change; only a retry with the same
+		// idempotency key can say. It is never reported as done.
+		return 503, "commit_outcome_unknown_retry_same_key"
 	case errors.Is(err, store.ErrExchangeInput):
 		return 400, "invalid_artifact_exchange_contract"
 	case errors.Is(err, custody.ErrExchangeConfiguration):

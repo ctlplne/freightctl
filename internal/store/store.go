@@ -352,7 +352,10 @@ type Scope struct {
 	// before the creator's credential is known (file_shares.share_reader).
 	ShareSecretHash string
 }
-type Store struct{ Pool *pgxpool.Pool }
+type Store struct {
+	Pool  *pgxpool.Pool
+	fence *clusterFence
+}
 type File struct {
 	ID      string `json:"id"`
 	Size    int64  `json:"size_bytes"`
@@ -382,14 +385,22 @@ type Transaction struct {
 
 // Connection strings are read from bounded protected references. pgx requires a string copy.
 func connect(ctx context.Context, path string) (*pgxpool.Pool, error) {
+	p, _, err := connectFenced(ctx, path)
+	return p, err
+}
+
+// connectFenced also returns the pool's cluster fence. A reference may list
+// several hosts with target_session_attrs=read-write; every candidate host
+// is checked against the fence before use.
+func connectFenced(ctx context.Context, path string) (*pgxpool.Pool, *clusterFence, error) {
 	secret, err := secure.ReadSecret(path, 4096)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer secret.Close()
 	cfg, err := pgxpool.ParseConfig(string(secret.Bytes))
 	if err != nil {
-		return nil, errors.New("invalid database reference")
+		return nil, nil, errors.New("invalid database reference")
 	}
 	cfg.MaxConns = 8
 	cfg.MinConns = 0
@@ -399,18 +410,21 @@ func connect(ctx context.Context, path string) (*pgxpool.Pool, error) {
 	cfg.ConnConfig.RuntimeParams["search_path"] = "public"
 	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "10000"
 	cfg.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = "120000"
+	fence := &clusterFence{commitWait: 10 * time.Second}
+	cfg.ConnConfig.ValidateConnect = fence.validate(cfg.ConnConfig.ValidateConnect)
+	cfg.ConnConfig.OnNotice = fence.notice
 	p, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
-		return nil, errors.New("database unavailable")
+		return nil, nil, errors.New("database unavailable")
 	}
 	if err = p.Ping(ctx); err != nil {
 		p.Close()
-		return nil, errors.New("database unavailable")
+		return nil, nil, errors.New("database unavailable")
 	}
-	return p, nil
+	return p, fence, nil
 }
 func Open(ctx context.Context, path string) (*Store, error) {
-	p, err := connect(ctx, path)
+	p, fence, err := connectFenced(ctx, path)
 	if err != nil {
 		return nil, err
 	}
@@ -418,7 +432,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		p.Close()
 		return nil, err
 	}
-	return &Store{Pool: p}, nil
+	return &Store{Pool: p, fence: fence}, nil
 }
 
 // verifyRuntime is the shared startup and readiness gate. It names the first
@@ -671,9 +685,13 @@ func (s *Store) scopedTransaction(ctx context.Context, scope Scope, options pgx.
 	if !ValidID(scope.Tenant) || !ValidID(scope.Partner) {
 		return nil, ErrUnauthorized
 	}
-	tx, err := s.Pool.BeginTx(ctx, options)
+	raw, err := s.Pool.BeginTx(ctx, options)
 	if err != nil {
 		return nil, err
+	}
+	var tx pgx.Tx = raw
+	if s.fence != nil {
+		tx = &replicatedTx{Tx: raw, fence: s.fence}
 	}
 	ok := false
 	defer func() {

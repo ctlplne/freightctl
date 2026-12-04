@@ -5,6 +5,24 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F705](docs/qualification/evidence/F705-postgresql-failover-rehearsal.json)
+starts R-FAILOVER on the database side
+([PostgreSQL failover](docs/postgresql-failover.md)): when the database server
+dies, nothing freightctl already acknowledged is lost. It works like a shop
+that writes every sale into two ledgers: the counter copy and a back-room
+copy. A receipt is handed over only after the back room has the line. If
+the clerk cannot reach the back room, the answer is "not sure, ask again
+with the same ticket", never a receipt. PostgreSQL itself can say "done"
+with only a warning when that wait is cancelled, and it never times the
+wait out, so freightctl bounds every commit and treats both cases as unknown.
+When the operator promotes the standby, running processes reach it on
+their next connection. If the old primary comes back writable, they
+recognise its older timeline and skip it. Two stock PostgreSQL 16.15
+servers prove pause, operator cancel, kill, promotion and return with all
+acknowledged files kept, and each check is mutation-tested. A real
+multi-host estate with independent disks and worker hosts is still needed
+to qualify the row.
+
 [F704](docs/qualification/evidence/F704-smb-delivery-samba.json) starts
 C-SMB ([SMB delivery](docs/smb-delivery.md)): freightctl can deliver an
 accepted file into a folder on a partner's Windows-style network share. It

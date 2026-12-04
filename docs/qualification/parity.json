@@ -2743,10 +2743,13 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J11",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F705-postgresql-failover-rehearsal.json"
+      ],
       "qualification_blockers": [
-        "Authorized MOVEit Automation installation and exact edition/version for observed comparison"
+        "Authorized MOVEit Automation installation and exact edition/version for observed comparison",
+        "Owner-provided multi-host estate (at least two database hosts with independent disks, replicated custody storage and two worker hosts) for the real partition, promotion and worker-loss journey; F705 is a single-machine PostgreSQL rehearsal only"
       ]
     },
     {

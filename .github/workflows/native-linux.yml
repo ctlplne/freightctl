@@ -346,6 +346,14 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,smbpeer -count=1 -p 1 -race -v \
             -run '^TestSMBDeliveryStockSambaEncryptedHiddenPartialNoReplaceRenameAndLostAnswer$' ./internal/api
+      - name: PostgreSQL failover with synchronous standby, unconfirmed commits, promotion and old-primary fence
+        if: ${{ !cancelled() }}
+        run: |
+          umask 077
+          # Two stock PostgreSQL 16.15 containers on a task-owned network;
+          # the test pins the image digest and removes what it starts.
+          sh scripts/go.sh test -tags=integration,failoverpeer -count=1 -p 1 -race -v \
+            -run '^TestPostgreSQLFailoverKeepsAcknowledgedFilesAndFencesTheOldPrimary$' ./internal/api
       - name: SAML sign-in against stock Keycloak with pinned signing certificate and cross-SP refusal
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:
