@@ -21,7 +21,10 @@ import (
 // one-way push, RSA-SHA256 signature with a BinarySecurityToken, the
 // attachment as application/octet-stream with the business type in the
 // MimeType part property. Its signer certificate is the token in the
-// header; it was valid for two days from the capture.
+// header; it was valid for two days from the capture. One unsigned value
+// was changed after capture: the ds:KeyInfo Id (outside every signed
+// reference) is KI-holodeck-keyinfo instead of KI-<uuid>, which secret
+// scanners mistake for an API key.
 const holodeckContentType = `multipart/related; boundary="MIMEBoundary_f10f8a0c73ea224388e7e58946047c302abc99a3172867d9"; type="application/soap+xml"; start="<0.c10f8a0c73ea224388e7e58946047c302abc99a3172867d9@apache.org>"`
 
 var holodeckCaptured = time.Date(2026, 12, 4, 13, 20, 0, 0, time.UTC)

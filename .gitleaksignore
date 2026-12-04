@@ -14,3 +14,8 @@ fb76c4cbc4fb25ba3bf993ef7d5b8bb8daadc354:cmd/freightctl/as2_preparation_integrat
 # base32 block in the commit that moved it out of a single literal. Bound to
 # that one commit, file, rule and line.
 847ae1133c4f466f07a584ae4d3646896a36e886:web/tests/mfa.test.mjs:generic-api-key:14
+# F707: the KeyInfo Id ("KI-" plus a UUID) of the captured stock Holodeck
+# B2B 8.1.1 AS4 request kept byte-exact as a verification fixture: an XML
+# element identifier, not a credential. Bound to the one commit, file, rule
+# and line.
+ce7785eaee4da08fe0ef0e855774e3c1e3b8fe26:internal/crypto/testdata/holodeck-8.1.1-push.mime:generic-api-key:6
