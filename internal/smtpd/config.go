@@ -12,6 +12,8 @@ import (
 	"io"
 	"regexp"
 
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/vpath"
 )
 
@@ -41,6 +43,18 @@ type Config struct {
 	MaxReceiving          int `json:"max_receiving,omitempty"`
 	CommandTimeoutSeconds int `json:"command_timeout_seconds,omitempty"`
 	DataTimeoutSeconds    int `json:"data_timeout_seconds,omitempty"`
+	// AS1Reconcile names the delivery operator credential the mail drop uses
+	// to complete a sent AS1 delivery as soon as the partner's receipt for it
+	// is filed. Without it, an operator or scheduler runs reconcile.
+	AS1Reconcile *ReconcileCredential `json:"as1_reconcile,omitempty"`
+}
+
+// ReconcileCredential is a protected reference to a delivery operator's
+// token, never the token itself.
+type ReconcileCredential struct {
+	Tenant              string `json:"tenant_id"`
+	Partner             string `json:"partner_id"`
+	CredentialReference string `json:"credential_reference"`
 }
 
 var (
@@ -78,6 +92,9 @@ func ParseConfig(r io.Reader) (*Config, error) {
 		c.MaxMessageBytes < 1<<10 || c.MaxMessageBytes > 64<<20 || c.MaxAttachments < 1 || c.MaxAttachments > 64 ||
 		c.MaxSessions < 1 || c.MaxSessions > 1024 || c.MaxReceiving < 1 || c.MaxReceiving > 16 ||
 		c.CommandTimeoutSeconds < 5 || c.CommandTimeoutSeconds > 600 || c.DataTimeoutSeconds < 10 || c.DataTimeoutSeconds > 1800 {
+		return nil, ErrConfiguration
+	}
+	if a := c.AS1Reconcile; a != nil && (!store.ValidID(a.Tenant) || !store.ValidID(a.Partner) || !secure.ValidAS2CertificateReference(a.CredentialReference)) {
 		return nil, ErrConfiguration
 	}
 	seen := map[string]bool{}

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F694",
+  "observed_at": "2026-12-04",
+  "base_candidate": "b0c482b",
+  "qualification_claim": false,
+  "scope": "Deepen P-AS1-SEND: the AS1 mail drop completes a sent delivery as soon as it files the partner's verified signed receipt, by running the existing read-only reconcile under a separately referenced delivery operator credential (as1_reconcile in the mail drop configuration).",
+  "first_failures": [
+    "The first version told the sender the delivery's state in the 250 reply. A receipt may name any of our Message-IDs, so that would disclose other deliveries' states to a partner holding a valid receipt key; the reply was restored to its original text and the outcome is logged only."
+  ],
+  "contract": "Mail drop configuration may carry as1_reconcile {tenant_id, partner_id (UUIDs), credential_reference (protected absolute reference)}; unknown fields and inline tokens are refused. serve-smtps reads the credential once at start and installs a reconciler. After a verified partner receipt is durably filed and before the 250, the mail drop calls delivery Reconcile for the delivery named by <delivery id@our domain>, bounded to 30 s, and logs event as1_reconcile with outcome succeeded, ambiguous or unavailable. Reconcile itself is unchanged: read-only, pinned receipt certificate, processed, our Message-ID and partner mailbox, stored signed-entity MIC, PostgreSQL receipt guard. A failure changes nothing the partner was told; a later reconcile completes the delivery.",
+  "focused_green": {
+    "environment": "As F692: shared development Mac, real PostgreSQL 18, filesystem custody, stock nginx + Python 3.9 smtpd as the partner's server, stock OpenSSL and curl, in-process mail drop with the reconciler installed. No inference.",
+    "postgresql": "TestAS1DeliveryIndependentApprovalLostReplyAndSignedReceiptReconcile (tags integration as1peer), -race: the first delivery is succeeded by delivery Status right after the partner's receipt mail, with no reconcile call; a later reconcile returns the identical success observation; the lost-reply, wrong-MIC, error-disposition, refused-receipt, swapped-material and PostgreSQL forgery steps are unchanged; the mail drop log names as1_reconcile with outcomes succeeded and ambiguous. TestNativeAS1MailDropReceive still passes.",
+    "unit": "internal/smtpd: a valid as1_reconcile is accepted; relative and dotted references, a bad tenant, a missing partner and an inline token are refused.",
+    "mutations": "Killed (1): the mail drop skipping the reconciler leaves the first delivery ambiguous at the Status check.",
+    "log": {
+      "sha256": "11d44c3b67366d47b3010723f8b523fc3d91dd2333d302d38b3c29976b803546",
+      "bytes": 228
+    }
+  },
+  "limits": "The serve-smtps wiring is exercised by build and vet, not by a process journey; the journey installs the same reconciler in process. One reconcile per filed receipt, synchronous before the 250 and bounded to 30 s. STARTTLS, SMTP AUTH, mailing our inbound receipts back, certificate rollover, CI wiring for the Python 3.9 smtpd peer and the MOVEit comparison remain open."
+}

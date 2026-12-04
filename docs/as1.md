@@ -204,6 +204,26 @@ The mail drop also checks the receipt's signature before filing it, so a
 stranger cannot occupy the folder. A receipt for a Message-ID from another
 domain is refused.
 
+**Reconcile on arrival.** Add an `as1_reconcile` block to the mail drop
+configuration, naming a delivery operator's credential by reference:
+
+```json
+"as1_reconcile": {
+  "tenant_id": "<tenant UUID>",
+  "partner_id": "<partner UUID>",
+  "credential_reference": "/etc/freightctl/as1/delivery-operator.token"
+}
+```
+
+The mail drop then runs the same read-only reconcile, as that operator, as
+soon as it has filed a verified receipt. It is like the post room stamping
+"delivered" on the shipping record the moment the signed receipt arrives,
+instead of waiting for someone to check the pigeonholes. The receipt is
+already on the shelf before this happens, so a failure changes nothing: the
+log says `as1_reconcile` with outcome `unavailable`, and a later reconcile
+completes the delivery. The partner's reply never shows a delivery's state,
+because a receipt can name any of our Message-IDs.
+
 The success receipt records the verified MDN: report and signature hashes,
 the MIC and the signer pin. It says the partner's system's durability and
 business acceptance are `unknown`. PostgreSQL refuses any other success
@@ -225,7 +245,8 @@ The partner is played by stock tools:
 
 The journey covers:
 
-1. a sent, opened and receipted message;
+1. a sent, opened and receipted message, completed by the receipt's arrival
+   with no reconcile call; a later reconcile leaves it unchanged;
 2. a lost 250 after the server kept the message. It stays ambiguous, a second
    Work is refused, and no second message is sent. The partner's receipt
    completes it.
@@ -249,8 +270,8 @@ writes the wrong code is refused by that check.
 - freightctl does not mail our receipt for an inbound message back. The
   partner, or an operator, collects `as1-mdn.mime`.
 - Sending uses implicit TLS (port 465 style) only: no STARTTLS and no SMTP
-  AUTH. Files are limited to 4 MiB. Reconcile is started by an operator or
-  scheduler; it is not triggered when the receipt arrives.
+  AUTH. Files are limited to 4 MiB. Without `as1_reconcile`, an operator or
+  scheduler runs reconcile.
 - The send journey needs Python 3.9's `smtpd`, which newer Pythons removed,
   so it is not yet part of CI.
 - One trading partner per route and one file per message.

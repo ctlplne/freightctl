@@ -38,7 +38,16 @@ type Server struct {
 	sessions  chan struct{}
 	refusing  chan struct{}
 	receiving chan struct{}
+	reconcile Reconciler
 }
+
+// Reconciler completes the sent delivery that a filed AS1 receipt names and
+// reports its state. It runs after the receipt is durable, so a failure
+// changes nothing the partner was told: reconcile can simply run again.
+type Reconciler func(ctx context.Context, deliveryID string) (string, error)
+
+// SetReconciler installs the reconciler. Call it before Serve.
+func (s *Server) SetReconciler(r Reconciler) { s.reconcile = r }
 
 func New(cfg *Config, service *custody.Service, log *slog.Logger) (*Server, error) {
 	if cfg == nil || service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 || log == nil {
@@ -444,6 +453,9 @@ func (ss *session) data(ctx context.Context, arg string) error {
 				ss.s.log.Info("mail accepted", "event", "mail_accepted", "session", ss.id, "route", route, "batch", batch,
 					"attachments", stored, "replayed", replayed, "bytes", size, "as1", as1 != nil, "as1_receipt", m.receipt)
 				if m.receipt {
+					// The outcome is logged, never told to the sender: a receipt
+					// may name any delivery, and its state is not theirs to see.
+					ss.reconcileReceipt(ctx, m.id)
 					return ss.reply(250, "2.0.0", "accepted signed AS1 receipt as "+batch)
 				}
 				if as1 != nil {
@@ -455,6 +467,24 @@ func (ss *session) data(ctx context.Context, arg string) error {
 	}
 	ss.s.log.Warn("mail refused", "event", "mail_refused", "session", ss.id, "route", route, "reason", verdict.reason)
 	return ss.refused(verdict)
+}
+
+// reconcileReceipt asks the delivery service to check the receipt just
+// filed against the delivery it names (our Message-ID is <delivery id@our
+// domain>) and logs the outcome. Without a reconciler, an operator or
+// scheduler reconciles later.
+func (ss *session) reconcileReceipt(ctx context.Context, originalID string) {
+	if ss.s.reconcile == nil || !ourMessageID.MatchString(originalID) {
+		return
+	}
+	rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	state, err := ss.s.reconcile(rctx, originalID[1:37])
+	if err != nil {
+		ss.s.log.Warn("AS1 receipt reconcile unavailable", "event", "as1_reconcile", "session", ss.id, "outcome", "unavailable")
+		return
+	}
+	ss.s.log.Info("AS1 receipt reconciled", "event", "as1_reconcile", "session", ss.id, "outcome", state)
 }
 
 // readyManifest uses the collection ready-manifest fields: a reader checks

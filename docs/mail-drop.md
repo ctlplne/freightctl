@@ -57,6 +57,12 @@ for the rest are the defaults. Each route folder must already exist in the
 partner's namespace (`namespace` mkdir); until it does, mail to that route
 gets `451 4.3.5` so senders retry instead of losing the message.
 
+An optional `as1_reconcile` block (`tenant_id`, `partner_id`,
+`credential_reference`) lets the mail drop complete a sent
+[AS1 delivery](as1.md#sending) as soon as the partner's signed receipt is
+filed. The credential is read once at start from a protected file and never
+appears in the configuration itself.
+
 ## Sending
 
 The listener speaks TLS 1.3 from the first byte (RFC 8314 implicit TLS, the

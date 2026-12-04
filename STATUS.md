@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F694](docs/qualification/evidence/F694-as1-receipt-reconcile.json) lets
+the AS1 mail drop finish a sent delivery the moment the partner's signed
+receipt lands, like a post room stamping "delivered" when the receipt comes
+in rather than waiting for someone to check the pigeonholes. It runs the
+same read-only check as a named delivery operator. The partner's reply never
+shows any delivery's state.
+
 [F693](docs/qualification/evidence/F693-as3-receive.json) starts P-AS3-RECEIVE
 ([docs/as3.md](docs/as3.md)): a night-deposit slot on the FTPS server. The
 partner drops one sealed AS3 pouch per upload into its route folder.

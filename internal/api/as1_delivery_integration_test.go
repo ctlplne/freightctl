@@ -310,6 +310,16 @@ func TestAS1DeliveryIndependentApprovalLostReplyAndSignedReceiptReconcile(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The mail drop completes a sent delivery as soon as its receipt is filed,
+	// with the delivery operator's own scope.
+	autoReconcile := &delivery.Service{Custody: consumer}
+	drop.SetReconciler(func(ctx context.Context, id string) (string, error) {
+		d, err := autoReconcile.Reconcile(ctx, scope, id)
+		if err != nil {
+			return "", err
+		}
+		return d.State, nil
+	})
 	if err = secure.DevCertificate(path("drop.crt"), path("drop.key")); err != nil {
 		t.Fatal(err)
 	}
@@ -470,9 +480,13 @@ func TestAS1DeliveryIndependentApprovalLostReplyAndSignedReceiptReconcile(t *tes
 	if out, err := mailReceipt(partnerReceipt(id(d1), entity, "processed", "partner-receipt")); err != nil {
 		t.Fatalf("partner receipt mail: %v %s\n%s", err, out, dropLog.String())
 	}
-	done, err := engine.Reconcile(ctx, scope, d1.ID)
+	// The receipt's arrival completed the delivery: nobody ran reconcile.
+	done, err := engine.Status(ctx, scope, d1.ID)
 	if err != nil || done.State != "succeeded" {
-		t.Fatalf("reconcile with the signed receipt: %+v %v", done, err)
+		t.Fatalf("delivery after the signed receipt arrived: %+v %v\n%s", done, err, dropLog.String())
+	}
+	if again, err := engine.Reconcile(ctx, scope, d1.ID); err != nil || again.State != "succeeded" || !bytes.Equal(again.Observation, done.Observation) {
+		t.Fatalf("a later reconcile changed the completed delivery: %+v %v", again, err)
 	}
 	var receipt map[string]any
 	json.Unmarshal(done.Observation, &receipt)
@@ -711,7 +725,7 @@ func TestAS1DeliveryIndependentApprovalLostReplyAndSignedReceiptReconcile(t *tes
 	dropLogMu.Lock()
 	text := dropLog.String()
 	dropLogMu.Unlock()
-	for _, want := range []string{`"as1_receipt":true`, `"reason":"as1_security"`, `"reason":"as1_receipt_original"`} {
+	for _, want := range []string{`"as1_receipt":true`, `"reason":"as1_security"`, `"reason":"as1_receipt_original"`, `"event":"as1_reconcile"`, `"outcome":"succeeded"`, `"outcome":"ambiguous"`} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("mail drop log lacks %s:\n%s", want, text)
 		}

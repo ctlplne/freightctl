@@ -13,6 +13,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/delivery"
 	"github.com/ctlplne/freightctl/internal/smtpd"
 	"github.com/ctlplne/freightctl/internal/store"
 )
@@ -63,6 +64,22 @@ func runServeSMTPS(ctx context.Context, o smtpsOptions) error {
 	server, err := smtpd.New(cfg, &custody.Service{DB: db, Disk: disk, MaxFile: o.MaxFile, MaxStored: o.MaxStored, NamespaceMaxEntries: o.NamespaceMax}, slog.New(logs))
 	if err != nil {
 		return err
+	}
+	if a := cfg.AS1Reconcile; a != nil {
+		credential, err := secure.ReadSecret(a.CredentialReference, 64)
+		if err != nil {
+			return errors.New("cannot read the AS1 reconcile credential reference")
+		}
+		scope := store.Scope{Tenant: a.Tenant, Partner: a.Partner, TokenHash: secure.Digest(credential.Bytes)}
+		credential.Close()
+		deliveries := &delivery.Service{Custody: &custody.Service{DB: db, Disk: disk, MaxFile: o.MaxFile, MaxStored: o.MaxStored, NamespaceMaxEntries: o.NamespaceMax}}
+		server.SetReconciler(func(ctx context.Context, id string) (string, error) {
+			d, err := deliveries.Reconcile(ctx, scope, id)
+			if err != nil {
+				return "", err
+			}
+			return d.State, nil
+		})
 	}
 	tcp, err := net.Listen("tcp", o.Listen)
 	if err != nil {

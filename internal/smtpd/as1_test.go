@@ -84,3 +84,26 @@ func TestAS1RefusesHeadersOutsideTheAgreementBeforeDecrypting(t *testing.T) {
 		t.Fatal("unreadable certificate material was not a temporary refusal", r)
 	}
 }
+
+func TestAS1ReconcileCredentialIsAProtectedReference(t *testing.T) {
+	base := func(reconcile any) string {
+		b, _ := json.Marshal(map[string]any{"schema_version": 1, "domain": "files.example.net", "as1_reconcile": reconcile,
+			"routes": []any{map[string]any{"name": "edi", "directory": "/inbound/edi", "as1": as1Route()}}})
+		return string(b)
+	}
+	tenant, partner := "6f1c1a52-0b8e-4c2b-9a51-0c3a5b0d7e11", "0b7b5d0c-2f7a-4c9e-8d6b-1e2f3a4b5c6d"
+	if _, err := ParseConfig(strings.NewReader(base(map[string]any{"tenant_id": tenant, "partner_id": partner, "credential_reference": "/etc/freightctl/operator.token"}))); err != nil {
+		t.Fatal("valid reconcile credential refused:", err)
+	}
+	for name, c := range map[string]map[string]any{
+		"relative reference": {"tenant_id": tenant, "partner_id": partner, "credential_reference": "operator.token"},
+		"dotted reference":   {"tenant_id": tenant, "partner_id": partner, "credential_reference": "/etc/../operator.token"},
+		"bad tenant":         {"tenant_id": "tenant", "partner_id": partner, "credential_reference": "/etc/freightctl/operator.token"},
+		"missing partner":    {"tenant_id": tenant, "credential_reference": "/etc/freightctl/operator.token"},
+		"inline token":       {"tenant_id": tenant, "partner_id": partner, "credential_reference": "/etc/x", "token": strings.Repeat("a", 64)},
+	} {
+		if _, err := ParseConfig(strings.NewReader(base(c))); err == nil {
+			t.Error("admitted:", name)
+		}
+	}
+}
