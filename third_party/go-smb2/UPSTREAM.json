@@ -1,0 +1,437 @@
+{
+  "module": "github.com/cloudsoda/go-smb2",
+  "version": "v0.0.0-20261105190815-95be04a983b8",
+  "commit": "95be04a983b8770c7255d547aa02ee384e9882c7",
+  "go_sum": "h1:lBnZ8FJ6W+ftjYb3Exp5udAlHLLl5J3wO1nStg6abVI=",
+  "license": "BSD-2-Clause; LICENSE preserved verbatim",
+  "source": "https://github.com/cloudsoda/go-smb2/tree/95be04a983b8770c7255d547aa02ee384e9882c7",
+  "files": [
+    {
+      "path": "LICENSE",
+      "upstream_sha256": "8b532d93b35ab59ae9b9ccc08aae66f003c1449b1f7a2d12f5900b008dda1415",
+      "local_sha256": "8b532d93b35ab59ae9b9ccc08aae66f003c1449b1f7a2d12f5900b008dda1415"
+    },
+    {
+      "path": "README.md",
+      "upstream_sha256": "94d1d4f985fab0374ce4df9137dbe4308aeaa5ba8b8b90487a697ea969d6f347",
+      "local_sha256": "94d1d4f985fab0374ce4df9137dbe4308aeaa5ba8b8b90487a697ea969d6f347"
+    },
+    {
+      "path": "all.go",
+      "upstream_sha256": "caf55aa970b9812089bd9a1d51591933d97f590e7b965ac9e80ab7486b4c8a36",
+      "local_sha256": "caf55aa970b9812089bd9a1d51591933d97f590e7b965ac9e80ab7486b4c8a36"
+    },
+    {
+      "path": "client.go",
+      "upstream_sha256": "9056889a714fa11d9865378e7d6a529e00b8d584268d5e2c06d266c0b5abeeee",
+      "local_sha256": "e965a92794600e4a7ee903bd479018c829daa96542a9df3a78c38709caa5f90c"
+    },
+    {
+      "path": "client_fs.go",
+      "upstream_sha256": "4deb0d93c58a734753bb6c3563d36e1a98af69a1472b74390f375160e59d0c14",
+      "local_sha256": "4deb0d93c58a734753bb6c3563d36e1a98af69a1472b74390f375160e59d0c14"
+    },
+    {
+      "path": "conn.go",
+      "upstream_sha256": "58995157f4a799e9f1232e37ced87376a61a8e25895e385375681980eb4abe9c",
+      "local_sha256": "58995157f4a799e9f1232e37ced87376a61a8e25895e385375681980eb4abe9c"
+    },
+    {
+      "path": "credit.go",
+      "upstream_sha256": "3f5850e2500e3bccfc862738f440dad6039ef914dbe6f72b5dfc2ba6ba3ce8f9",
+      "local_sha256": "3f5850e2500e3bccfc862738f440dad6039ef914dbe6f72b5dfc2ba6ba3ce8f9"
+    },
+    {
+      "path": "deprecated.go",
+      "upstream_sha256": "c697999a23f97fc4bb7d8f76ef32134f20816c61c073f7927c47c0ee4734ed4e",
+      "local_sha256": "c697999a23f97fc4bb7d8f76ef32134f20816c61c073f7927c47c0ee4734ed4e"
+    },
+    {
+      "path": "errors.go",
+      "upstream_sha256": "0c3de9060b457e54781e2ce062c8accce4d8ec7210fc4620a4bfc66e5e4ea6f5",
+      "local_sha256": "0c3de9060b457e54781e2ce062c8accce4d8ec7210fc4620a4bfc66e5e4ea6f5"
+    },
+    {
+      "path": "feature.go",
+      "upstream_sha256": "57e8ae793e94fb65cc10f3cdc1d9eb9f26687b85b4738d2eb26591d19492ff23",
+      "local_sha256": "57e8ae793e94fb65cc10f3cdc1d9eb9f26687b85b4738d2eb26591d19492ff23"
+    },
+    {
+      "path": "filepath.go",
+      "upstream_sha256": "6d9b9e47a6cc6022e8ea3673ff5a15c6feb64fa433974ef1a1a52f3cc3acce29",
+      "local_sha256": "6d9b9e47a6cc6022e8ea3673ff5a15c6feb64fa433974ef1a1a52f3cc3acce29"
+    },
+    {
+      "path": "fscc.go",
+      "upstream_sha256": "cef65b950efac7b49060e389e9588a4487df7f76524ee49febee09f74fce56f6",
+      "local_sha256": "cef65b950efac7b49060e389e9588a4487df7f76524ee49febee09f74fce56f6"
+    },
+    {
+      "path": "go.mod",
+      "upstream_sha256": "1177caa50210b0b94e1dee48cceb0407337c602f2411f2be42b76ed099a4a528",
+      "local_sha256": "8add0cdc253d4774290fb7b145951ccbee76dbeb3ed7e8f388da92700ccdbe19"
+    },
+    {
+      "path": "go.sum",
+      "upstream_sha256": "bf435b2fee0778720d73b65e73a903ba8ecec0beb89f9e5a88f5791388a2189a",
+      "local_sha256": "c773cea41b413d608c7601480e06ec46fa31e9f70460317e522626a66189aba8"
+    },
+    {
+      "path": "initiator.go",
+      "upstream_sha256": "c70421a38e0cc264002744df2a7034d3672b0ed8ddd955117444e35e7ef20a48",
+      "local_sha256": "c70421a38e0cc264002744df2a7034d3672b0ed8ddd955117444e35e7ef20a48"
+    },
+    {
+      "path": "internal/crypto/ccm/cbc_mac.go",
+      "upstream_sha256": "cbdcb9e4d45e3226b6947df671b052c125a697210aac3dd494fbf96972f0ae53",
+      "local_sha256": "cbdcb9e4d45e3226b6947df671b052c125a697210aac3dd494fbf96972f0ae53"
+    },
+    {
+      "path": "internal/crypto/ccm/ccm.go",
+      "upstream_sha256": "74b95a6d357fb70db333c8f6f807e827801fae5bb8033ec46a137be4d2fd3814",
+      "local_sha256": "74b95a6d357fb70db333c8f6f807e827801fae5bb8033ec46a137be4d2fd3814"
+    },
+    {
+      "path": "internal/crypto/ccm/util.go",
+      "upstream_sha256": "ff68fd099685002279488242771aed014ae4bdb76cf9d017e3630c9b66b27fdf",
+      "local_sha256": "ff68fd099685002279488242771aed014ae4bdb76cf9d017e3630c9b66b27fdf"
+    },
+    {
+      "path": "internal/crypto/cmac/cmac.go",
+      "upstream_sha256": "d645c1ac68c24712c9688331d4b18f9831f9a0a637319ecb0c93f897233f7200",
+      "local_sha256": "d645c1ac68c24712c9688331d4b18f9831f9a0a637319ecb0c93f897233f7200"
+    },
+    {
+      "path": "internal/erref/erref.go",
+      "upstream_sha256": "7661d338c5fefed6406f61a0a4a55a71effff7f49521ac8f78a90e576752028c",
+      "local_sha256": "7661d338c5fefed6406f61a0a4a55a71effff7f49521ac8f78a90e576752028c"
+    },
+    {
+      "path": "internal/erref/ntstatus.go",
+      "upstream_sha256": "71941bad2e55304b23e3dfdc1de8d1a2e7bbd4e23bcbbe4426fac6c80019cbb3",
+      "local_sha256": "71941bad2e55304b23e3dfdc1de8d1a2e7bbd4e23bcbbe4426fac6c80019cbb3"
+    },
+    {
+      "path": "internal/msrpc/msrpc.go",
+      "upstream_sha256": "c6095ccf5e64d0f60d1ebf2bfdc17ccec983af474c9d4bbe1ae29d2401a5e8b2",
+      "local_sha256": "c6095ccf5e64d0f60d1ebf2bfdc17ccec983af474c9d4bbe1ae29d2401a5e8b2"
+    },
+    {
+      "path": "internal/ntlm/challengemessage.go",
+      "upstream_sha256": "1f8e28d7c5dcb512f7fdae76084f878ef348c6f5c77badc3d4b8f73b0960e3d7",
+      "local_sha256": "1f8e28d7c5dcb512f7fdae76084f878ef348c6f5c77badc3d4b8f73b0960e3d7"
+    },
+    {
+      "path": "internal/ntlm/client.go",
+      "upstream_sha256": "9107b7d8af7cab074df1e4a30efa0587fbcd1623c9b705f2de8c44ceb4adc8c4",
+      "local_sha256": "9107b7d8af7cab074df1e4a30efa0587fbcd1623c9b705f2de8c44ceb4adc8c4"
+    },
+    {
+      "path": "internal/ntlm/common.go",
+      "upstream_sha256": "ff1cf866ab7aede50e3511258752612be45dc6179dce73bcbd820423f70645e4",
+      "local_sha256": "ff1cf866ab7aede50e3511258752612be45dc6179dce73bcbd820423f70645e4"
+    },
+    {
+      "path": "internal/ntlm/ntlm.go",
+      "upstream_sha256": "8dfa97a3fb8dbfb66d0bfa19bf9fe7d763e757eff34ed6e615ae42bc65bd1542",
+      "local_sha256": "8dfa97a3fb8dbfb66d0bfa19bf9fe7d763e757eff34ed6e615ae42bc65bd1542"
+    },
+    {
+      "path": "internal/ntlm/server.go",
+      "upstream_sha256": "0631c3b0b90c5b7eafebb0753c6d209b1b529d4647f38fbbf5bffc08a8bdd830",
+      "local_sha256": "0631c3b0b90c5b7eafebb0753c6d209b1b529d4647f38fbbf5bffc08a8bdd830"
+    },
+    {
+      "path": "internal/ntlm/session.go",
+      "upstream_sha256": "8da892a0c1e608d22b48df6c382f6529d797a5eff6ee025e49a5c33132205209",
+      "local_sha256": "8da892a0c1e608d22b48df6c382f6529d797a5eff6ee025e49a5c33132205209"
+    },
+    {
+      "path": "internal/smb2/const.go",
+      "upstream_sha256": "e53bdd3844b54bf8973343d87b4947663bec929870039e7c8af876c6b476ba72",
+      "local_sha256": "e53bdd3844b54bf8973343d87b4947663bec929870039e7c8af876c6b476ba72"
+    },
+    {
+      "path": "internal/smb2/dtyp.go",
+      "upstream_sha256": "7e94478c669f4ea562523d1238f570462be579cd47fa538082b3e22c3ed8ac71",
+      "local_sha256": "7e94478c669f4ea562523d1238f570462be579cd47fa538082b3e22c3ed8ac71"
+    },
+    {
+      "path": "internal/smb2/fscc.go",
+      "upstream_sha256": "1b87f07bb105ab599147249b469957e6efcb4f274a9f2e9b917cfd4d36d15775",
+      "local_sha256": "1b87f07bb105ab599147249b469957e6efcb4f274a9f2e9b917cfd4d36d15775"
+    },
+    {
+      "path": "internal/smb2/iface.go",
+      "upstream_sha256": "c91999fe606d8535a6d1c265941f1a10ad7941f001fde0047e343f188a65a1af",
+      "local_sha256": "c91999fe606d8535a6d1c265941f1a10ad7941f001fde0047e343f188a65a1af"
+    },
+    {
+      "path": "internal/smb2/packet.go",
+      "upstream_sha256": "996335605bffac03b9a4338c70ccc71b2fc01f6e3c5176639c7479e291815fd3",
+      "local_sha256": "996335605bffac03b9a4338c70ccc71b2fc01f6e3c5176639c7479e291815fd3"
+    },
+    {
+      "path": "internal/smb2/request.go",
+      "upstream_sha256": "8ec7475ae12f7762715ddb391e79553115042e4b56fc8026f05e9d38b31dbbe8",
+      "local_sha256": "8ec7475ae12f7762715ddb391e79553115042e4b56fc8026f05e9d38b31dbbe8"
+    },
+    {
+      "path": "internal/smb2/response.go",
+      "upstream_sha256": "6396046df4c954c1d6304e27ea23fb914f8b47b678a0846cf95a00257b74c663",
+      "local_sha256": "6396046df4c954c1d6304e27ea23fb914f8b47b678a0846cf95a00257b74c663"
+    },
+    {
+      "path": "internal/smb2/smb2.go",
+      "upstream_sha256": "eabb83924979c8b00da5ec027fe3a965f3e47241bb14bc4bb2983c7e4de9d964",
+      "local_sha256": "eabb83924979c8b00da5ec027fe3a965f3e47241bb14bc4bb2983c7e4de9d964"
+    },
+    {
+      "path": "internal/smb2/util.go",
+      "upstream_sha256": "8eed2df71016896652e4fa5850be39f4753a1297fa183ed7d9f4b593365ebbc5",
+      "local_sha256": "8eed2df71016896652e4fa5850be39f4753a1297fa183ed7d9f4b593365ebbc5"
+    },
+    {
+      "path": "internal/spnego/spnego.go",
+      "upstream_sha256": "c68ee620c8a19862f4416a0932feef54d6cb67c8d0df6dd019d70443399196af",
+      "local_sha256": "c68ee620c8a19862f4416a0932feef54d6cb67c8d0df6dd019d70443399196af"
+    },
+    {
+      "path": "internal/srvsvc/srvsvc.go",
+      "upstream_sha256": "87a88163227cfc693ae3485cff1544b16a2b80d98b391534682b7dc6a335512c",
+      "local_sha256": "87a88163227cfc693ae3485cff1544b16a2b80d98b391534682b7dc6a335512c"
+    },
+    {
+      "path": "internal/utf16le/utf16le.go",
+      "upstream_sha256": "08b71495a68726f14892a39619c170599aced4d73a92a5f7d7c5f5709b838609",
+      "local_sha256": "08b71495a68726f14892a39619c170599aced4d73a92a5f7d7c5f5709b838609"
+    },
+    {
+      "path": "kdf.go",
+      "upstream_sha256": "38839fa5e0b677a09e15cfec16938be98114e7db2ce0a666c693610f3f67e5ea",
+      "local_sha256": "38839fa5e0b677a09e15cfec16938be98114e7db2ce0a666c693610f3f67e5ea"
+    },
+    {
+      "path": "path.go",
+      "upstream_sha256": "3ca42270de0a5dfff02d3c3b288dbdd5a352def1e8891af61a912731a1886118",
+      "local_sha256": "3ca42270de0a5dfff02d3c3b288dbdd5a352def1e8891af61a912731a1886118"
+    },
+    {
+      "path": "session.go",
+      "upstream_sha256": "cc11ff7d5d0331b053c6f634af408bfa1161634736c9fbec2371824845f7af86",
+      "local_sha256": "cc11ff7d5d0331b053c6f634af408bfa1161634736c9fbec2371824845f7af86"
+    },
+    {
+      "path": "shares.go",
+      "upstream_sha256": "e7b6c148cdbf5438afad3dd679b16e61857411f669a2b68b2bd8df780cba576e",
+      "local_sha256": "e7b6c148cdbf5438afad3dd679b16e61857411f669a2b68b2bd8df780cba576e"
+    },
+    {
+      "path": "smb2.go",
+      "upstream_sha256": "fbf309f2845d018907b01296d4e75dbb16ddbe38e0e29c06422f431c8750a4c8",
+      "local_sha256": "fbf309f2845d018907b01296d4e75dbb16ddbe38e0e29c06422f431c8750a4c8"
+    },
+    {
+      "path": "spnego.go",
+      "upstream_sha256": "9b3a4fbfdc65353e3a3a658e74dcd73e7bc91092ee4f760071a3e076b4868345",
+      "local_sha256": "9b3a4fbfdc65353e3a3a658e74dcd73e7bc91092ee4f760071a3e076b4868345"
+    },
+    {
+      "path": "transport.go",
+      "upstream_sha256": "02f169cd33ffe2a44a0beb47bcdf443dcc7ec711d31389648cc4a8a03b819d9c",
+      "local_sha256": "02f169cd33ffe2a44a0beb47bcdf443dcc7ec711d31389648cc4a8a03b819d9c"
+    },
+    {
+      "path": "tree_conn.go",
+      "upstream_sha256": "0d10d54005c0693286558ef3f321b6912a8a9ec033c28c3656b7af54838c413b",
+      "local_sha256": "0d10d54005c0693286558ef3f321b6912a8a9ec033c28c3656b7af54838c413b"
+    }
+  ],
+  "omitted_files": [
+    {
+      "path": ".github/client_conf.json",
+      "upstream_sha256": "5b31bcfe9a586776220213d602fd093f1bd17315604a4feeb2054c2b154a65ea",
+      "reason": "upstream repository automation"
+    },
+    {
+      "path": ".github/smb.conf",
+      "upstream_sha256": "a3b67ecbc8354996395849b732b27b105150f7446f4f8585dced938a799fd6ba",
+      "reason": "upstream repository automation"
+    },
+    {
+      "path": ".github/workflows/go.yml",
+      "upstream_sha256": "d3ccd797011f972f5d8c8d6f3300c74c1f7443e3f993dfc5c5df6fbab8757a15",
+      "reason": "upstream repository automation"
+    },
+    {
+      "path": ".gitignore",
+      "upstream_sha256": "2ed26435a1cbabac9e466fef110a0d1191227e99849e39a64b6922a1eb2aa5cb",
+      "reason": "upstream repository automation"
+    },
+    {
+      "path": "client_test.go",
+      "upstream_sha256": "1367cc2985f4f694509adf5871ada15c4dd061433032fda5d65afbd0be9d7ef6",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "conn_bench_test.go",
+      "upstream_sha256": "2f2261962276b9a5008e65849c3eba80bcd97e3d537736a5408c5ef00e882bf2",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "conn_test.go",
+      "upstream_sha256": "60a511a5617d57264f5197496924cc275f40481bc727ab8f437cd80558a626b0",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "credit_books_test.go",
+      "upstream_sha256": "ff016b4137e61a22c16af8bc526d3fb9e138137a130d5f328d4da88a0520ce09",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "credit_refund_test.go",
+      "upstream_sha256": "a954037045b2cb7d866df25c0200eb0696cacf2f0aae881e5d8594b05944740f",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "errors_test.go",
+      "upstream_sha256": "a1747db5e6e88a095eae0fcbb0d26e40f9a427cec89d71c772a894fa82772157",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "example_test.go",
+      "upstream_sha256": "1751c6aa6a464b7547fc9a425623ec114f09e5370688f93e8c87634d173e8150",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "filepath_test.go",
+      "upstream_sha256": "98b6a3951db8429816311e41110fe1968b37b30a4c61d2ffdd8c3bd718c8e001",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "fscc_test.go",
+      "upstream_sha256": "49b5b127290e270aa388a87665be5f0f0eafb11b14342c172d0a86ea0264a7ef",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "internal/crypto/ccm/ccm_test.go",
+      "upstream_sha256": "1a0e4ebfba88a94ebaedad120bf3cd9ea994f19092b4ab15df69e1c6962c54c2",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "internal/crypto/cmac/cmac_test.go",
+      "upstream_sha256": "991b699d6fda845ee215c51c21a8d881f11aea503a760e53b601e8ae6522e17c",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "internal/erref/mkntstatus.go",
+      "upstream_sha256": "6e91955b31e87c6aafbf54e55342104b7b7d3a3992dce6e45d103761cc585c3d",
+      "reason": "build-ignored code generator for ntstatus.go; not compiled"
+    },
+    {
+      "path": "internal/msrpc/msrpc_test.go",
+      "upstream_sha256": "bab9e42b14b2e5cd79848c7e27a28877899fa5750110c31ca8e2cee306277d11",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "internal/msrpc/testdata/onefs_netshareenum_1_fragments.bin",
+      "upstream_sha256": "60c4b0a48cff4e5bd3a309f0e0bf351f4e50be380064a5374a4ee4db0723f3e1",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "internal/msrpc/testdata/onefs_netshareenum_2_fragments.bin",
+      "upstream_sha256": "58aa6f57f8854a8debd18c698518139218fca842b0580f18805e05700985ba23",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "internal/msrpc/testdata/onefs_netshareenum_4_fragments.bin",
+      "upstream_sha256": "e55c53dcf5053a9deac9ca2b10994a82b17f6f97ed2a80e90c6516b5f244036e",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "internal/ntlm/ntlm_test.go",
+      "upstream_sha256": "f522da357f5f080397d20825697d77fb0a538413e6f48fbdb682badcd279b803",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "internal/smb2/fscc_test.go",
+      "upstream_sha256": "4683de5ef45589fd9a74bda14a1f28b297bce5109bc239aaa97543e65b2a3da3",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "internal/spnego/spnego_test.go",
+      "upstream_sha256": "938133649544feb2219dc09a133eb9dc88893816761c938d8c0e7f4e102e2fd3",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "internal/srvsvc/srvsvc_test.go",
+      "upstream_sha256": "1770c4f461cf3da9c08dca36cd6df2c3f9ff4ed3f42cffb8986bb06df1d3e624",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "internal/srvsvc/testdata/onefs_netshareenum.bin",
+      "upstream_sha256": "60c4b0a48cff4e5bd3a309f0e0bf351f4e50be380064a5374a4ee4db0723f3e1",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "internal/utf16le/utf16le_test.go",
+      "upstream_sha256": "c39ec7dc350c585a13ae3ba292ad2da7b2e101bab23f7c92c092530911bbaaf9",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "kdf_test.go",
+      "upstream_sha256": "5547153ec201425cfda8941c2704fe25046d8e831d8966994f573a9aa5768493",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "krb5.go",
+      "upstream_sha256": "a94416914bee09f359b5698756fd024d112151b02413478239943a216c7e382b",
+      "reason": "Kerberos initiator removed: freightctl authenticates with NTLMv2 only, and this drops the gokrb5 dependency"
+    },
+    {
+      "path": "logoff_test.go",
+      "upstream_sha256": "3dd6bf447648c60ea9051f78dda4fe145614f0d44fdd5cc5818c4ae896b09751",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "path_test.go",
+      "upstream_sha256": "c0d61759b8765cbda80fbf462b5f72da6eccc05de2abd36610cf096e40fed1e4",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "readdirplus_test.go",
+      "upstream_sha256": "646960536923224f9a8eb1467413c66ac20e54fe733034d65b4a6e7ecde2a05f",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "shares_test.go",
+      "upstream_sha256": "00cb38b3511139f051f9e3f6380b4c0f00bb197b8f650246c0bf63cc07081727",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "sign_test.go",
+      "upstream_sha256": "69e5b3c8a78ae64cffaea69bdd78de1170b62fed658a9ba796a8ba1db970ac10",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "smb2_fs_test.go",
+      "upstream_sha256": "878dde80f039bca57c22af315a38f24121e42c5c5d1694a7bee616d4e102975f",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    },
+    {
+      "path": "smb2_test.go",
+      "upstream_sha256": "1d4dc3caf44e255cf6a8622a5aee20faba383d268be820482a6c565d4f1ec4a7",
+      "reason": "upstream test or test fixture; not built into freightctl"
+    }
+  ],
+  "added_files": [
+    {
+      "path": "freightctl_rename_test.go",
+      "sha256": "1a636e6182ac86509935b72fa9633d4637acdc42ce88810de916c6080ec348e9"
+    }
+  ],
+  "patches": [
+    "client.go: Rename keeps upstream behaviour (ReplaceIfExists=1); the new RenameNoReplace sends FileRenameInformation with ReplaceIfExists=0 so the server refuses instead of replacing a file at the target.",
+    "go.mod/go.sum: Kerberos (gokrb5) and test-only (testify) requirements removed with krb5.go and the upstream tests; golang.org/x/crypto raised to the version freightctl already uses."
+  ]
+}

@@ -136,10 +136,13 @@ def create(source, tree, info, commit, arch, binary, binary_sha, standard_librar
     for item in sorted(info['Deps'], key=lambda v: v['Path']):
         props = [('freightctl:ecosystem', 'go')]
         if 'Replace' in item:
-            local = {name: value for name, value in tree.items() if name.startswith('third_party/ftpserverlib/')}
+            directory = {'github.com/fclairamb/ftpserverlib': 'third_party/ftpserverlib',
+                'github.com/cloudsoda/go-smb2': 'third_party/go-smb2'}.get(item['Path'])
+            require(directory is not None and item['Replace'].get('Path') == './'+directory)
+            local = {name: value for name, value in tree.items() if name.startswith(directory+'/')}
             require(local)
             props.extend([('freightctl:local-tree-sha256', hashlib.sha256(encoded(local)).hexdigest()),
-                ('freightctl:local-replacement', './third_party/ftpserverlib')])
+                ('freightctl:local-replacement', './'+directory)])
         else:
             props.append(('freightctl:go-module-h1-directory-hash', item['Sum']))
         component('library', item['Path'], item['Version'], props)

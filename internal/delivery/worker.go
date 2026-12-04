@@ -251,6 +251,9 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 	if spec.GCS != nil {
 		return s.workGCS(ctx, scope, d, spec, owner, fence, check, source)
 	}
+	if spec.SMB != nil {
+		return s.workSMB(ctx, scope, d, spec, owner, fence, check, source)
+	}
 	if spec.S3 != nil {
 		return s.workS3(ctx, scope, d, spec, owner, fence, check, source)
 	}
@@ -456,6 +459,8 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 		blob, err = observeAzureBlob(ctx, d, spec, check)
 	} else if spec.GCS != nil {
 		gcsObject, err = observeGCS(ctx, d, spec, check)
+	} else if spec.SMB != nil {
+		err = observeSMB(ctx, d, spec, check)
 	} else if spec.JetStream != nil {
 		sequence, err = observeJetStream(ctx, d, spec, check)
 	} else if spec.DAV != nil {
@@ -508,6 +513,9 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 	}
 	if spec.GCS != nil {
 		d.Observation = gcsReceipt(d, spec, gcsOutcome{Generation: gcsObject.Generation}, true)
+	}
+	if spec.SMB != nil {
+		d.Observation = smbReceipt(d, spec, true)
 	}
 	if spec.S3 != nil {
 		d.Observation = s3Receipt(d, spec, s3Outcome{ETag: object.ETag, VersionID: object.VersionID}, true)

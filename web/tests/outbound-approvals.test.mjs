@@ -635,6 +635,110 @@ test("Cloud Storage review decodes one exact object in the agreed prefix and ref
   mixed.effect.protocol = "azure-blob";
   assert.throws(() => asDispatchDefinition(mixed));
 });
+test("SMB review decodes one exact file in the agreed folder and refuses weaker contracts", () => {
+  const smb = () => {
+    const f = fresh("direct");
+    const d = f.preview.definition;
+    d.schema_version = 11;
+    const e = d.effect;
+    e.protocol = "smb";
+    e.address = "192.0.2.10:445";
+    e.user = "freightctl-acme";
+    e.directory = "";
+    e.final_path = `acme/invoices/${d.delivery_id}-${e.filename}`;
+    e.host_fingerprint = "";
+    e.key_fingerprint = "";
+    e.key_reference_sha256 = "";
+    e.recipient_fingerprint = "";
+    delete e.encryption;
+    delete e.workflow_binding;
+    e.smb = {
+      profile: "freightctl-smb3-encrypted-v1",
+      server_name: "files.partner.test",
+      share: "inbound",
+      domain: "PARTNER",
+      password_reference_sha256: "c".repeat(64),
+      folder: "acme/invoices",
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: "d".repeat(64),
+        visibility: "hidden-partial-then-rename",
+        overwrite: "rename-no-replace",
+        duplicates: "file-names-delivery-id",
+        receipt: "full-readback",
+      },
+    };
+    return d;
+  };
+  const d = smb();
+  assert.deepEqual(asDispatchDefinition(d), d);
+  const html = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: asDispatchDefinition(d) }),
+  );
+  for (const expected of [
+    "SMB 3.1.1 with signing and encryption required, NTLMv2 account",
+    "Exact file path on share inbound",
+    `acme/invoices/${d.delivery_id}-${d.effect.filename}`,
+    "agreed folder <code>acme/invoices</code>",
+    "Server name <code>files.partner.test</code>",
+    "password reference SHA-256",
+    "hidden partial name",
+    "in any letter case",
+    "gets no bytes",
+    "stops automatic resend",
+    "partial file is still there",
+  ])
+    assert.ok(html.includes(expected), expected);
+  assert.ok(!html.includes("Host identity"));
+  const root = smb();
+  root.effect.smb.folder = "";
+  root.effect.smb.domain = "";
+  root.effect.final_path = `${root.delivery_id}-${root.effect.filename}`;
+  assert.deepEqual(asDispatchDefinition(root), root);
+  const rootHTML = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: asDispatchDefinition(root) }),
+  );
+  assert.ok(rootHTML.includes("(share root)") && rootHTML.includes("(none)"));
+  const refused = [
+    (d) => (d.schema_version = 10),
+    (d) => (d.effect.final_path = "acme/invoices/other.csv"),
+    (d) =>
+      (d.effect.final_path = `acme/other/${d.delivery_id}-${d.effect.filename}`),
+    (d) => (d.effect.final_path = `/${d.delivery_id}-${d.effect.filename}`),
+    (d) => (d.effect.smb.folder = "acme/../invoices"),
+    (d) => (d.effect.smb.folder = "/acme"),
+    (d) => (d.effect.smb.folder = "acme\\invoices"),
+    (d) => (d.effect.smb.folder = "acme/aux"),
+    (d) => (d.effect.smb.folder = "acme/trailing."),
+    (d) => (d.effect.smb.folder = "a/".repeat(16) + "a"),
+    (d) => (d.effect.smb.folder = 1),
+    (d) => (d.effect.filename = "CON.csv"),
+    (d) => (d.effect.smb.share = "IPC$"),
+    (d) => (d.effect.smb.share = "a/b"),
+    (d) => (d.effect.smb.domain = "A B"),
+    (d) => delete d.effect.smb.domain,
+    (d) => (d.effect.user = "PARTNER\\acme"),
+    (d) => (d.effect.smb.server_name = "127.0.0.1"),
+    (d) => (d.effect.directory = "/inbox"),
+    (d) => (d.effect.smb.receiver_contract.overwrite = "replace"),
+    (d) => (d.effect.smb.receiver_contract.receipt = "size"),
+    (d) => (d.effect.smb.receiver_contract.visibility = "direct-write"),
+    (d) => (d.effect.smb.password = "secret"),
+    (d) => (d.effect.smb.profile = "freightctl-smb2-v1"),
+    (d) => (d.effect.address = "files.partner.test:445"),
+    (d) => (d.effect.address = "0.0.0.0:445"),
+    (d) => (d.effect.gcs = {}),
+    (d) => (d.effect.host_fingerprint = "SHA256:abc"),
+  ];
+  for (const change of refused) {
+    const bad = smb();
+    change(bad);
+    assert.throws(() => asDispatchDefinition(bad), String(change));
+  }
+  const mixed = smb();
+  mixed.effect.protocol = "gcs";
+  assert.throws(() => asDispatchDefinition(mixed));
+});
 test("AS1 review decodes one exact mailbox and message and refuses weaker receipts", () => {
   const as1 = () => {
     const f = fresh("direct");

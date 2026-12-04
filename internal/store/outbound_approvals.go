@@ -39,6 +39,7 @@ type OutboundDispatchEffect struct {
 	S3                   *OutboundS3Effect        `json:"s3,omitempty"`
 	AzureBlob            *OutboundAzureBlobEffect `json:"azure_blob,omitempty"`
 	GCS                  *OutboundGCSEffect       `json:"gcs,omitempty"`
+	SMB                  *OutboundSMBEffect       `json:"smb,omitempty"`
 }
 
 type AS2DispatchMessage struct {
@@ -286,6 +287,32 @@ type OutboundGCSEffect struct {
 	ReceiverContract GCSReceiverContract `json:"receiver_contract"`
 }
 
+// SMBReceiverContract is the receiver operator's documented promise: a
+// delivery is written under a hidden partial name that consumers ignore,
+// becomes visible only by a rename that never replaces an existing file,
+// owns exactly its delivery-id file name, and can be read back in full.
+type SMBReceiverContract struct {
+	Schema         int    `json:"schema_version"`
+	DocumentSHA256 string `json:"document_sha256"`
+	Visibility     string `json:"visibility"`
+	Overwrite      string `json:"overwrite"`
+	Duplicates     string `json:"duplicates"`
+	Receipt        string `json:"receipt"`
+}
+
+// OutboundSMBEffect is what a reviewer approves for an SMB send: the
+// server, share, account and the granted folder. The password reference
+// appears only as a hash; the account is the effect's user.
+type OutboundSMBEffect struct {
+	Profile               string              `json:"profile"`
+	ServerName            string              `json:"server_name"`
+	Share                 string              `json:"share"`
+	Domain                string              `json:"domain"`
+	PasswordReferenceHash string              `json:"password_reference_sha256"`
+	Folder                string              `json:"folder"`
+	ReceiverContract      SMBReceiverContract `json:"receiver_contract"`
+}
+
 type OutboundAS3Effect struct {
 	Profile               string              `json:"profile"`
 	Mode                  string              `json:"mode"`
@@ -407,6 +434,12 @@ func (t *Transaction) OutboundDispatchReview(ctx context.Context, id string, loc
 }
 
 func validOutboundDispatchProtocol(schema int, effect OutboundDispatchEffect) bool {
+	if schema == 11 {
+		return effect.Protocol == "smb" && effect.SMB != nil && effect.GCS == nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+	}
+	if effect.SMB != nil {
+		return false
+	}
 	if schema == 10 {
 		return effect.Protocol == "gcs" && effect.GCS != nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
 	}

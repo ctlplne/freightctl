@@ -178,6 +178,10 @@ jobs:
         run: |
           python3 scripts/check-ftp-engine.py
           sh scripts/go.sh -C third_party/ftpserverlib test -timeout=0 -p 1 -race -count=1 -v ./...
+      - name: Pinned SMB engine no-replace rename and race checks
+        run: |
+          python3 scripts/check-smb-engine.py
+          sh scripts/go.sh -C third_party/go-smb2 test -timeout=0 -p 1 -race -count=1 -v ./...
       - name: All implemented real PostgreSQL integration and migration tests
         run: sh scripts/integration.sh -timeout=0 -p 1 -race -v
       - name: Independent OpenSSL signed receipt and encrypted AS2 entity verification
@@ -327,6 +331,21 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,gcspeer -count=1 -p 1 -race -v \
             -run '^TestGCSDeliveryStockTestbenchResumableConditionalFinalizeAndLostAnswer$' ./internal/api
+      - name: SMB delivery against stock Samba with encryption, hidden partial, no-replace rename and lost answer
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          # Stock Samba from Alpine's own package on a digest-pinned base.
+          docker build --quiet --label "freightctl.workspace=$PWD" \
+            --label freightctl.purpose=smb-interoperability \
+            --tag freightctl-smb-peer:4.21.9-r1 scripts/peers/samba
+          docker run --rm --entrypoint smbd freightctl-smb-peer:4.21.9-r1 --version | grep -qx 'Version 4.21.9'
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,smbpeer -count=1 -p 1 -race -v \
+            -run '^TestSMBDeliveryStockSambaEncryptedHiddenPartialNoReplaceRenameAndLostAnswer$' ./internal/api
       - name: SAML sign-in against stock Keycloak with pinned signing certificate and cross-SP refusal
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:

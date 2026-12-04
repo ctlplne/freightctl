@@ -5,6 +5,22 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F704](docs/qualification/evidence/F704-smb-delivery-samba.json) starts
+C-SMB ([SMB delivery](docs/smb-delivery.md)): freightctl can deliver an
+accepted file into a folder on a partner's Windows-style network share. It
+works like an office in-tray behind glass. freightctl writes the letter at a
+side desk under a "not ready" note (a hidden partial name), reads it back,
+and only then slides it into the tray under its real name. The slide is
+refused if a letter with that name is already there, even with different
+capital letters, so nobody else's file is ever pushed out. Upstream go-smb2
+always pushed, so freightctl carries a pinned copy with that one fix.
+Everything said through the glass is sealed (SMB 3.1.1 encryption); a guard
+refuses any unsealed frame, so a server that will not encrypt gets no
+bytes. Stock Samba proves broken uploads, lost and refused renames, racing,
+same-byte and swapped files, refused servers and forged receipts; 20 of 20
+mutations are killed. A Windows Server or NAS share is still needed to
+qualify the row.
+
 [F703](docs/qualification/evidence/F703-saml-keycloak-sign-in.json) starts
 I-SAML ([SAML sign-in](docs/saml-sign-in.md)): people can sign in to the
 browser workspace through a SAML 2.0 identity provider such as Keycloak,

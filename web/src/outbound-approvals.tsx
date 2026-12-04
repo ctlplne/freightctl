@@ -34,45 +34,61 @@ export function DispatchDetails({
         <code>{d.source.policy}</code>.
       </p>
       <p>
-        {e.protocol === "gcs"
-          ? "Google Cloud Storage over HTTPS with TLS 1.3, service account"
-          : e.protocol === "azure-blob"
-            ? "Azure Blob Storage over HTTPS with TLS 1.3, shared access signature"
-            : e.protocol === "s3"
-              ? "S3-compatible object storage over HTTPS with TLS 1.3, access key"
-              : e.protocol === "as3-ftps"
-                ? "AS3 over FTPS with TLS 1.3"
-                : e.protocol === "as1-smtps"
-                  ? "AS1 email over SMTP with implicit TLS 1.3"
-                  : e.protocol === "nats-jetstream"
-                    ? "NATS JetStream over TLS 1.3"
-                    : e.protocol === "as2"
-                      ? "AS2 over HTTPS"
-                      : e.protocol === "webdav"
-                        ? "WebDAV"
-                        : e.protocol === "ftps"
-                          ? "FTPS"
-                          : "SFTP"}{" "}
+        {e.protocol === "smb"
+          ? "SMB 3.1.1 with signing and encryption required, NTLMv2 account"
+          : e.protocol === "gcs"
+            ? "Google Cloud Storage over HTTPS with TLS 1.3, service account"
+            : e.protocol === "azure-blob"
+              ? "Azure Blob Storage over HTTPS with TLS 1.3, shared access signature"
+              : e.protocol === "s3"
+                ? "S3-compatible object storage over HTTPS with TLS 1.3, access key"
+                : e.protocol === "as3-ftps"
+                  ? "AS3 over FTPS with TLS 1.3"
+                  : e.protocol === "as1-smtps"
+                    ? "AS1 email over SMTP with implicit TLS 1.3"
+                    : e.protocol === "nats-jetstream"
+                      ? "NATS JetStream over TLS 1.3"
+                      : e.protocol === "as2"
+                        ? "AS2 over HTTPS"
+                        : e.protocol === "webdav"
+                          ? "WebDAV"
+                          : e.protocol === "ftps"
+                            ? "FTPS"
+                            : "SFTP"}{" "}
         <code>{e.user ? `${e.user}@${e.address}` : e.address}</code>.{" "}
-        {e.gcs
-          ? `Exact object name in bucket ${e.gcs.bucket}`
-          : e.azure_blob
-            ? `Exact blob name in container ${e.azure_blob.container}`
-            : e.s3
-              ? `Exact object key in bucket ${e.s3.bucket}`
-              : e.as3
-                ? "Exact upload path"
-                : e.as1
-                  ? "Exact recipient mailbox"
-                  : e.jetstream
-                    ? "Exact subject"
-                    : e.as2
-                      ? "Exact POST path"
-                      : e.ftps || e.dav
-                        ? "Exact final path"
-                        : "Exact reserved final path"}{" "}
+        {e.smb
+          ? `Exact file path on share ${e.smb.share}`
+          : e.gcs
+            ? `Exact object name in bucket ${e.gcs.bucket}`
+            : e.azure_blob
+              ? `Exact blob name in container ${e.azure_blob.container}`
+              : e.s3
+                ? `Exact object key in bucket ${e.s3.bucket}`
+                : e.as3
+                  ? "Exact upload path"
+                  : e.as1
+                    ? "Exact recipient mailbox"
+                    : e.jetstream
+                      ? "Exact subject"
+                      : e.as2
+                        ? "Exact POST path"
+                        : e.ftps || e.dav
+                          ? "Exact final path"
+                          : "Exact reserved final path"}{" "}
         <code>{e.final_path}</code>.
       </p>
+      {e.smb ? (
+        <p>
+          The file stays inside the agreed folder{" "}
+          <code>{e.smb.folder === "" ? "(share root)" : e.smb.folder}</code> and
+          its name carries this delivery, so another delivery never writes to
+          it. Server name <code>{e.smb.server_name}</code>, domain{" "}
+          <code>{e.smb.domain === "" ? "(none)" : e.smb.domain}</code>, password
+          reference SHA-256 <code>{e.smb.password_reference_sha256}</code>.
+          Receiver contract SHA-256{" "}
+          <code>{e.smb.receiver_contract.document_sha256}</code>.
+        </p>
+      ) : null}
       {e.gcs ? (
         <p>
           The object name stays inside the agreed prefix{" "}
@@ -180,7 +196,7 @@ export function DispatchDetails({
           </p>
         </>
       ) : null}
-      {e.s3 || e.azure_blob || e.gcs ? null : e.as2 ? (
+      {e.s3 || e.azure_blob || e.gcs || e.smb ? null : e.as2 ? (
         <>
           <p>
             Sender <code>{e.as2.as2_from}</code>, recipient{" "}
@@ -341,7 +357,20 @@ export function DispatchDetails({
           <code>{e.workflow_binding.connection_hash}</code>.
         </p>
       )}
-      {e.gcs ? (
+      {e.smb ? (
+        <p>
+          Approval permits writing the exact file under a hidden partial name in
+          that folder, reading it back, then one rename to the final name that
+          the server refuses if anything already has that name, in any letter
+          case. Every frame after sign-in is encrypted; a server that will not
+          encrypt, or offers less than SMB 3.1.1, gets no bytes. A broken upload
+          rewrites the partial file. Success needs the full bytes at the final
+          name read back and matching. A lost rename reply keeps the result
+          ambiguous and stops automatic resend; recovery only reads, and claims
+          nothing while the partial file is still there. Receiver processing and
+          business acceptance remain unknown.
+        </p>
+      ) : e.gcs ? (
         <p>
           Approval permits one resumable upload of the exact file. Chunks stay
           invisible until the last request finalizes the upload; the service

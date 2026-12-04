@@ -7,6 +7,7 @@ toolchain go1.27.4
 require (
 	github.com/ProtonMail/go-crypto v1.5.2
 	github.com/beevik/etree v1.7.0
+	github.com/cloudsoda/go-smb2 v0.0.0-20261105190815-95be04a983b8
 	github.com/digitorus/pkcs7 v0.0.0-20261104125046-a476de3098e4
 	github.com/fclairamb/ftpserverlib v0.32.7
 	github.com/google/jsonschema-go v0.4.3
@@ -23,8 +24,13 @@ require (
 // Pinned MIT source and narrow socket/policy hooks; see third_party/ftpserverlib/UPSTREAM.json.
 replace github.com/fclairamb/ftpserverlib => ./third_party/ftpserverlib
 
+// Pinned BSD-2-Clause source with a no-replace rename; see third_party/go-smb2/UPSTREAM.json.
+replace github.com/cloudsoda/go-smb2 => ./third_party/go-smb2
+
 require (
 	github.com/cloudflare/circl v1.6.3 // indirect
+	github.com/cloudsoda/sddl v0.0.0-20261105185302-1c8f96799263 // indirect
+	github.com/geoffgarside/ber v1.1.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.2 // indirect

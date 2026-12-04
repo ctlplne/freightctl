@@ -1134,10 +1134,13 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J02",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F704-smb-delivery-samba.json"
+      ],
       "qualification_blockers": [
-        "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
+        "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
+        "Owner-provided Windows Server or NAS share and least-privilege account for the independent file server journey (F704 covers stock Samba only), including ACL and outage observation"
       ]
     },
     {

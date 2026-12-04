@@ -38,6 +38,10 @@ class InvalidEvidence(ValueError):
         super().__init__('reproducible-build-evidence-invalid')
 
 
+# Pinned local copies (see each directory's FREIGHTCTL.md and UPSTREAM.json).
+LOCAL_REPLACEMENTS = {'github.com/fclairamb/ftpserverlib': ('v0.32.7', './third_party/ftpserverlib'),
+    'github.com/cloudsoda/go-smb2': ('v0.0.0-20261105190815-95be04a983b8', './third_party/go-smb2')}
+
 def require(value, check='evidence'):
     if not value:
         raise InvalidEvidence(check)
@@ -144,16 +148,17 @@ def inventory(value, source, arch):
         names.add(item['Path'])
         if 'Replace' in item:
             replacement = item['Replace']
-            require(item['Path'] == 'github.com/fclairamb/ftpserverlib' and item['Version'] == 'v0.32.7'
-                and type(replacement) is dict and replacement.get('Path') == './third_party/ftpserverlib'
+            expected = LOCAL_REPLACEMENTS.get(item['Path'])
+            require(expected is not None and item['Version'] == expected[0]
+                and type(replacement) is dict and replacement.get('Path') == expected[1]
                 and replacement.get('Version', '') in ('', '(devel)')
-                and not replacement.get('Sum') and (source/'third_party/ftpserverlib/UPSTREAM.json').is_file(), 'local-replacement')
+                and not replacement.get('Sum') and (source/expected[1][2:]/'UPSTREAM.json').is_file(), 'local-replacement')
             replacements += 1
         else:
             checksum = item.get('Sum')
             require(type(checksum) is str and re.fullmatch(r'h1:[A-Za-z0-9+/]{43}=', checksum)
                 and ' '.join((item['Path'], item['Version'], checksum)) in sums, 'dependency-checksum')
-    require(replacements == 1 and {'github.com/jackc/pgx/v5', 'github.com/ProtonMail/go-crypto'} <= names, 'dependency-inventory')
+    require(1 <= replacements <= len(LOCAL_REPLACEMENTS) and {'github.com/jackc/pgx/v5', 'github.com/ProtonMail/go-crypto'} <= names, 'dependency-inventory')
     return len(names)
 
 

@@ -35,7 +35,8 @@ export interface DispatchEffect {
     | "as3-ftps"
     | "s3"
     | "azure-blob"
-    | "gcs";
+    | "gcs"
+    | "smb";
   address: string;
   user: string;
   directory: string;
@@ -56,6 +57,23 @@ export interface DispatchEffect {
   s3?: S3ReviewEffect;
   azure_blob?: AzureBlobReviewEffect;
   gcs?: GCSReviewEffect;
+  smb?: SMBReviewEffect;
+}
+export interface SMBReviewEffect {
+  profile: "freightctl-smb3-encrypted-v1";
+  server_name: string;
+  share: string;
+  domain: string;
+  password_reference_sha256: string;
+  folder: string;
+  receiver_contract: {
+    schema_version: 1;
+    document_sha256: string;
+    visibility: "hidden-partial-then-rename";
+    overwrite: "rename-no-replace";
+    duplicates: "file-names-delivery-id";
+    receipt: "full-readback";
+  };
 }
 export interface GCSReviewEffect {
   profile: "freightctl-gcs-resumable-v1";
@@ -251,7 +269,7 @@ export interface DispatchSelection {
   reviewer_id: string;
 }
 export interface DispatchDefinition {
-  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
   author_id: string;
   authority_revision: number;
   reviewer_id: string;
@@ -1524,8 +1542,140 @@ function gcsEffect(
     },
   };
 }
+// A file or folder name Windows and Samba store unchanged: no separator or
+// reserved character, no control character, no leading space, no trailing
+// dot or space, at most 255 UTF-16 units and no DOS device name.
+function smbName(n: string): boolean {
+  return (
+    n.length >= 1 &&
+    n.length <= 255 &&
+    n !== "." &&
+    n !== ".." &&
+    !/[\\/:*?"<>|\u0000-\u001f\u007f-\u009f]/.test(n) &&
+    !n.startsWith(" ") &&
+    !n.endsWith(".") &&
+    !n.endsWith(" ") &&
+    !/^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)$/i.test(
+      (n.split(".")[0] ?? "").replace(/ +$/, ""),
+    )
+  );
+}
+function smbFolder(f: string): boolean {
+  if (f === "") return true;
+  const parts = f.split("/");
+  return (
+    new TextEncoder().encode(f).length <= 1024 &&
+    parts.length <= 16 &&
+    parts.every(smbName)
+  );
+}
+// One file per delivery: the name is the reviewed folder, then the delivery
+// id and filename, on one share, written as one account.
+function smbEffect(
+  o: Record<string, unknown>,
+  deliveryID: string,
+): DispatchEffect {
+  exact(o, [
+    "protocol",
+    "address",
+    "user",
+    "directory",
+    "filename",
+    "final_path",
+    "host_fingerprint",
+    "key_fingerprint",
+    "key_reference_sha256",
+    "recipient_fingerprint",
+    "smb",
+  ]);
+  const m = object(o.smb),
+    c = object(m.receiver_contract);
+  exact(m, [
+    "profile",
+    "server_name",
+    "share",
+    "domain",
+    "password_reference_sha256",
+    "folder",
+    "receiver_contract",
+  ]);
+  exact(c, [
+    "schema_version",
+    "document_sha256",
+    "visibility",
+    "overwrite",
+    "duplicates",
+    "receipt",
+  ]);
+  const filename = text(o, "filename", 128),
+    name = text(o, "final_path", 1024),
+    serverName = text(m, "server_name", 253),
+    share = text(m, "share", 80),
+    user = text(o, "user", 104),
+    address = text(o, "address", 128),
+    domain = m.domain,
+    folder = m.folder;
+  if (
+    typeof domain !== "string" ||
+    typeof folder !== "string" ||
+    m.profile !== "freightctl-smb3-encrypted-v1" ||
+    !/^[a-z0-9.\-]+$/.test(serverName) ||
+    /^[0-9.]+$/.test(serverName) ||
+    !/^[A-Za-z0-9._$-]{1,80}$/.test(share) ||
+    share.toLowerCase() === "ipc$" ||
+    !/^[A-Za-z0-9._-]{0,255}$/.test(domain) ||
+    !/^[A-Za-z0-9._-]{1,104}$/.test(user) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(filename) ||
+    !smbName(filename) ||
+    !smbFolder(folder) ||
+    name !==
+      (folder === "" ? "" : `${folder}/`) + `${deliveryID}-${filename}` ||
+    o.directory !== "" ||
+    o.host_fingerprint !== "" ||
+    o.key_fingerprint !== "" ||
+    o.key_reference_sha256 !== "" ||
+    o.recipient_fingerprint !== "" ||
+    c.schema_version !== 1 ||
+    c.visibility !== "hidden-partial-then-rename" ||
+    c.overwrite !== "rename-no-replace" ||
+    c.duplicates !== "file-names-delivery-id" ||
+    c.receipt !== "full-readback"
+  )
+    bad();
+  validatePinnedHTTPSAddress(address);
+  return {
+    protocol: "smb",
+    address,
+    user,
+    directory: "",
+    filename,
+    final_path: name,
+    host_fingerprint: "",
+    key_fingerprint: "",
+    key_reference_sha256: "",
+    recipient_fingerprint: "",
+    smb: {
+      profile: "freightctl-smb3-encrypted-v1",
+      server_name: serverName,
+      share,
+      domain: domain as string,
+      password_reference_sha256: hash(m, "password_reference_sha256"),
+      folder: folder as string,
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: hash(c, "document_sha256"),
+        visibility: "hidden-partial-then-rename",
+        overwrite: "rename-no-replace",
+        duplicates: "file-names-delivery-id",
+        receipt: "full-readback",
+      },
+    },
+  };
+}
 function effect(v: unknown, deliveryID: string): DispatchEffect {
   const o = object(v);
+  if (o.protocol === "smb") return smbEffect(o, deliveryID);
+  if (o.smb !== undefined) bad();
   if (o.protocol === "gcs") return gcsEffect(o, deliveryID);
   if (o.gcs !== undefined) bad();
   if (o.protocol === "azure-blob") return azureBlobEffect(o, deliveryID);
@@ -1625,7 +1775,9 @@ export function asDispatchDefinition(v: unknown): DispatchDefinition {
       schema !== 7 &&
       schema !== 8 &&
       schema !== 9 &&
-      schema !== 10) ||
+      schema !== 10 &&
+      schema !== 11) ||
+    (schema === 11) !== (fx.protocol === "smb") ||
     (schema === 10) !== (fx.protocol === "gcs") ||
     (schema === 9) !== (fx.protocol === "azure-blob") ||
     (schema === 8) !== (fx.protocol === "s3") ||

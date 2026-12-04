@@ -141,3 +141,21 @@ func TestDeliveryCLISelectsAnExactGCSPrefix(t *testing.T) {
 		}
 	}
 }
+
+func TestDeliveryCLISelectsAnExactSMBFolder(t *testing.T) {
+	input := `{"file_id":"560c7064-e908-42b7-82a0-b45aa56c7828","filename":"invoices.csv","smb":{"destination":{"address":"192.0.2.10:445","server_name":"files.partner.test","share":"inbound","domain":"PARTNER","user":"freightctl-acme","password_reference":"/private/smb-password","password_sha256":"` + strings.Repeat("a", 64) + `"},"folder":"acme/invoices","receiver_contract":{"schema_version":1,"document_sha256":"` + strings.Repeat("c", 64) + `","visibility":"hidden-partial-then-rename","overwrite":"rename-no-replace","duplicates":"file-names-delivery-id","receipt":"full-readback"}}}`
+	r, err := decodeDeliveryRequest(strings.NewReader(input))
+	if err != nil || r.SMB == nil || !r.SMB.Valid() || r.SMB.Folder != "acme/invoices" || r.Directory != "" {
+		t.Fatal("delivery CLI did not decode the exact SMB profile", err)
+	}
+	for _, bad := range []string{
+		`{"smb":{"folder":"acme/invoices","folder":"payroll"}}`,
+		`{"smb":{"destination":{"password":"inline secret"}}}`,
+		`{"smb":{"destination":{"share":"inbound","share":"admin$"}}}`,
+		`{"smb":{"receiver_contract":{"overwrite":"rename-no-replace","overwrite":"replace"}}}`,
+	} {
+		if _, err := decodeDeliveryRequest(strings.NewReader(bad)); err == nil {
+			t.Error("delivery CLI admitted ambiguous or inline SMB authority:", bad)
+		}
+	}
+}
