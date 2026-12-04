@@ -5,6 +5,18 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F715](docs/qualification/evidence/F715-as4-receive-gzip.json) lets
+`serve-as4` receive AS4-compressed payloads ([Compressed payloads](docs/as4-receive.md#compressed-payloads)).
+The partner shrink-wraps the parcel before sealing it, so freightctl checks
+the seal over the wrapping while unwrapping exactly one gzip member straight
+onto the shelf. The shelf limit counts what is unwrapped: a 32 KiB parcel
+that unwraps to 16 MiB, a damaged or doubled member, or bytes stuck on after
+it are refused with EBMS:0303, and wrapping changed after sealing is still a
+forgery (EBMS:0101). Stock Holodeck 8.1.1 gzipped a 4 MB CSV that was stored
+byte for byte with its receipt accepted. Pull, asynchronous receipts,
+encryption, several attachments and an independent production access point
+remain, so P-AS4-RECEIVE stays implementing.
+
 [F714](docs/qualification/evidence/F714-agent-systemd-service.json) lets a
 service manager run remote agents ([Running as a service](docs/agents.md#running-as-a-service)).
 The agent's exit status is the instruction: 75 "start the release I just

@@ -1,6 +1,8 @@
 package custody
 
 import (
+	"bufio"
+	"compress/gzip"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -36,10 +38,25 @@ type as4Acceptance struct {
 	actor   string
 }
 
+// ErrDecompression means an AS4-compressed payload whose signed bytes were
+// genuine is not one well-formed gzip member, or unpacks to more than the
+// file limit (ebMS EBMS:0303). Nothing is kept.
+var ErrDecompression = errors.New("AS4 payload does not decompress within the file limit")
+
 func validAS4InboundBinding(b store.AS4InboundBinding, actor string) bool {
 	target, err := vpath.Canonical(b.Target)
+	profile := b.Profile == store.AS4ReceiveProfile && b.Compression == "" && b.StoredSHA256 == "" ||
+		b.Profile == store.AS4ReceiveGzipProfile && b.Compression == secure.AS4Gzip && (b.StoredSHA256 == "" || digestPattern.MatchString(b.StoredSHA256))
 	return err == nil && target == b.Target && target != "/" && !vpath.ControlPath(target) && store.ValidID(actor) &&
-		b.Profile == store.AS4ReceiveProfile && digestPattern.MatchString(b.PayloadSHA256) && b.Authority > 0
+		profile && digestPattern.MatchString(b.PayloadSHA256) && b.Authority > 0
+}
+
+// storedSHA256 is the digest the stored file must have.
+func storedSHA256(b store.AS4InboundBinding) string {
+	if b.Profile == store.AS4ReceiveGzipProfile {
+		return b.StoredSHA256
+	}
+	return b.PayloadSHA256
 }
 
 func (a *as4Acceptance) authorize(ctx context.Context, t *store.Transaction, s *Service) error {
@@ -83,75 +100,171 @@ func (s *Service) AS4InboundSeen(ctx context.Context, scope store.Scope, actor s
 }
 
 // StageAS4Attachment streams the attachment into the message's own sealed
-// object. finish runs after the last byte and before sealing (it confirms
-// the request ended cleanly). Bytes whose SHA-256 is not the signed digest
-// are never sealed. If an earlier attempt already sealed the object, the
-// stream is still read in full and must have the same size and digest.
-func (s *Service) StageAS4Attachment(ctx context.Context, scope store.Scope, actor string, b store.AS4InboundBinding, bound int64, attachment io.Reader, finish func() error) (int64, error) {
-	if !validAS4InboundBinding(b, actor) || s.Disk == nil || bound < 1 || bound > s.MaxFile {
-		return 0, ErrInput
+// object and returns its size and SHA-256. finish runs after the last byte
+// and before sealing (it confirms the request ended cleanly). The bytes the
+// sender signed must have the signed digest, or nothing is sealed. Under
+// the gzip profile those signed bytes are one gzip member and the object
+// holds what it unpacks to, at most bound bytes; under the plain profile
+// the object holds the signed bytes themselves, at most bound. If an
+// earlier attempt already sealed the object, the stream is still read in
+// full and must produce the same size and digest.
+func (s *Service) StageAS4Attachment(ctx context.Context, scope store.Scope, actor string, b store.AS4InboundBinding, bound int64, attachment io.Reader, finish func() error) (int64, string, error) {
+	if !validAS4InboundBinding(b, actor) || b.StoredSHA256 != "" || s.Disk == nil || bound < 1 || bound > s.MaxFile {
+		return 0, "", ErrInput
 	}
 	name := Name(scope.Tenant, scope.Partner, store.AS4InboundFileID(scope, b.Key()))
-	copyChecked := func(w io.Writer) (int64, error) {
-		h := secure.NewDigest()
-		n, err := io.Copy(io.MultiWriter(w, h), io.LimitReader(attachment, bound+1))
-		if err != nil {
-			return n, err
+	copyChecked := func(w io.Writer) (int64, string, error) {
+		signed := secure.NewDigest()
+		stored := secure.NewDigest()
+		var n int64
+		var err error
+		if b.Profile == store.AS4ReceiveGzipProfile {
+			n, err = gunzipAS4(io.MultiWriter(w, stored), io.TeeReader(attachment, signed), bound)
+			if errors.Is(err, ErrDecompression) {
+				// Genuine signed bytes that do not unpack are a
+				// decompression failure; anything else is a forgery.
+				if _, drainErr := io.Copy(signed, attachment); drainErr != nil {
+					return n, "", drainErr
+				}
+				if hex.EncodeToString(signed.Sum(nil)) != b.PayloadSHA256 {
+					return n, "", ErrIntegrity
+				}
+				return n, "", err
+			}
+		} else {
+			n, err = io.Copy(io.MultiWriter(w, signed, stored), io.LimitReader(attachment, bound+1))
+			if err == nil && n > bound {
+				err = ErrCapacity
+			}
 		}
-		if n > bound {
-			return n, ErrCapacity
+		if err != nil {
+			return n, "", err
 		}
 		if err = finish(); err != nil {
-			return n, err
+			return n, "", err
 		}
-		if n < 1 || hex.EncodeToString(h.Sum(nil)) != b.PayloadSHA256 {
-			return n, ErrIntegrity
+		if n < 1 || hex.EncodeToString(signed.Sum(nil)) != b.PayloadSHA256 {
+			return n, "", ErrIntegrity
 		}
-		return n, nil
+		return n, hex.EncodeToString(stored.Sum(nil)), nil
 	}
 	check, release, err := s.DB.CustodyGenerationSlot(ctx)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	defer release()
 	if err = s.Disk.Capacity(bound, s.MaxStored); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	var size int64
+	var digest string
 	_, _, err = s.Disk.StageGenerated(ctx, name, bound, func(output io.Writer) error {
 		if err := check(); err != nil {
 			return err
 		}
-		n, err := copyChecked(output)
-		size = n
+		n, d, err := copyChecked(output)
+		size, digest = n, d
 		return err
 	})
 	if !errors.Is(err, fs.ErrExist) {
-		return size, err
+		return size, digest, err
 	}
-	n, err := copyChecked(io.Discard)
+	n, d, err := copyChecked(io.Discard)
 	if err != nil {
-		return n, err
+		return n, "", err
 	}
-	existing, err := s.Disk.VerifiedContext(ctx, name, n, b.PayloadSHA256)
+	existing, err := s.Disk.VerifiedContext(ctx, name, n, d)
 	if err != nil {
-		return n, err
+		return n, "", err
 	}
 	defer existing.Close()
 	if state, err := protectedfs.Protection(existing); err != nil || state != protectedfs.PrivateSealed {
-		return n, ErrIntegrity
+		return n, "", ErrIntegrity
+	}
+	return n, d, nil
+}
+
+// gunzipAS4 writes what one gzip member unpacks to, refusing more than
+// bound bytes (a small parcel that unwraps into a warehouse), a damaged
+// member and anything after the member.
+func gunzipAS4(w io.Writer, compressed io.Reader, bound int64) (int64, error) {
+	source := &recordingReader{r: compressed}
+	sink := &recordingWriter{w: w}
+	buffered := bufio.NewReader(source)
+	// Errors from the network or the disk are theirs; any other error is
+	// the member's own damage.
+	own := func(err error) error {
+		if source.err != nil {
+			return source.err
+		}
+		if sink.err != nil {
+			return sink.err
+		}
+		return ErrDecompression
+	}
+	z, err := gzip.NewReader(buffered)
+	if err != nil {
+		return 0, own(err)
+	}
+	z.Multistream(false)
+	// Write at most bound bytes (the staging file holds no more), then ask
+	// for one more: if the member still has any, it is over the limit.
+	n, err := io.Copy(sink, io.LimitReader(z, bound))
+	if err != nil {
+		return n, own(err)
+	}
+	var probe [1]byte
+	if extra, err := z.Read(probe[:]); extra > 0 {
+		return n, ErrDecompression
+	} else if err != io.EOF {
+		return n, own(err)
+	}
+	if err = z.Close(); err != nil {
+		return n, own(err)
+	}
+	if _, err = buffered.ReadByte(); err != io.EOF {
+		if err == nil {
+			return n, ErrDecompression
+		}
+		return n, own(err)
 	}
 	return n, nil
+}
+
+type recordingReader struct {
+	r   io.Reader
+	err error
+}
+
+func (r *recordingReader) Read(p []byte) (int, error) {
+	n, err := r.r.Read(p)
+	if err != nil && err != io.EOF {
+		r.err = err
+	}
+	return n, err
+}
+
+type recordingWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (w *recordingWriter) Write(p []byte) (int, error) {
+	n, err := w.w.Write(p)
+	if err != nil {
+		w.err = err
+	}
+	return n, err
 }
 
 // AcceptAS4 accepts the sealed attachment and answers with the first
 // receipt. An exact earlier acceptance is reported as a duplicate, which
 // the caller answers with AnswerAS4Duplicate.
 func (s *Service) AcceptAS4(ctx context.Context, scope store.Scope, actor string, b store.AS4InboundBinding, size int64, sign AS4Sign) (*AS4InboundReply, error) {
-	if !validAS4InboundBinding(b, actor) || sign == nil || s.Disk == nil || size < 1 || size > s.MaxFile {
+	if !validAS4InboundBinding(b, actor) || !digestPattern.MatchString(storedSHA256(b)) || sign == nil || s.Disk == nil || size < 1 || size > s.MaxFile {
 		return nil, ErrInput
 	}
-	file := store.File{ID: store.AS4InboundFileID(scope, b.Key()), Size: size, SHA256: b.PayloadSHA256}
+	file := store.File{ID: store.AS4InboundFileID(scope, b.Key()), Size: size, SHA256: storedSHA256(b)}
 	data, err := s.Disk.VerifiedContext(ctx, Name(scope.Tenant, scope.Partner, file.ID), file.Size, file.SHA256)
 	if err != nil {
 		return nil, err

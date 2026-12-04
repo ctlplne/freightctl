@@ -22,6 +22,7 @@ import (
 
 	"github.com/ctlplne/freightctl/internal/as4recv"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/store"
 )
 
 const holodeckPeerImage = "freightctl-as4-peer:holodeck-8.1.1"
@@ -203,7 +204,7 @@ func TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends(t *testing.T) {
 		}
 		deployed, _ := docker(ctx, nil, "exec", container, "sh", "-c", `grep -c "Successfully deployed P-Mode \[freightctl-out" logs/holodeckb2b.log 2>/dev/null || true`)
 		refused, _ := docker(ctx, nil, "exec", container, "sh", "-c", `grep -c "Could not deploy" logs/holodeckb2b.log 2>/dev/null || true`)
-		if partnerDER != nil && strings.TrimSpace(deployed) == "3" {
+		if partnerDER != nil && strings.TrimSpace(deployed) == "4" {
 			break
 		}
 		if r := strings.TrimSpace(refused); (r != "" && r != "0") || time.Now().After(deadline) {
@@ -230,6 +231,14 @@ func TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends(t *testing.T) {
 	submit := func(messageID, pmode string, payload []byte) {
 		t.Helper()
 		name := strings.NewReplacer("@", "_", ".", "_").Replace(messageID)
+		// When Holodeck compresses, it writes the MimeType part property
+		// from the part's mimeType, so the compressed CSV names its type
+		// there; otherwise the part stays octet-stream and the property
+		// names the type.
+		mimeType := "application/octet-stream"
+		if strings.HasSuffix(pmode, "-gzip") {
+			mimeType = "text/csv"
+		}
 		if out, err := docker(ctx, payload, "exec", "-i", container, "sh", "-c", "cat > data/payloads/"+name+".bin"); err != nil {
 			t.Fatal(out, err)
 		}
@@ -238,7 +247,7 @@ func TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends(t *testing.T) {
     <MessageInfo><MessageId>` + messageID + `</MessageId></MessageInfo>
     <CollaborationInfo><AgreementRef pmode="` + pmode + `"/><ConversationId>conversation-` + name + `</ConversationId></CollaborationInfo>
     <PayloadInfo deleteFilesAfterSubmit="false">
-        <PartInfo containment="attachment" mimeType="application/octet-stream" location="/opt/holodeckb2b/data/payloads/` + name + `.bin">
+        <PartInfo containment="attachment" mimeType="` + mimeType + `" location="/opt/holodeckb2b/data/payloads/` + name + `.bin">
             <PartProperties><Property name="MimeType">text/csv</Property></PartProperties>
         </PartInfo>
     </PayloadInfo>
@@ -357,6 +366,32 @@ func TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends(t *testing.T) {
 	waitFor("Holodeck to accept that receipt", 60*time.Second, func() bool { return notified(m5, "Receipt") })
 	if n, _ := fx.counts(t, k5); n != 1 || string(fx.stored(t, k5)) != "late,5\n" {
 		t.Fatalf("after recovery: %d messages", n)
+	}
+	// 6. Holodeck's AS4 compression: it gzips a 4 MB CSV and signs the gzip
+	// bytes; freightctl checks that signature, unpacks one member within
+	// the file limit, keeps the CSV and returns a receipt Holodeck accepts.
+	var ledger bytes.Buffer
+	for i := 0; ledger.Len() < 4_000_000; i++ {
+		fmt.Fprintf(&ledger, "%08d,invoice,EUR,%d.%02d\r\n", i, i%9973, i%100)
+	}
+	m6 := "freightctl-receive-6@partner.test"
+	submit(m6, "freightctl-out-gzip", ledger.Bytes())
+	k6 := fx.key(from, to, m6)
+	waitFor("the compressed message", 90*time.Second, func() bool { m, _ := fx.counts(t, k6); return m == 1 })
+	waitFor("Holodeck to accept the compressed message's receipt", 60*time.Second, func() bool { return notified(m6, "Receipt") })
+	if got := fx.stored(t, k6); !bytes.Equal(got, ledger.Bytes()) {
+		t.Fatalf("stored %d bytes, want the unpacked %d", len(got), ledger.Len())
+	}
+	x, err := fx.db.Begin(ctx, fx.writerScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, err := x.AS4Inbound(ctx, k6)
+	x.Tx.Rollback(ctx)
+	if err != nil || record.Binding.Profile != store.AS4ReceiveGzipProfile || record.Binding.Compression != secure.AS4Gzip ||
+		record.Binding.PayloadMIME != "text/csv" || record.Binding.StoredSHA256 != secure.Digest(ledger.Bytes()) ||
+		record.Binding.PayloadSHA256 == record.Binding.StoredSHA256 || notified(m6, "Error") {
+		t.Fatalf("compressed message record %+v %v", record, err)
 	}
 	t.Logf("answers by status: %v; cuts %d", counter.seen, proxy.cuts.Load())
 }

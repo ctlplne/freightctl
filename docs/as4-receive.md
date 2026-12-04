@@ -21,14 +21,17 @@ stamps a new slip. The shelf still holds one parcel.
 
 ## What is accepted
 
-One profile only, `freightctl-as4-receive-push-signed-nrr-v1`:
+Two profiles: `freightctl-as4-receive-push-signed-nrr-v1` for plain
+attachments and `freightctl-as4-receive-push-signed-gzip-nrr-v1` for
+AS4-compressed ones (see [Compressed payloads](#compressed-payloads)).
+Both require:
 
 - ebMS 3.0 one-way **push** over HTTPS (TLS 1.3), `POST /as4`, with the
   receipt in the HTTP response.
 - SOAP 1.2 in `multipart/related`: the SOAP part first (at most 64 KiB, the
   `start` part when named), then exactly one attachment sent as
-  `application/octet-stream` with `binary`, `8bit` or no transfer encoding,
-  then nothing else. `Content-Length` is required and bounded by the file
+  `application/octet-stream` (or `application/gzip` when compressed) with
+  `binary`, `8bit` or no transfer encoding, then nothing else. `Content-Length` is required and bounded by the file
   limit plus 80 KiB.
 - WS-Security signature with RSA-SHA256 (RSA-3072 or larger, non-CA,
   `digitalSignature`) and exclusive canonicalisation, made by the pinned
@@ -38,14 +41,45 @@ One profile only, `freightctl-as4-receive-push-signed-nrr-v1`:
 - A `UserMessage` on the default MPC with exactly the expected children:
   message id and timestamp, one sender and one receiver party with roles,
   agreement, service with a type, action and conversation id, and one
-  `PartInfo` that names the attachment. The only part property allowed is
-  `MimeType`; compression or any other property would change what the bytes
+  `PartInfo` that names the attachment. Its part properties are `MimeType`
+  (required, once) and, for a compressed payload, `CompressionType` equal to
+  `application/gzip` (once). Any other property would change what the bytes
   mean, so it is refused.
 - Sender, receiver, roles, agreement, service, service type and action must
   equal the configured agreement.
 
 The attachment's SHA-256 must equal the digest the partner signed before
 freightctl seals the stored object. Bytes that do not match are never kept.
+
+## Compressed payloads
+
+AS4 lets a sender gzip the attachment before signing it. That is a parcel
+shrink-wrapped before the wax seal goes on: the seal (the signed SHA-256)
+is over the shrink-wrap, and what goes on the shelf is what is inside.
+
+- The part must say `application/gzip` and the signed `PartInfo` must carry
+  `CompressionType` `application/gzip`; the two must agree, or the message
+  is refused with `EBMS:0303` (DecompressionFailure).
+- freightctl fingerprints the gzip bytes exactly as they arrive (that is
+  what the partner signed) while unwrapping them straight into the sealed
+  object. Nothing is unwrapped to a temporary file first.
+- Exactly one gzip member, whole, with a correct checksum, and nothing after
+  it. A damaged, truncated or doubled member, or extra bytes after it, is
+  `EBMS:0303`.
+- The unwrapped size counts against the file limit, not the wire size: a
+  32 KiB parcel that unwraps to 16 MiB is refused with `EBMS:0303` once the
+  limit is reached, and nothing is kept. freightctl writes at most the
+  limit, then asks for one more byte; if there is one, the parcel is too big.
+- The seal is checked before the unwrapping decides: if the gzip bytes were
+  changed after signing, the answer is `EBMS:0101` (a forgery), not
+  `EBMS:0303` (a damaged parcel). freightctl reads the rest of the wire bytes
+  to finish the fingerprint before it chooses which.
+- The receipt repeats the signed digest of the gzip bytes, as the sender
+  expects. The message record keeps both fingerprints: `payload_sha256` (the
+  signed gzip bytes) and `stored_sha256` (the unwrapped file), and the
+  stored file's SHA-256 must be `stored_sha256`.
+- A resend of a compressed message is recognised by its tracking number and
+  fingerprinted over the gzip bytes, as for plain messages.
 
 ## What the partner gets back
 
@@ -54,6 +88,7 @@ freightctl seals the stored object. Bytes that do not match are never kept.
 | Accepted | HTTP 200, signed receipt (`eb:Receipt` with `ebbp:NonRepudiationInformation` repeating the three signed references) | Marks the message delivered |
 | Same message again (same tracking number, same content) | HTTP 200, a new signed receipt; nothing else stored | Marks it delivered |
 | Not a well-formed AS4 request | HTTP 200, ebMS error `EBMS:0004` | Records a failure |
+| Compressed payload that does not unwrap into one whole gzip member within the file limit, or a part type that disagrees with `CompressionType` | HTTP 200, ebMS error `EBMS:0303` (category Communication) | Records a failure |
 | Seal does not verify, wrong signer, out-of-profile message, attachment digest differs | HTTP 200, ebMS error `EBMS:0101` without `RefToMessageId` | Records a failure |
 | Wrong parties, agreement, service or action | HTTP 200, ebMS error `EBMS:0010` | Records a failure |
 | A used message id with different content or a different agreement, or a different file already at the message's path | HTTP 200, ebMS error `EBMS:0004` | Records a failure |
@@ -99,6 +134,12 @@ checks in PostgreSQL that:
   `AS4ReceiptSigned`, `FileAccepted` carrying `as4_receive`);
 - rows are readable and insertable only inside their own tenant and partner
   by the runtime role, and never updated or deleted.
+
+Migration 107 extends the message check for compressed payloads: a plain
+record may not carry `compression_type` or `stored_sha256` and its stored
+file's SHA-256 is the signed digest; a compressed record must name
+`application/gzip`, carry a signed digest, and its stored file's SHA-256 is
+`stored_sha256`.
 
 ## Configure and run
 
@@ -159,11 +200,18 @@ as exact bytes and its receipt accepted by Holodeck; an 8 MiB message whose
 answer is cut, resent by Holodeck and stored once with two receipts; a
 signer freightctl does not pin and an action outside the agreement refused
 with ebMS errors and nothing kept; a receipt key that no longer matches its
-certificate answered with 503, then accepted once when restored.
+certificate answered with 503, then accepted once when restored; and
+Holodeck's own AS4 compression (`UseAS4Compression` in its P-Mode) of a
+4 MB CSV, unwrapped and stored as the exact CSV with its receipt accepted
+by Holodeck.
 `TestAS4ReceiveCustodyDuplicatesAndRefusals` (tag `integration`) covers the
 configuration refusals, tampered bytes, a reused message id, crash
 recovery from a staged object, an occupied path, revoked authority and the
-PostgreSQL guards. `TestNativeAS4ReceiveThroughCurl` in `cmd/freightctl`
+PostgreSQL guards. `TestAS4ReceiveUnpacksGzipPayloads` (tag `integration`)
+covers compressed acceptance and resend, a payload of exactly the file
+limit and one byte over, a gzip bomb, damaged, truncated, doubled and
+trailing-byte members, non-gzip bytes, gzip bytes changed after signing
+(`EBMS:0101`) and part types that disagree with `CompressionType`. `TestNativeAS4ReceiveThroughCurl` in `cmd/freightctl`
 (tag `integration`) starts the real `serve-as4` process and posts with
 stock curl: exact bytes, two different receipts for a resend, and a refused
 action; a bad agreement file stops the command before it listens.
@@ -178,8 +226,9 @@ path.
 - Pull: a partner pulling messages from freightctl, or freightctl pulling
   from a partner's MPC.
 - Asynchronous (callback) receipts, bundled receipts, two-way MEPs.
-- WS-Security payload encryption, AS4 compression, split/join, more than
-  one attachment per message.
+- WS-Security payload encryption, split/join, more than one attachment per
+  message. (Compression is received; freightctl's own AS4 sender does not
+  compress yet.)
 - More than one agreement per listener; listeners on non-loopback
   addresses (the initial development profile).
 - A production-grade access point (Domibus, Axway, IBM Sterling) or a

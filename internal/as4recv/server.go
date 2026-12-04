@@ -182,7 +182,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
 	defer cancel()
-	b := store.AS4InboundBinding{Profile: store.AS4ReceiveProfile, From: m.From.ID, FromRole: m.From.Role, To: m.To.ID, ToRole: m.To.Role,
+	// A compressed payload travels as one gzip member in an application/gzip
+	// part; the part type and the signed CompressionType must agree.
+	profile, bound := store.AS4ReceiveProfile, min(r.ContentLength, h.custody.MaxFile)
+	if compressed := m.PayloadCompression == secure.AS4Gzip; compressed != (request.AttachmentType == secure.AS4Gzip) {
+		h.refuse(w, m.MessageID, "EBMS:0303", "DecompressionFailure")
+		return
+	} else if compressed {
+		profile, bound = store.AS4ReceiveGzipProfile, h.custody.MaxFile
+	}
+	b := store.AS4InboundBinding{Profile: profile, Compression: m.PayloadCompression, From: m.From.ID, FromRole: m.From.Role, To: m.To.ID, ToRole: m.To.Role,
 		Agreement: m.Agreement, Service: m.Service, ServiceType: m.ServiceType, Action: m.Action, ConversationID: m.ConversationID,
 		MessageID: m.MessageID, PayloadMIME: m.PayloadMIME, PayloadSHA256: m.PayloadSHA256, SenderPin: h.cfg.SenderPin,
 		ReceiptPin: h.cfg.ReceiptPin, StorageID: h.custody.Disk.Identity(), Authority: h.authority}
@@ -213,12 +222,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply, err = h.custody.AnswerAS4Duplicate(ctx, h.scope, h.actor, b, sign)
 	default:
 		var size int64
-		size, err = h.custody.StageAS4Attachment(ctx, h.scope, h.actor, b, min(r.ContentLength, h.custody.MaxFile), request.Attachment, request.Finish)
+		var stored string
+		size, stored, err = h.custody.StageAS4Attachment(ctx, h.scope, h.actor, b, bound, request.Attachment, request.Finish)
 		if errors.Is(err, custody.ErrIntegrity) || errors.Is(err, secure.ErrAS4Message) {
 			h.refuse(w, m.MessageID, "EBMS:0101", "FailedAuthentication")
 			return
 		}
+		if errors.Is(err, custody.ErrDecompression) {
+			h.refuse(w, m.MessageID, "EBMS:0303", "DecompressionFailure")
+			return
+		}
 		if err == nil {
+			if profile == store.AS4ReceiveGzipProfile {
+				b.StoredSHA256 = stored
+			}
 			reply, err = h.custody.AcceptAS4(ctx, h.scope, h.actor, b, size, sign)
 		}
 	}

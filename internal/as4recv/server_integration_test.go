@@ -417,7 +417,7 @@ func TestAS4ReceiveCustodyDuplicatesAndRefusals(t *testing.T) {
 	b.Authority = x.AuthorityRevision
 	writer := x.Actor
 	x.Tx.Rollback(ctx)
-	if _, err = service.StageAS4Attachment(ctx, writerScope, writer, b, 1024, bytes.NewReader([]byte("late\n")), func() error { return nil }); err != nil {
+	if _, _, err = service.StageAS4Attachment(ctx, writerScope, writer, b, 1024, bytes.NewReader([]byte("late\n")), func() error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	status, body = post(recovered)

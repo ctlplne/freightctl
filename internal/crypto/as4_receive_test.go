@@ -185,9 +185,31 @@ func TestAS4ReceiveRefusesSignedShapesOutsideTheProfile(t *testing.T) {
 		t.Fatal("the profile's own shape was refused:", err)
 	}
 	property := `<eb:Property name="MimeType">text/csv</eb:Property>`
+	gzipProperty := `<eb:Property name="CompressionType">application/gzip</eb:Property>`
+	// AS4 compression (gzip, either order) is described, not hidden.
+	for _, edit := range []func(string) string{
+		func(s string) string { return strings.Replace(s, property, property+gzipProperty, 1) },
+		func(s string) string { return strings.Replace(s, property, gzipProperty+property, 1) },
+	} {
+		if got, err := VerifyAS4UserMessage(sign(edit), m.PayloadID, sender.cert, sender.pin, as4TestNow); err != nil || got.PayloadCompression != AS4Gzip || got.PayloadMIME != "text/csv" {
+			t.Fatal("an AS4-compressed payload was refused or not described:", got, err)
+		}
+	}
 	for name, edit := range map[string]func(string) string{
-		"compressed payload": func(s string) string {
-			return strings.Replace(s, property, property+`<eb:Property name="CompressionType">application/gzip</eb:Property>`, 1)
+		"another compression type": func(s string) string {
+			return strings.Replace(s, property, property+`<eb:Property name="CompressionType">application/x-bzip2</eb:Property>`, 1)
+		},
+		"compression without the payload's type": func(s string) string {
+			return strings.Replace(s, property, gzipProperty, 1)
+		},
+		"compression named twice": func(s string) string {
+			return strings.Replace(s, property, gzipProperty+gzipProperty, 1)
+		},
+		"type named twice": func(s string) string {
+			return strings.Replace(s, property, property+property, 1)
+		},
+		"three properties": func(s string) string {
+			return strings.Replace(s, property, property+gzipProperty+`<eb:Property name="Note">x</eb:Property>`, 1)
 		},
 		"other part property": func(s string) string {
 			return strings.Replace(s, property, `<eb:Property name="CharacterSet">utf-8</eb:Property>`, 1)

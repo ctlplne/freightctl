@@ -91,6 +91,10 @@ type AS4UserMessage struct {
 	PayloadMIME    string   `json:"payload_mime_type"`
 	PayloadSHA256  string   `json:"payload_sha256"`
 	PayloadSize    int64    `json:"payload_size"`
+	// Compression is AS4Gzip when the payload travels as one gzip member
+	// (AS4 compression); PayloadSHA256 and PayloadSize then describe the
+	// gzip bytes, which are what the signature covers.
+	Compression string `json:"compression_type,omitempty"`
 }
 
 func (m AS4UserMessage) Valid() bool {
@@ -101,7 +105,8 @@ func (m AS4UserMessage) Valid() bool {
 		as4Token.MatchString(m.To.ID) && as4Token.MatchString(m.To.Role) && m.From.ID != m.To.ID &&
 		as4Token.MatchString(m.Agreement) && as4Token.MatchString(m.Service) && as4Token.MatchString(m.ServiceType) &&
 		as4Token.MatchString(m.Action) && as4Token.MatchString(m.ConversationID) &&
-		as4MIME.MatchString(m.PayloadMIME) && as4HexHash.MatchString(m.PayloadSHA256) && m.PayloadSize >= 0
+		as4MIME.MatchString(m.PayloadMIME) && as4HexHash.MatchString(m.PayloadSHA256) && m.PayloadSize >= 0 &&
+		(m.Compression == "" || m.Compression == AS4Gzip)
 }
 
 // AS4Reference is one signed reference: what it points at and the base64
@@ -143,7 +148,7 @@ func as4UnsignedEnvelope(m AS4UserMessage, certificate []byte) string {
 		`<eb:ConversationId>` + e(m.ConversationID) + `</eb:ConversationId>` +
 		`</eb:CollaborationInfo>` +
 		`<eb:PayloadInfo><eb:PartInfo href="cid:` + e(m.PayloadID) + `"><eb:PartProperties>` +
-		`<eb:Property name="MimeType">` + e(m.PayloadMIME) + `</eb:Property>` +
+		`<eb:Property name="MimeType">` + e(m.PayloadMIME) + `</eb:Property>` + compressionProperty(m) +
 		`</eb:PartProperties></eb:PartInfo></eb:PayloadInfo>` +
 		`</eb:UserMessage>` +
 		`</eb:Messaging>` +
@@ -404,6 +409,13 @@ func SignAS4Receipt(receiptID, timestamp, refToMessageID string, references []AS
 	return envelope, err
 }
 
+func compressionProperty(m AS4UserMessage) string {
+	if m.Compression == AS4Gzip {
+		return `<eb:Property name="CompressionType">` + AS4Gzip + `</eb:Property>`
+	}
+	return ""
+}
+
 // AS4MIME returns the boundary and content type for one prepared message.
 // Both are derived from the message ID, so a resend is byte-identical.
 func AS4MIME(m AS4UserMessage) (boundary, contentType string) {
@@ -426,7 +438,13 @@ func AS4MIMEFraming(m AS4UserMessage, p *AS4Prepared) (before, after []byte) {
 	// XML before digesting, and then the signed digest would no longer be
 	// the SHA-256 of the exact custody bytes. The business type travels in
 	// the signed MimeType part property.
-	b.WriteString("Content-Type: application/octet-stream\r\n")
+	// A compressed payload is an application/gzip part, as the AS4
+	// profile requires.
+	if m.Compression == AS4Gzip {
+		b.WriteString("Content-Type: application/gzip\r\n")
+	} else {
+		b.WriteString("Content-Type: application/octet-stream\r\n")
+	}
 	b.WriteString("Content-Transfer-Encoding: binary\r\n")
 	b.WriteString("Content-ID: <" + m.PayloadID + ">\r\n\r\n")
 	return b.Bytes(), []byte("\r\n--" + boundary + "--\r\n")

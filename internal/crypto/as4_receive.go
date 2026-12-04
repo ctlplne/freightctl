@@ -27,6 +27,8 @@ const (
 	as4DefaultMPC = "http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/defaultMPC"
 	// MaxAS4Inbound bounds the SOAP part of an inbound user message.
 	MaxAS4Inbound = 64 << 10
+	// AS4Gzip is the only AS4 compression type (AS4 profile 3.1).
+	AS4Gzip = "application/gzip"
 )
 
 // ValidAS4Token reports whether a party, role, agreement, service, action
@@ -39,8 +41,11 @@ func ValidAS4Token(v string) bool { return as4Token.MatchString(v) }
 type AS4Request struct {
 	Envelope     []byte
 	AttachmentID string
-	Attachment   io.Reader
-	reader       *multipart.Reader
+	// AttachmentType is application/octet-stream, or AS4Gzip for a
+	// compressed payload.
+	AttachmentType string
+	Attachment     io.Reader
+	reader         *multipart.Reader
 }
 
 func as4PartType(h textproto.MIMEHeader, want string, params bool) bool {
@@ -102,14 +107,20 @@ func OpenAS4Request(contentType string, body io.Reader) (*AS4Request, error) {
 		return nil, ErrAS4Message
 	}
 	part, err := reader.NextRawPart()
-	if err != nil || !as4PartType(part.Header, "application/octet-stream", false) {
+	if err != nil {
+		return nil, ErrAS4Message
+	}
+	kind := "application/octet-stream"
+	if as4PartType(part.Header, AS4Gzip, false) {
+		kind = AS4Gzip
+	} else if !as4PartType(part.Header, kind, false) {
 		return nil, ErrAS4Message
 	}
 	id, ok := as4ContentID(part.Header)
 	if !ok {
 		return nil, ErrAS4Message
 	}
-	return &AS4Request{Envelope: envelope, AttachmentID: id, Attachment: part, reader: reader}, nil
+	return &AS4Request{Envelope: envelope, AttachmentID: id, AttachmentType: kind, Attachment: part, reader: reader}, nil
 }
 
 // Finish confirms that the attachment was the last part and the request
@@ -125,20 +136,23 @@ func (r *AS4Request) Finish() error {
 // digest the sender signed for the attachment; the caller must compare it
 // with the bytes it actually stored.
 type AS4Inbound struct {
-	MessageID      string         `json:"message_id"`
-	Timestamp      string         `json:"timestamp"`
-	From           AS4Party       `json:"from"`
-	To             AS4Party       `json:"to"`
-	Agreement      string         `json:"agreement"`
-	Service        string         `json:"service"`
-	ServiceType    string         `json:"service_type"`
-	Action         string         `json:"action"`
-	ConversationID string         `json:"conversation_id"`
-	PayloadID      string         `json:"payload_content_id"`
-	PayloadMIME    string         `json:"payload_mime_type"`
-	PayloadSHA256  string         `json:"payload_sha256"`
-	References     []AS4Reference `json:"references"`
-	EnvelopeSHA256 string         `json:"envelope_sha256"`
+	MessageID      string   `json:"message_id"`
+	Timestamp      string   `json:"timestamp"`
+	From           AS4Party `json:"from"`
+	To             AS4Party `json:"to"`
+	Agreement      string   `json:"agreement"`
+	Service        string   `json:"service"`
+	ServiceType    string   `json:"service_type"`
+	Action         string   `json:"action"`
+	ConversationID string   `json:"conversation_id"`
+	PayloadID      string   `json:"payload_content_id"`
+	PayloadMIME    string   `json:"payload_mime_type"`
+	// PayloadCompression is AS4Gzip when the sender compressed the payload
+	// before signing; PayloadSHA256 is then the digest of the gzip bytes.
+	PayloadCompression string         `json:"payload_compression,omitempty"`
+	PayloadSHA256      string         `json:"payload_sha256"`
+	References         []AS4Reference `json:"references"`
+	EnvelopeSHA256     string         `json:"envelope_sha256"`
 }
 
 // as4Leaf returns the trimmed text of a child that has no attributes and
@@ -280,18 +294,30 @@ func VerifyAS4UserMessage(envelope []byte, attachmentID string, senderCertificat
 	switch children := part.ChildElements(); len(children) {
 	case 0:
 	case 1:
-		// Only the business MIME type may be described. A compression or
-		// any other property would change what the bytes mean.
+		// Only the business MIME type and AS4 compression may be
+		// described, each at most once; any other property would change
+		// what the bytes mean. AS4 compression (gzip, before signing)
+		// requires the MimeType of the uncompressed payload.
 		properties := children[0]
-		if !as4Is(properties, as4EB, "PartProperties") || len(properties.Attr) != 0 || len(properties.ChildElements()) != 1 {
+		if !as4Is(properties, as4EB, "PartProperties") || len(properties.Attr) != 0 || len(properties.ChildElements()) < 1 || len(properties.ChildElements()) > 2 {
 			return nil, ErrAS4Message
 		}
-		p := properties.ChildElements()[0]
-		if !as4Is(p, as4EB, "Property") || len(p.Attr) != 1 || p.Attr[0].Space != "" || p.Attr[0].Key != "name" ||
-			p.Attr[0].Value != "MimeType" || len(p.ChildElements()) != 0 || !as4MIME.MatchString(as4Text(p)) {
+		for _, p := range properties.ChildElements() {
+			if !as4Is(p, as4EB, "Property") || len(p.Attr) != 1 || p.Attr[0].Space != "" || p.Attr[0].Key != "name" || len(p.ChildElements()) != 0 {
+				return nil, ErrAS4Message
+			}
+			switch v := as4Text(p); {
+			case p.Attr[0].Value == "MimeType" && m.PayloadMIME == "" && as4MIME.MatchString(v):
+				m.PayloadMIME = v
+			case p.Attr[0].Value == "CompressionType" && m.PayloadCompression == "" && v == AS4Gzip:
+				m.PayloadCompression = v
+			default:
+				return nil, ErrAS4Message
+			}
+		}
+		if m.PayloadCompression != "" && m.PayloadMIME == "" {
 			return nil, ErrAS4Message
 		}
-		m.PayloadMIME = as4Text(p)
 	default:
 		return nil, ErrAS4Message
 	}
@@ -334,7 +360,13 @@ func AS4ErrorEnvelope(errorID, timestamp, refTo, code, shortDescription string) 
 		!as4Code.MatchString(code) || !as4Token.MatchString(shortDescription) {
 		return nil, ErrAS4Message
 	}
-	ref, inError := "", ""
+	// The AS4 profile's own errors (EBMS:030x, such as 0303
+	// DecompressionFailure) are Communication errors; the core ones used
+	// here are Processing errors.
+	ref, inError, category := "", "", "Processing"
+	if strings.HasPrefix(code, "EBMS:030") {
+		category = "Communication"
+	}
 	if refTo != "" {
 		ref = `<eb:RefToMessageId>` + as4Escape(refTo) + `</eb:RefToMessageId>`
 		inError = ` refToMessageInError="` + as4Escape(refTo) + `"`
@@ -342,6 +374,6 @@ func AS4ErrorEnvelope(errorID, timestamp, refTo, code, shortDescription string) 
 	return []byte(`<S12:Envelope xmlns:S12="` + as4SOAP + `" xmlns:eb="` + as4EB + `"><S12:Header>` +
 		`<eb:Messaging S12:mustUnderstand="true"><eb:SignalMessage><eb:MessageInfo><eb:Timestamp>` + timestamp +
 		`</eb:Timestamp><eb:MessageId>` + errorID + `</eb:MessageId>` + ref + `</eb:MessageInfo>` +
-		`<eb:Error errorCode="` + code + `" severity="failure" origin="ebMS" category="Processing" shortDescription="` + as4Escape(shortDescription) + `"` + inError + `/>` +
+		`<eb:Error errorCode="` + code + `" severity="failure" origin="ebMS" category="` + category + `" shortDescription="` + as4Escape(shortDescription) + `"` + inError + `/>` +
 		`</eb:SignalMessage></eb:Messaging></S12:Header><S12:Body/></S12:Envelope>`), nil
 }

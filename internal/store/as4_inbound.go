@@ -16,6 +16,12 @@ import (
 // response by a receipt signed with freightctl's pinned key.
 const AS4ReceiveProfile = "freightctl-as4-receive-push-signed-nrr-v1"
 
+// AS4ReceiveGzipProfile is the same exchange with an AS4-compressed
+// payload: the sender gzipped the attachment before signing it, so
+// payload_sha256 is the digest of the gzip bytes it signed, and the file
+// holds the decompressed bytes, whose digest is stored_sha256.
+const AS4ReceiveGzipProfile = "freightctl-as4-receive-push-signed-gzip-nrr-v1"
+
 // AS4InboundBinding is what one inbound message means: who sent what to
 // whom under which agreement, the exact payload digest the sender signed,
 // the pinned certificates and where the file is published. It excludes
@@ -35,11 +41,16 @@ type AS4InboundBinding struct {
 	MessageID      string `json:"message_id"`
 	PayloadMIME    string `json:"payload_mime_type"`
 	PayloadSHA256  string `json:"payload_sha256"`
-	SenderPin      string `json:"sender_certificate_sha256"`
-	ReceiptPin     string `json:"receipt_certificate_sha256"`
-	Target         string `json:"virtual_path"`
-	StorageID      string `json:"storage_id"`
-	Authority      int64  `json:"authority_revision"`
+	// Compression and StoredSHA256 are set only under AS4ReceiveGzipProfile.
+	// StoredSHA256 is learned while decompressing, so it is empty until the
+	// attachment is staged.
+	Compression  string `json:"compression_type,omitempty"`
+	StoredSHA256 string `json:"stored_sha256,omitempty"`
+	SenderPin    string `json:"sender_certificate_sha256"`
+	ReceiptPin   string `json:"receipt_certificate_sha256"`
+	Target       string `json:"virtual_path"`
+	StorageID    string `json:"storage_id"`
+	Authority    int64  `json:"authority_revision"`
 }
 
 // Key names the message by its sender, recipient and message id: the
@@ -52,7 +63,9 @@ func (b AS4InboundBinding) Key() string {
 // authority revision and storage may have moved on since the first
 // acceptance; everything the sender signed or the operator pinned may not.
 func (b AS4InboundBinding) SameMessage(o AS4InboundBinding) bool {
-	b.Authority, o.Authority, b.StorageID, o.StorageID = 0, 0, "", ""
+	// The stored digest follows from the signed gzip bytes: the same signed
+	// payload always decompresses to the same file.
+	b.Authority, o.Authority, b.StorageID, o.StorageID, b.StoredSHA256, o.StoredSHA256 = 0, 0, "", "", "", ""
 	return b == o
 }
 
