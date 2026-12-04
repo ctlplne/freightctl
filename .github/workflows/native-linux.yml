@@ -362,6 +362,21 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,as4peer -count=1 -p 1 -race -v \
             -run '^TestAS4DeliveryStockHolodeckSignedReceiptDuplicateEliminationAndLostAnswer$' ./internal/api
+      - name: AS4 receive from stock Holodeck B2B with signed receipts, lost answer, refusals and try-later
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          # Same stock Holodeck image, now as the sender; on Linux the
+          # receiver listens only on the task-owned network's gateway.
+          docker build --quiet --label "freightctl.workspace=$PWD" \
+            --label freightctl.purpose=as4-interoperability \
+            --tag freightctl-as4-peer:holodeck-8.1.1 scripts/peers/holodeck
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,as4peer -count=1 -p 1 -race -v \
+            -run '^TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends$' ./internal/as4recv
       - name: PostgreSQL failover with synchronous standby, unconfirmed commits, promotion and old-primary fence
         if: ${{ !cancelled() }}
         run: |

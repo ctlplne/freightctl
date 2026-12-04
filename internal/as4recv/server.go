@@ -1,0 +1,288 @@
+// Package as4recv receives AS4 user messages pushed by one partner's access
+// point (P-AS4-RECEIVE). It is the counter clerk: it checks the partner's
+// seal against the pinned certificate before touching the parcel, hands the
+// parcel to custody, and answers with a slip (receipt) signed by
+// freightctl's own pinned key that repeats exactly the seals it checked.
+//
+// Two kinds of "no" go back to the partner. A permanent refusal (bad
+// seal, wrong agreement, a different parcel under a used tracking number)
+// is an ebMS Error signal: the partner's MSH records a failure and stops.
+// A temporary problem (database or storage unavailable, busy) is a bare
+// HTTP 503: the partner's reception awareness sends the same message
+// again later, and duplicate elimination makes that safe.
+package as4recv
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"regexp"
+	"strconv"
+	"time"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/vpath"
+)
+
+var ErrConfiguration = errors.New("invalid protected AS4 receive configuration")
+
+const ReceivePath = "/as4"
+
+// Config is one partner agreement: who may push, to which of our party
+// identities, under which agreement, service and action, whose certificate
+// signs, and which of our keys signs the receipts.
+type Config struct {
+	Schema        int             `json:"schema_version"`
+	From          secure.AS4Party `json:"from"`
+	To            secure.AS4Party `json:"to"`
+	Agreement     string          `json:"agreement"`
+	Service       string          `json:"service"`
+	ServiceType   string          `json:"service_type"`
+	Action        string          `json:"action"`
+	Directory     string          `json:"directory"`
+	SenderCert    string          `json:"sender_certificate_reference"`
+	SenderPin     string          `json:"sender_certificate_sha256"`
+	ReceiptCert   string          `json:"receipt_certificate_reference"`
+	ReceiptKey    string          `json:"receipt_key_reference"`
+	ReceiptPin    string          `json:"receipt_certificate_sha256"`
+	MaxConcurrent int             `json:"max_concurrent,omitempty"`
+}
+
+type Handler struct {
+	custody   *custody.Service
+	scope     store.Scope
+	actor     string
+	authority int64
+	cfg       Config
+	slots     chan struct{}
+	now       func() time.Time
+}
+
+var pinPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func validPin(value string) bool { return pinPattern.MatchString(value) }
+
+func token(value string) bool { return secure.ValidAS4Token(value) }
+
+func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg Config) (*Handler, error) {
+	directory, err := vpath.Canonical(cfg.Directory)
+	if cfg.Schema != 1 || err != nil || directory != cfg.Directory || len(directory) > 768 || vpath.ControlPath(directory) ||
+		!token(cfg.From.ID) || !token(cfg.From.Role) || !token(cfg.To.ID) || !token(cfg.To.Role) || cfg.From.ID == cfg.To.ID ||
+		!token(cfg.Agreement) || !token(cfg.Service) || !token(cfg.ServiceType) || !token(cfg.Action) ||
+		!validPin(cfg.SenderPin) || !validPin(cfg.ReceiptPin) || cfg.SenderPin == cfg.ReceiptPin ||
+		cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 8 ||
+		service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 {
+		return nil, ErrConfiguration
+	}
+	refs := []string{cfg.SenderCert, cfg.ReceiptCert, cfg.ReceiptKey}
+	for i, ref := range refs {
+		if !secure.ValidAS2CertificateReference(ref) {
+			return nil, ErrConfiguration
+		}
+		for _, other := range refs[:i] {
+			if ref == other {
+				return nil, ErrConfiguration
+			}
+		}
+	}
+	t, err := service.DB.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if t.Root != "/" || !t.Has("write") {
+		return nil, store.ErrForbidden
+	}
+	if err = t.Tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	slots := cfg.MaxConcurrent
+	if slots == 0 {
+		slots = 2
+	}
+	return &Handler{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg,
+		slots: make(chan struct{}, slots), now: time.Now}, nil
+}
+
+func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
+
+// refuse answers with an ebMS Error signal. HTTP 200 carries it because it
+// is an ebMS message, not a transport failure.
+func (h *Handler) refuse(w http.ResponseWriter, refTo, code, description string) {
+	body, err := secure.AS4ErrorEnvelope(secure.NewAS4MessageID("e"), stamp(h.now()), refTo, code, description)
+	if err != nil {
+		http.Error(w, "AS4 receive unavailable", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/soap+xml; charset=UTF-8")
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(http.StatusOK)
+	w.Write(body)
+}
+
+func unavailable(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", "30")
+	http.Error(w, "AS4 receive temporarily unavailable", http.StatusServiceUnavailable)
+}
+
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.URL.EscapedPath() != ReceivePath || r.URL.RawQuery != "" || r.URL.ForceQuery || r.TLS == nil || r.TLS.Version < secure.TLSConfig().MinVersion {
+		http.Error(w, "AS4 endpoint unavailable", http.StatusNotFound)
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, "AS4 requires POST", http.StatusMethodNotAllowed)
+		return
+	}
+	limit := h.custody.MaxFile + secure.MaxAS4Inbound + 16<<10
+	if r.ContentLength < 1 {
+		http.Error(w, "AS4 request length required", http.StatusLengthRequired)
+		return
+	}
+	if r.ContentLength > limit {
+		http.Error(w, "AS4 message exceeds the receive limit", http.StatusRequestEntityTooLarge)
+		return
+	}
+	select {
+	case h.slots <- struct{}{}:
+		defer func() { <-h.slots }()
+	default:
+		unavailable(w)
+		return
+	}
+	body := http.MaxBytesReader(w, r.Body, r.ContentLength)
+	defer body.Close()
+	request, err := secure.OpenAS4Request(r.Header.Get("Content-Type"), body)
+	if err != nil {
+		h.refuse(w, "", "EBMS:0004", "Other")
+		return
+	}
+	cert, err := secure.ReadSecret(h.cfg.SenderCert, secure.MaxAS2Certificate)
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	m, err := secure.VerifyAS4UserMessage(request.Envelope, request.AttachmentID, cert.Bytes, h.cfg.SenderPin, h.now())
+	cert.Close()
+	if err != nil {
+		h.refuse(w, "", "EBMS:0101", "FailedAuthentication")
+		return
+	}
+	if m.From != h.cfg.From || m.To != h.cfg.To || m.Agreement != h.cfg.Agreement || m.Service != h.cfg.Service ||
+		m.ServiceType != h.cfg.ServiceType || m.Action != h.cfg.Action {
+		h.refuse(w, m.MessageID, "EBMS:0010", "ProcessingModeMismatch")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
+	defer cancel()
+	b := store.AS4InboundBinding{Profile: store.AS4ReceiveProfile, From: m.From.ID, FromRole: m.From.Role, To: m.To.ID, ToRole: m.To.Role,
+		Agreement: m.Agreement, Service: m.Service, ServiceType: m.ServiceType, Action: m.Action, ConversationID: m.ConversationID,
+		MessageID: m.MessageID, PayloadMIME: m.PayloadMIME, PayloadSHA256: m.PayloadSHA256, SenderPin: h.cfg.SenderPin,
+		ReceiptPin: h.cfg.ReceiptPin, StorageID: h.custody.Disk.Identity(), Authority: h.authority}
+	if b.Target, err = vpath.Resolve(h.cfg.Directory, "/"+b.Key()+".bin"); err != nil {
+		h.refuse(w, m.MessageID, "EBMS:0004", "Other")
+		return
+	}
+	sign := h.signer(m)
+	seen, err := h.custody.AS4InboundSeen(ctx, h.scope, h.actor, b)
+	var reply *custody.AS4InboundReply
+	switch {
+	case errors.Is(err, store.ErrConflict):
+		h.refuse(w, m.MessageID, "EBMS:0004", "Other")
+		return
+	case err != nil:
+		h.transient(w, err)
+		return
+	case seen:
+		// The parcel is already logged: weigh and fingerprint this copy
+		// without keeping it, then stamp another slip.
+		if err = drain(request, m.PayloadSHA256, limit); errors.Is(err, custody.ErrIntegrity) || errors.Is(err, secure.ErrAS4Message) {
+			h.refuse(w, m.MessageID, "EBMS:0101", "FailedAuthentication")
+			return
+		} else if err != nil {
+			unavailable(w)
+			return
+		}
+		reply, err = h.custody.AnswerAS4Duplicate(ctx, h.scope, h.actor, b, sign)
+	default:
+		var size int64
+		size, err = h.custody.StageAS4Attachment(ctx, h.scope, h.actor, b, min(r.ContentLength, h.custody.MaxFile), request.Attachment, request.Finish)
+		if errors.Is(err, custody.ErrIntegrity) || errors.Is(err, secure.ErrAS4Message) {
+			h.refuse(w, m.MessageID, "EBMS:0101", "FailedAuthentication")
+			return
+		}
+		if err == nil {
+			reply, err = h.custody.AcceptAS4(ctx, h.scope, h.actor, b, size, sign)
+		}
+	}
+	if errors.Is(err, store.ErrConflict) {
+		h.refuse(w, m.MessageID, "EBMS:0004", "Other")
+		return
+	}
+	if err != nil {
+		h.transient(w, err)
+		return
+	}
+	defer secure.Clear(reply.Receipt)
+	w.Header().Set("Content-Type", "application/soap+xml; charset=UTF-8")
+	w.Header().Set("Content-Length", strconv.Itoa(len(reply.Receipt)))
+	w.WriteHeader(http.StatusOK)
+	w.Write(reply.Receipt)
+}
+
+func (h *Handler) transient(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrUnauthorized) {
+		log.Printf("AS4 receive refused: the configured credential no longer has write authority")
+	}
+	unavailable(w)
+}
+
+func drain(request *secure.AS4Request, want string, limit int64) error {
+	hash := secure.NewDigest()
+	n, err := io.Copy(hash, io.LimitReader(request.Attachment, limit+1))
+	if err != nil {
+		return err
+	}
+	if n > limit {
+		return custody.ErrCapacity
+	}
+	if err = request.Finish(); err != nil {
+		return err
+	}
+	if n < 1 || hex.EncodeToString(hash.Sum(nil)) != want {
+		return custody.ErrIntegrity
+	}
+	return nil
+}
+
+// signer signs receipts for this transmission with the pinned receipt key,
+// read when the receipt is signed so a changed key file is caught then.
+func (h *Handler) signer(m *secure.AS4Inbound) custody.AS4Sign {
+	return func(now time.Time, duplicate bool) (*store.AS4ReceiptRecord, []byte, error) {
+		cert, err := secure.ReadSecret(h.cfg.ReceiptCert, secure.MaxAS2Certificate)
+		if err != nil {
+			return nil, nil, err
+		}
+		defer cert.Close()
+		key, err := secure.ReadSecret(h.cfg.ReceiptKey, secure.MaxAS2PrivateKey)
+		if err != nil {
+			return nil, nil, err
+		}
+		defer key.Close()
+		id, ts := secure.NewAS4MessageID("r"), stamp(now)
+		body, err := secure.SignAS4Receipt(id, ts, m.MessageID, m.References, cert.Bytes, key.Bytes, h.cfg.ReceiptPin, now)
+		if err != nil {
+			return nil, nil, err
+		}
+		return &store.AS4ReceiptRecord{ReceiptID: id, Timestamp: ts, RefToMessageID: m.MessageID, References: m.References,
+			EnvelopeSHA256: m.EnvelopeSHA256, ReceiptSHA256: secure.Digest(body), ReceiptPin: h.cfg.ReceiptPin,
+			Duplicate: duplicate, Authority: h.authority}, body, nil
+	}
+}

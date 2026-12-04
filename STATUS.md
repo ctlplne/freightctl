@@ -5,6 +5,23 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F707](docs/qualification/evidence/F707-as4-receive-holodeck.json) starts
+P-AS4-RECEIVE ([AS4 receive](docs/as4-receive.md)): a partner's AS4 access
+point can now push signed messages straight into custody with `serve-as4`.
+It works like a registered-mail counter for one known sender: the clerk
+checks the wax seal against the stamp on file before opening anything,
+fingerprints the parcel while weighing it and refuses it if the fingerprint
+differs from the one under the seal, shelves it under its tracking number,
+and hands back a slip stamped with freightctl's own pinned key. A sender who
+lost the slip and comes back gets a new slip; the shelf still holds one
+parcel. Stock Holodeck B2B as the sender proves exact bytes, a cut answer
+resent and stored once, an unpinned signer and a wrong action refused, and a
+broken receipt key answered with "try later" until it is fixed. Of 30 code
+mutations 25 are caught and 5 remove a check that a second one repeats; one
+survivor exposed a receiver that would have said "try later" for ever when
+someone had already put another file at the message's path. Pull,
+asynchronous receipts, encryption and a production access point remain open.
+
 [F706](docs/qualification/evidence/F706-as4-delivery-holodeck.json) starts
 P-AS4-SEND ([AS4 delivery](docs/as4-delivery.md)): freightctl can send an
 accepted file to a partner's AS4 access point, the signed-message gateway

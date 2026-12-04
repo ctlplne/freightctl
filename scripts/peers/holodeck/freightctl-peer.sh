@@ -14,9 +14,96 @@
 #   - one P-Mode: one-way push from urn:freightctl:acme/Sender to
 #     urn:partner:receiver/Receiver, signed both ways with RSA-SHA256,
 #     a signed receipt in the HTTP response, and duplicate detection.
+#
+# With FREIGHTCTL_PEER_ROLE=sender it is instead the sending partner that
+# pushes to freightctl's AS4 receiver:
+#
+#   - new RSA-3072 signing keys for the partner and for a stranger the
+#     receiver does not pin; the partner's certificate is printed between
+#     markers so the test can pin it;
+#   - freightctl's receipt certificate (FREIGHTCTL_RECEIPT_PEM) trusted for
+#     verifying signed receipts, and the TLS CA (FREIGHTCTL_TLS_CA_PEM)
+#     trusted by Holodeck's certificate manager for the HTTPS connection to
+#     FREIGHTCTL_RECEIVER_URL;
+#   - three push P-Modes (partner/Deliver, stranger/Deliver,
+#     partner/Cancel) with signed receipts expected in the response,
+#     reception awareness (resend after 5 seconds, up to 3 times) and
+#     receipt and error notifications written to data/msg_in;
+#   - the stock workers polling every 2 seconds instead of 10 to 30.
+#
+# Messages are submitted the stock way: a payload and a message metadata
+# (.mmd) document in data/msg_out.
 set -eu
-: "${FREIGHTCTL_SENDER_PEM:?}"
 cd /opt/holodeckb2b
+if [ "${FREIGHTCTL_PEER_ROLE:-receiver}" = sender ]; then
+  : "${FREIGHTCTL_RECEIPT_PEM:?}" "${FREIGHTCTL_TLS_CA_PEM:?}" "${FREIGHTCTL_RECEIVER_URL:?}"
+  rm -f repository/certs/*.jks repository/pmodes/*.xml data/msg_out/* 2>/dev/null || true
+  for who in partner stranger; do
+    keytool -genkeypair -storetype JKS -alias freightctl-$who -keyalg RSA -keysize 3072 -sigalg SHA256withRSA -dname CN=freightctl-$who \
+      -validity 2 -ext KeyUsage=digitalSignature -keystore repository/certs/privatekeys.jks -storepass secrets -keypass ${who}pw >/dev/null 2>&1
+  done
+  echo freightctl-partner-certificate-begin
+  keytool -exportcert -rfc -alias freightctl-partner -keystore repository/certs/privatekeys.jks -storepass secrets 2>/dev/null
+  echo freightctl-partner-certificate-end
+  printf '%s\n' "$FREIGHTCTL_RECEIPT_PEM" > /tmp/receipt.pem
+  printf '%s\n' "$FREIGHTCTL_TLS_CA_PEM" > /tmp/tls-ca.pem
+  keytool -importcert -noprompt -storetype JKS -alias freightctl-receipt -file /tmp/receipt.pem -keystore repository/certs/trustedcerts.jks -storepass trusted >/dev/null 2>&1
+  keytool -importcert -noprompt -storetype JKS -alias freightctl-receipt -file /tmp/receipt.pem -keystore repository/certs/partnerkeys.jks -storepass nosecrets >/dev/null 2>&1
+  # Holodeck checks the receiver's TLS certificate with its own certificate
+  # manager (trustedcerts.jks), not the JVM truststore.
+  keytool -importcert -noprompt -storetype JKS -alias freightctl-tls-ca -file /tmp/tls-ca.pem -keystore repository/certs/trustedcerts.jks -storepass trusted >/dev/null 2>&1
+  sed -i -e 's/interval="10"/interval="2"/g' -e 's/interval="30"/interval="2"/g' conf/workers.xml
+  pmode() {
+    cat > repository/pmodes/$1.xml <<PMODE
+<?xml version="1.0" encoding="UTF-8"?>
+<PMode xmlns="http://holodeck-b2b.org/schemas/2014/10/pmode">
+    <id>$1</id>
+    <mep>http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/oneWay</mep>
+    <mepBinding>http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/push</mepBinding>
+    <Initiator>
+        <PartyId>urn:partner:sender</PartyId>
+        <Role>Sender</Role>
+        <SecurityConfiguration>
+            <Signing>
+                <KeystoreAlias password="$3">$2</KeystoreAlias>
+                <KeyReferenceMethod>BSTReference</KeyReferenceMethod>
+                <Algorithm>http://www.w3.org/2001/04/xmldsig-more#rsa-sha256</Algorithm>
+                <HashFunction>http://www.w3.org/2001/04/xmlenc#sha256</HashFunction>
+            </Signing>
+        </SecurityConfiguration>
+    </Initiator>
+    <Responder>
+        <PartyId>urn:freightctl:acme</PartyId>
+        <Role>Receiver</Role>
+    </Responder>
+    <Agreement><name>urn:agreement:invoices</name></Agreement>
+    <Leg>
+        <Protocol><Address>$FREIGHTCTL_RECEIVER_URL</Address></Protocol>
+        <Receipt><NotifyReceiptToBusinessApplication>true</NotifyReceiptToBusinessApplication></Receipt>
+        <ReceptionAwareness><MaxRetries>3</MaxRetries><RetryInterval>5</RetryInterval></ReceptionAwareness>
+        <DefaultDelivery>
+            <DeliveryMethod>org.holodeckb2b.backend.file.NotifyAndDeliverOperation</DeliveryMethod>
+            <Parameter><name>format</name><value>ebms</value></Parameter>
+            <Parameter><name>deliveryDirectory</name><value>data/msg_in</value></Parameter>
+        </DefaultDelivery>
+        <UserMessageFlow>
+            <BusinessInfo>
+                <Action>$4</Action>
+                <Service><name>Invoices</name><type>urn:services</type></Service>
+            </BusinessInfo>
+            <ErrorHandling><NotifyErrorToBusinessApplication>true</NotifyErrorToBusinessApplication></ErrorHandling>
+        </UserMessageFlow>
+    </Leg>
+</PMode>
+PMODE
+  }
+  pmode freightctl-out freightctl-partner partnerpw Deliver
+  pmode freightctl-out-stranger freightctl-stranger strangerpw Deliver
+  pmode freightctl-out-cancel freightctl-partner partnerpw Cancel
+  mkdir -p data/payloads
+  exec sh bin/startServer.sh
+fi
+: "${FREIGHTCTL_SENDER_PEM:?}"
 rm -f repository/certs/*.jks repository/pmodes/*.xml data/msg_out/* 2>/dev/null || true
 printf '%s\n' "$FREIGHTCTL_SENDER_PEM" > /tmp/sender.pem
 keytool -importcert -noprompt -storetype JKS -alias freightctl-sender -file /tmp/sender.pem -keystore repository/certs/partnerkeys.jks -storepass nosecrets >/dev/null 2>&1
