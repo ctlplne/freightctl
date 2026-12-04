@@ -5,6 +5,18 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F695](docs/qualification/evidence/F695-as3-send.json) starts P-AS3-SEND
+([docs/as3.md](docs/as3.md#sending)): the same sealed pouch going the other
+way. freightctl seals one file with our key, locks it with the partner's key
+and drops it through the partner's FTPS night-deposit slot in one upload. It
+writes "sending" in PostgreSQL before the first byte, so a cut upload or a
+lost answer is never sent twice; an operator decides. The delivery completes
+only when the partner's signed receipt, waiting in their pigeonhole, quotes
+the exact seal fingerprint. Stock pure-ftpd (built non-root from the pinned
+upstream release) and OpenSSL play the partner, freightctl also sends to its
+own AS3 route, and eighteen mutations were killed. The Linux CI step is wired
+and not yet observed.
+
 [F694](docs/qualification/evidence/F694-as1-receipt-reconcile.json) lets
 the AS1 mail drop finish a sent delivery the moment the partner's signed
 receipt lands, like a post room stamping "delivered" when the receipt comes

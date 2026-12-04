@@ -1,11 +1,12 @@
-# AS3 receiving
+# AS3 receiving and sending
 
 AS3 (RFC 4823) is EDI over FTP. It is the same sealed courier pouch as
 [AS1](as1.md) and AS2: the trading partner signs a file, encrypts it to our
 certificate, and uploads it to our FTP server. We may owe them a signed
 receipt (MDN) that names the exact bytes we got.
 
-freightctl receives AS3 on its [FTPS server](ftps.md). An AS3 route turns
+freightctl receives AS3 on its [FTPS server](ftps.md) and [sends](#sending)
+AS3 to a partner's FTPS server. An AS3 route turns
 one folder into a receiving point for one agreed partner. Think of a locked
 night-deposit slot: the partner can drop sealed pouches through it, and can
 pick up the stamped receipts we leave in their pigeonhole. Nothing else
@@ -176,12 +177,170 @@ The journey covers:
    added file, folder creation, rename, delete and folder removal;
 7. unreadable key material answering `451`, then the same upload succeeding.
 
+## Sending
+
+A delivery with an `as3` block sends one accepted file to the partner as one
+AS3 message. It is the same sealed pouch going the other way: we seal it with
+our key, lock it with the partner's key, and drop it through the partner's
+night-deposit slot with one FTPS upload. The server's `226` only says the
+pouch landed in the slot. The delivery completes when the partner's signed
+receipt, waiting in their pigeonhole, quotes the exact seal fingerprint.
+
+```json
+{
+  "file_id": "<accepted file>",
+  "filename": "invoice-850.x12",
+  "as3": {
+    "destination": {
+      "address": "127.0.0.1:2121",
+      "server_name": "ftp.partner.example",
+      "mode": "explicit",
+      "user": "freightctl-edi",
+      "ca_reference": "/etc/freightctl/as3/partner-ftp-ca.pem",
+      "ca_sha256": "<sha256 of that CA file>",
+      "password_reference": "/etc/freightctl/as3/partner-ftp.password",
+      "password_sha256": "<sha256 of that password file>"
+    },
+    "directory": "/inbox",
+    "partner_route": "freightctl",
+    "from": "freightctl-files",
+    "to": "ACME-EDI",
+    "signer_certificate_reference": "/etc/freightctl/as3/our-signer.der",
+    "signer_certificate_sha256": "<sha256>",
+    "signer_key_reference": "/etc/freightctl/as3/our-signer.pkcs8",
+    "recipient_certificate_reference": "/etc/freightctl/as3/acme-decrypt.der",
+    "recipient_certificate_sha256": "<sha256>",
+    "receipt_signer_certificate_reference": "/etc/freightctl/as3/acme-receipt.der",
+    "receipt_signer_certificate_sha256": "<sha256>",
+    "envelope_profile": "",
+    "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "<sha256 of the partner's written contract>",
+      "acceptance": "ftp-226-stored",
+      "receipt": "signed-mdn-sha256-pull"
+    }
+  }
+}
+```
+
+Create it with `freightctl delivery-create --request-file <file>`. It is a
+schema 7 delivery with the profile `freightctl-as3-ftps-signed-mdn-pull-v1`.
+
+How the pieces fit together:
+
+- `destination` is the same pinned FTPS destination as an ordinary
+  [FTPS delivery](ftps.md): TLS 1.3, only the pinned CA, a password read
+  from an owner-only file whose SHA-256 is pinned. The password file must
+  hold the password alone, with no trailing newline. The address must be a
+  loopback IP, like every FTPS destination today.
+- `directory` is the partner's AS3 folder, as the partner's account sees it.
+  `/` is allowed: an account confined to a freightctl AS3 route folder sees
+  that folder as `/`.
+- `from` is our AS3 name and `to` is the partner's. They are 1 to 128
+  printable characters with no spaces or quotes, compared exactly.
+- `partner_route` is the name the partner's system files our message
+  under. With a freightctl partner it is the name of their AS3 route.
+- The Message-ID is `<delivery id@freightctl.as3>`.
+- When freightctl creates the delivery, it reads the file once and fixes the
+  SHA-256 of the signed MIME entity. That hash is the MIC the receipt must
+  quote.
+- The file is at most 4 MiB: the file, its signed entity and the envelope
+  are held in memory while one message is built.
+
+Go and PostgreSQL both check every field. Both refuse non-loopback or
+host-name addresses, relative or `..` references, unpinned material, names
+outside the AS3 alphabet, folders under `.freightctl`, a weaker envelope or
+contract, a pushed receipt, and any other protocol's fields mixed in.
+
+The message is RFC 4823 shaped: `AS3-From`, `AS3-To`, `AS3-Version: 1.0`,
+`Message-ID`, `Date`, a `Disposition-Notification-To` of the form
+`ftp://<server_name>:<port><directory>` (or `ftps://` for implicit mode), a
+request for a signed SHA-256 receipt, and the binary S/MIME envelope with no
+base64.
+
+| Step | What happens | If it fails |
+|---|---|---|
+| 1. Read | Rebuild the signed entity from the file. Its SHA-256 must equal the stored value. | Blocked |
+| 2. Seal | Sign with our pinned key and encrypt to the partner's pinned certificate. Check the partner's receipt certificate pin. | Blocked |
+| 3. Log in | Explicit or implicit TLS 1.3 that trusts only the pinned CA, then the pinned password. | Retry (`as3_receiver_unavailable`) |
+| 4. Promise | Commit `publishing` (`as3_store_intent_committed`) in PostgreSQL **before** `STOR`. | — |
+| 5. Upload | `STOR <directory>/<delivery id>.as3` from byte zero, in binary. | Ambiguous |
+| 6. Look | After `226`, read `<directory>/as3-<hash>/as3-mdn.mime`. | Ambiguous (`as3_receipt_pending`) |
+
+The receipt folder `as3-<hash>` is the first 24 hex characters of
+`sha256(partner_route + "\n" + Message-ID)`, exactly the folder a freightctl
+AS3 route files the message in. A freightctl partner writes its receipt
+before it answers `226`, so step 6 usually completes the delivery at once.
+
+After step 4, freightctl never resends on its own. A cut connection is
+`as3_store_outcome_uncertain`, and a refusal from the server after the bytes
+left (a full disk, a read-only folder) is `as3_message_refused_by_receiver`.
+Both stay ambiguous for an operator, because the partner may already hold a
+copy.
+
+**Reconcile** only reads: it logs in again and fetches the receipt. The
+delivery succeeds only if all of these hold:
+
+- the receipt is signed by the pinned partner receipt certificate;
+- its `AS3-From` is the partner's name and its `AS3-To` is ours;
+- it names our Message-ID and the partner's AS3 name as final recipient;
+- its disposition is `processed` with no error;
+- its MIC equals the stored signed-entity hash.
+
+Otherwise the delivery stays ambiguous. A missing receipt is not a failure:
+the partner may not have processed the message yet.
+
+The success receipt records the verified MDN (report and signature hashes,
+the MIC, the signer pin), the receipt path and the SHA-256 of the exact
+receipt bytes. It says the partner's durability and business acceptance are
+`unknown`. PostgreSQL re-derives the receipt path and refuses any other
+success receipt.
+
+The browser review shows the exact upload path, the receipt path, the
+Message-ID, both AS3 names, every pin and the never-resent rule before
+anyone approves the delivery.
+
+### Send proof
+
+`TestAS3DeliveryStockPureFTPDPartnerPulledSignedReceipt` (tags
+`integration as3peer`) runs against real PostgreSQL with independent review
+for every delivery.
+
+The partner is played by stock tools:
+
+- its FTP server is stock pure-ftpd 1.0.54 with TLS 1.3, run as an ordinary
+  user (`scripts/install-pureftpd-nonroot.sh` builds it from the pinned
+  upstream release);
+- its AS3 system is OpenSSL, which decrypts the uploaded message, verifies
+  our signature with our certificate alone, and signs the receipt.
+
+The journey covers:
+
+1. a sent, opened and receipted message: reconcile without the receipt
+   stays ambiguous, with it succeeds, and a repeat leaves it unchanged;
+2. receipts that must not complete a delivery: signed by a stranger, a
+   wrong MIC, an error disposition, the AS3 names not reversed, and another
+   partner's name; then the genuine receipt completes it;
+3. an upload cut by the server mid-`STOR`: ambiguous, a second Work is
+   refused, and nothing more is written;
+4. a read-only folder: the refusal is ambiguous and never retried;
+5. a swapped signing key or receipt certificate, each blocked before
+   contact, and a swapped CA, retried without upload;
+6. PostgreSQL refusing weaker definitions and invented receipts, and the
+   delivery guard refusing a forged success;
+7. freightctl sending to freightctl: an in-process AS3 route receives the
+   message, files it and its receipt in custody, and the sender completes
+   on its first Work;
+8. the FTP password never appearing in the partner's logs.
+
 ## Limits
 
-- Receiving only. freightctl does not send AS3 yet: that needs an
-  independent stock FTP server as the partner, which this machine lacks.
-- The receipt is collected by the partner (pull). freightctl does not
-  upload it to the partner's `ftp://` address.
+- Receipts move by pull in both directions. freightctl never uploads a
+  receipt to the partner's `ftp://` address, and does not accept a partner
+  pushing one to ours. A partner that only pushes receipts cannot complete
+  a sent delivery.
+- Sending is to loopback FTPS destinations only, like every FTPS delivery
+  today, and at most 4 MiB per file.
 - One trading partner per route. One file per message, and the whole
   message (at most about 8 MiB) is held in memory while it is checked.
 - SHA-256 receipts only. Unsigned, SHA-1 and MD5 receipt requests are

@@ -34,27 +34,31 @@ export function DispatchDetails({
         <code>{d.source.policy}</code>.
       </p>
       <p>
-        {e.protocol === "as1-smtps"
-          ? "AS1 email over SMTP with implicit TLS 1.3"
-          : e.protocol === "nats-jetstream"
-            ? "NATS JetStream over TLS 1.3"
-            : e.protocol === "as2"
-              ? "AS2 over HTTPS"
-              : e.protocol === "webdav"
-                ? "WebDAV"
-                : e.protocol === "ftps"
-                  ? "FTPS"
-                  : "SFTP"}{" "}
+        {e.protocol === "as3-ftps"
+          ? "AS3 over FTPS with TLS 1.3"
+          : e.protocol === "as1-smtps"
+            ? "AS1 email over SMTP with implicit TLS 1.3"
+            : e.protocol === "nats-jetstream"
+              ? "NATS JetStream over TLS 1.3"
+              : e.protocol === "as2"
+                ? "AS2 over HTTPS"
+                : e.protocol === "webdav"
+                  ? "WebDAV"
+                  : e.protocol === "ftps"
+                    ? "FTPS"
+                    : "SFTP"}{" "}
         <code>{e.user ? `${e.user}@${e.address}` : e.address}</code>.{" "}
-        {e.as1
-          ? "Exact recipient mailbox"
-          : e.jetstream
-            ? "Exact subject"
-            : e.as2
-              ? "Exact POST path"
-              : e.ftps || e.dav
-                ? "Exact final path"
-                : "Exact reserved final path"}{" "}
+        {e.as3
+          ? "Exact upload path"
+          : e.as1
+            ? "Exact recipient mailbox"
+            : e.jetstream
+              ? "Exact subject"
+              : e.as2
+                ? "Exact POST path"
+                : e.ftps || e.dav
+                  ? "Exact final path"
+                  : "Exact reserved final path"}{" "}
         <code>{e.final_path}</code>.
       </p>
       {e.jetstream ? (
@@ -69,6 +73,35 @@ export function DispatchDetails({
           contract SHA-256{" "}
           <code>{e.jetstream.receiver_contract.document_sha256}</code>.
         </p>
+      ) : null}
+      {e.as3 ? (
+        <>
+          <p>
+            From AS3 name <code>{e.as3.from}</code> to AS3 name{" "}
+            <code>{e.as3.to}</code>, Message-ID <code>{e.as3.message_id}</code>.{" "}
+            {e.as3.mode} TLS 1.3 hostname <code>{e.as3.server_name}</code>, CA
+            SHA-256 <code>{e.as3.ca_sha256}</code>, CA reference SHA-256{" "}
+            <code>{e.as3.ca_reference_sha256}</code>, password reference SHA-256{" "}
+            <code>{e.as3.password_reference_sha256}</code>.
+          </p>
+          <p>
+            Signed by certificate SHA-256{" "}
+            <code>{e.as3.signer_certificate_sha256}</code>, encrypted (
+            <code>{e.as3.envelope_profile}</code>) to certificate SHA-256{" "}
+            <code>{e.as3.recipient_certificate_sha256}</code>. Signed entity
+            SHA-256 <code>{e.as3.signed_entity_sha256}</code>.
+          </p>
+          <p>
+            The partner&apos;s server saying 226 does not finish this delivery.
+            Once the upload starts it is never resent automatically, and it
+            succeeds only when a receipt signed by certificate SHA-256{" "}
+            <code>{e.as3.receipt_signer_certificate_sha256}</code> is collected
+            from <code>{e.as3.receipt_path}</code> (the folder the
+            partner&apos;s route <code>{e.as3.partner_route}</code> names) and
+            quotes exactly the signed entity hash. Receiver contract SHA-256{" "}
+            <code>{e.as3.receiver_contract.document_sha256}</code>.
+          </p>
+        </>
       ) : null}
       {e.as1 ? (
         <>

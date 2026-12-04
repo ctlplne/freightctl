@@ -35,6 +35,7 @@ type OutboundDispatchEffect struct {
 	AS2                  *OutboundAS2Effect       `json:"as2,omitempty"`
 	JetStream            *OutboundJetStreamEffect `json:"jetstream,omitempty"`
 	AS1                  *OutboundAS1Effect       `json:"as1,omitempty"`
+	AS3                  *OutboundAS3Effect       `json:"as3,omitempty"`
 }
 
 type AS2DispatchMessage struct {
@@ -180,6 +181,40 @@ type OutboundAS1Effect struct {
 	ReceiverContract   AS1ReceiverContract `json:"receiver_contract"`
 }
 
+// AS3ReceiverContract is the partner's documented promise: their FTPS
+// server's 226 means the message is stored for their AS3 system, and they
+// leave a signed SHA-256 MDN in the agreed folder for us to collect.
+type AS3ReceiverContract struct {
+	Schema         int    `json:"schema_version"`
+	DocumentSHA256 string `json:"document_sha256"`
+	Acceptance     string `json:"acceptance"`
+	Receipt        string `json:"receipt"`
+}
+
+// OutboundAS3Effect is what a reviewer approves for an AS3 send: the
+// partner's FTPS server and account, who signs, who can decrypt, whose
+// receipt counts and where it is collected. Reference paths appear only as
+// hashes.
+type OutboundAS3Effect struct {
+	Profile               string              `json:"profile"`
+	Mode                  string              `json:"mode"`
+	ServerName            string              `json:"server_name"`
+	CASHA256              string              `json:"ca_sha256"`
+	CAReferenceHash       string              `json:"ca_reference_sha256"`
+	PasswordReferenceHash string              `json:"password_reference_sha256"`
+	From                  string              `json:"from"`
+	To                    string              `json:"to"`
+	MessageID             string              `json:"message_id"`
+	PartnerRoute          string              `json:"partner_route"`
+	ReceiptPath           string              `json:"receipt_path"`
+	SignerPin             string              `json:"signer_certificate_sha256"`
+	RecipientPin          string              `json:"recipient_certificate_sha256"`
+	ReceiptPin            string              `json:"receipt_signer_certificate_sha256"`
+	EnvelopeProfile       string              `json:"envelope_profile"`
+	SignedEntitySHA256    string              `json:"signed_entity_sha256"`
+	ReceiverContract      AS3ReceiverContract `json:"receiver_contract"`
+}
+
 type OutboundDispatchDefinition struct {
 	Schema            int                    `json:"schema_version"`
 	Author            string                 `json:"author_id"`
@@ -281,6 +316,12 @@ func (t *Transaction) OutboundDispatchReview(ctx context.Context, id string, loc
 }
 
 func validOutboundDispatchProtocol(schema int, effect OutboundDispatchEffect) bool {
+	if schema == 7 {
+		return effect.Protocol == "as3-ftps" && effect.AS3 != nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+	}
+	if effect.AS3 != nil {
+		return false
+	}
 	if schema == 6 {
 		return effect.Protocol == "as1-smtps" && effect.AS1 != nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
 	}

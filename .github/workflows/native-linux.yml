@@ -193,6 +193,19 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,cmspeer -count=1 -p 1 -race -v \
             -run '^TestNativeAS(2(DurablePreparation|HTTPDelivery|InboundCustody|InboundCallback|MessageCertificateRollover|OutboundReceiptRollover|EnvelopedDataDelivery)|1MailDropReceive|3FTPSReceive)$' ./cmd/freightctl
+      - name: AS3 sending to stock pure-ftpd with an OpenSSL partner and pulled signed receipts
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' && steps.stock_clients.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          sudo apt-get install --yes --no-install-recommends build-essential libssl-dev libsodium-dev
+          sh scripts/install-pureftpd-nonroot.sh
+          "$PWD/.cache/freightctl-pureftpd-1.0.54-nonroot/sbin/pure-ftpd" --help 2>&1 | head -1 || true
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,as3peer -count=1 -p 1 -race -v \
+            -run '^TestAS3DeliveryStockPureFTPDPartnerPulledSignedReceipt$' ./internal/api
       - name: Encrypted FTPS workflow with independent OpenPGP recipient
         if: ${{ !cancelled() && steps.aead_peer.outcome == 'success' }}
         env:

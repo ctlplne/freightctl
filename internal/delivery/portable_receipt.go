@@ -44,6 +44,10 @@ func canonicalPortableObservation(d *store.Delivery, spec *Definition) (string, 
 		receipt, err := canonicalAS1Receipt(d, spec)
 		return "as1-smtps", receipt, err
 	}
+	if spec.AS3 != nil {
+		receipt, err := canonicalAS3Receipt(d, spec)
+		return "as3-ftps", receipt, err
+	}
 	protocol := "sftp"
 	var historical struct {
 		Reconciled *bool `json:"reconciled"`

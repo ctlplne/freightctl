@@ -65,3 +65,25 @@ func TestDeliveryCLISelectsAnExactAS1Mailbox(t *testing.T) {
 		}
 	}
 }
+
+func TestDeliveryCLISelectsAnExactAS3Upload(t *testing.T) {
+	pin := func(c string) string { return strings.Repeat(c, 64) }
+	input := `{"file_id":"560c7064-e908-42b7-82a0-b45aa56c7828","filename":"invoice-850.x12","as3":{"destination":{"address":"127.0.0.1:2121","server_name":"ftp.partner.example","mode":"explicit","user":"freightctl-edi",` +
+		`"ca_reference":"/private/partner-ca.pem","ca_sha256":"` + pin("a") + `","password_reference":"/private/partner-ftp.password","password_sha256":"` + pin("9") + `"},` +
+		`"directory":"/inbox","partner_route":"freightctl","from":"FREIGHTCTL-EDI","to":"ACME-AS3","signer_certificate_reference":"/private/ours.der","signer_certificate_sha256":"` + pin("b") + `","signer_key_reference":"/private/ours.pkcs8",` +
+		`"recipient_certificate_reference":"/private/partner.der","recipient_certificate_sha256":"` + pin("c") + `","receipt_signer_certificate_reference":"/private/partner-receipt.der","receipt_signer_certificate_sha256":"` + pin("d") + `",` +
+		`"envelope_profile":"","receiver_contract":{"schema_version":1,"document_sha256":"` + pin("e") + `","acceptance":"ftp-226-stored","receipt":"signed-mdn-sha256-pull"}}}`
+	r, err := decodeDeliveryRequest(strings.NewReader(input))
+	if err != nil || r.AS3 == nil || !r.AS3.ValidRequest() || r.AS3.To != "ACME-AS3" || r.AS3.Directory != "/inbox" || r.Directory != "" {
+		t.Fatal("delivery CLI did not decode the exact AS3 profile", err)
+	}
+	for _, bad := range []string{
+		`{"as3":{"to":"ACME-AS3","to":"OTHER-AS3"}}`,
+		`{"as3":{"destination":{"password":"inline-secret"}}}`,
+		`{"as3":{"receiver_contract":{"receipt":"signed-mdn-sha256-pull","receipt":"unsigned-mdn"}}}`,
+	} {
+		if _, err := decodeDeliveryRequest(strings.NewReader(bad)); err == nil {
+			t.Error("delivery CLI admitted ambiguous or inline AS3 authority:", bad)
+		}
+	}
+}

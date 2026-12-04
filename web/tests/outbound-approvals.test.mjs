@@ -448,6 +448,106 @@ test("AS1 review decodes one exact mailbox and message and refuses weaker receip
   }
 });
 
+test("AS3 review decodes one exact upload and receipt folder and refuses weaker receipts", () => {
+  const folder = (id, route = "freightctl") =>
+    createHash("sha256")
+      .update(`${route}\n<${id}@freightctl.as3>`)
+      .digest("hex")
+      .slice(0, 24);
+  const as3 = () => {
+    const f = fresh("direct");
+    const d = f.preview.definition;
+    d.schema_version = 7;
+    const e = d.effect;
+    e.protocol = "as3-ftps";
+    e.address = "127.0.0.1:2121";
+    e.user = "freightctl-edi";
+    e.directory = "/inbox";
+    e.final_path = `/inbox/${d.delivery_id}.as3`;
+    e.host_fingerprint = "";
+    e.key_fingerprint = "";
+    e.key_reference_sha256 = "";
+    e.recipient_fingerprint = "";
+    delete e.encryption;
+    delete e.workflow_binding;
+    e.as3 = {
+      profile: "freightctl-as3-ftps-signed-mdn-pull-v1",
+      mode: "explicit",
+      server_name: "127.0.0.1",
+      ca_sha256: "a".repeat(64),
+      ca_reference_sha256: "b".repeat(64),
+      password_reference_sha256: "9".repeat(64),
+      from: "FREIGHTCTL-EDI",
+      to: "ACME-AS3",
+      message_id: `<${d.delivery_id}@freightctl.as3>`,
+      partner_route: "freightctl",
+      receipt_path: `/inbox/as3-${folder(d.delivery_id)}/as3-mdn.mime`,
+      signer_certificate_sha256: "c".repeat(64),
+      recipient_certificate_sha256: "d".repeat(64),
+      receipt_signer_certificate_sha256: "e".repeat(64),
+      envelope_profile: "as2-authentically-enveloped-signed-mime-v1",
+      signed_entity_sha256: "f".repeat(64),
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: "1".repeat(64),
+        acceptance: "ftp-226-stored",
+        receipt: "signed-mdn-sha256-pull",
+      },
+    };
+    return d;
+  };
+  const d = as3();
+  assert.deepEqual(asDispatchDefinition(d), d);
+  const html = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: asDispatchDefinition(d) }),
+  );
+  for (const expected of [
+    "AS3 over FTPS with TLS 1.3",
+    "Exact upload path",
+    `/inbox/${d.delivery_id}.as3`,
+    "ACME-AS3",
+    `${d.delivery_id}@freightctl.as3`,
+    "is never resent automatically",
+    `as3-${folder(d.delivery_id)}/as3-mdn.mime`,
+  ])
+    assert.ok(html.includes(expected), expected);
+  // A partner account confined to its route folder sees it as "/".
+  const confined = as3();
+  confined.effect.directory = "/";
+  confined.effect.final_path = `/${confined.delivery_id}.as3`;
+  confined.effect.as3.receipt_path = `/as3-${folder(confined.delivery_id)}/as3-mdn.mime`;
+  assert.deepEqual(asDispatchDefinition(confined), confined);
+  const refused = [
+    (d) => (d.schema_version = 6),
+    (d) => (d.effect.final_path = "/inbox/other.as3"),
+    (d) => (d.effect.address = "192.0.2.10:21"),
+    (d) => (d.effect.address = "0.0.0.0:21"),
+    (d) => (d.effect.as3.mode = "plain"),
+    (d) => (d.effect.as3.to = "ACME AS3"),
+    (d) => (d.effect.as3.from = '"FREIGHTCTL"'),
+    (d) => (d.effect.as3.message_id = "<other@freightctl.as3>"),
+    (d) => (d.effect.as3.partner_route = "Freightctl"),
+    (d) => (d.effect.as3.partner_route = "acme"),
+    (d) =>
+      (d.effect.as3.receipt_path = `/inbox/as3-${folder(d.delivery_id, "acme")}/as3-mdn.mime`),
+    (d) => (d.effect.as3.receipt_path = "/inbox/as3-forged/as3-mdn.mime"),
+    (d) => (d.effect.directory = "/.freightctl/inbox"),
+    (d) => (d.effect.directory = "/inbox/../x"),
+    (d) => (d.effect.as3.envelope_profile = "des-ede3-cbc"),
+    (d) => (d.effect.as3.receiver_contract.receipt = "signed-mdn-sha256"),
+    (d) => (d.effect.as3.receiver_contract.acceptance = "business-accepted"),
+    (d) => (d.effect.as3.password_reference = "/private/password"),
+    (d) => (d.effect.recipient_fingerprint = "a".repeat(64)),
+    (d) => (d.effect.as1 = {}),
+    (d) => (d.effect.protocol = "ftps"),
+  ];
+  for (const change of refused) {
+    const bad = as3();
+    change(bad);
+    assert.throws(() => asDispatchDefinition(bad), String(change));
+  }
+});
+
 test("DAV review preserves fixed Go hashes and refuses mixed,private or weaker contracts", async () => {
   const fixtures = JSON.parse(
     await readFile(

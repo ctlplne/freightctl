@@ -167,33 +167,43 @@ func as1Message(d *store.Delivery, spec *Definition, envelope []byte, now time.T
 // as1Seal reads the pinned signing and encryption material and seals the
 // entity. A changed file or pin blocks the send.
 func as1Seal(a *AS1Definition, entity []byte, now time.Time) ([]byte, as2.MessageObservation, error) {
-	signer, err := secure.ReadSecret(a.SignerCertificate, secure.MaxAS2Certificate)
+	return sealEDI(a.SignerCertificate, a.SignerCertificateSHA256, a.SignerKey, a.RecipientCertificate, a.RecipientCertificateSHA256, a.EnvelopeProfile, entity, now)
+}
+
+// sealEDI signs a file entity with our pinned key and encrypts it to the
+// partner's pinned certificate: the same S/MIME pouch for AS1 and AS3.
+func sealEDI(signerCertificate, signerPin, signerKey, recipientCertificate, recipientPin string, profile secure.AS2EnvelopeProfile, entity []byte, now time.Time) ([]byte, as2.MessageObservation, error) {
+	signer, err := secure.ReadSecret(signerCertificate, secure.MaxAS2Certificate)
 	if err != nil {
 		return nil, as2.MessageObservation{}, err
 	}
 	defer signer.Close()
-	key, err := secure.ReadSecret(a.SignerKey, secure.MaxAS2PrivateKey)
+	key, err := secure.ReadSecret(signerKey, secure.MaxAS2PrivateKey)
 	if err != nil {
 		return nil, as2.MessageObservation{}, err
 	}
 	defer key.Close()
-	recipient, err := secure.ReadSecret(a.RecipientCertificate, secure.MaxAS2Certificate)
+	recipient, err := secure.ReadSecret(recipientCertificate, secure.MaxAS2Certificate)
 	if err != nil {
 		return nil, as2.MessageObservation{}, err
 	}
 	defer recipient.Close()
-	return as2.SealEncryptedMessage(as2.MessageRequest{Schema: 1, RecipientPin: a.RecipientCertificateSHA256, SignerPin: a.SignerCertificateSHA256, EnvelopeProfile: a.EnvelopeProfile},
+	return as2.SealEncryptedMessage(as2.MessageRequest{Schema: 1, RecipientPin: recipientPin, SignerPin: signerPin, EnvelopeProfile: profile},
 		entity, recipient.Bytes, key.Bytes, signer.Bytes, now)
 }
 
 // as1ReceiptCertificate reads the partner's receipt certificate and checks
 // its pin, so a send never starts when its receipt could not be verified.
 func as1ReceiptCertificate(a *AS1Definition) (*secure.Secret, error) {
-	cert, err := secure.ReadSecret(a.ReceiptSignerCertificate, secure.MaxAS2Certificate)
+	return pinnedCertificate(a.ReceiptSignerCertificate, a.ReceiptSignerCertificateSHA256)
+}
+
+func pinnedCertificate(reference, pin string) (*secure.Secret, error) {
+	cert, err := secure.ReadSecret(reference, secure.MaxAS2Certificate)
 	if err != nil {
 		return nil, err
 	}
-	if !secure.EqualString(secure.Digest(cert.Bytes), a.ReceiptSignerCertificateSHA256) {
+	if !secure.EqualString(secure.Digest(cert.Bytes), pin) {
 		cert.Close()
 		return nil, errAS1Material
 	}

@@ -36,6 +36,7 @@ type Request struct {
 	AS2            *AS2Selection        `json:"as2,omitempty"`
 	JetStream      *JetStreamDefinition `json:"jetstream,omitempty"`
 	AS1            *AS1Definition       `json:"as1,omitempty"`
+	AS3            *AS3Definition       `json:"as3,omitempty"`
 }
 type Definition struct {
 	Schema         int                          `json:"schema_version"`
@@ -55,6 +56,7 @@ type Definition struct {
 	AS2            *AS2Definition               `json:"as2,omitempty"`
 	JetStream      *JetStreamDefinition         `json:"jetstream,omitempty"`
 	AS1            *AS1Definition               `json:"as1,omitempty"`
+	AS3            *AS3Definition               `json:"as3,omitempty"`
 }
 type Result struct {
 	Delivery *store.Delivery `json:"delivery"`
@@ -87,10 +89,10 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 	if !keyPattern.MatchString(key) || !store.ValidID(r.FileID) || !namePattern.MatchString(r.Filename) {
 		return nil, ErrInput
 	}
-	// A JetStream message has a subject and an AS1 message a mailbox, not a
-	// directory.
+	// A JetStream message has a subject, an AS1 message a mailbox and an AS3
+	// message its own partner folder, not a directory.
 	directory := ""
-	if r.JetStream == nil && r.AS1 == nil {
+	if r.JetStream == nil && r.AS1 == nil && r.AS3 == nil {
 		canonical, err := vpath.Canonical(r.Directory)
 		if err != nil || canonical != r.Directory || vpath.ControlPath(canonical) {
 			return nil, ErrInput
@@ -118,7 +120,7 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 	if err != nil {
 		return nil, err
 	}
-	if file.Size > s.Custody.MaxFile || (r.JetStream != nil && file.Size > maxJetStreamFile) || (r.AS1 != nil && file.Size > maxAS1File) {
+	if file.Size > s.Custody.MaxFile || (r.JetStream != nil && file.Size > maxJetStreamFile) || (r.AS1 != nil && file.Size > maxAS1File) || (r.AS3 != nil && file.Size > maxAS3File) {
 		return nil, store.ErrLimit
 	}
 	if s.Custody.Disk == nil {
@@ -147,6 +149,13 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 			return nil, err
 		}
 		definition.Schema, definition.AS1 = 6, &copy
+	}
+	if r.AS3 != nil {
+		copy := *r.AS3
+		if copy.SignedEntitySHA256, err = s.as1EntityDigest(ctx, scope, *file, r.Filename); err != nil {
+			return nil, err
+		}
+		definition.Schema, definition.AS3 = 7, &copy
 	}
 	return s.saveDraft(ctx, t, key, definition)
 }
@@ -249,6 +258,12 @@ func scopedDelivery(ctx context.Context, t *store.Transaction, id string, lock b
 }
 
 func requestDestination(r Request) (secure.SSHDestination, *FTPSDefinition, error) {
+	if r.AS3 != nil {
+		if r.FTPS != nil || r.DAV != nil || r.AS2 != nil || r.JetStream != nil || r.AS1 != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !ValidFTPSFilename(r.Filename) || !r.AS3.ValidRequest() {
+			return secure.SSHDestination{}, nil, ErrInput
+		}
+		return secure.SSHDestination{}, nil, nil
+	}
 	if r.AS1 != nil {
 		if r.FTPS != nil || r.DAV != nil || r.AS2 != nil || r.JetStream != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !ValidFTPSFilename(r.Filename) || !r.AS1.ValidRequest() {
 			return secure.SSHDestination{}, nil, ErrInput

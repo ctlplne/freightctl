@@ -25,7 +25,14 @@ export interface WorkflowBinding {
   connection_hash: string;
 }
 export interface DispatchEffect {
-  protocol: "sftp" | "ftps" | "webdav" | "as2" | "nats-jetstream" | "as1-smtps";
+  protocol:
+    | "sftp"
+    | "ftps"
+    | "webdav"
+    | "as2"
+    | "nats-jetstream"
+    | "as1-smtps"
+    | "as3-ftps";
   address: string;
   user: string;
   directory: string;
@@ -42,6 +49,31 @@ export interface DispatchEffect {
   as2?: AS2ReviewEffect;
   jetstream?: JetStreamReviewEffect;
   as1?: AS1ReviewEffect;
+  as3?: AS3ReviewEffect;
+}
+export interface AS3ReviewEffect {
+  profile: "freightctl-as3-ftps-signed-mdn-pull-v1";
+  mode: "explicit" | "implicit";
+  server_name: string;
+  ca_sha256: string;
+  ca_reference_sha256: string;
+  password_reference_sha256: string;
+  from: string;
+  to: string;
+  message_id: string;
+  partner_route: string;
+  receipt_path: string;
+  signer_certificate_sha256: string;
+  recipient_certificate_sha256: string;
+  receipt_signer_certificate_sha256: string;
+  envelope_profile: string;
+  signed_entity_sha256: string;
+  receiver_contract: {
+    schema_version: 1;
+    document_sha256: string;
+    acceptance: "ftp-226-stored";
+    receipt: "signed-mdn-sha256-pull";
+  };
 }
 export interface AS1ReviewEffect {
   profile: "freightctl-as1-smtps-signed-mdn-v1";
@@ -159,7 +191,7 @@ export interface DispatchSelection {
   reviewer_id: string;
 }
 export interface DispatchDefinition {
-  schema_version: 1 | 2 | 3 | 4 | 5 | 6;
+  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   author_id: string;
   authority_revision: number;
   reviewer_id: string;
@@ -639,6 +671,131 @@ function as1Effect(
   };
 }
 
+// One AS3 message per delivery, stored with STOR on the partner's FTPS
+// server. Only a receipt signed by the partner's pinned receipt certificate,
+// collected from the folder the partner's route names, can complete it. The
+// browser recomputes that folder rather than trusting it.
+const as3Name = /^[A-Za-z0-9!#$%&'*+./=?^_`{|}~-]{1,128}$/;
+function as3Effect(
+  o: Record<string, unknown>,
+  deliveryID: string,
+): DispatchEffect {
+  exact(o, [
+    "protocol",
+    "address",
+    "user",
+    "directory",
+    "filename",
+    "final_path",
+    "host_fingerprint",
+    "key_fingerprint",
+    "key_reference_sha256",
+    "recipient_fingerprint",
+    "as3",
+  ]);
+  const a = object(o.as3),
+    c = object(a.receiver_contract);
+  exact(a, [
+    "profile",
+    "mode",
+    "server_name",
+    "ca_sha256",
+    "ca_reference_sha256",
+    "password_reference_sha256",
+    "from",
+    "to",
+    "message_id",
+    "partner_route",
+    "receipt_path",
+    "signer_certificate_sha256",
+    "recipient_certificate_sha256",
+    "receipt_signer_certificate_sha256",
+    "envelope_profile",
+    "signed_entity_sha256",
+    "receiver_contract",
+  ]);
+  exact(c, ["schema_version", "document_sha256", "acceptance", "receipt"]);
+  const directory = ftpsPath(o, "directory", 512),
+    filename = text(o, "filename", 128),
+    address = text(o, "address", 128),
+    user = text(o, "user", 256),
+    serverName = text(a, "server_name", 253),
+    from = text(a, "from", 128),
+    to = text(a, "to", 128),
+    route = text(a, "partner_route", 64),
+    envelope = text(a, "envelope_profile", 64),
+    messageID = "<" + deliveryID + "@freightctl.as3>",
+    base = directory === "/" ? "" : directory,
+    folder = digestBytes(
+      new TextEncoder().encode(route + "\n" + messageID),
+    ).slice(0, 24);
+  if (
+    a.profile !== "freightctl-as3-ftps-signed-mdn-pull-v1" ||
+    (a.mode !== "explicit" && a.mode !== "implicit") ||
+    /[\/\\ ]/.test(serverName) ||
+    !/^(127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|\[::1\]):[0-9]{1,5}$/.test(
+      address,
+    ) ||
+    /[\u0000-\u001f\u007f]/.test(user) ||
+    !as3Name.test(from) ||
+    !as3Name.test(to) ||
+    !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(route) ||
+    a.message_id !== messageID ||
+    o.final_path !== `${base}/${deliveryID}.as3` ||
+    a.receipt_path !== `${base}/as3-${folder}/as3-mdn.mime` ||
+    !as1Envelopes.includes(envelope) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(filename) ||
+    o.host_fingerprint !== "" ||
+    o.key_fingerprint !== "" ||
+    o.key_reference_sha256 !== "" ||
+    o.recipient_fingerprint !== "" ||
+    c.schema_version !== 1 ||
+    c.acceptance !== "ftp-226-stored" ||
+    c.receipt !== "signed-mdn-sha256-pull"
+  )
+    bad();
+  validatePinnedHTTPSAddress(address);
+  return {
+    protocol: "as3-ftps",
+    address,
+    user,
+    directory,
+    filename,
+    final_path: `${base}/${deliveryID}.as3`,
+    host_fingerprint: "",
+    key_fingerprint: "",
+    key_reference_sha256: "",
+    recipient_fingerprint: "",
+    as3: {
+      profile: "freightctl-as3-ftps-signed-mdn-pull-v1",
+      mode: a.mode,
+      server_name: serverName,
+      ca_sha256: hash(a, "ca_sha256"),
+      ca_reference_sha256: hash(a, "ca_reference_sha256"),
+      password_reference_sha256: hash(a, "password_reference_sha256"),
+      from,
+      to,
+      message_id: messageID,
+      partner_route: route,
+      receipt_path: `${base}/as3-${folder}/as3-mdn.mime`,
+      signer_certificate_sha256: hash(a, "signer_certificate_sha256"),
+      recipient_certificate_sha256: hash(a, "recipient_certificate_sha256"),
+      receipt_signer_certificate_sha256: hash(
+        a,
+        "receipt_signer_certificate_sha256",
+      ),
+      envelope_profile: envelope,
+      signed_entity_sha256: hash(a, "signed_entity_sha256"),
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: hash(c, "document_sha256"),
+        acceptance: "ftp-226-stored",
+        receipt: "signed-mdn-sha256-pull",
+      },
+    },
+  };
+}
+
 function davEffect(
   o: Record<string, unknown>,
   deliveryID: string,
@@ -981,6 +1138,8 @@ function as2TimeBoundary(value: string): boolean {
 }
 function effect(v: unknown, deliveryID: string): DispatchEffect {
   const o = object(v);
+  if (o.protocol === "as3-ftps") return as3Effect(o, deliveryID);
+  if (o.as3 !== undefined) bad();
   if (o.protocol === "as1-smtps") return as1Effect(o, deliveryID);
   if (o.as1 !== undefined) bad();
   if (o.protocol === "nats-jetstream") return jetstreamEffect(o, deliveryID);
@@ -1068,7 +1227,9 @@ export function asDispatchDefinition(v: unknown): DispatchDefinition {
       schema !== 3 &&
       schema !== 4 &&
       schema !== 5 &&
-      schema !== 6) ||
+      schema !== 6 &&
+      schema !== 7) ||
+    (schema === 7) !== (fx.protocol === "as3-ftps") ||
     (schema === 6) !== (fx.protocol === "as1-smtps") ||
     (schema === 5) !== (fx.protocol === "nats-jetstream") ||
     (schema === 2) !== (fx.protocol === "ftps") ||
