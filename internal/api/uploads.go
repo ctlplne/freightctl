@@ -81,6 +81,21 @@ func uploadBodyRequest(r *http.Request) bool {
 	return len(p) == 8 && p[0] == "" && p[1] == "v1" && p[2] == "tenants" && p[4] == "partners" && p[6] == "uploads" && p[7] != ""
 }
 
+// downloadRangeSlots bounds ranged file reads in flight. Each holds one
+// 256 KiB read window, not the range, so the pool bounds connections and
+// authority checks rather than memory.
+const downloadRangeSlots = 16
+
+// downloadRangeRequest is a ranged GET of one file revision: a lane of an
+// accelerated download, or any client resuming a download.
+func downloadRangeRequest(r *http.Request) bool {
+	if r.Method != http.MethodGet || len(r.Header.Values("Range")) == 0 {
+		return false
+	}
+	p := strings.Split(r.URL.Path, "/")
+	return len(p) == 8 && p[0] == "" && p[1] == "v1" && p[2] == "tenants" && p[4] == "partners" && p[6] == "files" && p[7] != ""
+}
+
 // takeLane admits one more concurrent body for this credential, or says no.
 func (s *Server) takeLane(key string) (func(), bool) {
 	s.laneMu.Lock()

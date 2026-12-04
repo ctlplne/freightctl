@@ -164,8 +164,8 @@ the lossy one. Every run ended with the server accepting exactly its bytes.
 
 ## Limits
 
-- Upload direction only. Accelerated download (parallel ranged reads) is not
-  implemented.
+- This page covers uploads. Downloads use the same controller through
+  parallel ranged reads: see [Accelerated download](accelerated-download.md).
 - The session ceiling is the upload ticket's 1 GiB. The 100 GiB resumable and
   1 TiB streaming gates remain open.
 - Segments are kept as separate staged objects until completion assembles

@@ -5,6 +5,17 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F720](docs/qualification/evidence/F720-accelerated-download-wan.json) adds
+accelerated download ([Accelerated download](docs/accelerated-download.md)):
+the same vans now drive the other way. Each lane asks for one numbered box of
+the file (a byte range pinned to the exact revision), the receiver ticks it
+off in a journal once it is safely on disk, and the file appears under its
+name only when the whole thing hashes to the server's SHA-256. A receiver's
+kernel cannot see the road's queue, so a tiny probe request three times a
+second measures it. Through a 100 ms, 1% loss link: 9.7 Mbit/s against stock
+curl's 2.3 and one lane's 1.8; a CUBIC flow that was there first kept 0.88x of
+its share; on a clean link 0.87x of one lane. Real WAN paths remain.
+
 [F719](docs/qualification/evidence/F719-secure-mail.json) starts secure
 mail from an ordinary mail client ([Secure mail](docs/secure-mail.md)). Think of
 a front desk that will not let parcels leave in a courier's bag: each

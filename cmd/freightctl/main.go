@@ -62,6 +62,8 @@ func run(args []string) error {
 		return runTransferCanary(args[1:], os.Stdout)
 	case "accelerated-upload":
 		return runAcceleratedUpload(args[1:], os.Stdout, os.Stderr)
+	case "accelerated-download":
+		return runAcceleratedDownload(args[1:], os.Stdout, os.Stderr)
 	case "transfer-load":
 		return runTransferLoad(args[1:], os.Stdout)
 	case "rogue-evaluate":

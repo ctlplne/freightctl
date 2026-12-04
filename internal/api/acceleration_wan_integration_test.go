@@ -21,6 +21,8 @@ import (
 
 	"github.com/ctlplne/freightctl/internal/accel"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/store"
 )
 
 // The WAN benchmark sends real files from a stock Linux container whose
@@ -123,7 +125,25 @@ func competitorMbit(log string, from, to float64) (float64, int) {
 	return sum / float64(n), n
 }
 
-func TestAcceleratedUploadWANBenchmarkLossLatencyCPUAndCompetingTraffic(t *testing.T) {
+// wanEnv is one benchmark's task-owned world: a freightctl listener on the
+// host with the serve command's timeouts, a stock iperf3 sink, a socat relay
+// in front of the listener and the shaped client, all on one labelled
+// Docker network that is removed afterwards.
+type wanEnv struct {
+	ctx                                    context.Context
+	s                                      *custody.Service
+	scope                                  store.Scope
+	token                                  *secure.Secret
+	id, work, sink, client, relay, relayIP string
+	clientIP                               string
+	port                                   int
+	payload, small                         []byte
+	digest, smallDigest                    string
+	exe                                    func(args ...string) (string, error)
+}
+
+func startWAN(t *testing.T) *wanEnv {
+	t.Helper()
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Fatal("the WAN benchmark needs Docker for its task-owned shaped client")
 	}
@@ -131,7 +151,7 @@ func TestAcceleratedUploadWANBenchmarkLossLatencyCPUAndCompetingTraffic(t *testi
 		t.Fatal("the WAN benchmark needs openssl for its listener certificate")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Minute)
-	defer cancel()
+	t.Cleanup(cancel)
 	s, scope, token, _ := browserAPI(t, 600*time.Second)
 	s.MaxFile, s.MaxStored = 256<<20, 8<<30
 	id := secure.NewID()[:8]
@@ -216,7 +236,7 @@ func TestAcceleratedUploadWANBenchmarkLossLatencyCPUAndCompetingTraffic(t *testi
 	// listener is unshaped and carries over 90 Mbit/s.
 	relay := prefix + "-relay"
 	if out, err := wanDocker(ctx, "run", "-d", "--rm", "--name", relay, "--label", label, "--network", network, "--add-host", addHost, "--memory", "256m", "--cpus", "1",
-		image, "socat", fmt.Sprintf("TCP-LISTEN:%d,fork,reuseaddr", port), fmt.Sprintf("TCP:freightctl.test:%d", port)); err != nil {
+		"--cap-add", "NET_ADMIN", image, "socat", fmt.Sprintf("TCP-LISTEN:%d,fork,reuseaddr", port), fmt.Sprintf("TCP:freightctl.test:%d", port)); err != nil {
 		t.Fatal(out, err)
 	}
 	t.Cleanup(func() { wanDocker(context.Background(), "rm", "-f", relay) })
@@ -232,11 +252,22 @@ func TestAcceleratedUploadWANBenchmarkLossLatencyCPUAndCompetingTraffic(t *testi
 	exe := func(args ...string) (string, error) {
 		return wanDocker(ctx, append([]string{"exec", client}, args...)...)
 	}
+	clientIP, err := wanDocker(ctx, "inspect", "-f", "{{(index .NetworkSettings.Networks \""+network+"\").IPAddress}}", client)
+	if err != nil || net.ParseIP(clientIP) == nil {
+		t.Fatal(clientIP, err)
+	}
 	// netem must see real 1500-byte packets, not 64 KiB offload batches, or
 	// "1% loss" would drop whole bursts.
 	if out, err := exe("ethtool", "-K", "eth0", "tso", "off", "gso", "off", "gro", "off"); err != nil {
 		t.Fatal(out, err)
 	}
+	return &wanEnv{ctx: ctx, s: s, scope: scope, token: token, id: id, work: work, sink: sink, client: client, relay: relay, relayIP: relayIP, clientIP: clientIP,
+		port: port, payload: payload, small: small, digest: digest, smallDigest: smallDigest, exe: exe}
+}
+
+func TestAcceleratedUploadWANBenchmarkLossLatencyCPUAndCompetingTraffic(t *testing.T) {
+	e := startWAN(t)
+	ctx, s, scope, token, id, work, sink, client, port, small, digest, smallDigest, exe := e.ctx, e.s, e.scope, e.token, e.id, e.work, e.sink, e.client, e.port, e.small, e.digest, e.smallDigest, e.exe
 	report := wanReport{Host: runtime.GOOS + "/" + runtime.GOARCH, PayloadBytes: wanPayload, PayloadSHA256: digest, SegmentBytes: 4 << 20}
 	// The report is written even when a check fails, so a red run still
 	// shows what each sender and the controller did.

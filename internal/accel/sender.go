@@ -150,23 +150,12 @@ func Send(ctx context.Context, o Options) (*Result, error) {
 	if o.Tick <= 0 {
 		o.Tick = time.Second
 	}
-	cfg := secure.TLSConfig()
-	if len(o.CAPEM) > 0 {
-		if cfg, err = secure.TLSConfigWithRoots(o.CAPEM); err != nil {
-			r.Stage, r.Refusal = "input", "invalid_ca_bundle"
-			return r, err
-		}
+	newT, err := laneTransports(o.CAPEM)
+	if err != nil {
+		r.Stage, r.Refusal = "input", "invalid_ca_bundle"
+		return r, err
 	}
-	// Each lane is exactly one TCP connection speaking HTTP/1.1: HTTP/2
-	// would multiplex every lane onto one connection and one congestion
-	// window, which is the very limit lanes exist to avoid.
-	protocols := new(http.Protocols)
-	protocols.SetHTTP1(true)
-	s := &sender{o: o, result: r, prefix: strings.TrimSuffix(o.Base, "/") + "/v1/tenants/" + o.Tenant + "/partners/" + o.Partner, tries: map[int64]int{}, ctrl: NewController(o.MaxLanes)}
-	s.newT = func(dial func(context.Context, string, string) (net.Conn, error)) *http.Transport {
-		return &http.Transport{TLSClientConfig: cfg.Clone(), Protocols: protocols, DialContext: dial, Proxy: nil, DisableCompression: true,
-			MaxConnsPerHost: 1, MaxIdleConnsPerHost: 1, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 30 * time.Second, ResponseHeaderTimeout: 120 * time.Second}
-	}
+	s := &sender{o: o, result: r, prefix: strings.TrimSuffix(o.Base, "/") + "/v1/tenants/" + o.Tenant + "/partners/" + o.Partner, tries: map[int64]int{}, ctrl: NewController(o.MaxLanes), newT: newT}
 	s.cond = sync.NewCond(&s.mu)
 	start := time.Now()
 	defer func() {
@@ -205,18 +194,45 @@ func Send(ctx context.Context, o Options) (*Result, error) {
 	return r, s.complete(ctx, control)
 }
 
-func millis(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
+// laneTransports returns a constructor for one lane's transport: TLS 1.3
+// with the system roots plus capem, and exactly one TCP connection speaking
+// HTTP/1.1. HTTP/2 would multiplex every lane onto one connection and one
+// congestion window, which is the very limit lanes exist to avoid.
+func laneTransports(capem []byte) (func(dial func(context.Context, string, string) (net.Conn, error)) *http.Transport, error) {
+	cfg := secure.TLSConfig()
+	if len(capem) > 0 {
+		var err error
+		if cfg, err = secure.TLSConfigWithRoots(capem); err != nil {
+			return nil, err
+		}
+	}
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	return func(dial func(context.Context, string, string) (net.Conn, error)) *http.Transport {
+		return &http.Transport{TLSClientConfig: cfg.Clone(), Protocols: protocols, DialContext: dial, Proxy: nil, DisableCompression: true,
+			MaxConnsPerHost: 1, MaxIdleConnsPerHost: 1, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 30 * time.Second, ResponseHeaderTimeout: 120 * time.Second}
+	}, nil
+}
 
-func (s *sender) newLane(n int) *lane {
+// newLaneClient makes one lane: an HTTP client over exactly one connection,
+// which it remembers so the kernel can be asked about it.
+func newLaneClient(n int, newT func(dial func(context.Context, string, string) (net.Conn, error)) *http.Transport) *lane {
 	l := &lane{n: n}
 	dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
-	l.client = &http.Client{Transport: s.newT(func(ctx context.Context, network, addr string) (net.Conn, error) {
+	l.client = &http.Client{Transport: newT(func(ctx context.Context, network, addr string) (net.Conn, error) {
 		c, err := dialer.DialContext(ctx, network, addr)
 		if tc, ok := c.(*net.TCPConn); ok && err == nil {
 			l.conn.Store(tc)
 		}
 		return c, err
 	}), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return l
+}
+
+func millis(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
+
+func (s *sender) newLane(n int) *lane {
+	l := newLaneClient(n, s.newT)
 	s.lanes = append(s.lanes, l)
 	return l
 }
