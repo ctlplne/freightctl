@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,5 +70,29 @@ func TestMoveSentKeepsEarlierFiles(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(filepath.Join(dir, agentSentFolder)); len(entries) != 2 {
 		t.Fatal("sent folder", entries)
+	}
+}
+
+func TestAgentRestartStatusAndReleaseRecord(t *testing.T) {
+	if exitStatus(errAgentRestart) != 75 || exitStatus(fmt.Errorf("wrapped: %w", errAgentRestart)) != 75 || exitStatus(errAgentRefused) != 1 {
+		t.Fatal("exit status")
+	}
+	dir := t.TempDir()
+	if r, err := readInstalled(dir); err != nil || r.Release != 0 {
+		t.Fatal("no record", r, err)
+	}
+	if err := replaceFile(dir, agentReleaseName, []byte(`{"release":3,"version":"v3","file":"freightctl","sha256":"ab"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := readInstalled(dir); err != nil || r.Release != 3 {
+		t.Fatal("record", r, err)
+	}
+	for _, bad := range []string{`{"release":0}`, `{"release":2,"extra":1}`, `not json`} {
+		if err := replaceFile(dir, agentReleaseName, []byte(bad)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readInstalled(dir); err == nil {
+			t.Fatal("accepted", bad)
+		}
 	}
 }

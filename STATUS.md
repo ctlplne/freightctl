@@ -5,6 +5,21 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F711](docs/qualification/evidence/F711-agent-signed-updates.json) gives remote
+agents [signed updates](docs/agents.md#signed-updates). The release builder
+seals each release with an Ed25519 key; the agent host's operator keeps a
+copy of the seal from enrollment, so the server is only the post office: it
+carries the sealed manifest and the program but cannot forge either. The
+agent installs a release only if the seal matches, the platform is its own,
+the number is higher than the release it already runs, and the downloaded
+bytes hash to the sealed digest; it then swings its `current` link over in
+one step and exits with status 75 so its service manager starts the new
+program. The real agent turned away a foreign seal, swapped bytes, another
+platform and a garbage manifest without changing anything, installed
+release 2 and came back as release 2, then refused the genuine release 1 as
+a downgrade. Service packaging, a browser view, recurring jobs and separate
+Linux and Windows agent hosts remain, so E-AGENT stays implementing.
+
 [F710](docs/qualification/evidence/F710-remote-agent-jobs.json) gives remote
 agents work to do ([jobs](docs/agents.md#jobs)): collect a local folder into
 custody, or deliver a custody file into a local folder. The agent host's

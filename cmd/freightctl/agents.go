@@ -14,7 +14,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -239,6 +238,7 @@ func runAgentEnroll(args []string, stdout, stderr io.Writer) error {
 	caFile := f.String("ca-file", "", "PEM CA bundle trusted for the listener, in addition to system roots; copied into the state directory")
 	enrollment := f.String("enrollment-file", "", "protected file from agent-enrollment-create")
 	stateDir := f.String("state-dir", "", "new private directory for the agent's credential and configuration")
+	releaseKey := f.String("release-key-file", "", "Ed25519 public key (PEM) whose signed releases this agent installs; copied into the state directory")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -280,6 +280,23 @@ func runAgentEnroll(args []string, stdout, stderr io.Writer) error {
 				return errors.New("state directory holds a different CA bundle from an earlier attempt")
 			}
 		} else if err = writePrivateFile(ca, pem); err != nil {
+			return err
+		}
+	}
+	if *releaseKey != "" {
+		pem, err := os.ReadFile(*releaseKey)
+		if err != nil {
+			return err
+		}
+		if _, err = secure.ParseAgentReleaseKey(pem); err != nil {
+			return errors.New("--release-key-file must hold one PEM Ed25519 public key")
+		}
+		pinned := filepath.Join(*stateDir, agentReleaseKeyName)
+		if existing, err := os.ReadFile(pinned); err == nil {
+			if !bytes.Equal(existing, pem) {
+				return errors.New("state directory holds a different release key from an earlier attempt")
+			}
+		} else if err = writePrivateFile(pinned, pem); err != nil {
 			return err
 		}
 	}
@@ -349,6 +366,9 @@ type agentRun struct {
 	running     atomic.Int32   // jobs in progress
 	jobs        sync.WaitGroup // their goroutines
 	wake        chan struct{}  // a job finished: lease more
+	restart     atomic.Bool    // a new release is installed: finish and exit 75
+	// startRelease is the installed release when this process started.
+	startRelease int64
 }
 
 func runAgent(args []string, stdout, stderr io.Writer) error {
@@ -398,18 +418,30 @@ func runAgent(args []string, stdout, stderr io.Writer) error {
 	if *maxFile < 1 {
 		return errors.New("--max-file-bytes must be positive")
 	}
+	installed, err := readInstalled(*stateDir)
+	if err != nil {
+		return err
+	}
 	a := &agentRun{client: client, dir: *stateDir, interval: *interval, started: time.Now().UTC(), log: slog.New(slog.NewJSONHandler(stderr, nil)),
-		folders: folders, maxFile: *maxFile, wake: make(chan struct{}, 1)}
+		folders: folders, maxFile: *maxFile, wake: make(chan struct{}, 1), startRelease: installed.Release}
 	names := make([]string, 0, len(folders))
 	for name := range folders {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	a.log.Info("agent started", "agent_id", config.AgentID, "server", config.Server, "interval_seconds", int(interval.Seconds()), "folders", names)
+	a.log.Info("agent started", "agent_id", config.AgentID, "server", config.Server, "interval_seconds", int(interval.Seconds()), "folders", names,
+		"version", agentBuildVersion(), "release", installed.Release)
 	// Stopping cancels running jobs; their leases lapse and they run again.
 	jobs, stopJobs := context.WithCancel(ctx)
 	defer func() { stopJobs(); a.jobs.Wait() }()
 	for {
+		if a.restart.Load() {
+			// Let running jobs finish and report (the update job's own report
+			// included), then hand over to the new release.
+			a.log.Info("agent restarting into the installed release", "agent_id", config.AgentID, "running_jobs", a.running.Load())
+			a.jobs.Wait()
+			return errAgentRestart
+		}
 		agent, err := a.checkIn(ctx)
 		switch {
 		case errors.Is(err, errAgentRefused):
@@ -423,6 +455,9 @@ func runAgent(args []string, stdout, stderr io.Writer) error {
 			a.startJobs(jobs, agent.MaxJobs)
 			if *once {
 				a.jobs.Wait()
+				if a.restart.Load() {
+					return errAgentRestart
+				}
 				return json.NewEncoder(stdout).Encode(agent)
 			}
 		}
@@ -465,7 +500,7 @@ func (a *agentRun) checkIn(ctx context.Context) (*store.Agent, error) {
 		if err != nil {
 			return nil, err
 		}
-		report := store.AgentReport{Version: agentBuildVersion(), Platform: runtime.GOOS + "/" + runtime.GOARCH, IntervalSeconds: int(a.interval.Seconds()),
+		report := store.AgentReport{Version: agentBuildVersion(), Platform: agentPlatform(), IntervalSeconds: int(a.interval.Seconds()),
 			RunningJobs: int(a.running.Load()), NextCredentialHash: next, LastError: a.lastErr, StartedAt: a.started}
 		var agent store.Agent
 		status, err := a.client.call(ctx, http.MethodPost, a.client.prefix+"/agents/heartbeat", current.Bytes, report, &agent)
@@ -536,6 +571,9 @@ func agentErrorText(err error) string {
 }
 
 func agentBuildVersion() string {
+	if agentVersion != "" {
+		return agentVersion
+	}
 	if info, ok := debug.ReadBuildInfo(); ok {
 		for _, s := range info.Settings {
 			if s.Key == "vcs.revision" && len(s.Value) >= 12 {

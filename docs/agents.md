@@ -6,7 +6,8 @@ over HTTPS. It is not a remote shell and it never gets database access: it
 holds one account of its own, confined to one namespace folder and to file
 permissions only (`list`, `read`, `write`, `manage_paths`), it can only
 collect files from and deliver files into local folders its host's operator
-named, and it can be cut off at any moment.
+named, it installs only releases signed by the key its operator pinned, and
+it can be cut off at any moment.
 
 Think of a courier with a badge. Head office (an account manager) writes a
 one-time pass (the enrollment code) for a courier who will work in one aisle
@@ -145,11 +146,64 @@ server's digest check refuses a file that changes during the upload. The
 remote folder must let the agent's account write (namespace folders have
 modes like POSIX directories).
 
+## Signed updates
+
+An update replaces the agent's own program. Think of a sealed letter from
+head office: the agent host's operator keeps a copy of head office's seal
+(the release public key) from the day the courier was hired, and the courier
+only follows a letter whose seal matches. The freightctl server is just the
+post office: it carries the letter and the parcel, but it cannot forge the
+seal, so even a compromised server can only offer releases the agent then
+refuses.
+
+1. **Release key** (release builder, kept away from the server).
+   `freightctl agent-release-keygen --private-key release.key --public-key
+   release.pub` makes an Ed25519 key pair; the private key never needs to
+   reach the server or an agent host.
+2. **Pin** (agent host). `agent-enroll … --release-key-file release.pub`
+   copies the public key into the state directory as `release-key.pem`
+   (mode 0600). An agent without one fails every update with
+   `release_key_missing`.
+3. **Sign** (release builder). `freightctl agent-release-sign --private-key
+   release.key --binary build/freightctl --release 2 --version v2.0.0
+   --platform linux/amd64 --output release.json` writes a manifest naming the
+   release number, version, platform, file name, size and SHA-256, signed
+   over its exact bytes.
+4. **Publish and queue** (manager). Upload the binary and `release.json` into
+   the same folder of the agent's namespace (the agent needs `read`), then
+   `agent-job-create` with
+   `{"agent_id":"…","kind":"update","remote_path":"/releases/2/release.json"}`.
+   An update job has no local folder (its `folder` is always `self`).
+5. **Install** (agent). The agent downloads the manifest (at most 4 KiB) and
+   checks, in order: the signature is the pinned key's
+   (`release_untrusted_key`, `release_signature_invalid`,
+   `release_manifest_invalid`), the platform is its own
+   (`release_platform_mismatch`), and the release number is higher than the
+   installed one (`release_downgrade_refused`; the same release with the same
+   bytes is reported `current`). It then downloads the binary into
+   `releases/<N>/` in the private state directory, refusing a server digest
+   or size other than the signed one (`release_digest_mismatch`), syncs it,
+   points the `current` symlink at it in one rename, records the release in
+   `release.json`, reports `installed`, lets running jobs finish, and exits
+   with status **75**.
+6. **Restart** (service manager). The agent never re-executes itself; run it
+   as `<state-dir>/current agent --state-dir <state-dir> …` under a service
+   manager that restarts on exit 75 (for systemd,
+   `Restart=on-failure` with `RestartForceExitStatus=75`; status 75 is
+   `EX_TEMPFAIL`, "try again"). The new process checks in with its version.
+
+A crash before the symlink flip leaves the old release current and the job
+is retried; a crash between the flip and the record leaves the new release
+current and the retried job installs it again. A refused release changes
+nothing and the agent keeps running. Rolling back means signing the older
+program as a *new, higher* release number: replaying an old manifest is
+exactly what the no-downgrade rule refuses. To change the pinned key, the
+operator replaces `release-key.pem` on the agent host; the server cannot.
+
 ## Not yet
 
-- Signed agent updates (an Ed25519-signed manifest with a pinned key and no
-  downgrade), a browser view of agents and jobs, recurring jobs, and Windows
-  service and Linux systemd packaging.
+- A browser view of agents and jobs, recurring jobs, and Windows service and
+  Linux systemd packaging.
 - Agent hosts on separate Linux and Windows machines.
 
 ## What is proven
@@ -173,6 +227,15 @@ unknown folder fails; the agent is killed in the middle of uploading a
 160 MiB file, and after the lease lapses the restarted agent finishes the
 job with fence 2 and custody holds the exact bytes once, while a report for
 fence 1 is refused; revocation cancels the waiting job and the agent exits.
+
+`TestRemoteAgentInstallsSignedReleasesAndRefusesTampering` builds two
+releases of the agent, signs them with a release key the agent host pinned,
+and acts as the service manager. The running agent refuses a release signed
+by another key, a binary whose bytes differ from the signed digest, a
+release for another platform and a manifest that is not one, each failing
+once without touching `current`; it installs release 2, exits 75, and the
+restarted `current` checks in as release 2; release 1, though properly
+signed, is then refused as a downgrade, and release 2 again is `current`.
 
 `TestAgentEnrollmentClaimHeartbeatRotateRevoke`, `TestAgentEnrollmentRefusals`
 and `TestAgentJobsLeaseFenceRenewCompleteAndRelease` in `internal/store`

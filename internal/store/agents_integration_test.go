@@ -321,10 +321,12 @@ func TestAgentJobsLeaseFenceRenewCompleteAndRelease(t *testing.T) {
 		t.Fatal("lost job receipt", err)
 	}
 	for name, bad := range map[string]AgentJobRequest{
-		"outside the root":   {AgentID: a.ID, Kind: "collect", Folder: "outbox", RemotePath: "/branch/in"},
-		"a missing file":     {AgentID: a.ID, Kind: "deliver", Folder: "inbox", RemotePath: "/out/missing.txt"},
-		"a folder path name": {AgentID: a.ID, Kind: "collect", Folder: "../etc", RemotePath: "/in"},
-		"several deliveries": {AgentID: a.ID, Kind: "deliver", Folder: "inbox", RemotePath: "/out/report.txt", MaxFiles: 2},
+		"outside the root":           {AgentID: a.ID, Kind: "collect", Folder: "outbox", RemotePath: "/branch/in"},
+		"a missing file":             {AgentID: a.ID, Kind: "deliver", Folder: "inbox", RemotePath: "/out/missing.txt"},
+		"a folder path name":         {AgentID: a.ID, Kind: "collect", Folder: "../etc", RemotePath: "/in"},
+		"several deliveries":         {AgentID: a.ID, Kind: "deliver", Folder: "inbox", RemotePath: "/out/report.txt", MaxFiles: 2},
+		"an update folder":           {AgentID: a.ID, Kind: "update", RemotePath: "/in"},
+		"an update in a folder name": {AgentID: a.ID, Kind: "update", Folder: "outbox", RemotePath: "/out/report.txt"},
 	} {
 		if _, err = f.db.CreateAgentJob(f.ctx, f.scope, "bad-"+strings.ReplaceAll(name, " ", "-"), bad); err == nil {
 			t.Fatal("queued a job with", name)
@@ -332,6 +334,15 @@ func TestAgentJobsLeaseFenceRenewCompleteAndRelease(t *testing.T) {
 	}
 	if _, err = f.db.CreateAgentJob(f.ctx, agent, "agent-queues", collect); !errors.Is(err, ErrForbidden) {
 		t.Fatal("an agent queued its own job", err)
+	}
+	// An update names one manifest file and no local folder; the database
+	// only carries it (the agent host decides whether to trust the bytes).
+	update, err := f.db.CreateAgentJob(f.ctx, f.scope, "job-update", AgentJobRequest{AgentID: a.ID, Kind: "update", RemotePath: "/out/report.txt"})
+	if err != nil || update.Job.Folder != "self" || update.Job.MaxFiles != 1 {
+		t.Fatal("update job", update, err)
+	}
+	if _, err = f.db.CancelAgentJob(f.ctx, f.scope, "job-update-cancel", update.Job.ID); err != nil {
+		t.Fatal(err)
 	}
 	deliver, err := f.db.CreateAgentJob(f.ctx, f.scope, "job-deliver", AgentJobRequest{AgentID: a.ID, Kind: "deliver", Folder: "inbox", RemotePath: "/out/report.txt", LeaseSeconds: 30})
 	if err != nil {
@@ -484,7 +495,7 @@ func TestAgentJobsLeaseFenceRenewCompleteAndRelease(t *testing.T) {
 	if err != nil || len(page.Jobs) != 3 || page.Next == "" || page.Jobs[0].ID != pending.Job.ID {
 		t.Fatalf("list: %+v %v", page, err)
 	}
-	if rest, err := f.db.AgentJobs(f.ctx, f.scope, a.ID, page.Next, 3); err != nil || len(rest.Jobs) != 2 || rest.Next != "" {
+	if rest, err := f.db.AgentJobs(f.ctx, f.scope, a.ID, page.Next, 3); err != nil || len(rest.Jobs) != 3 || rest.Next != "" {
 		t.Fatalf("second page: %+v %v", rest, err)
 	}
 }

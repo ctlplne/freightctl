@@ -16,6 +16,10 @@ func TestAgentJobAndReportBounds(t *testing.T) {
 	if err != nil || d.MaxFiles != 1 {
 		t.Fatal(d, err)
 	}
+	u, err := normalizeAgentJob(AgentJobRequest{AgentID: id, Kind: "update", RemotePath: "/releases/2/release.json"})
+	if err != nil || u.MaxFiles != 1 || u.Folder != "self" {
+		t.Fatal(u, err)
+	}
 	for _, bad := range []AgentJobRequest{
 		{AgentID: id, Kind: "run", Folder: "outbox", RemotePath: "/in"},
 		{AgentID: id, Kind: "collect", Folder: "Out", RemotePath: "/in"},
@@ -25,6 +29,9 @@ func TestAgentJobAndReportBounds(t *testing.T) {
 		{AgentID: id, Kind: "collect", Folder: "outbox", RemotePath: "/in", LeaseSeconds: 29},
 		{AgentID: id, Kind: "deliver", Folder: "inbox", RemotePath: "/"},
 		{AgentID: id, Kind: "deliver", Folder: "inbox", RemotePath: "/a", MaxFiles: 2},
+		{AgentID: id, Kind: "update", Folder: "outbox", RemotePath: "/r.json"},
+		{AgentID: id, Kind: "update", RemotePath: "/"},
+		{AgentID: id, Kind: "update", RemotePath: "/r.json", MaxFiles: 2},
 	} {
 		if _, err := normalizeAgentJob(bad); err == nil {
 			t.Fatal("accepted", bad)

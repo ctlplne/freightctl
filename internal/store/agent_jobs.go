@@ -97,6 +97,10 @@ var jobOutcomes = map[string][]string{
 	// written: published under its name; identical: the same bytes were
 	// already there; conflict: different bytes are there and stay.
 	"deliver": {"written", "identical", "conflict"},
+	// installed: the signed release was verified, staged and made current
+	// (the agent then exits for its supervisor to restart it); current:
+	// this release is already the installed one.
+	"update": {"installed", "current"},
 }
 
 func agentText(s string, max int) bool {
@@ -105,7 +109,10 @@ func agentText(s string, max int) bool {
 
 func normalizeAgentJob(r AgentJobRequest) (AgentJobRequest, error) {
 	if r.MaxFiles == 0 {
-		r.MaxFiles = map[string]int{"collect": 100, "deliver": 1}[r.Kind]
+		r.MaxFiles = map[string]int{"collect": 100, "deliver": 1, "update": 1}[r.Kind]
+	}
+	if r.Kind == "update" && r.Folder == "" {
+		r.Folder = "self"
 	}
 	if r.LeaseSeconds == 0 {
 		r.LeaseSeconds = 120
@@ -115,7 +122,7 @@ func normalizeAgentJob(r AgentJobRequest) (AgentJobRequest, error) {
 	}
 	p, err := vpath.Canonical(r.RemotePath)
 	if !ValidID(r.AgentID) || jobOutcomes[r.Kind] == nil || !agentFolder.MatchString(r.Folder) || err != nil || p != r.RemotePath || vpath.ControlPath(p) ||
-		r.Kind == "deliver" && p == "/" || r.MaxFiles < 1 || r.MaxFiles > 100 || r.Kind == "deliver" && r.MaxFiles != 1 ||
+		r.Kind != "collect" && (p == "/" || r.MaxFiles != 1) || r.Kind == "update" && r.Folder != "self" || r.MaxFiles < 1 || r.MaxFiles > 100 ||
 		r.LeaseSeconds < 30 || r.LeaseSeconds > 900 || r.MaxAttempts < 1 || r.MaxAttempts > 10 {
 		return r, ErrAgentJobInput
 	}
@@ -269,7 +276,7 @@ func (s *Store) CreateAgentJob(ctx context.Context, scope Scope, key string, req
 	if err != nil {
 		return nil, ErrAgentJobInput
 	}
-	kind := map[string]string{"collect": "dir", "deliver": "file"}[r.Kind]
+	kind := map[string]string{"collect": "dir", "deliver": "file", "update": "file"}[r.Kind]
 	if actual != "/" || kind != "dir" {
 		var exists bool
 		if err = t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM namespace_entries WHERE path=$1 AND kind=$2 AND NOT deleted)`, actual, kind).Scan(&exists); err != nil {

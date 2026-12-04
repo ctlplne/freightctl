@@ -94,23 +94,9 @@ func SignAuditPayloadFormat(keyPath string, payload []byte, format string) (*Sig
 	if len(payload) > MaxAuditPayload {
 		return nil, errors.New("audit payload exceeds signing bound")
 	}
-	secret, err := ReadSecret(keyPath, 4096)
+	private, err := readEd25519Identity(keyPath)
 	if err != nil {
 		return nil, err
-	}
-	defer secret.Close()
-	block, rest := pem.Decode(secret.Bytes)
-	if block == nil || block.Type != "PRIVATE KEY" || len(rest) != 0 {
-		return nil, errors.New("audit signing identity must be one PKCS8 private key")
-	}
-	defer Clear(block.Bytes)
-	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	if err != nil {
-		return nil, errors.New("invalid audit signing identity")
-	}
-	private, ok := key.(ed25519.PrivateKey)
-	if !ok {
-		return nil, errors.New("audit signing policy requires Ed25519")
 	}
 	defer Clear(private)
 	pub, err := x509.MarshalPKIXPublicKey(private.Public())
@@ -118,6 +104,30 @@ func SignAuditPayloadFormat(keyPath string, payload []byte, format string) (*Sig
 		return nil, err
 	}
 	return &SignedAudit{Format: format, Payload: payload, Signature: ed25519.Sign(private, payload), PublicKeyPEM: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub})), KeyFingerprint: Digest(pub)}, nil
+}
+
+// readEd25519Identity reads one protected PKCS8 Ed25519 private key, as
+// GenerateAuditIdentity writes it. The caller clears the returned key.
+func readEd25519Identity(keyPath string) (ed25519.PrivateKey, error) {
+	secret, err := ReadSecret(keyPath, 4096)
+	if err != nil {
+		return nil, err
+	}
+	defer secret.Close()
+	block, rest := pem.Decode(secret.Bytes)
+	if block == nil || block.Type != "PRIVATE KEY" || len(rest) != 0 {
+		return nil, errors.New("signing identity must be one PKCS8 private key")
+	}
+	defer Clear(block.Bytes)
+	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, errors.New("invalid signing identity")
+	}
+	private, ok := key.(ed25519.PrivateKey)
+	if !ok {
+		return nil, errors.New("signing policy requires Ed25519")
+	}
+	return private, nil
 }
 
 // VerifySignedAudit checks the exact retained bytes and embedded public key.

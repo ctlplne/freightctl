@@ -223,21 +223,28 @@ func (a *agentRun) runJob(parent context.Context, job store.AgentJob) {
 // should be retried later instead of reported.
 func (a *agentRun) execute(ctx context.Context, job store.AgentJob) (store.AgentJobReport, error) {
 	report := store.AgentJobReport{Files: []store.AgentJobFile{}}
-	dir, ok := a.folders[job.Folder]
-	if !ok {
-		report.Error = "folder_not_allowed: this agent host has no folder named " + job.Folder
-		return report, nil
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		report.Error = agentErrorText(fmt.Errorf("folder_unavailable: %w", err))
-		return report, nil
-	}
-	defer root.Close()
-	if job.Kind == "collect" {
-		err = a.collect(ctx, job, root, &report)
+	var err error
+	if job.Kind == "update" {
+		err = a.update(ctx, job, &report)
 	} else {
-		err = a.deliver(ctx, job, root, &report)
+		dir, ok := a.folders[job.Folder]
+		if !ok {
+			report.Error = "folder_not_allowed: this agent host has no folder named " + job.Folder
+			return report, nil
+		}
+		root, openErr := os.OpenRoot(dir)
+		if openErr != nil {
+			report.Error = agentErrorText(fmt.Errorf("folder_unavailable: %w", openErr))
+			return report, nil
+		}
+		defer root.Close()
+		if job.Kind == "collect" {
+			err = a.collect(ctx, job, root, &report)
+		} else if job.Kind == "deliver" {
+			err = a.deliver(ctx, job, root, &report)
+		} else {
+			err = fmt.Errorf("job_kind_unknown: this agent release cannot run %q jobs", job.Kind)
+		}
 	}
 	if errors.Is(err, errJobTransient) {
 		return report, err
