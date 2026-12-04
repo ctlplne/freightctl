@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F721](docs/qualification/evidence/F721-as4-send-compression.json) lets an
+[AS4 delivery](docs/as4-delivery.md) shrink-wrap its file: when the partner's
+reviewed contract says it unwraps gzip, freightctl signs and sends one gzip
+member, and the receipt must repeat the signature over exactly that member.
+Stock Holodeck B2B unwrapped a 4,484-byte member into the exact 1,488,000
+accepted bytes, once.
+
 [F720](docs/qualification/evidence/F720-accelerated-download-wan.json) adds
 accelerated download ([Accelerated download](docs/accelerated-download.md)):
 the same vans now drive the other way. Each lane asks for one numbered box of

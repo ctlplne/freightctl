@@ -393,6 +393,30 @@ func TestAS4DeliveryStockHolodeckSignedReceiptDuplicateEliminationAndLostAnswer(
 	}
 	exactlyOnce(d1, first)
 
+	// 1b. The same kind of file under the gzip receiver contract: freightctl
+	// signs and sends one gzip member (application/gzip part, signed
+	// CompressionType property) and Holodeck's operator holds exactly the
+	// accepted octets once after Holodeck decompressed them. The receipt
+	// repeats the signed reference to the member, which the record names.
+	compressedData := bytes.Repeat([]byte("invoice 1501;net 30;EUR 310.00\r\ninvoice 1502;net 60;EUR 12.75\n"), 24000)
+	dz := create(compressedData, request(peer.address, func(r *delivery.AS4Request) { r.ReceiverContract.Payload = delivery.AS4PayloadGzip }))
+	approve(dz, "Deliver")
+	worked, err = engine.Work(t.Context(), scope, dz.ID)
+	if err != nil || worked.State != "succeeded" || worked.Attempts != 1 {
+		t.Fatalf("compressed send: %+v %v", worked, err)
+	}
+	rz := receiptOf(worked)
+	member, _ := rz["compressed_sha256"].(string)
+	memberSize, _ := rz["compressed_size_bytes"].(float64)
+	memberSum, _ := hex.DecodeString(member)
+	zrefs, _ := rz["non_repudiation_references"].([]any)
+	if rz["sha256"] != secure.Digest(compressedData) || len(member) != 64 || memberSize <= 20 || int(memberSize) >= len(compressedData)/4 || len(zrefs) != 3 ||
+		zrefs[2].(map[string]any)["digest"] != base64.StdEncoding.EncodeToString(memberSum) {
+		t.Fatalf("compressed receipt: %s", worked.Observation)
+	}
+	exactlyOnce(dz, compressedData)
+	t.Logf("compressed delivery: %d accepted bytes sent as a %d-byte gzip member, delivered exactly once", len(compressedData), int(memberSize))
+
 	// 2. A 20 MiB file. The receipt is lost after Holodeck delivered: the
 	// delivery is ambiguous and is never worked again. Reconciliation
 	// resends the identical signed message; Holodeck's duplicate detection

@@ -1,9 +1,12 @@
 package delivery
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -42,9 +45,17 @@ type AS4Definition struct {
 	ReceiverContract store.AS4ReceiverContract `json:"receiver_contract"`
 }
 
+// The receiver contract's payload promise: the attachment is the accepted
+// octets, or one gzip member (AS4 compression) that the receiver
+// decompresses to exactly the accepted octets before its operator sees it.
+const (
+	AS4PayloadExact = "octet-stream-exact-bytes"
+	AS4PayloadGzip  = "gzip-decompressed-exact-bytes"
+)
+
 func validAS4Contract(c store.AS4ReceiverContract) bool {
 	return c.Schema == 1 && dispatchHashPattern.MatchString(c.DocumentSHA256) && c.Receipt == "signed-nrr-response" &&
-		c.Duplicates == "duplicate-elimination" && c.Payload == "octet-stream-exact-bytes"
+		c.Duplicates == "duplicate-elimination" && (c.Payload == AS4PayloadExact || c.Payload == AS4PayloadGzip)
 }
 
 // message returns the message this request would send for a source, with
@@ -97,6 +108,9 @@ type as4Outcome struct {
 	ReceiptID  string                `json:"receipt_message_id"`
 	SHA256     string                `json:"receipt_sha256"`
 	References []secure.AS4Reference `json:"non_repudiation_references"`
+	// Under the gzip contract, the member that was signed and sent.
+	CompressedSHA256 string `json:"compressed_sha256,omitempty"`
+	CompressedSize   int64  `json:"compressed_size_bytes,omitempty"`
 }
 
 func as4Receipt(spec *Definition, o as4Outcome, reconciled bool) json.RawMessage {
@@ -105,6 +119,9 @@ func as4Receipt(spec *Definition, o as4Outcome, reconciled bool) json.RawMessage
 		"message_id": a.Message.MessageID, "receipt_message_id": o.ReceiptID, "receipt_sha256": o.SHA256,
 		"non_repudiation_references": o.References, "receiver_certificate_sha256": a.Keys.ReceiverPin,
 		"size_bytes": spec.Source.Size, "sha256": spec.Source.SHA256, "reconciled": reconciled, "business_acceptance": "unknown"}
+	if a.ReceiverContract.Payload == AS4PayloadGzip {
+		value["compressed_sha256"], value["compressed_size_bytes"] = o.CompressedSHA256, o.CompressedSize
+	}
 	result, _ := json.Marshal(value)
 	return result
 }
@@ -120,9 +137,100 @@ func historicalAS4Outcome(raw json.RawMessage) (as4Outcome, bool, error) {
 	return h.as4Outcome, *h.Reconciled, nil
 }
 
-func as4Send(spec *Definition, source *os.File, check func() error) (*secure.AS4Send, error) {
+// as4Payload is what one attempt attaches: the accepted file itself, or
+// under the gzip contract a private temporary file holding it as one gzip
+// member. Close releases and removes the temporary file.
+type as4Payload struct {
+	file    *os.File
+	sha256  string
+	size    int64
+	cleanup func()
+}
+
+func (p *as4Payload) Close() {
+	if p != nil && p.cleanup != nil {
+		p.cleanup()
+	}
+}
+
+// ErrAS4Source means the accepted file no longer reads as its accepted
+// SHA-256 and size, so nothing may be compressed and sent from it.
+var ErrAS4Source = errors.New("AS4 source differs from the accepted bytes")
+
+// gzipAS4 writes the accepted bytes as one gzip member with an empty header
+// (no name, no time), so the same bytes always compress to the same member
+// with this binary. The source is hashed while it is read and must be
+// exactly the accepted file.
+func gzipAS4(source *os.File, accepted store.File) (*as4Payload, error) {
+	out, err := os.CreateTemp("", "freightctl-as4-gzip-*")
+	if err != nil {
+		return nil, err
+	}
+	p := &as4Payload{file: out, cleanup: func() { out.Close(); os.Remove(out.Name()) }}
+	in, outHash := secure.NewDigest(), secure.NewDigest()
+	counted := &countingWriter{w: io.MultiWriter(out, outHash)}
+	z, err := gzip.NewWriterLevel(counted, gzip.DefaultCompression)
+	if err == nil {
+		var n int64
+		n, err = io.Copy(z, io.TeeReader(io.NewSectionReader(source, 0, accepted.Size+1), in))
+		if cerr := z.Close(); err == nil {
+			err = cerr
+		}
+		if err == nil && (n != accepted.Size || fmt.Sprintf("%x", in.Sum(nil)) != accepted.SHA256) {
+			err = ErrAS4Source
+		}
+	}
+	if err == nil {
+		err = out.Sync()
+	}
+	if err != nil {
+		p.Close()
+		return nil, err
+	}
+	p.sha256, p.size = fmt.Sprintf("%x", outHash.Sum(nil)), counted.n
+	return p, nil
+}
+
+type countingWriter struct {
+	w io.Writer
+	n int64
+}
+
+func (c *countingWriter) Write(b []byte) (int, error) {
+	n, err := c.w.Write(b)
+	c.n += int64(n)
+	return n, err
+}
+
+// as4Send prepares one attempt. Under the gzip contract the signed message
+// describes the gzip member (its digest is what the signature and the
+// receipt's attachment reference cover) and carries the signed
+// CompressionType property; the definition keeps the accepted digest.
+func as4Send(spec *Definition, source *os.File, check func() error) (*secure.AS4Send, *as4Payload, error) {
 	a := spec.AS4
-	return secure.NewAS4Send(a.Destination, a.Keys, a.Message, source, check, time.Now())
+	payload := &as4Payload{file: source, sha256: spec.Source.SHA256, size: spec.Source.Size}
+	m := a.Message
+	if a.ReceiverContract.Payload == AS4PayloadGzip {
+		var err error
+		if payload, err = gzipAS4(source, spec.Source); err != nil {
+			return nil, nil, err
+		}
+		m.Compression, m.PayloadSHA256, m.PayloadSize = secure.AS4Gzip, payload.sha256, payload.size
+	}
+	send, err := secure.NewAS4Send(a.Destination, a.Keys, m, payload.file, check, time.Now())
+	if err != nil {
+		payload.Close()
+		return nil, nil, err
+	}
+	return send, payload, nil
+}
+
+func (p *as4Payload) outcome(spec *Definition, receipt *secure.AS4Receipt, references []secure.AS4Reference) as4Outcome {
+	o := as4Outcome{ReceiptID: receipt.MessageID, SHA256: receipt.SHA256, References: references}
+	if spec.AS4.ReceiverContract.Payload == AS4PayloadGzip {
+		o.CompressedSHA256, o.CompressedSize = p.sha256, p.size
+	}
+	return o
 }
 
 // workAS4 signs before anything leaves: a changed key or certificate
@@ -133,12 +241,15 @@ func as4Send(spec *Definition, source *os.File, check func() error) (*secure.AS4
 // duplicate elimination answers with a receipt again.
 func (s *Service) workAS4(ctx context.Context, scope store.Scope, d *store.Delivery, spec *Definition, owner string, fence int64, check func() error, source *os.File) (*store.Delivery, error) {
 	id := d.ID
-	send, err := as4Send(spec, source, check)
+	send, payload, err := as4Send(spec, source, check)
 	if errors.Is(err, secure.ErrAS4Trust) {
 		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("as4_trust_reference_changed"))
+	} else if errors.Is(err, ErrAS4Source) {
+		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("as4_source_changed"))
 	} else if err != nil {
 		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("as4_message_refused"))
 	}
+	defer payload.Close()
 	if _, err = s.transition(ctx, scope, id, owner, fence, "publishing", observation("as4_send_intent_committed")); err != nil {
 		return nil, err
 	}
@@ -160,7 +271,7 @@ func (s *Service) workAS4(ctx context.Context, scope store.Scope, d *store.Deliv
 	}
 	// The receipt repeated exactly the signed references (as a set); the
 	// record keeps them in the order they were signed.
-	return s.transition(ctx, scope, id, owner, fence, "succeeded", as4Receipt(spec, as4Outcome{ReceiptID: receipt.MessageID, SHA256: receipt.SHA256, References: send.Prepared().References}, false))
+	return s.transition(ctx, scope, id, owner, fence, "succeeded", as4Receipt(spec, payload.outcome(spec, receipt, send.Prepared().References), false))
 }
 
 // observeAS4 resends the identical signed message (AS4 reception
@@ -173,13 +284,14 @@ func (s *Service) observeAS4(ctx context.Context, scope store.Scope, d *store.De
 		return nil, err
 	}
 	defer source.Close()
-	send, err := as4Send(spec, source, check)
+	send, payload, err := as4Send(spec, source, check)
 	if err != nil {
 		return nil, err
 	}
+	defer payload.Close()
 	receipt, err := send.Post(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return as4Receipt(spec, as4Outcome{ReceiptID: receipt.MessageID, SHA256: receipt.SHA256, References: send.Prepared().References}, true), nil
+	return as4Receipt(spec, payload.outcome(spec, receipt, send.Prepared().References), true), nil
 }

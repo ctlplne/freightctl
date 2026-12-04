@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F721",
+  "observed_at": "2026-12-05",
+  "base_candidate": "20e9c11",
+  "qualification_claim": false,
+  "scope": "AS4 push with payload compression: a reviewed receiver contract may promise gzip-decompressed-exact-bytes; freightctl then sends the accepted bytes as one deterministic gzip member in an application/gzip part with the signed CompressionType property, signs the member's digest, and records it in the success receipt. Migration 112 admits the contract and requires the receipt's signed attachment reference to equal the named member's digest. The dispatch review shows the compression. Push initiation only; no pull, encryption or asynchronous receipts.",
+  "first_failures": [
+    "The database guards from migration 101 pinned the contract to octet-stream-exact-bytes and the receipt's attachment digest to the accepted SHA-256, so a compressed send could never be recorded as succeeded; migration 112 replaces both functions with the exact gzip alternative instead of relaxing either check.",
+    "The first web test run printed no summary through the grep used to read it (node --test output format), so the run was repeated into a log and counted: 25 pass, 0 fail."
+  ],
+  "contract": "Contract payload octet-stream-exact-bytes (unchanged) or gzip-decompressed-exact-bytes. Under gzip: at each send the accepted file is read through a section reader, hashed, and must equal the accepted SHA-256 and size (else blocked as4_source_changed, nothing sent); it is written with gzip.DefaultCompression and an empty header to a private temporary file removed after the send; the message's PayloadSHA256/PayloadSize describe the member and Compression is application/gzip; the definition and review keep the accepted digest. The success receipt adds compressed_sha256 (64 hex) and compressed_size_bytes (number, at least 20); PostgreSQL requires exactly those keys under gzip, none under exact bytes, and the third non-repudiation reference's digest equal to the member digest under gzip or the accepted digest otherwise.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.4 darwin/arm64); real PostgreSQL 16.15 (freightctl-postgres-v1) with all 112 migrations; real filesystem custody; stock Holodeck B2B 8.1.1 (freightctl-as4-peer:holodeck-8.1.1, 768 MiB, one CPU) behind stock nginx TLS 1.3, task-owned and removed. No inference.",
+    "journey": "TestAS4DeliveryStockHolodeckSignedReceiptDuplicateEliminationAndLostAnswer (tags integration as4peer), PASS in 39.4 s, with a new step after the first send: 1,488,000 accepted bytes under the gzip contract, independently approved, sent as a 4,484-byte gzip member, answered by Holodeck's signed receipt whose attachment reference equals the member's base64 SHA-256, and delivered by Holodeck exactly once as the accepted bytes. All existing steps (exact bytes, lost receipt reconciled, cut request, wrong receipt key, unknown signer and the rest) still pass.",
+    "log": {
+      "sha256": "25314993e7918f795dc890e2d9aad6bcf60a99c152625998b9cdddd9c6af13e8",
+      "bytes": 913
+    },
+    "postgresql": "TestAS4DefinitionAndReceiptAreExactInTheDatabase (tag integration): the gzip contract is admitted; a compression_type key in the message and a zstd contract are refused; the exact gzip receipt is admitted; a gzip receipt naming no member, signing the accepted digest instead of the member, with a loose member digest, a string or too-small member size, or another accepted digest is refused; an exact-bytes delivery refuses a receipt naming a member.",
+    "unit": "internal/delivery with -race: the gzip contract is accepted; the same bytes compress to the same smaller member; the recorded digest is the member's; the member decompresses (single member, empty name, zero time) to exactly the accepted bytes; the temporary member is removed on close; a wrong digest or size is refused as ErrAS4Source; only gzip receipts name the member.",
+    "web": "web/tests/outbound-approvals.test.mjs 25 pass: the AS4 review decodes and states both payload contracts and refuses an unknown one; typecheck clean; built assets rebuilt and verified (npm run check-built).",
+    "affected": "gofmt and go vet (plain, integration, integration as4peer) clean for internal/delivery, internal/store and internal/api. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Stock Holodeck B2B 8.1.1 only, push initiation only. The member is deterministic for one freightctl binary; an upgrade that changed compress/gzip output would make a later reconciliation resend a different member under the same message ID (the receiver's duplicate elimination is by message ID). No pull, payload encryption, asynchronous receipts or split/join; the production-grade access point and the GoAnywhere comparison remain. No publication, deployment or inference."
+}

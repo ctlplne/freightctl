@@ -105,7 +105,9 @@ export interface AS4ReviewEffect {
     document_sha256: string;
     receipt: "signed-nrr-response";
     duplicates: "duplicate-elimination";
-    payload: "octet-stream-exact-bytes";
+    // The attachment is the accepted octets, or one gzip member the
+    // receiver decompresses to exactly them (AS4 compression).
+    payload: "octet-stream-exact-bytes" | "gzip-decompressed-exact-bytes";
   };
 }
 export interface SMBReviewEffect {
@@ -1805,7 +1807,8 @@ function as4Effect(o: Record<string, unknown>): DispatchEffect {
     c.schema_version !== 1 ||
     c.receipt !== "signed-nrr-response" ||
     c.duplicates !== "duplicate-elimination" ||
-    c.payload !== "octet-stream-exact-bytes"
+    (c.payload !== "octet-stream-exact-bytes" &&
+      c.payload !== "gzip-decompressed-exact-bytes")
   )
     bad();
   validatePinnedHTTPSAddress(address);
@@ -1841,7 +1844,10 @@ function as4Effect(o: Record<string, unknown>): DispatchEffect {
         document_sha256: hash(c, "document_sha256"),
         receipt: "signed-nrr-response",
         duplicates: "duplicate-elimination",
-        payload: "octet-stream-exact-bytes",
+        payload:
+          c.payload === "gzip-decompressed-exact-bytes"
+            ? "gzip-decompressed-exact-bytes"
+            : "octet-stream-exact-bytes",
       },
     },
   };

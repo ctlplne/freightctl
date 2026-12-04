@@ -799,9 +799,19 @@ test("AS4 review decodes one exact signed message and refuses weaker receipts", 
     "repeats exactly what was signed",
     "resends the identical message",
     "An error answer is not proof",
+    "sent as its exact bytes",
   ])
     assert.ok(html.includes(expected), expected);
   assert.ok(!html.includes("Host identity"));
+  // The gzip contract decodes and says so; the approver sees compression.
+  const gz = as4();
+  gz.effect.as4.receiver_contract.payload = "gzip-decompressed-exact-bytes";
+  assert.deepEqual(asDispatchDefinition(gz), gz);
+  assert.ok(
+    renderToStaticMarkup(
+      createElement(DispatchDetails, { d: asDispatchDefinition(gz) }),
+    ).includes("sent compressed as one gzip member"),
+  );
   const refused = [
     (d) => (d.schema_version = 11),
     (d) => (d.effect.final_path = "m@partner.test"),
@@ -822,6 +832,9 @@ test("AS4 review decodes one exact signed message and refuses weaker receipts", 
     (d) => (d.effect.as4.receiver_contract.receipt = "none"),
     (d) => (d.effect.as4.receiver_contract.duplicates = "none"),
     (d) => (d.effect.as4.receiver_contract.payload = "text-canonicalised"),
+    (d) =>
+      (d.effect.as4.receiver_contract.payload =
+        "zstd-decompressed-exact-bytes"),
     (d) => (d.effect.as4.signer_key = "-----BEGIN PRIVATE KEY"),
     (d) => (d.effect.as4.profile = "freightctl-as4-pull-v1"),
     (d) => (d.effect.address = "as4.partner.test:8443"),

@@ -1,7 +1,12 @@
 package delivery
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
+	"errors"
+	"io"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -139,5 +144,76 @@ func TestAS4EffectAndReceiptNameWhatTheReviewerApprovedAndNeverBusinessAcceptanc
 	}
 	if _, _, err := historicalAS4Outcome([]byte(`{"receipt_message_id":"r-1"}`)); err == nil {
 		t.Fatal("a receipt without its reconciliation flag was accepted")
+	}
+}
+
+func TestAS4GzipContractSendsOneDeterministicMemberOfExactlyTheAcceptedBytes(t *testing.T) {
+	r := as4Request()
+	r.ReceiverContract.Payload = AS4PayloadGzip
+	if _, _, err := requestDestination(Request{Filename: "invoices.csv", AS4: r}); err != nil {
+		t.Fatal("the gzip contract must be accepted", err)
+	}
+	data := []byte(strings.Repeat("invoice 1001;net 30;EUR 1200.00\r\n", 4000))
+	dir := t.TempDir()
+	path := dir + "/accepted"
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	source, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+	accepted := store.File{Size: int64(len(data)), SHA256: secure.Digest(data)}
+	first, err := gzipAS4(source, accepted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	second, err := gzipAS4(source, accepted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := second.file.Name()
+	second.Close()
+	if _, err := os.Stat(name); !os.IsNotExist(err) {
+		t.Fatal("the temporary member must be removed on close")
+	}
+	if first.sha256 != second.sha256 || first.size != second.size || first.size >= accepted.Size {
+		t.Fatalf("the same bytes must compress to the same, smaller member: %+v %+v", first, second)
+	}
+	member, err := os.ReadFile(first.file.Name())
+	if err != nil || secure.Digest(member) != first.sha256 || int64(len(member)) != first.size {
+		t.Fatal("the recorded digest must be the member's")
+	}
+	z, err := gzip.NewReader(bytes.NewReader(member))
+	if err != nil {
+		t.Fatal(err)
+	}
+	z.Multistream(false)
+	plain, err := io.ReadAll(z)
+	if err != nil || !bytes.Equal(plain, data) || z.Header.Name != "" || !z.Header.ModTime.IsZero() {
+		t.Fatalf("the member must hold exactly the accepted bytes with an empty header: %v", err)
+	}
+	// A source that no longer reads as the accepted bytes is never sent.
+	for _, wrong := range []store.File{{Size: accepted.Size, SHA256: strings.Repeat("0", 64)}, {Size: accepted.Size - 1, SHA256: accepted.SHA256}} {
+		if p, err := gzipAS4(source, wrong); !errors.Is(err, ErrAS4Source) {
+			p.Close()
+			t.Fatalf("changed source compressed: %v", err)
+		}
+	}
+	// The receipt names the signed member only under the gzip contract.
+	spec := as4Spec(t)
+	o := as4Outcome{ReceiptID: "r@partner", SHA256: strings.Repeat("f", 64), CompressedSHA256: first.sha256, CompressedSize: first.size}
+	var plainReceipt map[string]any
+	_ = json.Unmarshal(as4Receipt(spec, o, false), &plainReceipt)
+	if _, ok := plainReceipt["compressed_sha256"]; ok {
+		t.Fatal("an exact-bytes receipt must not name a compressed member")
+	}
+	spec.AS4.ReceiverContract.Payload = AS4PayloadGzip
+	var gzReceipt map[string]any
+	_ = json.Unmarshal(as4Receipt(spec, o, false), &gzReceipt)
+	if gzReceipt["compressed_sha256"] != first.sha256 || gzReceipt["compressed_size_bytes"] != float64(first.size) || gzReceipt["sha256"] != spec.Source.SHA256 {
+		t.Fatalf("gzip receipt: %v", gzReceipt)
 	}
 }

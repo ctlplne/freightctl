@@ -108,7 +108,7 @@ func TestAS4DefinitionAndReceiptAreExactInTheDatabase(t *testing.T) {
 	raw, _ := hex.DecodeString(sum)
 	payloadDigest := base64.StdEncoding.EncodeToString(raw)
 	digest := base64.StdEncoding.EncodeToString(make([]byte, 32))
-	receipt := func(edit func(map[string]any)) bool {
+	receiptFor := func(def string, edit func(map[string]any)) bool {
 		o := map[string]any{"code": "as4_receipt_verified", "protocol": "as4", "server_name": "as4.partner.test", "path": "/holodeckb2b/as4",
 			"message_id": "m-1@freightctl.invalid", "receipt_message_id": "receipt-1@holodeck", "receipt_sha256": strings.Repeat("9", 64),
 			"non_repudiation_references": []map[string]string{{"uri": "#freightctl-messaging", "digest": digest}, {"uri": "#freightctl-body", "digest": digest},
@@ -119,11 +119,12 @@ func TestAS4DefinitionAndReceiptAreExactInTheDatabase(t *testing.T) {
 		}
 		b, _ := json.Marshal(o)
 		var ok bool
-		if err := f.db.Pool.QueryRow(f.ctx, `SELECT freightctl_as4_receipt($1::jsonb,$2::jsonb)`, definition(nil), string(b)).Scan(&ok); err != nil {
+		if err := f.db.Pool.QueryRow(f.ctx, `SELECT freightctl_as4_receipt($1::jsonb,$2::jsonb)`, def, string(b)).Scan(&ok); err != nil {
 			t.Fatal(err)
 		}
 		return ok
 	}
+	receipt := func(edit func(map[string]any)) bool { return receiptFor(definition(nil), edit) }
 	if !receipt(nil) || !receipt(func(o map[string]any) { o["reconciled"] = true }) {
 		t.Fatal("an exact receipt was refused")
 	}
@@ -157,5 +158,52 @@ func TestAS4DefinitionAndReceiptAreExactInTheDatabase(t *testing.T) {
 		if receipt(edit) {
 			t.Error("receipt admitted:", name)
 		}
+	}
+
+	// Migration 112: the gzip contract. The definition still names the
+	// accepted bytes; the receipt must name the signed gzip member, and the
+	// signed attachment reference must be that member's digest.
+	gz := definition(func(_, _, _, _, c map[string]any) { c["payload"] = "gzip-decompressed-exact-bytes" })
+	if !valid(gz) {
+		t.Fatal("the gzip contract was refused")
+	}
+	if valid(definition(func(_, _, _, m, c map[string]any) {
+		c["payload"] = "gzip-decompressed-exact-bytes"
+		m["compression_type"] = "application/gzip"
+	})) ||
+		valid(definition(func(_, _, _, _, c map[string]any) { c["payload"] = "zstd-decompressed-exact-bytes" })) {
+		t.Fatal("a loose compression definition was admitted")
+	}
+	member := strings.Repeat("7", 64)
+	memberRaw, _ := hex.DecodeString(member)
+	memberDigest := base64.StdEncoding.EncodeToString(memberRaw)
+	compressed := func(edit func(map[string]any)) func(map[string]any) {
+		return func(o map[string]any) {
+			o["compressed_sha256"], o["compressed_size_bytes"] = member, 41
+			o["non_repudiation_references"].([]map[string]string)[2]["digest"] = memberDigest
+			if edit != nil {
+				edit(o)
+			}
+		}
+	}
+	if !receiptFor(gz, compressed(nil)) {
+		t.Fatal("an exact gzip receipt was refused")
+	}
+	for name, edit := range map[string]func(map[string]any){
+		"no member named": func(o map[string]any) {},
+		"member not signed": compressed(func(o map[string]any) {
+			o["non_repudiation_references"].([]map[string]string)[2]["digest"] = payloadDigest
+		}),
+		"loose member digest":      compressed(func(o map[string]any) { o["compressed_sha256"] = "x" }),
+		"member size string":       compressed(func(o map[string]any) { o["compressed_size_bytes"] = "41" }),
+		"member smaller than gzip": compressed(func(o map[string]any) { o["compressed_size_bytes"] = 19 }),
+		"other accepted digest":    compressed(func(o map[string]any) { o["sha256"] = strings.Repeat("f", 64) }),
+	} {
+		if receiptFor(gz, edit) {
+			t.Error("gzip receipt admitted:", name)
+		}
+	}
+	if receipt(compressed(nil)) {
+		t.Fatal("an exact-bytes delivery admitted a receipt for a compressed member")
 	}
 }

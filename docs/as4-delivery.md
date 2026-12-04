@@ -118,6 +118,30 @@ a good signature or store different bytes. As octet-stream, the signed
 digest is the SHA-256 of exactly the accepted bytes, which freightctl
 checks before signing.
 
+## Compression
+
+Set the receiver contract's `payload` to `gzip-decompressed-exact-bytes`
+only when the partner's written contract says its access point decompresses
+AS4 payloads (the AS4 profile's compression feature) and hands its operator
+the original bytes. Think of shrink-wrapping a parcel: the courier carries
+the small bundle, the partner unwraps it, and what they unwrap must be
+exactly what you accepted.
+
+At each send, freightctl reads the accepted file, checks it still hashes to
+its accepted SHA-256 and size (`as4_source_changed` blocks the delivery
+otherwise), and writes it as one gzip member with an empty header (no file
+name, no time) to a private temporary file. The attachment is then an
+`application/gzip` part. The signed part properties add `CompressionType`
+`application/gzip`, and the signed attachment reference covers the gzip
+member's digest. The same bytes compress to the same member with the same
+freightctl binary, so a reconciliation resend is identical. The definition
+and the review still name the accepted SHA-256 and size. The success
+receipt adds `compressed_sha256` and `compressed_size_bytes`, and PostgreSQL
+(migration 112) requires the receipt's attachment reference to be exactly
+that member's digest. The reviewer sees the contract in the dispatch
+review: "sent compressed as one gzip member that the receiver promises to
+decompress to exactly the accepted bytes".
+
 ## What one send does
 
 | Step | What happens | If it fails |
@@ -228,6 +252,10 @@ The journey covers:
 1. a file with mixed CRLF and LF lines, labelled `text/csv`: signed, sent,
    answered by Holodeck's signed receipt, and delivered once as exactly the
    accepted bytes;
+   then a 1,488,000-byte file under the gzip contract, sent as a 4,484-byte
+   gzip member: Holodeck verified the signature over the member, answered
+   with a signed receipt repeating that reference, decompressed it and
+   delivered exactly the accepted bytes once;
 2. a 20 MiB message whose receipt is lost after Holodeck delivered it: kept
    ambiguous, never worked again, then reconciled by an identical resend
    that Holodeck recognises as a duplicate; still delivered once;
@@ -258,8 +286,11 @@ definitions.
 - Sending only, one-way push with the receipt in the HTTP response. No
   receiving (freightctl as an access point), no pull, no two-way
   exchanges, no asynchronous receipts.
-- Signing only: no WS-Security payload encryption, no compression
-  (`application/gzip` part properties), no split/join of large messages.
+- Signing only: no WS-Security payload encryption, no split/join of large
+  messages. Compression is gzip only, and a freightctl upgrade that changed
+  the compressor's output would make a later reconciliation resend a
+  different (still exact once decompressed) member under the same message
+  ID.
 - One attachment per message, no business document in the SOAP body.
 - No Peppol SML/SMP discovery; the endpoint, certificates and parties are
   configured and reviewed.

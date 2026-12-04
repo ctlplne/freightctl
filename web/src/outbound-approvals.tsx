@@ -116,9 +116,12 @@ export function DispatchDetails({
           , service <code>{e.as4.service}</code> (type{" "}
           <code>{e.as4.service_type}</code>), action <code>{e.as4.action}</code>
           . The file is the only attachment, labelled{" "}
-          <code>{e.as4.payload_mime_type}</code>. Endpoint{" "}
-          <code>{`https://${e.as4.server_name}${e.as4.path}`}</code>, CA SHA-256{" "}
-          <code>{e.as4.ca_sha256}</code>. Signer certificate SHA-256{" "}
+          <code>{e.as4.payload_mime_type}</code>
+          {e.as4.receiver_contract.payload === "gzip-decompressed-exact-bytes"
+            ? ", sent compressed as one gzip member that the receiver promises to decompress to exactly the accepted bytes"
+            : ", sent as its exact bytes"}
+          . Endpoint <code>{`https://${e.as4.server_name}${e.as4.path}`}</code>,
+          CA SHA-256 <code>{e.as4.ca_sha256}</code>. Signer certificate SHA-256{" "}
           <code>{e.as4.signer_certificate_sha256}</code>, receipt signer
           certificate SHA-256 <code>{e.as4.receiver_certificate_sha256}</code>.
           Receiver contract SHA-256{" "}
