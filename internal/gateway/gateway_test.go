@@ -29,6 +29,12 @@ func (l *logBuffer) Write(p []byte) (int, error) {
 	return l.b.Write(p)
 }
 
+func (l *logBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
 func (l *logBuffer) has(event, key, value string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -209,7 +215,7 @@ func TestGatewayForwardsOnlyConfiguredRoutesThroughAnOutboundLink(t *testing.T) 
 	p.edgeLog.waitFor(t, "session_refused", "reason", "link_refused_route")
 
 	// Logs carry routes, sizes and outcomes, never payload bytes.
-	if strings.Contains(p.edgeLog.b.String(), "freightctl-gateway") || strings.Contains(p.linkLog.b.String(), "freightctl-gateway") {
+	if strings.Contains(p.edgeLog.String(), "freightctl-gateway") || strings.Contains(p.linkLog.String(), "freightctl-gateway") {
 		t.Fatal("payload appeared in a log")
 	}
 }
