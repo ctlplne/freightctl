@@ -110,7 +110,7 @@ func (s *Service) OpenRevisionWriter(ctx context.Context, scope store.Scope, vir
 	}
 	id := secure.NewID()
 	name := Name(scope.Tenant, scope.Partner, id)
-	data, err := protectedfs.CreateAt(s.Disk.root, name)
+	data, err := protectedfs.CreateAt(s.Disk.root(), name)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +118,7 @@ func (s *Service) OpenRevisionWriter(ctx context.Context, scope store.Scope, vir
 	defer func() {
 		if !ok {
 			_ = data.Close()
-			_ = s.Disk.root.Remove(name)
+			_ = s.Disk.root().Remove(name)
 			_ = s.Disk.sync()
 		}
 	}()
@@ -320,7 +320,7 @@ func (w *RevisionWriter) Close() error {
 	defer func() {
 		_ = w.data.Close()
 		if !w.sealed {
-			_ = w.service.Disk.root.Remove(w.name)
+			_ = w.service.Disk.root().Remove(w.name)
 			_ = w.service.Disk.sync()
 		}
 	}()

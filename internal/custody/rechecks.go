@@ -30,6 +30,7 @@ func (r recheckReader) Read(p []byte) (int, error) {
 // intent-owned objects. Incomplete objects stay in place; they are never erased
 // to obtain a pass. Three pre-approved slot pairs bound interrupted staging.
 func (d *Disk) recheckObject(ctx context.Context, name string, size int64, digest string) (exists, partial bool, err error) {
+	defer d.heal(&err)
 	observed, err := d.openObject(name)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, false, nil

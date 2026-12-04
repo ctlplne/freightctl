@@ -16,12 +16,15 @@ var ErrStorageIdentity = errors.New("storage identity is missing or differs from
 
 func readIdentity(root *os.Root) (string, error) {
 	st, err := root.Lstat(StorageIdentityName)
-	if err != nil || !st.Mode().IsRegular() || st.Size() != 36 {
+	if err != nil {
+		return "", errors.Join(ErrStorageIdentity, err)
+	}
+	if !st.Mode().IsRegular() || st.Size() != 36 {
 		return "", ErrStorageIdentity
 	}
 	f, err := root.Open(StorageIdentityName)
 	if err != nil {
-		return "", ErrStorageIdentity
+		return "", errors.Join(ErrStorageIdentity, err)
 	}
 	defer f.Close()
 	opened, err := f.Stat()
@@ -69,21 +72,25 @@ func initializeIdentity(root *os.Root) (string, error) {
 	if err = root.Link(name, StorageIdentityName); err != nil && !os.IsExist(err) {
 		return "", err
 	}
-	if err = (&Disk{root: root}).sync(); err != nil {
+	if err = syncRoot(root); err != nil {
 		return "", err
 	}
 	if err = root.Remove(name); err != nil {
 		return "", err
 	}
-	if err = (&Disk{root: root}).sync(); err != nil {
+	if err = syncRoot(root); err != nil {
 		return "", err
 	}
 	return readIdentity(root)
 }
 func (d *Disk) Identity() string { return d.identity }
-func (d *Disk) CheckIdentity() error {
-	current, err := readIdentity(d.root)
-	if err != nil || current != d.identity {
+func (d *Disk) CheckIdentity() (err error) {
+	defer d.heal(&err)
+	current, err := readIdentity(d.root())
+	if err != nil {
+		return err
+	}
+	if current != d.identity {
 		return ErrStorageIdentity
 	}
 	return nil

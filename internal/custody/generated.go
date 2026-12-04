@@ -13,7 +13,8 @@ import (
 
 // GeneratedSlotState observes only an intent-owned flat object name. Partial
 // objects from process death are retained; retries use another approved slot.
-func (d *Disk) GeneratedSlotState(ctx context.Context, name string) (string, error) {
+func (d *Disk) GeneratedSlotState(ctx context.Context, name string) (_ string, err error) {
+	defer d.heal(&err)
 	if !validName(name) {
 		return "", ErrInput
 	}
@@ -53,7 +54,8 @@ func (d *Disk) GeneratedSlotState(ctx context.Context, name string) (string, err
 
 // VerifyGenerated re-establishes exact bytes and persistence after uncertainty.
 // This never modifies or deletes an existing private object.
-func (d *Disk) VerifyGenerated(ctx context.Context, name string, size int64, hash string) error {
+func (d *Disk) VerifyGenerated(ctx context.Context, name string, size int64, hash string) (err error) {
+	defer d.heal(&err)
 	if !validName(name) {
 		return ErrInput
 	}
@@ -89,14 +91,15 @@ func (w *generatedWriter) Write(p []byte) (int, error) {
 // quota under the same PostgreSQL custody lock used by ordinary acceptance.
 // Failure before sealing removes only this new partial object. After success,
 // retain the sealed object even if its later SQL acceptance is uncertain.
-func (d *Disk) StageGenerated(ctx context.Context, name string, maximum int64, generate func(io.Writer) error) (int64, string, error) {
+func (d *Disk) StageGenerated(ctx context.Context, name string, maximum int64, generate func(io.Writer) error) (_ int64, _ string, err error) {
+	defer d.heal(&err)
 	if !validName(name) || maximum < 1 || maximum > (1<<30)+(16<<20) {
 		return 0, "", ErrCapacity
 	}
 	if err := d.CheckIdentity(); err != nil {
 		return 0, "", err
 	}
-	f, err := protectedfs.CreateAt(d.root, name)
+	f, err := protectedfs.CreateAt(d.root(), name)
 	if err != nil {
 		return 0, "", err
 	}
@@ -104,7 +107,7 @@ func (d *Disk) StageGenerated(ctx context.Context, name string, maximum int64, g
 	defer func() {
 		_ = f.Close()
 		if !sealed {
-			_ = d.root.Remove(name)
+			_ = d.root().Remove(name)
 			_ = d.sync()
 		}
 	}()

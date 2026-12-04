@@ -641,6 +641,8 @@ func errorStatus(err error) (int, string) {
 		return 409, "idempotency_conflict"
 	case errors.Is(err, custody.ErrStorageIdentity):
 		return 409, "storage_identity_mismatch"
+	case errors.Is(err, custody.ErrStorageStale):
+		return 503, "storage_reopened_retry"
 	case errors.Is(err, custody.ErrInput):
 		return 400, "invalid_upload_contract"
 	case errors.Is(err, custody.ErrIntegrity):

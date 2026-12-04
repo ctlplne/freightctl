@@ -150,7 +150,8 @@
         "docs/qualification/evidence/F665-deletion-ledger.json",
         "docs/qualification/evidence/F666-retention-restore-drill.json",
         "docs/qualification/evidence/F667-deletion-ledger-https-mcp.json",
-        "docs/qualification/evidence/F668-browser-deletion-ledger.json"
+        "docs/qualification/evidence/F668-browser-deletion-ledger.json",
+        "docs/qualification/evidence/F708-nfs-custody-ganesha.json"
       ],
       "remaining_details": [
         "F668 completes the ledger's surfaces with the browser: inspectors save the exact CLI ledger file page by page, and administrators re-apply a chosen ledger in confirmed trays of 100 under a key prefix bound to the caller and the exact entries. Strict decoders refuse malformed pages, answers and files before acting. 298 web tests and a Brave renderer harness pass with in-memory responses, and seven mutations are caught. A native served-browser/PostgreSQL phase, ledger signing and native platform runs remain owed.",
@@ -259,7 +260,8 @@
         "F514 retains all 15 terminal original workflows at 0d1e20d. The three source security scans and both independent OpenPGP peer gates passed. Seven original broad PostgreSQL, JSON custody, DAV and browser jobs remain red under S003.",
         "F520 records the three terminal original workflows at 8403038. Both enforcing independent OpenPGP scans passed. The stock FTPS source passed on native ARM. Native x86 failed the exact TLS 1.2 policy witness and both broad PostgreSQL jobs remain red.",
         "F525 records the passing native Linux x86 operator browser at 8219fd9. Original Linux ARM and Windows source scans passed. GitHub canceled the macOS ARM source job before assigning a runner, leaving its scan unverified.",
-        "F532 binds all three original default source scans to 2c19ff2. macOS ARM, Linux ARM and Windows x86 each report zero reachable findings under their enforcing converters. This source scan scope and the separate original browser/live FTPS runtime failure remain visible."
+        "F532 binds all three original default source scans to 2c19ff2. macOS ARM, Linux ARM and Windows x86 each report zero reachable findings under their enforcing converters. This source scan scope and the separate original browser/live FTPS runtime failure remain visible.",
+        "F708 starts C-NETWORK (custody on NFS): on Linux freightctl refuses to start on an NFS soft mount, and any custody operation that fails with a stale handle, or while the storage path no longer names the directory it holds, reopens the path and continues only on the same storage identity (one 503 storage_reopened_retry), refusing other or empty storage with 409 and writing nothing there. The real serve process on a hard mount from stock NFS-Ganesha 6.5 with the Linux kernel client gave no acknowledgement while the server was killed mid-upload, stored the file once and replayed it for the same key, reopened a directory replaced by a copy, refused an empty replacement and healed after the restore. Locally the 7.0 kernel's directory delegations fail against Ganesha 6.5 (NFS4ERR_OP_ILLEGAL), so the run used NFSv4.0. Owed: the native Linux CI step on NFSv4.2, kernel nfsd and NFS appliances, SMB and cloud file shares, NFSv3 and Kerberos, shared-storage HA, and a licensed GoAnywhere comparison."
       ],
       "current_item": {
         "id": "F425",

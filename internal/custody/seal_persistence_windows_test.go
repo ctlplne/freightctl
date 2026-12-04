@@ -22,7 +22,7 @@ func TestWindowsFailedFlushCannotCreateSealCompletion(t *testing.T) {
 	defer disk.Close()
 	name := Name(secure.NewID(), secure.NewID(), secure.NewID())
 	body := []byte("sealed without a successful original flush\n")
-	f, err := protectedfs.CreateAt(disk.root, name)
+	f, err := protectedfs.CreateAt(disk.root(), name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestWindowsFailedFlushCannotCreateSealCompletion(t *testing.T) {
 	if err = f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	reader, err := disk.root.Open(name)
+	reader, err := disk.root().Open(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,11 +51,11 @@ func TestWindowsFailedFlushCannotCreateSealCompletion(t *testing.T) {
 	if state, err := disk.GeneratedSlotState(t.Context(), name); err != nil || state != "partial" {
 		t.Fatal("failed original flush became an adoptable sealed slot", state, err)
 	}
-	if writable, err := disk.root.OpenFile(name, os.O_WRONLY, 0); err == nil {
+	if writable, err := disk.root().OpenFile(name, os.O_WRONLY, 0); err == nil {
 		writable.Close()
 		t.Fatal("failed flush broadened sealed data rights")
 	}
-	actual, err := os.ReadFile(filepath.Join(disk.root.Name(), name))
+	actual, err := os.ReadFile(filepath.Join(disk.root().Name(), name))
 	if err != nil || !bytes.Equal(actual, body) {
 		t.Fatal("failed flush changed retained bytes", err)
 	}
@@ -70,7 +70,7 @@ func TestWindowsSealCompletionRequiresActualFlushAndRejectsCopiedPhysicalIdentit
 	name := Name(secure.NewID(), secure.NewID(), secure.NewID())
 	body := []byte("exact native Windows reserved bytes\n")
 	hash := secure.Digest(body)
-	f, err := protectedfs.CreateAt(disk.root, name)
+	f, err := protectedfs.CreateAt(disk.root(), name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestWindowsSealCompletionRequiresActualFlushAndRejectsCopiedPhysicalIdentit
 	if err = disk.VerifyGenerated(t.Context(), name, int64(len(body)), hash); err != nil {
 		t.Fatal("read-only recovery lost original successful flush evidence", err)
 	}
-	reader, err := disk.root.Open(name)
+	reader, err := disk.root().Open(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,20 +111,20 @@ func TestWindowsSealCompletionRequiresActualFlushAndRejectsCopiedPhysicalIdentit
 	if err != nil || readErr != nil || len(recorded) == 0 {
 		t.Fatal("actual attached flush evidence absent", err, readErr)
 	}
-	if writable, err := disk.root.OpenFile(name, os.O_WRONLY, 0); err == nil {
+	if writable, err := disk.root().OpenFile(name, os.O_WRONLY, 0); err == nil {
 		writable.Close()
 		t.Fatal("flush evidence granted data writes")
 	}
 	// Retain the old physical object so its native ID cannot be recycled,then
 	// copy its receipt to a different object at the same original service name.
 	retained := Name(secure.NewID(), secure.NewID(), secure.NewID())
-	if err = disk.root.Link(name, retained); err != nil {
+	if err = disk.root().Link(name, retained); err != nil {
 		t.Fatal(err)
 	}
-	if err = disk.root.Remove(name); err != nil {
+	if err = disk.root().Remove(name); err != nil {
 		t.Fatal(err)
 	}
-	replacement, err := protectedfs.CreateAt(disk.root, name)
+	replacement, err := protectedfs.CreateAt(disk.root(), name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestWindowsSealCompletionRequiresActualFlushAndRejectsCopiedPhysicalIdentit
 	if _, err = disk.GeneratedSlotState(t.Context(), name); !errors.Is(err, ErrIntegrity) {
 		t.Fatal("corrupt flush evidence was hidden by choosing another slot", err)
 	}
-	actual, err := os.ReadFile(filepath.Join(disk.root.Name(), name))
+	actual, err := os.ReadFile(filepath.Join(disk.root().Name(), name))
 	if err != nil || !bytes.Equal(actual, body) {
 		t.Fatal("physical identity refusal modified exact retained bytes", err)
 	}

@@ -31,12 +31,12 @@ func TestRecheckInterruptedReadRetainsItsReservedPartialObject(t *testing.T) {
 	if err = d.stage(name, reader, 65536, secure.Digest([]byte(strings.Repeat("x", 65536))), true); !errors.Is(err, denied) {
 		t.Fatal(err)
 	}
-	st, err := d.root.Stat(name)
+	st, err := d.root().Stat(name)
 	if err != nil || st.Size() != 32768 {
 		t.Fatal(st, err)
 	}
-	requireObjectProtectionForTest(t, filepath.Join(d.root.Name(), name), protectedfs.PrivateWritable)
-	f, err := d.root.Open(name)
+	requireObjectProtectionForTest(t, filepath.Join(d.root().Name(), name), protectedfs.PrivateWritable)
+	f, err := d.root().Open(name)
 	if err != nil {
 		t.Fatal(err)
 	}

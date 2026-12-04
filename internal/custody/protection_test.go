@@ -20,7 +20,7 @@ func TestExactDigestDoesNotMakeWritableStagingReadableAsImmutableCustody(t *test
 	defer disk.Close()
 	name := Name(secure.NewID(), secure.NewID(), secure.NewID())
 	body := []byte("synthetic reserved artifact\n")
-	file, err := protectedfs.CreateAt(disk.root, name)
+	file, err := protectedfs.CreateAt(disk.root(), name)
 	if err != nil {
 		t.Fatal(err)
 	}

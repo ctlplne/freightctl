@@ -1106,10 +1106,14 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J02",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F708-nfs-custody-ganesha.json"
+      ],
       "qualification_blockers": [
-        "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
+        "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
+        "SMB/CIFS, cloud file shares and NFS appliances, NFSv3 and Kerberos NFS not exercised",
+        "Native Linux CI replay of the NFS custody journey on NFSv4.2"
       ]
     },
     {

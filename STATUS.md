@@ -5,6 +5,26 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F708](docs/qualification/evidence/F708-nfs-custody-ganesha.json) starts
+C-NETWORK ([custody on NFS](docs/network-storage.md)): the custody directory
+can live on an NFS share. Think of a warehouse across the street: freightctl
+signs the delivery slip only after the warehouse says the parcel is on the
+shelf. A hard mount makes the courier wait at the door while the street is
+closed, so freightctl now refuses to start on a soft mount, which would give
+up and lose parcels. If someone swaps the warehouse for a copy, freightctl's
+old keys stop working: after a failed operation it checks whether the
+address now points to a different building, reads the nameplate, and asks the
+sender to come back once; a building with another or no nameplate is
+refused and nothing is put inside. Against stock NFS-Ganesha and the Linux
+kernel client, the real daemon gave no answer while the NFS server was killed
+mid-upload, stored the file exactly once afterwards, reopened a replaced
+directory and refused an empty one. Two peer defects surfaced: Ganesha 6.5
+rejects the newest Linux clients' directory-delegation request (the local
+run used NFSv4.0), and the Linux client keeps resolving a replaced directory
+from its cache for up to a minute, during which requests are refused. The
+Linux CI step on NFSv4.2, other NFS servers, SMB, cloud shares and shared
+storage for several hosts remain open.
+
 [F707](docs/qualification/evidence/F707-as4-receive-holodeck.json) starts
 P-AS4-RECEIVE ([AS4 receive](docs/as4-receive.md)): a partner's AS4 access
 point can now push signed messages straight into custody with `serve-as4`.

@@ -34,11 +34,12 @@ type diskEntry struct {
 	safe            bool
 }
 
-func (d *Disk) inventory(tenant, partner string) ([]diskEntry, error) {
+func (d *Disk) inventory(tenant, partner string) (_ []diskEntry, err error) {
+	defer d.heal(&err)
 	if !store.ValidID(tenant) || !store.ValidID(partner) {
 		return nil, store.ErrUnauthorized
 	}
-	f, err := d.root.Open(".")
+	f, err := d.root().Open(".")
 	if err != nil {
 		return nil, err
 	}

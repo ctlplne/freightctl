@@ -14,21 +14,23 @@ var ErrDeletionIncomplete = errors.New("custody object still present after remov
 
 // remove unlinks one flat custody object. An already-absent object counts as
 // removed, so a resumed deletion converges.
-func (d *Disk) remove(name string) error {
+func (d *Disk) remove(name string) (err error) {
+	defer d.heal(&err)
 	if !validName(name) {
 		return errors.New("invalid custody identity")
 	}
-	if err := d.root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := d.root().Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	return nil
 }
 
-func (d *Disk) absent(name string) (bool, error) {
+func (d *Disk) absent(name string) (_ bool, err error) {
+	defer d.heal(&err)
 	if !validName(name) {
 		return false, errors.New("invalid custody identity")
 	}
-	_, err := d.root.Lstat(name)
+	_, err = d.root().Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return true, nil
 	}

@@ -38,6 +38,8 @@ on:
       - 'scripts/xlsxwriter-qualification.txt'
       - 'scripts/peers/openpgp/**'
       - 'scripts/peers/stock-ftps-producer/**'
+      - 'scripts/peers/holodeck/**'
+      - 'scripts/peers/nfs/**'
       - 'scripts/qualify-stock-ftps-producer.py'
       - 'scripts/scan-peer-image.py'
       - 'scripts/ci-peer-image-summary.py'
@@ -85,6 +87,8 @@ on:
       - 'scripts/xlsxwriter-qualification.txt'
       - 'scripts/peers/openpgp/**'
       - 'scripts/peers/stock-ftps-producer/**'
+      - 'scripts/peers/holodeck/**'
+      - 'scripts/peers/nfs/**'
       - 'scripts/qualify-stock-ftps-producer.py'
       - 'scripts/scan-peer-image.py'
       - 'scripts/ci-peer-image-summary.py'
@@ -377,6 +381,22 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,as4peer -count=1 -p 1 -race -v \
             -run '^TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends$' ./internal/as4recv
+      - name: Custody on stock NFS-Ganesha with a server crash mid-upload, stale handles, foreign storage and a soft mount
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          # Stock NFS-Ganesha 6.5 serves NFSv4 from a task-owned volume; one
+          # privileged task-owned client container mounts it and runs the
+          # real Linux freightctl as uid 10001. The test removes what it starts.
+          docker build --quiet --label "freightctl.workspace=$PWD" \
+            --label freightctl.purpose=nfs-custody \
+            --tag freightctl-nfs-peer:ganesha-6.5-5 scripts/peers/nfs
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,nfspeer -count=1 -p 1 -v \
+            -run '^TestCustodyOnStockNFSGanesha$' ./cmd/freightctl
       - name: PostgreSQL failover with synchronous standby, unconfirmed commits, promotion and old-primary fence
         if: ${{ !cancelled() }}
         run: |
