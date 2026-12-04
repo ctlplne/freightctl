@@ -245,6 +245,9 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 	if spec.AS3 != nil {
 		return s.workAS3(ctx, scope, d, spec, owner, fence, check, source)
 	}
+	if spec.S3 != nil {
+		return s.workS3(ctx, scope, d, spec, owner, fence, check, source)
+	}
 	if spec.JetStream != nil {
 		return s.workJetStream(ctx, scope, d, spec, owner, fence, check, source)
 	}
@@ -434,10 +437,13 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 	}
 	var sequence uint64
 	var receiptObserved json.RawMessage
+	var object *secure.S3Object
 	if spec.AS1 != nil {
 		receiptObserved, err = s.observeAS1(ctx, t.Scope, d, spec, check)
 	} else if spec.AS3 != nil {
 		receiptObserved, err = observeAS3(ctx, d, spec, check)
+	} else if spec.S3 != nil {
+		object, err = observeS3(ctx, d, spec, check)
 	} else if spec.JetStream != nil {
 		sequence, err = observeJetStream(ctx, d, spec, check)
 	} else if spec.DAV != nil {
@@ -484,6 +490,9 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 	}
 	if spec.AS1 != nil || spec.AS3 != nil {
 		d.Observation = receiptObserved
+	}
+	if spec.S3 != nil {
+		d.Observation = s3Receipt(d, spec, s3Outcome{ETag: object.ETag, VersionID: object.VersionID}, true)
 	}
 	return t.SaveDelivery(ctx, d, previous)
 }

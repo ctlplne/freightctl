@@ -34,33 +34,49 @@ export function DispatchDetails({
         <code>{d.source.policy}</code>.
       </p>
       <p>
-        {e.protocol === "as3-ftps"
-          ? "AS3 over FTPS with TLS 1.3"
-          : e.protocol === "as1-smtps"
-            ? "AS1 email over SMTP with implicit TLS 1.3"
-            : e.protocol === "nats-jetstream"
-              ? "NATS JetStream over TLS 1.3"
-              : e.protocol === "as2"
-                ? "AS2 over HTTPS"
-                : e.protocol === "webdav"
-                  ? "WebDAV"
-                  : e.protocol === "ftps"
-                    ? "FTPS"
-                    : "SFTP"}{" "}
+        {e.protocol === "s3"
+          ? "S3-compatible object storage over HTTPS with TLS 1.3, access key"
+          : e.protocol === "as3-ftps"
+            ? "AS3 over FTPS with TLS 1.3"
+            : e.protocol === "as1-smtps"
+              ? "AS1 email over SMTP with implicit TLS 1.3"
+              : e.protocol === "nats-jetstream"
+                ? "NATS JetStream over TLS 1.3"
+                : e.protocol === "as2"
+                  ? "AS2 over HTTPS"
+                  : e.protocol === "webdav"
+                    ? "WebDAV"
+                    : e.protocol === "ftps"
+                      ? "FTPS"
+                      : "SFTP"}{" "}
         <code>{e.user ? `${e.user}@${e.address}` : e.address}</code>.{" "}
-        {e.as3
-          ? "Exact upload path"
-          : e.as1
-            ? "Exact recipient mailbox"
-            : e.jetstream
-              ? "Exact subject"
-              : e.as2
-                ? "Exact POST path"
-                : e.ftps || e.dav
-                  ? "Exact final path"
-                  : "Exact reserved final path"}{" "}
+        {e.s3
+          ? `Exact object key in bucket ${e.s3.bucket}`
+          : e.as3
+            ? "Exact upload path"
+            : e.as1
+              ? "Exact recipient mailbox"
+              : e.jetstream
+                ? "Exact subject"
+                : e.as2
+                  ? "Exact POST path"
+                  : e.ftps || e.dav
+                    ? "Exact final path"
+                    : "Exact reserved final path"}{" "}
         <code>{e.final_path}</code>.
       </p>
+      {e.s3 ? (
+        <p>
+          The key stays inside the granted prefix <code>{e.s3.prefix}</code> and
+          names this delivery, so another delivery never writes to it. Region{" "}
+          <code>{e.s3.region}</code>, TLS 1.3 hostname{" "}
+          <code>{e.s3.server_name}</code>, CA SHA-256{" "}
+          <code>{e.s3.ca_sha256}</code>, CA reference SHA-256{" "}
+          <code>{e.s3.ca_reference_sha256}</code>, secret key reference SHA-256{" "}
+          <code>{e.s3.secret_key_reference_sha256}</code>. Receiver contract
+          SHA-256 <code>{e.s3.receiver_contract.document_sha256}</code>.
+        </p>
+      ) : null}
       {e.jetstream ? (
         <p>
           Stream <code>{e.jetstream.stream}</code>; message id is the delivery
@@ -130,7 +146,7 @@ export function DispatchDetails({
           </p>
         </>
       ) : null}
-      {e.as2 ? (
+      {e.s3 ? null : e.as2 ? (
         <>
           <p>
             Sender <code>{e.as2.as2_from}</code>, recipient{" "}
@@ -291,7 +307,18 @@ export function DispatchDetails({
           <code>{e.workflow_binding.connection_hash}</code>.
         </p>
       )}
-      {e.jetstream ? (
+      {e.s3 ? (
+        <p>
+          Approval permits one multipart upload of the exact file. Parts stay
+          invisible until the upload completes, and a broken upload resumes by
+          reusing only parts whose SHA-256 the service already holds. The
+          completion is refused if anything already sits at the key. Success
+          needs the stored object&apos;s metadata and full bytes read back and
+          matching. A lost completion reply keeps the result ambiguous and stops
+          automatic resend; recovery only reads the key. Receiver processing and
+          business acceptance remain unknown.
+        </p>
+      ) : e.jetstream ? (
         <p>
           Approval permits one publish of the exact file as one message. A
           stream acknowledgement plus an exact read-back on the subject confirm

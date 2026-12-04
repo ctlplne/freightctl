@@ -5,6 +5,22 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F700](docs/qualification/evidence/F700-s3-delivery-minio.json) starts
+C-S3-COMPAT ([S3-compatible delivery](docs/s3-delivery.md)): freightctl can
+deliver an accepted file as one object into a partner's S3-compatible bucket,
+inside the prefix their operator granted. It works like filling a storage
+locker box by box. The boxes (8 MiB parts, each fingerprinted with SHA-256
+and the fingerprint echoed back by the service) stay invisible until the
+"move in" form (the completion) is signed. That form is refused if the
+locker is no longer empty. After an interruption, only boxes whose
+fingerprints match are kept. If the stamped form is lost, nothing is sent
+again; freightctl only looks inside the locker. Stock MinIO with a
+prefix-limited policy proves resume, foreign parts, racing and swapped
+objects, refusals and forged receipts. The journey caught a real gap: an
+ETag does not name one object, because the same bytes uploaded the same way
+get the same ETag. The read-back now requires the delivery's metadata on the
+GET as well.
+
 [F699](docs/qualification/evidence/F699-radius-radsec-totp.json) starts
 I-RADIUS ([RADIUS sign-in](docs/radius-sign-in.md)): a person can sign in
 through a RADIUS server, including its "enter the code from your app" step.

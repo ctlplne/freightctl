@@ -371,6 +371,89 @@ test("JetStream review decodes one exact subject and refuses mixed or weaker con
     assert.throws(() => asDispatchDefinition(bad), String(change));
   }
 });
+test("S3 review decodes one exact key in the granted prefix and refuses weaker contracts", () => {
+  const s3 = () => {
+    const f = fresh("direct");
+    const d = f.preview.definition;
+    d.schema_version = 8;
+    const e = d.effect;
+    e.protocol = "s3";
+    e.address = "127.0.0.1:9000";
+    e.user = "freightctl-acme";
+    e.directory = "";
+    e.final_path = `acme/invoices/${d.delivery_id}-${e.filename}`;
+    e.host_fingerprint = "";
+    e.key_fingerprint = "";
+    e.key_reference_sha256 = "";
+    e.recipient_fingerprint = "";
+    delete e.encryption;
+    delete e.workflow_binding;
+    e.s3 = {
+      profile: "freightctl-s3-multipart-v1",
+      server_name: "s3.freightctl.test",
+      ca_sha256: "a".repeat(64),
+      ca_reference_sha256: "b".repeat(64),
+      secret_key_reference_sha256: "c".repeat(64),
+      region: "us-east-1",
+      bucket: "partner-inbound",
+      prefix: "acme/invoices",
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: "d".repeat(64),
+        visibility: "complete-multipart-upload",
+        overwrite: "if-none-match",
+        duplicates: "key-names-delivery-id",
+        receipt: "metadata-and-full-readback",
+      },
+    };
+    return d;
+  };
+  const d = s3();
+  assert.deepEqual(asDispatchDefinition(d), d);
+  const html = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: asDispatchDefinition(d) }),
+  );
+  for (const expected of [
+    "S3-compatible object storage over HTTPS with TLS 1.3",
+    "Exact object key in bucket partner-inbound",
+    `acme/invoices/${d.delivery_id}-${d.effect.filename}`,
+    "granted prefix <code>acme/invoices</code>",
+    "us-east-1",
+    "refused if anything already sits at the key",
+    "stops automatic resend",
+  ])
+    assert.ok(html.includes(expected), expected);
+  assert.ok(!html.includes("Host identity"));
+  const refused = [
+    (d) => (d.schema_version = 7),
+    (d) => (d.effect.final_path = "acme/invoices/other.csv"),
+    (d) =>
+      (d.effect.final_path = `acme/other/${d.delivery_id}-${d.effect.filename}`),
+    (d) => (d.effect.s3.prefix = "acme/../invoices"),
+    (d) => (d.effect.s3.prefix = "/acme"),
+    (d) => (d.effect.s3.bucket = "192.168.0.1"),
+    (d) => (d.effect.s3.bucket = "Partner_Inbound"),
+    (d) => (d.effect.directory = "/inbox"),
+    (d) => (d.effect.s3.receiver_contract.overwrite = "last-writer-wins"),
+    (d) => (d.effect.s3.receiver_contract.receipt = "etag-only"),
+    (d) => (d.effect.s3.receiver_contract.visibility = "put-object"),
+    (d) => (d.effect.s3.secret_key = "inline secret"),
+    (d) => (d.effect.s3.profile = "freightctl-s3-put-v1"),
+    (d) => (d.effect.user = "a"),
+    (d) => (d.effect.address = "s3.amazonaws.com:443"),
+    (d) => (d.effect.address = "0.0.0.0:9000"),
+    (d) => (d.effect.jetstream = {}),
+    (d) => (d.effect.host_fingerprint = "SHA256:abc"),
+  ];
+  for (const change of refused) {
+    const bad = s3();
+    change(bad);
+    assert.throws(() => asDispatchDefinition(bad), String(change));
+  }
+  const mixed = s3();
+  mixed.effect.protocol = "sftp";
+  assert.throws(() => asDispatchDefinition(mixed));
+});
 test("AS1 review decodes one exact mailbox and message and refuses weaker receipts", () => {
   const as1 = () => {
     const f = fresh("direct");

@@ -32,7 +32,8 @@ export interface DispatchEffect {
     | "as2"
     | "nats-jetstream"
     | "as1-smtps"
-    | "as3-ftps";
+    | "as3-ftps"
+    | "s3";
   address: string;
   user: string;
   directory: string;
@@ -50,6 +51,25 @@ export interface DispatchEffect {
   jetstream?: JetStreamReviewEffect;
   as1?: AS1ReviewEffect;
   as3?: AS3ReviewEffect;
+  s3?: S3ReviewEffect;
+}
+export interface S3ReviewEffect {
+  profile: "freightctl-s3-multipart-v1";
+  server_name: string;
+  ca_sha256: string;
+  ca_reference_sha256: string;
+  secret_key_reference_sha256: string;
+  region: string;
+  bucket: string;
+  prefix: string;
+  receiver_contract: {
+    schema_version: 1;
+    document_sha256: string;
+    visibility: "complete-multipart-upload";
+    overwrite: "if-none-match";
+    duplicates: "key-names-delivery-id";
+    receipt: "metadata-and-full-readback";
+  };
 }
 export interface AS3ReviewEffect {
   profile: "freightctl-as3-ftps-signed-mdn-pull-v1";
@@ -191,7 +211,7 @@ export interface DispatchSelection {
   reviewer_id: string;
 }
 export interface DispatchDefinition {
-  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
   author_id: string;
   authority_revision: number;
   reviewer_id: string;
@@ -1136,8 +1156,124 @@ function as2TimeBoundary(value: string): boolean {
     timestamp.toISOString().replace(".000Z", "Z") === value
   );
 }
+// One object per delivery: the key is the reviewed prefix, then the
+// delivery id and filename, inside one bucket the receiver's operator named.
+const s3Segment = /^[A-Za-z0-9._-]{1,255}$/;
+function s3Key(key: string): boolean {
+  return (
+    key.length >= 1 &&
+    key.length <= 1024 &&
+    key
+      .split("/")
+      .every((part) => s3Segment.test(part) && part !== "." && part !== "..")
+  );
+}
+function s3Effect(
+  o: Record<string, unknown>,
+  deliveryID: string,
+): DispatchEffect {
+  exact(o, [
+    "protocol",
+    "address",
+    "user",
+    "directory",
+    "filename",
+    "final_path",
+    "host_fingerprint",
+    "key_fingerprint",
+    "key_reference_sha256",
+    "recipient_fingerprint",
+    "s3",
+  ]);
+  const s = object(o.s3),
+    c = object(s.receiver_contract);
+  exact(s, [
+    "profile",
+    "server_name",
+    "ca_sha256",
+    "ca_reference_sha256",
+    "secret_key_reference_sha256",
+    "region",
+    "bucket",
+    "prefix",
+    "receiver_contract",
+  ]);
+  exact(c, [
+    "schema_version",
+    "document_sha256",
+    "visibility",
+    "overwrite",
+    "duplicates",
+    "receipt",
+  ]);
+  const filename = text(o, "filename", 128),
+    key = text(o, "final_path", 1024),
+    serverName = text(s, "server_name", 253),
+    region = text(s, "region", 32),
+    bucket = text(s, "bucket", 63),
+    prefix = text(s, "prefix", 512),
+    user = text(o, "user", 128),
+    address = text(o, "address", 128);
+  if (
+    s.profile !== "freightctl-s3-multipart-v1" ||
+    !/^[a-z0-9:.\-]+$/.test(serverName) ||
+    !/^[A-Za-z0-9._-]{3,128}$/.test(user) ||
+    !/^[a-z0-9][a-z0-9-]{0,31}$/.test(region) ||
+    !/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket) ||
+    bucket.includes("..") ||
+    /^[0-9.]+$/.test(bucket) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(filename) ||
+    !s3Key(prefix) ||
+    key !== `${prefix}/${deliveryID}-${filename}` ||
+    !s3Key(key) ||
+    o.directory !== "" ||
+    o.host_fingerprint !== "" ||
+    o.key_fingerprint !== "" ||
+    o.key_reference_sha256 !== "" ||
+    o.recipient_fingerprint !== "" ||
+    c.schema_version !== 1 ||
+    c.visibility !== "complete-multipart-upload" ||
+    c.overwrite !== "if-none-match" ||
+    c.duplicates !== "key-names-delivery-id" ||
+    c.receipt !== "metadata-and-full-readback"
+  )
+    bad();
+  validatePinnedHTTPSAddress(address);
+  return {
+    protocol: "s3",
+    address,
+    user,
+    directory: "",
+    filename,
+    final_path: key,
+    host_fingerprint: "",
+    key_fingerprint: "",
+    key_reference_sha256: "",
+    recipient_fingerprint: "",
+    s3: {
+      profile: "freightctl-s3-multipart-v1",
+      server_name: serverName,
+      ca_sha256: hash(s, "ca_sha256"),
+      ca_reference_sha256: hash(s, "ca_reference_sha256"),
+      secret_key_reference_sha256: hash(s, "secret_key_reference_sha256"),
+      region,
+      bucket,
+      prefix,
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: hash(c, "document_sha256"),
+        visibility: "complete-multipart-upload",
+        overwrite: "if-none-match",
+        duplicates: "key-names-delivery-id",
+        receipt: "metadata-and-full-readback",
+      },
+    },
+  };
+}
 function effect(v: unknown, deliveryID: string): DispatchEffect {
   const o = object(v);
+  if (o.protocol === "s3") return s3Effect(o, deliveryID);
+  if (o.s3 !== undefined) bad();
   if (o.protocol === "as3-ftps") return as3Effect(o, deliveryID);
   if (o.as3 !== undefined) bad();
   if (o.protocol === "as1-smtps") return as1Effect(o, deliveryID);
@@ -1228,7 +1364,9 @@ export function asDispatchDefinition(v: unknown): DispatchDefinition {
       schema !== 4 &&
       schema !== 5 &&
       schema !== 6 &&
-      schema !== 7) ||
+      schema !== 7 &&
+      schema !== 8) ||
+    (schema === 8) !== (fx.protocol === "s3") ||
     (schema === 7) !== (fx.protocol === "as3-ftps") ||
     (schema === 6) !== (fx.protocol === "as1-smtps") ||
     (schema === 5) !== (fx.protocol === "nats-jetstream") ||

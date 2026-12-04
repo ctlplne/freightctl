@@ -262,6 +262,25 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,radiuspeer -count=1 -p 1 -race -v \
             -run '^TestRADIUSSignInStockFreeRADIUSRadSecWithTOTPChallenge$' ./internal/api
+      - name: S3-compatible delivery against stock MinIO with prefix policy and lost completion
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          # MinIO publishes community releases as source only. Build the
+          # exact release tags; the Go checksum database verifies the source.
+          bin="$RUNNER_TEMP/freightctl-s3-bin"
+          mkdir -p "$bin"
+          GOBIN="$bin" sh scripts/go.sh install github.com/minio/minio@RELEASE.2025-10-15T17-29-55Z
+          GOBIN="$bin" sh scripts/go.sh install github.com/minio/mc@RELEASE.2025-08-13T08-35-41Z
+          export PATH="$bin:$PATH"
+          minio --version | head -n 1
+          mc --version | head -n 1
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,s3peer -count=1 -p 1 -race -v \
+            -run '^TestS3DeliveryStockMinIOPrefixPolicyMultipartResumeAndLostCompletion$' ./internal/api
       - name: Encrypted FTPS workflow with independent OpenPGP recipient
         if: ${{ !cancelled() && steps.aead_peer.outcome == 'success' }}
         env:

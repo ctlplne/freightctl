@@ -87,3 +87,21 @@ func TestDeliveryCLISelectsAnExactAS3Upload(t *testing.T) {
 		}
 	}
 }
+
+func TestDeliveryCLISelectsAnExactS3Prefix(t *testing.T) {
+	input := `{"file_id":"560c7064-e908-42b7-82a0-b45aa56c7828","filename":"invoices.csv","s3":{"destination":{"address":"127.0.0.1:9000","server_name":"s3.example","ca_reference":"/private/s3-ca.pem","ca_sha256":"` + strings.Repeat("a", 64) + `","region":"us-east-1","bucket":"partner-inbound","access_key_id":"freightctl-acme","secret_key_reference":"/private/s3.secret","secret_key_sha256":"` + strings.Repeat("b", 64) + `"},"prefix":"acme/invoices","receiver_contract":{"schema_version":1,"document_sha256":"` + strings.Repeat("c", 64) + `","visibility":"complete-multipart-upload","overwrite":"if-none-match","duplicates":"key-names-delivery-id","receipt":"metadata-and-full-readback"}}}`
+	r, err := decodeDeliveryRequest(strings.NewReader(input))
+	if err != nil || r.S3 == nil || !r.S3.Valid() || r.S3.Prefix != "acme/invoices" || r.Directory != "" {
+		t.Fatal("delivery CLI did not decode the exact S3 profile", err)
+	}
+	for _, bad := range []string{
+		`{"s3":{"prefix":"acme/invoices","prefix":"other"}}`,
+		`{"s3":{"destination":{"secret_key":"inline secret"}}}`,
+		`{"s3":{"destination":{"bucket":"partner-inbound","bucket":"other"}}}`,
+		`{"s3":{"receiver_contract":{"overwrite":"if-none-match","overwrite":"last-writer-wins"}}}`,
+	} {
+		if _, err := decodeDeliveryRequest(strings.NewReader(bad)); err == nil {
+			t.Error("delivery CLI admitted ambiguous or inline S3 authority:", bad)
+		}
+	}
+}

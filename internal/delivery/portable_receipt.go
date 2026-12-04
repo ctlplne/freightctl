@@ -69,6 +69,13 @@ func canonicalPortableObservation(d *store.Delivery, spec *Definition) (string, 
 		}
 		protocol, observation = "nats-jetstream", jetstreamReceipt(d, spec, outcome, reconciled)
 	}
+	if spec.S3 != nil {
+		outcome, reconciled, err := historicalS3Outcome(d.Observation)
+		if err != nil {
+			return "", nil, err
+		}
+		protocol, observation = "s3", s3Receipt(d, spec, outcome, reconciled)
+	}
 	decode := func(raw []byte) (any, error) {
 		var value any
 		decoder := json.NewDecoder(bytes.NewReader(raw))

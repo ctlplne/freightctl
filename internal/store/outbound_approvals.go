@@ -36,6 +36,7 @@ type OutboundDispatchEffect struct {
 	JetStream            *OutboundJetStreamEffect `json:"jetstream,omitempty"`
 	AS1                  *OutboundAS1Effect       `json:"as1,omitempty"`
 	AS3                  *OutboundAS3Effect       `json:"as3,omitempty"`
+	S3                   *OutboundS3Effect        `json:"s3,omitempty"`
 }
 
 type AS2DispatchMessage struct {
@@ -195,6 +196,35 @@ type AS3ReceiverContract struct {
 // partner's FTPS server and account, who signs, who can decrypt, whose
 // receipt counts and where it is collected. Reference paths appear only as
 // hashes.
+// S3ReceiverContract is the receiver operator's documented promise: an
+// object becomes visible only when its multipart upload completes,
+// completion is refused if the key exists, the key names one delivery, and
+// the stored object's metadata and full bytes can be read back.
+type S3ReceiverContract struct {
+	Schema         int    `json:"schema_version"`
+	DocumentSHA256 string `json:"document_sha256"`
+	Visibility     string `json:"visibility"`
+	Overwrite      string `json:"overwrite"`
+	Duplicates     string `json:"duplicates"`
+	Receipt        string `json:"receipt"`
+}
+
+// OutboundS3Effect is what a reviewer approves for an S3 send: the
+// service, its pinned trust, the bucket and the granted prefix. The secret
+// key reference appears only as a hash; the access key ID is the effect's
+// user.
+type OutboundS3Effect struct {
+	Profile             string             `json:"profile"`
+	ServerName          string             `json:"server_name"`
+	CASHA256            string             `json:"ca_sha256"`
+	CAReferenceHash     string             `json:"ca_reference_sha256"`
+	SecretReferenceHash string             `json:"secret_key_reference_sha256"`
+	Region              string             `json:"region"`
+	Bucket              string             `json:"bucket"`
+	Prefix              string             `json:"prefix"`
+	ReceiverContract    S3ReceiverContract `json:"receiver_contract"`
+}
+
 type OutboundAS3Effect struct {
 	Profile               string              `json:"profile"`
 	Mode                  string              `json:"mode"`
@@ -316,6 +346,12 @@ func (t *Transaction) OutboundDispatchReview(ctx context.Context, id string, loc
 }
 
 func validOutboundDispatchProtocol(schema int, effect OutboundDispatchEffect) bool {
+	if schema == 8 {
+		return effect.Protocol == "s3" && effect.S3 != nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+	}
+	if effect.S3 != nil {
+		return false
+	}
 	if schema == 7 {
 		return effect.Protocol == "as3-ftps" && effect.AS3 != nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
 	}
