@@ -22,6 +22,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/metrics"
 	"github.com/ctlplne/freightctl/internal/oidc"
 	"github.com/ctlplne/freightctl/internal/otlp"
+	"github.com/ctlplne/freightctl/internal/radius"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/tracecontext"
 	"github.com/ctlplne/freightctl/internal/vpath"
@@ -49,6 +50,7 @@ type Server struct {
 	formSlots              chan struct{}
 	oidc                   *oidc.Handler
 	ldap                   *ldap.Authenticator
+	radius                 *radius.Authenticator
 }
 
 // Options is trusted deployment configuration from the serve command.
@@ -71,6 +73,9 @@ type Options struct {
 	// LDAP, when set, enables directory password sign-in at
 	// /v1/ldap/sign-in. Nil answers it with 404.
 	LDAP *ldap.Authenticator
+	// RADIUS, when set, enables RadSec password and challenge sign-in at
+	// /v1/radius/sign-in and /v1/radius/sign-in/challenge. Nil answers 404.
+	RADIUS *radius.Authenticator
 }
 
 func New(service *custody.Service, audits *audit.Service, enableAssistance ...bool) http.Handler {
@@ -99,7 +104,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 		return nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
 	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
-		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4), oidc: o.OIDC, ldap: o.LDAP}
+		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4), oidc: o.OIDC, ldap: o.LDAP, radius: o.RADIUS}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -315,6 +320,8 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc("GET "+oidc.StartPath, s.oidcStart)
 	m.HandleFunc("GET "+oidc.CallbackPath, s.oidcCallback)
 	m.HandleFunc("POST "+ldap.SignInPath, s.ldapSignIn)
+	m.HandleFunc("POST "+radius.SignInPath, s.radiusSignIn)
+	m.HandleFunc("POST "+radius.ChallengePath, s.radiusChallenge)
 	for _, pattern := range []string{
 		"GET /v1/tenants/{tenant}/partners/{partner}/intake-policy",
 		"POST /v1/tenants/{tenant}/partners/{partner}/intake-policy",

@@ -22,14 +22,16 @@ const routeIndexPath = "../../docs/api/openapi.json"
 
 // Routes answered without any credential, and why.
 var publicRoutes = map[string]string{
-	"GET /{$}":              "The browser workspace page. It holds no data; everything it shows comes from authenticated routes.",
-	"GET /assets/":          "Static, content-addressed browser assets.",
-	"GET /healthz":          "Process liveness only. It does not claim transfer readiness.",
-	"GET /readyz":           "Local dependency readiness (database, row security, storage). It names no tenant data.",
-	"GET /metrics":          "Prometheus text, only when the operator configured a metrics token; 404 otherwise.",
-	"GET /v1/oidc/start":    "Directory sign-in start: redirects to the configured OIDC provider with a sealed attempt cookie; 404 when OIDC is not configured.",
-	"POST /v1/ldap/sign-in": "Directory password sign-in: same-origin only; the directory's bind of the person's entry is the authority; it sets a browser session for the delegated account; 404 when LDAP is not configured.",
-	"GET /v1/oidc/callback": "Directory sign-in return: the sealed attempt cookie and the provider's signed ID token are the authority; it sets a browser session for the delegated account.",
+	"GET /{$}":                          "The browser workspace page. It holds no data; everything it shows comes from authenticated routes.",
+	"GET /assets/":                      "Static, content-addressed browser assets.",
+	"GET /healthz":                      "Process liveness only. It does not claim transfer readiness.",
+	"GET /readyz":                       "Local dependency readiness (database, row security, storage). It names no tenant data.",
+	"GET /metrics":                      "Prometheus text, only when the operator configured a metrics token; 404 otherwise.",
+	"GET /v1/oidc/start":                "Directory sign-in start: redirects to the configured OIDC provider with a sealed attempt cookie; 404 when OIDC is not configured.",
+	"POST /v1/ldap/sign-in":             "Directory password sign-in: same-origin only; the directory's bind of the person's entry is the authority; it sets a browser session for the delegated account; 404 when LDAP is not configured.",
+	"POST /v1/radius/sign-in":           "RADIUS password sign-in over RadSec: same-origin only; the RADIUS server's Access-Accept is the authority, and an Access-Challenge returns a single-use challenge token instead of a session; 404 when RADIUS is not configured.",
+	"POST /v1/radius/sign-in/challenge": "Answer to a RADIUS challenge such as a one-time code: same-origin only; the token is consumed; an Access-Accept sets a browser session for the delegated account; 404 when RADIUS is not configured.",
+	"GET /v1/oidc/callback":             "Directory sign-in return: the sealed attempt cookie and the provider's signed ID token are the authority; it sets a browser session for the delegated account.",
 	"GET /v1/shared/{tenant}/{partner}/{share}/retrievals/{retrieval}":             "Share-link download. The link secret is the authority, never a session.",
 	"POST /v1/shared/{tenant}/{partner}/{share}/retrievals":                        "Share-link admission. The link secret and passcode in the body are the authority.",
 	"POST /v1/shared/{tenant}/{partner}/packages/{package}/contents":               "Guest-package contents. The link secret and passcode in the body are the authority; it lists this one package only.",
@@ -81,6 +83,8 @@ func routeArea(path string) string {
 		return "oidc-sign-in"
 	case strings.HasPrefix(path, "/v1/ldap/"):
 		return "ldap-sign-in"
+	case strings.HasPrefix(path, "/v1/radius/"):
+		return "radius-sign-in"
 	case !strings.HasPrefix(path, "/v1/"):
 		return "service"
 	}

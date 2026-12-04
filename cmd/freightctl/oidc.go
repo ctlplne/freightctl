@@ -6,6 +6,7 @@ import (
 
 	"github.com/ctlplne/freightctl/internal/ldap"
 	"github.com/ctlplne/freightctl/internal/oidc"
+	"github.com/ctlplne/freightctl/internal/radius"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -38,4 +39,19 @@ func loadLDAP(path string, db *store.Store) (*ldap.Authenticator, error) {
 		return nil, err
 	}
 	return ldap.New(cfg, db)
+}
+
+// loadRADIUS reads the RADIUS sign-in configuration with its pinned CA,
+// client certificate, protected client key and manager credential.
+func loadRADIUS(path string, db *store.Store) (*radius.Authenticator, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, errors.New("cannot read RADIUS configuration")
+	}
+	defer f.Close()
+	cfg, err := radius.ParseConfig(f)
+	if err != nil {
+		return nil, err
+	}
+	return radius.New(cfg, db)
 }

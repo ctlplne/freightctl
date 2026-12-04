@@ -5,6 +5,20 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F699](docs/qualification/evidence/F699-radius-radsec-totp.json) starts
+I-RADIUS ([RADIUS sign-in](docs/radius-sign-in.md)): a person can sign in
+through a RADIUS server, including its "enter the code from your app" step.
+freightctl is the front desk phoning the security office over a locked line
+(RadSec: TLS 1.3, pinned both ways). It checks both of the office's seals on
+every answer, so a forged "accept" is refused. It relays the office's
+question as a one-time, two-minute ticket. On "accept", the office's group
+labels become a short-lived, delegated account. The first run passed its TLS
+refusals for the wrong reason: stock FreeRADIUS kept every closed connection
+for 30 s and stopped answering after 16. freightctl now reuses at most four
+connections, and the journey has controls that prove each refusal is real.
+Stock FreeRADIUS with TOTP proves the full flow, replay, guessing, a stopped
+server, removal, revocation and expiry. Fifteen mutations were killed.
+
 [F698](docs/qualification/evidence/F698-icap-cicap-clamd.json) starts
 S-ICAP ([ICAP antivirus service](docs/scanners.md#icap-antivirus-service-s-icap)):
 freightctl can now hand files to a separate antivirus desk over ICAP, the

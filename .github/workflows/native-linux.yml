@@ -247,6 +247,21 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           FREIGHTCTL_TEST_CICAP_PREFIX="$prefix" sh scripts/go.sh test -tags=integration,icappeer -count=1 -p 1 -race -v \
             -run '^TestICAPScannerStockCICAPClamdVerdictsIdentityAndOutage$' ./internal/checks
+      - name: RADIUS sign-in with a TOTP challenge against stock FreeRADIUS over RadSec
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          sudo apt-get install --yes --no-install-recommends freeradius openssl
+          # The journey starts its own radiusd with a generated raddb on
+          # loopback; the packaged service is not used.
+          sudo systemctl stop freeradius || true
+          freeradius -v | head -n 1
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,radiuspeer -count=1 -p 1 -race -v \
+            -run '^TestRADIUSSignInStockFreeRADIUSRadSecWithTOTPChallenge$' ./internal/api
       - name: Encrypted FTPS workflow with independent OpenPGP recipient
         if: ${{ !cancelled() && steps.aead_peer.outcome == 'success' }}
         env:

@@ -1,4 +1,4 @@
-//go:build integration && (oidcpeer || ldappeer)
+//go:build integration && (oidcpeer || ldappeer || radiuspeer)
 
 package api
 

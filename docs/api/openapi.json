@@ -216,6 +216,40 @@
         "x-freightctl-pattern": "GET /v1/oidc/start"
       }
     },
+    "/v1/radius/sign-in": {
+      "post": {
+        "description": "RADIUS password sign-in over RadSec: same-origin only; the RADIUS server's Access-Accept is the authority, and an Access-Challenge returns a single-use challenge token instead of a session; 404 when RADIUS is not configured.",
+        "operationId": "postRadiusSignIn",
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "radius-sign-in"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/radius/sign-in"
+      }
+    },
+    "/v1/radius/sign-in/challenge": {
+      "post": {
+        "description": "Answer to a RADIUS challenge such as a one-time code: same-origin only; the token is consumed; an Access-Accept sets a browser session for the delegated account; 404 when RADIUS is not configured.",
+        "operationId": "postRadiusSignInChallenge",
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "radius-sign-in"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/radius/sign-in/challenge"
+      }
+    },
     "/v1/shared/{tenant}/{partner}/forms/{form}/submissions": {
       "post": {
         "description": "Secure form submission. The form link secret in the body is the authority; it records validated answers and one declared file.",
@@ -13940,6 +13974,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 300,
+  "x-freightctl-route-count": 302,
   "x-freightctl-schema-routes": 111
 }
