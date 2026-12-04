@@ -414,6 +414,21 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,oftppeer -count=1 -p 1 -race -v -timeout 25m \
             -run '^TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession$' ./internal/api
+      - name: Accelerated upload over an emulated WAN with loss, latency, a CPU limit and a competing stock flow
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          # A task-owned Alpine client behind netem (100 ms, 1% loss,
+          # 100 Mbit/s, bounded queue) sends with stock curl, one lane and
+          # the accelerated sender, beside a stock iperf3 CUBIC flow.
+          sh scripts/go.sh run ./cmd/freightctl init
+          FREIGHTCTL_WAN_EVIDENCE="$RUNNER_TEMP/freightctl-wan-report.json" \
+            sh scripts/go.sh test -tags=integration,wanbench -count=1 -p 1 -v -timeout 45m \
+            -run '^TestAcceleratedUploadWANBenchmarkLossLatencyCPUAndCompetingTraffic$' ./internal/api
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); [print(v) for v in r["verdicts"]]' "$RUNNER_TEMP/freightctl-wan-report.json"
       - name: Custody on stock NFS-Ganesha with a server crash mid-upload, stale handles, foreign storage and a soft mount
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:

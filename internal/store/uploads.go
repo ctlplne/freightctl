@@ -20,10 +20,14 @@ type UploadSession struct {
 	ExpectedSHA     string
 	Offset          int64
 	Chunks          int
-	State, FileID   string
-	Revision        int64
-	EventID         string
-	Modified        time.Time
+	// SegmentSize is zero for an ordinary contiguous session. Otherwise
+	// bytes arrive as aligned segments of this size in any order, and
+	// Offset counts received bytes rather than a contiguous prefix.
+	SegmentSize   int64
+	State, FileID string
+	Revision      int64
+	EventID       string
+	Modified      time.Time
 }
 type UploadChunk struct {
 	Offset, Size              int64
@@ -78,7 +82,7 @@ func (t *Transaction) Upload(ctx context.Context, id string) (*UploadSession, er
 		return nil, ErrNotFound
 	}
 	u := &UploadSession{}
-	err := t.Tx.QueryRow(ctx, `SELECT u.upload_id::text,u.actor_id::text,u.namespace_root,u.storage_id,u.authority_revision,u.target,u.expected_size,u.expected_sha256,u.committed_offset,u.chunk_count,u.state,coalesce(u.file_id::text,''),u.revision,u.changed_event_id::text,e.happened_at FROM upload_sessions u JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(u.tenant_id,u.partner_id,u.changed_event_id) WHERE u.upload_id=$1 AND u.actor_id=$2`, id, t.Actor).Scan(&u.ID, &u.Actor, &u.Root, &u.StorageID, &u.Authority, &u.Target, &u.ExpectedSize, &u.ExpectedSHA, &u.Offset, &u.Chunks, &u.State, &u.FileID, &u.Revision, &u.EventID, &u.Modified)
+	err := t.Tx.QueryRow(ctx, `SELECT u.upload_id::text,u.actor_id::text,u.namespace_root,u.storage_id,u.authority_revision,u.target,u.expected_size,u.expected_sha256,u.committed_offset,u.chunk_count,coalesce(u.segment_size,0),u.state,coalesce(u.file_id::text,''),u.revision,u.changed_event_id::text,e.happened_at FROM upload_sessions u JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(u.tenant_id,u.partner_id,u.changed_event_id) WHERE u.upload_id=$1 AND u.actor_id=$2`, id, t.Actor).Scan(&u.ID, &u.Actor, &u.Root, &u.StorageID, &u.Authority, &u.Target, &u.ExpectedSize, &u.ExpectedSHA, &u.Offset, &u.Chunks, &u.SegmentSize, &u.State, &u.FileID, &u.Revision, &u.EventID, &u.Modified)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -95,6 +99,9 @@ func (t *Transaction) Upload(ctx context.Context, id string) (*UploadSession, er
 }
 func (t *Transaction) SaveUpload(ctx context.Context, old, u *UploadSession, kind string, chunk *UploadChunk) error {
 	p := map[string]any{"namespace_root": u.Root, "storage_id": u.StorageID, "authority_revision": u.Authority, "target": u.Target, "expected_size": u.ExpectedSize, "expected_sha256": u.ExpectedSHA, "committed_offset": u.Offset, "chunk_count": u.Chunks, "state": u.State, "file_id": u.FileID, "revision": u.Revision, "protocol_session_id": t.Scope.SessionID}
+	if u.SegmentSize > 0 {
+		p["segment_size"] = u.SegmentSize
+	}
 	if chunk != nil {
 		p["chunk_object_id"] = chunk.ObjectID
 		p["chunk_offset"] = chunk.Offset
@@ -107,7 +114,7 @@ func (t *Transaction) SaveUpload(ctx context.Context, old, u *UploadSession, kin
 	}
 	u.EventID = event
 	if old == nil {
-		_, err = t.Tx.Exec(ctx, `INSERT INTO upload_sessions(tenant_id,partner_id,upload_id,actor_id,namespace_root,authority_revision,target,expected_size,expected_sha256,committed_offset,chunk_count,state,file_id,revision,changed_event_id,storage_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,nullif($13,'')::uuid,$14,$15,$16)`, t.Scope.Tenant, t.Scope.Partner, u.ID, u.Actor, u.Root, u.Authority, u.Target, u.ExpectedSize, u.ExpectedSHA, u.Offset, u.Chunks, u.State, u.FileID, u.Revision, event, u.StorageID)
+		_, err = t.Tx.Exec(ctx, `INSERT INTO upload_sessions(tenant_id,partner_id,upload_id,actor_id,namespace_root,authority_revision,target,expected_size,expected_sha256,committed_offset,chunk_count,state,file_id,revision,changed_event_id,storage_id,segment_size) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,nullif($13,'')::uuid,$14,$15,$16,nullif($17::bigint,0))`, t.Scope.Tenant, t.Scope.Partner, u.ID, u.Actor, u.Root, u.Authority, u.Target, u.ExpectedSize, u.ExpectedSHA, u.Offset, u.Chunks, u.State, u.FileID, u.Revision, event, u.StorageID, u.SegmentSize)
 	} else {
 		var tag pgconn.CommandTag
 		tag, err = t.Tx.Exec(ctx, `UPDATE upload_sessions SET committed_offset=$1,chunk_count=$2,state=$3,file_id=nullif($4,'')::uuid,revision=$5,changed_event_id=$6 WHERE upload_id=$7 AND actor_id=$8 AND revision=$9`, u.Offset, u.Chunks, u.State, u.FileID, u.Revision, event, u.ID, t.Actor, old.Revision)
@@ -149,6 +156,20 @@ func (t *Transaction) UploadChunks(ctx context.Context, id string) ([]UploadChun
 	}
 	return chunks, nil
 }
+
+// UploadChunkAt returns the segment already stored at offset, or nil.
+func (t *Transaction) UploadChunkAt(ctx context.Context, id string, offset int64) (*UploadChunk, error) {
+	c := UploadChunk{Offset: offset}
+	err := t.Tx.QueryRow(ctx, `SELECT object_id::text,size_bytes,sha256,checkpoint_event_id::text FROM upload_chunks WHERE upload_id=$1 AND actor_id=$2 AND start_offset=$3`, id, t.Actor, offset).Scan(&c.ObjectID, &c.Size, &c.SHA256, &c.EventID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
 func (t *Transaction) ReplayUpload(ctx context.Context, key, meaning string) (json.RawMessage, error) {
 	if !operationKey.MatchString(key) {
 		return nil, ErrState

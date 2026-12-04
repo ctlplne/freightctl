@@ -24,6 +24,12 @@ The corresponding CLI commands are `upload-create`, `upload-status`, `upload-app
 
 Storage has a persistent UUID marker. A ticket cannot resume on another directory merely because both processes use the same database. Use the same initialized store on restart. Invalid markers are preserved and rejected, not overwritten. Metadata-only abort remains possible when storage is unavailable. Existing experimental unbound tickets cannot be guessed into a new store.
 
+## Segmented (accelerated) tickets
+
+Creation may add `segment_size`: a multiple of 64 KiB from 64 KiB to 8 MiB, with at most 4,096 segments. Such a ticket takes aligned segments in any order, over several connections at once. A segment at offset *N × segment_size* must be exactly that segment's length (the last one may be shorter). For these tickets `committed_offset` counts received bytes, and status adds `received_ranges` (merged half-open spans the server holds). PostgreSQL refuses misaligned, short, overlapping or past-the-end segments and any counter that differs from the stored segments. The same bytes sent again change nothing; different bytes for a held segment are a conflict. Completion is unchanged: whole-file length and SHA-256, then durable acceptance. Segmented tickets have no SFTP/FTPS path, and tus refuses them, because those protocols resume a contiguous prefix. [Accelerated upload](../accelerated-upload.md) describes the sender that uses them.
+
+Every `PATCH` body (segmented or not) is admitted from its own pool of 16 bodies, at most 8 per credential, separate from the general API's slots. The server checks authority and the segment's place before reading the body, and reads the body before taking any storage lock.
+
 ## Browser transfer-client tickets
 
 The browser can prepare the same immutable receiving job without sending bytes. Choose the source and destination under **Uploads**, then **Prepare transfer ticket**. It displays the returned SFTP/FTPS paths and the exact expected digest/length. **Refresh upload status** reads durable progress or the saved accepted file ID after a lost reply. Reload discovers the same owned ticket. These browser controls use the same scoped upload API; [F067](../qualification/evidence/F067-ftps-browser-tickets.json) records their passing actual native Linux x86 Chrome/process-crash replay in both FTPS modes, with exact original output closure and independent bytes. Broader browser/platform and whole-journey qualification remain open.

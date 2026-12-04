@@ -144,6 +144,12 @@ func (s *Server) tusCheckpoint(w http.ResponseWriter, r *http.Request) {
 			fail(w, 410, "tus_resource_gone")
 			return
 		}
+		// tus offsets name a contiguous prefix; a segmented session's
+		// received count is not one, so tus must not read or resume it.
+		if u.SegmentSize > 0 {
+			fail(w, 409, "tus_requires_contiguous_upload")
+			return
+		}
 		if r.Method == "OPTIONS" {
 			w.Header().Set("Tus-Version", "1.0.0")
 			w.Header().Set("Tus-Max-Size", strconv.FormatInt(s.Service.MaxFile, 10))
@@ -158,6 +164,10 @@ func (s *Server) tusCheckpoint(w http.ResponseWriter, r *http.Request) {
 	u, err := s.Service.WritableUploadStatus(r.Context(), identity, id)
 	if err != nil {
 		failure(w, err)
+		return
+	}
+	if u.SegmentSize > 0 {
+		fail(w, 409, "tus_requires_contiguous_upload")
 		return
 	}
 	if offset != u.Offset {

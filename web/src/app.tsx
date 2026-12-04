@@ -5,11 +5,26 @@ import { AuditHistory } from "./audit-history";
 import { Attention } from "./attention";
 import { Retention, retentionAllowed, retentionMessages } from "./retention";
 import { TwoStepSignIn, mfaMessages } from "./mfa";
-import { ShareLinks, ShareRecipient, shareMessages, sharesAllowed } from "./shares";
+import {
+  ShareLinks,
+  ShareRecipient,
+  shareMessages,
+  sharesAllowed,
+} from "./shares";
 import { parseShareFragment } from "./share-types";
-import { GuestPackages, PackageRecipient, packageMessages, packagesAllowed } from "./packages";
+import {
+  GuestPackages,
+  PackageRecipient,
+  packageMessages,
+  packagesAllowed,
+} from "./packages";
 import { parsePackageFragment } from "./package-types";
-import { GuestAccounts, InvitationRedeem, guestMessages, guestsAllowed } from "./guests";
+import {
+  GuestAccounts,
+  InvitationRedeem,
+  guestMessages,
+  guestsAllowed,
+} from "./guests";
 import { parseInvitationFragment } from "./guest-types";
 import { FormSubmit, SecureForms, formMessages, formsAllowed } from "./forms";
 import { parseFormFragment } from "./form-types";
@@ -415,7 +430,12 @@ function App() {
     } catch (e) {
       // A second-step refusal keeps the chosen credential file so the person
       // only types the code; every other outcome forgets it.
-      if (e instanceof ApiError && ["mfa_required", "mfa_code_rejected", "invalid_mfa_code"].includes(e.code)) {
+      if (
+        e instanceof ApiError &&
+        ["mfa_required", "mfa_code_rejected", "invalid_mfa_code"].includes(
+          e.code,
+        )
+      ) {
         keep = true;
         setMfaNeeded(true);
       }
@@ -465,6 +485,14 @@ function App() {
     event.preventDefault();
     if (!session || !file || busy || acting || (prepareOnly && selected))
       return;
+    if (selected?.segment_size !== undefined) {
+      setError(
+        "This accelerated upload takes segments in any order, which this page cannot send. Finish it from the sending machine with freightctl accelerated-upload --resume " +
+          selected.id +
+          ".",
+      );
+      return;
+    }
     const c = new AbortController();
     active.current = c;
     const generation = epoch.current;
@@ -1116,48 +1144,49 @@ function App() {
                     : tab === "attention"
                       ? "Needs attention"
                       : tab === "security"
-                      ? "Sign-in security"
-                      : tab === "shares"
-                      ? "Share links"
-                      : tab === "packages"
-                      ? "Guest packages"
-                      : tab === "retention"
-                      ? "Retention and legal holds"
-                      : tab === "audit"
-                      ? "Audit history"
-                      : tab === "onward"
-                        ? "Onward delivery"
-                        : tab === "endpoints"
-                          ? "Receive endpoints"
-                          : tab === "sent"
-                            ? "Sent artifacts"
-                            : tab === "send"
-                              ? "Send artifacts"
-                              : tab === "receive"
-                                ? "Receive artifacts"
-                                : tab === "files"
-                                  ? "Files"
-                                  : tab === "uploads"
-                                    ? "Uploads"
-                                    : tab === "partners"
-                                      ? "Partners"
-                                      : tab === "collections"
-                                        ? "Remote collection"
-                                        : tab === "schedules"
-                                          ? "Workflow schedules"
-                                          : tab === "approvals"
-                                            ? "Independent approvals"
-                                            : tab === "onboarding"
-                                              ? "Onboarding plans"
-                                              : tab === "policy"
-                                                ? "Intake policy"
-                                                : tab === "accounts"
-                                                  ? "Accounts"
-                                                  : tab === "agents"
-                                                  ? "Remote agents"
-                                                  : tab === "connections"
-                                                    ? "SFTP routes"
-                                                    : "Intake checks"}
+                        ? "Sign-in security"
+                        : tab === "shares"
+                          ? "Share links"
+                          : tab === "packages"
+                            ? "Guest packages"
+                            : tab === "retention"
+                              ? "Retention and legal holds"
+                              : tab === "audit"
+                                ? "Audit history"
+                                : tab === "onward"
+                                  ? "Onward delivery"
+                                  : tab === "endpoints"
+                                    ? "Receive endpoints"
+                                    : tab === "sent"
+                                      ? "Sent artifacts"
+                                      : tab === "send"
+                                        ? "Send artifacts"
+                                        : tab === "receive"
+                                          ? "Receive artifacts"
+                                          : tab === "files"
+                                            ? "Files"
+                                            : tab === "uploads"
+                                              ? "Uploads"
+                                              : tab === "partners"
+                                                ? "Partners"
+                                                : tab === "collections"
+                                                  ? "Remote collection"
+                                                  : tab === "schedules"
+                                                    ? "Workflow schedules"
+                                                    : tab === "approvals"
+                                                      ? "Independent approvals"
+                                                      : tab === "onboarding"
+                                                        ? "Onboarding plans"
+                                                        : tab === "policy"
+                                                          ? "Intake policy"
+                                                          : tab === "accounts"
+                                                            ? "Accounts"
+                                                            : tab === "agents"
+                                                              ? "Remote agents"
+                                                              : tab ===
+                                                                  "connections"
+                                                                ? "SFTP routes"
+                                                                : "Intake checks"}
                 </h1>
                 <p>
                   {tab === "processing"
@@ -1165,48 +1194,49 @@ function App() {
                     : tab === "attention"
                       ? "Expiring credentials, stalled reports, undecided deliveries and held files you are allowed to see."
                       : tab === "security"
-                      ? "Turn on two-step sign-in for your account, and reset it for someone who lost their app."
-                      : tab === "shares"
-                      ? "Send one exact file version to someone without an account, with a passcode, a download limit and an expiry."
-                      : tab === "packages"
-                      ? "Send a set of exact file versions to someone without an account, after a colleague approves the exact list."
-                      : tab === "retention"
-                      ? "How long files are kept, which are frozen for a case, and deleting stored bytes while keeping the evidence."
-                      : tab === "audit"
-                      ? "Search recorded action metadata under your current audit permission."
-                      : tab === "onward"
-                        ? "Review an owned artifact and an already approved workflow, then queue and work through ordinary transfer controls."
-                        : tab === "endpoints"
-                          ? "Approve exact participant bindings and versioned receive endpoint changes."
-                          : tab === "sent"
-                            ? "Inspect original offer receipts and current access state; receiver outcomes stay explicit."
-                            : tab === "send"
-                              ? "Review an exact source and approved recipient before offering access."
-                              : tab === "receive"
-                                ? "Discover and retrieve exact artifacts under current receive permissions."
-                                : tab === "files"
-                                  ? "Published paths. Retrieval checks your current access and intake policy."
-                                  : tab === "uploads"
-                                    ? "Send one exact file. Continue from the last server-confirmed checkpoint."
-                                    : tab === "partners"
-                                      ? "Enroll partners under explicit tenant authority; review each administrator credential and grants."
-                                      : tab === "collections"
-                                        ? "Review ready manifests, exact input receipts, intake holds and separate downstream decisions."
-                                        : tab === "schedules"
-                                          ? "Review calendar rules, complete source revisions, deadlines and ordinary transfer receipts."
-                                          : tab === "approvals"
-                                            ? "Review exact production effects under the partner’s approval policy."
-                                            : tab === "onboarding"
-                                              ? "Record responsible contacts and exact exchange requirements as versioned drafts."
-                                              : tab === "policy"
-                                                ? "Review expected columns, processing limits and exact policy versions before activation or revocation."
-                                                : tab === "accounts"
-                                                  ? "Review scoped access, credential rotation, expiry and revocation."
-                                                  : tab === "agents"
-                                                  ? "Watch remote agents check in, queue and cancel their jobs, rotate and revoke them."
-                                                  : tab === "connections"
-                                                    ? "Assign an exact registered connection to a receiving account, or withdraw a route you assigned."
-                                                    : "Held files need their required checks and a separate release decision."}
+                        ? "Turn on two-step sign-in for your account, and reset it for someone who lost their app."
+                        : tab === "shares"
+                          ? "Send one exact file version to someone without an account, with a passcode, a download limit and an expiry."
+                          : tab === "packages"
+                            ? "Send a set of exact file versions to someone without an account, after a colleague approves the exact list."
+                            : tab === "retention"
+                              ? "How long files are kept, which are frozen for a case, and deleting stored bytes while keeping the evidence."
+                              : tab === "audit"
+                                ? "Search recorded action metadata under your current audit permission."
+                                : tab === "onward"
+                                  ? "Review an owned artifact and an already approved workflow, then queue and work through ordinary transfer controls."
+                                  : tab === "endpoints"
+                                    ? "Approve exact participant bindings and versioned receive endpoint changes."
+                                    : tab === "sent"
+                                      ? "Inspect original offer receipts and current access state; receiver outcomes stay explicit."
+                                      : tab === "send"
+                                        ? "Review an exact source and approved recipient before offering access."
+                                        : tab === "receive"
+                                          ? "Discover and retrieve exact artifacts under current receive permissions."
+                                          : tab === "files"
+                                            ? "Published paths. Retrieval checks your current access and intake policy."
+                                            : tab === "uploads"
+                                              ? "Send one exact file. Continue from the last server-confirmed checkpoint."
+                                              : tab === "partners"
+                                                ? "Enroll partners under explicit tenant authority; review each administrator credential and grants."
+                                                : tab === "collections"
+                                                  ? "Review ready manifests, exact input receipts, intake holds and separate downstream decisions."
+                                                  : tab === "schedules"
+                                                    ? "Review calendar rules, complete source revisions, deadlines and ordinary transfer receipts."
+                                                    : tab === "approvals"
+                                                      ? "Review exact production effects under the partner’s approval policy."
+                                                      : tab === "onboarding"
+                                                        ? "Record responsible contacts and exact exchange requirements as versioned drafts."
+                                                        : tab === "policy"
+                                                          ? "Review expected columns, processing limits and exact policy versions before activation or revocation."
+                                                          : tab === "accounts"
+                                                            ? "Review scoped access, credential rotation, expiry and revocation."
+                                                            : tab === "agents"
+                                                              ? "Watch remote agents check in, queue and cancel their jobs, rotate and revoke them."
+                                                              : tab ===
+                                                                  "connections"
+                                                                ? "Assign an exact registered connection to a receiving account, or withdraw a route you assigned."
+                                                                : "Held files need their required checks and a separate release decision."}
                 </p>
               </div>
               <button
@@ -1499,9 +1529,11 @@ function App() {
                 onError={reportError}
               />
             )}
-            {tab === "agents" && allowed("admin") && allowed("accounts_manage") && (
-              <Agents api={api} refresh={refresh} onError={reportError} />
-            )}
+            {tab === "agents" &&
+              allowed("admin") &&
+              allowed("accounts_manage") && (
+                <Agents api={api} refresh={refresh} onError={reportError} />
+              )}
             {tab === "connections" && canProvisionConnection && (
               <ConnectionProvisioning
                 key={sendContext}
@@ -1819,7 +1851,9 @@ function App() {
                             Pause upload
                           </button>
                         ) : (
-                          (!selected || selected.state === "open") && (
+                          (!selected ||
+                            (selected.state === "open" &&
+                              selected.segment_size === undefined)) && (
                             <button
                               key="submit-upload"
                               type="submit"
@@ -1921,6 +1955,11 @@ function App() {
                             <td>
                               {bytes(u.committed_offset)} /{" "}
                               {bytes(u.expected_size)}
+                              {u.segment_size !== undefined && (
+                                <small>
+                                  accelerated, received in any order
+                                </small>
+                              )}
                             </td>
                             <td>
                               <Badge state={u.state} />
@@ -1931,7 +1970,8 @@ function App() {
                                 disabled={busy || acting}
                                 onClick={() => selectUpload(u)}
                               >
-                                {u.state === "open"
+                                {u.state === "open" &&
+                                u.segment_size === undefined
                                   ? "Resume"
                                   : "Inspect upload"}
                               </button>
@@ -2270,5 +2310,15 @@ const invitationFragment = parseInvitationFragment(window.location.hash);
 const formFragment = parseFormFragment(window.location.hash);
 if (root)
   createRoot(root).render(
-    shareFragment ? <ShareRecipient fragment={shareFragment} /> : packageFragment ? <PackageRecipient fragment={packageFragment} /> : invitationFragment ? <InvitationRedeem fragment={invitationFragment} /> : formFragment ? <FormSubmit fragment={formFragment} /> : <App />,
+    shareFragment ? (
+      <ShareRecipient fragment={shareFragment} />
+    ) : packageFragment ? (
+      <PackageRecipient fragment={packageFragment} />
+    ) : invitationFragment ? (
+      <InvitationRedeem fragment={invitationFragment} />
+    ) : formFragment ? (
+      <FormSubmit fragment={formFragment} />
+    ) : (
+      <App />
+    ),
   );

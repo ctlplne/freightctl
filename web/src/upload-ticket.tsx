@@ -35,8 +35,30 @@ export function UploadTicket({
         <dd>{upload.state}</dd>
         <dt>Expected bytes</dt>
         <dd>{upload.expected_size}</dd>
-        <dt>Committed bytes</dt>
+        <dt>
+          {upload.segment_size === undefined
+            ? "Committed bytes"
+            : "Received bytes"}
+        </dt>
         <dd>{upload.committed_offset}</dd>
+        {upload.segment_size !== undefined && (
+          <>
+            <dt>Accelerated session</dt>
+            <dd>
+              Segments of {upload.segment_size} bytes arrive in any order over
+              parallel connections.{" "}
+              {upload.state === "open" && (
+                <>
+                  Finish it from the sending machine with{" "}
+                  <code>
+                    freightctl accelerated-upload --resume {upload.id}
+                  </code>
+                  .
+                </>
+              )}
+            </dd>
+          </>
+        )}
         <dt>Expected SHA-256</dt>
         <dd>
           <code>{upload.expected_sha256}</code>

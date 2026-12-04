@@ -117,6 +117,10 @@ export interface Upload {
   expected_sha256: string;
   committed_offset: number;
   chunk_count: number;
+  // Present only for an accelerated (segmented) session: its bytes arrive
+  // as aligned segments in any order, committed_offset counts received
+  // bytes, and only the sending machine's CLI can resume it.
+  segment_size?: number;
   state: string;
   revision: number;
   file_id?: string;
@@ -347,6 +351,20 @@ export function asUpload(
   };
   if (o.file_id !== undefined && o.file_id !== "") u.file_id = id(o, "file_id");
   if (o.acceptance !== undefined) u.acceptance = text(o, "acceptance", 128);
+  if (o.segment_size !== undefined) {
+    const segment = number(o, "segment_size", 8388608);
+    // Whole 64 KiB blocks, at most 4096 segments, and no contiguous
+    // protocol path: anything else is not a segmented session.
+    if (
+      segment < 65536 ||
+      segment % 65536 !== 0 ||
+      size > 4096 * segment ||
+      (o.sftp_path !== undefined && o.sftp_path !== "") ||
+      (o.ftps_path !== undefined && o.ftps_path !== "")
+    )
+      throw new ApiError("invalid_server_response", 502);
+    u.segment_size = segment;
+  }
   for (const field of ["sftp_path", "ftps_path"] as const) {
     if (o[field] !== undefined && o[field] !== "") {
       const path = text(o, field, 64);

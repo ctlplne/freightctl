@@ -1,9 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/ctlplne/freightctl/internal/custody"
 )
@@ -65,24 +67,100 @@ func (s *Server) uploadStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	respond(w, 200, result)
 }
+
+// uploadBodySlots bounds upload bodies held in memory at once (at most
+// 16 x 8 MiB); uploadLanesPerCredential bounds one credential's share, so
+// one accelerated sender cannot take every lane from other senders.
+const uploadBodySlots, uploadLanesPerCredential = 16, 8
+
+func uploadBodyRequest(r *http.Request) bool {
+	if r.Method != http.MethodPatch {
+		return false
+	}
+	p := strings.Split(r.URL.Path, "/")
+	return len(p) == 8 && p[0] == "" && p[1] == "v1" && p[2] == "tenants" && p[4] == "partners" && p[6] == "uploads" && p[7] != ""
+}
+
+// takeLane admits one more concurrent body for this credential, or says no.
+func (s *Server) takeLane(key string) (func(), bool) {
+	s.laneMu.Lock()
+	defer s.laneMu.Unlock()
+	if s.lanes[key] >= uploadLanesPerCredential {
+		return nil, false
+	}
+	s.lanes[key]++
+	return func() {
+		s.laneMu.Lock()
+		defer s.laneMu.Unlock()
+		if s.lanes[key]--; s.lanes[key] <= 0 {
+			delete(s.lanes, key)
+		}
+	}, true
+}
+
+func headerInt(r *http.Request, name string) (int64, bool) {
+	raw := r.Header.Get(name)
+	if raw == "" || len(raw) > 19 || len(r.Header.Values(name)) != 1 {
+		return 0, false
+	}
+	for _, c := range raw {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+	}
+	v, err := strconv.ParseInt(raw, 10, 64)
+	return v, err == nil
+}
+
 func (s *Server) appendUpload(w http.ResponseWriter, r *http.Request) {
 	identity, err := scope(r)
 	if err != nil {
 		failure(w, err)
 		return
 	}
-	offset, err := strconv.ParseInt(r.Header.Get("Upload-Offset"), 10, 64)
+	offset, ok := headerInt(r, "Upload-Offset")
+	if !ok {
+		failure(w, custody.ErrInput)
+		return
+	}
+	size, ok := headerInt(r, "X-File-Size")
+	if !ok || size < 1 || size > custody.MaxUploadChunk || r.ContentLength >= 0 && r.ContentLength != size {
+		failure(w, custody.ErrInput)
+		return
+	}
+	release, ok := s.takeLane(identity.TokenHash + "|" + identity.BrowserSessionHash)
+	if !ok {
+		w.Header().Set("Retry-After", "1")
+		fail(w, http.StatusServiceUnavailable, "upload_lanes_busy")
+		return
+	}
+	defer release()
+	// Authority, the open session and the segment's exact place are checked
+	// before any body byte is buffered, so an unauthorized or misplaced
+	// request costs no memory.
+	u, err := s.Service.WritableUploadStatus(r.Context(), identity, r.PathValue("upload"))
 	if err != nil {
+		failure(w, err)
+		return
+	}
+	if u.SegmentSize > 0 && size != custody.SegmentLength(u.SegmentSize, u.ExpectedSize, offset) {
 		failure(w, custody.ErrInput)
 		return
 	}
-	size, err := strconv.ParseInt(r.Header.Get("X-File-Size"), 10, 64)
-	if err != nil || r.ContentLength >= 0 && r.ContentLength != size {
+	// The body is read at network speed with no database lock held; only
+	// then does the service stage it from memory under its locks.
+	data := make([]byte, size)
+	defer clear(data)
+	body := http.MaxBytesReader(w, r.Body, size)
+	if _, err = io.ReadFull(body, data); err != nil {
 		failure(w, custody.ErrInput)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, custody.MaxUploadChunk+1)
-	result, err := s.Service.AppendUpload(r.Context(), identity, r.PathValue("upload"), r.Header.Get("Idempotency-Key"), offset, size, r.Header.Get("X-Content-SHA256"), r.Body)
+	if n, _ := body.Read(make([]byte, 1)); n != 0 {
+		failure(w, custody.ErrInput)
+		return
+	}
+	result, err := s.Service.AppendUpload(r.Context(), identity, r.PathValue("upload"), r.Header.Get("Idempotency-Key"), offset, size, r.Header.Get("X-Content-SHA256"), bytes.NewReader(data))
 	if err != nil {
 		failure(w, err)
 		return

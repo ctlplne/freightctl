@@ -165,3 +165,33 @@ test("accepted upload enters artifact review with its exact saved identity and i
     /Review accepted artifact/,
   );
 });
+test("an accelerated session decodes only as whole aligned segments with no contiguous protocol path", () => {
+  const segmented = {
+    ...base,
+    segment_size: 131072,
+    received_ranges: [{ start: 0, end: 65536 }],
+  };
+  const { received_ranges, ...expected } = segmented;
+  assert.deepEqual(asUpload(segmented), expected);
+  assert.equal(asUpload(base).segment_size, undefined);
+  const path = `/.freightctl/uploads/${id}`;
+  for (const changes of [
+    { segment_size: 0 },
+    { segment_size: 65535 },
+    { segment_size: 65536 + 1 },
+    { segment_size: 8388608 + 65536 },
+    { segment_size: "131072" },
+    { segment_size: null },
+    {
+      segment_size: 65536,
+      expected_size: 4096 * 65536 + 1,
+      committed_offset: 0,
+    },
+    { sftp_path: path },
+    { ftps_path: path },
+  ])
+    assert.throws(
+      () => asUpload({ ...segmented, ...changes }),
+      JSON.stringify(changes),
+    );
+});

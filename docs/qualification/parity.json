@@ -1988,10 +1988,14 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J11",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F718-accelerated-upload-wan.json"
+      ],
       "qualification_blockers": [
-        "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
+        "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
+        "F718 covers upload only over netem links on one machine (Docker Desktop Linux VM) with CUBIC competitors and tail-drop queues; accelerated download, real intercontinental paths, AQM (fq_codel, CAKE) and BBR competitors are not qualified",
+        "Sessions are capped at 1 GiB; the 100 GiB resume and 1 TiB stream gates (R012) and an observed Linux CI run of the wanbench step are owed"
       ]
     },
     {

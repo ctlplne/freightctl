@@ -35,7 +35,9 @@ func (s *Service) OpenUploadWriter(ctx context.Context, scope store.Scope, id st
 	if err != nil {
 		return nil, err
 	}
-	if u.State != "open" {
+	// SFTP and FTPS write a contiguous stream; a segmented session is
+	// resumed only by a segment sender.
+	if u.State != "open" || u.SegmentSize > 0 {
 		return nil, store.ErrState
 	}
 	if options.Exclusive || options.Append && options.Truncate || options.Truncate && u.Offset > 0 {

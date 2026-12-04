@@ -23,22 +23,36 @@ type CreateUpload struct {
 	ExpectedRevision *int64     `json:"expected_revision,omitempty"`
 	Mode             *uint32    `json:"mode,omitempty"`
 	Modified         *time.Time `json:"modified_at,omitempty"`
+	// SegmentSize asks for a segmented session: aligned segments of this
+	// many bytes (64 KiB multiples, 64 KiB to 8 MiB) may arrive in any
+	// order over parallel connections. Omit it for an ordinary session.
+	SegmentSize *int64 `json:"segment_size,omitempty"`
+}
+
+// ByteRange is a half-open received span [Start, End).
+type ByteRange struct {
+	Start int64 `json:"start"`
+	End   int64 `json:"end"`
 }
 type UploadView struct {
-	ID             string    `json:"id"`
-	Path           string    `json:"path"`
-	SFTPPath       string    `json:"sftp_path"`
-	FTPSPath       string    `json:"ftps_path,omitempty"`
-	ExpectedSize   int64     `json:"expected_size"`
-	ExpectedSHA256 string    `json:"expected_sha256"`
-	Offset         int64     `json:"committed_offset"`
-	Chunks         int       `json:"chunk_count"`
-	State          string    `json:"state"`
-	Revision       int64     `json:"revision"`
-	Modified       time.Time `json:"modified_at"`
-	EventID        string    `json:"changed_event_id"`
-	FileID         string    `json:"file_id,omitempty"`
-	Acceptance     string    `json:"acceptance,omitempty"`
+	ID             string `json:"id"`
+	Path           string `json:"path"`
+	SFTPPath       string `json:"sftp_path,omitempty"`
+	FTPSPath       string `json:"ftps_path,omitempty"`
+	ExpectedSize   int64  `json:"expected_size"`
+	ExpectedSHA256 string `json:"expected_sha256"`
+	Offset         int64  `json:"committed_offset"`
+	Chunks         int    `json:"chunk_count"`
+	// For a segmented session committed_offset counts received bytes and
+	// received_ranges (status reads only) says which spans are held.
+	SegmentSize int64       `json:"segment_size,omitempty"`
+	Received    []ByteRange `json:"received_ranges,omitempty"`
+	State       string      `json:"state"`
+	Revision    int64       `json:"revision"`
+	Modified    time.Time   `json:"modified_at"`
+	EventID     string      `json:"changed_event_id"`
+	FileID      string      `json:"file_id,omitempty"`
+	Acceptance  string      `json:"acceptance,omitempty"`
 }
 type UploadResult struct {
 	Upload     UploadView  `json:"upload"`
@@ -159,7 +173,11 @@ func uploadView(u *store.UploadSession) (UploadView, error) {
 	if err := json.Unmarshal(u.Target, &target); err != nil {
 		return UploadView{}, store.ErrState
 	}
-	return UploadView{ID: u.ID, Path: target.Path, SFTPPath: "/.freightctl/uploads/" + u.ID, FTPSPath: "/.freightctl/uploads/" + u.ID, ExpectedSize: u.ExpectedSize, ExpectedSHA256: u.ExpectedSHA, Offset: u.Offset, Chunks: u.Chunks, State: u.State, Revision: u.Revision, Modified: u.Modified, EventID: u.EventID, FileID: u.FileID}, nil
+	view := UploadView{ID: u.ID, Path: target.Path, ExpectedSize: u.ExpectedSize, ExpectedSHA256: u.ExpectedSHA, Offset: u.Offset, Chunks: u.Chunks, SegmentSize: u.SegmentSize, State: u.State, Revision: u.Revision, Modified: u.Modified, EventID: u.EventID, FileID: u.FileID}
+	if u.SegmentSize == 0 {
+		view.SFTPPath, view.FTPSPath = "/.freightctl/uploads/"+u.ID, "/.freightctl/uploads/"+u.ID
+	}
+	return view, nil
 }
 
 func uploadViewWithAcceptance(ctx context.Context, t *store.Transaction, u *store.UploadSession) (UploadView, error) {
@@ -239,6 +257,9 @@ func (s *Service) CreateUpload(ctx context.Context, scope store.Scope, key strin
 	if input.Size < 0 || input.Size > s.MaxFile || !digestPattern.MatchString(input.SHA256) || input.Mode != nil && *input.Mode > 0777 {
 		return nil, ErrInput
 	}
+	if input.SegmentSize != nil && !validSegmentSize(*input.SegmentSize, input.Size) {
+		return nil, ErrInput
+	}
 	if input.Modified != nil {
 		value := input.Modified.UTC().Truncate(time.Microsecond)
 		input.Modified = &value
@@ -281,6 +302,9 @@ func (s *Service) CreateUpload(ctx context.Context, scope store.Scope, key strin
 		return nil, err
 	}
 	u := &store.UploadSession{ID: secure.NewID(), StorageID: s.Disk.Identity(), Actor: t.Actor, Root: t.Root, Authority: t.AuthorityRevision, Target: encoded, ExpectedSize: input.Size, ExpectedSHA: input.SHA256, State: "open", Revision: 1}
+	if input.SegmentSize != nil {
+		u.SegmentSize = *input.SegmentSize
+	}
 	if err = t.Reauthorize(ctx); err != nil {
 		return nil, err
 	}
@@ -308,6 +332,13 @@ func (s *Service) UploadStatus(ctx context.Context, scope store.Scope, id string
 	if err != nil {
 		return nil, err
 	}
+	if u.SegmentSize > 0 {
+		chunks, err := t.UploadChunks(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		view.Received = receivedRanges(chunks)
+	}
 	if err = t.Reauthorize(ctx); err != nil {
 		return nil, err
 	}
@@ -315,6 +346,35 @@ func (s *Service) UploadStatus(ctx context.Context, scope store.Scope, id string
 		return nil, err
 	}
 	return &view, nil
+}
+
+// validSegmentSize keeps every segment a whole number of 64 KiB blocks,
+// no larger than one ordinary chunk, and at most 4096 per session.
+func validSegmentSize(segment, size int64) bool {
+	return segment >= MinUploadChunk && segment <= MaxUploadChunk && segment%MinUploadChunk == 0 && size <= 4096*segment
+}
+
+// SegmentLength is the exact size of the segment that starts at offset,
+// or zero when offset is not a segment start of this session.
+func SegmentLength(segment, size, offset int64) int64 {
+	if segment <= 0 || offset < 0 || offset >= size || offset%segment != 0 {
+		return 0
+	}
+	return min(segment, size-offset)
+}
+
+// receivedRanges merges stored segments (already ordered by offset) into
+// the spans a resuming sender can skip.
+func receivedRanges(chunks []store.UploadChunk) []ByteRange {
+	out := []ByteRange{}
+	for _, c := range chunks {
+		if n := len(out); n > 0 && out[n-1].End == c.Offset {
+			out[n-1].End += c.Size
+			continue
+		}
+		out = append(out, ByteRange{Start: c.Offset, End: c.Offset + c.Size})
+	}
+	return out
 }
 func (s *Service) AppendUpload(ctx context.Context, scope store.Scope, id, key string, offset, size int64, digest string, body io.Reader) (*UploadResult, error) {
 	return s.appendUpload(ctx, scope, id, key, offset, size, digest, body, false)
@@ -347,7 +407,7 @@ func (s *Service) appendUpload(ctx context.Context, scope store.Scope, id, key s
 	if err = s.checkUploadStorage(u); err != nil {
 		return nil, err
 	}
-	if strictOffset && offset != u.Offset {
+	if strictOffset && (u.SegmentSize > 0 || offset != u.Offset) {
 		return nil, store.ErrRevision
 	}
 	meaning := store.UploadMeaning(struct {
@@ -365,11 +425,30 @@ func (s *Service) appendUpload(ctx context.Context, scope store.Scope, id, key s
 	if u.ExpectedSize > s.MaxFile {
 		return nil, ErrCapacity
 	}
-	if offset != u.Offset {
-		return nil, store.ErrRevision
-	}
-	if size > u.ExpectedSize-offset || size < MinUploadChunk && offset+size != u.ExpectedSize {
-		return nil, ErrInput
+	if u.SegmentSize > 0 {
+		// A segment is exactly its aligned span. A second copy of a held
+		// segment changes nothing: the same bytes answer with the current
+		// state, different bytes are a conflict, never a replacement.
+		if size != SegmentLength(u.SegmentSize, u.ExpectedSize, offset) {
+			return nil, ErrInput
+		}
+		held, err := t.UploadChunkAt(ctx, id, offset)
+		if err != nil {
+			return nil, err
+		}
+		if held != nil {
+			if held.Size != size || held.SHA256 != digest {
+				return nil, store.ErrConflict
+			}
+			return finishUpload(ctx, t, key, meaning, u, nil)
+		}
+	} else {
+		if offset != u.Offset {
+			return nil, store.ErrRevision
+		}
+		if size > u.ExpectedSize-offset || size < MinUploadChunk && offset+size != u.ExpectedSize {
+			return nil, ErrInput
+		}
 	}
 	if u.Chunks >= 4096 {
 		return nil, store.ErrLimit

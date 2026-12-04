@@ -5,6 +5,22 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F718](docs/qualification/evidence/F718-accelerated-upload-wan.json) starts
+accelerated upload ([Accelerated upload](docs/accelerated-upload.md)). Think
+of moving house down a bumpy road: one van that brakes hard at every pothole
+crawls, so several ordinary vans share the load, but only while the road is
+empty. If a queue forms at the junction, the extra vans go home. The file is
+cut into numbered 4 MiB boxes that may arrive in any order; PostgreSQL checks
+each box's place and size, and the whole file is accepted only if its
+SHA-256 matches. On a netem link with 100 ms and 1% loss the sender moved
+128 MiB at 8.4 Mbit/s against 2.6 for stock curl and 1.9 for one lane; on a
+clean link it matched one lane (56.4 vs 56.6); beside a stock CUBIC flow that
+was there first it stayed at one lane and left that flow 0.98x of its share.
+Docker Desktop's own host path hid the loss, so the client now goes through
+a relay container. Download, real WAN paths, AQM and BBR competitors, a Linux
+CI run and the GoAnywhere comparison remain, so P-ACCELERATION is
+implementing.
+
 [F717](docs/qualification/evidence/F717-oftp2-send-mendelson.json) starts
 OFTP2 sending as delivery schema 13 ([OFTP2 delivery](docs/oftp2-delivery.md)).
 Think of a recorded courier to a partner factory: the parcel goes with a

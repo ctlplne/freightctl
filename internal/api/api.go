@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -49,6 +50,9 @@ type Server struct {
 	mfaKey                 *secure.MFAKey
 	shareSlots             chan struct{}
 	formSlots              chan struct{}
+	uploadSlots            chan struct{}
+	laneMu                 sync.Mutex
+	lanes                  map[string]int
 	oidc                   *oidc.Handler
 	ldap                   *ldap.Authenticator
 	radius                 *radius.Authenticator
@@ -110,7 +114,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 		return nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
 	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
-		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4), oidc: o.OIDC, ldap: o.LDAP, radius: o.RADIUS, saml: o.SAML}
+		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4), uploadSlots: make(chan struct{}, uploadBodySlots), lanes: map[string]int{}, oidc: o.OIDC, ldap: o.LDAP, radius: o.RADIUS, saml: o.SAML}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -450,12 +454,22 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 			s.serveMetrics(w, r)
 			return
 		}
+		// Upload bodies arrive at WAN speed and may run as parallel lanes;
+		// they wait in their own bounded pool so they never starve the
+		// ordinary control API of its slots.
+		slots, busy := s.slots, "capacity_busy"
+		if uploadBodyRequest(r) {
+			slots, busy = s.uploadSlots, "upload_capacity_busy"
+		}
 		select {
-		case s.slots <- struct{}{}:
-			defer func() { <-s.slots }()
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
 		default:
-			s.reject(r, "capacity_busy")
-			fail(w, http.StatusServiceUnavailable, "capacity_busy")
+			s.reject(r, busy)
+			if slots == s.uploadSlots {
+				w.Header().Set("Retry-After", "1")
+			}
+			fail(w, http.StatusServiceUnavailable, busy)
 			return
 		}
 		// The caller's traceparent is untrusted: only a strictly valid one is
