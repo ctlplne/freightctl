@@ -137,7 +137,7 @@ func newEERPFixture(t *testing.T) eerpFixture {
 			t.Fatalf("openssl %v: %v %s", args, err, out)
 		}
 	}
-	run("req", "-x509", "-newkey", "rsa:3072", "-noenc", "-days", "1", "-subj", "/CN=oftp-partner-eerp", "-addext", "keyUsage=critical,digitalSignature",
+	run("req", "-x509", "-newkey", "rsa:3072", "-nodes", "-days", "1", "-subj", "/CN=oftp-partner-eerp", "-addext", "keyUsage=critical,digitalSignature",
 		"-addext", "basicConstraints=critical,CA:FALSE", "-keyout", "eerp.key", "-outform", "DER", "-out", "eerp.der")
 	run("pkcs8", "-topk8", "-nocrypt", "-in", "eerp.key", "-outform", "DER", "-out", "eerp.p8")
 	cert, err := os.ReadFile(filepath.Join(dir, "eerp.der"))
