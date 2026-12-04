@@ -84,6 +84,12 @@ func (s *Server) authenticateBrowser(w http.ResponseWriter, r *http.Request) (*h
 	if strings.HasPrefix(r.URL.Path, "/v1/oidc/") {
 		return r, true
 	}
+	// SAML sign-in likewise: the sealed attempt cookie and the IdP's signed
+	// assertion are its only authority, and the response arrives as a
+	// cross-site form POST from the IdP.
+	if strings.HasPrefix(r.URL.Path, "/v1/saml/") {
+		return r, true
+	}
 	// Directory sign-in checks its own origin and takes no session: the
 	// directory's password check is its authority.
 	if r.URL.Path == "/v1/ldap/sign-in" {

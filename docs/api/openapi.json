@@ -250,6 +250,57 @@
         "x-freightctl-pattern": "POST /v1/radius/sign-in/challenge"
       }
     },
+    "/v1/saml/acs": {
+      "post": {
+        "description": "SAML assertion consumer: the sealed attempt cookie and an assertion signed by the pinned IdP certificate, answering exactly that attempt, are the authority; it sets a browser session for the delegated account.",
+        "operationId": "postSamlAcs",
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "saml-sign-in"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/saml/acs"
+      }
+    },
+    "/v1/saml/metadata": {
+      "get": {
+        "description": "SAML service provider metadata (entity ID and assertion consumer URL) for the IdP administrator. It names no tenant data; 404 when SAML is not configured.",
+        "operationId": "getSamlMetadata",
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "saml-sign-in"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "GET /v1/saml/metadata"
+      }
+    },
+    "/v1/saml/start": {
+      "get": {
+        "description": "SAML sign-in start: redirects to the configured identity provider with a deflated AuthnRequest and a sealed attempt cookie naming its ID; 404 when SAML is not configured.",
+        "operationId": "getSamlStart",
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "saml-sign-in"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "GET /v1/saml/start"
+      }
+    },
     "/v1/shared/{tenant}/{partner}/forms/{form}/submissions": {
       "post": {
         "description": "Secure form submission. The form link secret in the body is the authority; it records validated answers and one declared file.",
@@ -13974,6 +14025,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 302,
+  "x-freightctl-route-count": 305,
   "x-freightctl-schema-routes": 111
 }

@@ -229,6 +229,7 @@ func run(args []string) error {
 	logFormat := f.String("log-format", "json", "serve request log on stderr: json, text or off; for other commands, when given, one stderr line per outbound delivery attempt, collection read or AS2 callback naming its trace_id")
 	metricsToken := f.String("metrics-token-file", "", "protected bearer token reference that enables GET /metrics for scrapers; empty leaves metrics disabled")
 	ldapConfig := f.String("ldap-config", "", "LDAP directory sign-in configuration JSON (ldaps URL, service bind, user and group search, group-to-role delegation); serve enables POST /v1/ldap/sign-in with it")
+	samlConfig := f.String("saml-config", "", "SAML 2.0 sign-in configuration JSON (IdP entity, SSO URL, pinned signing certificate, SP entity and ACS URL, group-to-role delegation); serve enables /v1/saml/start, /v1/saml/acs and /v1/saml/metadata with it")
 	radiusConfig := f.String("radius-config", "", "RADIUS sign-in configuration JSON (RadSec address, server name, pinned CA, client certificate and key reference, Class-to-role delegation); serve enables POST /v1/radius/sign-in and /v1/radius/sign-in/challenge with it")
 	oidcConfig := f.String("oidc-config", "", "OIDC directory sign-in configuration JSON (issuer, client, group-to-role delegation); serve enables /v1/oidc/start and /v1/oidc/callback with it")
 	mfaKeyFile := f.String("mfa-key-file", "", "protected 64-hex-digit key reference (freightctl token) that seals TOTP seeds; serve needs it for MFA enrollment and for sign-in of accounts with MFA on")
@@ -865,6 +866,11 @@ func run(args []string) error {
 			}
 			if *ldapConfig != "" {
 				if options.LDAP, err = loadLDAP(*ldapConfig, db); err != nil {
+					return err
+				}
+			}
+			if *samlConfig != "" {
+				if options.SAML, err = loadSAML(*samlConfig, db); err != nil {
 					return err
 				}
 			}

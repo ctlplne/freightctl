@@ -5,6 +5,22 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F703](docs/qualification/evidence/F703-saml-keycloak-sign-in.json) starts
+I-SAML ([SAML sign-in](docs/saml-sign-in.md)): people can sign in to the
+browser workspace through a SAML 2.0 identity provider such as Keycloak,
+Entra ID or Okta. It works like a sealed letter of introduction the person
+carries. freightctl writes "please introduce the bearer, reference _abc" and
+seals the reference in that browser's cookie. The IdP writes back a letter
+sealed with a signature freightctl has pinned in advance. freightctl reads
+only the sealed letter, never the envelope around it (which defeats
+signature wrapping), and accepts it only if it quotes this browser's
+reference, names freightctl and its exact return address, and is still in
+date. The person's groups then map to the same delegated, expiring account
+that OIDC, LDAP and RADIUS sign-in use. Stock Keycloak proves replay,
+tampering, an assertion meant for another service provider, a wrong pin,
+over-delegation and group removal; 22 of 22 non-equivalent mutants are
+killed. Commercial IdPs, encrypted assertions and single logout remain open.
+
 [F702](docs/qualification/evidence/F702-gcs-delivery-testbench.json) starts
 C-GCS ([Cloud Storage delivery](docs/gcs-delivery.md)): freightctl can
 deliver an accepted file as one object into a partner's Google Cloud Storage

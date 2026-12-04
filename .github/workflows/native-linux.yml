@@ -327,6 +327,19 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,gcspeer -count=1 -p 1 -race -v \
             -run '^TestGCSDeliveryStockTestbenchResumableConditionalFinalizeAndLostAnswer$' ./internal/api
+      - name: SAML sign-in against stock Keycloak with pinned signing certificate and cross-SP refusal
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          # The journey runs Keycloak (multi-arch index digest) in its own
+          # task-owned container capped at 1 GiB and one CPU.
+          docker pull quay.io/keycloak/keycloak@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,samlpeer -count=1 -p 1 -race -v \
+            -run '^TestSAMLSignInThroughStockKeycloak$' ./internal/api
       - name: Encrypted FTPS workflow with independent OpenPGP recipient
         if: ${{ !cancelled() && steps.aead_peer.outcome == 'success' }}
         env:

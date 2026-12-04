@@ -32,6 +32,9 @@ var publicRoutes = map[string]string{
 	"POST /v1/radius/sign-in":           "RADIUS password sign-in over RadSec: same-origin only; the RADIUS server's Access-Accept is the authority, and an Access-Challenge returns a single-use challenge token instead of a session; 404 when RADIUS is not configured.",
 	"POST /v1/radius/sign-in/challenge": "Answer to a RADIUS challenge such as a one-time code: same-origin only; the token is consumed; an Access-Accept sets a browser session for the delegated account; 404 when RADIUS is not configured.",
 	"GET /v1/oidc/callback":             "Directory sign-in return: the sealed attempt cookie and the provider's signed ID token are the authority; it sets a browser session for the delegated account.",
+	"GET /v1/saml/start":                "SAML sign-in start: redirects to the configured identity provider with a deflated AuthnRequest and a sealed attempt cookie naming its ID; 404 when SAML is not configured.",
+	"POST /v1/saml/acs":                 "SAML assertion consumer: the sealed attempt cookie and an assertion signed by the pinned IdP certificate, answering exactly that attempt, are the authority; it sets a browser session for the delegated account.",
+	"GET /v1/saml/metadata":             "SAML service provider metadata (entity ID and assertion consumer URL) for the IdP administrator. It names no tenant data; 404 when SAML is not configured.",
 	"GET /v1/shared/{tenant}/{partner}/{share}/retrievals/{retrieval}":             "Share-link download. The link secret is the authority, never a session.",
 	"POST /v1/shared/{tenant}/{partner}/{share}/retrievals":                        "Share-link admission. The link secret and passcode in the body are the authority.",
 	"POST /v1/shared/{tenant}/{partner}/packages/{package}/contents":               "Guest-package contents. The link secret and passcode in the body are the authority; it lists this one package only.",
@@ -85,6 +88,8 @@ func routeArea(path string) string {
 		return "ldap-sign-in"
 	case strings.HasPrefix(path, "/v1/radius/"):
 		return "radius-sign-in"
+	case strings.HasPrefix(path, "/v1/saml/"):
+		return "saml-sign-in"
 	case !strings.HasPrefix(path, "/v1/"):
 		return "service"
 	}

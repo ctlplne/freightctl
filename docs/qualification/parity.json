@@ -1381,8 +1381,10 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J10",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F703-saml-keycloak-sign-in.json"
+      ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
       ]

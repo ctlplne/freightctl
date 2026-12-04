@@ -23,6 +23,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/oidc"
 	"github.com/ctlplne/freightctl/internal/otlp"
 	"github.com/ctlplne/freightctl/internal/radius"
+	"github.com/ctlplne/freightctl/internal/saml"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/tracecontext"
 	"github.com/ctlplne/freightctl/internal/vpath"
@@ -51,6 +52,7 @@ type Server struct {
 	oidc                   *oidc.Handler
 	ldap                   *ldap.Authenticator
 	radius                 *radius.Authenticator
+	saml                   *saml.Handler
 }
 
 // Options is trusted deployment configuration from the serve command.
@@ -76,6 +78,10 @@ type Options struct {
 	// RADIUS, when set, enables RadSec password and challenge sign-in at
 	// /v1/radius/sign-in and /v1/radius/sign-in/challenge. Nil answers 404.
 	RADIUS *radius.Authenticator
+	// SAML, when set, enables SAML 2.0 sign-in at /v1/saml/start, the
+	// assertion consumer at /v1/saml/acs and SP metadata at
+	// /v1/saml/metadata. Nil answers all three with 404.
+	SAML *saml.Handler
 }
 
 func New(service *custody.Service, audits *audit.Service, enableAssistance ...bool) http.Handler {
@@ -104,7 +110,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 		return nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
 	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
-		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4), oidc: o.OIDC, ldap: o.LDAP, radius: o.RADIUS}
+		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4), oidc: o.OIDC, ldap: o.LDAP, radius: o.RADIUS, saml: o.SAML}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -319,6 +325,9 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc("POST /v1/browser/logout", s.logoutBrowser)
 	m.HandleFunc("GET "+oidc.StartPath, s.oidcStart)
 	m.HandleFunc("GET "+oidc.CallbackPath, s.oidcCallback)
+	m.HandleFunc("GET "+saml.StartPath, s.samlStart)
+	m.HandleFunc("POST "+saml.ACSPath, s.samlACS)
+	m.HandleFunc("GET "+saml.MetadataPath, s.samlMetadata)
 	m.HandleFunc("POST "+ldap.SignInPath, s.ldapSignIn)
 	m.HandleFunc("POST "+radius.SignInPath, s.radiusSignIn)
 	m.HandleFunc("POST "+radius.ChallengePath, s.radiusChallenge)

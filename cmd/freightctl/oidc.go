@@ -7,6 +7,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/ldap"
 	"github.com/ctlplne/freightctl/internal/oidc"
 	"github.com/ctlplne/freightctl/internal/radius"
+	"github.com/ctlplne/freightctl/internal/saml"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -54,4 +55,19 @@ func loadRADIUS(path string, db *store.Store) (*radius.Authenticator, error) {
 		return nil, err
 	}
 	return radius.New(cfg, db)
+}
+
+// loadSAML reads the SAML sign-in configuration, the pinned IdP signing
+// certificate it names and the protected secrets it references.
+func loadSAML(path string, db *store.Store) (*saml.Handler, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, errors.New("cannot read SAML configuration")
+	}
+	defer f.Close()
+	cfg, err := saml.ParseConfig(f)
+	if err != nil {
+		return nil, err
+	}
+	return saml.New(cfg, db)
 }
