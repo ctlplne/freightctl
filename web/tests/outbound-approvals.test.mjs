@@ -371,6 +371,83 @@ test("JetStream review decodes one exact subject and refuses mixed or weaker con
     assert.throws(() => asDispatchDefinition(bad), String(change));
   }
 });
+test("AS1 review decodes one exact mailbox and message and refuses weaker receipts", () => {
+  const as1 = () => {
+    const f = fresh("direct");
+    const d = f.preview.definition;
+    d.schema_version = 6;
+    const e = d.effect;
+    e.protocol = "as1-smtps";
+    e.address = "127.0.0.1:465";
+    e.user = "";
+    e.directory = "";
+    e.final_path = "as1@partner.example";
+    e.host_fingerprint = "";
+    e.key_fingerprint = "";
+    e.key_reference_sha256 = "";
+    e.recipient_fingerprint = "";
+    delete e.encryption;
+    delete e.workflow_binding;
+    e.as1 = {
+      profile: "freightctl-as1-smtps-signed-mdn-v1",
+      server_name: "127.0.0.1",
+      ca_sha256: "a".repeat(64),
+      ca_reference_sha256: "b".repeat(64),
+      from: "edi@files.example.net",
+      to: "as1@partner.example",
+      message_id: `<${d.delivery_id}@files.example.net>`,
+      signer_certificate_sha256: "c".repeat(64),
+      recipient_certificate_sha256: "d".repeat(64),
+      receipt_signer_certificate_sha256: "e".repeat(64),
+      envelope_profile: "as2-authentically-enveloped-signed-mime-v1",
+      signed_entity_sha256: "f".repeat(64),
+      receipt_directory: "/inbound/edi",
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: "1".repeat(64),
+        acceptance: "smtp-250-queued",
+        receipt: "signed-mdn-sha256",
+      },
+    };
+    return d;
+  };
+  const d = as1();
+  assert.deepEqual(asDispatchDefinition(d), d);
+  const html = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: asDispatchDefinition(d) }),
+  );
+  for (const expected of [
+    "AS1 email over SMTP with implicit TLS 1.3",
+    "Exact recipient mailbox",
+    "as1@partner.example",
+    `${d.delivery_id}@files.example.net`,
+    "is never resent automatically",
+    "/inbound/edi",
+  ])
+    assert.ok(html.includes(expected), expected);
+  const refused = [
+    (d) => (d.schema_version = 5),
+    (d) => (d.effect.final_path = "audit@partner.example"),
+    (d) => (d.effect.as1.to = "*@partner.example"),
+    (d) => (d.effect.as1.from = "EDI <edi@files.example.net>"),
+    (d) => (d.effect.as1.message_id = "<other@files.example.net>"),
+    (d) => (d.effect.as1.envelope_profile = "des-ede3-cbc"),
+    (d) => (d.effect.as1.receipt_directory = "/.freightctl/edi"),
+    (d) => (d.effect.as1.receipt_directory = "/inbound/../edi"),
+    (d) => (d.effect.as1.receiver_contract.receipt = "unsigned-mdn"),
+    (d) => (d.effect.as1.receiver_contract.acceptance = "business-accepted"),
+    (d) => (d.effect.as1.signer_key_reference = "/private/key"),
+    (d) => (d.effect.user = "edi"),
+    (d) => (d.effect.address = "0.0.0.0:465"),
+    (d) => (d.effect.jetstream = {}),
+  ];
+  for (const change of refused) {
+    const bad = as1();
+    change(bad);
+    assert.throws(() => asDispatchDefinition(bad), String(change));
+  }
+});
+
 test("DAV review preserves fixed Go hashes and refuses mixed,private or weaker contracts", async () => {
   const fixtures = JSON.parse(
     await readFile(

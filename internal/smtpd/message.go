@@ -127,6 +127,8 @@ type attachment struct {
 type message struct {
 	id          string
 	attachments []attachment
+	// receipt marks a partner's signed receipt for one of our AS1 messages.
+	receipt bool
 }
 
 var messageIDPattern = regexp.MustCompile(`^<[\x21-\x3b\x3d\x3f-\x7e]{1,250}>$`)

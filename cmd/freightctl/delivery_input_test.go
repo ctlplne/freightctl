@@ -44,3 +44,24 @@ func TestDeliveryCLISelectsAnExactJetStreamSubject(t *testing.T) {
 		}
 	}
 }
+
+func TestDeliveryCLISelectsAnExactAS1Mailbox(t *testing.T) {
+	pin := func(c string) string { return strings.Repeat(c, 64) }
+	input := `{"file_id":"560c7064-e908-42b7-82a0-b45aa56c7828","filename":"invoice-850.x12","as1":{"destination":{"address":"127.0.0.1:465","server_name":"mx.partner.example","ca_reference":"/private/partner-ca.pem","ca_sha256":"` + pin("a") + `"},` +
+		`"from":"edi@files.example.net","to":"as1@partner.example","signer_certificate_reference":"/private/ours.der","signer_certificate_sha256":"` + pin("b") + `","signer_key_reference":"/private/ours.pkcs8",` +
+		`"recipient_certificate_reference":"/private/partner.der","recipient_certificate_sha256":"` + pin("c") + `","receipt_signer_certificate_reference":"/private/partner-receipt.der","receipt_signer_certificate_sha256":"` + pin("d") + `",` +
+		`"envelope_profile":"","receipt_directory":"/inbound/edi","receiver_contract":{"schema_version":1,"document_sha256":"` + pin("e") + `","acceptance":"smtp-250-queued","receipt":"signed-mdn-sha256"}}}`
+	r, err := decodeDeliveryRequest(strings.NewReader(input))
+	if err != nil || r.AS1 == nil || !r.AS1.ValidRequest() || r.AS1.To != "as1@partner.example" || r.Directory != "" {
+		t.Fatal("delivery CLI did not decode the exact AS1 profile", err)
+	}
+	for _, bad := range []string{
+		`{"as1":{"to":"as1@partner.example","to":"audit@partner.example"}}`,
+		`{"as1":{"signer_key":"-----BEGIN PRIVATE KEY-----"}}`,
+		`{"as1":{"receiver_contract":{"receipt":"signed-mdn-sha256","receipt":"unsigned-mdn"}}}`,
+	} {
+		if _, err := decodeDeliveryRequest(strings.NewReader(bad)); err == nil {
+			t.Error("delivery CLI admitted ambiguous or inline AS1 authority:", bad)
+		}
+	}
+}

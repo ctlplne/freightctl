@@ -239,6 +239,9 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 		}
 	}
 	defer source.Close()
+	if spec.AS1 != nil {
+		return s.workAS1(ctx, scope, d, spec, owner, fence, check, source)
+	}
 	if spec.JetStream != nil {
 		return s.workJetStream(ctx, scope, d, spec, owner, fence, check, source)
 	}
@@ -427,7 +430,10 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 		return nil
 	}
 	var sequence uint64
-	if spec.JetStream != nil {
+	var as1Observed json.RawMessage
+	if spec.AS1 != nil {
+		as1Observed, err = s.observeAS1(ctx, t.Scope, d, spec, check)
+	} else if spec.JetStream != nil {
 		sequence, err = observeJetStream(ctx, d, spec, check)
 	} else if spec.DAV != nil {
 		err = observeDAV(ctx, d, spec, check)
@@ -470,6 +476,9 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 	}
 	if spec.JetStream != nil {
 		d.Observation = jetstreamReceipt(d, spec, jetstreamOutcome{Sequence: sequence}, true)
+	}
+	if spec.AS1 != nil {
+		d.Observation = as1Observed
 	}
 	return t.SaveDelivery(ctx, d, previous)
 }

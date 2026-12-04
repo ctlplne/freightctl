@@ -35,6 +35,7 @@ type Request struct {
 	DAV            *DAVDefinition       `json:"dav,omitempty"`
 	AS2            *AS2Selection        `json:"as2,omitempty"`
 	JetStream      *JetStreamDefinition `json:"jetstream,omitempty"`
+	AS1            *AS1Definition       `json:"as1,omitempty"`
 }
 type Definition struct {
 	Schema         int                          `json:"schema_version"`
@@ -53,6 +54,7 @@ type Definition struct {
 	DAV            *DAVDefinition               `json:"dav,omitempty"`
 	AS2            *AS2Definition               `json:"as2,omitempty"`
 	JetStream      *JetStreamDefinition         `json:"jetstream,omitempty"`
+	AS1            *AS1Definition               `json:"as1,omitempty"`
 }
 type Result struct {
 	Delivery *store.Delivery `json:"delivery"`
@@ -85,9 +87,10 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 	if !keyPattern.MatchString(key) || !store.ValidID(r.FileID) || !namePattern.MatchString(r.Filename) {
 		return nil, ErrInput
 	}
-	// A JetStream message has a subject, not a directory.
+	// A JetStream message has a subject and an AS1 message a mailbox, not a
+	// directory.
 	directory := ""
-	if r.JetStream == nil {
+	if r.JetStream == nil && r.AS1 == nil {
 		canonical, err := vpath.Canonical(r.Directory)
 		if err != nil || canonical != r.Directory || vpath.ControlPath(canonical) {
 			return nil, ErrInput
@@ -115,7 +118,7 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 	if err != nil {
 		return nil, err
 	}
-	if file.Size > s.Custody.MaxFile || (r.JetStream != nil && file.Size > maxJetStreamFile) {
+	if file.Size > s.Custody.MaxFile || (r.JetStream != nil && file.Size > maxJetStreamFile) || (r.AS1 != nil && file.Size > maxAS1File) {
 		return nil, store.ErrLimit
 	}
 	if s.Custody.Disk == nil {
@@ -135,6 +138,15 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 	if r.JetStream != nil {
 		copy := *r.JetStream
 		definition.Schema, definition.JetStream = 5, &copy
+	}
+	if r.AS1 != nil {
+		copy := *r.AS1
+		// The signed entity is fixed now, so the receipt's MIC can be
+		// checked against the definition by Go and by PostgreSQL.
+		if copy.SignedEntitySHA256, err = s.as1EntityDigest(ctx, scope, *file, r.Filename); err != nil {
+			return nil, err
+		}
+		definition.Schema, definition.AS1 = 6, &copy
 	}
 	return s.saveDraft(ctx, t, key, definition)
 }
@@ -237,6 +249,12 @@ func scopedDelivery(ctx context.Context, t *store.Transaction, id string, lock b
 }
 
 func requestDestination(r Request) (secure.SSHDestination, *FTPSDefinition, error) {
+	if r.AS1 != nil {
+		if r.FTPS != nil || r.DAV != nil || r.AS2 != nil || r.JetStream != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !ValidFTPSFilename(r.Filename) || !r.AS1.ValidRequest() {
+			return secure.SSHDestination{}, nil, ErrInput
+		}
+		return secure.SSHDestination{}, nil, nil
+	}
 	if r.JetStream != nil {
 		if r.FTPS != nil || r.DAV != nil || r.AS2 != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !ValidFTPSFilename(r.Filename) || !r.JetStream.Valid() {
 			return secure.SSHDestination{}, nil, ErrInput

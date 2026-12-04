@@ -25,7 +25,7 @@ export interface WorkflowBinding {
   connection_hash: string;
 }
 export interface DispatchEffect {
-  protocol: "sftp" | "ftps" | "webdav" | "as2" | "nats-jetstream";
+  protocol: "sftp" | "ftps" | "webdav" | "as2" | "nats-jetstream" | "as1-smtps";
   address: string;
   user: string;
   directory: string;
@@ -41,6 +41,28 @@ export interface DispatchEffect {
   dav?: DAVReviewEffect;
   as2?: AS2ReviewEffect;
   jetstream?: JetStreamReviewEffect;
+  as1?: AS1ReviewEffect;
+}
+export interface AS1ReviewEffect {
+  profile: "freightctl-as1-smtps-signed-mdn-v1";
+  server_name: string;
+  ca_sha256: string;
+  ca_reference_sha256: string;
+  from: string;
+  to: string;
+  message_id: string;
+  signer_certificate_sha256: string;
+  recipient_certificate_sha256: string;
+  receipt_signer_certificate_sha256: string;
+  envelope_profile: string;
+  signed_entity_sha256: string;
+  receipt_directory: string;
+  receiver_contract: {
+    schema_version: 1;
+    document_sha256: string;
+    acceptance: "smtp-250-queued";
+    receipt: "signed-mdn-sha256";
+  };
 }
 export interface JetStreamReviewEffect {
   profile: "freightctl-jetstream-publish-v1";
@@ -137,7 +159,7 @@ export interface DispatchSelection {
   reviewer_id: string;
 }
 export interface DispatchDefinition {
-  schema_version: 1 | 2 | 3 | 4 | 5;
+  schema_version: 1 | 2 | 3 | 4 | 5 | 6;
   author_id: string;
   authority_revision: number;
   reviewer_id: string;
@@ -504,6 +526,119 @@ function jetstreamEffect(
   };
 }
 
+// One AS1 message per delivery: our pinned key signs, the partner's pinned
+// certificate decrypts, and only the partner's pinned receipt certificate
+// can complete it. The Message-ID names this delivery.
+const as1Envelopes = [
+  "as2-authentically-enveloped-signed-mime-v1",
+  "cms-enveloped-data-aes256-cbc-rsa-oaep-sha256-v1",
+];
+function as1Effect(
+  o: Record<string, unknown>,
+  deliveryID: string,
+): DispatchEffect {
+  exact(o, [
+    "protocol",
+    "address",
+    "user",
+    "directory",
+    "filename",
+    "final_path",
+    "host_fingerprint",
+    "key_fingerprint",
+    "key_reference_sha256",
+    "recipient_fingerprint",
+    "as1",
+  ]);
+  const a = object(o.as1),
+    c = object(a.receiver_contract);
+  exact(a, [
+    "profile",
+    "server_name",
+    "ca_sha256",
+    "ca_reference_sha256",
+    "from",
+    "to",
+    "message_id",
+    "signer_certificate_sha256",
+    "recipient_certificate_sha256",
+    "receipt_signer_certificate_sha256",
+    "envelope_profile",
+    "signed_entity_sha256",
+    "receipt_directory",
+    "receiver_contract",
+  ]);
+  exact(c, ["schema_version", "document_sha256", "acceptance", "receipt"]);
+  const filename = text(o, "filename", 128),
+    to = text(a, "to", 254),
+    from = text(a, "from", 254),
+    serverName = text(a, "server_name", 253),
+    address = text(o, "address", 128),
+    messageID = text(a, "message_id", 300),
+    envelope = text(a, "envelope_profile", 64),
+    receipts = text(a, "receipt_directory", 512),
+    domain = from.slice(from.indexOf("@") + 1);
+  if (
+    a.profile !== "freightctl-as1-smtps-signed-mdn-v1" ||
+    !/^[a-z0-9:.\-]+$/.test(serverName) ||
+    !/^[a-z0-9][a-z0-9._-]{0,63}@[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(from) ||
+    !/^[A-Za-z0-9._%+-]{1,64}@[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(to) ||
+    o.final_path !== to ||
+    messageID !== "<" + deliveryID + "@" + domain + ">" ||
+    !as1Envelopes.includes(envelope) ||
+    !/^\/[^\u0000-\u001f]*[^/]$/.test(receipts) ||
+    /(^|\/)\.{1,2}(\/|$)|\/\/|(^|\/)\.freightctl(\/|$)/.test(receipts) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(filename) ||
+    o.user !== "" ||
+    o.directory !== "" ||
+    o.host_fingerprint !== "" ||
+    o.key_fingerprint !== "" ||
+    o.key_reference_sha256 !== "" ||
+    o.recipient_fingerprint !== "" ||
+    c.schema_version !== 1 ||
+    c.acceptance !== "smtp-250-queued" ||
+    c.receipt !== "signed-mdn-sha256"
+  )
+    bad();
+  validatePinnedHTTPSAddress(address);
+  return {
+    protocol: "as1-smtps",
+    address,
+    user: "",
+    directory: "",
+    filename,
+    final_path: to,
+    host_fingerprint: "",
+    key_fingerprint: "",
+    key_reference_sha256: "",
+    recipient_fingerprint: "",
+    as1: {
+      profile: "freightctl-as1-smtps-signed-mdn-v1",
+      server_name: serverName,
+      ca_sha256: hash(a, "ca_sha256"),
+      ca_reference_sha256: hash(a, "ca_reference_sha256"),
+      from,
+      to,
+      message_id: messageID,
+      signer_certificate_sha256: hash(a, "signer_certificate_sha256"),
+      recipient_certificate_sha256: hash(a, "recipient_certificate_sha256"),
+      receipt_signer_certificate_sha256: hash(
+        a,
+        "receipt_signer_certificate_sha256",
+      ),
+      envelope_profile: envelope,
+      signed_entity_sha256: hash(a, "signed_entity_sha256"),
+      receipt_directory: receipts,
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: hash(c, "document_sha256"),
+        acceptance: "smtp-250-queued",
+        receipt: "signed-mdn-sha256",
+      },
+    },
+  };
+}
+
 function davEffect(
   o: Record<string, unknown>,
   deliveryID: string,
@@ -846,6 +981,8 @@ function as2TimeBoundary(value: string): boolean {
 }
 function effect(v: unknown, deliveryID: string): DispatchEffect {
   const o = object(v);
+  if (o.protocol === "as1-smtps") return as1Effect(o, deliveryID);
+  if (o.as1 !== undefined) bad();
   if (o.protocol === "nats-jetstream") return jetstreamEffect(o, deliveryID);
   if (o.jetstream !== undefined) bad();
   if (o.protocol === "as2") return as2Effect(o);
@@ -930,7 +1067,9 @@ export function asDispatchDefinition(v: unknown): DispatchDefinition {
       schema !== 2 &&
       schema !== 3 &&
       schema !== 4 &&
-      schema !== 5) ||
+      schema !== 5 &&
+      schema !== 6) ||
+    (schema === 6) !== (fx.protocol === "as1-smtps") ||
     (schema === 5) !== (fx.protocol === "nats-jetstream") ||
     (schema === 2) !== (fx.protocol === "ftps") ||
     (schema === 3) !== (fx.protocol === "webdav") ||

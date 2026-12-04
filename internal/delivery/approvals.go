@@ -212,6 +212,8 @@ func dispatchEffect(ctx context.Context, t *store.Transaction, d *store.Delivery
 	var effect *store.OutboundDispatchEffect
 	if spec.AS2 != nil {
 		effect = as2Effect(spec.AS2)
+	} else if spec.AS1 != nil {
+		effect = as1Effect(d, spec)
 	} else if spec.JetStream != nil {
 		effect = jetstreamEffect(d, spec)
 	} else if spec.DAV != nil {

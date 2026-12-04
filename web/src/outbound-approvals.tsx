@@ -34,23 +34,27 @@ export function DispatchDetails({
         <code>{d.source.policy}</code>.
       </p>
       <p>
-        {e.protocol === "nats-jetstream"
-          ? "NATS JetStream over TLS 1.3"
-          : e.protocol === "as2"
-            ? "AS2 over HTTPS"
-            : e.protocol === "webdav"
-              ? "WebDAV"
-              : e.protocol === "ftps"
-                ? "FTPS"
-                : "SFTP"}{" "}
+        {e.protocol === "as1-smtps"
+          ? "AS1 email over SMTP with implicit TLS 1.3"
+          : e.protocol === "nats-jetstream"
+            ? "NATS JetStream over TLS 1.3"
+            : e.protocol === "as2"
+              ? "AS2 over HTTPS"
+              : e.protocol === "webdav"
+                ? "WebDAV"
+                : e.protocol === "ftps"
+                  ? "FTPS"
+                  : "SFTP"}{" "}
         <code>{e.user ? `${e.user}@${e.address}` : e.address}</code>.{" "}
-        {e.jetstream
-          ? "Exact subject"
-          : e.as2
-            ? "Exact POST path"
-            : e.ftps || e.dav
-              ? "Exact final path"
-              : "Exact reserved final path"}{" "}
+        {e.as1
+          ? "Exact recipient mailbox"
+          : e.jetstream
+            ? "Exact subject"
+            : e.as2
+              ? "Exact POST path"
+              : e.ftps || e.dav
+                ? "Exact final path"
+                : "Exact reserved final path"}{" "}
         <code>{e.final_path}</code>.
       </p>
       {e.jetstream ? (
@@ -65,6 +69,33 @@ export function DispatchDetails({
           contract SHA-256{" "}
           <code>{e.jetstream.receiver_contract.document_sha256}</code>.
         </p>
+      ) : null}
+      {e.as1 ? (
+        <>
+          <p>
+            From <code>{e.as1.from}</code> to <code>{e.as1.to}</code>,
+            Message-ID <code>{e.as1.message_id}</code>. TLS 1.3 hostname{" "}
+            <code>{e.as1.server_name}</code>, CA SHA-256{" "}
+            <code>{e.as1.ca_sha256}</code>, CA reference SHA-256{" "}
+            <code>{e.as1.ca_reference_sha256}</code>.
+          </p>
+          <p>
+            Signed by certificate SHA-256{" "}
+            <code>{e.as1.signer_certificate_sha256}</code>, encrypted (
+            <code>{e.as1.envelope_profile}</code>) to certificate SHA-256{" "}
+            <code>{e.as1.recipient_certificate_sha256}</code>. Signed entity
+            SHA-256 <code>{e.as1.signed_entity_sha256}</code>.
+          </p>
+          <p>
+            The partner&apos;s mail server saying 250 does not finish this
+            delivery. It stays ambiguous, is never resent automatically, and
+            succeeds only when a receipt signed by certificate SHA-256{" "}
+            <code>{e.as1.receipt_signer_certificate_sha256}</code> arrives in{" "}
+            <code>{e.as1.receipt_directory}</code> and quotes exactly the signed
+            entity hash. Receiver contract SHA-256{" "}
+            <code>{e.as1.receiver_contract.document_sha256}</code>.
+          </p>
+        </>
       ) : null}
       {e.as2 ? (
         <>

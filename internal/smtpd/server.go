@@ -442,7 +442,10 @@ func (ss *session) data(ctx context.Context, arg string) error {
 			batch, stored, replayed, size, verdict = ss.store(sctx, route, m)
 			if verdict == nil {
 				ss.s.log.Info("mail accepted", "event", "mail_accepted", "session", ss.id, "route", route, "batch", batch,
-					"attachments", stored, "replayed", replayed, "bytes", size, "as1", as1 != nil)
+					"attachments", stored, "replayed", replayed, "bytes", size, "as1", as1 != nil, "as1_receipt", m.receipt)
+				if m.receipt {
+					return ss.reply(250, "2.0.0", "accepted signed AS1 receipt as "+batch)
+				}
 				if as1 != nil {
 					return ss.reply(250, "2.0.0", "accepted verified AS1 message as "+batch)
 				}

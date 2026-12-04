@@ -8,6 +8,7 @@ import (
 	"mime"
 	"mime/quotedprintable"
 	"net/mail"
+	"regexp"
 	"strings"
 	"time"
 
@@ -31,6 +32,10 @@ type AS1Route struct {
 	ReceiptSignerCertificateSHA256 string                    `json:"receipt_signer_certificate_sha256"`
 	ReceiptSignerKey               string                    `json:"receipt_signer_key_reference"`
 	EnvelopeProfile                secure.AS2EnvelopeProfile `json:"envelope_profile,omitempty"`
+	// The partner's receipt certificate. When set, the same route also takes
+	// the partner's signed receipts (MDNs) for messages freightctl sent.
+	PartnerReceiptCertificate       string `json:"partner_receipt_certificate_reference,omitempty"`
+	PartnerReceiptCertificateSHA256 string `json:"partner_receipt_certificate_sha256,omitempty"`
 }
 
 const (
@@ -38,6 +43,9 @@ const (
 	as1RecordName  = "as1-receipt.json"
 	as1MDNName     = "as1-mdn.mime"
 	as1PayloadName = "as1-payload.bin"
+	// PartnerMDNName is the file a partner's receipt for one of our messages
+	// is stored as, in the folder named after our original Message-ID.
+	PartnerMDNName = "as1-partner-mdn.mime"
 )
 
 func hexPin(v string) bool { return len(v) == 64 && strings.Trim(v, "0123456789abcdef") == "" }
@@ -50,6 +58,10 @@ func (a *AS1Route) valid() bool {
 		if !secure.ValidAS2CertificateReference(ref) {
 			return false
 		}
+	}
+	if (a.PartnerReceiptCertificate == "") != (a.PartnerReceiptCertificateSHA256 == "") ||
+		(a.PartnerReceiptCertificate != "" && (!secure.ValidAS2CertificateReference(a.PartnerReceiptCertificate) || !hexPin(a.PartnerReceiptCertificateSHA256))) {
+		return false
 	}
 	return hexPin(a.SenderCertificateSHA256) && hexPin(a.RecipientCertificateSHA256) && hexPin(a.ReceiptSignerCertificateSHA256)
 }
@@ -64,12 +76,13 @@ func (a *AS1Route) smimeType() string {
 }
 
 var (
-	errAS1Format   = refuse(550, "5.6.0", "AS1 route requires one base64 S/MIME encrypted message", "as1_format")
-	errAS1Sender   = refuse(550, "5.7.1", "From differs from the trading partner agreement", "as1_sender")
-	errAS1Security = refuse(554, "5.7.5", "message could not be decrypted for this recipient or its signature verified", "as1_security")
-	errAS1Receipt  = refuse(550, "5.7.1", "receipt address or options differ from the trading partner agreement", "as1_receipt_request")
-	errAS1Payload  = refuse(550, "5.6.0", "the signed content is not a single file part", "as1_payload")
-	errAS1Material = refuse(451, "4.3.0", "receiving certificates unavailable, try again later", "as1_material_unavailable")
+	errAS1Format          = refuse(550, "5.6.0", "AS1 route requires one base64 S/MIME encrypted message", "as1_format")
+	errAS1Sender          = refuse(550, "5.7.1", "From differs from the trading partner agreement", "as1_sender")
+	errAS1Security        = refuse(554, "5.7.5", "message could not be decrypted for this recipient or its signature verified", "as1_security")
+	errAS1Receipt         = refuse(550, "5.7.1", "receipt address or options differ from the trading partner agreement", "as1_receipt_request")
+	errAS1Payload         = refuse(550, "5.6.0", "the signed content is not a single file part", "as1_payload")
+	errAS1Material        = refuse(451, "4.3.0", "receiving certificates unavailable, try again later", "as1_material_unavailable")
+	errAS1ReceiptOriginal = refuse(550, "5.7.1", "receipt does not name a message sent from this domain", "as1_receipt_original")
 )
 
 // as1Record is the verification record stored next to the payload. It is
@@ -142,6 +155,11 @@ func parseAS1(raw []byte, route, domain string, a *AS1Route, maxFile int64, now 
 	}
 	if from, ok := oneHeader(m.Header, "From"); !ok || !sameAddress(from, a.Sender) {
 		return nil, errAS1Sender
+	}
+	if contentType, ok := oneHeader(m.Header, "Content-Type"); ok {
+		if media, _, err := mime.ParseMediaType(contentType); err == nil && media == "multipart/signed" {
+			return parseAS1Receipt(m, contentType, domain, a, now)
+		}
 	}
 	// A receipt is only ever addressed to the agreed partner and only in the
 	// one form freightctl signs. Anything else is refused, not ignored.
@@ -270,4 +288,45 @@ func as1Payload(entity []byte, maxFile int64) ([]byte, string, *refusal) {
 		return nil, "", errFileTooBig
 	}
 	return data, name, nil
+}
+
+// Our outbound AS1 Message-IDs are <delivery id@our mail domain>.
+var ourMessageID = regexp.MustCompile(`^<[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@([a-z0-9.-]+)>$`)
+
+// parseAS1Receipt files the partner's signed receipt for one of our
+// messages. The signature must verify under the pinned partner receipt
+// certificate before anything is stored, so a stranger cannot occupy the
+// folder. The receipt is stored under our original Message-ID; the sender
+// then checks its disposition and MIC against what it sent.
+func parseAS1Receipt(m *mail.Message, contentType, domain string, a *AS1Route, now time.Time) (*message, *refusal) {
+	if a.PartnerReceiptCertificate == "" {
+		return nil, errAS1Format
+	}
+	if len(m.Header["Disposition-Notification-To"]) > 0 || len(m.Header["Disposition-Notification-Options"]) > 0 {
+		return nil, errAS1Receipt
+	}
+	if encoding, _ := oneHeader(m.Header, "Content-Transfer-Encoding"); encoding != "" && !strings.EqualFold(encoding, "7bit") && !strings.EqualFold(encoding, "8bit") {
+		return nil, errAS1Format
+	}
+	body, err := io.ReadAll(io.LimitReader(m.Body, as2.MaxSignedMDN+1))
+	if err != nil || len(body) == 0 || len(body) > as2.MaxSignedMDN {
+		return nil, errAS1Format
+	}
+	capture, err := as2.CaptureMDN(contentType, body)
+	if err != nil {
+		return nil, errAS1Format
+	}
+	material, ok := readMaterial(a.PartnerReceiptCertificate)
+	if !ok {
+		return nil, errAS1Material
+	}
+	defer material[0].Close()
+	original, err := as2.ReadSignedMailMDN(capture, material[0].Bytes, a.PartnerReceiptCertificateSHA256, now)
+	if err != nil {
+		return nil, errAS1Security
+	}
+	if match := ourMessageID.FindStringSubmatch(original); match == nil || match[1] != domain {
+		return nil, errAS1ReceiptOriginal
+	}
+	return &message{id: original, receipt: true, attachments: []attachment{{name: PartnerMDNName, data: capture}}}, nil
 }

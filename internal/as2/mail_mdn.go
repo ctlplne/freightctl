@@ -44,3 +44,33 @@ func SignMailMDN(expect ExpectedMDN, identity string, certificate, key []byte, n
 	}
 	return signedContentType(boundary), signed.Bytes(), nil
 }
+
+// ReadSignedMailMDN checks a captured AS1 receipt's signature with the pinned
+// certificate and returns the Original-Message-ID it acknowledges. It does
+// not judge the disposition or MIC: the sender that owns the original
+// message does that with VerifyMDNCapture.
+func ReadSignedMailMDN(capture, certificate []byte, pin string, now time.Time) (string, error) {
+	if len(capture) > MaxMDNCapture || !lowerHexSHA256(pin) {
+		return "", ErrSignedMDN
+	}
+	contentType, body, err := signedCapture(capture)
+	if err != nil || len(body) > MaxSignedMDN {
+		return "", ErrSignedMDN
+	}
+	report, signature, err := signedEntityParts(contentType, body, secure.MaxAS2SignedReport)
+	if err != nil {
+		return "", err
+	}
+	if err = secure.VerifyAS2ReceiptCMS(report, signature, certificate, pin, now); err != nil {
+		return "", err
+	}
+	fields, err := receiptFields(report)
+	if err != nil {
+		return "", ErrMDN
+	}
+	id := one(fields, "Original-Message-Id")
+	if _, ok := MessageIDIdentity(id); !ok {
+		return "", ErrMDN
+	}
+	return id, nil
+}

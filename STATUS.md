@@ -5,6 +5,18 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All83 whole
 parity rows,twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F692](docs/qualification/evidence/F692-as1-send.json) starts P-AS1-SEND
+([docs/as1.md](docs/as1.md)): the courier pouch in the other direction. One
+accepted file is signed with our key, locked to the partner's key and handed
+to the partner's mail server over TLS 1.3. freightctl records its promise
+after the server says "go ahead" and before the first byte. The server's 250
+is only a ticket stub: the delivery waits, is never resent, and completes
+only when the partner's signed receipt comes back through our AS1 mail drop
+quoting the exact seal fingerprint. Stock nginx and Python smtpd play the
+partner's server and OpenSSL the partner's AS1 system. The journey includes
+a lost 250, and twelve mutations were killed. Next: STARTTLS and SMTP AUTH,
+and reconcile when a receipt arrives.
+
 [F691](docs/qualification/evidence/F691-as1-receive.json) starts
 P-AS1-RECEIVE ([docs/as1.md](docs/as1.md)): a locked courier pouch by email.
 An AS1 mail drop route opens only mail encrypted to our pinned key and sealed
