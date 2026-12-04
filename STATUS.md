@@ -19,9 +19,10 @@ freightctl opens and checks it while the upload is closing, and says 226 only
 after the file, its record and our signed receipt are on the shelf. A bad
 pouch is refused with its reason and leaves nothing behind. The partner picks
 the receipt up from the same folder, and nothing else can be written there.
-OpenSSL plays the partner's AS3 system. On this Mac the partner's FTP client
-is a standard-library stand-in; stock curl runs on Linux CI. Twenty-one
-mutations were killed. Next: the native stock curl run and AS3 sending.
+OpenSSL plays the partner's AS3 system, and stock curl (Homebrew, built on
+OpenSSL) is the partner's FTP client on this Mac, with the stand-in
+forbidden. Twenty-one mutations were killed. Next: the Linux CI stock curl
+run and AS3 sending.
 
 [F692](docs/qualification/evidence/F692-as1-send.json) starts P-AS1-SEND
 ([docs/as1.md](docs/as1.md)): the courier pouch in the other direction. One

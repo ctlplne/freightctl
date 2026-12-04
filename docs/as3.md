@@ -150,10 +150,17 @@ reuses the Message-ID is refused with `550 … (as3_message_id_conflict)`.
 - OpenSSL then verifies the receipt the partner downloaded, using only our
   receipt certificate, and refuses it under a stranger's certificate.
 
-On Linux CI the FTP client is stock curl built on OpenSSL, and the step sets
-`FREIGHTCTL_AS3_REQUIRE_STOCK_CURL=1` so nothing else can stand in. macOS
-curl (SecureTransport) does not resume the TLS session on data connections,
-which freightctl requires. On a Mac the test therefore uses Python's
+The FTP client is stock curl built on OpenSSL. On Linux CI the step sets
+`FREIGHTCTL_AS3_REQUIRE_STOCK_CURL=1`, so nothing else can stand in. The
+curl shipped with macOS cannot resume the TLS session on data connections,
+which freightctl requires. To use stock curl on a Mac, put Homebrew's curl
+first on `PATH`:
+
+```bash
+PATH=/opt/homebrew/opt/curl/bin:$PATH FREIGHTCTL_AS3_REQUIRE_STOCK_CURL=1 sh scripts/go.sh test -race -tags 'integration cmspeer' -run TestNativeAS3FTPSReceive ./cmd/freightctl/
+```
+
+Without the variable and an OpenSSL curl, the test falls back to Python's
 standard `ftplib` with only that session reuse added, and logs that it is a
 stand-in.
 
