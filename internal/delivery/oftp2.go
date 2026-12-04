@@ -1,0 +1,506 @@
+package delivery
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/rand/v2"
+	"os"
+	"regexp"
+	"time"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/oftp"
+	"github.com/ctlplne/freightctl/internal/store"
+)
+
+const oftp2Profile = "freightctl-oftp2-send-tls-v1"
+
+// OFTP2Request is what an operator asks for: the partner station's pinned
+// TLS endpoint and EERP certificate, both OFTP codes, this station's
+// password by reference, the virtual file name and the cipher suite whose
+// hash the signed EERP carries. The virtual file's date and time stamp are
+// minted by freightctl when the delivery is created.
+//
+// The partner is authenticated by its pinned TLS identity and its code.
+// Neither OFTP password is pinned in the definition: they are at most 8
+// characters, and a stored digest of one could be guessed by anyone who can
+// read the definition.
+type OFTP2Request struct {
+	Destination      secure.OFTPDestination      `json:"destination"`
+	StationCode      string                      `json:"station_code"`
+	StationPassword  string                      `json:"station_password_reference"`
+	PartnerCode      string                      `json:"partner_code"`
+	EERPCertificate  string                      `json:"eerp_certificate_reference"`
+	EERPPin          string                      `json:"eerp_certificate_sha256"`
+	Dataset          string                      `json:"dataset"`
+	Description      string                      `json:"description"`
+	CipherSuite      int                         `json:"cipher_suite"`
+	ReceiverContract store.OFTP2ReceiverContract `json:"receiver_contract"`
+}
+
+// OFTP2Definition is the distinct schema13 profile: one accepted file sent
+// as one unstructured (U) virtual file to one partner station over TLS 1.3,
+// asking for an end-to-end response (EERP) signed with the chosen suite.
+// Date and Time are the virtual file's fixed identity, so every attempt
+// offers the same virtual file and the partner's duplicate detection
+// recognises a resend.
+type OFTP2Definition struct {
+	OFTP2Request
+	Date string `json:"date"`
+	Time string `json:"time"`
+}
+
+func validOFTP2Contract(c store.OFTP2ReceiverContract) bool {
+	return c.Schema == 1 && dispatchHashPattern.MatchString(c.DocumentSHA256) && c.Response == "signed-eerp" &&
+		c.Duplicates == "virtual-file-identity" && c.Payload == "unstructured-exact-octets"
+}
+
+func validOFTP2Description(s string) bool {
+	if len(s) > 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *OFTP2Request) Valid() bool {
+	return r != nil && r.Destination.Valid() && oftp.ValidString(r.StationCode, 25) && oftp.ValidString(r.PartnerCode, 25) &&
+		r.StationCode != r.PartnerCode && secure.ValidAS2CertificateReference(r.StationPassword) &&
+		secure.ValidAS2CertificateReference(r.EERPCertificate) && dispatchHashPattern.MatchString(r.EERPPin) &&
+		r.StationPassword != r.EERPCertificate && r.StationPassword != r.Destination.CAFile && r.EERPCertificate != r.Destination.CAFile &&
+		r.EERPPin != r.Destination.CASHA256 && oftp.ValidString(r.Dataset, 26) && validOFTP2Description(r.Description) &&
+		secure.OFTPFileHash(r.CipherSuite) != nil && validOFTP2Contract(r.ReceiverContract)
+}
+
+func (d *OFTP2Definition) Valid(source store.File) bool {
+	if d == nil || !d.OFTP2Request.Valid() || source.Size < 0 {
+		return false
+	}
+	sfid := d.sfid(source)
+	_, err := sfid.Marshal()
+	return err == nil && oftp2DatePattern.MatchString(d.Date) && oftp2TimePattern.MatchString(d.Time)
+}
+
+var (
+	oftp2DatePattern = regexp.MustCompile(`^[0-9]{8}$`)
+	oftp2TimePattern = regexp.MustCompile(`^[0-9]{10}$`)
+)
+
+// sfid is the start-file command every attempt sends.
+func (d *OFTP2Definition) sfid(source store.File) *oftp.SFID {
+	blocks := (source.Size + 1023) / 1024
+	return &oftp.SFID{Dataset: d.Dataset, Date: d.Date, Time: d.Time, Destination: d.PartnerCode, Originator: d.StationCode,
+		Format: 'U', FileSize: blocks, OriginalSize: blocks, CipherSuite: d.CipherSuite, SignedEERP: true, Description: d.Description}
+}
+
+// mintOFTP2Identity fixes the virtual file's date and time stamp after the
+// replay check: the database time to the second, and a random counter in
+// the last four digits, as RFC 5024's HHMMSScccc allows.
+func mintOFTP2Identity(definition *Definition, now time.Time) {
+	if definition.OFTP2 == nil || definition.OFTP2.Date != "" {
+		return
+	}
+	now = now.UTC()
+	definition.OFTP2.Date = now.Format("20060102")
+	definition.OFTP2.Time = now.Format("150405") + fmt.Sprintf("%04d", rand.IntN(10000))
+}
+
+func oftp2Effect(spec *Definition) *store.OutboundDispatchEffect {
+	o := spec.OFTP2
+	return &store.OutboundDispatchEffect{Protocol: "oftp2", Address: o.Destination.Address, Filename: spec.Filename,
+		FinalPath: o.Dataset + "|" + o.Date + "|" + o.Time,
+		OFTP2: &store.OutboundOFTP2Effect{Profile: oftp2Profile, ServerName: o.Destination.ServerName, CASHA256: o.Destination.CASHA256,
+			StationCode: o.StationCode, PartnerCode: o.PartnerCode, PasswordReference: secure.Digest([]byte(o.StationPassword)),
+			Dataset: o.Dataset, Date: o.Date, Time: o.Time, Description: o.Description, CipherSuite: o.CipherSuite,
+			EERPPin: o.EERPPin, ReceiverContract: o.ReceiverContract}}
+}
+
+type oftp2Outcome struct {
+	FileHash string `json:"file_hash"`
+	EERP     string `json:"eerp_sha256"`
+	Resent   bool   `json:"held_before_resend"`
+}
+
+func oftp2Receipt(spec *Definition, o oftp2Outcome, reconciled bool) json.RawMessage {
+	d := spec.OFTP2
+	value := map[string]any{"code": "oftp2_eerp_verified", "protocol": "oftp2", "server_name": d.Destination.ServerName,
+		"station_code": d.StationCode, "partner_code": d.PartnerCode, "dataset": d.Dataset, "date": d.Date, "time": d.Time,
+		"cipher_suite": d.CipherSuite, "file_hash": o.FileHash, "eerp_sha256": o.EERP, "eerp_certificate_sha256": d.EERPPin,
+		"size_bytes": spec.Source.Size, "sha256": spec.Source.SHA256, "held_before_resend": o.Resent, "reconciled": reconciled,
+		"business_acceptance": "unknown"}
+	result, _ := json.Marshal(value)
+	return result
+}
+
+func historicalOFTP2Outcome(raw json.RawMessage) (oftp2Outcome, bool, error) {
+	var h struct {
+		oftp2Outcome
+		Reconciled *bool `json:"reconciled"`
+	}
+	if json.Unmarshal(raw, &h) != nil || h.Reconciled == nil || h.EERP == "" || h.FileHash == "" {
+		return oftp2Outcome{}, false, store.ErrState
+	}
+	return h.oftp2Outcome, *h.Reconciled, nil
+}
+
+// oftp2Trust is what an attempt needs before anything leaves: this
+// station's password and the partner's pinned EERP certificate. The TLS CA
+// is checked when connecting.
+type oftp2Trust struct {
+	password *secure.Secret
+	eerp     []byte
+	fileHash []byte
+}
+
+func (t *oftp2Trust) close() {
+	if t.password != nil {
+		t.password.Close()
+	}
+}
+
+func loadOFTP2Trust(spec *Definition, source io.ReaderAt) (*oftp2Trust, error) {
+	d := spec.OFTP2
+	password, err := secure.ReadSecret(d.StationPassword, 64)
+	if err != nil {
+		return nil, secure.ErrOFTPTrust
+	}
+	p := bytes.TrimRight(password.Bytes, "\r\n")
+	if len(p) < 1 || len(p) > 8 || !oftp.ValidString(string(p), 8) {
+		password.Close()
+		return nil, secure.ErrOFTPTrust
+	}
+	eerp, err := secure.ReadOFTPCertificate(d.EERPCertificate, d.EERPPin)
+	if err != nil {
+		password.Close()
+		return nil, err
+	}
+	// The hash a signed EERP must carry: the suite's hash of exactly the
+	// accepted octets, read from custody before the session.
+	h := secure.OFTPFileHash(d.CipherSuite)
+	if _, err = io.Copy(h, io.NewSectionReader(source, 0, spec.Source.Size)); err != nil {
+		password.Close()
+		return nil, err
+	}
+	return &oftp2Trust{password: password, eerp: eerp, fileHash: h.Sum(nil)}, nil
+}
+
+// oftp2Password is the password field of this station's SSID.
+func (t *oftp2Trust) oftp2Password() []byte { return bytes.TrimRight(t.password.Bytes, "\r\n") }
+
+// verifyEERP decides whether an EERP or NERP is the signed end-to-end
+// response for exactly this virtual file and these octets.
+type eerpVerdict int
+
+const (
+	eerpOther   eerpVerdict = iota // for another virtual file
+	eerpValid                      // ours, signed by the pinned certificate over the right hash
+	eerpInvalid                    // ours, but unsigned, signed by another key or over another hash
+	nerpOurs                       // a negative response for ours
+)
+
+func verifyOFTP2Response(spec *Definition, trust *oftp2Trust, raw []byte, now time.Time) eerpVerdict {
+	d := spec.OFTP2
+	ours := func(dataset, date, clock, dest, orig string) bool {
+		return dataset == d.Dataset && date == d.Date && clock == d.Time && dest == d.StationCode && orig == d.PartnerCode
+	}
+	if raw[0] == oftp.CmdNERP {
+		n, err := oftp.ParseNERP(raw)
+		if err == nil && ours(n.Dataset, n.Date, n.Time, n.Destination, n.Originator) {
+			return nerpOurs
+		}
+		return eerpOther
+	}
+	e, err := oftp.ParseEERP(raw)
+	if err != nil {
+		return eerpOther
+	}
+	if !ours(e.Dataset, e.Date, e.Time, e.Destination, e.Originator) {
+		return eerpOther
+	}
+	content, err := e.SignedContent()
+	if err != nil || len(e.Signature) == 0 || !bytes.Equal(e.Hash, trust.fileHash) ||
+		secure.VerifyOFTPEERP(content, e.Signature, d.CipherSuite, trust.eerp, d.EERPPin, now) != nil {
+		return eerpInvalid
+	}
+	return eerpValid
+}
+
+// guardedOFTP2Source rechecks delivery authority every MiB and at the end.
+type guardedOFTP2Source struct {
+	r     io.Reader
+	check func() error
+	since int64
+}
+
+func (g *guardedOFTP2Source) Read(p []byte) (int, error) {
+	n, err := g.r.Read(p)
+	g.since += int64(n)
+	if g.since >= 1<<20 || errors.Is(err, io.EOF) {
+		g.since = 0
+		if cerr := g.check(); cerr != nil {
+			return n, cerr
+		}
+	}
+	return n, err
+}
+
+// oftp2Session is one call to the partner: offer the virtual file (or
+// nothing), then collect end-to-end responses. A partner hands over the
+// responses it owes per partner, oldest first, so a session may receive the
+// responses for other deliveries too. Every response for this station from
+// this partner is kept (keep) before freightctl acknowledges it with RTR,
+// so acknowledging never loses one; accept also runs, before RTR, for our
+// valid EERP. A response for another station or partner is never
+// acknowledged: the session ends and the partner keeps it owed.
+type oftp2Session struct {
+	outcome *oftp.Outcome
+	verdict eerpVerdict
+	eerp    []byte
+	err     error
+}
+
+// maxOFTP2ResponsesPerSession bounds how many responses one session keeps.
+const maxOFTP2ResponsesPerSession = 64
+
+func runOFTP2Session(ctx context.Context, spec *Definition, trust *oftp2Trust, source io.ReaderAt, check func() error, offer bool,
+	keep func(*store.OFTPOutboundResponse) error, accept func(raw []byte) error) *oftp2Session {
+	d := spec.OFTP2
+	result := &oftp2Session{verdict: eerpOther}
+	if err := check(); err != nil {
+		result.err = err
+		return result
+	}
+	conn, err := secure.DialOFTP(ctx, d.Destination)
+	if err != nil {
+		result.err = err
+		return result
+	}
+	defer conn.Close()
+	cfg := oftp.InitiatorConfig{OwnCode: d.StationCode, OwnPassword: trust.oftp2Password(), PartnerCode: d.PartnerCode,
+		PartnerPassword: func([]byte) bool { return true }, BufferSize: 4096, Credit: 64, Timeout: 60 * time.Second}
+	var o *oftp.Offer
+	if offer {
+		o = &oftp.Offer{SFID: d.sfid(spec.Source), Units: spec.Source.Size,
+			Data: &guardedOFTP2Source{r: io.NewSectionReader(source, 0, spec.Source.Size), check: check}}
+	}
+	kept := 0
+	result.outcome, result.err = oftp.Send(ctx, conn, cfg, o, func(ctx context.Context, raw []byte) (bool, error) {
+		r := oftp2Response(spec, raw)
+		if r == nil || kept == maxOFTP2ResponsesPerSession {
+			return false, nil
+		}
+		kept++
+		if err := keep(r); err != nil {
+			return false, err
+		}
+		switch v := verifyOFTP2Response(spec, trust, raw, time.Now()); v {
+		case eerpValid:
+			if result.verdict != eerpValid {
+				if err := accept(raw); err != nil {
+					return false, err
+				}
+				result.verdict, result.eerp = v, bytes.Clone(raw)
+			}
+		case eerpInvalid, nerpOurs:
+			if result.verdict != eerpValid {
+				result.verdict = v
+			}
+		}
+		return true, nil
+	})
+	return result
+}
+
+// oftp2Response names the virtual file an EERP or NERP is for, when it is
+// addressed to this station from this partner; nil otherwise.
+func oftp2Response(spec *Definition, raw []byte) *store.OFTPOutboundResponse {
+	d := spec.OFTP2
+	r := &store.OFTPOutboundResponse{StationCode: d.StationCode, PartnerCode: d.PartnerCode, SHA256: secure.Digest(raw), Response: bytes.Clone(raw)}
+	var dest, orig string
+	switch raw[0] {
+	case oftp.CmdEERP:
+		e, err := oftp.ParseEERP(raw)
+		if err != nil {
+			return nil
+		}
+		r.Command, r.Dataset, r.Date, r.Time, dest, orig = "EERP", e.Dataset, e.Date, e.Time, e.Destination, e.Originator
+	case oftp.CmdNERP:
+		n, err := oftp.ParseNERP(raw)
+		if err != nil {
+			return nil
+		}
+		r.Command, r.Dataset, r.Date, r.Time, dest, orig = "NERP", n.Dataset, n.Date, n.Time, n.Destination, n.Originator
+	default:
+		return nil
+	}
+	if dest != d.StationCode || orig != d.PartnerCode || !oftp2DatePattern.MatchString(r.Date) || !oftp.ValidString(r.Dataset, 26) {
+		return nil
+	}
+	return r
+}
+
+// keepOFTP2Response stores one response, with its event, in its own
+// transaction, committed before the partner gets RTR.
+func (s *Service) keepOFTP2Response(ctx context.Context, scope store.Scope, deliveryID string) func(*store.OFTPOutboundResponse) error {
+	return func(r *store.OFTPOutboundResponse) error {
+		r.DeliveryID = deliveryID
+		t, err := s.Custody.DB.Begin(ctx, scope)
+		if err != nil {
+			return err
+		}
+		defer t.Tx.Rollback(ctx)
+		if err = t.SaveOFTPOutboundResponse(ctx, r); err != nil {
+			return err
+		}
+		return t.Tx.Commit(ctx)
+	}
+}
+
+// keptOFTP2Verdict checks the responses already kept for this virtual
+// file, whichever session received them: a valid signed EERP among them
+// proves the delivery without calling the partner again.
+func (s *Service) keptOFTP2Verdict(ctx context.Context, scope store.Scope, spec *Definition, trust *oftp2Trust) (eerpVerdict, []byte, error) {
+	d := spec.OFTP2
+	t, err := s.Custody.DB.Begin(ctx, scope)
+	if err != nil {
+		return eerpOther, nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	kept, err := t.OFTPOutboundResponses(ctx, d.StationCode, d.PartnerCode, d.Dataset, d.Date, d.Time, 64)
+	if err != nil {
+		return eerpOther, nil, err
+	}
+	verdict := eerpOther
+	for _, r := range kept {
+		switch v := verifyOFTP2Response(spec, trust, r.Response, time.Now()); v {
+		case eerpValid:
+			return v, r.Response, nil
+		case eerpInvalid, nerpOurs:
+			verdict = v
+		}
+	}
+	return verdict, nil, nil
+}
+
+// oftp2Ambiguity names why a send that committed its intent is not proven.
+func oftp2Ambiguity(r *oftp2Session) string {
+	switch {
+	case r.verdict == eerpInvalid:
+		return "oftp2_eerp_invalid"
+	case r.verdict == nerpOurs:
+		return "oftp2_nerp_received"
+	case errors.Is(r.err, secure.ErrOFTPTrust):
+		return "oftp2_partner_identity_unverified"
+	case r.outcome != nil && r.outcome.Refused != nil && r.outcome.Refused.Reason == oftp.FileDuplicate:
+		return "oftp2_duplicate_virtual_file"
+	case r.outcome != nil && r.outcome.Refused != nil:
+		return "oftp2_file_refused"
+	case r.outcome != nil && r.outcome.Failed != nil:
+		return "oftp2_file_failed"
+	case r.outcome != nil && r.outcome.Accepted:
+		return "oftp2_eerp_pending"
+	}
+	return "oftp2_response_missing"
+}
+
+func oftp2Ambiguous(code string, r *oftp2Session) json.RawMessage {
+	value := map[string]any{"code": code}
+	if r.outcome != nil {
+		if a := r.outcome.Refused; a != nil {
+			value["sfna_reason"], value["retry"] = a.Reason, a.Retry
+		}
+		if a := r.outcome.Failed; a != nil {
+			value["efna_reason"] = a.Reason
+		}
+		value["octets_sent"] = r.outcome.Sent
+	}
+	encoded, _ := json.Marshal(value)
+	return encoded
+}
+
+// workOFTP2 checks trust before anything leaves: a changed password or
+// certificate reference blocks the delivery with nothing sent. The send
+// intent is committed before connecting. The partner holding the file
+// (EFPA) is not success: only its signed EERP over the hash of exactly
+// these octets is, recorded before freightctl acknowledges it. Anything
+// else is ambiguous; reconciliation calls again.
+func (s *Service) workOFTP2(ctx context.Context, scope store.Scope, d *store.Delivery, spec *Definition, owner string, fence int64, check func() error, source *os.File) (*store.Delivery, error) {
+	id := d.ID
+	trust, err := loadOFTP2Trust(spec, source)
+	if errors.Is(err, secure.ErrOFTPTrust) {
+		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("oftp2_trust_reference_changed"))
+	} else if err != nil {
+		return nil, err
+	}
+	defer trust.close()
+	if _, err = s.transition(ctx, scope, id, owner, fence, "publishing", observation("oftp2_send_intent_committed")); err != nil {
+		return nil, err
+	}
+	var succeeded *store.Delivery
+	r := runOFTP2Session(ctx, spec, trust, source, check, true, s.keepOFTP2Response(ctx, scope, id), func(raw []byte) error {
+		var err error
+		succeeded, err = s.transition(ctx, scope, id, owner, fence, "succeeded",
+			oftp2Receipt(spec, oftp2Outcome{FileHash: hex.EncodeToString(trust.fileHash), EERP: secure.Digest(raw)}, false))
+		return err
+	})
+	if succeeded != nil {
+		return succeeded, nil
+	}
+	if r.err != nil && !errors.Is(r.err, oftp.ErrSession) && !errors.Is(r.err, oftp.ErrResponseDeclined) && !errors.Is(r.err, secure.ErrOFTPTrust) {
+		if cerr := check(); cerr != nil {
+			return s.transition(ctx, scope, id, owner, fence, "ambiguous", observation("oftp2_send_authority_unconfirmed"))
+		}
+	}
+	return s.transition(ctx, scope, id, owner, fence, "ambiguous", oftp2Ambiguous(oftp2Ambiguity(r), r))
+}
+
+// observeOFTP2 first looks for the signed EERP among the responses
+// already kept: the partner may have handed it over in another delivery's
+// session. Otherwise it calls the partner again and offers the identical
+// virtual file. The receiver contract promises duplicate detection by
+// virtual file identity, so a partner that already holds it refuses it as
+// a duplicate (SFNA 13) and nothing is delivered twice; one that does not
+// receives it now. Either way only the partner's signed EERP for exactly
+// these octets resolves the delivery, and it is kept before RTR, so a
+// failed commit here still finds it next time.
+func (s *Service) observeOFTP2(ctx context.Context, scope store.Scope, d *store.Delivery, spec *Definition, check func() error) (json.RawMessage, error) {
+	_, source, err := s.Custody.Download(ctx, scope, d.FileID)
+	if err != nil {
+		return nil, err
+	}
+	defer source.Close()
+	trust, err := loadOFTP2Trust(spec, source)
+	if err != nil {
+		return nil, err
+	}
+	defer trust.close()
+	fileHash := hex.EncodeToString(trust.fileHash)
+	verdict, eerp, err := s.keptOFTP2Verdict(ctx, scope, spec, trust)
+	if err != nil {
+		return nil, err
+	}
+	if verdict == eerpValid {
+		return oftp2Receipt(spec, oftp2Outcome{FileHash: fileHash, EERP: secure.Digest(eerp)}, true), nil
+	}
+	r := runOFTP2Session(ctx, spec, trust, source, check, true, s.keepOFTP2Response(ctx, scope, d.ID), func([]byte) error { return nil })
+	if r.verdict != eerpValid {
+		if r.verdict == eerpOther {
+			r.verdict = verdict
+		}
+		if r.err == nil {
+			r.err = fmt.Errorf("%w: %s", store.ErrState, oftp2Ambiguity(r))
+		}
+		return nil, r.err
+	}
+	resent := r.outcome != nil && r.outcome.Refused != nil && r.outcome.Refused.Reason == oftp.FileDuplicate
+	return oftp2Receipt(spec, oftp2Outcome{FileHash: fileHash, EERP: secure.Digest(r.eerp), Resent: resent}, true), nil
+}

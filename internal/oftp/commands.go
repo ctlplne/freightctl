@@ -105,6 +105,10 @@ func alphanumeric(s string) bool {
 	return true
 }
 
+// ValidString reports whether s is a non-empty OFTP String of at most n
+// octets: upper-case letters, digits and / - . & ( ), no space.
+func ValidString(s string, n int) bool { return s != "" && len(s) <= n && alphanumeric(s) }
+
 // putString writes s left-justified and space-padded into n octets.
 func putString(b *bytes.Buffer, s string, n int, optional bool) error {
 	if len(s) > n || !alphanumeric(s) || (!optional && s == "") {
@@ -458,6 +462,13 @@ func SFPA(count int64) []byte {
 	b.WriteByte(CmdSFPA)
 	_ = putNumber(&b, count, 17)
 	return b.Bytes()
+}
+
+// ParseSFPA returns the restart position the listener accepted.
+func ParseSFPA(b []byte) (int64, error) {
+	f := command(b, CmdSFPA)
+	count := f.num(17)
+	return count, f.end()
 }
 
 // Answer is a refusal: SFNA, EFNA or ESID reason code and text.

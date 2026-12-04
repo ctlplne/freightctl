@@ -841,6 +841,112 @@ test("AS4 review decodes one exact signed message and refuses weaker receipts", 
   smbSchema.effect.protocol = "as2";
   assert.throws(() => asDispatchDefinition(smbSchema));
 });
+test("OFTP2 review decodes one exact virtual file and refuses weaker responses", () => {
+  const oftp2 = () => {
+    const f = fresh("direct");
+    const d = f.preview.definition;
+    d.schema_version = 13;
+    const e = d.effect;
+    e.protocol = "oftp2";
+    e.address = "192.0.2.10:6619";
+    e.user = "";
+    e.directory = "";
+    e.final_path = "ORDERS.CSV|20261204|1530450042";
+    e.host_fingerprint = "";
+    e.key_fingerprint = "";
+    e.key_reference_sha256 = "";
+    e.recipient_fingerprint = "";
+    delete e.encryption;
+    delete e.workflow_binding;
+    e.oftp2 = {
+      profile: "freightctl-oftp2-send-tls-v1",
+      server_name: "oftp.partner.test",
+      ca_sha256: "a".repeat(64),
+      station_code: "O0013FREIGHTCTL",
+      partner_code: "O0013PARTNER",
+      station_password_reference_sha256: "f".repeat(64),
+      dataset: "ORDERS.CSV",
+      date: "20261204",
+      time: "1530450042",
+      description: "December orders",
+      cipher_suite: 4,
+      eerp_certificate_sha256: "b".repeat(64),
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: "d".repeat(64),
+        response: "signed-eerp",
+        duplicates: "virtual-file-identity",
+        payload: "unstructured-exact-octets",
+      },
+    };
+    return d;
+  };
+  const d = oftp2();
+  assert.deepEqual(asDispatchDefinition(d), d);
+  const html = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: asDispatchDefinition(d) }),
+  );
+  for (const expected of [
+    "OFTP2 (RFC 5024) over TLS 1.3",
+    "Exact virtual file (dataset, date, time)",
+    "ORDERS.CSV|20261204|1530450042",
+    "<code>O0013FREIGHTCTL</code>",
+    "<code>O0013PARTNER</code>",
+    "described as <code>December orders</code>",
+    "<code>04</code> (SHA-256)",
+    "Holding the file (EFPA) is not success",
+    "refuse as a duplicate",
+    "business acceptance remain",
+  ])
+    assert.ok(html.includes(expected), expected);
+  assert.ok(!html.includes("Host identity"));
+  const quiet = oftp2();
+  quiet.effect.oftp2.description = "";
+  quiet.effect.oftp2.cipher_suite = 6;
+  const quietHTML = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: asDispatchDefinition(quiet) }),
+  );
+  assert.ok(!quietHTML.includes("described as"));
+  assert.ok(quietHTML.includes("<code>06</code> (SHA-512)"));
+  const refused = [
+    (d) => (d.schema_version = 12),
+    (d) => (d.effect.final_path = "ORDERS.CSV|20261204|1530450043"),
+    (d) => (d.effect.user = "acme"),
+    (d) => (d.effect.directory = "/inbox"),
+    (d) => (d.effect.oftp2.server_name = "OFTP.partner.test"),
+    (d) => (d.effect.oftp2.partner_code = "O0013FREIGHTCTL"),
+    (d) => (d.effect.oftp2.partner_code = "o0013partner"),
+    (d) => (d.effect.oftp2.station_code = "A".repeat(26)),
+    (d) => (d.effect.oftp2.dataset = "ORDERS CSV"),
+    (d) => (d.effect.oftp2.date = "20260230"),
+    (d) => (d.effect.oftp2.time = "2430450042"),
+    (d) => (d.effect.oftp2.description = "a\nb"),
+    (d) => (d.effect.oftp2.description = "x".repeat(65)),
+    (d) => delete d.effect.oftp2.description,
+    (d) => (d.effect.oftp2.cipher_suite = 2),
+    (d) => (d.effect.oftp2.cipher_suite = "4"),
+    (d) => (d.effect.oftp2.eerp_certificate_sha256 = "a".repeat(64)),
+    (d) => (d.effect.oftp2.ca_sha256 = "x"),
+    (d) => (d.effect.oftp2.station_password_reference_sha256 = ""),
+    (d) => (d.effect.oftp2.station_password = "STATION1"),
+    (d) => (d.effect.oftp2.receiver_contract.response = "eerp"),
+    (d) => (d.effect.oftp2.receiver_contract.duplicates = "none"),
+    (d) => (d.effect.oftp2.receiver_contract.payload = "text"),
+    (d) => (d.effect.oftp2.profile = "freightctl-oftp2-receive-v1"),
+    (d) => (d.effect.address = "oftp.partner.test:6619"),
+    (d) => (d.effect.address = "0.0.0.0:6619"),
+    (d) => (d.effect.as4 = {}),
+    (d) => (d.effect.host_fingerprint = "SHA256:abc"),
+  ];
+  for (const change of refused) {
+    const bad = oftp2();
+    change(bad);
+    assert.throws(() => asDispatchDefinition(bad), String(change));
+  }
+  const mixed = oftp2();
+  mixed.effect.protocol = "as4";
+  assert.throws(() => asDispatchDefinition(mixed));
+});
 test("AS1 review decodes one exact mailbox and message and refuses weaker receipts", () => {
   const as1 = () => {
     const f = fresh("direct");

@@ -41,6 +41,7 @@ type OutboundDispatchEffect struct {
 	GCS                  *OutboundGCSEffect       `json:"gcs,omitempty"`
 	SMB                  *OutboundSMBEffect       `json:"smb,omitempty"`
 	AS4                  *OutboundAS4Effect       `json:"as4,omitempty"`
+	OFTP2                *OutboundOFTP2Effect     `json:"oftp2,omitempty"`
 }
 
 type AS2DispatchMessage struct {
@@ -300,6 +301,40 @@ type AS4ReceiverContract struct {
 	Payload        string `json:"payload"`
 }
 
+// OFTP2ReceiverContract is the partner operator's documented promise: a
+// signed end-to-end response (EERP) for every virtual file it receives,
+// duplicate detection by virtual file identity (dataset name, date and time
+// stamp, originator, destination), so an identical resend is refused as a
+// duplicate and never delivered twice, and the file kept as its exact
+// octets.
+type OFTP2ReceiverContract struct {
+	Schema         int    `json:"schema_version"`
+	DocumentSHA256 string `json:"document_sha256"`
+	Response       string `json:"response"`
+	Duplicates     string `json:"duplicates"`
+	Payload        string `json:"payload"`
+}
+
+// OutboundOFTP2Effect is what a reviewer approves for an OFTP2 send: the
+// partner station's TLS name and CA pin, both OFTP codes, the virtual
+// file's exact identity, the suite and the partner's pinned EERP
+// certificate. The password reference appears only as a hash.
+type OutboundOFTP2Effect struct {
+	Profile           string                `json:"profile"`
+	ServerName        string                `json:"server_name"`
+	CASHA256          string                `json:"ca_sha256"`
+	StationCode       string                `json:"station_code"`
+	PartnerCode       string                `json:"partner_code"`
+	PasswordReference string                `json:"station_password_reference_sha256"`
+	Dataset           string                `json:"dataset"`
+	Date              string                `json:"date"`
+	Time              string                `json:"time"`
+	Description       string                `json:"description"`
+	CipherSuite       int                   `json:"cipher_suite"`
+	EERPPin           string                `json:"eerp_certificate_sha256"`
+	ReceiverContract  OFTP2ReceiverContract `json:"receiver_contract"`
+}
+
 // OutboundAS4Effect is what a reviewer approves for an AS4 send: the
 // endpoint and its pinned TLS CA, both parties, the business collaboration
 // and the two pinned certificates. Key references never appear.
@@ -469,6 +504,12 @@ func (t *Transaction) OutboundDispatchReview(ctx context.Context, id string, loc
 }
 
 func validOutboundDispatchProtocol(schema int, effect OutboundDispatchEffect) bool {
+	if schema == 13 {
+		return effect.Protocol == "oftp2" && effect.OFTP2 != nil && effect.AS4 == nil && effect.SMB == nil && effect.GCS == nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+	}
+	if effect.OFTP2 != nil {
+		return false
+	}
 	if schema == 12 {
 		return effect.Protocol == "as4" && effect.AS4 != nil && effect.SMB == nil && effect.GCS == nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
 	}

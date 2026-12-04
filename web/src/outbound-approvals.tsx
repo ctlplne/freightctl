@@ -34,53 +34,80 @@ export function DispatchDetails({
         <code>{d.source.policy}</code>.
       </p>
       <p>
-        {e.protocol === "as4"
-          ? "AS4 (ebMS 3.0 one-way push) over HTTPS with TLS 1.3, signed message and signed receipt"
-          : e.protocol === "smb"
-            ? "SMB 3.1.1 with signing and encryption required, NTLMv2 account"
-            : e.protocol === "gcs"
-              ? "Google Cloud Storage over HTTPS with TLS 1.3, service account"
-              : e.protocol === "azure-blob"
-                ? "Azure Blob Storage over HTTPS with TLS 1.3, shared access signature"
-                : e.protocol === "s3"
-                  ? "S3-compatible object storage over HTTPS with TLS 1.3, access key"
-                  : e.protocol === "as3-ftps"
-                    ? "AS3 over FTPS with TLS 1.3"
-                    : e.protocol === "as1-smtps"
-                      ? "AS1 email over SMTP with implicit TLS 1.3"
-                      : e.protocol === "nats-jetstream"
-                        ? "NATS JetStream over TLS 1.3"
-                        : e.protocol === "as2"
-                          ? "AS2 over HTTPS"
-                          : e.protocol === "webdav"
-                            ? "WebDAV"
-                            : e.protocol === "ftps"
-                              ? "FTPS"
-                              : "SFTP"}{" "}
+        {e.protocol === "oftp2"
+          ? "OFTP2 (RFC 5024) over TLS 1.3, answered by a signed end-to-end response (EERP)"
+          : e.protocol === "as4"
+            ? "AS4 (ebMS 3.0 one-way push) over HTTPS with TLS 1.3, signed message and signed receipt"
+            : e.protocol === "smb"
+              ? "SMB 3.1.1 with signing and encryption required, NTLMv2 account"
+              : e.protocol === "gcs"
+                ? "Google Cloud Storage over HTTPS with TLS 1.3, service account"
+                : e.protocol === "azure-blob"
+                  ? "Azure Blob Storage over HTTPS with TLS 1.3, shared access signature"
+                  : e.protocol === "s3"
+                    ? "S3-compatible object storage over HTTPS with TLS 1.3, access key"
+                    : e.protocol === "as3-ftps"
+                      ? "AS3 over FTPS with TLS 1.3"
+                      : e.protocol === "as1-smtps"
+                        ? "AS1 email over SMTP with implicit TLS 1.3"
+                        : e.protocol === "nats-jetstream"
+                          ? "NATS JetStream over TLS 1.3"
+                          : e.protocol === "as2"
+                            ? "AS2 over HTTPS"
+                            : e.protocol === "webdav"
+                              ? "WebDAV"
+                              : e.protocol === "ftps"
+                                ? "FTPS"
+                                : "SFTP"}{" "}
         <code>{e.user ? `${e.user}@${e.address}` : e.address}</code>.{" "}
-        {e.as4
-          ? "Exact AS4 message id"
-          : e.smb
-            ? `Exact file path on share ${e.smb.share}`
-            : e.gcs
-              ? `Exact object name in bucket ${e.gcs.bucket}`
-              : e.azure_blob
-                ? `Exact blob name in container ${e.azure_blob.container}`
-                : e.s3
-                  ? `Exact object key in bucket ${e.s3.bucket}`
-                  : e.as3
-                    ? "Exact upload path"
-                    : e.as1
-                      ? "Exact recipient mailbox"
-                      : e.jetstream
-                        ? "Exact subject"
-                        : e.as2
-                          ? "Exact POST path"
-                          : e.ftps || e.dav
-                            ? "Exact final path"
-                            : "Exact reserved final path"}{" "}
+        {e.oftp2
+          ? "Exact virtual file (dataset, date, time)"
+          : e.as4
+            ? "Exact AS4 message id"
+            : e.smb
+              ? `Exact file path on share ${e.smb.share}`
+              : e.gcs
+                ? `Exact object name in bucket ${e.gcs.bucket}`
+                : e.azure_blob
+                  ? `Exact blob name in container ${e.azure_blob.container}`
+                  : e.s3
+                    ? `Exact object key in bucket ${e.s3.bucket}`
+                    : e.as3
+                      ? "Exact upload path"
+                      : e.as1
+                        ? "Exact recipient mailbox"
+                        : e.jetstream
+                          ? "Exact subject"
+                          : e.as2
+                            ? "Exact POST path"
+                            : e.ftps || e.dav
+                              ? "Exact final path"
+                              : "Exact reserved final path"}{" "}
         <code>{e.final_path}</code>.
       </p>
+      {e.oftp2 ? (
+        <p>
+          From station <code>{e.oftp2.station_code}</code> to partner station{" "}
+          <code>{e.oftp2.partner_code}</code>, dataset{" "}
+          <code>{e.oftp2.dataset}</code> dated <code>{e.oftp2.date}</code> at{" "}
+          <code>{e.oftp2.time}</code>
+          {e.oftp2.description ? (
+            <>
+              , described as <code>{e.oftp2.description}</code>
+            </>
+          ) : null}
+          . Sent unstructured, as exactly these octets. TLS 1.3 server name{" "}
+          <code>{e.oftp2.server_name}</code>, CA SHA-256{" "}
+          <code>{e.oftp2.ca_sha256}</code>. Station password reference SHA-256{" "}
+          <code>{e.oftp2.station_password_reference_sha256}</code>. EERP signer
+          certificate SHA-256 <code>{e.oftp2.eerp_certificate_sha256}</code>,
+          cipher suite{" "}
+          <code>{String(e.oftp2.cipher_suite).padStart(2, "0")}</code> (
+          {e.oftp2.cipher_suite >= 5 ? "SHA-512" : "SHA-256"}). Receiver
+          contract SHA-256{" "}
+          <code>{e.oftp2.receiver_contract.document_sha256}</code>.
+        </p>
+      ) : null}
       {e.as4 ? (
         <p>
           From <code>{e.as4.from_party_id}</code> as{" "}
@@ -217,7 +244,12 @@ export function DispatchDetails({
           </p>
         </>
       ) : null}
-      {e.s3 || e.azure_blob || e.gcs || e.smb || e.as4 ? null : e.as2 ? (
+      {e.s3 ||
+      e.azure_blob ||
+      e.gcs ||
+      e.smb ||
+      e.as4 ||
+      e.oftp2 ? null : e.as2 ? (
         <>
           <p>
             Sender <code>{e.as2.as2_from}</code>, recipient{" "}
@@ -378,7 +410,21 @@ export function DispatchDetails({
           <code>{e.workflow_binding.connection_hash}</code>.
         </p>
       )}
-      {e.as4 ? (
+      {e.oftp2 ? (
+        <p>
+          Approval permits offering this one virtual file to that partner
+          station and sending these exact octets. It succeeds only when the
+          partner returns an end-to-end response for exactly this dataset, date
+          and time, carrying the hash of these octets and signed by the pinned
+          EERP certificate. Holding the file (EFPA) is not success: until the
+          signed response arrives the result stays ambiguous, and recovery
+          offers the identical virtual file again, which the partner promises to
+          refuse as a duplicate while handing over the response it owes. A
+          negative or unverifiable response is not proof of anything and also
+          stays ambiguous. Receiver processing and business acceptance remain
+          unknown.
+        </p>
+      ) : e.as4 ? (
         <p>
           Approval permits signing one AS4 message with this message id and
           sending it, the exact bytes as its only attachment, to that endpoint.

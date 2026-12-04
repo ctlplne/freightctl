@@ -1,24 +1,38 @@
 #!/bin/sh
 # Drive the stock mendelson opensource OFTP2 station as freightctl's
-# trading partner: it calls freightctl's serve-oftp2 over TLS 1.3, sends
-# the files in /work/files, asks for signed end-to-end responses (EERP)
-# and checks their signatures with freightctl's EERP certificate.
+# trading partner. Role "send" (the default): it calls freightctl's
+# serve-oftp2 over TLS 1.3, sends the files in /work/files, asks for signed
+# end-to-end responses (EERP) and checks their signatures with freightctl's
+# EERP certificate. Role "receive": it listens over TLS 1.3 for freightctl
+# to call and send files, and answers them with EERPs signed by its own key.
 #
 # Like setting up a new supplier's dispatch office: give it a name and
 # stamp (its own keys), the customer's address and the customer's seal to
 # recognise (freightctl's TLS and EERP certificates), then put the parcels
 # in the out-tray and read the dispatch book afterwards.
 #
-# Inputs (/work): tls.der (freightctl's TLS certificate),
+# Send role inputs (/work): tls.der (freightctl's TLS certificate),
 # eerp.der (freightctl's EERP certificate), files/ (what to send).
 # Environment: FREIGHTCTL_STATION, FREIGHTCTL_PARTNER, FREIGHTCTL_ADDRESS,
 # FREIGHTCTL_PORT, FREIGHTCTL_PASSWORD (what mendelson sends; it checks
 # none it receives), FREIGHTCTL_CIPHER (3des|aes256-cbc),
 # FREIGHTCTL_SIGNALG (sha-256|sha-512), FREIGHTCTL_WAIT seconds.
+# Receive role: FREIGHTCTL_ROLE=receive, FREIGHTCTL_STATION,
+# FREIGHTCTL_PARTNER, FREIGHTCTL_PASSWORD, FREIGHTCTL_TLS_NAME (the DNS
+# name in mendelson's TLS certificate) and FREIGHTCTL_WAIT; it publishes
+# /out/partner-tls.der and /out/partner-sign.der, then /out/listening, and
+# runs until /work/done exists or the wait ends.
 # Output (/out): mendelson's transmission rows from its own runtime
-# database, its per-transfer log and its console log.
+# database, its per-transfer log, what it received (receive role) and its
+# console log.
 set -eu
-: "${FREIGHTCTL_STATION:?}" "${FREIGHTCTL_PARTNER:?}" "${FREIGHTCTL_ADDRESS:?}" "${FREIGHTCTL_PORT:?}" "${FREIGHTCTL_PASSWORD:?}"
+ROLE=${FREIGHTCTL_ROLE:-send}
+: "${FREIGHTCTL_STATION:?}" "${FREIGHTCTL_PARTNER:?}" "${FREIGHTCTL_PASSWORD:?}"
+case $ROLE in
+send) : "${FREIGHTCTL_ADDRESS:?}" "${FREIGHTCTL_PORT:?}" ;;
+receive) : "${FREIGHTCTL_TLS_NAME:?}" ;;
+*) echo "unknown role $ROLE" >&2; exit 2 ;;
+esac
 CIPHER=${FREIGHTCTL_CIPHER:-aes256-cbc}
 SIGNALG=${FREIGHTCTL_SIGNALG:-sha-256}
 WAIT=${FREIGHTCTL_WAIT:-240}
@@ -42,10 +56,18 @@ fingerprint() { keytool -printcert -file "$1" | sed -n 's/^[[:space:]]*SHA1: //p
 BC=jlib/bcprov-jdk18on-1.83.jar:jlib/bcpkix-jdk18on-1.83.jar:jlib/bcutil-jdk18on-1.83.jar
 keystore() { java -cp "/opt/freightctl-peer:$BC" FreightctlPeerKeystore "$@"; }
 rm -f certificates.p12 certificates_ssl.p12
-LOCAL_FP=$(keystore certificates.p12 partner-sign freightctl-oftp2-partner-sign freightctl-eerp /work/eerp.der)
-keystore certificates_ssl.p12 partner-tls freightctl-oftp2-partner-tls freightctl-tls /work/tls.der >/dev/null
-FREIGHTCTL_FP=$(fingerprint /work/eerp.der)
-echo "partner signing certificate $LOCAL_FP; freightctl EERP certificate $FREIGHTCTL_FP"
+if [ "$ROLE" = receive ]; then
+  LOCAL_FP=$(keystore certificates.p12 partner-sign freightctl-oftp2-partner-sign)
+  keystore certificates_ssl.p12 partner-tls "$FREIGHTCTL_TLS_NAME" >/dev/null
+  cp certificates.p12.der /out/partner-sign.der
+  cp certificates_ssl.p12.der /out/partner-tls.der
+  echo "partner signing certificate $LOCAL_FP"
+else
+  LOCAL_FP=$(keystore certificates.p12 partner-sign freightctl-oftp2-partner-sign freightctl-eerp /work/eerp.der)
+  keystore certificates_ssl.p12 partner-tls freightctl-oftp2-partner-tls freightctl-tls /work/tls.der >/dev/null
+  FREIGHTCTL_FP=$(fingerprint /work/eerp.der)
+  echo "partner signing certificate $LOCAL_FP; freightctl EERP certificate $FREIGHTCTL_FP"
+fi
 
 Xvfb :9 -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 &
 export DISPLAY=:9
@@ -59,6 +81,38 @@ start() {
   done
 }
 start 1
+
+if [ "$ROLE" = receive ]; then
+  # The local station is the partner; the remote entry is freightctl, which
+  # calls in. mendelson sends FREIGHTCTL_PASSWORD in its own SSID, never
+  # calls freightctl itself (no outbound host) and signs EERPs with its own
+  # key. Its TLS listener speaks TLS 1.3 only.
+  sql config <<EOF
+UPDATE partner SET oftpid='$FREIGHTCTL_PARTNER',name='partner' WHERE id=1
+UPDATE partner SET oftpid='$FREIGHTCTL_STATION',name='freightctl',host='freightctl.invalid',port=1,enabledprotocols='TLSv1.3',signoutbound=0,compressoutbound=0,encryptoutbound=0,requestsignedeerp=0,usepassword=1,password='$FREIGHTCTL_PASSWORD',connectionmode=1,connectionpollminutes=10000 WHERE id=0
+UPDATE certificates SET fingerprintsha1='$LOCAL_FP' WHERE partnerid=1
+UPDATE portlistener SET enabledprotocols='TLSv1.3' WHERE id=3
+DELETE FROM outboundpoll
+SELECT id,oftpid,name,host,port,enabledprotocols,usepassword FROM partner ORDER BY id
+SELECT id,port,enabledprotocols FROM portlistener ORDER BY id
+EOF
+  kill "$PID"; wait "$PID" 2>/dev/null || true
+  start 2
+  touch /out/listening
+  i=0
+  while [ "$i" -lt "$WAIT" ] && [ ! -f /work/done ]; do
+    i=$((i + 1)); sleep 1
+  done
+  sleep 2
+  cat log/*/oftp2.log >/out/transfers.log 2>/dev/null || true
+  find messages -type f -path '*inbox*' -exec sha256sum {} + >/out/inbox.txt 2>/dev/null || true
+  sql runtime >/out/runtime.txt <<EOF
+SELECT * FROM transmission ORDER BY 1
+EOF
+  kill "$PID"; wait "$PID" 2>/dev/null || true
+  echo "received=$(wc -l </out/inbox.txt)"
+  exit 0
+fi
 
 # 2. Point the remote partner entry at freightctl: TLS 1.3, the password
 # it sends, no file signing/encryption/compression, signed EERPs

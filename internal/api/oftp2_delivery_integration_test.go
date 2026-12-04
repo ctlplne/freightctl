@@ -1,0 +1,555 @@
+//go:build integration && oftppeer && (linux || darwin)
+
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/delivery"
+	"github.com/ctlplne/freightctl/internal/protectedfs"
+	"github.com/ctlplne/freightctl/internal/store"
+)
+
+// The independent receiver is the stock mendelson opensource OFTP2
+// station 1.1 build 53 (scripts/peers/mendelson-oftp2) in its receive
+// role, in a task-owned container capped at 1 GiB and one CPU. It listens
+// for OFTP2 over TLS 1.3 only, with its own fresh TLS and EERP signing
+// keys, and keeps what it receives in its inbox. freightctl calls it
+// directly, or through a TCP fault proxy that can only cut encrypted
+// bytes. The receiver's operator reads its inbox.
+
+const (
+	oftp2PeerImage   = "freightctl-oftp2-peer:mendelson-1.1b53"
+	oftp2ServerName  = "oftp.partner.test"
+	oftp2StationCode = "O0013FREIGHTCTL"
+	oftp2PartnerCode = "O0013PARTNER"
+)
+
+type oftp2Peer struct {
+	t                  *testing.T
+	container, address string
+	caPEM, signDER     []byte
+}
+
+func oftp2Docker(args ...string) ([]byte, error) {
+	cmd := exec.Command("docker", args...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("docker %s: %v: %s", args[0], err, stderr.Bytes())
+	}
+	return stdout.Bytes(), nil
+}
+
+func startOFTP2Peer(t *testing.T, dir string) *oftp2Peer {
+	t.Helper()
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Fatal("docker is required for the mendelson peer")
+	}
+	if _, err := oftp2Docker("image", "inspect", oftp2PeerImage); err != nil {
+		t.Fatalf("build the stock mendelson peer first: docker build --tag %s scripts/peers/mendelson-oftp2 (%v)", oftp2PeerImage, err)
+	}
+	p := &oftp2Peer{t: t, container: "freightctl-oftp2-recv-" + secure.NewID()[:8]}
+	if _, err := oftp2Docker("run", "-d", "--name", p.container, "--memory", "1g", "--cpus", "1", "--pids-limit", "512",
+		"--label", "freightctl.purpose=oftp2-interoperability", "-p", "127.0.0.1::6619",
+		"-e", "FREIGHTCTL_ROLE=receive", "-e", "FREIGHTCTL_STATION="+oftp2StationCode, "-e", "FREIGHTCTL_PARTNER="+oftp2PartnerCode,
+		"-e", "FREIGHTCTL_PASSWORD=PARTNER1", "-e", "FREIGHTCTL_TLS_NAME="+oftp2ServerName, "-e", "FREIGHTCTL_WAIT=1800", oftp2PeerImage); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			if log, err := oftp2Docker("exec", p.container, "sh", "-c", "tail -c 8000 /opt/oftp2/log/*/oftp2.log 2>/dev/null; tail -c 3000 /out/mendelson.log"); err == nil {
+				t.Logf("mendelson log:\n%s", log)
+			}
+		}
+		_, _ = oftp2Docker("rm", "-f", p.container)
+	})
+	if _, err := oftp2Docker("exec", p.container, "sh", "-c", "mkdir -p /work/files && touch /work/ready"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(240 * time.Second)
+	for {
+		if _, err := oftp2Docker("exec", p.container, "test", "-f", "/out/listening"); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("mendelson never listened")
+		}
+		time.Sleep(time.Second)
+	}
+	read := func(name string) []byte {
+		out, err := oftp2Docker("exec", p.container, "cat", "/out/"+name)
+		if err != nil || len(out) == 0 {
+			t.Fatal("mendelson certificate", name, err)
+		}
+		return out
+	}
+	p.caPEM = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: read("partner-tls.der")})
+	p.signDER = read("partner-sign.der")
+	out, err := oftp2Docker("port", p.container, "6619/tcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.address = strings.TrimSpace(strings.Split(string(out), "\n")[0])
+	return p
+}
+
+// held is the receiver operator's view: how many files in mendelson's
+// inbox have exactly these octets, and how many files it holds in all.
+func (p *oftp2Peer) held(data []byte) (copies, total int) {
+	p.t.Helper()
+	out, err := oftp2Docker("exec", p.container, "sh", "-c", `cd /opt/oftp2 && find messages -type f -path '*inbox*' -exec sha256sum {} +`)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	want := secure.Digest(data)
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if line == "" {
+			continue
+		}
+		total++
+		if strings.HasPrefix(line, want+" ") {
+			copies++
+		}
+	}
+	return copies, total
+}
+
+func TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession(t *testing.T) {
+	dir, err := os.MkdirTemp("", "fc-oftp2-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	keys := filepath.Join(dir, "keys")
+	if err = os.MkdirAll(keys, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s3OpenSSL(t, keys, "req", "-x509", "-newkey", "rsa:3072", "-sha256", "-nodes", "-days", "2", "-subj", "/CN=freightctl-stranger",
+		"-addext", "keyUsage=critical,digitalSignature", "-addext", "basicConstraints=critical,CA:FALSE", "-keyout", "stranger.key", "-outform", "DER", "-out", "stranger.der")
+	strangerDER, err := os.ReadFile(filepath.Join(keys, "stranger.der"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer := startOFTP2Peer(t, dir)
+	proxy := startFaultProxy(t, peer.address)
+
+	consumer, scope, token, server := browserAPI(t, 10*time.Minute)
+	consumer.MaxFile, consumer.MaxStored = 32<<20, 256<<20
+	private := t.TempDir()
+	reference := func(name string, value []byte) string {
+		t.Helper()
+		ref := filepath.Join(private, name)
+		f, err := protectedfs.CreateExclusive(ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = f.Write(value)
+		if cerr := f.Close(); err != nil || cerr != nil {
+			t.Fatal("reference")
+		}
+		return ref
+	}
+	caRef := reference("oftp-ca.pem", peer.caPEM)
+	passwordRef := reference("oftp-station.password", []byte("STATION1\n"))
+	eerpRef := reference("oftp-eerp.der", peer.signDER)
+	strangerRef := reference("stranger.der", strangerDER)
+	contract := store.OFTP2ReceiverContract{Schema: 1, DocumentSHA256: secure.Digest([]byte("stock mendelson opensource OFTP2 1.1 build 53 receive fixture: OFTP 2.0 over TLS 1.3, unstructured files kept as their exact octets, signed EERP over the suite's file hash handed over in a later session, an identical virtual file refused as a duplicate (SFNA 13); not enterprise qualification")),
+		Response: "signed-eerp", Duplicates: "virtual-file-identity", Payload: "unstructured-exact-octets"}
+	request := func(address string, options ...func(*delivery.OFTP2Request)) *delivery.OFTP2Request {
+		r := &delivery.OFTP2Request{
+			Destination: secure.OFTPDestination{Address: address, ServerName: oftp2ServerName, CAFile: caRef, CASHA256: secure.Digest(peer.caPEM)},
+			StationCode: oftp2StationCode, StationPassword: passwordRef, PartnerCode: oftp2PartnerCode,
+			EERPCertificate: eerpRef, EERPPin: secure.Digest(peer.signDER), Dataset: "ORDERS.CSV", Description: "December call-offs",
+			CipherSuite: secure.OFTPSuiteAESSHA256, ReceiverContract: contract,
+		}
+		for _, o := range options {
+			o(r)
+		}
+		return r
+	}
+	accept := func(name string, data []byte) *store.File {
+		t.Helper()
+		file, _, err := consumer.Accept(t.Context(), scope, name, int64(len(data)), secure.Digest(data), bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	prefix := "/v1/tenants/" + scope.Tenant + "/partners/" + scope.Partner
+	cookie, csrf := loginBrowser(t, server, scope, token)
+	reviewerToken, reviewer := exchangeAPIParticipant(t, server, prefix, cookie, csrf, []string{"inspect", "workflow_approve"})
+	ownerHeaders := map[string]string{"Authorization": "Bearer " + string(token.Bytes), "Idempotency-Key": "oftp2-policy"}
+	exchangeAPIRequest(t, server, "POST", prefix+"/outbound-dispatch-policy", nil, ownerHeaders, exchangeAPIJSON(t, delivery.DispatchPolicyChange{Mode: "independent"}), 200)
+	engine := &delivery.Service{Custody: consumer}
+	type virtualFile struct {
+		Dataset string `json:"dataset"`
+		Date    string `json:"date"`
+		Time    string `json:"time"`
+		Suite   int    `json:"cipher_suite"`
+	}
+	fileOf := func(d *store.Delivery) virtualFile {
+		var def struct {
+			OFTP2 virtualFile `json:"oftp2"`
+		}
+		if json.Unmarshal(d.Definition, &def) != nil || def.OFTP2.Time == "" {
+			t.Fatalf("definition: %s", d.Definition)
+		}
+		return def.OFTP2
+	}
+	step := 0
+	approve := func(d *store.Delivery) {
+		t.Helper()
+		step++
+		if _, err := engine.Work(t.Context(), scope, d.ID); err != store.ErrDispatchApproval {
+			t.Fatal("independent dispatch approval did not block the send", err)
+		}
+		selection := delivery.DispatchSelection{DeliveryID: d.ID, DispatchDecision: delivery.DispatchDecision{Hash: d.DefinitionHash, Revision: d.Revision}, ReviewerID: reviewer.Actor}
+		ownerHeaders["Idempotency-Key"] = fmt.Sprintf("oftp2-preview-%d", step)
+		_, previewRaw := exchangeAPIRequest(t, server, "POST", prefix+"/outbound-dispatch-reviews/preview", nil, ownerHeaders, exchangeAPIJSON(t, selection), 200)
+		var preview delivery.DispatchPreview
+		if json.Unmarshal(previewRaw, &preview) != nil {
+			t.Fatalf("preview: %s", previewRaw)
+		}
+		effect, vf := preview.Definition.Effect, fileOf(d)
+		if preview.Definition.Schema != 13 || preview.ExternalContact || preview.GrantsFileAccess || effect.OFTP2 == nil || effect.Protocol != "oftp2" ||
+			effect.FinalPath != vf.Dataset+"|"+vf.Date+"|"+vf.Time || effect.OFTP2.Profile != "freightctl-oftp2-send-tls-v1" ||
+			effect.OFTP2.PartnerCode != oftp2PartnerCode || effect.OFTP2.ServerName != oftp2ServerName ||
+			bytes.Contains(previewRaw, []byte(private)) || bytes.Contains(previewRaw, []byte("STATION1")) {
+			t.Fatalf("reviewed OFTP2 meaning invalid: %s", previewRaw)
+		}
+		tx, err := consumer.DB.Begin(t.Context(), scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var valid, equal bool
+		expected, _ := json.Marshal(effect)
+		err = tx.Tx.QueryRow(t.Context(), `SELECT freightctl_oftp2_delivery_definition(definition),freightctl_outbound_dispatch_expected_effect(d,'')=$2::jsonb FROM delivery_intents d WHERE delivery_id=$1`, d.ID, string(expected)).Scan(&valid, &equal)
+		tx.Tx.Rollback(t.Context())
+		if err != nil || !valid || !equal {
+			t.Fatal("PostgreSQL definition shape or reviewed effect differs from Go", err)
+		}
+		ownerHeaders["Idempotency-Key"] = fmt.Sprintf("oftp2-propose-%d", step)
+		_, proposedRaw := exchangeAPIRequest(t, server, "POST", prefix+"/outbound-dispatch-reviews", nil, ownerHeaders, exchangeAPIJSON(t, delivery.DispatchProposal{Selection: selection, Hash: preview.Hash}), 200)
+		var proposed delivery.DispatchResult
+		var review delivery.DispatchReviewResult
+		if json.Unmarshal(proposedRaw, &proposed) != nil || json.Unmarshal(proposed.Resource, &review) != nil || !store.ValidID(review.Review.ID) {
+			t.Fatal("review proposal invalid")
+		}
+		reviewerHeaders := map[string]string{"Authorization": "Bearer " + string(reviewerToken.Bytes), "Idempotency-Key": fmt.Sprintf("oftp2-approve-%d", step)}
+		exchangeAPIRequest(t, server, "POST", prefix+"/outbound-dispatch-reviews/"+review.Review.ID+"/approve", nil, reviewerHeaders, exchangeAPIJSON(t, delivery.DispatchDecision{Hash: review.Review.Hash, Revision: review.Review.Revision}), 200)
+		if _, err = engine.Command(t.Context(), scope, d.ID, fmt.Sprintf("oftp2-queue-%d", step), "approve", d.DefinitionHash, d.Revision); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code := func(d *store.Delivery) string {
+		var o struct {
+			Code string `json:"code"`
+		}
+		_ = json.Unmarshal(d.Observation, &o)
+		if bytes.Contains(d.Observation, []byte(private)) || bytes.Contains(d.Observation, []byte("STATION1")) {
+			t.Fatalf("an observation carries a reference or password: %s", d.Observation)
+		}
+		return o.Code
+	}
+	n := 0
+	create := func(data []byte, r *delivery.OFTP2Request) *store.Delivery {
+		t.Helper()
+		n++
+		created, err := engine.Create(t.Context(), scope, fmt.Sprintf("oftp2-create-%d", n), delivery.Request{FileID: accept(fmt.Sprintf("orders-%d", n), data).ID, Filename: fmt.Sprintf("orders-%d.csv", n), OFTP2: r})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return created.Delivery
+	}
+	receiptOf := func(d *store.Delivery) map[string]any {
+		var r map[string]any
+		if json.Unmarshal(d.Observation, &r) != nil {
+			t.Fatalf("receipt: %s", d.Observation)
+		}
+		return r
+	}
+	// settle reconciles until the partner's signed EERP proves the
+	// delivery: mendelson signs it after the session that delivered the
+	// file and hands it over when freightctl next calls.
+	settle := func(d *store.Delivery) (*store.Delivery, int) {
+		t.Helper()
+		for i := 1; i <= 30; i++ {
+			got, err := engine.Reconcile(t.Context(), scope, d.ID)
+			if err != nil || got.State != "succeeded" && got.State != "ambiguous" {
+				t.Fatalf("reconcile %d: %+v %v", i, got, err)
+			}
+			if got.State == "succeeded" {
+				return got, i
+			}
+			time.Sleep(2 * time.Second)
+		}
+		t.Fatal("the signed EERP never arrived")
+		return nil, 0
+	}
+	keptFor := func(d *store.Delivery) (eerps, nerps int) {
+		t.Helper()
+		vf := fileOf(d)
+		tx, err := consumer.DB.Begin(t.Context(), scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Tx.Rollback(context.Background())
+		kept, err := tx.OFTPOutboundResponses(t.Context(), oftp2StationCode, oftp2PartnerCode, vf.Dataset, vf.Date, vf.Time, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range kept {
+			if r.Command == "EERP" {
+				eerps++
+			} else {
+				nerps++
+			}
+		}
+		return eerps, nerps
+	}
+	exactlyOnce := func(data []byte) {
+		t.Helper()
+		if copies, _ := peer.held(data); copies != 1 {
+			t.Fatalf("mendelson holds %d copies (want exactly one with the accepted octets)", copies)
+		}
+	}
+
+	// 1. The operator pinned another EERP certificate. Mendelson holds the
+	// file (EFPA) and later hands over its EERP, signed with its own key:
+	// freightctl keeps it, acknowledges it (so mendelson stops owing it),
+	// and the delivery stays ambiguous however often it is reconciled.
+	wrongPin := []byte("CALLOFF;0001;2026-12-04;PART-4711;40;PCS\r\n")
+	d1 := create(wrongPin, request(peer.address, func(r *delivery.OFTP2Request) {
+		r.EERPCertificate, r.EERPPin, r.Dataset = strangerRef, secure.Digest(strangerDER), "CALLOFF.CSV"
+	}))
+	approve(d1)
+	worked, err := engine.Work(t.Context(), scope, d1.ID)
+	if err != nil || worked.State != "ambiguous" || code(worked) != "oftp2_eerp_pending" {
+		t.Fatalf("wrong pin send: %+v %v", worked, err)
+	}
+	exactlyOnce(wrongPin)
+	for i := 0; ; i++ {
+		got, err := engine.Reconcile(t.Context(), scope, d1.ID)
+		if err != nil || got.State != "ambiguous" {
+			t.Fatalf("reconcile accepted an EERP from an unpinned key: %+v %v", got, err)
+		}
+		if eerps, _ := keptFor(d1); eerps > 0 {
+			break
+		}
+		if i == 30 {
+			t.Fatal("mendelson never handed over the EERP for the unpinned delivery")
+		}
+		time.Sleep(2 * time.Second)
+	}
+	if got, err := engine.Reconcile(t.Context(), scope, d1.ID); err != nil || got.State != "ambiguous" || code(got) != "oftp2_eerp_pending" {
+		t.Fatalf("a kept EERP from an unpinned key resolved the delivery: %+v %v", got, err)
+	}
+	exactlyOnce(wrongPin)
+
+	// 2. A 2 MiB file with CRLF lines, suite 04 (SHA-256). Mendelson
+	// accepts it (EFPA) and signs its EERP after the session, so the first
+	// attempt is ambiguous with the EERP pending. Reconciliation offers the
+	// identical virtual file: mendelson refuses it as a duplicate and hands
+	// over the signed EERP, whose hash is the SHA-256 of the accepted
+	// octets. The earlier invalid EERP no longer blocks anything.
+	first := bytes.Repeat([]byte("ORDER;4711;2026-12-04;PART-0815;12;PCS\r\n"), 52429)
+	d2 := create(first, request(peer.address))
+	approve(d2)
+	if worked, err = engine.Work(t.Context(), scope, d2.ID); err != nil || worked.State != "ambiguous" || code(worked) != "oftp2_eerp_pending" || worked.Attempts != 1 {
+		t.Fatalf("send: %+v %v", worked, err)
+	}
+	exactlyOnce(first)
+	if again, err := engine.Work(t.Context(), scope, d2.ID); !errors.Is(err, store.ErrState) || again != nil {
+		t.Fatal("an ambiguous send was worked again", err)
+	}
+	settled, tries := settle(d2)
+	r := receiptOf(settled)
+	vf := fileOf(d2)
+	if r["code"] != "oftp2_eerp_verified" || r["reconciled"] != true || r["business_acceptance"] != "unknown" || r["file_hash"] != secure.Digest(first) ||
+		r["sha256"] != secure.Digest(first) || r["eerp_certificate_sha256"] != secure.Digest(peer.signDER) || r["time"] != vf.Time || r["dataset"] != "ORDERS.CSV" {
+		t.Fatalf("receipt: %s", settled.Observation)
+	}
+	exactlyOnce(first)
+	t.Logf("2 MiB suite 04: proven after %d reconciliation(s), held_before_resend=%v", tries, r["held_before_resend"])
+
+	// 3. Suite 06 (SHA-512): the EERP carries the SHA-512 of the octets.
+	second := bytes.Repeat([]byte("DESADV;9001;2026-12-04;PALLET-17;1;PAL\n"), 8000)
+	d3 := create(second, request(peer.address, func(r *delivery.OFTP2Request) {
+		r.CipherSuite, r.Dataset, r.Description = secure.OFTPSuiteAESSHA512, "DESADV.TXT", ""
+	}))
+	approve(d3)
+	if worked, err = engine.Work(t.Context(), scope, d3.ID); err != nil || worked.State != "ambiguous" || code(worked) != "oftp2_eerp_pending" {
+		t.Fatalf("SHA-512 send: %+v %v", worked, err)
+	}
+	settled, _ = settle(d3)
+	h := secure.OFTPFileHash(secure.OFTPSuiteAESSHA512)
+	h.Write(second)
+	if r = receiptOf(settled); r["cipher_suite"] != float64(6) || r["file_hash"] != fmt.Sprintf("%x", h.Sum(nil)) || r["sha256"] != secure.Digest(second) {
+		t.Fatalf("SHA-512 receipt: %s", settled.Observation)
+	}
+	exactlyOnce(second)
+
+	// 4. The session is cut after 64 KiB of encrypted bytes. Mendelson
+	// keeps the partial file as a pending transmission, offers no OFTP
+	// restart, and refuses every identical offer as an existing
+	// transmission (SFNA 13) without ever sending an EERP. freightctl
+	// claims nothing: the delivery stays ambiguous however often it is
+	// reconciled, and mendelson holds no complete copy. The operator,
+	// having checked with the partner, cancels it and sends the same
+	// accepted file as a new virtual file, which mendelson holds once.
+	third := bytes.Repeat([]byte("INVOIC;7007;2026-12-04;EUR;1250.00\r\n"), 30000)
+	invoices := func(r *delivery.OFTP2Request) { r.Dataset = "INVOIC.CSV" }
+	d4 := create(third, request(proxy.address, invoices))
+	approve(d4)
+	proxy.arm(1, 64<<10)
+	if worked, err = engine.Work(t.Context(), scope, d4.ID); err != nil || worked.State != "ambiguous" || code(worked) != "oftp2_response_missing" || proxy.tripped.Load() != 1 {
+		t.Fatalf("cut session: %+v %v tripped=%d", worked, err, proxy.tripped.Load())
+	}
+	for i := 0; i < 3; i++ {
+		got, err := engine.Reconcile(t.Context(), scope, d4.ID)
+		if err != nil || got.State != "ambiguous" {
+			t.Fatalf("a cut file was proven: %+v %v", got, err)
+		}
+		time.Sleep(2 * time.Second)
+	}
+	if copies, _ := peer.held(third); copies != 0 {
+		t.Fatal("mendelson holds a complete copy of a cut file")
+	}
+	if eerps, nerps := keptFor(d4); eerps+nerps != 0 {
+		t.Fatalf("mendelson answered the cut file: %d EERPs, %d NERPs", eerps, nerps)
+	}
+	current, err := engine.Status(t.Context(), scope, d4.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cancelled, err := engine.Command(t.Context(), scope, d4.ID, "oftp2-cancel-cut", "cancel", current.DefinitionHash, current.Revision); err != nil || cancelled.Delivery.State != "cancelled" {
+		t.Fatalf("cancel: %+v %v", cancelled, err)
+	}
+	d4b, err := engine.Create(t.Context(), scope, "oftp2-create-replacement", delivery.Request{FileID: d4.FileID, Filename: "orders-replacement.csv", OFTP2: request(peer.address, invoices)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fileOf(d4b.Delivery) == fileOf(d4) {
+		t.Fatal("the replacement reused the cut virtual file")
+	}
+	approve(d4b.Delivery)
+	if worked, err = engine.Work(t.Context(), scope, d4b.Delivery.ID); err != nil || worked.State != "ambiguous" || code(worked) != "oftp2_eerp_pending" {
+		t.Fatalf("replacement send: %+v %v", worked, err)
+	}
+	settle(d4b.Delivery)
+	exactlyOnce(third)
+
+	// 5. The pinned EERP certificate file is replaced after approval:
+	// nothing is sent and no connection is opened.
+	changedRef := reference("changed-eerp.der", peer.signDER)
+	d5 := create([]byte("ORDER;5005\r\n"), request(proxy.address, func(r *delivery.OFTP2Request) {
+		r.EERPCertificate, r.Dataset = changedRef, "CHANGED.CSV"
+	}))
+	approve(d5)
+	if err = os.WriteFile(changedRef, strangerDER, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	proxy.arm(1000, 0)
+	if worked, err = engine.Work(t.Context(), scope, d5.ID); err != nil || worked.State != "blocked" || code(worked) != "oftp2_trust_reference_changed" || proxy.count.Load() != 0 {
+		t.Fatalf("changed certificate: %+v %v connections=%d", worked, err, proxy.count.Load())
+	}
+	if copies, _ := peer.held([]byte("ORDER;5005\r\n")); copies != 0 {
+		t.Fatal("mendelson received a blocked file")
+	}
+
+	// 6. PostgreSQL refuses invented responses and receipts on the real rows.
+	tx, err := consumer.DB.Begin(t.Context(), scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Tx.Rollback(context.Background())
+	for _, bad := range []string{
+		`jsonb_set(definition,'{oftp2,receiver_contract,duplicates}','"none"')`,
+		`jsonb_set(definition,'{oftp2,destination,address}','"oftp.partner.test:6619"')`,
+		`jsonb_set(definition,'{oftp2,station_password_reference}','"relative"')`,
+		`jsonb_set(definition,'{oftp2,time}','"2430450042"')`,
+		`definition||'{"as4":{}}'::jsonb`,
+	} {
+		var valid bool
+		if err = tx.Tx.QueryRow(t.Context(), `SELECT freightctl_oftp2_delivery_definition(`+bad+`) FROM delivery_intents WHERE delivery_id=$1`, d2.ID).Scan(&valid); err != nil || valid {
+			t.Fatal("PostgreSQL admitted a mixed or unsafe OFTP2 definition:", bad, err)
+		}
+	}
+	for _, bad := range []string{
+		`jsonb_set(observation,'{business_acceptance}','"accepted"')`,
+		`jsonb_set(observation,'{file_hash}','"` + secure.Digest([]byte("other")) + `"')`,
+		`jsonb_set(observation,'{time}','"0000000000"')`,
+		`jsonb_set(observation,'{eerp_certificate_sha256}','"` + secure.Digest(strangerDER) + `"')`,
+		`observation-'eerp_sha256'`,
+	} {
+		var valid bool
+		if err = tx.Tx.QueryRow(t.Context(), `SELECT freightctl_oftp2_receipt(definition,`+bad+`) FROM delivery_intents WHERE delivery_id=$1`, d2.ID).Scan(&valid); err != nil || valid {
+			t.Fatal("PostgreSQL admitted an invented OFTP2 receipt:", bad, err)
+		}
+	}
+	var valid bool
+	if err = tx.Tx.QueryRow(t.Context(), `SELECT bool_and(freightctl_oftp2_receipt(definition,observation)) FROM delivery_intents WHERE delivery_id IN ($1,$2,$3) HAVING count(*)=3`, d2.ID, d3.ID, d4b.Delivery.ID).Scan(&valid); err != nil || !valid {
+		t.Fatal("genuine receipts were refused", err)
+	}
+	tx.Tx.Rollback(t.Context())
+	keep := func(r store.OFTPOutboundResponse) error {
+		tx, err := consumer.DB.Begin(t.Context(), scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Tx.Rollback(context.Background())
+		if err := tx.SaveOFTPOutboundResponse(t.Context(), &r); err != nil {
+			return err
+		}
+		return tx.Tx.Commit(t.Context())
+	}
+	forged := []byte("E" + strings.Repeat(" ", 80))
+	base := store.OFTPOutboundResponse{Command: "EERP", StationCode: oftp2StationCode, PartnerCode: oftp2PartnerCode, Dataset: "ORDERS.CSV",
+		Date: vf.Date, Time: vf.Time, SHA256: secure.Digest(forged), DeliveryID: d2.ID, Response: forged}
+	if err = keep(base); err != nil {
+		t.Fatal("an exact response shape was refused:", err)
+	}
+	for name, change := range map[string]func(*store.OFTPOutboundResponse){
+		"other octets": func(r *store.OFTPOutboundResponse) { r.SHA256 = secure.Digest([]byte("other")) },
+		"NERP called EERP": func(r *store.OFTPOutboundResponse) {
+			r.Response = []byte("N" + strings.Repeat(" ", 80))
+			r.SHA256 = secure.Digest(r.Response)
+		},
+		"other partner": func(r *store.OFTPOutboundResponse) { r.PartnerCode = "O0013OTHER" },
+		"swapped codes": func(r *store.OFTPOutboundResponse) { r.StationCode, r.PartnerCode = r.PartnerCode, r.StationCode },
+		"hour 24":       func(r *store.OFTPOutboundResponse) { r.Time = "2430450042" },
+		"not OFTP2":     func(r *store.OFTPOutboundResponse) { r.DeliveryID = secure.NewID() },
+	} {
+		r := base
+		r.Response = bytes.Clone(forged)
+		r.Response[1] = 'x'
+		r.SHA256 = secure.Digest(r.Response)
+		change(&r)
+		if err := keep(r); err == nil || !strings.Contains(err.Error(), "OFTP outbound response must be the exact octets") {
+			t.Fatalf("forged response (%s) was not refused: %v", name, err)
+		}
+	}
+	// Mendelson's own EERP and the committed honest shape; keeping the same
+	// octets again changes nothing.
+	if err = keep(base); err != nil {
+		t.Fatal("keeping the same response again failed:", err)
+	}
+	if keptE, _ := keptFor(d2); keptE != 2 {
+		t.Fatalf("kept EERPs for the 2 MiB file: %d", keptE)
+	}
+	_, total := peer.held(nil)
+	t.Logf("stock mendelson OFTP2 1.1b53 over TLS 1.3: %d files held; 2 MiB suite 04 and SHA-512 suite 06 proven by signed EERPs handed over in later sessions after duplicate refusal; session cut mid-file left ambiguous (mendelson refuses the pending virtual file and offers no restart) and its replacement virtual file held once; EERP from an unpinned key kept, acknowledged and left ambiguous; changed EERP certificate blocked before any connection", total)
+}

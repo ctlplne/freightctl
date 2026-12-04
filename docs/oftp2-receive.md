@@ -193,9 +193,9 @@ path.
 
 ## Not yet
 
-- Sending: freightctl as the initiator (P-OFTP2-SEND), and receiving
-  through a clearing centre (files whose originator is not the calling
-  station), NERPs, and acting as speaker in a responder session.
+- Receiving through a clearing centre (files whose originator is not the
+  calling station), NERPs, and acting as speaker in a responder session.
+  Sending is [OFTP2 delivery](oftp2-delivery.md).
 - File services: CMS encryption, signed files, zlib file compression,
   record formats F and V, restart from an offset.
 - Secure authentication (SSIDAUTH), OFTP over plain TCP or X.25/ISDN, more

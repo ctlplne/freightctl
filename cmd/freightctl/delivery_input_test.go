@@ -181,3 +181,25 @@ func TestDeliveryCLISelectsAnExactAS4Message(t *testing.T) {
 		}
 	}
 }
+
+func TestDeliveryCLISelectsAnExactOFTP2Station(t *testing.T) {
+	input := `{"file_id":"560c7064-e908-42b7-82a0-b45aa56c7828","filename":"orders.csv","oftp2":{"destination":{"address":"192.0.2.10:6619","server_name":"oftp.partner.test","ca_reference":"/private/oftp-ca.pem","ca_sha256":"` + strings.Repeat("a", 64) + `"},` +
+		`"station_code":"O0013FREIGHTCTL","station_password_reference":"/private/oftp-station.password","partner_code":"O0013PARTNER","eerp_certificate_reference":"/private/oftp-eerp.der","eerp_certificate_sha256":"` + strings.Repeat("b", 64) + `",` +
+		`"dataset":"ORDERS.CSV","description":"December orders","cipher_suite":4,` +
+		`"receiver_contract":{"schema_version":1,"document_sha256":"` + strings.Repeat("c", 64) + `","response":"signed-eerp","duplicates":"virtual-file-identity","payload":"unstructured-exact-octets"}}}`
+	r, err := decodeDeliveryRequest(strings.NewReader(input))
+	if err != nil || r.OFTP2 == nil || !r.OFTP2.Valid() || r.OFTP2.PartnerCode != "O0013PARTNER" || r.Directory != "" {
+		t.Fatal("delivery CLI did not decode the exact OFTP2 profile", err)
+	}
+	for _, bad := range []string{
+		`{"oftp2":{"dataset":"ORDERS.CSV","dataset":"OTHER.CSV"}}`,
+		`{"oftp2":{"station_password":"STATION1"}}`,
+		`{"oftp2":{"partner_code":"O0013PARTNER","partner_code":"O0013OTHER"}}`,
+		`{"oftp2":{"date":"20261204","time":"1530450042"}}`,
+		`{"oftp2":{"receiver_contract":{"duplicates":"virtual-file-identity","duplicates":"none"}}}`,
+	} {
+		if _, err := decodeDeliveryRequest(strings.NewReader(bad)); err == nil {
+			t.Error("delivery CLI admitted ambiguous, inline or caller-chosen OFTP2 authority:", bad)
+		}
+	}
+}

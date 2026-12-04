@@ -399,6 +399,21 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,oftppeer -count=1 -p 1 -race -v -timeout 25m \
             -run '^TestOFTPReceiveFromStockMendelsonWithSignedEERPs$' ./internal/oftprecv
+      - name: OFTP2 delivery to stock mendelson OFTP2 with signed EERPs, duplicate refusal and a cut session
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          # The same stock mendelson image, in its receive role: freightctl
+          # calls it over TLS 1.3 and proves each file by its signed EERP.
+          docker build --quiet --label "freightctl.workspace=$PWD" \
+            --label freightctl.purpose=oftp2-interoperability \
+            --tag freightctl-oftp2-peer:mendelson-1.1b53 scripts/peers/mendelson-oftp2
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,oftppeer -count=1 -p 1 -race -v -timeout 25m \
+            -run '^TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession$' ./internal/api
       - name: Custody on stock NFS-Ganesha with a server crash mid-upload, stale handles, foreign storage and a soft mount
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:

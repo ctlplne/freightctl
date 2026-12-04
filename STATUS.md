@@ -1,9 +1,24 @@
 # freightctl status
 
-Updated 2026-12-04. Owner decision S008 resumes the full [GOAL.md](GOAL.md)
+Updated 2026-12-05. Owner decision S008 resumes the full [GOAL.md](GOAL.md)
 from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
+
+[F717](docs/qualification/evidence/F717-oftp2-send-mendelson.json) starts
+OFTP2 sending as delivery schema 13 ([OFTP2 delivery](docs/oftp2-delivery.md)).
+Think of a recorded courier to a partner factory: the parcel goes with a
+fixed delivery note (dataset, date, time), the gatekeeper's "received" (EFPA)
+is not proof, and only the factory's signed confirmation naming that note
+and the parcel's fingerprint (EERP) counts. Confirmations come back per
+partner, often with the next courier, so freightctl logs every one before
+signing it off (RTR). Stock mendelson OFTP2 1.1b53 held a 2 MiB CSV and a
+SHA-512-suite file once each, proven by its signed EERPs after it refused
+the identical resend as a duplicate; an EERP from an unpinned key stayed
+ambiguous; a changed certificate blocked before connecting; a session cut
+mid-file stayed ambiguous because mendelson cannot restart it. File
+encryption, restart, clearing centres, a commercial station and the JSCAPE
+comparison remain, so P-OFTP2-SEND is implementing.
 
 [F716](docs/qualification/evidence/F716-oftp2-receive-mendelson.json) starts
 OFTP2 receive with `serve-oftp2` ([OFTP2 receive](docs/oftp2-receive.md)).

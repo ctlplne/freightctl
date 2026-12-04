@@ -1,8 +1,10 @@
 // Writes a PKCS#12 keystore the way the mendelson station imports it at
 // first start (password "test", which keytool refuses as too short): one
-// fresh RSA-3072 key with a self-signed certificate valid for two days,
-// plus trusted certificate entries. Prints the new certificate's SHA-1
-// fingerprint in mendelson's notation (AA:BB:...).
+// fresh RSA-3072 key with a self-signed certificate valid for two days
+// (not a CA, digital signature and key encipherment, and the common name as
+// its DNS name when it is a host name), plus trusted certificate entries.
+// Writes the new certificate as DER beside the keystore (out.p12.der) and
+// prints its SHA-1 fingerprint in mendelson's notation (AA:BB:...).
 //
 // Usage: FreightctlPeerKeystore out.p12 keyAlias commonName [trustedAlias trusted.der]...
 import java.io.FileInputStream;
@@ -20,6 +22,11 @@ import java.security.cert.X509Certificate;
 import java.util.Date;
 
 import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.asn1.x509.BasicConstraints;
+import org.bouncycastle.asn1.x509.Extension;
+import org.bouncycastle.asn1.x509.GeneralName;
+import org.bouncycastle.asn1.x509.GeneralNames;
+import org.bouncycastle.asn1.x509.KeyUsage;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
@@ -37,6 +44,11 @@ public class FreightctlPeerKeystore {
         long now = System.currentTimeMillis();
         JcaX509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(name, BigInteger.valueOf(now), new Date(now - 3_600_000L),
                 new Date(now + 2 * 86_400_000L), name, pair.getPublic());
+        builder.addExtension(Extension.basicConstraints, true, new BasicConstraints(false));
+        builder.addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.digitalSignature | KeyUsage.keyEncipherment));
+        if (args[2].contains(".")) {
+            builder.addExtension(Extension.subjectAlternativeName, false, new GeneralNames(new GeneralName(GeneralName.dNSName, args[2])));
+        }
         X509Certificate certificate = new JcaX509CertificateConverter()
                 .getCertificate(builder.build(new JcaContentSignerBuilder("SHA256withRSA").build(pair.getPrivate())));
         KeyStore store = KeyStore.getInstance("PKCS12");
@@ -50,6 +62,9 @@ public class FreightctlPeerKeystore {
         }
         try (OutputStream out = new FileOutputStream(args[0])) {
             store.store(out, password);
+        }
+        try (OutputStream out = new FileOutputStream(args[0] + ".der")) {
+            out.write(certificate.getEncoded());
         }
         byte[] digest = MessageDigest.getInstance("SHA-1").digest(certificate.getEncoded());
         StringBuilder fingerprint = new StringBuilder();

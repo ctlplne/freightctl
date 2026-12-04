@@ -1,0 +1,159 @@
+package oftp
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net"
+	"strings"
+	"testing"
+	"time"
+)
+
+func callerConfig() InitiatorConfig {
+	return InitiatorConfig{OwnCode: "O0013000000PARTNER", OwnPassword: []byte("PARTNER1"), PartnerCode: "O0013000000FREIGHTCTL",
+		PartnerPassword: func(p []byte) bool { return string(p) == "OWNPW" }, BufferSize: 4096, Credit: 99, Timeout: 5 * time.Second}
+}
+
+// call runs the initiator against this package's own responder.
+func call(t *testing.T, recv Receiver, rcfg ResponderConfig, cfg InitiatorConfig, offer *Offer, handle ResponseHandler) (*Outcome, error, error) {
+	t.Helper()
+	a, b := net.Pipe()
+	t.Cleanup(func() { a.Close(); b.Close() })
+	if rcfg.OwnCode == "" {
+		rcfg = ResponderConfig{OwnCode: "O0013000000FREIGHTCTL", OwnPassword: []byte("OWNPW"), PartnerCode: "O0013000000PARTNER",
+			PartnerPassword: func(p []byte) bool { return string(p) == "PARTNER1" }, BufferSize: 2048, Credit: 2, Timeout: 5 * time.Second}
+	}
+	done := make(chan error, 1)
+	go func() { done <- Serve(t.Context(), a, rcfg, recv) }()
+	out, err := Send(t.Context(), b, cfg, offer, handle)
+	b.Close()
+	return out, err, <-done
+}
+
+func acceptAll(n *int) ResponseHandler {
+	return func(_ context.Context, raw []byte) (bool, error) {
+		if _, err := ParseEERP(raw); err != nil {
+			return false, err
+		}
+		*n++
+		return true, nil
+	}
+}
+
+func TestInitiatorSendsAFileAndCollectsItsEERP(t *testing.T) {
+	for _, size := range []int{0, 1, 2046, 2047, 2 * 2047, 5*2047 + 13, 64 << 10} {
+		recv := &fakeReceiver{files: map[string][]byte{}}
+		content := bytes.Repeat([]byte("0123456789abcdef"), size/16+1)[:size]
+		var eerps int
+		out, err, served := call(t, recv, ResponderConfig{}, callerConfig(), &Offer{SFID: testSFID(), Data: bytes.NewReader(content), Units: int64(size)}, acceptAll(&eerps))
+		if err != nil || served != nil {
+			t.Fatalf("%d octets: initiator %v, responder %v", size, err, served)
+		}
+		if !out.Accepted || !out.Released || out.Sent != int64(size) || out.Refused != nil || out.Failed != nil {
+			t.Fatalf("%d octets: outcome %+v", size, out)
+		}
+		if !bytes.Equal(recv.files["INVOICES.CSV"], content) || eerps != 1 || recv.delivered != 1 {
+			t.Fatalf("%d octets: stored %d, EERPs %d, delivered %d", size, len(recv.files["INVOICES.CSV"]), eerps, recv.delivered)
+		}
+	}
+}
+
+func TestInitiatorWithoutAFileCollectsOwedResponses(t *testing.T) {
+	e1, _ := (&EERP{Dataset: "A.CSV", Date: "20261204", Time: "1530000001", Destination: "O0013000000PARTNER", Originator: "O0013000000FREIGHTCTL"}).Marshal()
+	e2, _ := (&EERP{Dataset: "B.CSV", Date: "20261204", Time: "1530000002", Destination: "O0013000000PARTNER", Originator: "O0013000000FREIGHTCTL"}).Marshal()
+	recv := &fakeReceiver{files: map[string][]byte{}, owed: [][]byte{e1, e2}}
+	var eerps int
+	out, err, served := call(t, recv, ResponderConfig{}, callerConfig(), nil, acceptAll(&eerps))
+	if err != nil || served != nil || !out.Released || out.Accepted || eerps != 2 || recv.delivered != 2 {
+		t.Fatalf("outcome %+v, %v, %v, EERPs %d, delivered %d", out, err, served, eerps, recv.delivered)
+	}
+	// Nothing owed: the partner releases the session at once.
+	out, err, served = call(t, recv, ResponderConfig{}, callerConfig(), nil, acceptAll(&eerps))
+	if err != nil || served != nil || !out.Released || eerps != 2 {
+		t.Fatalf("nothing owed: %+v %v %v", out, err, served)
+	}
+}
+
+func TestInitiatorDeclinedResponseStaysOwed(t *testing.T) {
+	e1, _ := (&EERP{Dataset: "A.CSV", Date: "20261204", Time: "1530000001", Destination: "O0013000000PARTNER", Originator: "O0013000000FREIGHTCTL"}).Marshal()
+	recv := &fakeReceiver{files: map[string][]byte{}, owed: [][]byte{e1}}
+	decline := func(context.Context, []byte) (bool, error) { return false, nil }
+	_, err, served := call(t, recv, ResponderConfig{}, callerConfig(), nil, decline)
+	if !errors.Is(err, ErrResponseDeclined) || !errors.Is(served, ErrSession) || len(recv.owed) != 1 || recv.delivered != 0 {
+		t.Fatalf("declined: %v %v owed %d delivered %d", err, served, len(recv.owed), recv.delivered)
+	}
+}
+
+func TestInitiatorReportsRefusals(t *testing.T) {
+	t.Run("before any octet", func(t *testing.T) {
+		recv := &fakeReceiver{files: map[string][]byte{}, refuse: &Answer{Reason: FileDuplicate, Text: "already received"}}
+		var eerps int
+		out, err, served := call(t, recv, ResponderConfig{}, callerConfig(), &Offer{SFID: testSFID(), Data: strings.NewReader("x"), Units: 1}, acceptAll(&eerps))
+		if err != nil || served != nil || out.Refused == nil || out.Refused.Reason != FileDuplicate || out.Accepted || out.Sent != 0 || !out.Released {
+			t.Fatalf("SFNA: %+v %v %v", out, err, served)
+		}
+	})
+	t.Run("storage failure after the octets", func(t *testing.T) {
+		recv := &fakeReceiver{files: map[string][]byte{}, failStore: true}
+		var eerps int
+		out, err, _ := call(t, recv, ResponderConfig{}, callerConfig(), &Offer{SFID: testSFID(), Data: strings.NewReader("abc"), Units: 3}, acceptAll(&eerps))
+		if !errors.Is(err, ErrSession) || !strings.Contains(err.Error(), "ESID 08") || out.Accepted || out.Sent != 3 {
+			t.Fatalf("ESID 08: %+v %v", out, err)
+		}
+	})
+	t.Run("fewer octets than announced", func(t *testing.T) {
+		var eerps int
+		out, err, _ := call(t, &fakeReceiver{files: map[string][]byte{}}, ResponderConfig{}, callerConfig(), &Offer{SFID: testSFID(), Data: strings.NewReader("ab"), Units: 3}, acceptAll(&eerps))
+		if !errors.Is(err, ErrSession) || out.Accepted {
+			t.Fatalf("short file: %+v %v", out, err)
+		}
+	})
+	t.Run("more octets than announced", func(t *testing.T) {
+		var eerps int
+		out, err, _ := call(t, &fakeReceiver{files: map[string][]byte{}}, ResponderConfig{}, callerConfig(), &Offer{SFID: testSFID(), Data: strings.NewReader("abcd"), Units: 3}, acceptAll(&eerps))
+		if !errors.Is(err, ErrSession) || out.Accepted || out.Sent > 3 {
+			t.Fatalf("long file: %+v %v", out, err)
+		}
+	})
+}
+
+func TestInitiatorChecksTheResponder(t *testing.T) {
+	for name, change := range map[string]func(*InitiatorConfig){
+		"other partner code":     func(c *InitiatorConfig) { c.PartnerCode = "O0013000000OTHER" },
+		"wrong partner password": func(c *InitiatorConfig) { c.PartnerPassword = func([]byte) bool { return false } },
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := callerConfig()
+			change(&cfg)
+			var eerps int
+			out, err, _ := call(t, &fakeReceiver{files: map[string][]byte{}}, ResponderConfig{}, cfg, &Offer{SFID: testSFID(), Data: strings.NewReader("abc"), Units: 3}, acceptAll(&eerps))
+			if !errors.Is(err, ErrSession) || out.Sent != 0 || out.Accepted {
+				t.Fatalf("%+v %v", out, err)
+			}
+		})
+	}
+	t.Run("responder refuses this station's password", func(t *testing.T) {
+		cfg := callerConfig()
+		cfg.OwnPassword = []byte("WRONG")
+		var eerps int
+		out, err, served := call(t, &fakeReceiver{files: map[string][]byte{}}, ResponderConfig{}, cfg, &Offer{SFID: testSFID(), Data: strings.NewReader("abc"), Units: 3}, acceptAll(&eerps))
+		if !errors.Is(err, ErrSession) || !strings.Contains(err.Error(), "ESID 04") || out.Sent != 0 || !errors.Is(served, ErrSession) {
+			t.Fatalf("%+v %v %v", out, err, served)
+		}
+	})
+}
+
+func TestNERPRoundTrip(t *testing.T) {
+	raw := []byte("N" + pad("INVOICES.CSV", 26) + "   " + "20261204" + "1530450001" + pad("O0013PARTNER", 25) + pad("O0013FREIGHTCTL", 25) +
+		pad("O0013FREIGHTCTL", 25) + "13" + "007" + "DUPLICA" + "\x00\x02\xab\xcd" + "\x00\x00")
+	n, err := ParseNERP(raw)
+	if err != nil || n.Dataset != "INVOICES.CSV" || n.Reason != 13 || n.Text != "DUPLICA" || !bytes.Equal(n.Hash, []byte{0xab, 0xcd}) || len(n.Signature) != 0 {
+		t.Fatalf("%+v %v", n, err)
+	}
+	if _, err = ParseNERP(raw[:len(raw)-1]); err == nil {
+		t.Fatal("truncated NERP parsed")
+	}
+}
+
+func pad(s string, n int) string { return s + strings.Repeat(" ", n-len(s)) }

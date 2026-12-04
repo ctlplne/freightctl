@@ -1,4 +1,4 @@
-//go:build integration && (s3peer || azurepeer || gcspeer || as4peer) && (linux || darwin)
+//go:build integration && (s3peer || azurepeer || gcspeer || as4peer || oftppeer) && (linux || darwin)
 
 package api
 

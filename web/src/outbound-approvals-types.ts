@@ -37,7 +37,8 @@ export interface DispatchEffect {
     | "azure-blob"
     | "gcs"
     | "smb"
-    | "as4";
+    | "as4"
+    | "oftp2";
   address: string;
   user: string;
   directory: string;
@@ -60,6 +61,28 @@ export interface DispatchEffect {
   gcs?: GCSReviewEffect;
   smb?: SMBReviewEffect;
   as4?: AS4ReviewEffect;
+  oftp2?: OFTP2ReviewEffect;
+}
+export interface OFTP2ReviewEffect {
+  profile: "freightctl-oftp2-send-tls-v1";
+  server_name: string;
+  ca_sha256: string;
+  station_code: string;
+  partner_code: string;
+  station_password_reference_sha256: string;
+  dataset: string;
+  date: string;
+  time: string;
+  description: string;
+  cipher_suite: 3 | 4 | 5 | 6;
+  eerp_certificate_sha256: string;
+  receiver_contract: {
+    schema_version: 1;
+    document_sha256: string;
+    response: "signed-eerp";
+    duplicates: "virtual-file-identity";
+    payload: "unstructured-exact-octets";
+  };
 }
 export interface AS4ReviewEffect {
   profile: "freightctl-as4-push-signed-nrr-v1";
@@ -295,7 +318,7 @@ export interface DispatchSelection {
   reviewer_id: string;
 }
 export interface DispatchDefinition {
-  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
+  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
   author_id: string;
   authority_revision: number;
   reviewer_id: string;
@@ -1823,8 +1846,142 @@ function as4Effect(o: Record<string, unknown>): DispatchEffect {
     },
   };
 }
+// An OFTP code or dataset name: upper-case letters, digits and / - . & ( ),
+// the same OFTP String the Go profile and PostgreSQL enforce.
+function oftpCode(o: Record<string, unknown>, k: string, max: number): string {
+  const v = text(o, k, max);
+  if (!/^[A-Z0-9/.&()-]+$/.test(v)) bad();
+  return v;
+}
+// One OFTP2 virtual file per delivery: its dataset name, date and time stamp
+// are the "final path", offered by this station to one partner station over
+// a pinned TLS 1.3 connection, and answered by an EERP signed with the
+// pinned certificate.
+function oftp2Effect(o: Record<string, unknown>): DispatchEffect {
+  exact(o, [
+    "protocol",
+    "address",
+    "user",
+    "directory",
+    "filename",
+    "final_path",
+    "host_fingerprint",
+    "key_fingerprint",
+    "key_reference_sha256",
+    "recipient_fingerprint",
+    "oftp2",
+  ]);
+  const m = object(o.oftp2),
+    c = object(m.receiver_contract);
+  exact(m, [
+    "profile",
+    "server_name",
+    "ca_sha256",
+    "station_code",
+    "partner_code",
+    "station_password_reference_sha256",
+    "dataset",
+    "date",
+    "time",
+    "description",
+    "cipher_suite",
+    "eerp_certificate_sha256",
+    "receiver_contract",
+  ]);
+  exact(c, [
+    "schema_version",
+    "document_sha256",
+    "response",
+    "duplicates",
+    "payload",
+  ]);
+  const filename = text(o, "filename", 128),
+    address = text(o, "address", 128),
+    serverName = text(m, "server_name", 253),
+    station = oftpCode(m, "station_code", 25),
+    partner = oftpCode(m, "partner_code", 25),
+    dataset = oftpCode(m, "dataset", 26),
+    date = text(m, "date", 8),
+    time = text(m, "time", 10),
+    description = m.description,
+    suite = m.cipher_suite,
+    ca = hash(m, "ca_sha256"),
+    eerp = hash(m, "eerp_certificate_sha256");
+  if (
+    m.profile !== "freightctl-oftp2-send-tls-v1" ||
+    !/^[a-z0-9.:\-]+$/.test(serverName) ||
+    !/^[0-9]{8}$/.test(date) ||
+    !/^([01][0-9]|2[0-3])[0-5][0-9][0-5][0-9][0-9]{4}$/.test(time) ||
+    o.final_path !== `${dataset}|${date}|${time}` ||
+    typeof description !== "string" ||
+    !/^[ -~]{0,64}$/.test(description) ||
+    (suite !== 3 && suite !== 4 && suite !== 5 && suite !== 6) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(filename) ||
+    filename.endsWith(".") ||
+    station === partner ||
+    ca === eerp ||
+    o.user !== "" ||
+    o.directory !== "" ||
+    o.host_fingerprint !== "" ||
+    o.key_fingerprint !== "" ||
+    o.key_reference_sha256 !== "" ||
+    o.recipient_fingerprint !== "" ||
+    c.schema_version !== 1 ||
+    c.response !== "signed-eerp" ||
+    c.duplicates !== "virtual-file-identity" ||
+    c.payload !== "unstructured-exact-octets"
+  )
+    bad();
+  const day = new Date(
+    `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}T00:00:00Z`,
+  );
+  if (
+    Number.isNaN(day.getTime()) ||
+    day.toISOString().slice(0, 10).replaceAll("-", "") !== date
+  )
+    bad();
+  validatePinnedHTTPSAddress(address);
+  return {
+    protocol: "oftp2",
+    address,
+    user: "",
+    directory: "",
+    filename,
+    final_path: `${dataset}|${date}|${time}`,
+    host_fingerprint: "",
+    key_fingerprint: "",
+    key_reference_sha256: "",
+    recipient_fingerprint: "",
+    oftp2: {
+      profile: "freightctl-oftp2-send-tls-v1",
+      server_name: serverName,
+      ca_sha256: ca,
+      station_code: station,
+      partner_code: partner,
+      station_password_reference_sha256: hash(
+        m,
+        "station_password_reference_sha256",
+      ),
+      dataset,
+      date,
+      time,
+      description,
+      cipher_suite: suite,
+      eerp_certificate_sha256: eerp,
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: hash(c, "document_sha256"),
+        response: "signed-eerp",
+        duplicates: "virtual-file-identity",
+        payload: "unstructured-exact-octets",
+      },
+    },
+  };
+}
 function effect(v: unknown, deliveryID: string): DispatchEffect {
   const o = object(v);
+  if (o.protocol === "oftp2") return oftp2Effect(o);
+  if (o.oftp2 !== undefined) bad();
   if (o.protocol === "as4") return as4Effect(o);
   if (o.as4 !== undefined) bad();
   if (o.protocol === "smb") return smbEffect(o, deliveryID);
@@ -1930,7 +2087,9 @@ export function asDispatchDefinition(v: unknown): DispatchDefinition {
       schema !== 9 &&
       schema !== 10 &&
       schema !== 11 &&
-      schema !== 12) ||
+      schema !== 12 &&
+      schema !== 13) ||
+    (schema === 13) !== (fx.protocol === "oftp2") ||
     (schema === 12) !== (fx.protocol === "as4") ||
     (schema === 11) !== (fx.protocol === "smb") ||
     (schema === 10) !== (fx.protocol === "gcs") ||
