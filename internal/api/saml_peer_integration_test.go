@@ -279,8 +279,13 @@ func TestSAMLSignInThroughStockKeycloak(t *testing.T) {
 	spEntity, otherEntity, acs := api.URL+"/saml", api.URL+"/other-sp", api.URL+saml.ACSPath
 
 	kcDir := filepath.Join(dir, "keycloak")
+	// Keycloak runs as its own uid. Chmod after Mkdir: CI runs with umask
+	// 077, which would leave the mounted directories closed to it.
 	for _, d := range []string{kcDir, filepath.Join(kcDir, "import")} {
 		if err = os.Mkdir(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.Chmod(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}

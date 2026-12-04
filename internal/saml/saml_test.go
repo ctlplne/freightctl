@@ -239,7 +239,7 @@ func TestFinishRefusesAnExpiredOrForeignAttempt(t *testing.T) {
 		t.Fatalf("expired attempt: %v", err)
 	}
 	h.now = func() time.Time { return now }
-	for name, cookie := range map[string]string{"empty": "", "edited": sealed[:len(sealed)-1] + map[bool]string{true: "B", false: "A"}[strings.HasSuffix(sealed, "A")], "other key": func() string {
+	for name, cookie := range map[string]string{"empty": "", "edited": editMiddle(sealed), "other key": func() string {
 		other := testHandler(t, now)
 		other.sealer, _ = secure.NewCookieSealer(bytes.Repeat([]byte{8}, 32), "saml-login")
 		_, s, _ := other.Start()
@@ -249,4 +249,16 @@ func TestFinishRefusesAnExpiredOrForeignAttempt(t *testing.T) {
 			t.Errorf("%s attempt: %v", name, err)
 		}
 	}
+}
+
+// editMiddle changes one character in the middle of a sealed value. The last
+// base64 character can carry ignored padding bits, so editing it does not
+// always change the decoded bytes; a middle character always does.
+func editMiddle(sealed string) string {
+	i := len(sealed) / 2
+	c := byte('A')
+	if sealed[i] == 'A' {
+		c = 'B'
+	}
+	return sealed[:i] + string(c) + sealed[i+1:]
 }
