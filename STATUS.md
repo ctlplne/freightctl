@@ -5,6 +5,24 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F702](docs/qualification/evidence/F702-gcs-delivery-testbench.json) starts
+C-GCS ([Cloud Storage delivery](docs/gcs-delivery.md)): freightctl can
+deliver an accepted file as one object into a partner's Google Cloud Storage
+bucket, signing each request with a short-lived token made from a service
+account key that never leaves the machine. It works like a claim ticket at a
+parcel desk. The ticket (a resumable upload) is opened with the parcel's
+fingerprints (MD5 and CRC32C) and the rule "only if the slot is empty"
+(ifGenerationMatch=0). The pieces (8 MiB chunks) wait out of sight, and only
+the last piece makes the desk check the whole parcel and shelve it. Nobody
+else holds the ticket number, so nobody can slip in a piece. Afterwards
+freightctl reads back every byte of exactly the shelved version (the
+generation), so a parcel swapped in later never enters the receipt. Google's
+own storage-testbench, driven by the operator's own Google client, proves
+broken chunks, racing and swapped objects, trust refusals, lost
+finalizations and forged receipts; 18 of 18 mutations are killed. The
+testbench does not check credentials, so a real Google Cloud project is
+still needed to qualify the row.
+
 [F701](docs/qualification/evidence/F701-azure-blob-delivery-azurite.json)
 starts C-AZURE ([Azure Blob delivery](docs/azure-blob-delivery.md)):
 freightctl can deliver an accepted file as one block blob into a partner's

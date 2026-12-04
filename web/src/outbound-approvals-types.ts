@@ -34,7 +34,8 @@ export interface DispatchEffect {
     | "as1-smtps"
     | "as3-ftps"
     | "s3"
-    | "azure-blob";
+    | "azure-blob"
+    | "gcs";
   address: string;
   user: string;
   directory: string;
@@ -54,6 +55,25 @@ export interface DispatchEffect {
   as3?: AS3ReviewEffect;
   s3?: S3ReviewEffect;
   azure_blob?: AzureBlobReviewEffect;
+  gcs?: GCSReviewEffect;
+}
+export interface GCSReviewEffect {
+  profile: "freightctl-gcs-resumable-v1";
+  server_name: string;
+  ca_sha256: string;
+  ca_reference_sha256: string;
+  key_reference_sha256: string;
+  service_account: string;
+  bucket: string;
+  prefix: string;
+  receiver_contract: {
+    schema_version: 1;
+    document_sha256: string;
+    visibility: "resumable-finalize";
+    overwrite: "if-generation-match-0";
+    duplicates: "object-names-delivery-id";
+    receipt: "generation-and-full-readback";
+  };
 }
 export interface AzureBlobReviewEffect {
   profile: "freightctl-azure-blob-block-v1";
@@ -231,7 +251,7 @@ export interface DispatchSelection {
   reviewer_id: string;
 }
 export interface DispatchDefinition {
-  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
   author_id: string;
   authority_revision: number;
   reviewer_id: string;
@@ -1395,8 +1415,119 @@ function s3Effect(
     },
   };
 }
+// One object per delivery: the name is the reviewed prefix, then the
+// delivery id and filename, in one bucket, written as one service account.
+function gcsEffect(
+  o: Record<string, unknown>,
+  deliveryID: string,
+): DispatchEffect {
+  exact(o, [
+    "protocol",
+    "address",
+    "user",
+    "directory",
+    "filename",
+    "final_path",
+    "host_fingerprint",
+    "key_fingerprint",
+    "key_reference_sha256",
+    "recipient_fingerprint",
+    "gcs",
+  ]);
+  const g = object(o.gcs),
+    c = object(g.receiver_contract);
+  exact(g, [
+    "profile",
+    "server_name",
+    "ca_sha256",
+    "ca_reference_sha256",
+    "key_reference_sha256",
+    "service_account",
+    "bucket",
+    "prefix",
+    "receiver_contract",
+  ]);
+  exact(c, [
+    "schema_version",
+    "document_sha256",
+    "visibility",
+    "overwrite",
+    "duplicates",
+    "receipt",
+  ]);
+  const filename = text(o, "filename", 128),
+    name = text(o, "final_path", 1024),
+    serverName = text(g, "server_name", 253),
+    account = text(g, "service_account", 128),
+    bucket = text(g, "bucket", 63),
+    prefix = text(g, "prefix", 512),
+    user = text(o, "user", 128),
+    address = text(o, "address", 128);
+  if (
+    g.profile !== "freightctl-gcs-resumable-v1" ||
+    !/^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com$/.test(
+      account,
+    ) ||
+    user !== account ||
+    !/^[a-z0-9.\-]+$/.test(serverName) ||
+    /^[0-9.]+$/.test(serverName) ||
+    !/^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$/.test(bucket) ||
+    bucket.includes("..") ||
+    /^[0-9]{1,3}(?:\.[0-9]{1,3}){3}$/.test(bucket) ||
+    bucket.startsWith("goog") ||
+    bucket.includes("google") ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(filename) ||
+    !s3Key(prefix) ||
+    name !== `${prefix}/${deliveryID}-${filename}` ||
+    !s3Key(name) ||
+    o.directory !== "" ||
+    o.host_fingerprint !== "" ||
+    o.key_fingerprint !== "" ||
+    o.key_reference_sha256 !== "" ||
+    o.recipient_fingerprint !== "" ||
+    c.schema_version !== 1 ||
+    c.visibility !== "resumable-finalize" ||
+    c.overwrite !== "if-generation-match-0" ||
+    c.duplicates !== "object-names-delivery-id" ||
+    c.receipt !== "generation-and-full-readback"
+  )
+    bad();
+  validatePinnedHTTPSAddress(address);
+  return {
+    protocol: "gcs",
+    address,
+    user,
+    directory: "",
+    filename,
+    final_path: name,
+    host_fingerprint: "",
+    key_fingerprint: "",
+    key_reference_sha256: "",
+    recipient_fingerprint: "",
+    gcs: {
+      profile: "freightctl-gcs-resumable-v1",
+      server_name: serverName,
+      ca_sha256: hash(g, "ca_sha256"),
+      ca_reference_sha256: hash(g, "ca_reference_sha256"),
+      key_reference_sha256: hash(g, "key_reference_sha256"),
+      service_account: account,
+      bucket,
+      prefix,
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: hash(c, "document_sha256"),
+        visibility: "resumable-finalize",
+        overwrite: "if-generation-match-0",
+        duplicates: "object-names-delivery-id",
+        receipt: "generation-and-full-readback",
+      },
+    },
+  };
+}
 function effect(v: unknown, deliveryID: string): DispatchEffect {
   const o = object(v);
+  if (o.protocol === "gcs") return gcsEffect(o, deliveryID);
+  if (o.gcs !== undefined) bad();
   if (o.protocol === "azure-blob") return azureBlobEffect(o, deliveryID);
   if (o.azure_blob !== undefined) bad();
   if (o.protocol === "s3") return s3Effect(o, deliveryID);
@@ -1493,7 +1624,9 @@ export function asDispatchDefinition(v: unknown): DispatchDefinition {
       schema !== 6 &&
       schema !== 7 &&
       schema !== 8 &&
-      schema !== 9) ||
+      schema !== 9 &&
+      schema !== 10) ||
+    (schema === 10) !== (fx.protocol === "gcs") ||
     (schema === 9) !== (fx.protocol === "azure-blob") ||
     (schema === 8) !== (fx.protocol === "s3") ||
     (schema === 7) !== (fx.protocol === "as3-ftps") ||

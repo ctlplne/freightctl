@@ -248,6 +248,9 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 	if spec.AzureBlob != nil {
 		return s.workAzureBlob(ctx, scope, d, spec, owner, fence, check, source)
 	}
+	if spec.GCS != nil {
+		return s.workGCS(ctx, scope, d, spec, owner, fence, check, source)
+	}
 	if spec.S3 != nil {
 		return s.workS3(ctx, scope, d, spec, owner, fence, check, source)
 	}
@@ -442,6 +445,7 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 	var receiptObserved json.RawMessage
 	var object *secure.S3Object
 	var blob *secure.AzureObject
+	var gcsObject *secure.GCSObject
 	if spec.AS1 != nil {
 		receiptObserved, err = s.observeAS1(ctx, t.Scope, d, spec, check)
 	} else if spec.AS3 != nil {
@@ -450,6 +454,8 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 		object, err = observeS3(ctx, d, spec, check)
 	} else if spec.AzureBlob != nil {
 		blob, err = observeAzureBlob(ctx, d, spec, check)
+	} else if spec.GCS != nil {
+		gcsObject, err = observeGCS(ctx, d, spec, check)
 	} else if spec.JetStream != nil {
 		sequence, err = observeJetStream(ctx, d, spec, check)
 	} else if spec.DAV != nil {
@@ -499,6 +505,9 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 	}
 	if spec.AzureBlob != nil {
 		d.Observation = azureBlobReceipt(d, spec, azureBlobOutcome{ETag: blob.ETag, VersionID: blob.VersionID}, true)
+	}
+	if spec.GCS != nil {
+		d.Observation = gcsReceipt(d, spec, gcsOutcome{Generation: gcsObject.Generation}, true)
 	}
 	if spec.S3 != nil {
 		d.Observation = s3Receipt(d, spec, s3Outcome{ETag: object.ETag, VersionID: object.VersionID}, true)

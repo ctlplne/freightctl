@@ -39,6 +39,7 @@ type Request struct {
 	AS3            *AS3Definition       `json:"as3,omitempty"`
 	S3             *S3Definition        `json:"s3,omitempty"`
 	AzureBlob      *AzureBlobDefinition `json:"azure_blob,omitempty"`
+	GCS            *GCSDefinition       `json:"gcs,omitempty"`
 }
 type Definition struct {
 	Schema         int                          `json:"schema_version"`
@@ -61,6 +62,7 @@ type Definition struct {
 	AS3            *AS3Definition               `json:"as3,omitempty"`
 	S3             *S3Definition                `json:"s3,omitempty"`
 	AzureBlob      *AzureBlobDefinition         `json:"azure_blob,omitempty"`
+	GCS            *GCSDefinition               `json:"gcs,omitempty"`
 }
 type Result struct {
 	Delivery *store.Delivery `json:"delivery"`
@@ -94,10 +96,10 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 		return nil, ErrInput
 	}
 	// A JetStream message has a subject, an AS1 message a mailbox, an AS3
-	// message its own partner folder and an S3 object or Azure blob a name,
-	// not a directory.
+	// message its own partner folder and an S3 object, Azure blob or Cloud
+	// Storage object a name, not a directory.
 	directory := ""
-	if r.JetStream == nil && r.AS1 == nil && r.AS3 == nil && r.S3 == nil && r.AzureBlob == nil {
+	if r.JetStream == nil && r.AS1 == nil && r.AS3 == nil && r.S3 == nil && r.AzureBlob == nil && r.GCS == nil {
 		canonical, err := vpath.Canonical(r.Directory)
 		if err != nil || canonical != r.Directory || vpath.ControlPath(canonical) {
 			return nil, ErrInput
@@ -169,6 +171,10 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 	if r.AzureBlob != nil {
 		copy := *r.AzureBlob
 		definition.Schema, definition.AzureBlob = 9, &copy
+	}
+	if r.GCS != nil {
+		copy := *r.GCS
+		definition.Schema, definition.GCS = 10, &copy
 	}
 	return s.saveDraft(ctx, t, key, definition)
 }
@@ -271,6 +277,12 @@ func scopedDelivery(ctx context.Context, t *store.Transaction, id string, lock b
 }
 
 func requestDestination(r Request) (secure.SSHDestination, *FTPSDefinition, error) {
+	if r.GCS != nil {
+		if r.FTPS != nil || r.DAV != nil || r.AS2 != nil || r.JetStream != nil || r.AS1 != nil || r.AS3 != nil || r.S3 != nil || r.AzureBlob != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !ValidFTPSFilename(r.Filename) || !r.GCS.Valid() {
+			return secure.SSHDestination{}, nil, ErrInput
+		}
+		return secure.SSHDestination{}, nil, nil
+	}
 	if r.AzureBlob != nil {
 		if r.FTPS != nil || r.DAV != nil || r.AS2 != nil || r.JetStream != nil || r.AS1 != nil || r.AS3 != nil || r.S3 != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !ValidFTPSFilename(r.Filename) || !r.AzureBlob.Valid() {
 			return secure.SSHDestination{}, nil, ErrInput

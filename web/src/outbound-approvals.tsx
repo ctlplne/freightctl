@@ -34,41 +34,58 @@ export function DispatchDetails({
         <code>{d.source.policy}</code>.
       </p>
       <p>
-        {e.protocol === "azure-blob"
-          ? "Azure Blob Storage over HTTPS with TLS 1.3, shared access signature"
-          : e.protocol === "s3"
-            ? "S3-compatible object storage over HTTPS with TLS 1.3, access key"
-            : e.protocol === "as3-ftps"
-              ? "AS3 over FTPS with TLS 1.3"
-              : e.protocol === "as1-smtps"
-                ? "AS1 email over SMTP with implicit TLS 1.3"
-                : e.protocol === "nats-jetstream"
-                  ? "NATS JetStream over TLS 1.3"
-                  : e.protocol === "as2"
-                    ? "AS2 over HTTPS"
-                    : e.protocol === "webdav"
-                      ? "WebDAV"
-                      : e.protocol === "ftps"
-                        ? "FTPS"
-                        : "SFTP"}{" "}
+        {e.protocol === "gcs"
+          ? "Google Cloud Storage over HTTPS with TLS 1.3, service account"
+          : e.protocol === "azure-blob"
+            ? "Azure Blob Storage over HTTPS with TLS 1.3, shared access signature"
+            : e.protocol === "s3"
+              ? "S3-compatible object storage over HTTPS with TLS 1.3, access key"
+              : e.protocol === "as3-ftps"
+                ? "AS3 over FTPS with TLS 1.3"
+                : e.protocol === "as1-smtps"
+                  ? "AS1 email over SMTP with implicit TLS 1.3"
+                  : e.protocol === "nats-jetstream"
+                    ? "NATS JetStream over TLS 1.3"
+                    : e.protocol === "as2"
+                      ? "AS2 over HTTPS"
+                      : e.protocol === "webdav"
+                        ? "WebDAV"
+                        : e.protocol === "ftps"
+                          ? "FTPS"
+                          : "SFTP"}{" "}
         <code>{e.user ? `${e.user}@${e.address}` : e.address}</code>.{" "}
-        {e.azure_blob
-          ? `Exact blob name in container ${e.azure_blob.container}`
-          : e.s3
-            ? `Exact object key in bucket ${e.s3.bucket}`
-            : e.as3
-              ? "Exact upload path"
-              : e.as1
-                ? "Exact recipient mailbox"
-                : e.jetstream
-                  ? "Exact subject"
-                  : e.as2
-                    ? "Exact POST path"
-                    : e.ftps || e.dav
-                      ? "Exact final path"
-                      : "Exact reserved final path"}{" "}
+        {e.gcs
+          ? `Exact object name in bucket ${e.gcs.bucket}`
+          : e.azure_blob
+            ? `Exact blob name in container ${e.azure_blob.container}`
+            : e.s3
+              ? `Exact object key in bucket ${e.s3.bucket}`
+              : e.as3
+                ? "Exact upload path"
+                : e.as1
+                  ? "Exact recipient mailbox"
+                  : e.jetstream
+                    ? "Exact subject"
+                    : e.as2
+                      ? "Exact POST path"
+                      : e.ftps || e.dav
+                        ? "Exact final path"
+                        : "Exact reserved final path"}{" "}
         <code>{e.final_path}</code>.
       </p>
+      {e.gcs ? (
+        <p>
+          The object name stays inside the agreed prefix{" "}
+          <code>{e.gcs.prefix}</code> and names this delivery, so another
+          delivery never writes to it. Service account{" "}
+          <code>{e.gcs.service_account}</code>, TLS 1.3 hostname{" "}
+          <code>{e.gcs.server_name}</code>, CA SHA-256{" "}
+          <code>{e.gcs.ca_sha256}</code>, CA reference SHA-256{" "}
+          <code>{e.gcs.ca_reference_sha256}</code>, key reference SHA-256{" "}
+          <code>{e.gcs.key_reference_sha256}</code>. Receiver contract SHA-256{" "}
+          <code>{e.gcs.receiver_contract.document_sha256}</code>.
+        </p>
+      ) : null}
       {e.azure_blob ? (
         <p>
           The blob name stays inside the agreed prefix{" "}
@@ -163,7 +180,7 @@ export function DispatchDetails({
           </p>
         </>
       ) : null}
-      {e.s3 || e.azure_blob ? null : e.as2 ? (
+      {e.s3 || e.azure_blob || e.gcs ? null : e.as2 ? (
         <>
           <p>
             Sender <code>{e.as2.as2_from}</code>, recipient{" "}
@@ -324,7 +341,19 @@ export function DispatchDetails({
           <code>{e.workflow_binding.connection_hash}</code>.
         </p>
       )}
-      {e.azure_blob ? (
+      {e.gcs ? (
+        <p>
+          Approval permits one resumable upload of the exact file. Chunks stay
+          invisible until the last request finalizes the upload; the service
+          then checks the whole file against the MD5 and CRC32C declared at the
+          start and refuses if anything already sits at the name. A broken
+          upload starts a new upload and sends every chunk again. Success needs
+          the object&apos;s metadata and the full bytes of exactly that
+          generation read back and matching. A lost finalize reply keeps the
+          result ambiguous and stops automatic resend; recovery only reads the
+          name. Receiver processing and business acceptance remain unknown.
+        </p>
+      ) : e.azure_blob ? (
         <p>
           Approval permits one block upload of the exact file. Blocks stay
           invisible until the block list is committed. A broken upload stages

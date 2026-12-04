@@ -2364,10 +2364,13 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J03",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F702-gcs-delivery-testbench.json"
+      ],
       "qualification_blockers": [
-        "Authorized MOVEit Automation installation and exact edition/version for observed comparison"
+        "Authorized MOVEit Automation installation and exact edition/version for observed comparison",
+        "Owner-provided Google Cloud project, bucket and least-privilege service account key for the real-service journey (F702 covers Google's storage-testbench only)"
       ]
     },
     {

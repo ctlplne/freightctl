@@ -1,4 +1,4 @@
-//go:build integration && (s3peer || azurepeer) && (linux || darwin)
+//go:build integration && (s3peer || azurepeer || gcspeer) && (linux || darwin)
 
 package api
 
@@ -13,8 +13,9 @@ import (
 	"time"
 )
 
-// Helpers shared by the object-storage journeys (stock MinIO and stock
-// Azurite): a task-owned OpenSSL CA and a TCP fault proxy.
+// Helpers shared by the object-storage journeys (stock MinIO, stock Azurite
+// and Google's storage testbench): a task-owned OpenSSL CA and a TCP fault
+// proxy.
 
 func s3OpenSSL(t *testing.T, dir string, args ...string) {
 	t.Helper()

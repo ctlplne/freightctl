@@ -543,6 +543,98 @@ test("Azure Blob review decodes one exact blob in the agreed prefix and refuses 
   mixed.effect.protocol = "s3";
   assert.throws(() => asDispatchDefinition(mixed));
 });
+test("Cloud Storage review decodes one exact object in the agreed prefix and refuses weaker contracts", () => {
+  const gcs = () => {
+    const f = fresh("direct");
+    const d = f.preview.definition;
+    d.schema_version = 10;
+    const e = d.effect;
+    e.protocol = "gcs";
+    e.address = "127.0.0.1:4443";
+    e.user = "freightctl-sender@partner-project.iam.gserviceaccount.com";
+    e.directory = "";
+    e.final_path = `acme/invoices/${d.delivery_id}-${e.filename}`;
+    e.host_fingerprint = "";
+    e.key_fingerprint = "";
+    e.key_reference_sha256 = "";
+    e.recipient_fingerprint = "";
+    delete e.encryption;
+    delete e.workflow_binding;
+    e.gcs = {
+      profile: "freightctl-gcs-resumable-v1",
+      server_name: "storage.googleapis.com",
+      ca_sha256: "a".repeat(64),
+      ca_reference_sha256: "b".repeat(64),
+      key_reference_sha256: "c".repeat(64),
+      service_account:
+        "freightctl-sender@partner-project.iam.gserviceaccount.com",
+      bucket: "partner-inbound",
+      prefix: "acme/invoices",
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: "d".repeat(64),
+        visibility: "resumable-finalize",
+        overwrite: "if-generation-match-0",
+        duplicates: "object-names-delivery-id",
+        receipt: "generation-and-full-readback",
+      },
+    };
+    return d;
+  };
+  const d = gcs();
+  assert.deepEqual(asDispatchDefinition(d), d);
+  const html = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: asDispatchDefinition(d) }),
+  );
+  for (const expected of [
+    "Google Cloud Storage over HTTPS with TLS 1.3, service account",
+    "Exact object name in bucket partner-inbound",
+    `acme/invoices/${d.delivery_id}-${d.effect.filename}`,
+    "agreed prefix <code>acme/invoices</code>",
+    "Service account <code>freightctl-sender@partner-project.iam.gserviceaccount.com</code>",
+    "key reference SHA-256",
+    "declared at the start",
+    "refuses if anything already sits at the name",
+    "exactly that generation",
+    "stops automatic resend",
+  ])
+    assert.ok(html.includes(expected), expected);
+  assert.ok(!html.includes("Host identity"));
+  const refused = [
+    (d) => (d.schema_version = 9),
+    (d) => (d.effect.final_path = "acme/invoices/other.csv"),
+    (d) =>
+      (d.effect.final_path = `acme/other/${d.delivery_id}-${d.effect.filename}`),
+    (d) => (d.effect.gcs.prefix = "acme/../invoices"),
+    (d) => (d.effect.gcs.prefix = "/acme"),
+    (d) => (d.effect.gcs.bucket = "Partner"),
+    (d) => (d.effect.gcs.bucket = "a..b"),
+    (d) => (d.effect.gcs.bucket = "goog-inbound"),
+    (d) => (d.effect.gcs.bucket = "my-google-box"),
+    (d) => (d.effect.gcs.bucket = "192.168.5.4"),
+    (d) => (d.effect.gcs.service_account = "someone@example.com"),
+    (d) => (d.effect.gcs.server_name = "127.0.0.1"),
+    (d) => (d.effect.user = "other@partner-project.iam.gserviceaccount.com"),
+    (d) => (d.effect.directory = "/inbox"),
+    (d) => (d.effect.gcs.receiver_contract.overwrite = "last-writer-wins"),
+    (d) => (d.effect.gcs.receiver_contract.receipt = "md5-only"),
+    (d) => (d.effect.gcs.receiver_contract.visibility = "simple-upload"),
+    (d) => (d.effect.gcs.private_key = "-----BEGIN PRIVATE KEY-----"),
+    (d) => (d.effect.gcs.profile = "freightctl-gcs-simple-v1"),
+    (d) => (d.effect.address = "storage.googleapis.com:443"),
+    (d) => (d.effect.address = "0.0.0.0:4443"),
+    (d) => (d.effect.azure_blob = {}),
+    (d) => (d.effect.host_fingerprint = "SHA256:abc"),
+  ];
+  for (const change of refused) {
+    const bad = gcs();
+    change(bad);
+    assert.throws(() => asDispatchDefinition(bad), String(change));
+  }
+  const mixed = gcs();
+  mixed.effect.protocol = "azure-blob";
+  assert.throws(() => asDispatchDefinition(mixed));
+});
 test("AS1 review decodes one exact mailbox and message and refuses weaker receipts", () => {
   const as1 = () => {
     const f = fresh("direct");

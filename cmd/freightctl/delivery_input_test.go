@@ -123,3 +123,21 @@ func TestDeliveryCLISelectsAnExactAzureBlobPrefix(t *testing.T) {
 		}
 	}
 }
+
+func TestDeliveryCLISelectsAnExactGCSPrefix(t *testing.T) {
+	input := `{"file_id":"560c7064-e908-42b7-82a0-b45aa56c7828","filename":"invoices.csv","gcs":{"destination":{"address":"127.0.0.1:4443","server_name":"storage.googleapis.com","ca_reference":"/private/gcs-ca.pem","ca_sha256":"` + strings.Repeat("a", 64) + `","bucket":"partner-inbound","service_account":"freightctl-sender@partner-project.iam.gserviceaccount.com","key_reference":"/private/gcs-key.json","key_sha256":"` + strings.Repeat("b", 64) + `"},"prefix":"acme/invoices","receiver_contract":{"schema_version":1,"document_sha256":"` + strings.Repeat("c", 64) + `","visibility":"resumable-finalize","overwrite":"if-generation-match-0","duplicates":"object-names-delivery-id","receipt":"generation-and-full-readback"}}}`
+	r, err := decodeDeliveryRequest(strings.NewReader(input))
+	if err != nil || r.GCS == nil || !r.GCS.Valid() || r.GCS.Prefix != "acme/invoices" || r.Directory != "" {
+		t.Fatal("delivery CLI did not decode the exact Cloud Storage profile", err)
+	}
+	for _, bad := range []string{
+		`{"gcs":{"prefix":"acme/invoices","prefix":"other"}}`,
+		`{"gcs":{"destination":{"private_key":"inline key material"}}}`,
+		`{"gcs":{"destination":{"bucket":"partner-inbound","bucket":"other"}}}`,
+		`{"gcs":{"receiver_contract":{"overwrite":"if-generation-match-0","overwrite":"last-writer-wins"}}}`,
+	} {
+		if _, err := decodeDeliveryRequest(strings.NewReader(bad)); err == nil {
+			t.Error("delivery CLI admitted ambiguous or inline Cloud Storage authority:", bad)
+		}
+	}
+}

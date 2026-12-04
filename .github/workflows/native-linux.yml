@@ -301,6 +301,32 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,azurepeer -count=1 -p 1 -race -v \
             -run '^TestAzureBlobDeliveryStockAzuriteBlocksConditionalCommitAndLostAnswer$' ./internal/api
+      - name: Cloud Storage delivery against Google's storage-testbench with resumable upload and lost finalize
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          # Google's testbench at an exact commit and Google's Python client,
+          # each in its own environment; every package is checked against
+          # its locked hash.
+          tools="$RUNNER_TEMP/freightctl-gcs"
+          mkdir -p "$tools"
+          for role in testbench operator; do
+            python3.12 -m venv "$tools/$role"
+            "$tools/$role/bin/pip" install --quiet --no-deps --require-hashes -r "internal/api/testdata/gcs-peer/$role.txt"
+          done
+          git clone --quiet --no-checkout https://github.com/googleapis/storage-testbench "$tools/src"
+          git -C "$tools/src" checkout --quiet 356ffe68e4b96a0955a6ac85d4710db41fe3981e
+          test "$(git -C "$tools/src" rev-parse HEAD)" = 356ffe68e4b96a0955a6ac85d4710db41fe3981e
+          "$tools/testbench/bin/pip" install --quiet --no-deps --no-build-isolation "$tools/src"
+          "$tools/testbench/bin/pip" check
+          "$tools/operator/bin/pip" check
+          export FREIGHTCTL_GCS_TOOLS="$tools"
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,gcspeer -count=1 -p 1 -race -v \
+            -run '^TestGCSDeliveryStockTestbenchResumableConditionalFinalizeAndLostAnswer$' ./internal/api
       - name: Encrypted FTPS workflow with independent OpenPGP recipient
         if: ${{ !cancelled() && steps.aead_peer.outcome == 'success' }}
         env:

@@ -38,6 +38,7 @@ type OutboundDispatchEffect struct {
 	AS3                  *OutboundAS3Effect       `json:"as3,omitempty"`
 	S3                   *OutboundS3Effect        `json:"s3,omitempty"`
 	AzureBlob            *OutboundAzureBlobEffect `json:"azure_blob,omitempty"`
+	GCS                  *OutboundGCSEffect       `json:"gcs,omitempty"`
 }
 
 type AS2DispatchMessage struct {
@@ -255,6 +256,36 @@ type OutboundAzureBlobEffect struct {
 	ReceiverContract AzureBlobReceiverContract `json:"receiver_contract"`
 }
 
+// GCSReceiverContract is the receiver operator's documented promise: an
+// object becomes visible only when its resumable upload finalizes, the
+// finalization is refused if a live object has the name, the name belongs
+// to one delivery, and the object's generation and full bytes can be read
+// back.
+type GCSReceiverContract struct {
+	Schema         int    `json:"schema_version"`
+	DocumentSHA256 string `json:"document_sha256"`
+	Visibility     string `json:"visibility"`
+	Overwrite      string `json:"overwrite"`
+	Duplicates     string `json:"duplicates"`
+	Receipt        string `json:"receipt"`
+}
+
+// OutboundGCSEffect is what a reviewer approves for a Cloud Storage send:
+// the service, its pinned trust, the bucket, the granted prefix and the
+// service account. The key reference appears only as a hash; the account is
+// the effect's user.
+type OutboundGCSEffect struct {
+	Profile          string              `json:"profile"`
+	ServerName       string              `json:"server_name"`
+	CASHA256         string              `json:"ca_sha256"`
+	CAReferenceHash  string              `json:"ca_reference_sha256"`
+	KeyReferenceHash string              `json:"key_reference_sha256"`
+	ServiceAccount   string              `json:"service_account"`
+	Bucket           string              `json:"bucket"`
+	Prefix           string              `json:"prefix"`
+	ReceiverContract GCSReceiverContract `json:"receiver_contract"`
+}
+
 type OutboundAS3Effect struct {
 	Profile               string              `json:"profile"`
 	Mode                  string              `json:"mode"`
@@ -376,6 +407,12 @@ func (t *Transaction) OutboundDispatchReview(ctx context.Context, id string, loc
 }
 
 func validOutboundDispatchProtocol(schema int, effect OutboundDispatchEffect) bool {
+	if schema == 10 {
+		return effect.Protocol == "gcs" && effect.GCS != nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+	}
+	if effect.GCS != nil {
+		return false
+	}
 	if schema == 9 {
 		return effect.Protocol == "azure-blob" && effect.AzureBlob != nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
 	}
