@@ -16,7 +16,8 @@
 # Environment: FREIGHTCTL_STATION, FREIGHTCTL_PARTNER, FREIGHTCTL_ADDRESS,
 # FREIGHTCTL_PORT, FREIGHTCTL_PASSWORD (what mendelson sends; it checks
 # none it receives), FREIGHTCTL_CIPHER (3des|aes256-cbc),
-# FREIGHTCTL_SIGNALG (sha-256|sha-512), FREIGHTCTL_WAIT seconds.
+# FREIGHTCTL_SIGNALG (sha-256|sha-512), FREIGHTCTL_COMPRESS (0|1: send
+# files ZLIB-compressed in a CMS envelope), FREIGHTCTL_WAIT seconds.
 # Receive role: FREIGHTCTL_ROLE=receive, FREIGHTCTL_STATION,
 # FREIGHTCTL_PARTNER, FREIGHTCTL_PASSWORD, FREIGHTCTL_TLS_NAME (the DNS
 # name in mendelson's TLS certificate) and FREIGHTCTL_WAIT; it publishes
@@ -35,6 +36,8 @@ receive) : "${FREIGHTCTL_TLS_NAME:?}" ;;
 esac
 CIPHER=${FREIGHTCTL_CIPHER:-aes256-cbc}
 SIGNALG=${FREIGHTCTL_SIGNALG:-sha-256}
+COMPRESS=${FREIGHTCTL_COMPRESS:-0}
+case $COMPRESS in 0|1) ;; *) echo "FREIGHTCTL_COMPRESS must be 0 or 1" >&2; exit 2 ;; esac
 WAIT=${FREIGHTCTL_WAIT:-240}
 # The test writes the inputs with docker exec (so this user owns them) and
 # then creates /work/ready.
@@ -129,7 +132,7 @@ INSERT INTO outboundpoll(id,receiverid,subdir,virtualfilename,pollinterval,recor
 done
 sql config <<EOF
 UPDATE partner SET oftpid='$FREIGHTCTL_PARTNER',name='partner' WHERE id=1
-UPDATE partner SET oftpid='$FREIGHTCTL_STATION',name='freightctl',host='$FREIGHTCTL_ADDRESS',port=$FREIGHTCTL_PORT,enabledprotocols='TLSv1.3',signoutbound=0,compressoutbound=0,encryptoutbound=0,requestsignedeerp=1,usepassword=1,password='$FREIGHTCTL_PASSWORD',cipher='$CIPHER',signalg='$SIGNALG',connectionmode=1 WHERE id=0
+UPDATE partner SET oftpid='$FREIGHTCTL_STATION',name='freightctl',host='$FREIGHTCTL_ADDRESS',port=$FREIGHTCTL_PORT,enabledprotocols='TLSv1.3',signoutbound=0,compressoutbound=$COMPRESS,encryptoutbound=0,requestsignedeerp=1,usepassword=1,password='$FREIGHTCTL_PASSWORD',cipher='$CIPHER',signalg='$SIGNALG',connectionmode=1 WHERE id=0
 UPDATE certificates SET fingerprintsha1='$FREIGHTCTL_FP' WHERE partnerid=0
 UPDATE certificates SET fingerprintsha1='$LOCAL_FP' WHERE partnerid=1
 DELETE FROM outboundpoll$polls

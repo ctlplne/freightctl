@@ -5,6 +5,12 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F734](docs/qualification/evidence/F734-oftp2-receive-compressed.json) opens
+vacuum-packed parcels: an OFTP2 partner may now send files compressed in a
+CMS envelope; freightctl unpacks them as they arrive, shelves the original,
+and signs the receipt over the pack exactly as it travelled, which stock
+mendelson checked.
+
 [F731](docs/qualification/evidence/F731-file-published-notifications.json) adds
 [doorbells](docs/notifications.md): when a complete file lands in a watched
 folder, PostgreSQL writes the bell card in the same transaction, and a worker

@@ -2869,11 +2869,12 @@
       "acceptance_journey": "J02",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F716-oftp2-receive-mendelson.json"
+        "docs/qualification/evidence/F716-oftp2-receive-mendelson.json",
+        "docs/qualification/evidence/F734-oftp2-receive-compressed.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison",
-        "CMS-encrypted, signed and zlib-compressed virtual files, record formats F and V, restart from an offset, NERPs and receiving through a clearing centre are not implemented; F716 covers unencrypted, unsigned, uncompressed U and T files with signed EERPs",
+        "CMS-encrypted and signed virtual files (ZLIB-compressed ones are received since F734), record formats F and V, restart from an offset, NERPs and receiving through a clearing centre are not implemented; F716 covers unencrypted, unsigned, uncompressed U and T files with signed EERPs",
         "Owner-provided independent commercial or Odette-certified OFTP2 station and partner certificates; F716 covers stock mendelson opensource OFTP2 1.1b53 as the sending station only",
         "SSIDAUTH secure authentication, plain TCP and more than one partner per listener are not implemented"
       ],

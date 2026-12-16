@@ -192,18 +192,21 @@ func TestOFTPReceiveFromStockMendelsonWithSignedEERPs(t *testing.T) {
 	csv := bytes.Repeat([]byte("ORDER;4711;2026-12-04;PART-0815;12;PCS\r\n"), 100000) // 3.9 MB
 	edi := []byte("UNA:+.? 'UNB+UNOC:3+PARTNER+FREIGHTCTL+261204:1530+1'UNH+1+DELFOR:D:96A:UN'BGM+241+4711+9'UNT+3+1'UNZ+1+1'")
 	runs := []struct {
-		name, signalg string
-		suite         int
-		files         map[string][]byte
+		name, signalg, compress string
+		suite                   int
+		files                   map[string][]byte
 	}{
-		{"SHA-256", "sha-256", secure.OFTPSuiteAESSHA256, map[string][]byte{"ORDERS.CSV": csv, "DELFOR.EDI": edi}},
-		{"SHA-512", "sha-512", secure.OFTPSuiteAESSHA512, map[string][]byte{"INVOICES.CSV": csv[:1<<20]}},
+		{"SHA-256", "sha-256", "0", secure.OFTPSuiteAESSHA256, map[string][]byte{"ORDERS.CSV": csv, "DELFOR.EDI": edi}},
+		{"SHA-512", "sha-512", "0", secure.OFTPSuiteAESSHA512, map[string][]byte{"INVOICES.CSV": csv[:1<<20]}},
+		// Compressed: mendelson sends a CMS CompressedData envelope; the
+		// signed EERP must carry the hash of that envelope as sent.
+		{"SHA-256 compressed", "sha-256", "1", secure.OFTPSuiteAESSHA256, map[string][]byte{"PACKED.CSV": csv, "PACKED.EDI": edi}},
 	}
 	accepted := 0
 	for _, run := range runs {
 		before := accepted
 		r := runMendelson(t, ctx, network, addHost, port, map[string]string{"FREIGHTCTL_PASSWORD": password,
-			"FREIGHTCTL_CIPHER": "aes256-cbc", "FREIGHTCTL_SIGNALG": run.signalg}, inputs, run.files)
+			"FREIGHTCTL_CIPHER": "aes256-cbc", "FREIGHTCTL_SIGNALG": run.signalg, "FREIGHTCTL_COMPRESS": run.compress}, inputs, run.files)
 		t.Logf("%s run: exit %s\nmendelson transmissions:\n%s\nmendelson transfer log:\n%s", run.name, r.exit, r.runtime, r.transfers)
 		got := records()
 		accepted = len(got)
@@ -217,6 +220,11 @@ func TestOFTPReceiveFromStockMendelsonWithSignedEERPs(t *testing.T) {
 			}
 			if !rec.Binding.SignedEERP || rec.Binding.CipherSuite != run.suite || rec.Binding.PartnerCode != partner {
 				t.Fatalf("%s binding %+v", run.name, rec.Binding)
+			}
+			if compressed := run.compress == "1"; compressed != (rec.Binding.Profile == store.OFTPReceiveCompressedProfile) ||
+				compressed != (rec.Binding.TransmittedSize > 0) || (compressed && (rec.Binding.TransmittedSize >= int64(len(want)) && len(want) > 4096 ||
+				rec.Binding.FileHash != rec.Binding.TransmittedSHA256 || rec.Binding.PayloadSHA256 != secure.Digest(want))) {
+				t.Fatalf("%s compression binding %+v", run.name, rec.Binding)
 			}
 			if stored := fx.stored(t, rec.Binding.Key()); !bytes.Equal(stored, want) {
 				t.Fatalf("%s: %s stored %d octets, want %d", run.name, rec.Binding.Dataset, len(stored), len(want))

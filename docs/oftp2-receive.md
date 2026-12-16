@@ -36,9 +36,20 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
   (repeated-octet runs) is decoded when the partner asks for it.
 - Files from the partner, addressed to this station (SFIDORIG is the
   partner's code, SFIDDEST is this station's code), format `U`
-  (unstructured) or `T` (text), not encrypted, not signed, not
-  CMS-enveloped and not file-compressed. Text files are kept as the exact
-  octets sent.
+  (unstructured) or `T` (text), not encrypted and not signed. Text files
+  are kept as the exact octets sent.
+- Compressed files (SFIDCOMP `1` with SFIDENV `1`, profile
+  `freightctl-oftp2-receive-tls-cms-zlib-v1`): the virtual file is a CMS
+  CompressedData envelope with ZLIB (RFC 5024 §6.4, RFC 3274), in DER or
+  the streaming BER BouncyCastle writes. freightctl unpacks it as it
+  arrives and keeps the **original** octets in custody, bounded by the same
+  file limit as the envelope (a small envelope cannot unpack into an
+  unbounded file). The record also keeps the envelope's size and SHA-256,
+  because a signed EERP carries the hash of "the transmitted Virtual File,
+  i.e., not the hash of the original file" (§5.3.13). Like a vacuum-packed
+  parcel: the shelf holds the unpacked goods, and the receipt names the
+  pack as it arrived. Any other envelope, a damaged ZLIB stream or octets
+  after the envelope are refused once the partner has finished sending.
 - A signed EERP (SFIDSIGN `Y`) is answered with cipher suites 03 to 06:
   SHA-256 for 03 and 04, SHA-512 for 05 and 06. Suites 01 and 02 (SHA-1)
   and 07 (SHA3) are refused before any octet travels.
@@ -52,7 +63,8 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
 | Wrong code, wrong password | ESID 03 or 04, session ends | Records a failed connection |
 | Partner wants to receive only, OFTP 1.x, secure authentication | ESID 10 or 12 | Records a failed connection |
 | File for another station, from another originator | SFNA 02 or 03 | Records a refused file |
-| Records (F, V), encrypted, signed, enveloped or compressed file | SFNA 04, 16, 19 or 18 | Records a refused file |
+| Records (F, V), encrypted, signed, enveloped without compression, or compressed without a CMS envelope | SFNA 04, 16, 19 or 18 | Records a refused file |
+| Compressed file whose CMS envelope or ZLIB stream is damaged | EFNA 99 after the last octet | Records a failed file |
 | Signed EERP with suite 00, 01, 02 or 07 | SFNA 15 | Records a refused file |
 | Announced size above the file limit | SFNA 06 | Records a refused file |
 | Same dataset, date and time already received | SFNA 13 (duplicate, no retry) | Records a duplicate |

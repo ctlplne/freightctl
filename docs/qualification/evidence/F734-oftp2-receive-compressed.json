@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F734",
+  "observed_at": "2026-12-16",
+  "base_candidate": "5febf18",
+  "qualification_claim": false,
+  "scope": "OFTP2 receive of compressed virtual files (P-OFTP2-RECEIVE): SFIDCOMP 1 with SFIDENV 1 is accepted as profile freightctl-oftp2-receive-tls-cms-zlib-v1; a streaming CMS CompressedData (RFC 3274, ZLIB, id-data) decoder in internal/crypto unpacks DER or BouncyCastle streaming BER as the octets arrive; custody keeps the original and the record the transmitted envelope's size and SHA-256 (migration 119); the signed EERP hashes the transmitted envelope (RFC 5024 §5.3.13, read verbatim 2026-12-16).",
+  "first_failures": [
+    "The first decoder let flate buffer past the end of the ZLIB stream, so octets after it inside the content were not seen (unit test 'octets after the zlib'); the content reader now implements io.ByteReader so flate reads exactly to its end.",
+    "Octets after the whole envelope were first left to the caller; the decoder now requires end of input after the last end-of-contents."
+  ],
+  "contract": "Accepted envelope: ContentInfo{id-ct-compressedData, [0]{CompressedData{version 0, AlgorithmIdentifier{id-alg-zlibCompress, absent or NULL parameters}, EncapsulatedContentInfo{id-data, [0]{OCTET STRING primitive or constructed (at most four nested levels)}}}}} in definite or indefinite lengths, nothing after it; the ZLIB stream must end exactly at the content's end with a valid Adler-32. Transmitted and original octets are each bounded by the file limit; SFIDOSIZ above the limit is refused up front (SFNA 06). A damaged envelope is drained (bounded), the data phase finished and the file refused with EFNA 99; no partial file is published. Migration 119: profile v1 keeps its exact keys; the compressed profile adds file_compression cms-zlib, transmitted_size_bytes >= 1 and transmitted_sha256, and for suites 03/04 file_hash must equal transmitted_sha256 (v1: the stored SHA-256). Only compression is accepted: encryption, signing and envelopes without compression are still refused.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 119 migrations; real custody; stock mendelson opensource OFTP2 1.1b53 (SourceForge release, SHA-256 pinned, BouncyCastle 1.83) in a task-owned container on Temurin 17 calling freightctl over TLS 1.3. No inference.",
+    "journey": "TestOFTPReceiveFromStockMendelsonWithSignedEERPs, PASS in 268.8 s: the two existing uncompressed runs (SHA-256 and SHA-512 signed EERPs) unchanged, plus a compressed run where mendelson logged '[Preprocessing/Compression] Compressing transfer data' for a 4,000,000-octet CSV and a 106-octet EDIFACT file; freightctl stored both originals byte for byte under the compressed profile with file_hash equal to the transmitted envelope's SHA-256 and a transmitted size below the original for the CSV; mendelson logged, for every file, that the EERP signature verified with freightctl's certificate and that the computed hash of the transmitted data matched the received hash, and deleted its outbound copies; the wrong-password run still got nothing in.",
+    "log": {
+      "sha256": "ba7e19799d0d4b0e79b177b9ed27c4d96325ab88a35ba0c2877d570943ddd7fd",
+      "bytes": 47666
+    },
+    "unit": "internal/crypto TestOpenCMSCompressedReadsDERAndStreamingBER and TestOpenCMSCompressedRefusesDamagedEnvelopes (trailing octets after BER and DER, missing end-of-contents, truncation, damaged Adler-32, other algorithm, octets after the ZLIB stream, other content type, empty).",
+    "affected": "gofmt and go vet clean; -race unit tests for internal/crypto, internal/custody, internal/store and internal/oftp pass; store migration tests pass with migration 119. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Receive only; compression only (no CMS encryption or signed files yet); record formats F and V, restart from an offset, NERPs and clearing-centre routing remain; one stock peer (mendelson). No publication, deployment or inference."
+}

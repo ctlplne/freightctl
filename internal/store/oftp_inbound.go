@@ -16,6 +16,17 @@ import (
 // it asks for one.
 const OFTPReceiveProfile = "freightctl-oftp2-receive-tls-v1"
 
+// OFTPReceiveCompressedProfile is the same exchange for a virtual file the
+// partner compressed (SFIDCOMP 1, SFIDENV 1: CMS CompressedData with ZLIB,
+// RFC 5024 §6.4). Custody keeps the decompressed original; the binding also
+// names the transmitted envelope's size and SHA-256, because the signed
+// EERP's hash covers "the transmitted Virtual File, i.e., not the hash of
+// the original file" (§5.3.13).
+const OFTPReceiveCompressedProfile = "freightctl-oftp2-receive-tls-cms-zlib-v1"
+
+// OFTPCompressionCMSZlib names the compressed profile's file service.
+const OFTPCompressionCMSZlib = "cms-zlib"
+
 // OFTPInboundBinding is what one received virtual file means: the
 // delivery note (originator, destination, dataset name, the sender's date
 // and time stamp), how it travelled and where it is published. A resend of
@@ -43,6 +54,11 @@ type OFTPInboundBinding struct {
 	Target        string `json:"virtual_path"`
 	StorageID     string `json:"storage_id"`
 	Authority     int64  `json:"authority_revision"`
+	// Compressed profile only: the file service and the transmitted
+	// envelope (learned while the octets arrive).
+	Compression       string `json:"file_compression,omitempty"`
+	TransmittedSize   int64  `json:"transmitted_size_bytes,omitempty"`
+	TransmittedSHA256 string `json:"transmitted_sha256,omitempty"`
 }
 
 // Key names the virtual file by its delivery note (RFC 5024 §1.5.2: the
@@ -57,6 +73,7 @@ func (b OFTPInboundBinding) Key() string {
 func (b OFTPInboundBinding) SameFile(o OFTPInboundBinding) bool {
 	b.Authority, o.Authority, b.StorageID, o.StorageID = 0, 0, "", ""
 	b.PayloadSHA256, o.PayloadSHA256, b.FileHash, o.FileHash = "", "", "", ""
+	b.TransmittedSize, o.TransmittedSize, b.TransmittedSHA256, o.TransmittedSHA256 = 0, 0, "", ""
 	return b == o
 }
 

@@ -194,6 +194,9 @@ func printable(s string) bool {
 
 func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, *oftp.Answer) {
 	s := r.s
+	// A compressed file (SFIDCOMP 1) travels as a CMS CompressedData
+	// envelope (SFIDENV 1); nothing else may be enveloped here.
+	compressed := f.Compression == 1 && f.Envelope == 1 && f.Security == 0
 	switch {
 	case f.Destination != s.cfg.StationCode:
 		return nil, refuse(oftp.FileInvalidDestination, "this station is "+s.cfg.StationCode)
@@ -201,17 +204,17 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 		return nil, refuse(oftp.FileInvalidOrigin, "only files originated by "+s.cfg.PartnerCode+" are accepted")
 	case f.Format != 'U' && f.Format != 'T':
 		return nil, refuse(oftp.FileFormat, "only unstructured (U) and text (T) files are accepted")
-	case f.Security&1 != 0 || f.Envelope != 0:
+	case f.Security&1 != 0 || (f.Envelope != 0 && !compressed):
 		return nil, refuse(oftp.FileEncryptedRefused, "encrypted or enveloped files are not accepted; TLS protects the session")
 	case f.Security&2 != 0:
 		return nil, refuse(oftp.FileSignedRefused, "signed files are not accepted yet")
-	case f.Compression != 0:
-		return nil, refuse(oftp.FileCompressionRefused, "file compression is not accepted")
+	case f.Compression != 0 && !compressed:
+		return nil, refuse(oftp.FileCompressionRefused, "only ZLIB compression in a CMS envelope is accepted")
 	case f.SignedEERP && secure.OFTPFileHash(f.CipherSuite) == nil:
 		return nil, refuse(oftp.FileCipherSuite, "signed EERPs use cipher suites 03 to 06 (SHA-256 or SHA-512)")
 	case !printable(f.Description):
 		return nil, refuse(oftp.FileUnspecified, "the file description contains control characters")
-	case f.FileSize > s.custody.MaxFile/1024+1:
+	case f.FileSize > s.custody.MaxFile/1024+1 || f.OriginalSize > s.custody.MaxFile/1024+1:
 		return nil, refuse(oftp.FileTooBig, "the file is larger than this station accepts")
 	}
 	b := store.OFTPInboundBinding{Profile: store.OFTPReceiveProfile, StationCode: s.cfg.StationCode, PartnerCode: s.cfg.PartnerCode,
@@ -220,6 +223,9 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 		StorageID: s.custody.Disk.Identity(), Authority: s.authority}
 	if f.SignedEERP {
 		b.EERPPin = s.cfg.EERPPin
+	}
+	if compressed {
+		b.Profile, b.Compression = store.OFTPReceiveCompressedProfile, store.OFTPCompressionCMSZlib
 	}
 	var err error
 	if b.Target, err = vpath.Resolve(s.cfg.Directory, "/"+b.Key()+".bin"); err != nil {
@@ -256,6 +262,8 @@ func (t *transfer) Receive(ctx context.Context, data io.Reader, finish func() er
 		return refuse(oftp.FileTooBig, "the file is larger than this station accepts")
 	case errors.Is(err, custody.ErrInput):
 		return refuse(oftp.FileUnspecified, "empty files are not accepted")
+	case errors.Is(err, custody.ErrOFTPEnvelope):
+		return refuse(oftp.FileUnspecified, "the CMS compressed envelope or its ZLIB stream is damaged")
 	case errors.Is(err, custody.ErrIntegrity):
 		return refuse(oftp.FileDuplicate, "different octets arrived earlier under this dataset name, date and time")
 	case err != nil:
@@ -263,6 +271,7 @@ func (t *transfer) Receive(ctx context.Context, data io.Reader, finish func() er
 	}
 	b := t.b
 	b.PayloadSHA256, b.FileHash = staged.SHA256, staged.FileHash
+	b.TransmittedSize, b.TransmittedSHA256 = staged.TransmittedSize, staged.TransmittedSHA256
 	_, _, err = s.custody.AcceptOFTP(ctx, s.scope, s.actor, b, staged.Size)
 	if errors.Is(err, store.ErrConflict) {
 		return refuse(oftp.FileDuplicate, "a different file with this dataset name, date and time was already received")

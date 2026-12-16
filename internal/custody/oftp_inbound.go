@@ -36,7 +36,8 @@ func validOFTPInboundBinding(b store.OFTPInboundBinding, actor string) bool {
 	signed := b.SignedEERP && secure.OFTPFileHash(b.CipherSuite) != nil && digestPattern.MatchString(b.EERPPin) ||
 		!b.SignedEERP && b.EERPPin == "" && b.FileHash == ""
 	return err == nil && target == b.Target && target != "/" && !vpath.ControlPath(target) && store.ValidID(actor) &&
-		b.Profile == store.OFTPReceiveProfile && code(b.StationCode) && code(b.PartnerCode) && b.StationCode != b.PartnerCode &&
+		(b.Profile == store.OFTPReceiveProfile && b.Compression == "" && b.TransmittedSize == 0 && b.TransmittedSHA256 == "" ||
+			b.Profile == store.OFTPReceiveCompressedProfile && b.Compression == store.OFTPCompressionCMSZlib) && code(b.StationCode) && code(b.PartnerCode) && b.StationCode != b.PartnerCode &&
 		b.Originator == b.PartnerCode && b.Destination == b.StationCode && oftpString.MatchString(b.Dataset) &&
 		len(b.Date) == 8 && len(b.Time) == 10 && (b.Format == "U" || b.Format == "T") && len(b.Description) <= 999 &&
 		(b.UserData == "" || len(b.UserData) <= 8 && oftpString.MatchString(b.UserData)) &&
@@ -89,6 +90,24 @@ type OFTPStaged struct {
 	Size     int64
 	SHA256   string
 	FileHash string
+	// Compressed profile: the envelope as it travelled.
+	TransmittedSize   int64
+	TransmittedSHA256 string
+}
+
+// ErrOFTPEnvelope reports a compressed virtual file whose CMS envelope or
+// ZLIB stream is damaged; the partner has finished sending it.
+var ErrOFTPEnvelope = errors.New("the OFTP virtual file's CMS compressed envelope is damaged")
+
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
 }
 
 // StageOFTPFile streams a virtual file's octets into its own sealed object.
@@ -97,21 +116,57 @@ type OFTPStaged struct {
 // an earlier attempt already sealed the object, this transmission must
 // carry exactly the same octets (ErrIntegrity otherwise).
 func (s *Service) StageOFTPFile(ctx context.Context, scope store.Scope, actor string, b store.OFTPInboundBinding, bound int64, data io.Reader, finish func() error) (*OFTPStaged, error) {
-	if !validOFTPInboundBinding(b, actor) || b.PayloadSHA256 != "" || b.FileHash != "" || s.Disk == nil || bound < 1 || bound > s.MaxFile {
+	if !validOFTPInboundBinding(b, actor) || b.PayloadSHA256 != "" || b.FileHash != "" || b.TransmittedSize != 0 || b.TransmittedSHA256 != "" ||
+		s.Disk == nil || bound < 1 || bound > s.MaxFile {
 		return nil, ErrInput
 	}
 	name := Name(scope.Tenant, scope.Partner, store.OFTPInboundFileID(scope, b.Key()))
 	copyCounted := func(w io.Writer) (*OFTPStaged, error) {
 		digest := secure.NewDigest()
-		writers := []io.Writer{w, digest}
 		var suite hash.Hash
 		if b.SignedEERP {
 			suite = secure.OFTPFileHash(b.CipherSuite)
-			writers = append(writers, suite)
 		}
-		n, err := io.Copy(io.MultiWriter(writers...), io.LimitReader(data, bound+1))
-		if err == nil && n > bound {
-			err = ErrCapacity
+		staged := &OFTPStaged{}
+		var n int64
+		var err error
+		if b.Compression == store.OFTPCompressionCMSZlib {
+			// The signed EERP hashes the transmitted envelope; custody keeps
+			// the decompressed original. Both are bounded by the file limit.
+			transmitted := secure.NewDigest()
+			hashes := []io.Writer{transmitted}
+			if suite != nil {
+				hashes = append(hashes, suite)
+			}
+			wire := &countingReader{r: io.LimitReader(data, bound+1)}
+			tee := io.TeeReader(wire, io.MultiWriter(hashes...))
+			var original io.Reader
+			if original, err = secure.OpenCMSCompressed(tee); err == nil {
+				n, err = io.Copy(io.MultiWriter(w, digest), io.LimitReader(original, bound+1))
+			}
+			if err == nil && n > bound {
+				err = ErrCapacity
+			}
+			if errors.Is(err, secure.ErrCMSCompressed) && wire.n <= bound {
+				// Let the partner finish sending, then refuse the file
+				// (EFNA) instead of breaking the session.
+				if _, drain := io.Copy(io.Discard, tee); drain == nil && wire.n <= bound && finish() == nil {
+					return nil, ErrOFTPEnvelope
+				}
+			}
+			if err == nil && wire.n > bound {
+				err = ErrCapacity
+			}
+			staged.TransmittedSize, staged.TransmittedSHA256 = wire.n, hex.EncodeToString(transmitted.Sum(nil))
+		} else {
+			writers := []io.Writer{w, digest}
+			if suite != nil {
+				writers = append(writers, suite)
+			}
+			n, err = io.Copy(io.MultiWriter(writers...), io.LimitReader(data, bound+1))
+			if err == nil && n > bound {
+				err = ErrCapacity
+			}
 		}
 		if err != nil {
 			return nil, err
@@ -122,7 +177,7 @@ func (s *Service) StageOFTPFile(ctx context.Context, scope store.Scope, actor st
 		if n < 1 {
 			return nil, ErrInput
 		}
-		staged := &OFTPStaged{Size: n, SHA256: hex.EncodeToString(digest.Sum(nil))}
+		staged.Size, staged.SHA256 = n, hex.EncodeToString(digest.Sum(nil))
 		if suite != nil {
 			staged.FileHash = hex.EncodeToString(suite.Sum(nil))
 		}
@@ -166,8 +221,9 @@ func (s *Service) StageOFTPFile(ctx context.Context, scope store.Scope, actor st
 // record in one transaction. It reports whether the file had already been
 // accepted (a concurrent session, or a retry after an unanswered EFPA).
 func (s *Service) AcceptOFTP(ctx context.Context, scope store.Scope, actor string, b store.OFTPInboundBinding, size int64) (string, bool, error) {
+	compressed := b.Compression == store.OFTPCompressionCMSZlib
 	if !validOFTPInboundBinding(b, actor) || !digestPattern.MatchString(b.PayloadSHA256) || s.Disk == nil || size < 1 || size > s.MaxFile ||
-		b.SignedEERP == (b.FileHash == "") {
+		b.SignedEERP == (b.FileHash == "") || compressed != (b.TransmittedSize > 0 && digestPattern.MatchString(b.TransmittedSHA256)) {
 		return "", false, ErrInput
 	}
 	file := store.File{ID: store.OFTPInboundFileID(scope, b.Key()), Size: size, SHA256: b.PayloadSHA256}
