@@ -2,9 +2,9 @@ package oftp
 
 import (
 	"bytes"
-	"io"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"strings"
 	"testing"
