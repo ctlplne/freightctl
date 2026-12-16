@@ -28,3 +28,7 @@ all affected native/runtime and final-source qualification remains owed.
 On 2026-11-18, freightctl moved to Go 1.27.4 after source reachability scans
 found [GO-2026-6859](https://pkg.go.dev/vuln/GO-2026-6859) in Go 1.27.3.
 The fix lives in Go's standard library, which is compiled into freightctl.
+
+On 2026-12-16, freightctl moved to Go 1.27.5 after the enforcing source
+reachability scan reported standard-library advisories (net/http among
+them, GO-2026-7037 to GO-2026-7077) found in Go 1.27.4 and fixed in 1.27.5.
