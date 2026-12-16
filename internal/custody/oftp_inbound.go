@@ -8,7 +8,6 @@ import (
 	"io"
 	"io/fs"
 	"regexp"
-	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
@@ -37,9 +36,10 @@ func validOFTPInboundBinding(b store.OFTPInboundBinding, actor string) bool {
 	signed := b.SignedEERP && secure.OFTPFileHash(b.CipherSuite) != nil && digestPattern.MatchString(b.EERPPin) ||
 		!b.SignedEERP && b.EERPPin == "" && b.FileHash == ""
 	return err == nil && target == b.Target && target != "/" && !vpath.ControlPath(target) && store.ValidID(actor) &&
-		(b.Profile == store.OFTPReceiveProfile && b.Compression == "" && b.Security == "" && b.SignerPin == "" && b.TransmittedSize == 0 && b.TransmittedSHA256 == "" ||
-			b.Profile == store.OFTPReceiveCompressedProfile && b.Compression == store.OFTPCompressionCMSZlib && b.Security == "" && b.SignerPin == "" ||
-			b.Profile == store.OFTPReceiveSignedProfile && b.Compression == "" && b.Security == store.OFTPSecurityCMSSigned && digestPattern.MatchString(b.SignerPin)) &&
+		(b.Profile == store.OFTPReceiveProfile && b.Compression == "" && b.Security == "" && b.SignerPin == "" && b.DecryptionPin == "" && b.TransmittedSize == 0 && b.TransmittedSHA256 == "" ||
+			b.Profile == store.OFTPReceiveCompressedProfile && b.Compression == store.OFTPCompressionCMSZlib && b.Security == "" && b.SignerPin == "" && b.DecryptionPin == "" ||
+			b.Profile == store.OFTPReceiveSignedProfile && b.Compression == "" && b.Security == store.OFTPSecurityCMSSigned && digestPattern.MatchString(b.SignerPin) && b.DecryptionPin == "" ||
+			b.Profile == store.OFTPReceiveEncryptedProfile && b.Compression == "" && b.Security == store.OFTPSecurityCMSEncrypted && b.SignerPin == "" && digestPattern.MatchString(b.DecryptionPin)) &&
 		code(b.StationCode) && code(b.PartnerCode) && b.StationCode != b.PartnerCode &&
 		b.Originator == b.PartnerCode && b.Destination == b.StationCode && oftpString.MatchString(b.Dataset) &&
 		len(b.Date) == 8 && len(b.Time) == 10 && (b.Format == "U" || b.Format == "T") && len(b.Description) <= 999 &&
@@ -107,6 +107,11 @@ var ErrOFTPEnvelope = errors.New("the OFTP virtual file's CMS compressed envelop
 // partner has finished sending it.
 var ErrOFTPSignature = errors.New("the OFTP virtual file's signature does not verify with the pinned partner certificate")
 
+// ErrOFTPDecryption reports an encrypted virtual file this station cannot
+// decrypt (another recipient, another cipher, damaged); the partner has
+// finished sending it.
+var ErrOFTPDecryption = errors.New("the OFTP virtual file cannot be decrypted with this station's key")
+
 type countingReader struct {
 	r io.Reader
 	n int64
@@ -124,15 +129,21 @@ func (c *countingReader) Read(p []byte) (int, error) {
 // an earlier attempt already sealed the object, this transmission must
 // carry exactly the same octets (ErrIntegrity otherwise).
 func (s *Service) StageOFTPFile(ctx context.Context, scope store.Scope, actor string, b store.OFTPInboundBinding, bound int64, data io.Reader, finish func() error) (*OFTPStaged, error) {
-	return s.StageOFTPSignedFile(ctx, scope, actor, b, nil, bound, data, finish)
+	return s.StageOFTPEnvelopedFile(ctx, scope, actor, b, nil, bound, data, finish)
 }
 
-// StageOFTPSignedFile is StageOFTPFile with the partner's signing
-// certificate (its SHA-256 is the binding's signer pin) for the signed
-// profile; the signature is verified after the last octet and before the
-// object is sealed.
-func (s *Service) StageOFTPSignedFile(ctx context.Context, scope store.Scope, actor string, b store.OFTPInboundBinding, signer []byte, bound int64, data io.Reader, finish func() error) (*OFTPStaged, error) {
-	if (b.Security == store.OFTPSecurityCMSSigned) != (signer != nil) {
+// OFTPOpener unwraps a virtual file's CMS envelope as it arrives: it
+// returns the inner octets, and reports io.EOF only once the envelope
+// verified (signed), decrypted (encrypted) or decompressed cleanly.
+type OFTPOpener func(envelope io.Reader) (io.Reader, error)
+
+// StageOFTPEnvelopedFile is StageOFTPFile for the signed and encrypted
+// profiles: open unwraps the envelope with the partner's pinned
+// certificate (signed) or this station's key (encrypted). Compressed files
+// need no opener. The envelope is checked after the last octet and before
+// the object is sealed.
+func (s *Service) StageOFTPEnvelopedFile(ctx context.Context, scope store.Scope, actor string, b store.OFTPInboundBinding, open OFTPOpener, bound int64, data io.Reader, finish func() error) (*OFTPStaged, error) {
+	if (b.Security != "") != (open != nil) {
 		return nil, ErrInput
 	}
 	if !validOFTPInboundBinding(b, actor) || b.PayloadSHA256 != "" || b.FileHash != "" || b.TransmittedSize != 0 || b.TransmittedSHA256 != "" ||
@@ -149,7 +160,7 @@ func (s *Service) StageOFTPSignedFile(ctx context.Context, scope store.Scope, ac
 		staged := &OFTPStaged{}
 		var n int64
 		var err error
-		if b.Compression == store.OFTPCompressionCMSZlib || b.Security == store.OFTPSecurityCMSSigned {
+		if b.Compression == store.OFTPCompressionCMSZlib || b.Security != "" {
 			// The signed EERP hashes the transmitted envelope; custody keeps
 			// the unpacked original (decompressed, or the signed content
 			// once its signature verified). Both are bounded by the limit.
@@ -161,8 +172,8 @@ func (s *Service) StageOFTPSignedFile(ctx context.Context, scope store.Scope, ac
 			wire := &countingReader{r: io.LimitReader(data, bound+1)}
 			tee := io.TeeReader(wire, io.MultiWriter(hashes...))
 			var original io.Reader
-			if b.Security == store.OFTPSecurityCMSSigned {
-				original, err = secure.OpenCMSSigned(tee, b.CipherSuite, signer, b.SignerPin, time.Now())
+			if open != nil {
+				original, err = open(tee)
 			} else {
 				original, err = secure.OpenCMSCompressed(tee)
 			}
@@ -172,8 +183,11 @@ func (s *Service) StageOFTPSignedFile(ctx context.Context, scope store.Scope, ac
 			if err == nil && n > bound {
 				err = ErrCapacity
 			}
-			if errors.Is(err, secure.ErrCMSSigned) && wire.n <= bound {
+			if (errors.Is(err, secure.ErrCMSSigned) || errors.Is(err, secure.ErrCMSEnveloped)) && wire.n <= bound {
 				if _, drain := io.Copy(io.Discard, tee); drain == nil && wire.n <= bound && finish() == nil {
+					if b.Security == store.OFTPSecurityCMSEncrypted {
+						return nil, ErrOFTPDecryption
+					}
 					return nil, ErrOFTPSignature
 				}
 			}
@@ -251,9 +265,9 @@ func (s *Service) StageOFTPSignedFile(ctx context.Context, scope store.Scope, ac
 // record in one transaction. It reports whether the file had already been
 // accepted (a concurrent session, or a retry after an unanswered EFPA).
 func (s *Service) AcceptOFTP(ctx context.Context, scope store.Scope, actor string, b store.OFTPInboundBinding, size int64) (string, bool, error) {
-	compressed := b.Compression == store.OFTPCompressionCMSZlib || b.Security == store.OFTPSecurityCMSSigned
+	enveloped := b.Compression == store.OFTPCompressionCMSZlib || b.Security != ""
 	if !validOFTPInboundBinding(b, actor) || !digestPattern.MatchString(b.PayloadSHA256) || s.Disk == nil || size < 1 || size > s.MaxFile ||
-		b.SignedEERP == (b.FileHash == "") || compressed != (b.TransmittedSize > 0 && digestPattern.MatchString(b.TransmittedSHA256)) {
+		b.SignedEERP == (b.FileHash == "") || enveloped != (b.TransmittedSize > 0 && digestPattern.MatchString(b.TransmittedSHA256)) {
 		return "", false, ErrInput
 	}
 	file := store.File{ID: store.OFTPInboundFileID(scope, b.Key()), Size: size, SHA256: b.PayloadSHA256}

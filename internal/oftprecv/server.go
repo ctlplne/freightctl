@@ -60,6 +60,10 @@ type Config struct {
 	// SHA-256). Without it signed virtual files are refused.
 	PartnerSigningCert string `json:"partner_signing_certificate_reference,omitempty"`
 	PartnerSigningPin  string `json:"partner_signing_certificate_sha256,omitempty"`
+	// AcceptEncrypted accepts files encrypted to this station's
+	// certificate (the EERP certificate, which must then allow key
+	// encipherment), decrypted with its key as they arrive.
+	AcceptEncrypted bool `json:"accept_encrypted_files,omitempty"`
 }
 
 type Server struct {
@@ -208,6 +212,9 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 	// A signed file (SFIDSEC 02) travels as CMS SignedData (SFIDENV 1) and
 	// is accepted only when the agreement pins the partner's certificate.
 	signed := f.Security == 2 && f.Envelope == 1 && f.Compression == 0 && s.cfg.PartnerSigningPin != ""
+	// An encrypted file (SFIDSEC 01) travels as CMS EnvelopedData to this
+	// station's certificate, accepted when the agreement allows it.
+	encrypted := f.Security == 1 && f.Envelope == 1 && f.Compression == 0 && s.cfg.AcceptEncrypted
 	switch {
 	case f.Destination != s.cfg.StationCode:
 		return nil, refuse(oftp.FileInvalidDestination, "this station is "+s.cfg.StationCode)
@@ -215,8 +222,8 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 		return nil, refuse(oftp.FileInvalidOrigin, "only files originated by "+s.cfg.PartnerCode+" are accepted")
 	case f.Format != 'U' && f.Format != 'T':
 		return nil, refuse(oftp.FileFormat, "only unstructured (U) and text (T) files are accepted")
-	case f.Security&1 != 0 || (f.Envelope != 0 && !compressed && !signed && f.Security == 0):
-		return nil, refuse(oftp.FileEncryptedRefused, "encrypted or enveloped files are not accepted; TLS protects the session")
+	case f.Security&1 != 0 && !encrypted || (f.Envelope != 0 && !compressed && !signed && !encrypted && f.Security == 0):
+		return nil, refuse(oftp.FileEncryptedRefused, "only uncompressed files encrypted to this station are accepted, when the agreement allows them")
 	case f.Security&2 != 0 && !signed:
 		return nil, refuse(oftp.FileSignedRefused, "signed files are accepted only uncompressed and when the agreement pins the partner's signing certificate")
 	case signed && secure.OFTPFileHash(f.CipherSuite) == nil:
@@ -242,6 +249,9 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 	}
 	if signed {
 		b.Profile, b.Security, b.SignerPin = store.OFTPReceiveSignedProfile, store.OFTPSecurityCMSSigned, s.cfg.PartnerSigningPin
+	}
+	if encrypted {
+		b.Profile, b.Security, b.DecryptionPin = store.OFTPReceiveEncryptedProfile, store.OFTPSecurityCMSEncrypted, s.cfg.EERPPin
 	}
 	var err error
 	if b.Target, err = vpath.Resolve(s.cfg.Directory, "/"+b.Key()+".bin"); err != nil {
@@ -269,16 +279,32 @@ type transfer struct {
 
 func (t *transfer) Receive(ctx context.Context, data io.Reader, finish func() error) error {
 	s := t.r.s
-	var signer []byte
-	if t.b.Security == store.OFTPSecurityCMSSigned {
-		// Read now, so a changed certificate file is caught here.
+	// Certificates and keys are read now, so a changed file is caught here.
+	var open custody.OFTPOpener
+	switch t.b.Security {
+	case store.OFTPSecurityCMSSigned:
 		certificate, err := secure.ReadOFTPCertificate(s.cfg.PartnerSigningCert, s.cfg.PartnerSigningPin)
 		if err != nil {
 			return err
 		}
-		signer = certificate
+		open = func(r io.Reader) (io.Reader, error) {
+			return secure.OpenCMSSigned(r, t.b.CipherSuite, certificate, t.b.SignerPin, s.now())
+		}
+	case store.OFTPSecurityCMSEncrypted:
+		certificate, err := secure.ReadOFTPCertificate(s.cfg.EERPCert, t.b.DecryptionPin)
+		if err != nil {
+			return err
+		}
+		key, err := secure.ReadSecret(s.cfg.EERPKey, secure.MaxAS2PrivateKey)
+		if err != nil {
+			return err
+		}
+		defer key.Close()
+		open = func(r io.Reader) (io.Reader, error) {
+			return secure.OpenCMSEnveloped(r, t.b.CipherSuite, certificate, key.Bytes, t.b.DecryptionPin, s.now())
+		}
 	}
-	staged, err := s.custody.StageOFTPSignedFile(ctx, s.scope, s.actor, t.b, signer, s.custody.MaxFile, data, finish)
+	staged, err := s.custody.StageOFTPEnvelopedFile(ctx, s.scope, s.actor, t.b, open, s.custody.MaxFile, data, finish)
 	var answer *oftp.Answer
 	switch {
 	case errors.As(err, &answer):
@@ -287,6 +313,8 @@ func (t *transfer) Receive(ctx context.Context, data io.Reader, finish func() er
 		return refuse(oftp.FileTooBig, "the file is larger than this station accepts")
 	case errors.Is(err, custody.ErrInput):
 		return refuse(oftp.FileUnspecified, "empty files are not accepted")
+	case errors.Is(err, custody.ErrOFTPDecryption):
+		return refuse(oftp.FileUnspecified, "the file cannot be decrypted with this station's certificate and the agreed cipher")
 	case errors.Is(err, custody.ErrOFTPSignature):
 		return refuse(oftp.FileUnspecified, "the file signature does not verify with the partner certificate in the agreement")
 	case errors.Is(err, custody.ErrOFTPEnvelope):
@@ -294,6 +322,9 @@ func (t *transfer) Receive(ctx context.Context, data io.Reader, finish func() er
 	case errors.Is(err, custody.ErrIntegrity):
 		return refuse(oftp.FileDuplicate, "different octets arrived earlier under this dataset name, date and time")
 	case err != nil:
+		// The session ends without an answer; say why for the operator
+		// (error classes only, never contents or references).
+		log.Printf("OFTP2 receive of virtual file %s from %s stopped: %v", t.b.Dataset, t.b.PartnerCode, err)
 		return err
 	}
 	b := t.b
@@ -305,6 +336,7 @@ func (t *transfer) Receive(ctx context.Context, data io.Reader, finish func() er
 	}
 	if err != nil {
 		transient(err)
+		log.Printf("OFTP2 receive of virtual file %s from %s not accepted: %v", t.b.Dataset, t.b.PartnerCode, err)
 	}
 	return err
 }

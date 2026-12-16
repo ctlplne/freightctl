@@ -44,7 +44,7 @@ func newIdentity(t *testing.T, dir, name string) identity {
 			t.Fatalf("openssl %v: %v %s", args, err, out)
 		}
 	}
-	run("req", "-x509", "-newkey", "rsa:3072", "-noenc", "-days", "1", "-subj", "/CN="+name, "-addext", "keyUsage=critical,digitalSignature",
+	run("req", "-x509", "-newkey", "rsa:3072", "-noenc", "-days", "1", "-subj", "/CN="+name, "-addext", "keyUsage=critical,digitalSignature,keyEncipherment",
 		"-addext", "basicConstraints=critical,CA:FALSE", "-keyout", name+".key", "-outform", "DER", "-out", name+".der")
 	run("pkcs8", "-topk8", "-nocrypt", "-in", name+".key", "-outform", "DER", "-out", name+".p8")
 	for _, f := range []string{name + ".key", name + ".der", name + ".p8"} {

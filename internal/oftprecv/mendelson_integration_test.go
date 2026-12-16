@@ -182,7 +182,10 @@ func TestOFTPReceiveFromStockMendelsonWithSignedEERPs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv, err := oftprecv.New(ctx, fx.service, fx.writerScope, fx.cfg)
+	// The station certificate also decrypts files encrypted to it.
+	mainCfg := fx.cfg
+	mainCfg.AcceptEncrypted = true
+	srv, err := oftprecv.New(ctx, fx.service, fx.writerScope, mainCfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,21 +224,31 @@ func TestOFTPReceiveFromStockMendelsonWithSignedEERPs(t *testing.T) {
 	csv := bytes.Repeat([]byte("ORDER;4711;2026-12-04;PART-0815;12;PCS\r\n"), 100000) // 3.9 MB
 	edi := []byte("UNA:+.? 'UNB+UNOC:3+PARTNER+FREIGHTCTL+261204:1530+1'UNH+1+DELFOR:D:96A:UN'BGM+241+4711+9'UNT+3+1'UNZ+1+1'")
 	runs := []struct {
-		name, signalg, compress string
-		suite                   int
-		files                   map[string][]byte
+		name, signalg, compress, encrypt, cipher string
+		suite                                    int
+		files                                    map[string][]byte
 	}{
-		{"SHA-256", "sha-256", "0", secure.OFTPSuiteAESSHA256, map[string][]byte{"ORDERS.CSV": csv, "DELFOR.EDI": edi}},
-		{"SHA-512", "sha-512", "0", secure.OFTPSuiteAESSHA512, map[string][]byte{"INVOICES.CSV": csv[:1<<20]}},
+		{"SHA-256", "sha-256", "0", "0", "aes256-cbc", secure.OFTPSuiteAESSHA256, map[string][]byte{"ORDERS.CSV": csv, "DELFOR.EDI": edi}},
+		{"SHA-512", "sha-512", "0", "0", "aes256-cbc", secure.OFTPSuiteAESSHA512, map[string][]byte{"INVOICES.CSV": csv[:1<<20]}},
 		// Compressed: mendelson sends a CMS CompressedData envelope; the
 		// signed EERP must carry the hash of that envelope as sent.
-		{"SHA-256 compressed", "sha-256", "1", secure.OFTPSuiteAESSHA256, map[string][]byte{"PACKED.CSV": csv, "PACKED.EDI": edi}},
+		{"SHA-256 compressed", "sha-256", "1", "0", "aes256-cbc", secure.OFTPSuiteAESSHA256, map[string][]byte{"PACKED.CSV": csv, "PACKED.EDI": edi}},
+		// Encrypted to freightctl's station certificate: AES-256 (suite
+		// 04) and 3DES with SHA-512 (suite 05).
+		{"AES-256 encrypted", "sha-256", "0", "1", "aes256-cbc", secure.OFTPSuiteAESSHA256, map[string][]byte{"SEALED.CSV": csv, "SEALED.EDI": edi}},
+		{"3DES encrypted", "sha-512", "0", "1", "3des", secure.OFTPSuite3DESSHA512, map[string][]byte{"LOCKED.CSV": csv[:1<<20]}},
 	}
 	accepted := 0
+	// FREIGHTCTL_OFTP2_RUNS=name,name runs only those (development only;
+	// qualification runs them all).
+	only := os.Getenv("FREIGHTCTL_OFTP2_RUNS")
 	for _, run := range runs {
+		if only != "" && !strings.Contains(","+only+",", ","+run.name+",") {
+			continue
+		}
 		before := accepted
 		r := runMendelson(t, ctx, network, addHost, port, map[string]string{"FREIGHTCTL_PASSWORD": password,
-			"FREIGHTCTL_CIPHER": "aes256-cbc", "FREIGHTCTL_SIGNALG": run.signalg, "FREIGHTCTL_COMPRESS": run.compress}, inputs, run.files)
+			"FREIGHTCTL_CIPHER": run.cipher, "FREIGHTCTL_SIGNALG": run.signalg, "FREIGHTCTL_COMPRESS": run.compress, "FREIGHTCTL_ENCRYPT": run.encrypt}, inputs, run.files)
 		t.Logf("%s run: exit %s\nmendelson transmissions:\n%s\nmendelson transfer log:\n%s", run.name, r.exit, r.runtime, r.transfers)
 		got := records()
 		accepted = len(got)
@@ -250,8 +263,13 @@ func TestOFTPReceiveFromStockMendelsonWithSignedEERPs(t *testing.T) {
 			if !rec.Binding.SignedEERP || rec.Binding.CipherSuite != run.suite || rec.Binding.PartnerCode != partner {
 				t.Fatalf("%s binding %+v", run.name, rec.Binding)
 			}
+			if encrypted := run.encrypt == "1"; encrypted != (rec.Binding.Profile == store.OFTPReceiveEncryptedProfile) ||
+				encrypted && (rec.Binding.Security != store.OFTPSecurityCMSEncrypted || rec.Binding.DecryptionPin != fx.eerp.pin ||
+					(run.suite <= 4) != (rec.Binding.FileHash == rec.Binding.TransmittedSHA256) || rec.Binding.TransmittedSize <= int64(len(want)) || rec.Binding.PayloadSHA256 != secure.Digest(want)) {
+				t.Fatalf("%s encryption binding %+v", run.name, rec.Binding)
+			}
 			if compressed := run.compress == "1"; compressed != (rec.Binding.Profile == store.OFTPReceiveCompressedProfile) ||
-				compressed != (rec.Binding.TransmittedSize > 0) || (compressed && (rec.Binding.TransmittedSize >= int64(len(want)) && len(want) > 4096 ||
+				compressed != (rec.Binding.TransmittedSize > 0 && run.encrypt == "0") || (compressed && (rec.Binding.TransmittedSize >= int64(len(want)) && len(want) > 4096 ||
 				rec.Binding.FileHash != rec.Binding.TransmittedSHA256 || rec.Binding.PayloadSHA256 != secure.Digest(want))) {
 				t.Fatalf("%s compression binding %+v", run.name, rec.Binding)
 			}
@@ -347,6 +365,18 @@ func TestOFTPReceiveFromStockMendelsonWithSignedEERPs(t *testing.T) {
 		t.Fatalf("a file signed by an unpinned key got in:\n%s", r.transfers)
 	}
 	t.Logf("unpinned signer run, mendelson transfer log:\n%s", tail(r.transfers, 30))
+
+	// A file encrypted to another certificate cannot be decrypted: refused
+	// after full receipt, nothing published.
+	stranger := newIdentity(t, dir, "stranger-station")
+	strangerDER, _ := os.ReadFile(stranger.certPath)
+	r = runMendelson(t, ctx, network, addHost, port, map[string]string{"FREIGHTCTL_PASSWORD": password, "FREIGHTCTL_CIPHER": "aes256-cbc",
+		"FREIGHTCTL_SIGNALG": "sha-256", "FREIGHTCTL_ENCRYPT": "1", "FREIGHTCTL_WAIT": "60"},
+		map[string][]byte{"tls.der": inputs["tls.der"], "eerp.der": strangerDER}, map[string][]byte{"MISADDRESSED.CSV": edi})
+	if len(records()) != accepted || strings.Contains(r.transfers, "Outbound transfer file deleted") || !strings.Contains(r.transfers, "rejected after full receipt") {
+		t.Fatalf("a file encrypted to another certificate got in:\n%s", r.transfers)
+	}
+	t.Logf("encrypted to another certificate, mendelson transfer log:\n%s", tail(r.transfers, 20))
 
 	// A station that sends the wrong password gets nothing in.
 	r = runMendelson(t, ctx, network, addHost, port, map[string]string{"FREIGHTCTL_PASSWORD": "WRONGPW", "FREIGHTCTL_WAIT": "60"},

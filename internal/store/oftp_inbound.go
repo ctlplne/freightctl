@@ -37,6 +37,16 @@ const OFTPReceiveSignedProfile = "freightctl-oftp2-receive-tls-cms-signed-v1"
 // OFTPSecurityCMSSigned names the signed profile's file service.
 const OFTPSecurityCMSSigned = "cms-signed"
 
+// OFTPReceiveEncryptedProfile is the exchange for a virtual file the
+// partner encrypted to this station (SFIDSEC 01, SFIDENV 1: CMS
+// EnvelopedData). It is decrypted with the station's own key (the EERP
+// certificate, which must allow key encipherment) as it arrives; custody
+// keeps the plaintext, the record names the envelope and the certificate.
+const OFTPReceiveEncryptedProfile = "freightctl-oftp2-receive-tls-cms-enveloped-v1"
+
+// OFTPSecurityCMSEncrypted names the encrypted profile's file service.
+const OFTPSecurityCMSEncrypted = "cms-encrypted"
+
 // OFTPInboundBinding is what one received virtual file means: the
 // delivery note (originator, destination, dataset name, the sender's date
 // and time stamp), how it travelled and where it is published. A resend of
@@ -69,6 +79,7 @@ type OFTPInboundBinding struct {
 	Compression       string `json:"file_compression,omitempty"`
 	Security          string `json:"file_security,omitempty"`
 	SignerPin         string `json:"file_signer_certificate_sha256,omitempty"`
+	DecryptionPin     string `json:"file_decryption_certificate_sha256,omitempty"`
 	TransmittedSize   int64  `json:"transmitted_size_bytes,omitempty"`
 	TransmittedSHA256 string `json:"transmitted_sha256,omitempty"`
 }

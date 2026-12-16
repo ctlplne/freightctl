@@ -64,8 +64,22 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
   The record keeps the envelope's size and SHA-256 (what a signed EERP
   hashes) and the certificate pin. Like a sealed letter: the seal is
   compared with the sender's known stamp before the letter goes in the
-  tray. Files both signed and compressed, and encrypted files, are still
-  refused.
+  tray.
+- Encrypted files (SFIDSEC `01` with SFIDENV `1`, profile
+  `freightctl-oftp2-receive-tls-cms-enveloped-v1`), when the agreement sets
+  `accept_encrypted_files`: the virtual file is a CMS EnvelopedData to this
+  station's certificate (the EERP certificate, which must then allow key
+  encipherment as well as digital signatures; one station certificate, as
+  OFTP2 stations commonly use). The content key must be transported to
+  that certificate (issuer and serial number) with RSA PKCS#1 v1.5, and
+  the content cipher must be the suite's: 3DES-CBC for 03 and 05,
+  AES-256-CBC for 04 and 06. freightctl decrypts as the octets arrive and
+  keeps the plaintext; the padding and the envelope's end are checked
+  before anything is sealed, and every failure (another recipient,
+  another cipher, damage) gets the same EFNA 99. The record keeps the
+  envelope's size and SHA-256 and the certificate pin. Like a locked
+  courier bag opened with the station's own key. Files that combine
+  signing, compression and encryption are still refused.
 - A signed EERP (SFIDSIGN `Y`) is answered with cipher suites 03 to 06:
   SHA-256 for 03 and 04, SHA-512 for 05 and 06. Suites 01 and 02 (SHA-1)
   and 07 (SHA3) are refused before any octet travels.
@@ -81,6 +95,7 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
 | File for another station, from another originator | SFNA 02 or 03 | Records a refused file |
 | Records (F, V), encrypted, signed without a pinned partner certificate (or signed and compressed), enveloped otherwise, or compressed without a CMS envelope | SFNA 04, 16, 19 or 18 | Records a refused file |
 | Signed file whose signature does not verify with the pinned certificate | EFNA 99 after the last octet | Records a failed file |
+| Encrypted file this station cannot decrypt (another certificate or cipher, damaged) | EFNA 99 after the last octet | Records a failed file |
 | Compressed file whose CMS envelope or ZLIB stream is damaged | EFNA 99 after the last octet | Records a failed file |
 | Signed EERP with suite 00, 01, 02 or 07 | SFNA 15 | Records a refused file |
 | Announced size above the file limit | SFNA 06 | Records a refused file |
@@ -167,7 +182,8 @@ secret values.
   "credit": 64,
   "max_concurrent": 2,
   "partner_signing_certificate_reference": "/etc/freightctl/oftp-partner-sign.der",
-  "partner_signing_certificate_sha256": "<sha256 of that certificate file>"
+  "partner_signing_certificate_sha256": "<sha256 of that certificate file>",
+  "accept_encrypted_files": true
 }
 ```
 

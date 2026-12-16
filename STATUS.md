@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F738](docs/qualification/evidence/F738-oftp2-receive-encrypted.json) opens
+locked courier bags: a partner may encrypt OFTP2 files to freightctl's station
+certificate; freightctl opens them with its own key as they arrive and shelves
+the contents only if every lock and seam checks out.
+
 [F737](docs/qualification/evidence/F737-oftp2-send-signed.json) seals outgoing
 OFTP2 files with freightctl's own stamp, one the partner already holds a copy
 of; mendelson checked the seal and kept the exact letter.
