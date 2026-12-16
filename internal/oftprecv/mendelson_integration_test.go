@@ -40,6 +40,17 @@ type mendelsonRun struct {
 
 func runMendelson(t *testing.T, ctx context.Context, network, addHost string, port int, env map[string]string, inputs map[string][]byte, files map[string][]byte) mendelsonRun {
 	t.Helper()
+	return runMendelsonSigned(t, ctx, network, addHost, port, env, inputs, files, nil)
+}
+
+// runMendelsonSigned runs a station that signs its files: once it has
+// published its new signing certificate, pin is called with it before the
+// station may send.
+func runMendelsonSigned(t *testing.T, ctx context.Context, network, addHost string, port int, env map[string]string, inputs map[string][]byte, files map[string][]byte, pin func(certificate []byte)) mendelsonRun {
+	t.Helper()
+	if pin != nil {
+		env["FREIGHTCTL_SIGN"] = "1"
+	}
 	container := "freightctl-oftp2-mendelson-" + secure.NewID()[:8]
 	args := []string{"run", "-d", "--name", container, "--network", network, "--add-host", addHost,
 		"--memory", "1g", "--cpus", "1", "--pids-limit", "512",
@@ -68,6 +79,24 @@ func runMendelson(t *testing.T, ctx context.Context, network, addHost string, po
 		put("/work/files/"+name, data)
 	}
 	put("/work/ready", nil)
+	if pin != nil {
+		for i := 0; ; i++ {
+			if _, err := docker(ctx, nil, "exec", container, "test", "-f", "/out/signing-ready"); err == nil {
+				break
+			}
+			if i > 600 {
+				logs, _ := docker(context.Background(), nil, "logs", "--tail", "40", container)
+				t.Fatalf("mendelson never published its signing certificate:\n%s", logs)
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		certificate, err := exec.CommandContext(ctx, "docker", "exec", container, "cat", "/out/partner-sign.der").Output()
+		if err != nil || len(certificate) == 0 {
+			t.Fatalf("signing certificate: %v", err)
+		}
+		pin(certificate)
+		put("/work/go", nil)
+	}
 	wait, cancel := context.WithTimeout(ctx, 6*time.Minute)
 	defer cancel()
 	exit, err := docker(wait, nil, "wait", container)
@@ -247,8 +276,80 @@ func TestOFTPReceiveFromStockMendelsonWithSignedEERPs(t *testing.T) {
 		}
 	}
 
+	// Signed files (SFIDSEC 02): a second listener whose agreement pins the
+	// station's new signing certificate. freightctl verifies the signature
+	// after the last octet, before publishing, and keeps the signed content.
+	signedListener := func() (int, func(cfg oftprecv.Config)) {
+		tcp, err := net.Listen("tcp", host+":0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		listener, err := secure.NewOFTPListener(tcp, filepath.Join(dir, "tls.pem"), filepath.Join(dir, "tls.key"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { listener.Close() })
+		return tcp.Addr().(*net.TCPAddr).Port, func(cfg oftprecv.Config) {
+			srv, err := oftprecv.New(ctx, fx.service, fx.writerScope, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			go srv.Serve(serving, listener)
+		}
+	}
+	pinned := func(certificate []byte) oftprecv.Config {
+		path := filepath.Join(dir, "partner-sign-"+secure.NewID()[:8]+".der")
+		if err := os.WriteFile(path, certificate, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg := fx.cfg
+		cfg.PartnerSigningCert, cfg.PartnerSigningPin = path, secure.Digest(certificate)
+		return cfg
+	}
+	signedPort, serveSigned := signedListener()
+	signedFiles := map[string][]byte{"SIGNED.CSV": csv, "SIGNED.EDI": edi}
+	before := accepted
+	r := runMendelsonSigned(t, ctx, network, addHost, signedPort, map[string]string{"FREIGHTCTL_PASSWORD": password, "FREIGHTCTL_CIPHER": "aes256-cbc",
+		"FREIGHTCTL_SIGNALG": "sha-256"}, inputs, signedFiles, func(certificate []byte) { serveSigned(pinned(certificate)) })
+	t.Logf("signed run: exit %s\nmendelson transfer log:\n%s", r.exit, tail(r.transfers, 40))
+	got := records()
+	accepted = len(got)
+	if accepted-before != len(signedFiles) {
+		t.Fatalf("signed run: freightctl accepted %d files, want %d\n%s", accepted-before, len(signedFiles), tail(r.console, 60))
+	}
+	for _, rec := range got {
+		want, ok := signedFiles[rec.Binding.Dataset]
+		if !ok {
+			continue
+		}
+		if rec.Binding.Profile != store.OFTPReceiveSignedProfile || rec.Binding.Security != store.OFTPSecurityCMSSigned || rec.Binding.SignerPin == "" ||
+			rec.Binding.FileHash != rec.Binding.TransmittedSHA256 || rec.Binding.PayloadSHA256 != secure.Digest(want) || rec.Binding.TransmittedSize <= int64(len(want)) {
+			t.Fatalf("signed binding %+v", rec.Binding)
+		}
+		if stored := fx.stored(t, rec.Binding.Key()); !bytes.Equal(stored, want) {
+			t.Fatalf("signed: %s stored %d octets, want %d", rec.Binding.Dataset, len(stored), len(want))
+		}
+	}
+	for _, verdict := range []string{"Acknowledgement signature (EERP) verified successfully",
+		"The computed hash value of the transmitted data matches the received hash value", "Outbound transfer file deleted"} {
+		if n := strings.Count(r.transfers, verdict); n != len(signedFiles) {
+			t.Fatalf("signed run: mendelson logged %q %d times for %d files\n%s", verdict, n, len(signedFiles), r.transfers)
+		}
+	}
+	// The same station signing with a key the agreement does not pin gets
+	// nothing in: the signature is checked against the pinned certificate,
+	// never one the envelope brings along.
+	wrongPort, serveWrong := signedListener()
+	eerpCertificate, _ := os.ReadFile(fx.eerp.certPath)
+	r = runMendelsonSigned(t, ctx, network, addHost, wrongPort, map[string]string{"FREIGHTCTL_PASSWORD": password, "FREIGHTCTL_CIPHER": "aes256-cbc",
+		"FREIGHTCTL_SIGNALG": "sha-256", "FREIGHTCTL_WAIT": "60"}, inputs, map[string][]byte{"FORGED.CSV": edi}, func([]byte) { serveWrong(pinned(eerpCertificate)) })
+	if len(records()) != accepted || strings.Contains(r.transfers, "Outbound transfer file deleted") {
+		t.Fatalf("a file signed by an unpinned key got in:\n%s", r.transfers)
+	}
+	t.Logf("unpinned signer run, mendelson transfer log:\n%s", tail(r.transfers, 30))
+
 	// A station that sends the wrong password gets nothing in.
-	r := runMendelson(t, ctx, network, addHost, port, map[string]string{"FREIGHTCTL_PASSWORD": "WRONGPW", "FREIGHTCTL_WAIT": "60"},
+	r = runMendelson(t, ctx, network, addHost, port, map[string]string{"FREIGHTCTL_PASSWORD": "WRONGPW", "FREIGHTCTL_WAIT": "60"},
 		inputs, map[string][]byte{"REFUSED.CSV": edi})
 	if len(records()) != accepted {
 		t.Fatalf("a wrong password got a file in:\n%s", r.transfers)

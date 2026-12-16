@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "F735",
+  "observed_at": "2026-12-16",
+  "base_candidate": "3db7808",
+  "qualification_claim": false,
+  "scope": "OFTP2 receive of signed virtual files (P-OFTP2-RECEIVE): SFIDSEC 02 with SFIDENV 1 is accepted as profile freightctl-oftp2-receive-tls-cms-signed-v1 when the agreement pins the partner's signing certificate; a streaming CMS SignedData verifier in internal/crypto hashes the content as it arrives and checks the one signer against the pinned certificate after the last octet, before sealing; migration 120 records the envelope size, SHA-256 and signer pin.",
+  "first_failures": [],
+  "contract": "Envelope: ContentInfo{id-signedData, [0]{SignedData{version 1 or 3, digestAlgorithms, EncapsulatedContentInfo{id-data, [0]{OCTET STRING}}, optional [0] certificates and [1] CRLs (ignored), signerInfos SET of exactly one SignerInfo}}} in DER or BER, nothing after it. SignerInfo: issuerAndSerialNumber of the pinned certificate (current, digitalSignature), digestAlgorithm of the SFIDCIPH suite (SHA-256 for 03/04, SHA-512 for 05/06), signed attributes with exactly one content-type id-data and one message-digest equal to the streamed digest, signatureAlgorithm rsaEncryption or sha256/512WithRSAEncryption, RSA PKCS#1 v1.5 signature over the DER SET of the attributes, no unsigned attributes. The certificate file is read and checked against its pin per file. Failure after the last octet: data phase finished, EFNA 99, nothing sealed or published. Signed and compressed together, and encrypted files, are still refused (SFNA 19/16).",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 120 migrations; real custody; stock mendelson opensource OFTP2 1.1b53 (SHA-256 pinned release, BouncyCastle 1.83) in task-owned containers over TLS 1.3. No inference.",
+    "journey": "TestOFTPReceiveFromStockMendelsonWithSignedEERPs, PASS in 478.3 s: the uncompressed SHA-256 and SHA-512 runs and the compressed run as in F734, then a signed run: mendelson published its new RSA-3072 signing certificate, the test pinned it in a second agreement, mendelson logged '[Preprocessing/Digital signature] Signing transfer data' and sent a 4,000,000-octet CSV and a 106-octet EDIFACT file; freightctl stored both contents byte for byte under the signed profile (envelope larger than the content, file_hash equal to the envelope's SHA-256, signer pin recorded) and mendelson verified each signed EERP's signature and hash; then the same kind of station signing with a key the agreement did not pin was refused after full receipt ('rejected after full receipt by the remote partner [EFNA \"Unspecified reason\"]') and nothing was published; the wrong-password run still got nothing in.",
+    "log": {
+      "sha256": "0e3c869b8fbe17fbed84e5860a4f01971e7427e842f7605806d40c2a5dcf5f68",
+      "bytes": 60887
+    },
+    "unit": "internal/crypto TestOpenCMSSignedVerifiesThePinnedSignerAfterTheLastOctet (SHA-256 and SHA-512: another signer, other pin, changed content, other suite, trailing octets, truncation, compressed data instead).",
+    "affected": "gofmt and go vet clean; -race unit tests for internal/crypto, internal/custody, internal/store and internal/oftp pass; store migration tests pass with migration 120. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Receive only; signed or compressed but not both; no CMS-encrypted files; RSA PKCS#1 v1.5 signers only (no RSA-PSS or ECDSA); certificate revocation is not checked (pinning is the trust decision); record formats F and V, restart, NERPs and clearing centres remain; one stock peer. No publication, deployment or inference."
+}

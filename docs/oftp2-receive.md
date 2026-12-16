@@ -50,6 +50,22 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
   parcel: the shelf holds the unpacked goods, and the receipt names the
   pack as it arrived. Any other envelope, a damaged ZLIB stream or octets
   after the envelope are refused once the partner has finished sending.
+- Signed files (SFIDSEC `02` with SFIDENV `1`, profile
+  `freightctl-oftp2-receive-tls-cms-signed-v1`), when the agreement pins the
+  partner's signing certificate: the virtual file is a CMS SignedData that
+  carries the file. freightctl streams the content into custody while
+  hashing it, and only after the last octet checks the one signer: issued
+  to exactly the pinned certificate (current, digital signature allowed),
+  the digest of the file's cipher suite (SHA-256 for 03/04, SHA-512 for
+  05/06), signed attributes naming id-data and the digest of exactly what
+  arrived, and an RSA PKCS#1 v1.5 signature over them. Certificates inside
+  the envelope are ignored. Only then is the file sealed and published; a
+  signature that does not verify gets EFNA 99 and nothing is published.
+  The record keeps the envelope's size and SHA-256 (what a signed EERP
+  hashes) and the certificate pin. Like a sealed letter: the seal is
+  compared with the sender's known stamp before the letter goes in the
+  tray. Files both signed and compressed, and encrypted files, are still
+  refused.
 - A signed EERP (SFIDSIGN `Y`) is answered with cipher suites 03 to 06:
   SHA-256 for 03 and 04, SHA-512 for 05 and 06. Suites 01 and 02 (SHA-1)
   and 07 (SHA3) are refused before any octet travels.
@@ -63,7 +79,8 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
 | Wrong code, wrong password | ESID 03 or 04, session ends | Records a failed connection |
 | Partner wants to receive only, OFTP 1.x, secure authentication | ESID 10 or 12 | Records a failed connection |
 | File for another station, from another originator | SFNA 02 or 03 | Records a refused file |
-| Records (F, V), encrypted, signed, enveloped without compression, or compressed without a CMS envelope | SFNA 04, 16, 19 or 18 | Records a refused file |
+| Records (F, V), encrypted, signed without a pinned partner certificate (or signed and compressed), enveloped otherwise, or compressed without a CMS envelope | SFNA 04, 16, 19 or 18 | Records a refused file |
+| Signed file whose signature does not verify with the pinned certificate | EFNA 99 after the last octet | Records a failed file |
 | Compressed file whose CMS envelope or ZLIB stream is damaged | EFNA 99 after the last octet | Records a failed file |
 | Signed EERP with suite 00, 01, 02 or 07 | SFNA 15 | Records a refused file |
 | Announced size above the file limit | SFNA 06 | Records a refused file |
@@ -148,7 +165,9 @@ secret values.
   "eerp_certificate_sha256": "<sha256 of that certificate file>",
   "buffer_size": 4096,
   "credit": 64,
-  "max_concurrent": 2
+  "max_concurrent": 2,
+  "partner_signing_certificate_reference": "/etc/freightctl/oftp-partner-sign.der",
+  "partner_signing_certificate_sha256": "<sha256 of that certificate file>"
 }
 ```
 
@@ -157,8 +176,10 @@ secret values.
 - The station password file holds the password freightctl sends in its own
   SSID (1 to 8 upper-case letters or digits). The partner's password is
   pinned as `printf %s PASSWORD | sha256sum`.
-- The three references are distinct absolute paths. The certificate is
-  DER, the key PKCS#8 DER.
+- The references are distinct absolute paths. The certificates are DER,
+  the key PKCS#8 DER. The partner signing certificate (owner-only, like the
+  others) is optional; without it signed files are refused (SFNA 19). It is
+  read and checked against its pin for every signed file.
 - `buffer_size` (128 to 99999), `credit` (1 to 999) and `max_concurrent` (1
   to 8, default 2) bound one session's memory and the number of sessions;
   a call beyond `max_concurrent` is closed before the greeting.

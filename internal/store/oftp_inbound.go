@@ -27,6 +27,16 @@ const OFTPReceiveCompressedProfile = "freightctl-oftp2-receive-tls-cms-zlib-v1"
 // OFTPCompressionCMSZlib names the compressed profile's file service.
 const OFTPCompressionCMSZlib = "cms-zlib"
 
+// OFTPReceiveSignedProfile is the exchange for a virtual file the partner
+// signed (SFIDSEC 02, SFIDENV 1: CMS SignedData carrying the file). The
+// signature is verified with the partner's certificate pinned in the
+// agreement before the file is published; custody keeps the signed
+// content, the record names the envelope and the signer pin.
+const OFTPReceiveSignedProfile = "freightctl-oftp2-receive-tls-cms-signed-v1"
+
+// OFTPSecurityCMSSigned names the signed profile's file service.
+const OFTPSecurityCMSSigned = "cms-signed"
+
 // OFTPInboundBinding is what one received virtual file means: the
 // delivery note (originator, destination, dataset name, the sender's date
 // and time stamp), how it travelled and where it is published. A resend of
@@ -57,6 +67,8 @@ type OFTPInboundBinding struct {
 	// Compressed profile only: the file service and the transmitted
 	// envelope (learned while the octets arrive).
 	Compression       string `json:"file_compression,omitempty"`
+	Security          string `json:"file_security,omitempty"`
+	SignerPin         string `json:"file_signer_certificate_sha256,omitempty"`
 	TransmittedSize   int64  `json:"transmitted_size_bytes,omitempty"`
 	TransmittedSHA256 string `json:"transmitted_sha256,omitempty"`
 }

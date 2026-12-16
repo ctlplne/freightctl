@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F735](docs/qualification/evidence/F735-oftp2-receive-signed.json) checks wax
+seals: a signed OFTP2 file is compared with the partner's known stamp (the
+pinned certificate) after its last octet and before it reaches the shelf;
+stock mendelson's signed files went in, a forged seal was turned away.
+
 [F734](docs/qualification/evidence/F734-oftp2-receive-compressed.json) opens
 vacuum-packed parcels: an OFTP2 partner may now send files compressed in a
 CMS envelope; freightctl unpacks them as they arrive, shelves the original,

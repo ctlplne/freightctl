@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"regexp"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
@@ -36,8 +37,10 @@ func validOFTPInboundBinding(b store.OFTPInboundBinding, actor string) bool {
 	signed := b.SignedEERP && secure.OFTPFileHash(b.CipherSuite) != nil && digestPattern.MatchString(b.EERPPin) ||
 		!b.SignedEERP && b.EERPPin == "" && b.FileHash == ""
 	return err == nil && target == b.Target && target != "/" && !vpath.ControlPath(target) && store.ValidID(actor) &&
-		(b.Profile == store.OFTPReceiveProfile && b.Compression == "" && b.TransmittedSize == 0 && b.TransmittedSHA256 == "" ||
-			b.Profile == store.OFTPReceiveCompressedProfile && b.Compression == store.OFTPCompressionCMSZlib) && code(b.StationCode) && code(b.PartnerCode) && b.StationCode != b.PartnerCode &&
+		(b.Profile == store.OFTPReceiveProfile && b.Compression == "" && b.Security == "" && b.SignerPin == "" && b.TransmittedSize == 0 && b.TransmittedSHA256 == "" ||
+			b.Profile == store.OFTPReceiveCompressedProfile && b.Compression == store.OFTPCompressionCMSZlib && b.Security == "" && b.SignerPin == "" ||
+			b.Profile == store.OFTPReceiveSignedProfile && b.Compression == "" && b.Security == store.OFTPSecurityCMSSigned && digestPattern.MatchString(b.SignerPin)) &&
+		code(b.StationCode) && code(b.PartnerCode) && b.StationCode != b.PartnerCode &&
 		b.Originator == b.PartnerCode && b.Destination == b.StationCode && oftpString.MatchString(b.Dataset) &&
 		len(b.Date) == 8 && len(b.Time) == 10 && (b.Format == "U" || b.Format == "T") && len(b.Description) <= 999 &&
 		(b.UserData == "" || len(b.UserData) <= 8 && oftpString.MatchString(b.UserData)) &&
@@ -99,6 +102,11 @@ type OFTPStaged struct {
 // ZLIB stream is damaged; the partner has finished sending it.
 var ErrOFTPEnvelope = errors.New("the OFTP virtual file's CMS compressed envelope is damaged")
 
+// ErrOFTPSignature reports a signed virtual file whose CMS SignedData is
+// malformed or does not verify with the pinned partner certificate; the
+// partner has finished sending it.
+var ErrOFTPSignature = errors.New("the OFTP virtual file's signature does not verify with the pinned partner certificate")
+
 type countingReader struct {
 	r io.Reader
 	n int64
@@ -116,6 +124,17 @@ func (c *countingReader) Read(p []byte) (int, error) {
 // an earlier attempt already sealed the object, this transmission must
 // carry exactly the same octets (ErrIntegrity otherwise).
 func (s *Service) StageOFTPFile(ctx context.Context, scope store.Scope, actor string, b store.OFTPInboundBinding, bound int64, data io.Reader, finish func() error) (*OFTPStaged, error) {
+	return s.StageOFTPSignedFile(ctx, scope, actor, b, nil, bound, data, finish)
+}
+
+// StageOFTPSignedFile is StageOFTPFile with the partner's signing
+// certificate (its SHA-256 is the binding's signer pin) for the signed
+// profile; the signature is verified after the last octet and before the
+// object is sealed.
+func (s *Service) StageOFTPSignedFile(ctx context.Context, scope store.Scope, actor string, b store.OFTPInboundBinding, signer []byte, bound int64, data io.Reader, finish func() error) (*OFTPStaged, error) {
+	if (b.Security == store.OFTPSecurityCMSSigned) != (signer != nil) {
+		return nil, ErrInput
+	}
 	if !validOFTPInboundBinding(b, actor) || b.PayloadSHA256 != "" || b.FileHash != "" || b.TransmittedSize != 0 || b.TransmittedSHA256 != "" ||
 		s.Disk == nil || bound < 1 || bound > s.MaxFile {
 		return nil, ErrInput
@@ -130,9 +149,10 @@ func (s *Service) StageOFTPFile(ctx context.Context, scope store.Scope, actor st
 		staged := &OFTPStaged{}
 		var n int64
 		var err error
-		if b.Compression == store.OFTPCompressionCMSZlib {
+		if b.Compression == store.OFTPCompressionCMSZlib || b.Security == store.OFTPSecurityCMSSigned {
 			// The signed EERP hashes the transmitted envelope; custody keeps
-			// the decompressed original. Both are bounded by the file limit.
+			// the unpacked original (decompressed, or the signed content
+			// once its signature verified). Both are bounded by the limit.
 			transmitted := secure.NewDigest()
 			hashes := []io.Writer{transmitted}
 			if suite != nil {
@@ -141,11 +161,21 @@ func (s *Service) StageOFTPFile(ctx context.Context, scope store.Scope, actor st
 			wire := &countingReader{r: io.LimitReader(data, bound+1)}
 			tee := io.TeeReader(wire, io.MultiWriter(hashes...))
 			var original io.Reader
-			if original, err = secure.OpenCMSCompressed(tee); err == nil {
+			if b.Security == store.OFTPSecurityCMSSigned {
+				original, err = secure.OpenCMSSigned(tee, b.CipherSuite, signer, b.SignerPin, time.Now())
+			} else {
+				original, err = secure.OpenCMSCompressed(tee)
+			}
+			if err == nil {
 				n, err = io.Copy(io.MultiWriter(w, digest), io.LimitReader(original, bound+1))
 			}
 			if err == nil && n > bound {
 				err = ErrCapacity
+			}
+			if errors.Is(err, secure.ErrCMSSigned) && wire.n <= bound {
+				if _, drain := io.Copy(io.Discard, tee); drain == nil && wire.n <= bound && finish() == nil {
+					return nil, ErrOFTPSignature
+				}
 			}
 			if errors.Is(err, secure.ErrCMSCompressed) && wire.n <= bound {
 				// Let the partner finish sending, then refuse the file
@@ -221,7 +251,7 @@ func (s *Service) StageOFTPFile(ctx context.Context, scope store.Scope, actor st
 // record in one transaction. It reports whether the file had already been
 // accepted (a concurrent session, or a retry after an unanswered EFPA).
 func (s *Service) AcceptOFTP(ctx context.Context, scope store.Scope, actor string, b store.OFTPInboundBinding, size int64) (string, bool, error) {
-	compressed := b.Compression == store.OFTPCompressionCMSZlib
+	compressed := b.Compression == store.OFTPCompressionCMSZlib || b.Security == store.OFTPSecurityCMSSigned
 	if !validOFTPInboundBinding(b, actor) || !digestPattern.MatchString(b.PayloadSHA256) || s.Disk == nil || size < 1 || size > s.MaxFile ||
 		b.SignedEERP == (b.FileHash == "") || compressed != (b.TransmittedSize > 0 && digestPattern.MatchString(b.TransmittedSHA256)) {
 		return "", false, ErrInput

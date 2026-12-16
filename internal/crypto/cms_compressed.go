@@ -24,6 +24,7 @@ var (
 type berStream struct {
 	r   *bufio.Reader
 	pos int64
+	rec *bytes.Buffer // when set, every octet read is also recorded
 }
 
 type berHeader struct {
@@ -42,6 +43,9 @@ func (s *berStream) byte() (byte, error) {
 		return 0, err
 	}
 	s.pos++
+	if s.rec != nil {
+		s.rec.WriteByte(c)
+	}
 	return c, nil
 }
 
