@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -135,7 +136,7 @@ type session struct {
 	mail     bool
 	from     string
 	route    string
-	secureTo string
+	secureTo []string
 	// Bad commands and failed sign-ins end the session after a few tries.
 	errors, authFailures int
 }
@@ -212,7 +213,7 @@ func (ss *session) run(ctx context.Context) {
 				err = ss.reply(501, "5.5.4", "domain required")
 				break
 			}
-			ss.greet, ss.mail, ss.route, ss.secureTo = true, false, "", ""
+			ss.greet, ss.mail, ss.route, ss.secureTo = true, false, "", nil
 			if strings.ToUpper(verb) == "HELO" {
 				err = ss.reply(250, "", ss.s.cfg.Domain)
 				break
@@ -228,7 +229,7 @@ func (ss *session) run(ctx context.Context) {
 		case "DATA":
 			err = ss.data(ctx, arg)
 		case "RSET":
-			ss.mail, ss.route, ss.secureTo = false, "", ""
+			ss.mail, ss.route, ss.secureTo = false, "", nil
 			err = ss.reply(250, "2.0.0", "reset")
 		case "NOOP":
 			err = ss.reply(250, "2.0.0", "ok")
@@ -371,7 +372,7 @@ func (ss *session) mailFrom(arg string) error {
 			return ss.reply(555, "5.5.4", "unsupported MAIL parameter")
 		}
 	}
-	ss.mail, ss.route, ss.secureTo, ss.from = true, "", "", address
+	ss.mail, ss.route, ss.secureTo, ss.from = true, "", nil, address
 	if local, domain, ok := strings.Cut(address, "@"); ok {
 		ss.from = local + "@" + strings.ToLower(domain)
 	}
@@ -389,17 +390,26 @@ func (ss *session) rcptTo(arg string) error {
 	if !ok || len(params) != 0 {
 		return ss.reply(501, "5.1.3", "bad recipient address syntax")
 	}
-	if ss.route != "" || ss.secureTo != "" {
+	local, domain, ok := strings.Cut(address, "@")
+	outside := ok && ss.s.cfg.SecureMail != nil && !strings.EqualFold(domain, ss.s.cfg.Domain)
+	// A drop takes one recipient; secure mail takes several outside
+	// recipients; the two never share a message.
+	if ss.route != "" || !outside && len(ss.secureTo) > 0 {
 		return ss.reply(452, "4.5.3", "one recipient per message; send the rest separately")
 	}
-	local, domain, ok := strings.Cut(address, "@")
-	if ok && ss.s.cfg.SecureMail != nil && !strings.EqualFold(domain, ss.s.cfg.Domain) {
+	if outside {
 		to, verdict := ss.secureRecipient(address)
 		if verdict != nil {
 			ss.s.log.Warn("secure mail recipient refused", "event", "secure_mail_refused", "session", ss.id, "reason", verdict.reason)
 			return ss.refused(verdict)
 		}
-		ss.secureTo = to
+		if slices.Contains(ss.secureTo, to) {
+			return ss.reply(250, "2.1.5", "secure mail recipient already named")
+		}
+		if len(ss.secureTo) >= maxSecureRecipients {
+			return ss.reply(452, "4.5.3", "at most 8 secure mail recipients per message; send the rest separately")
+		}
+		ss.secureTo = append(ss.secureTo, to)
 		return ss.reply(250, "2.1.5", "secure mail recipient ok")
 	}
 	if _, known := ss.s.routes[strings.ToLower(local)]; !ok || !known || !strings.EqualFold(domain, ss.s.cfg.Domain) {
@@ -430,7 +440,7 @@ func (ss *session) data(ctx context.Context, arg string) error {
 	if strings.TrimSpace(arg) != "" {
 		return ss.reply(501, "5.5.4", "DATA takes no argument")
 	}
-	if ss.route == "" && ss.secureTo == "" {
+	if ss.route == "" && len(ss.secureTo) == 0 {
 		return ss.reply(503, "5.5.1", "RCPT first")
 	}
 	if !take(ss.s.receiving) {
@@ -439,7 +449,7 @@ func (ss *session) data(ctx context.Context, arg string) error {
 	}
 	defer func() { <-ss.s.receiving }()
 	route, secureTo := ss.route, ss.secureTo
-	ss.mail, ss.route, ss.secureTo = false, "", ""
+	ss.mail, ss.route, ss.secureTo = false, "", nil
 	if err := ss.reply(354, "", "end data with <CRLF>.<CRLF>"); err != nil {
 		return err
 	}
@@ -452,7 +462,7 @@ func (ss *session) data(ctx context.Context, arg string) error {
 		return err
 	}
 	defer secure.Clear(raw)
-	if verdict == nil && secureTo != "" {
+	if verdict == nil && len(secureTo) > 0 {
 		var m *message
 		if m, verdict = parseMessage(raw, ss.s.cfg.MaxAttachments, ss.s.custody.MaxFile); verdict == nil {
 			sctx, cancel := context.WithTimeout(ctx, secureSendWindow)

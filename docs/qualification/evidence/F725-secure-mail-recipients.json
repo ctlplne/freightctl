@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "F725",
+  "observed_at": "2026-12-16",
+  "base_candidate": "8cfc623",
+  "qualification_claim": false,
+  "scope": "Several recipients per secure-mail message (H-OUTLOOK): up to 8 allowlisted outside recipients per SMTP transaction. The attachments are kept once per message (identity: credential and Message-ID); each recipient gets its own links to that copy, its own notification, its own passcode receipt to the sender and its own attempt record. One DATA reply covers all recipients: any temporary failure is a 4xx for the message (resends skip recipients already sent), otherwise a permanent refusal is a 5xx listing who was not sent and who was.",
+  "first_failures": [
+    "The journey's nine-recipient step first expected the message to be refused; SMTP refuses only the ninth RCPT (452), and stock smtplib then sends to the eight accepted recipients and reports the refusal in its return value. The client now prints refused recipients and the step asserts the 452 for the ninth and sixteen relayed mails for the eight."
+  ],
+  "contract": "RCPT to an outside domain appends a recipient (duplicates answered 250 and ignored; a ninth answered 452 4.5.3); a drop address and outside recipients in one transaction get 452 4.5.3. Storage identity Digest(secure-mail.store.v1, actor, Message-ID) keeps one batch; attempt identity per recipient is unchanged (Digest(secure-mail.v1, actor, recipient, Message-ID)), so share keys, attempt sequences and the PostgreSQL guards are unchanged. Reply: all sent or already sent: 250 naming the batch and recipients; any 4xx: the first 4xx; otherwise the first 5xx; with several recipients the text adds (not sent: …; sent: …).",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.4 darwin/arm64); real PostgreSQL 16.15 (freightctl-postgres-v1) with all 114 migrations; real filesystem custody; stock /usr/bin/python3 3.9 smtplib and email as the client, the stock smtpd module behind stock homebrew nginx TLS 1.3 as the relay, stock curl for downloads. No containers, no inference.",
+    "journey": "TestSecureMailStockClientsSendLinksThroughAStockRelayAndWithdrawThemOnFailure (tags integration securemailpeer, -race), PASS: all earlier steps unchanged; new 6b: one message to Bob and Dan answered 250, the relay took a receipt and a notification for each (four mails), both recipients' links point at the same two kept files, and Dan downloaded the exact CSV with stock curl using his own link and passcode; 6c: Bob, nobody@ (refused by the relay) and Dan answered 550 naming nobody as not sent and Bob and Dan as sent, nobody's try recalled as relay_refused, and a resend mailed only one new passcode receipt (nobody's new try) and no recipient already sent; a ninth recipient refused at RCPT with 452 while the eight accepted ones were sent (sixteen mails).",
+    "log": {
+      "sha256": "63d1dbd02b285d23ec913939a57efd57025872d8283e6734c1a1d1318b767493",
+      "bytes": 246
+    },
+    "affected": "gofmt and go vet (plain and integration securemailpeer) clean; -race unit tests for internal/smtpd pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "At most 8 outside recipients per message. A partial permanent refusal is reported to the sender's client as a 550 even though other recipients were sent (SMTP has one answer per DATA); the text names both groups. Relay AUTH and STARTTLS relays, HTML bodies, a native Microsoft Outlook run, an Outlook add-in and the GoAnywhere comparison remain. No publication, deployment or inference."
+}

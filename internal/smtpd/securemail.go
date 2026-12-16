@@ -2,6 +2,7 @@ package smtpd
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -74,9 +75,19 @@ func (ss *session) secureRecipient(address string) (string, *refusal) {
 	return "", refuse(550, "5.7.1", "secure mail to this recipient domain is not allowed", "secure_recipient_domain")
 }
 
-// secureIdentity names one message from one credential to one recipient.
+// maxSecureRecipients bounds the outside recipients of one message.
+const maxSecureRecipients = 8
+
+// secureIdentity names one message from one credential to one recipient:
+// the attempt record and its links.
 func (ss *session) secureIdentity(recipient string, m *message) string {
 	return secure.Digest([]byte("secure-mail.v1\n" + ss.actor + "\n" + recipient + "\n" + m.id))
+}
+
+// secureStorage names one message from one credential: its attachments are
+// kept once, however many recipients get links to them.
+func (ss *session) secureStorage(m *message) string {
+	return secure.Digest([]byte("secure-mail.store.v1\n" + ss.actor + "\n" + m.id))
 }
 
 type issuedLink struct {
@@ -85,27 +96,64 @@ type issuedLink struct {
 	passcode string
 }
 
-// secureSend runs one secure-mail message: custody, links, the attempt
-// record, both mails through the relay, then the settlement.
-func (ss *session) secureSend(ctx context.Context, recipient string, m *message) (string, *refusal) {
+// secureSend runs one secure-mail message: the attachments are kept once,
+// then each recipient gets its own links, attempt record and mails. SMTP has
+// one answer for all recipients of a DATA, so a temporary failure for any
+// recipient is a 4xx (the client sends the message again, and recipients
+// already sent are recognised and skipped), and otherwise a permanent one is
+// a 5xx that names who was refused and who was sent.
+func (ss *session) secureSend(ctx context.Context, recipients []string, m *message) (string, *refusal) {
+	// The attachments are stored first, every time: a resend with the same
+	// Message-ID but different files is refused as a conflict here.
+	batch, _, _, _, files, verdict := ss.storeIn(ctx, ss.s.cfg.SecureMail.Folder, ss.secureStorage(m), m)
+	if verdict != nil {
+		return "", verdict
+	}
+	var sent, refused []string
+	var temporary, permanent *refusal
+	for _, to := range recipients {
+		v := ss.secureSendOne(ctx, to, m, batch, files)
+		switch {
+		case v == nil:
+			sent = append(sent, to)
+		case v.code/100 == 4:
+			refused = append(refused, to)
+			temporary = cmp.Or(temporary, v)
+		default:
+			refused = append(refused, to)
+			permanent = cmp.Or(permanent, v)
+		}
+	}
+	verdict = cmp.Or(temporary, permanent)
+	if verdict == nil {
+		return fmt.Sprintf("%d attachment(s) kept as %s; secure links sent to %s", len(files), batch, strings.Join(sent, ", ")), nil
+	}
+	if len(recipients) > 1 {
+		done := "none"
+		if len(sent) > 0 {
+			done = strings.Join(sent, ", ")
+		}
+		verdict = refuse(verdict.code, verdict.status, verdict.text+" (not sent: "+strings.Join(refused, ", ")+"; sent: "+done+")", verdict.reason)
+	}
+	return "", verdict
+}
+
+// secureSendOne sends one recipient its links: the attempt record, both
+// mails through the relay, then the settlement. A recipient already sent
+// (the client lost our 250) is skipped.
+func (ss *session) secureSendOne(ctx context.Context, recipient string, m *message, batch string, files []*store.File) *refusal {
 	cfg := ss.s.cfg.SecureMail
 	db := ss.s.custody.DB
 	identity := ss.secureIdentity(recipient, m)
 	prior, err := db.SecureMailAttempts(ctx, *ss.scope, identity)
 	if err != nil {
-		return "", storeRefusal(err)
-	}
-	// The attachments are stored first, every time: a resend with the same
-	// Message-ID but different files is refused as a conflict here.
-	batch, _, _, _, files, verdict := ss.storeIn(ctx, cfg.Folder, identity, m)
-	if verdict != nil {
-		return "", verdict
+		return storeRefusal(err)
 	}
 	for _, a := range prior {
 		switch a.State {
 		case "sent":
 			// The client lost our 250: the recipient already has links.
-			return fmt.Sprintf("secure links already sent to %s as %s", recipient, batch), nil
+			return nil
 		case "sending":
 			// An earlier try has not settled. While its send window is open
 			// another session may still be talking to the relay for it (the
@@ -114,7 +162,7 @@ func (ss *session) secureSend(ctx context.Context, recipient string, m *message)
 			// it can no longer be sending (the server stopped mid-send); its
 			// links may or may not have reached anyone, so withdraw them.
 			if !supersedable(a, time.Now()) || !ss.recallAttempt(ctx, a.ID, a.ShareIDs, "superseded") {
-				return "", refuse(451, "4.3.0", "an earlier try for this message is still settling, try again later", "secure_attempt_unsettled")
+				return refuse(451, "4.3.0", "an earlier try for this message is still settling, try again later", "secure_attempt_unsettled")
 			}
 		}
 	}
@@ -136,7 +184,7 @@ func (ss *session) secureSend(ctx context.Context, recipient string, m *message)
 		}
 		if err != nil {
 			withdraw("link_issue_failed")
-			return "", shareRefusal(err)
+			return shareRefusal(err)
 		}
 		links = append(links, issuedLink{share: issue.Share, secret: issue.Secret, passcode: issue.Passcode})
 		ids = append(ids, issue.Share.ID)
@@ -145,7 +193,7 @@ func (ss *session) secureSend(ctx context.Context, recipient string, m *message)
 	a, err := db.StartSecureMail(ctx, *ss.scope, identity, ss.from, recipient, notificationID, ids)
 	if err != nil {
 		withdraw("attempt_not_recorded")
-		return "", refuse(451, "4.3.0", "secure mail could not be recorded, try again later", "secure_attempt_unrecorded")
+		return refuse(451, "4.3.0", "secure mail could not be recorded, try again later", "secure_attempt_unrecorded")
 	}
 	now := time.Now().UTC()
 	notice := ss.notification(recipient, notificationID, m, links, now)
@@ -157,7 +205,7 @@ func (ss *session) secureSend(ctx context.Context, recipient string, m *message)
 		if !ss.recallAttempt(ctx, a.ID, ids, outcome) {
 			ss.s.log.Error("secure mail links not withdrawn", "event", "secure_mail_withdraw_failed", "session", ss.id, "attempt", a.ID)
 		}
-		return "", verdict
+		return verdict
 	}
 	if err = db.SettleSecureMail(ctx, *ss.scope, a.ID, "sent", "250 "+reply); err != nil {
 		// Both mails left; only our own record of it failed. The links work,
@@ -165,7 +213,7 @@ func (ss *session) secureSend(ctx context.Context, recipient string, m *message)
 		ss.s.log.Error("secure mail sent but not settled", "event", "secure_mail_settle_failed", "session", ss.id, "attempt", a.ID)
 	}
 	ss.s.log.Info("secure mail sent", "event", "secure_mail_sent", "session", ss.id, "attempt", a.ID, "links", len(links), "batch", batch)
-	return fmt.Sprintf("%d attachment(s) kept as %s; secure links sent to %s", len(links), batch, recipient), nil
+	return nil
 }
 
 func (ss *session) recallShare(ctx context.Context, id string) bool {

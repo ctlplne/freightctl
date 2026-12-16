@@ -67,7 +67,7 @@ from email.message import EmailMessage
 mode, host, port, cafile, user, sender, rcpt, msgid, spec = sys.argv[1:10]
 spec = json.loads(spec)
 m = EmailMessage()
-m["From"], m["To"], m["Subject"], m["Message-ID"] = sender, rcpt, spec["subject"], msgid
+m["From"], m["To"], m["Subject"], m["Message-ID"] = sender, ", ".join(rcpt.split(",")), spec["subject"], msgid
 m.set_content(spec["note"])
 for a in spec["files"]:
     data = open(a["path"], "rb").read()
@@ -82,9 +82,8 @@ s = smtplib.SMTP_SSL(host, int(port), context=ssl.create_default_context(cafile=
 s.ehlo("laptop.corp.example")
 s.login(user, token)
 try:
-    s.sendmail(sender, [rcpt], raw)
-    code, reply = 250, s.ehlo_resp
-    out = {"code": 250}
+    refused = s.sendmail(sender, rcpt.split(","), raw)
+    out = {"code": 250, "refused": {k: v[0] for k, v in refused.items()}}
 except smtplib.SMTPRecipientsRefused as e:
     code, reply = list(e.recipients.values())[0]
     out = {"code": code, "reply": reply.decode()}
@@ -622,6 +621,78 @@ func TestSecureMailStockClientsSendLinksThroughAStockRelayAndWithdrawThemOnFailu
 	}
 	if a = attempts("nobody@partner.example", msg3); len(a) != 1 || a[0].State != "recalled" || a[0].Outcome != "relay_refused" {
 		t.Fatalf("refused attempts: %+v", a)
+	}
+
+	// 6b. One message to two partners: the attachments are kept once, and
+	// each recipient gets its own links, mail and passcode receipt.
+	msg5 := "<q4-drawings-5@corp.example>"
+	before = len(relay.messages(t))
+	if v := send(good, alice, token.Bytes, "alice@corp.example", "bob@partner.example,dan@partner.example", msg5); v["code"] != float64(250) {
+		t.Fatalf("two recipients: %v", v)
+	}
+	got = relay.messages(t)[before:]
+	if len(got) != 4 {
+		t.Fatalf("two recipients: the relay took %d mails, want a receipt and a notification each", len(got))
+	}
+	sharedFiles := map[string]string{}
+	for _, to := range []string{"bob@partner.example", "dan@partner.example"} {
+		a := attempts(to, msg5)
+		if len(a) != 1 || a[0].State != "sent" || len(a[0].ShareIDs) != 2 {
+			t.Fatalf("%s attempts: %+v", to, a)
+		}
+		for i, id := range a[0].ShareIDs {
+			share, err := service.DB.ShareStatus(ctx, scope, id)
+			if err != nil || share.Recipient != to {
+				t.Fatalf("share %s: %+v %v", id, share, err)
+			}
+			if f, seen := sharedFiles[fmt.Sprint(i)]; seen && f != share.FileID {
+				t.Fatal("each recipient's link must point at the one kept copy")
+			}
+			sharedFiles[fmt.Sprint(i)] = share.FileID
+		}
+	}
+	var danNotice, danReceipt string
+	for _, g := range got {
+		_, body := decodedMail(t, g.raw)
+		switch {
+		case g.to[0] == "dan@partner.example":
+			danNotice = body
+		case g.to[0] == "alice@corp.example" && strings.Contains(body, "dan@partner.example"):
+			danReceipt = body
+		}
+	}
+	danLinks, danCodes := linksIn(danNotice), passcodesIn(danReceipt)
+	if len(danLinks) != 2 || len(danCodes) != 2 {
+		t.Fatalf("Dan's notification %d links, receipt %d passcodes", len(danLinks), len(danCodes))
+	}
+	if code, data := download(danLinks[1].tenant, danLinks[1].partner, danLinks[1].share, danLinks[1].secret, danCodes[danLinks[1].share]); code != 200 || !bytes.Equal(data, csv) {
+		t.Fatalf("Dan's download: %d", code)
+	}
+
+	// 6c. Three recipients, one of whom the relay refuses: 550 naming who
+	// was refused and who was sent; a resend mails no one already sent.
+	msg6 := "<q4-drawings-6@corp.example>"
+	before = len(relay.messages(t))
+	v := send(good, alice, token.Bytes, "alice@corp.example", "bob@partner.example,nobody@partner.example,dan@partner.example", msg6)
+	if reply := fmt.Sprint(v["reply"]); v["code"] != float64(550) || !strings.Contains(reply, "not sent: nobody@partner.example") || !strings.Contains(reply, "sent: bob@partner.example, dan@partner.example") {
+		t.Fatalf("partial refusal: %v", v)
+	}
+	if a := attempts("nobody@partner.example", msg6); len(a) != 1 || a[0].State != "recalled" || a[0].Outcome != "relay_refused" {
+		t.Fatalf("refused recipient's attempt: %+v", a)
+	}
+	sentMails := len(relay.messages(t)) - before
+	if v = send(good, alice, token.Bytes, "alice@corp.example", "bob@partner.example,nobody@partner.example,dan@partner.example", msg6); v["code"] != float64(550) {
+		t.Fatalf("partial refusal resend: %v", v)
+	}
+	if again := len(relay.messages(t)) - before - sentMails; again != 1 || len(attempts("bob@partner.example", msg6)) != 1 || len(attempts("dan@partner.example", msg6)) != 1 {
+		t.Fatalf("a resend re-mailed recipients already sent (%d new mails)", again)
+	}
+	// A ninth recipient is refused at RCPT with 452 (try it again later);
+	// the stock client sends to the eight that were accepted.
+	before = len(relay.messages(t))
+	v = send(good, alice, token.Bytes, "alice@corp.example", "r1@partner.example,r2@partner.example,r3@partner.example,r4@partner.example,r5@partner.example,r6@partner.example,r7@partner.example,r8@partner.example,r9@partner.example", "<too-many@corp.example>")
+	if refusedRcpt, _ := v["refused"].(map[string]any); v["code"] != float64(250) || len(refusedRcpt) != 1 || refusedRcpt["r9@partner.example"] != float64(452) || len(relay.messages(t))-before != 16 {
+		t.Fatalf("nine recipients: %v, %d mails", v, len(relay.messages(t))-before)
 	}
 
 	// 7. Stock curl as a second mail client sends a message Python composed.

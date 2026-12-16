@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F725](docs/qualification/evidence/F725-secure-mail-recipients.json) lets one
+secure mail reach up to eight outside recipients: one parcel in one locker,
+a separate key card for each courier, and the sender told exactly who got
+one when the relay refuses somebody.
+
 [F724](docs/qualification/evidence/F724-as4-callback-receipts.json) lets an
 AS4 partner take its receipt later
 ([Asynchronous receipts](docs/as4-receive.md#asynchronous-receipts)): the

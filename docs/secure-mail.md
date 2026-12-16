@@ -53,7 +53,20 @@ outside recipient never holds an explanation-free dead link from a try that
 failed cleanly.
 
 A resend of the same message (same Message-ID, same recipient) after a sent
-try answers 250 again and mails no one. The same Message-ID with different
+try answers 250 again and mails no one.
+
+**Several recipients.** The attachments are kept once per message; each
+recipient gets its own links (all pointing at the one kept copy), its own
+notification and its own passcode receipt to the sender, recorded as its
+own try. Like one parcel in one locker with a separate key card per
+courier: recalling or using up one recipient's card leaves the others
+alone. SMTP has one answer for all recipients of a message:
+
+- any temporary failure (relay down, lost reply) is a `451` for the whole
+  message; the client sends it again, and recipients already sent are
+  recognised and skipped;
+- otherwise a permanent refusal is a `550` whose text lists who was not
+  sent and who was, so the sender knows exactly who has links. The same Message-ID with different
 attachments is refused with `554 5.6.0`.
 
 ## Who may send, and to whom
@@ -95,7 +108,9 @@ Secure mail is off unless the [mail drop](mail-drop.md) configuration has a
   `550 5.7.1 … (needs read and deliver)` and nothing is mailed.
 - **Recipient domains** are an exact allowlist. Subdomains are not included.
   Mail to the listener's own domain still goes to the drop routes.
-- One recipient per message (`452 4.5.3` for a second).
+- Up to 8 outside recipients per message (`452 4.5.3` for a ninth: the
+  client sends to the others and tries that one again later). Outside
+  recipients and drop addresses never share a message.
 - Links last `expires_in_seconds` (5 minutes to 30 days, default 7 days) and
   allow `max_downloads` each (1 to 20, default 3).
 - **Relay**: implicit TLS 1.3 to a numeric address, verified against a CA
@@ -144,7 +159,7 @@ emails are cleared after sending.
 - If the relay accepted both emails but recording the success failed, the
   sender still gets 250 (the emails left) and the try stays `sending`.
 - No relay sign-in (AUTH), no STARTTLS relays, no HTML or rich-text bodies,
-  and no Outlook add-in. Each recipient gets their own message.
+  and no Outlook add-in.
 - Proven with stock Python smtplib and stock curl as mail clients and a stock
   nginx + Python smtpd relay; Microsoft Outlook itself has not been run
   against it.
