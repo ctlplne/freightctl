@@ -62,8 +62,19 @@ func oftpAlgorithms(suite int) (digest, signature asn1.ObjectIdentifier, size in
 // digital signatures; the key must belong to it. No signing time is added,
 // so the same EERP always signs to the same octets.
 func SignOFTPEERP(content []byte, suite int, certificate, pkcs8 []byte, pin string, now time.Time) ([]byte, error) {
+	return signOFTPResponse(content, maxOFTPSignedEERPBody, suite, certificate, pkcs8, pin, now)
+}
+
+// SignOFTPNERP signs a NERP's fields (RFC 5024 §5.3.14 NERPSIG: the EERP's
+// fields plus NERPCREA, the creator; the reason is not signed) the same
+// way.
+func SignOFTPNERP(content []byte, suite int, certificate, pkcs8 []byte, pin string, now time.Time) ([]byte, error) {
+	return signOFTPResponse(content, maxOFTPSignedEERPBody+25, suite, certificate, pkcs8, pin, now)
+}
+
+func signOFTPResponse(content []byte, max, suite int, certificate, pkcs8 []byte, pin string, now time.Time) ([]byte, error) {
 	digest, algorithm, size := oftpAlgorithms(suite)
-	if digest == nil || len(content) <= size || len(content) > maxOFTPSignedEERPBody {
+	if digest == nil || len(content) <= size || len(content) > max {
 		return nil, ErrOFTPSignature
 	}
 	signer, public := parseAS2Leaf(certificate, pin, x509.KeyUsageDigitalSignature, now)
@@ -93,8 +104,17 @@ func SignOFTPEERP(content []byte, suite int, certificate, pkcs8 []byte, pin stri
 // VerifyOFTPEERP checks that signature is a CMS SignedData by the exact
 // pinned certificate, with the suite's digest, over exactly content.
 func VerifyOFTPEERP(content, signature []byte, suite int, certificate []byte, pin string, now time.Time) error {
+	return verifyOFTPResponse(content, maxOFTPSignedEERPBody, signature, suite, certificate, pin, now)
+}
+
+// VerifyOFTPNERP checks a signed NERP the same way, over its signed fields.
+func VerifyOFTPNERP(content, signature []byte, suite int, certificate []byte, pin string, now time.Time) error {
+	return verifyOFTPResponse(content, maxOFTPSignedEERPBody+25, signature, suite, certificate, pin, now)
+}
+
+func verifyOFTPResponse(content []byte, max int, signature []byte, suite int, certificate []byte, pin string, now time.Time) error {
 	digest, _, size := oftpAlgorithms(suite)
-	if digest == nil || len(content) <= size || len(content) > maxOFTPSignedEERPBody ||
+	if digest == nil || len(content) <= size || len(content) > max ||
 		len(signature) == 0 || len(signature) > MaxOFTPEERPSignature {
 		return ErrOFTPSignature
 	}

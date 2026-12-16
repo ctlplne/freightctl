@@ -359,11 +359,17 @@ func (r *receiver) Responses(ctx context.Context, limit int) ([]oftp.Response, e
 	out := make([]oftp.Response, 0, len(owed))
 	for i := range owed {
 		record := owed[i]
-		command, signed, err := s.eerp(&record.Binding)
+		// A held file whose intake check was rejected never reaches its
+		// destination: the partner gets a NERP, not an EERP.
+		kind, build := "EERP", s.eerp
+		if record.Held && record.Check == "rejected" {
+			kind, build = "NERP", s.nerp
+		}
+		command, signed, err := build(&record.Binding)
 		if err != nil {
 			return nil, err
 		}
-		response := &store.OFTPResponseRecord{Command: "EERP", ResponseSHA256: secure.Digest(command), Signed: signed,
+		response := &store.OFTPResponseRecord{Command: kind, ResponseSHA256: secure.Digest(command), Signed: signed,
 			EERPPin: record.Binding.EERPPin, SessionPartner: s.cfg.PartnerCode, Authority: s.authority}
 		out = append(out, oftp.Response{Command: command, Delivered: func(ctx context.Context) error {
 			err := s.custody.RecordOFTPResponse(ctx, s.scope, s.actor, &record, response)
@@ -410,5 +416,50 @@ func (s *Server) eerp(b *store.OFTPInboundBinding) ([]byte, bool, error) {
 		return nil, false, err
 	}
 	command, err := e.Marshal()
+	return command, true, err
+}
+
+// nerpProcessingFailed is NERP reason 34, "File processing failed" (RFC
+// 5024 §5.3.14): the file arrived but freightctl's intake checks rejected
+// it, so it was never published to its destination.
+const nerpProcessingFailed = 34
+
+// nerp builds the negative end-to-end response for a file whose intake
+// check was rejected, signed exactly when the partner asked for signed
+// responses, over the NERP's signed fields with the same suite and pinned
+// key as an EERP.
+func (s *Server) nerp(b *store.OFTPInboundBinding) ([]byte, bool, error) {
+	n := &oftp.NERP{Dataset: b.Dataset, Date: b.Date, Time: b.Time, Destination: b.Originator, Originator: b.Destination,
+		Creator: b.Destination, Reason: nerpProcessingFailed, Text: "rejected by the receiver's intake checks"}
+	if !b.SignedEERP {
+		command, err := n.Marshal()
+		return command, false, err
+	}
+	if b.EERPPin != s.cfg.EERPPin {
+		return nil, false, ErrConfiguration
+	}
+	hash, err := hex.DecodeString(b.FileHash)
+	if err != nil {
+		return nil, false, store.ErrState
+	}
+	n.Hash = hash
+	content, err := n.SignedContent()
+	if err != nil {
+		return nil, false, err
+	}
+	cert, err := secure.ReadSecret(s.cfg.EERPCert, secure.MaxAS2Certificate)
+	if err != nil {
+		return nil, false, err
+	}
+	defer cert.Close()
+	key, err := secure.ReadSecret(s.cfg.EERPKey, secure.MaxAS2PrivateKey)
+	if err != nil {
+		return nil, false, err
+	}
+	defer key.Close()
+	if n.Signature, err = secure.SignOFTPNERP(content, b.CipherSuite, cert.Bytes, key.Bytes, s.cfg.EERPPin, s.now()); err != nil {
+		return nil, false, err
+	}
+	command, err := n.Marshal()
 	return command, true, err
 }

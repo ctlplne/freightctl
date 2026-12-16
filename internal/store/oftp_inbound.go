@@ -120,6 +120,9 @@ type OFTPInbound struct {
 	Binding OFTPInboundBinding `json:"binding"`
 	File    File               `json:"file"`
 	Held    bool               `json:"held"`
+	// Check is the held file's intake check state when its response is
+	// owed: "released" (an EERP) or "rejected" (a NERP). Not stored.
+	Check string `json:"-"`
 }
 
 // OFTPResponseRecord is an end-to-end response the partner acknowledged.
@@ -173,14 +176,19 @@ func (t *Transaction) OFTPResponse(ctx context.Context, key string) (*OFTPRespon
 
 // OFTPResponsesOwed lists accepted files from partner to station whose
 // end-to-end response the partner has not yet acknowledged, oldest key
-// order, at most limit.
+// order, at most limit. A file held for intake checks owes nothing until
+// its check is released (an EERP: it reached its destination) or
+// rejected (a NERP: it never will).
 func (t *Transaction) OFTPResponsesOwed(ctx context.Context, station, partner string, limit int) ([]OFTPInbound, error) {
 	if limit < 1 || limit > 64 {
 		return nil, ErrLimit
 	}
-	rows, err := t.Tx.Query(ctx, `SELECT m.evidence FROM oftp_inbound_files m WHERE m.actor_id=$1
+	rows, err := t.Tx.Query(ctx, `SELECT m.evidence,coalesce(c.state,'') FROM oftp_inbound_files m
+		LEFT JOIN file_checks c ON (c.tenant_id,c.partner_id,c.actor_id,c.file_id)=(m.tenant_id,m.partner_id,m.actor_id,m.file_id)
+		WHERE m.actor_id=$1
 		AND m.evidence->'binding'->>'station_code'=$2 AND m.evidence->'binding'->>'partner_code'=$3
 		AND NOT EXISTS(SELECT 1 FROM oftp_inbound_responses r WHERE (r.tenant_id,r.partner_id,r.request_key)=(m.tenant_id,m.partner_id,m.request_key))
+		AND (m.evidence->'held'='false'::jsonb OR c.state IN ('released','rejected'))
 		ORDER BY m.request_key LIMIT $4`, t.Actor, station, partner, limit)
 	if err != nil {
 		return nil, err
@@ -190,11 +198,15 @@ func (t *Transaction) OFTPResponsesOwed(ctx context.Context, station, partner st
 	for rows.Next() {
 		var raw []byte
 		var r OFTPInbound
-		if err = rows.Scan(&raw); err != nil {
+		var check string
+		if err = rows.Scan(&raw, &check); err != nil {
 			return nil, err
 		}
 		if json.Unmarshal(raw, &r) != nil {
 			return nil, ErrState
+		}
+		if r.Held {
+			r.Check = check
 		}
 		out = append(out, r)
 	}

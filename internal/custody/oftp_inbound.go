@@ -331,7 +331,10 @@ func (s *Service) OFTPResponsesOwed(ctx context.Context, scope store.Scope, acto
 // end-to-end response for one file. Recording it twice is a conflict the
 // caller can ignore: the response was delivered.
 func (s *Service) RecordOFTPResponse(ctx context.Context, scope store.Scope, actor string, record *store.OFTPInbound, response *store.OFTPResponseRecord) error {
-	if record == nil || response == nil || response.Command != "EERP" || !digestPattern.MatchString(response.ResponseSHA256) {
+	// An EERP for a file that reached its destination, a NERP for a held
+	// file whose check was rejected (PostgreSQL checks the same).
+	nerp := record != nil && record.Held && record.Check == "rejected"
+	if record == nil || response == nil || response.Command != map[bool]string{false: "EERP", true: "NERP"}[nerp] || !digestPattern.MatchString(response.ResponseSHA256) {
 		return ErrInput
 	}
 	t, err := s.DB.Begin(ctx, scope)

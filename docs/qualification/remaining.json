@@ -1312,7 +1312,8 @@
         "docs/qualification/evidence/F736-oftp2-send-compressed.json",
         "docs/qualification/evidence/F737-oftp2-send-signed.json",
         "docs/qualification/evidence/F738-oftp2-receive-encrypted.json",
-        "docs/qualification/evidence/F740-oftp2-nerp-layout.json"
+        "docs/qualification/evidence/F740-oftp2-nerp-layout.json",
+        "docs/qualification/evidence/F741-oftp2-responses-follow-checks.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1548,7 +1549,8 @@
         "F736 sends OFTP2 virtual files ZLIB-compressed in a deterministic DER CMS envelope under a reviewed receiver contract (migration 121): measured, hashed and streamed from custody without a packed copy, with the envelope's size and SHA-256 in the receipt. Stock mendelson held a 2.8 MB file's exact octets once from an 8.5 KB envelope and signed an EERP over the envelope. Send-side signing and encryption remain.",
         "F737 signs outgoing OFTP2 files as deterministic DER CMS SignedData under a reviewed contract naming the signer pin (migration 122). Stock mendelson verified the signature with freightctl's certificate ('The signature has been successful verified'), held the exact octets once and signed an EERP over the envelope. Encryption and signed-plus-compressed files remain on both sides.",
         "F738 receives OFTP2 files encrypted to the station certificate (CMS EnvelopedData, RSA PKCS#1 v1.5 key transport, 3DES-CBC or AES-256-CBC per suite), decrypted as they arrive with padding and structure checked before sealing (migration 123). Stock mendelson's AES-256 and 3DES files were stored byte for byte with its EERP checks passing; a file encrypted to another certificate got EFNA with nothing published. Encrypted send (needs a prepared envelope), combined file services, F/V records, restart and NERPs remain.",
-        "F740 repairs D182: NERPs were parsed with a three-octet reserved field (RFC 5024 §5.3.14 has six), so partner NERPs were unreadable. Stock mendelson's NERP 31 for a file signed with an unknown key is now kept and parsed. Receive-side NERPs remain."
+        "F740 repairs D182: NERPs were parsed with a three-octet reserved field (RFC 5024 §5.3.14 has six), so partner NERPs were unreadable. Stock mendelson's NERP 31 for a file signed with an unknown key is now kept and parsed. Receive-side NERPs remain.",
+        "F741 makes OFTP2 end-to-end responses follow intake checks: nothing is owed for a held file, an EERP after release, a signed NERP 34 after rejection (migration 124). Proven with a raw OFTP2 initiator over real PostgreSQL and CSV checks; a stock peer receiving a freightctl NERP remains."
       ],
       "current_item": {
         "id": "F425",

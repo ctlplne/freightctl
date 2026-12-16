@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/checks"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/oftp"
@@ -114,7 +115,7 @@ func newFixture(t *testing.T, ctx context.Context, maxFile int64) *fixture {
 	}
 	t.Cleanup(fx.db.Pool.Close)
 	if _, err = fx.db.ChangeAccount(ctx, fx.scope, "oftp-inbound-writer", store.AccountCommand{Operation: "create", ID: secure.NewID(), CredentialHash: writerHash,
-		Policy: &store.AccountPolicy{Label: "OFTP2 inbound actor", Root: "/", Permissions: []string{"write"}}}); err != nil {
+		Policy: &store.AccountPolicy{Label: "OFTP2 inbound actor", Root: "/", Permissions: []string{"check_release", "check_run", "read", "write"}}}); err != nil {
 		t.Fatal(err)
 	}
 	disk, err := custody.Open(filepath.Join(dir, "storage"))
@@ -533,4 +534,152 @@ func hexString(b []byte) string {
 		out = append(out, digits[c>>4], digits[c&15])
 	}
 	return string(out)
+}
+
+// collectRaw is collect for EERPs and NERPs: it returns each response's
+// octets, acknowledging each with RTR.
+func (p *initiator) collectRaw() [][]byte {
+	p.t.Helper()
+	p.send(oftp.CD())
+	var out [][]byte
+	for {
+		p.conn.SetReadDeadline(time.Now().Add(30 * time.Second))
+		b, err := oftp.ReadBuffer(p.r, oftp.MaxExchangeBuffer)
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		switch b[0] {
+		case oftp.CmdEERP, oftp.CmdNERP:
+			out = append(out, b)
+			p.send(oftp.RTR())
+		case oftp.CmdCD, oftp.CmdESID:
+			return out
+		default:
+			p.t.Fatalf("unexpected %q", b)
+		}
+	}
+}
+
+// TestOFTPReceiveHeldFilesAnswerOnlyAfterTheirChecks: with an intake policy
+// every received file is held. While held, the partner is owed nothing. A
+// file whose check passes and is released gets its signed EERP; one whose
+// check is rejected gets a signed NERP 34 (file processing failed); each is
+// handed over once, and PostgreSQL refuses an EERP for a held file.
+func TestOFTPReceiveHeldFilesAnswerOnlyAfterTheirChecks(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	fx := newFixture(t, ctx, 1<<20)
+	checking := &checks.Service{Custody: fx.service}
+	if _, err := checking.Register(ctx, fx.scope, "oftp-held-policy", checks.PolicyRequest{Definition: checks.Policy{Schema: 1, Kind: "csv",
+		Columns: []checks.Column{{Name: "account", Type: "text", Required: true}}}}); err != nil {
+		t.Fatal(err)
+	}
+	srv, err := oftprecv.New(ctx, fx.service, fx.writerScope, fx.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	good, bad := []byte("account\nA-1\nA-2\n"), []byte("customer\nX\n")
+	p := fx.connect(t, srv)
+	p.login(password)
+	for _, f := range []struct {
+		name, clock string
+		data        []byte
+	}{{"GOOD.CSV", "1530450001", good}, {"BAD.CSV", "1530450002", bad}} {
+		if answer := p.transmit(virtualFile(f.name, f.clock, true, secure.OFTPSuiteAESSHA256, len(f.data)), f.data, int64(len(f.data))); answer[0] != oftp.CmdEFPA {
+			t.Fatalf("%s: %q", f.name, answer)
+		}
+	}
+	if owed := p.collectRaw(); len(owed) != 0 {
+		t.Fatalf("held files were answered: %d responses", len(owed))
+	}
+	p.release()
+
+	// The receiving account checks both files: GOOD passes and is
+	// released, BAD is rejected (wrong header).
+	files := map[string]string{}
+	x, err := fx.db.Begin(ctx, fx.writerScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := x.Tx.Query(ctx, `SELECT evidence->'binding'->>'dataset',file_id::text,evidence->>'held' FROM oftp_inbound_files`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var dataset, id, held string
+		if err = rows.Scan(&dataset, &id, &held); err != nil || held != "true" {
+			t.Fatalf("%s held=%s %v", dataset, held, err)
+		}
+		files[dataset] = id
+	}
+	rows.Close()
+	// While held, PostgreSQL refuses to record an EERP as delivered.
+	x.Tx.Exec(ctx, "SAVEPOINT forge")
+	if _, err = x.Tx.Exec(ctx, `INSERT INTO oftp_inbound_responses(tenant_id,partner_id,actor_id,request_key,event_id,evidence) SELECT tenant_id,partner_id,actor_id,request_key,event_id,evidence FROM oftp_inbound_files LIMIT 1`); err == nil {
+		t.Fatal("a response was recorded for a held file")
+	}
+	x.Tx.Rollback(ctx)
+	for dataset, id := range files {
+		if _, err = checking.Run(ctx, fx.writerScope, id, "oftp-held-check-"+dataset); err != nil {
+			t.Fatal(err)
+		}
+	}
+	view, err := checking.Get(ctx, fx.writerScope, files["GOOD.CSV"])
+	if err != nil || view.Check.State != "passed" {
+		t.Fatalf("GOOD.CSV check: %+v %v", view, err)
+	}
+	if _, err = checking.Release(ctx, fx.writerScope, files["GOOD.CSV"], "oftp-held-release", checks.ReleaseDecision{SHA256: secure.Digest(good),
+		PolicyHash: view.Check.PolicyHash, ReportHash: view.Check.ReportHash, Revision: view.Check.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	if view, err = checking.Get(ctx, fx.writerScope, files["BAD.CSV"]); err != nil || view.Check.State != "rejected" {
+		t.Fatalf("BAD.CSV check: %+v %v", view, err)
+	}
+
+	// The partner calls again: an EERP for GOOD, a NERP 34 for BAD, each
+	// signed by the pinned station certificate over the right fields.
+	p = fx.connect(t, srv)
+	p.login(password)
+	owed := p.collectRaw()
+	p.release()
+	cert, _ := os.ReadFile(fx.eerp.certPath)
+	var eerps, nerps int
+	for _, raw := range owed {
+		switch raw[0] {
+		case oftp.CmdEERP:
+			e, err := oftp.ParseEERP(raw)
+			if err != nil || e.Dataset != "GOOD.CSV" || hexString(e.Hash) != secure.Digest(good) {
+				t.Fatalf("EERP %+v %v", e, err)
+			}
+			content, _ := e.SignedContent()
+			if err = secure.VerifyOFTPEERP(content, e.Signature, secure.OFTPSuiteAESSHA256, cert, fx.eerp.pin, time.Now()); err != nil {
+				t.Fatal("EERP signature", err)
+			}
+			eerps++
+		case oftp.CmdNERP:
+			n, err := oftp.ParseNERP(raw)
+			if err != nil || n.Dataset != "BAD.CSV" || n.Reason != 34 || n.Destination != partner || n.Originator != station || n.Creator != station ||
+				hexString(n.Hash) != secure.Digest(bad) {
+				t.Fatalf("NERP %+v %v", n, err)
+			}
+			content, _ := n.SignedContent()
+			if err = secure.VerifyOFTPNERP(content, n.Signature, secure.OFTPSuiteAESSHA256, cert, fx.eerp.pin, time.Now()); err != nil {
+				t.Fatal("NERP signature", err)
+			}
+			nerps++
+		}
+	}
+	if eerps != 1 || nerps != 1 || fx.count(t, "oftp_inbound_responses") != 2 {
+		t.Fatalf("%d EERPs, %d NERPs, %d recorded", eerps, nerps, fx.count(t, "oftp_inbound_responses"))
+	}
+	// Each was acknowledged and is not offered again.
+	p = fx.connect(t, srv)
+	p.login(password)
+	if again := p.collectRaw(); len(again) != 0 {
+		t.Fatalf("%d responses offered again", len(again))
+	}
+	// With nothing owed the station ends the session itself (ESID).
+	if err := <-p.done; err != nil {
+		t.Fatal(err)
+	}
 }

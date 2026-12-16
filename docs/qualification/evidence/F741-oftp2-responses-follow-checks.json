@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F741",
+  "observed_at": "2026-12-16",
+  "base_candidate": "c23417a",
+  "qualification_claim": false,
+  "scope": "OFTP2 receive: end-to-end responses follow intake checks. A held file owes no EERP; after its check is released the EERP is owed, after rejection a signed NERP 34 (file processing failed). NERP signing covers NERPDSN, NERPDATE, NERPTIME, NERPDEST, NERPORIG, NERPCREA and NERPHSH (RFC 5024 §5.3.14, read verbatim); migration 124 binds the recorded response command to the file's check outcome.",
+  "first_failures": [
+    "Migration 124 first used a CASE inside a PL/pgSQL IF condition, which PL/pgSQL cut at the first THEN; the expected command is now computed into a variable.",
+    "The test's last session first sent ESID after the station had already ended the session with nothing owed; it now waits for the station's own ending."
+  ],
+  "contract": "Owed responses: files without a recorded response whose evidence is not held, or whose file check is released (EERP) or rejected (NERP). NERP: NERPDEST the partner (originator of the file), NERPORIG and NERPCREA this station, reason 34 with a short text, NERPHSH the suite's hash of the transmitted file and NERPSIG a CMS SignedData by the pinned station certificate when the file asked for signed responses, otherwise unsigned with no hash. The response guard (migration 124) refuses any response while a held file's check is not released or rejected, and requires EERP for released or unheld files and NERP for rejected ones; custody refuses the other command before PostgreSQL.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 124 migrations; real custody and CSV intake checks; serve-oftp2's responder driven by a raw OFTP2 initiator in the test over an in-memory connection. No inference.",
+    "journey": "TestOFTPReceiveHeldFilesAnswerOnlyAfterTheirChecks, PASS: with a CSV intake policy, GOOD.CSV and BAD.CSV were received (EFPA) and held, and the first session was owed no responses; a forged response row inserted directly was refused; the receiving account ran both checks: GOOD passed and was released, BAD was rejected; in the next session the partner received one EERP for GOOD (hash = SHA-256 of the octets, signature verified with the pinned certificate) and one NERP for BAD (reason 34, destination the partner, originator and creator the station, hash = SHA-256 of the octets, signature verified over the NERP's signed fields), each acknowledged and recorded; a third session was offered nothing. TestOFTPReceiveCustodyEERPsAndRefusals still passes.",
+    "log": {
+      "sha256": "e3d6dfb1c3d5babbb8f486aa04d254ec4b5947e86f320c9e94590dddd1905fc2",
+      "bytes": 302
+    },
+    "affected": "gofmt and go vet clean; internal/oftp, internal/crypto and internal/custody unit tests pass; store migration tests pass with migration 124. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "The NERP was received by freightctl's own test initiator; its octet layout is the one stock mendelson's NERP was parsed with (F740), but no stock peer has yet received a freightctl NERP. Failed (not run) checks owe nothing until decided. No publication, deployment or inference."
+}

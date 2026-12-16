@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F741](docs/qualification/evidence/F741-oftp2-responses-follow-checks.json)
+stops saying "delivered" too early: an OFTP2 file held at customs (intake
+checks) gets its receipt only once cleared, and a signed "refused" (NERP)
+if turned back. [F740](docs/qualification/evidence/F740-oftp2-nerp-layout.json)
+fixed how freightctl reads a partner's "refused" note (D182), and
+[F739](docs/qualification/evidence/F739-notifications-browser.json) puts
+the doorbells in the browser.
+
 [F738](docs/qualification/evidence/F738-oftp2-receive-encrypted.json) opens
 locked courier bags: a partner may encrypt OFTP2 files to freightctl's station
 certificate; freightctl opens them with its own key as they arrive and shelves

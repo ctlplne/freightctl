@@ -145,6 +145,24 @@ response with `OFTPResponseDelivered`; rows are readable and insertable only
 inside their own tenant and partner by the runtime role, and never updated
 or deleted.
 
+## Held files: EERP after release, NERP after rejection
+
+An EERP tells the partner its file reached its destination. When the
+partner has an [intake policy](intake.md), every received file is held
+for checks, and a held file has not reached its destination yet: like a
+parcel held at customs, the sender hears nothing until it is cleared or
+turned back. So freightctl owes nothing for a held file. Once its check is
+**released**, the EERP is owed and handed over the next time the partner
+calls. Once its check is **rejected**, a **NERP** is owed instead: reason
+34 (file processing failed, RFC 5024 §5.3.14), from this station as its
+creator, with the suite's hash of the transmitted file and signed by the
+station certificate exactly when the partner asked for signed responses
+(NERPSIG covers the EERP's fields plus the creator; the reason is not
+signed). Each is acknowledged with RTR and recorded once. A file whose
+check failed (could not run) stays owed nothing until a retry decides it.
+PostgreSQL (migration 124) records an EERP only for a published or
+released file and a NERP only for a rejected one.
+
 ## Signed EERPs
 
 The signature is the one RFC 5024 §5.3.10 defines: CMS SignedData that

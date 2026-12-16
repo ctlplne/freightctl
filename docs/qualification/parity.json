@@ -2875,7 +2875,8 @@
         "docs/qualification/evidence/F716-oftp2-receive-mendelson.json",
         "docs/qualification/evidence/F734-oftp2-receive-compressed.json",
         "docs/qualification/evidence/F735-oftp2-receive-signed.json",
-        "docs/qualification/evidence/F738-oftp2-receive-encrypted.json"
+        "docs/qualification/evidence/F738-oftp2-receive-encrypted.json",
+        "docs/qualification/evidence/F741-oftp2-responses-follow-checks.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison",
