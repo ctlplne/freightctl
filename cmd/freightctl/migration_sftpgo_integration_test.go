@@ -214,11 +214,14 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 	if err = os.WriteFile(path("source.json"), source, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cli := func(args ...string) []byte {
-		t.Helper()
+	run := func(args ...string) ([]byte, error) {
 		full := append(args, "--tenant", scope.Tenant, "--partner", scope.Partner, "--dsn-file", runtimeRef, "--token-file", tokenFile,
 			"--storage", storage, "--source-file", path("source.json"), "--max-file-bytes", "8388608")
-		out, err := exec.CommandContext(ctx, binary, full...).CombinedOutput()
+		return exec.CommandContext(ctx, binary, full...).CombinedOutput()
+	}
+	cli := func(args ...string) []byte {
+		t.Helper()
+		out, err := run(args...)
 		if err != nil {
 			t.Fatalf("freightctl %s: %v %s", args[0], err, out)
 		}
@@ -314,5 +317,98 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 	if !bytes.Equal(kept, files["invoices/2026-11.csv"]) {
 		t.Fatal("the delta wave replaced an earlier copy")
 	}
-	fmt.Fprintf(os.Stderr, "estate copied: %d files, %d bytes; delta %d\n", m.Copied, m.Bytes, delta.Copied)
+	waveState := func(id string) string {
+		t.Helper()
+		w, err := db.MigrationWaveStatus(ctx, scope, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w.State
+	}
+	if waveState(wave) != "copied" {
+		t.Fatal("the first wave was not recorded as copied")
+	}
+
+	// 6. The first wave cannot be cut over while the incumbent and the copy
+	// differ: the comparison is written and the wave stays copied.
+	if out, err := run("migration-cutover-sftp", "--manifest", path("manifest-1.json"), "--out", path("cutover-refused.json")); err == nil {
+		t.Fatalf("cut-over with differences was accepted: %s", out)
+	}
+	var refusedCompare migration.Comparison
+	readJSON("cutover-refused.json", &refusedCompare)
+	if len(refusedCompare.Differences) == 0 || waveState(wave) != "copied" {
+		t.Fatalf("refused cut-over: %d differences, state %s", len(refusedCompare.Differences), waveState(wave))
+	}
+
+	// 7. A fresh wave of the estate as it is now cuts over cleanly.
+	final := secure.NewID()
+	cli("migration-copy-sftp", "--wave", final, "--target", "/migrated/acme-final", "--out", path("manifest-final.json"))
+	cli("migration-cutover-sftp", "--manifest", path("manifest-final.json"), "--out", path("cutover-final.json"))
+	if waveState(final) != "cut_over" {
+		t.Fatalf("final wave: %s", waveState(final))
+	}
+	// A second wave cannot be in effect for the same folder.
+	other := secure.NewID()
+	cli("migration-copy-sftp", "--wave", other, "--target", "/migrated/acme-final", "--out", path("manifest-other.json"))
+	if out, err := run("migration-cutover-sftp", "--manifest", path("manifest-other.json"), "--out", path("cutover-other.json")); err == nil {
+		t.Fatalf("a second wave was cut over for the same folder: %s", out)
+	}
+
+	// 8. After the cut-over a partner sends a file to freightctl. Rolling
+	// back carries it to the incumbent, but not while a different file
+	// waits at the incumbent under the same name.
+	arrived := []byte("invoice;amount\n3001;42.00\n")
+	modified := time.Now().UTC()
+	if _, _, err := service.AcceptAt(ctx, scope, "after-cutover-1", int64(len(arrived)), secure.Digest(arrived), bytes.NewReader(arrived),
+		custody.UploadTarget{Path: "/migrated/acme-final/invoices/2027-01.csv", Modified: &modified, RequireAbsent: true}); err != nil {
+		t.Fatal(err)
+	}
+	clash := []byte("late;both\n")
+	if _, _, err := service.AcceptAt(ctx, scope, "after-cutover-2", int64(len(clash)), secure.Digest(clash), bytes.NewReader(clash),
+		custody.UploadTarget{Path: "/migrated/acme-final/late.txt", Modified: &modified, RequireAbsent: true}); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(path("local/late.txt"), []byte("late;incumbent\n"), 0o600)
+	stockSFTP("put " + path("local/late.txt") + " late.txt\n")
+	if out, err := run("migration-rollback-sftp", "--manifest", path("manifest-final.json"), "--out", path("rollback-refused.json")); err == nil {
+		t.Fatalf("rollback with a conflict was accepted: %s", out)
+	}
+	var refusedRollback migration.Rollback
+	readJSON("rollback-refused.json", &refusedRollback)
+	if refusedRollback.Conflicts != 1 || waveState(final) != "cut_over" {
+		t.Fatalf("refused rollback: %+v state %s", refusedRollback, waveState(final))
+	}
+	// The operator settles the clash at the incumbent; rollback completes.
+	stockSFTP("rm late.txt\n")
+	cli("migration-rollback-sftp", "--manifest", path("manifest-final.json"), "--out", path("rollback.json"))
+	var rolled migration.Rollback
+	readJSON("rollback.json", &rolled)
+	if rolled.Returned != 2 || rolled.Conflicts != 0 || waveState(final) != "rolled_back" {
+		t.Fatalf("rollback: %+v state %s", rolled, waveState(final))
+	}
+	stockSFTP("get invoices/2027-01.csv " + path("back-2027-01.csv") + "\nget late.txt " + path("back-late.txt") + "\n")
+	if got, _ := os.ReadFile(path("back-2027-01.csv")); !bytes.Equal(got, arrived) {
+		t.Fatal("the incumbent does not hold the exact returned bytes")
+	}
+	if got, _ := os.ReadFile(path("back-late.txt")); !bytes.Equal(got, clash) {
+		t.Fatal("the incumbent does not hold freightctl's late.txt after the rollback")
+	}
+
+	// 9. PostgreSQL keeps the waves honest whatever the runtime role tries.
+	tx, err := db.Begin(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{`UPDATE migration_waves SET state='copied',returned=NULL,rollback_sha256=NULL,rolled_back_at=NULL,rolled_back_event_id=NULL,comparison_sha256=NULL,cut_over_at=NULL,cut_over_event_id=NULL WHERE wave_id=$1`,
+		`UPDATE migration_waves SET target='/elsewhere' WHERE wave_id=$1`, `DELETE FROM migration_waves WHERE wave_id=$1`} {
+		if _, err := tx.Tx.Exec(ctx, "SAVEPOINT forge"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Tx.Exec(ctx, sql, final); err == nil {
+			t.Fatalf("forged wave change accepted: %s", sql)
+		}
+		tx.Tx.Exec(ctx, "ROLLBACK TO SAVEPOINT forge")
+	}
+	tx.Tx.Rollback(ctx)
+	fmt.Fprintf(os.Stderr, "estate copied: %d files, %d bytes; delta %d; cut over and rolled back with %d returned\n", m.Copied, m.Bytes, delta.Copied, rolled.Returned)
 }

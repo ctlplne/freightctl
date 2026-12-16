@@ -97,14 +97,23 @@ func openMigrationRun(f *flag.FlagSet, args []string, extra func()) (*migrationR
 		close: func() { disk.Close(); db.Pool.Close(); stop() }}, sourceFile, out, nil
 }
 
-func writeResult(path string, value any) error {
+// writeResult writes one JSON result to a new owner-only file and returns
+// the exact bytes written (a wave record binds their digest).
+func writeResult(path string, value any) ([]byte, error) {
+	raw, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	raw = append(raw, '\n')
+	return raw, writeRaw(path, raw)
+}
+
+func writeRaw(path string, raw []byte) error {
 	f, err := protectedfs.CreateExclusive(path)
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(f)
-	enc.SetIndent("", "  ")
-	err = enc.Encode(value)
+	_, err = f.Write(raw)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -134,12 +143,24 @@ func runMigrationCopy(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	m, err := migration.Copy(run.ctx, run.service, run.scope, src, migration.CopyOptions{Wave: *wave, Target: *target, MaxFiles: *maxFiles, MaxBytes: *maxBytes})
-	if m != nil {
-		if werr := writeResult(*out, m); werr != nil {
-			return werr
-		}
-		json.NewEncoder(stdout).Encode(map[string]any{"wave_id": m.Wave, "copied": m.Copied, "already_copied": m.Already, "refused": m.Refused, "bytes_copied": m.Bytes, "manifest": *out})
+	if m == nil {
+		return err
 	}
+	raw, werr := writeResult(*out, m)
+	if werr != nil {
+		return werr
+	}
+	summary := map[string]any{"wave_id": m.Wave, "copied": m.Copied, "already_copied": m.Already, "refused": m.Refused, "bytes_copied": m.Bytes, "manifest": *out}
+	if err == nil {
+		// A finished copy is recorded once; later runs of the same wave
+		// keep the first record and its manifest.
+		w, rerr := migration.RecordWave(run.ctx, run.service.DB, run.scope, m, raw)
+		if rerr != nil {
+			return rerr
+		}
+		summary["recorded_manifest_sha256"], summary["state"] = w.ManifestSHA256, w.State
+	}
+	json.NewEncoder(stdout).Encode(summary)
 	return err
 }
 
@@ -160,21 +181,101 @@ func runMigrationCompare(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	raw, err := secure.ReadSecret(*manifestFile, 64<<20)
+	m, _, err := readManifest(*manifestFile)
 	if err != nil {
 		return err
+	}
+	c, err := migration.Compare(run.ctx, run.service, run.scope, src, m)
+	if err != nil {
+		return err
+	}
+	if _, err = writeResult(*out, c); err != nil {
+		return err
+	}
+	return json.NewEncoder(stdout).Encode(map[string]any{"wave_id": c.Wave, "identical": c.Identical, "differences": len(c.Differences), "report": *out})
+}
+
+func readManifest(file string) (*migration.Manifest, []byte, error) {
+	raw, err := secure.ReadSecret(file, 64<<20)
+	if err != nil {
+		return nil, nil, err
 	}
 	defer raw.Close()
 	var m migration.Manifest
 	if err = json.Unmarshal(raw.Bytes, &m); err != nil {
-		return migration.ErrCopyInput
+		return nil, nil, migration.ErrCopyInput
 	}
-	c, err := migration.Compare(run.ctx, run.service, run.scope, src, &m)
+	return &m, append([]byte(nil), raw.Bytes...), nil
+}
+
+// migration-cutover-sftp compares once more and puts the wave in effect
+// only when the incumbent and the copy are identical.
+func runMigrationCutover(args []string, stdout, stderr io.Writer) error {
+	f := flag.NewFlagSet("migration-cutover-sftp", flag.ContinueOnError)
+	f.SetOutput(stderr)
+	var manifestFile *string
+	run, sourceFile, out, err := openMigrationRun(f, args, func() {
+		manifestFile = f.String("manifest", "", "the manifest recorded for the wave by migration-copy-sftp")
+	})
 	if err != nil {
 		return err
 	}
-	if err = writeResult(*out, c); err != nil {
+	defer run.close()
+	src, err := readMigrationSource(*sourceFile)
+	if err != nil {
 		return err
 	}
-	return json.NewEncoder(stdout).Encode(map[string]any{"wave_id": c.Wave, "identical": c.Identical, "differences": len(c.Differences), "report": *out})
+	m, raw, err := readManifest(*manifestFile)
+	if err != nil {
+		return err
+	}
+	c, report, w, err := migration.CutOver(run.ctx, run.service, run.scope, src, m, raw)
+	if report != nil {
+		if werr := writeRaw(*out, report); werr != nil {
+			return werr
+		}
+	}
+	if err != nil {
+		if c != nil {
+			json.NewEncoder(stdout).Encode(map[string]any{"wave_id": m.Wave, "state": "copied", "differences": len(c.Differences), "report": *out})
+		}
+		return err
+	}
+	return json.NewEncoder(stdout).Encode(map[string]any{"wave_id": w.ID, "state": w.State, "comparison_sha256": w.ComparisonSHA256, "cut_over_at": w.CutOverAt, "report": *out})
+}
+
+// migration-rollback-sftp carries files added since the copy back to the
+// incumbent and, with no conflicts, records the wave as rolled back.
+func runMigrationRollback(args []string, stdout, stderr io.Writer) error {
+	f := flag.NewFlagSet("migration-rollback-sftp", flag.ContinueOnError)
+	f.SetOutput(stderr)
+	var manifestFile *string
+	run, sourceFile, out, err := openMigrationRun(f, args, func() {
+		manifestFile = f.String("manifest", "", "the manifest recorded for the wave by migration-copy-sftp")
+	})
+	if err != nil {
+		return err
+	}
+	defer run.close()
+	src, err := readMigrationSource(*sourceFile)
+	if err != nil {
+		return err
+	}
+	m, raw, err := readManifest(*manifestFile)
+	if err != nil {
+		return err
+	}
+	r, report, w, err := migration.RollBack(run.ctx, run.service, run.scope, src, m, raw)
+	if report != nil {
+		if werr := writeRaw(*out, report); werr != nil {
+			return werr
+		}
+	}
+	if err != nil {
+		if r != nil {
+			json.NewEncoder(stdout).Encode(map[string]any{"wave_id": m.Wave, "state": "cut_over", "returned": r.Returned, "conflicts": r.Conflicts, "report": *out})
+		}
+		return err
+	}
+	return json.NewEncoder(stdout).Encode(map[string]any{"wave_id": w.ID, "state": w.State, "returned": r.Returned, "rolled_back_at": w.RolledBackAt, "report": *out})
 }

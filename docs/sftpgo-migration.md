@@ -166,6 +166,38 @@ The comparison re-reads every regular source file and names each one:
 | `gone_from_source` | A copied file the source no longer has | Decide whether the copy should stay |
 | `not_copied` | Listed but refused or deferred | Resolve the refusal |
 
-Copying needs a write credential for the target. It does not import
-accounts, credentials or rules, and it does not cut over or roll back. Those
-remain the next steps of the migration journey.
+Copying needs a write credential for the target. Accounts, credentials and
+rules are not imported yet.
+
+## Cut over and roll back
+
+A finished copy is recorded in PostgreSQL as a **wave** (migration 115),
+bound to the exact manifest it wrote by its SHA-256, with the source
+account, the target folder and the counts. A wave moves only forward:
+copied, then cut over, then (if needed) rolled back. Each step is written
+once with its exact event, and a wave's identity never changes.
+
+```sh
+freightctl migration-cutover-sftp ... --manifest .private/acme-wave-1.json --out .private/acme-cutover.json
+freightctl migration-rollback-sftp ... --manifest .private/acme-wave-1.json --out .private/acme-rollback.json
+```
+
+- **Cut over** compares once more. Only when the incumbent and the copy are
+  identical (no differences of any kind) does the wave go into effect,
+  recording the digest of that comparison. Otherwise the comparison is
+  written, the command fails and the wave stays copied. At most one wave per
+  target folder is in effect at a time.
+- **Roll back** carries back to the incumbent every file that appeared under
+  the target since the copy, at the same relative path, and reads each one
+  back to check its SHA-256. It never replaces a file the incumbent has: a
+  file already there with exactly those bytes counts as returned; a
+  different one is a conflict, as is a copied file that was replaced in
+  freightctl after the copy. With any conflict the report lists it, the
+  command fails and the wave stays cut over until an operator settles it;
+  running it again then finishes. Only with no conflicts is the wave
+  recorded as rolled back, with the count and the report's digest.
+
+Like moving house room by room: the walk-through must find both rooms
+identical before you start living in the new one, and moving back carries
+only what you brought in since, never throwing out anything still in the
+old house.

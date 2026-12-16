@@ -236,11 +236,12 @@
       "assistance": null,
       "duration_seconds": null,
       "evidence": [
-        "docs/qualification/evidence/F727-sftpgo-estate-copy.json"
+        "docs/qualification/evidence/F727-sftpgo-estate-copy.json",
+        "docs/qualification/evidence/F728-migration-cutover-rollback.json"
       ],
       "failures": [],
       "limits": [
-        "F727 covers planning (existing), read-only estate copy and comparison against stock SFTPGo 2.7.6; account and rule translation, controlled cut-over waves, rollback, durable wave records and the browser remain"
+        "F727 and F728 cover planning, read-only estate copy, comparison, controlled cut-over and rollback of new files against stock SFTPGo 2.7.6 through the CLI; account, credential and rule translation, rollback of deletions, a browser surface and a non-loopback production profile remain"
       ]
     },
     {

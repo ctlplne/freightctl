@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "F728",
+  "observed_at": "2026-12-16",
+  "base_candidate": "f5e010f",
+  "qualification_claim": false,
+  "scope": "Controlled cut-over and rollback for J07: migration waves recorded in PostgreSQL (migration 115) bound to their manifest digest; migration-cutover-sftp puts a wave in effect only when a fresh comparison finds the incumbent and the copy identical; migration-rollback-sftp carries every file added under the target since the copy back to the incumbent, never replacing an incumbent file, verifying each by reading it back, and records the rollback only with no conflicts.",
+  "first_failures": [],
+  "contract": "migration_waves (forced RLS by tenant, partner and actor): insert only as copied with the exact MigrationWaveRecorded event (wave, source address, user, host fingerprint, root, target, manifest SHA-256, counts); copied to cut_over only with the exact MigrationWaveCutOver event naming the comparison SHA-256; cut_over to rolled_back only with the exact MigrationWaveRolledBack event naming the returned count and report SHA-256, keeping the cut-over fields; identity immutable; no other transitions; no delete; one wave in effect per target folder (unique partial index); every wave event needs its row (deferred trigger). Recording the same wave again returns the first record. Cut-over and rollback require the manifest whose digest the wave recorded. Rollback: target files not in the manifest are written back with O_CREATE|O_EXCL after creating parent folders and read back to the expected SHA-256 and size; an existing incumbent file counts as already_returned only with exactly those bytes, otherwise conflict_present_at_source; a copied file replaced in freightctl is conflict_changed_after_copy.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 (freightctl-postgres-v1) with all 115 migrations; real filesystem custody; stock SFTPGo Community 2.7.6 (digest-pinned, task-owned container); stock OpenSSH sftp and ssh-keygen. No inference.",
+    "journey": "TestMigrationCopiesAndComparesAStockSFTPGoEstate (cmd/freightctl, tags integration sftpgopeer), PASS in 11.1 s through the real CLI: the F727 steps, then (6) cutting over the first wave was refused while the comparison showed differences, its report written and the wave still copied; (7) a fresh wave of the current estate cut over, and a second wave for the same folder was refused; (8) after the cut-over two files reached freightctl's target; rollback was refused with one conflict while the incumbent held a different late.txt, the wave staying cut over; after stock sftp removed it there, rollback returned both files, stock sftp read back exactly freightctl's bytes from SFTPGo, and the wave was rolled back; (9) as the runtime role, moving the wave back to copied, changing its target and deleting it were all refused.",
+    "log": {
+      "sha256": "bcd279f9217e8ae65c9bb79cfee43252888c43641d506e3516a47f4afeb8159f",
+      "bytes": 279
+    },
+    "affected": "gofmt and go vet (plain and integration sftpgopeer) clean; -race unit tests for internal/migration and internal/architecture pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Rollback returns new files only; deletions made in freightctl after the cut-over are not replayed at the incumbent, and a file replaced after the copy needs an operator. Accounts, credentials, virtual folders, quotas and event rules are not imported; there is no browser surface for waves yet; the incumbent must be on a numeric loopback address (development profile). Stock SFTPGo 2.7.6 with its default provider only. No publication, deployment or inference."
+}

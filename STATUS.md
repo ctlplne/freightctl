@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F728](docs/qualification/evidence/F728-migration-cutover-rollback.json) adds
+controlled [cut-over and rollback](docs/sftpgo-migration.md#cut-over-and-roll-back):
+a wave goes into effect only when the walk-through finds the old room and the
+new identical, and undoing it carries back only what arrived since, never
+throwing anything out at the incumbent. PostgreSQL keeps each wave's steps in
+order, once each.
+
 [F727](docs/qualification/evidence/F727-sftpgo-estate-copy.json) starts the
 migration journey past planning ([copy and compare](docs/sftpgo-migration.md#copy-an-accounts-files-and-compare-them)):
 moving house with an inventory. freightctl copies a stock SFTPGo account's
