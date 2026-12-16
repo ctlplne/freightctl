@@ -5,6 +5,15 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F723](docs/qualification/evidence/F723-as4-pull-offer.json) is the other
+direction ([Letting the partner pull](docs/as4-delivery.md#letting-the-partner-pull)):
+freightctl leaves a sealed AS4 parcel at its own counter for one named
+courier. Only a pull signed by that partner's pinned certificate collects
+it, the parcel is exactly what a push would send, and the delivery is done
+only when the partner's signed slip comes back. A lost slip means the
+parcel is offered again after 30 seconds and the partner keeps one copy.
+Proven with stock Holodeck B2B pulling over TLS.
+
 [F722](docs/qualification/evidence/F722-as4-pull-initiation.json) lets
 freightctl collect AS4 messages a partner keeps for it
 ([Pulling from a partner](docs/as4-receive.md#pulling-from-a-partner)),

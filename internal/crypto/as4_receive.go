@@ -382,9 +382,14 @@ func AS4ErrorEnvelope(errorID, timestamp, refTo, code, shortDescription string) 
 	// The AS4 profile's own errors (EBMS:030x, such as 0303
 	// DecompressionFailure) are Communication errors; the core ones used
 	// here are Processing errors.
-	ref, inError, category := "", "", "Processing"
+	ref, inError, category, severity := "", "", "Processing", "failure"
 	if strings.HasPrefix(code, "EBMS:030") {
 		category = "Communication"
+	}
+	// EBMS:0006 (EmptyMessagePartitionChannel) is the core warning that
+	// answers a pull when nothing waits.
+	if code == "EBMS:0006" {
+		category, severity = "Communication", "warning"
 	}
 	if refTo != "" {
 		ref = `<eb:RefToMessageId>` + as4Escape(refTo) + `</eb:RefToMessageId>`
@@ -393,6 +398,6 @@ func AS4ErrorEnvelope(errorID, timestamp, refTo, code, shortDescription string) 
 	return []byte(`<S12:Envelope xmlns:S12="` + as4SOAP + `" xmlns:eb="` + as4EB + `"><S12:Header>` +
 		`<eb:Messaging S12:mustUnderstand="true"><eb:SignalMessage><eb:MessageInfo><eb:Timestamp>` + timestamp +
 		`</eb:Timestamp><eb:MessageId>` + errorID + `</eb:MessageId>` + ref + `</eb:MessageInfo>` +
-		`<eb:Error errorCode="` + code + `" severity="failure" origin="ebMS" category="` + category + `" shortDescription="` + as4Escape(shortDescription) + `"` + inError + `/>` +
+		`<eb:Error errorCode="` + code + `" severity="` + severity + `" origin="ebMS" category="` + category + `" shortDescription="` + as4Escape(shortDescription) + `"` + inError + `/>` +
 		`</eb:SignalMessage></eb:Messaging></S12:Header><S12:Body/></S12:Envelope>`), nil
 }

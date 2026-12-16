@@ -14,13 +14,41 @@ import (
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
-const as4Profile = "freightctl-as4-push-signed-nrr-v1"
+const (
+	as4Profile     = "freightctl-as4-push-signed-nrr-v1"
+	as4PullProfile = "freightctl-as4-pull-offer-signed-nrr-v1"
+)
+
+// AS4PullOffer offers the message on a message partition channel instead
+// of pushing it: one partner collects it with a PullRequest signed by the
+// pinned puller certificate, then posts its signed receipt back.
+type AS4PullOffer struct {
+	MPC        string `json:"mpc"`
+	PullerCert string `json:"puller_certificate_reference"`
+	PullerPin  string `json:"puller_certificate_sha256"`
+}
+
+func validAS4Pull(p *AS4PullOffer, k secure.AS4Keys) bool {
+	// The partner usually signs its pulls and its receipts with one key, so
+	// the puller may be the receipt signer; it is never freightctl itself.
+	return p != nil && secure.ValidAS4Token(p.MPC) && secure.ValidAS2CertificateReference(p.PullerCert) && dispatchHashPattern.MatchString(p.PullerPin) &&
+		p.PullerPin != k.SignerPin && p.PullerCert != k.SignerKey && p.PullerCert != k.SignerCertificate
+}
+
+// validAS4Route is exactly one of a pinned push endpoint or a pull offer.
+func validAS4Route(d secure.AS4Destination, p *AS4PullOffer, k secure.AS4Keys) bool {
+	if p != nil {
+		return d == (secure.AS4Destination{}) && validAS4Pull(p, k)
+	}
+	return d.Valid()
+}
 
 // AS4Request is what an operator asks for: the endpoint, the key and
 // certificate references, the two parties and the business collaboration.
 // The message identity is minted by freightctl when the delivery is created.
 type AS4Request struct {
-	Destination      secure.AS4Destination     `json:"destination"`
+	Destination      secure.AS4Destination     `json:"destination,omitzero"`
+	Pull             *AS4PullOffer             `json:"pull,omitempty"`
 	Keys             secure.AS4Keys            `json:"keys"`
 	From             secure.AS4Party           `json:"from"`
 	To               secure.AS4Party           `json:"to"`
@@ -39,7 +67,8 @@ type AS4Request struct {
 // identity and timestamp are fixed here, so every attempt signs and sends
 // identical bytes.
 type AS4Definition struct {
-	Destination      secure.AS4Destination     `json:"destination"`
+	Destination      secure.AS4Destination     `json:"destination,omitzero"`
+	Pull             *AS4PullOffer             `json:"pull,omitempty"`
 	Keys             secure.AS4Keys            `json:"keys"`
 	Message          secure.AS4UserMessage     `json:"message"`
 	ReceiverContract store.AS4ReceiverContract `json:"receiver_contract"`
@@ -70,7 +99,7 @@ func (r *AS4Request) message(source store.File, messageID, payloadID, timestamp 
 
 func (r *AS4Request) Valid() bool {
 	placeholder := store.File{SHA256: "0000000000000000000000000000000000000000000000000000000000000000"}
-	return r != nil && r.Destination.Valid() && r.Keys.Valid() && validAS4Contract(r.ReceiverContract) &&
+	return r != nil && validAS4Route(r.Destination, r.Pull, r.Keys) && r.Keys.Valid() && validAS4Contract(r.ReceiverContract) &&
 		r.message(placeholder, "m-placeholder@freightctl.invalid", "p-placeholder@freightctl.invalid", "2026-01-01T00:00:00.000Z").Valid()
 }
 
@@ -79,7 +108,7 @@ func (a *AS4Definition) Valid(source store.File) bool {
 		return false
 	}
 	m := a.Message
-	return a.Destination.Valid() && a.Keys.Valid() && validAS4Contract(a.ReceiverContract) && m.Valid() &&
+	return validAS4Route(a.Destination, a.Pull, a.Keys) && a.Keys.Valid() && validAS4Contract(a.ReceiverContract) && m.Valid() &&
 		m.PayloadSHA256 == source.SHA256 && m.PayloadSize == source.Size
 }
 
@@ -97,8 +126,12 @@ func mintAS4Identity(definition *Definition, now time.Time) {
 func as4Effect(spec *Definition) *store.OutboundDispatchEffect {
 	a := spec.AS4
 	m := a.Message
+	profile, mpc, puller := as4Profile, "", ""
+	if a.Pull != nil {
+		profile, mpc, puller = as4PullProfile, a.Pull.MPC, a.Pull.PullerPin
+	}
 	return &store.OutboundDispatchEffect{Protocol: "as4", Address: a.Destination.Address, Filename: spec.Filename, FinalPath: m.MessageID,
-		AS4: &store.OutboundAS4Effect{Profile: as4Profile, ServerName: a.Destination.ServerName, Path: a.Destination.Path, CASHA256: a.Destination.CASHA256,
+		AS4: &store.OutboundAS4Effect{Profile: profile, MPC: mpc, PullerPin: puller, ServerName: a.Destination.ServerName, Path: a.Destination.Path, CASHA256: a.Destination.CASHA256,
 			From: m.From.ID, FromRole: m.From.Role, To: m.To.ID, ToRole: m.To.Role, Agreement: m.Agreement, Service: m.Service,
 			ServiceType: m.ServiceType, Action: m.Action, PayloadMIME: m.PayloadMIME,
 			SignerPin: a.Keys.SignerPin, ReceiverPin: a.Keys.ReceiverPin, ReceiverContract: a.ReceiverContract}}
@@ -121,6 +154,13 @@ func as4Receipt(spec *Definition, o as4Outcome, reconciled bool) json.RawMessage
 		"size_bytes": spec.Source.Size, "sha256": spec.Source.SHA256, "reconciled": reconciled, "business_acceptance": "unknown"}
 	if a.ReceiverContract.Payload == AS4PayloadGzip {
 		value["compressed_sha256"], value["compressed_size_bytes"] = o.CompressedSHA256, o.CompressedSize
+	}
+	// A pulled message reached no endpoint of ours: the receipt names the
+	// channel it was collected from.
+	if a.Pull != nil {
+		delete(value, "server_name")
+		delete(value, "path")
+		value["mpc"] = a.Pull.MPC
 	}
 	result, _ := json.Marshal(value)
 	return result
@@ -207,22 +247,31 @@ func (c *countingWriter) Write(b []byte) (int, error) {
 // receipt's attachment reference cover) and carries the signed
 // CompressionType property; the definition keeps the accepted digest.
 func as4Send(spec *Definition, source *os.File, check func() error) (*secure.AS4Send, *as4Payload, error) {
+	m, payload, err := as4Message(spec, source)
+	if err != nil {
+		return nil, nil, err
+	}
+	send, err := secure.NewAS4Send(spec.AS4.Destination, spec.AS4.Keys, m, payload.file, check, time.Now())
+	if err != nil {
+		payload.Close()
+		return nil, nil, err
+	}
+	return send, payload, nil
+}
+
+// as4Message is the message one attempt signs and the bytes it attaches.
+func as4Message(spec *Definition, source *os.File) (secure.AS4UserMessage, *as4Payload, error) {
 	a := spec.AS4
 	payload := &as4Payload{file: source, sha256: spec.Source.SHA256, size: spec.Source.Size}
 	m := a.Message
 	if a.ReceiverContract.Payload == AS4PayloadGzip {
 		var err error
 		if payload, err = gzipAS4(source, spec.Source); err != nil {
-			return nil, nil, err
+			return m, nil, err
 		}
 		m.Compression, m.PayloadSHA256, m.PayloadSize = secure.AS4Gzip, payload.sha256, payload.size
 	}
-	send, err := secure.NewAS4Send(a.Destination, a.Keys, m, payload.file, check, time.Now())
-	if err != nil {
-		payload.Close()
-		return nil, nil, err
-	}
-	return send, payload, nil
+	return m, payload, nil
 }
 
 func (p *as4Payload) outcome(spec *Definition, receipt *secure.AS4Receipt, references []secure.AS4Reference) as4Outcome {
@@ -241,6 +290,9 @@ func (p *as4Payload) outcome(spec *Definition, receipt *secure.AS4Receipt, refer
 // duplicate elimination answers with a receipt again.
 func (s *Service) workAS4(ctx context.Context, scope store.Scope, d *store.Delivery, spec *Definition, owner string, fence int64, check func() error, source *os.File) (*store.Delivery, error) {
 	id := d.ID
+	if spec.AS4.Pull != nil {
+		return s.offerAS4(ctx, scope, d, spec, owner, fence, check, source)
+	}
 	send, payload, err := as4Send(spec, source, check)
 	if errors.Is(err, secure.ErrAS4Trust) {
 		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("as4_trust_reference_changed"))
@@ -279,6 +331,11 @@ func (s *Service) workAS4(ctx context.Context, scope store.Scope, d *store.Deliv
 // message id, so the resend cannot deliver twice; only a valid signed
 // receipt for exactly these bytes resolves the delivery.
 func (s *Service) observeAS4(ctx context.Context, scope store.Scope, d *store.Delivery, spec *Definition, check func() error) (json.RawMessage, error) {
+	if spec.AS4.Pull != nil {
+		// An offered message is confirmed only by the partner's own
+		// receipt, which arrives when it pulls; nothing can be observed.
+		return nil, ErrAS4PullPending
+	}
 	_, source, err := s.Custody.Download(ctx, scope, d.FileID)
 	if err != nil {
 		return nil, err

@@ -803,6 +803,39 @@ test("AS4 review decodes one exact signed message and refuses weaker receipts", 
   ])
     assert.ok(html.includes(expected), expected);
   assert.ok(!html.includes("Host identity"));
+  // A pull offer has no endpoint: it names its channel and the puller.
+  const pulled = as4();
+  Object.assign(pulled.effect, { address: "" });
+  Object.assign(pulled.effect.as4, {
+    profile: "freightctl-as4-pull-offer-signed-nrr-v1",
+    server_name: "",
+    path: "",
+    ca_sha256: "",
+    mpc: "urn:partner:mpc:inbox",
+    puller_certificate_sha256: "f".repeat(64),
+  });
+  assert.deepEqual(asDispatchDefinition(pulled), pulled);
+  const pulledHTML = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: asDispatchDefinition(pulled) }),
+  );
+  assert.ok(pulledHTML.includes("waits on channel"));
+  assert.ok(pulledHTML.includes("urn:partner:mpc:inbox"));
+  assert.ok(!pulledHTML.includes("https://"));
+  for (const change of [
+    (d) => (d.effect.address = "192.0.2.10:8443"),
+    (d) => (d.effect.as4.server_name = "as4.partner.test"),
+    (d) => delete d.effect.as4.mpc,
+    (d) => (d.effect.as4.mpc = "a b"),
+    (d) => (d.effect.as4.puller_certificate_sha256 = "b".repeat(64)),
+  ]) {
+    const bad = structuredClone(pulled);
+    change(bad);
+    assert.throws(() => asDispatchDefinition(bad), String(change));
+  }
+  // A push may not carry pull fields.
+  const mixedPush = as4();
+  mixedPush.effect.as4.mpc = "urn:partner:mpc:inbox";
+  assert.throws(() => asDispatchDefinition(mixedPush));
   // The gzip contract decodes and says so; the approver sees compression.
   const gz = as4();
   gz.effect.as4.receiver_contract.payload = "gzip-decompressed-exact-bytes";

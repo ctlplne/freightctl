@@ -142,6 +142,64 @@ that member's digest. The reviewer sees the contract in the dispatch
 review: "sent compressed as one gzip member that the receiver promises to
 decompress to exactly the accepted bytes".
 
+## Letting the partner pull
+
+Some partners cannot be reached: their access point only pulls. Then
+freightctl keeps the message on a **message partition channel** (MPC) for
+them to collect, like leaving a registered parcel at our own counter for
+one named courier. The parcel, its seal and the signed slip expected back
+are exactly those of a push; only the courier comes to us.
+
+Replace `destination` with `pull` in the request:
+
+```json
+"pull": {
+  "mpc": "urn:freightctl:mpc:outbox",
+  "puller_certificate_reference": "/etc/freightctl/partner-as4-signing.der",
+  "puller_certificate_sha256": "<sha256 of that certificate file>"
+}
+```
+
+A request names `destination` or `pull`, never both (migration 114 checks
+this in PostgreSQL). The puller certificate may be the partner's receipt
+certificate (an access point usually signs pulls and receipts with one key)
+but never freightctl's own signing certificate. The reviewed effect uses the
+profile `freightctl-as4-pull-offer-signed-nrr-v1`: it has no address, server
+name, path or CA, names the channel and the puller certificate's SHA-256,
+and the browser review says that nothing is sent until that partner pulls.
+
+1. **Offer.** `delivery-work` checks trust and the exact source and signs
+   the message as for a push (a changed reference blocks it with nothing
+   offered), commits the intent, then leaves the delivery `ambiguous` with
+   `as4_pull_offered`: out of our hands, not yet signed for.
+2. **Pull.** `freightctl serve-as4-pull` answers the partner's pulls at
+   `/as4` over TLS 1.3. Its protected configuration names one channel and
+   the pinned puller certificate:
+
+   ```json
+   {"schema_version": 1, "mpc": "urn:freightctl:mpc:outbox",
+    "puller_certificate_reference": "/etc/freightctl/partner-as4-signing.der",
+    "puller_certificate_sha256": "<sha256>"}
+   ```
+
+   It runs with the delivery owner's credential (`read` and `deliver`). A
+   PullRequest must be signed by the pinned certificate over exactly its
+   `eb:Messaging` and empty Body (`EBMS:0101` otherwise). The answer is the
+   oldest offered message on that channel for that puller, the identical
+   signed MIME message a push would send, after the delivery's current
+   authority, approval and source release are checked again. With nothing
+   waiting it is the warning `EBMS:0006` (EmptyMessagePartitionChannel).
+3. **Receipt.** The partner posts its signed receipt to the same URL (the
+   ebMS callback pattern). It must verify against the pinned receipt
+   certificate and repeat exactly the signed references; then the delivery
+   succeeds, and its receipt names the channel (`mpc`) instead of an
+   endpoint. A receipt that does not verify for any offered message gets
+   `EBMS:0101`.
+
+A message handed out is held back for 30 seconds. If no receipt arrives,
+the next pull after that gets the identical message again; the partner's
+duplicate detection keeps one copy and its receipt completes the delivery.
+
 ## What one send does
 
 | Step | What happens | If it fails |
@@ -281,11 +339,28 @@ HTTP exchange against a TLS test peer, trust refusals, the idle bound with a
 slow reader and a silent one, and the Go, PostgreSQL, browser and CLI
 definitions.
 
+`TestAS4PullOfferCollectedByStockHolodeckWithSignedCallbackReceipts` (tags
+`integration as4peer`) has stock Holodeck B2B 8.1.1 pull freightctl's
+channel over TLS 1.3 every two seconds with its own signing key: a pull
+signed by a stranger refused with `EBMS:0101`; a mixed CRLF/LF CSV offered,
+pulled, verified, delivered exactly once and completed by Holodeck's signed
+callback receipt, with PostgreSQL's reviewed effect equal to Go's; a
+compressed offer unwrapped by Holodeck; and a receipt dropped on its way in,
+leaving the delivery offered until the identical message is offered again
+after the hold, kept once by Holodeck's duplicate detection and completed by
+its second receipt.
+
 ## Limits
 
-- Sending only, one-way push with the receipt in the HTTP response. No
-  receiving (freightctl as an access point), no pull, no two-way
-  exchanges, no asynchronous receipts.
+- One-way push with the receipt in the HTTP response, or one-way pull with
+  the receipt by callback ([Letting the partner pull](#letting-the-partner-pull)).
+  No two-way exchanges and no asynchronous receipts for pushed messages.
+  Receiving is [AS4 receive](as4-receive.md).
+- Pull offers: one channel and one puller per `serve-as4-pull`; the 30-second
+  hold is per process; receipts bundled with a later PullRequest, pull
+  authorisation by username token and a repeated receipt for an already
+  completed delivery are not accepted. A worker lost between the committed
+  intent and the offer leaves the delivery ambiguous without being offered.
 - Signing only: no WS-Security payload encryption, no split/join of large
   messages. Compression is gzip only, and a freightctl upgrade that changed
   the compressor's output would make a later reconciliation resend a

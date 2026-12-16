@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "F723",
+  "observed_at": "2026-12-16",
+  "base_candidate": "156a0f2",
+  "qualification_claim": false,
+  "scope": "Start AS4 pull response (P-AS4-SEND): an AS4 delivery may name a pull offer (channel and pinned puller certificate) instead of a push endpoint. The worker signs and leaves the delivery ambiguous as offered; serve-as4-pull (internal/as4offer) verifies the partner's signed PullRequest, streams the oldest offer on that channel (the identical signed MIME message a push sends) after rechecking authority, approval and source release, and completes the delivery from the partner's verified callback receipt. Migration 114 replaces the AS4 definition, receipt and reviewed-effect functions; the browser review decodes and explains the pull offer.",
+  "first_failures": [
+    "The first design forbade the puller certificate from equalling the partner's receipt certificate; stock Holodeck (like most access points) signs its pulls and receipts with one key, so the rule now forbids only freightctl's own signing key, in Go and in migration 114.",
+    "The browser decoder's shared text() helper refuses empty strings, so a pull effect's empty address, server name and path failed before the pull check; those fields are now read as present and exactly empty for the pull profile only (web test).",
+    "The first journey run called Work on a draft delivery (store state error); deliveries are approved with the ordinary approve command first, as delivery-approve does.",
+    "The lost-receipt step first misread its own drop counter (0 after exactly one dropped receipt); the assertion was corrected, not the product."
+  ],
+  "contract": "Request and definition name destination (push) or pull {mpc token, puller_certificate_reference, puller_certificate_sha256}, never both; the puller pin may equal the receipt pin, never the signer pin, and its reference is never the signer key or certificate. Reviewed effect: protocol as4, address, server_name, path and ca_sha256 empty, profile freightctl-as4-pull-offer-signed-nrr-v1, plus mpc and puller_certificate_sha256. Work: trust and exact source checked and the message signed first (blocked with nothing offered on a changed reference), then publishing with as4_send_intent_committed, then ambiguous with as4_pull_offered. serve-as4-pull (POST /as4, TLS 1.3, signals at most 64 KiB, four at once) with the owner's credential: a PullRequest signed by the pinned certificate over exactly eb:Messaging and the empty Body, else EBMS:0101; another channel or nothing offered answers the warning EBMS:0006; otherwise the oldest offer, held 30 s after hand-out. A Receipt must verify against the pinned receipt certificate and repeat exactly the signed references (VerifyAS4Receipt over the re-signed identical message) to move the delivery to succeeded with a receipt naming mpc and no endpoint; else EBMS:0101. PostgreSQL (migration 114): exactly one route; pull shape and pins; pull receipts name the channel, push receipts the endpoint.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.4 darwin/arm64); real PostgreSQL 16.15 (freightctl-postgres-v1) with all 114 migrations; real filesystem custody; stock Holodeck B2B 8.1.1 (freightctl-as4-peer:holodeck-8.1.1, role puller: its own RSA-3072 key signs pulls and receipts, duplicate detection on, pulling every 2 s) on a task-owned network, reaching freightctl's TLS 1.3 responder through Docker's host gateway; removed afterwards. No inference.",
+    "journey": "TestAS4PullOfferCollectedByStockHolodeckWithSignedCallbackReceipts (tags integration as4peer), PASS in 83.9 s: (0) a PullRequest signed by a stranger key answered EBMS:0101; (1) a 1,008,000-byte mixed CRLF/LF CSV offered, pulled by Holodeck, signature verified, delivered exactly once as the accepted bytes, and Holodeck's signed callback receipt completed the delivery with a receipt naming the channel and the accepted digest as the signed attachment reference; PostgreSQL's definition check and reviewed effect for the offer matched; (2) a compressed offer unwrapped by Holodeck to the exact bytes, receipt naming the member; (3) a receipt dropped on its way in left the delivery offered; after the 30 s hold the identical message was offered again, Holodeck's duplicate detection kept one copy, and its second receipt completed the delivery; (4) no receipted offer was delivered again while Holodeck kept pulling.",
+    "log": {
+      "sha256": "9bc3c86c01b8f57566cfb63fc192fcf0f0a2adc7a5c8b4ae0778c9e1af6fd4f4",
+      "bytes": 224
+    },
+    "regression": {
+      "summary": "internal/api AS4 tests (push delivery to stock Holodeck, pull offer), internal/as4recv (pull initiation, push receive, gzip, guards), store migration, AS4 and delivery tests, and cmd/freightctl native AS4 and migration tests pass",
+      "log": {
+        "sha256": "dc84966f47d87d7f1f1e42bc2798b9a36a83451b6bc42750ce771d9e3b61cb6d",
+        "bytes": 232
+      }
+    },
+    "postgresql": "TestAS4DefinitionAndReceiptAreExactInTheDatabase: the exact pull offer and its receipt are admitted; pull with a destination, a loose channel, a relative or unpinned puller, a puller equal to the signer pin or key, an extra pull key, and receipts for another channel, naming a server, in push shape or naming no channel are refused; a push delivery refuses a receipt naming a channel.",
+    "unit": "internal/crypto: a PullRequest verifies only for the pinned puller and its channel, a changed channel fails, EBMS:0006 is a warning. internal/delivery: exactly one route, the puller may be the receipt signer but never our key, the effect and receipt shapes for pull. Web: 25 outbound-approval tests including the pull offer decode, display and refusals; built assets verified.",
+    "affected": "gofmt and go vet (all internal and cmd packages; integration as4peer for api, as4recv, store) clean; -race unit tests for internal/delivery, internal/custody, internal/store, internal/architecture, cmd/freightctl and internal/crypto (AS4) pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "One channel and one puller per serve-as4-pull process; the 30-second hold is in memory. Receipts bundled with a later PullRequest, username-token pull authorisation and a repeated receipt for an already completed delivery are not accepted. A worker lost between the committed intent and the offer leaves the delivery ambiguous without being offered. Stock Holodeck B2B 8.1.1 only; asynchronous receipts for pushed messages, payload encryption, the production access point and the GoAnywhere comparison remain. No publication, deployment or inference."
+}

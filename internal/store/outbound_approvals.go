@@ -355,6 +355,9 @@ type OutboundAS4Effect struct {
 	SignerPin        string              `json:"signer_certificate_sha256"`
 	ReceiverPin      string              `json:"receiver_certificate_sha256"`
 	ReceiverContract AS4ReceiverContract `json:"receiver_contract"`
+	// A pull offer names its channel and the pinned puller certificate.
+	MPC       string `json:"mpc,omitempty"`
+	PullerPin string `json:"puller_certificate_sha256,omitempty"`
 }
 
 // SMBReceiverContract is the receiver operator's documented promise: a

@@ -3,6 +3,7 @@ package crypto
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"mime"
@@ -225,4 +226,139 @@ func as4SOAPFault(envelope []byte) ([]string, bool) {
 		value += ":" + local(as4Text(sub))
 	}
 	return []string{value}, true
+}
+
+// AS4PullRequest is a verified PullRequest: who may pull was decided by
+// the pinned certificate that verified its signature.
+type AS4PullRequest struct {
+	MessageID string
+	MPC       string
+}
+
+// VerifyAS4PullRequest accepts only a PullRequest signal signed by the
+// pinned puller certificate over exactly its eb:Messaging header and the
+// empty Body. A BinarySecurityToken, if present, must be that certificate.
+func VerifyAS4PullRequest(envelope, pullerCertificate []byte, pullerPin string, now time.Time) (*AS4PullRequest, error) {
+	_, key, err := as4SigningCertificate(pullerCertificate, pullerPin, now)
+	if err != nil || len(envelope) == 0 || len(envelope) > MaxAS4Inbound {
+		return nil, ErrAS4Message
+	}
+	doc, refs, err := verifyAS4Signature(envelope, key, nil)
+	if err != nil {
+		return nil, ErrAS4Message
+	}
+	root := doc.Root()
+	header := as4Only(root, as4SOAP, "Header")
+	body := as4Only(root, as4SOAP, "Body")
+	messaging := as4Only(header, as4EB, "Messaging")
+	security := as4Only(header, as4WSSE, "Security")
+	if len(root.ChildElements()) != 2 || header == nil || len(header.ChildElements()) != 2 || messaging == nil || security == nil ||
+		body == nil || len(body.ChildElements()) != 0 || strings.TrimSpace(body.Text()) != "" ||
+		len(refs) != 2 || !as4SignedElement(messaging, refs) || !as4SignedElement(body, refs) {
+		return nil, ErrAS4Message
+	}
+	for _, c := range security.ChildElements() {
+		switch {
+		case as4Is(c, as4DS, "Signature"):
+		case as4Is(c, as4WSSE, "BinarySecurityToken"):
+			der, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(c.Text()), ""))
+			if err != nil || !bytes.Equal(der, pullerCertificate) {
+				return nil, ErrAS4Message
+			}
+		default:
+			return nil, ErrAS4Message
+		}
+	}
+	signal := as4Only(messaging, as4EB, "SignalMessage")
+	if signal == nil || len(messaging.ChildElements()) != 1 || !as4Children(signal, "MessageInfo", "PullRequest") {
+		return nil, ErrAS4Message
+	}
+	info, pull := as4Only(signal, as4EB, "MessageInfo"), as4Only(signal, as4EB, "PullRequest")
+	id, stamp := as4Leaf(info, "MessageId"), as4Leaf(info, "Timestamp")
+	if !as4Token.MatchString(id) || stamp == "" || len(info.ChildElements()) != 2 || len(pull.ChildElements()) != 0 {
+		return nil, ErrAS4Message
+	}
+	mpc := as4DefaultMPC
+	for _, a := range pull.Attr {
+		if a.Space != "" || a.Key != "mpc" {
+			return nil, ErrAS4Message
+		}
+		mpc = a.Value
+	}
+	if !as4Token.MatchString(mpc) {
+		return nil, ErrAS4Message
+	}
+	return &AS4PullRequest{MessageID: id, MPC: mpc}, nil
+}
+
+// PrepareAS4Offer reads the pinned signing key, signing certificate and
+// receipt certificate and signs one message to be offered on a channel.
+// A changed reference is ErrAS4Trust. It returns the prepared envelope and
+// the receipt certificate to verify the partner's receipt with.
+func PrepareAS4Offer(k AS4Keys, m AS4UserMessage, now time.Time) (*AS4Prepared, []byte, error) {
+	if !k.Valid() || !m.Valid() {
+		return nil, nil, ErrAS4Message
+	}
+	read := func(path, pin string, limit int64) (*Secret, error) {
+		s, err := ReadSecret(path, limit)
+		if err != nil {
+			return nil, ErrAS4Trust
+		}
+		if pin != "" && Digest(s.Bytes) != pin {
+			s.Close()
+			return nil, ErrAS4Trust
+		}
+		return s, nil
+	}
+	cert, err := read(k.SignerCertificate, k.SignerPin, MaxAS2Certificate)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer cert.Close()
+	key, err := read(k.SignerKey, "", MaxAS2PrivateKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer key.Close()
+	receiver, err := read(k.ReceiverCertificate, k.ReceiverPin, MaxAS2Certificate)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer receiver.Close()
+	if _, _, err = as4SigningCertificate(receiver.Bytes, k.ReceiverPin, now); err != nil {
+		return nil, nil, ErrAS4Trust
+	}
+	prepared, err := PrepareAS4UserMessage(m, cert.Bytes, key.Bytes, k.SignerPin, now)
+	if err != nil {
+		return nil, nil, ErrAS4Trust
+	}
+	return prepared, bytes.Clone(receiver.Bytes), nil
+}
+
+// AS4SignalKind names what an inbound signal envelope is, without
+// verifying it: "pull" (with the channel), "receipt" or "error" (with the
+// message it refers to), or "" when it is none of these. Callers verify
+// the signal against the pinned certificate before acting on it.
+func AS4SignalKind(envelope []byte) (kind, ref string) {
+	if len(envelope) == 0 || len(envelope) > MaxAS4Inbound {
+		return "", ""
+	}
+	doc, err := as4Parse(envelope)
+	if err != nil {
+		return "", ""
+	}
+	signal := as4Only(as4Only(as4Only(doc.Root(), as4SOAP, "Header"), as4EB, "Messaging"), as4EB, "SignalMessage")
+	if signal == nil {
+		return "", ""
+	}
+	ref = as4Leaf(as4Only(signal, as4EB, "MessageInfo"), "RefToMessageId")
+	switch {
+	case as4Only(signal, as4EB, "PullRequest") != nil:
+		return "pull", ""
+	case as4Only(signal, as4EB, "Receipt") != nil && as4Token.MatchString(ref):
+		return "receipt", ref
+	case as4HasError(signal):
+		return "error", ref
+	}
+	return "", ""
 }

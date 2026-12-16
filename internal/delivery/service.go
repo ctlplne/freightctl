@@ -190,7 +190,7 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 	}
 	if r.AS4 != nil {
 		// The message identity is minted in saveDraft, after the replay check.
-		definition.Schema, definition.AS4 = 12, &AS4Definition{Destination: r.AS4.Destination, Keys: r.AS4.Keys,
+		definition.Schema, definition.AS4 = 12, &AS4Definition{Destination: r.AS4.Destination, Pull: r.AS4.Pull, Keys: r.AS4.Keys,
 			Message: r.AS4.message(*file, "", "", ""), ReceiverContract: r.AS4.ReceiverContract}
 	}
 	if r.OFTP2 != nil {

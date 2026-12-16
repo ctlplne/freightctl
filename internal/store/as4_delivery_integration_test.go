@@ -206,4 +206,62 @@ func TestAS4DefinitionAndReceiptAreExactInTheDatabase(t *testing.T) {
 	if receipt(compressed(nil)) {
 		t.Fatal("an exact-bytes delivery admitted a receipt for a compressed member")
 	}
+
+	// Migration 114: a pull offer names a channel and a pinned puller
+	// instead of an endpoint, never both; its receipt names the channel.
+	pullOffer := func(edit func(a, p map[string]any)) string {
+		return definition(func(d, _, _, _, _ map[string]any) {
+			a := d["as4"].(map[string]any)
+			delete(a, "destination")
+			p := map[string]any{"mpc": "urn:freightctl:mpc:outbox", "puller_certificate_reference": "/private/as4-puller.der", "puller_certificate_sha256": strings.Repeat("e", 64)}
+			a["pull"] = p
+			if edit != nil {
+				edit(a, p)
+			}
+		})
+	}
+	if !valid(pullOffer(nil)) {
+		t.Fatal("the exact pull offer was refused")
+	}
+	for name, edit := range map[string]func(a, p map[string]any){
+		"pull and destination": func(a, _ map[string]any) {
+			a["destination"] = map[string]any{"address": "127.0.0.1:8443", "server_name": "as4.partner.test", "path": "/as4", "ca_reference": "/private/ca.pem", "ca_sha256": strings.Repeat("a", 64)}
+		},
+		"loose channel":        func(_, p map[string]any) { p["mpc"] = "a b" },
+		"relative puller":      func(_, p map[string]any) { p["puller_certificate_reference"] = "puller.der" },
+		"unpinned puller":      func(_, p map[string]any) { p["puller_certificate_sha256"] = "" },
+		"puller is our signer": func(_, p map[string]any) { p["puller_certificate_sha256"] = strings.Repeat("b", 64) },
+		"puller is our key":    func(_, p map[string]any) { p["puller_certificate_reference"] = "/private/as4-sender.p8" },
+		"extra pull key":       func(_, p map[string]any) { p["address"] = "127.0.0.1:1" },
+	} {
+		if valid(pullOffer(edit)) {
+			t.Error("pull offer admitted:", name)
+		}
+	}
+	pulledReceipt := func(edit func(map[string]any)) func(map[string]any) {
+		return func(o map[string]any) {
+			delete(o, "server_name")
+			delete(o, "path")
+			o["mpc"] = "urn:freightctl:mpc:outbox"
+			if edit != nil {
+				edit(o)
+			}
+		}
+	}
+	if !receiptFor(pullOffer(nil), pulledReceipt(nil)) {
+		t.Fatal("an exact pull receipt was refused")
+	}
+	for name, edit := range map[string]func(map[string]any){
+		"other channel":    pulledReceipt(func(o map[string]any) { o["mpc"] = "urn:freightctl:mpc:other" }),
+		"names a server":   pulledReceipt(func(o map[string]any) { o["server_name"] = "as4.partner.test" }),
+		"push shape":       func(o map[string]any) {},
+		"no channel named": pulledReceipt(func(o map[string]any) { delete(o, "mpc") }),
+	} {
+		if receiptFor(pullOffer(nil), edit) {
+			t.Error("pull receipt admitted:", name)
+		}
+	}
+	if receipt(pulledReceipt(nil)) {
+		t.Fatal("a push delivery admitted a receipt naming a channel")
+	}
 }

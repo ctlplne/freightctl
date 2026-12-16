@@ -217,3 +217,46 @@ func TestAS4GzipContractSendsOneDeterministicMemberOfExactlyTheAcceptedBytes(t *
 		t.Fatalf("gzip receipt: %v", gzReceipt)
 	}
 }
+
+func TestAS4PullOfferIsExactlyOneRouteAndNeverOurOwnKey(t *testing.T) {
+	pull := func() *AS4Request {
+		r := as4Request()
+		r.Destination = secure.AS4Destination{}
+		r.Pull = &AS4PullOffer{MPC: "urn:freightctl:mpc:outbox", PullerCert: "/private/as4-puller.der", PullerPin: strings.Repeat("e", 64)}
+		return r
+	}
+	if !pull().Valid() {
+		t.Fatal("an exact pull offer was refused")
+	}
+	// The partner may sign its pulls with its receipt key.
+	same := pull()
+	same.Pull.PullerCert, same.Pull.PullerPin = same.Keys.ReceiverCertificate, same.Keys.ReceiverPin
+	if !same.Valid() {
+		t.Fatal("a puller that is the receipt signer was refused")
+	}
+	for name, change := range map[string]func(*AS4Request){
+		"both routes":       func(r *AS4Request) { r.Destination = as4Request().Destination },
+		"loose channel":     func(r *AS4Request) { r.Pull.MPC = "a b" },
+		"relative puller":   func(r *AS4Request) { r.Pull.PullerCert = "puller.der" },
+		"puller is signer":  func(r *AS4Request) { r.Pull.PullerPin = r.Keys.SignerPin },
+		"puller is our key": func(r *AS4Request) { r.Pull.PullerCert = r.Keys.SignerKey },
+	} {
+		r := pull()
+		change(r)
+		if r.Valid() {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	// The reviewed effect names the channel and the puller, no endpoint.
+	spec := as4Spec(t)
+	spec.AS4.Destination, spec.AS4.Pull = secure.AS4Destination{}, pull().Pull
+	e := as4Effect(spec)
+	if e.Address != "" || e.AS4.Profile != as4PullProfile || e.AS4.MPC != "urn:freightctl:mpc:outbox" || e.AS4.PullerPin != strings.Repeat("e", 64) || e.AS4.ServerName != "" {
+		t.Fatalf("pull effect: %+v %+v", e, e.AS4)
+	}
+	var receipt map[string]any
+	_ = json.Unmarshal(as4Receipt(spec, as4Outcome{ReceiptID: "r@partner", SHA256: strings.Repeat("f", 64)}, false), &receipt)
+	if receipt["mpc"] != "urn:freightctl:mpc:outbox" || receipt["server_name"] != nil || receipt["path"] != nil {
+		t.Fatalf("pull receipt: %v", receipt)
+	}
+}

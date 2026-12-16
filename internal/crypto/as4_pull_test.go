@@ -48,3 +48,27 @@ func TestAS4PullRequestIsSignedOverItsSignalAndBody(t *testing.T) {
 		}
 	}
 }
+
+func TestAS4PullRequestVerifiesOnlyForThePinnedPullerAndItsChannel(t *testing.T) {
+	puller, stranger := newAS4Identity(t, "puller"), newAS4Identity(t, "stranger")
+	stamp := as4TestNow.Format("2006-01-02T15:04:05.000Z")
+	signed, err := SignAS4PullRequest("pull-2@freightctl.invalid", stamp, "urn:partner:mpc:out", puller.cert, puller.pkcs8, puller.pin, as4TestNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := VerifyAS4PullRequest(signed, puller.cert, puller.pin, as4TestNow)
+	if err != nil || got.MPC != "urn:partner:mpc:out" || got.MessageID != "pull-2@freightctl.invalid" {
+		t.Fatalf("verify: %+v %v", got, err)
+	}
+	if _, err = VerifyAS4PullRequest(signed, stranger.cert, stranger.pin, as4TestNow); err == nil {
+		t.Fatal("a pull signed by another key verified")
+	}
+	tampered := []byte(strings.Replace(string(signed), `mpc="urn:partner:mpc:out"`, `mpc="urn:partner:mpc:other"`, 1))
+	if _, err = VerifyAS4PullRequest(tampered, puller.cert, puller.pin, as4TestNow); err == nil {
+		t.Fatal("a pull with a changed channel verified")
+	}
+	empty, err := AS4ErrorEnvelope("e-1@freightctl.invalid", stamp, "pull-2@freightctl.invalid", "EBMS:0006", "EmptyMessagePartitionChannel")
+	if err != nil || !strings.Contains(string(empty), `severity="warning"`) {
+		t.Fatalf("empty channel warning: %v %s", err, empty)
+	}
+}

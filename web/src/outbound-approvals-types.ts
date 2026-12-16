@@ -85,7 +85,13 @@ export interface OFTP2ReviewEffect {
   };
 }
 export interface AS4ReviewEffect {
-  profile: "freightctl-as4-push-signed-nrr-v1";
+  // Pushed to a pinned endpoint, or offered on a channel for one pinned
+  // puller to collect (no endpoint: server name, path and CA are empty).
+  profile:
+    | "freightctl-as4-push-signed-nrr-v1"
+    | "freightctl-as4-pull-offer-signed-nrr-v1";
+  mpc?: string;
+  puller_certificate_sha256?: string;
   server_name: string;
   path: string;
   ca_sha256: string;
@@ -370,6 +376,12 @@ export interface DispatchView {
 }
 function bad(): never {
   throw new ApiError("invalid_server_response", 502);
+}
+// A field that must be present and exactly empty (an AS4 pull offer has no
+// endpoint).
+function empty(o: Record<string, unknown>, k: string): string {
+  if (o[k] !== "") bad();
+  return "";
 }
 function text(o: Record<string, unknown>, k: string, max = 128): string {
   const v = o[k];
@@ -1749,8 +1761,10 @@ function as4Effect(o: Record<string, unknown>): DispatchEffect {
     "as4",
   ]);
   const m = object(o.as4),
-    c = object(m.receiver_contract);
+    c = object(m.receiver_contract),
+    pulled = m.profile === "freightctl-as4-pull-offer-signed-nrr-v1";
   exact(m, [
+    ...(pulled ? ["mpc", "puller_certificate_sha256"] : []),
     "profile",
     "server_name",
     "path",
@@ -1777,19 +1791,30 @@ function as4Effect(o: Record<string, unknown>): DispatchEffect {
   ]);
   const filename = text(o, "filename", 128),
     messageID = text(o, "final_path", 84),
-    serverName = text(m, "server_name", 253),
-    path = text(m, "path", 256),
+    serverName = pulled ? empty(m, "server_name") : text(m, "server_name", 253),
+    path = pulled ? empty(m, "path") : text(m, "path", 256),
     mime = text(m, "payload_mime_type", 127),
-    address = text(o, "address", 128),
+    address = pulled ? empty(o, "address") : text(o, "address", 128),
     from = as4Token(m, "from_party_id"),
     to = as4Token(m, "to_party_id"),
     signer = hash(m, "signer_certificate_sha256"),
     receiver = hash(m, "receiver_certificate_sha256");
-  if (
+  if (pulled) {
+    if (
+      address !== "" ||
+      serverName !== "" ||
+      path !== "" ||
+      m.ca_sha256 !== ""
+    )
+      bad();
+  } else if (
     m.profile !== "freightctl-as4-push-signed-nrr-v1" ||
     !/^[a-z0-9.:\-]+$/.test(serverName) ||
     !/^\/[A-Za-z0-9/._-]{0,255}$/.test(path) ||
-    /(^|\/)\.\.?(\/|$)|\/\/|.\/$/.test(path) ||
+    /(^|\/)\.\.?(\/|$)|\/\/|.\/$/.test(path)
+  )
+    bad();
+  if (
     !/^[a-z0-9][a-z0-9!#$&^_.+-]{0,62}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,62}$/.test(
       mime,
     ) ||
@@ -1811,7 +1836,14 @@ function as4Effect(o: Record<string, unknown>): DispatchEffect {
       c.payload !== "gzip-decompressed-exact-bytes")
   )
     bad();
-  validatePinnedHTTPSAddress(address);
+  const pull = pulled
+    ? {
+        mpc: as4Token(m, "mpc"),
+        puller_certificate_sha256: hash(m, "puller_certificate_sha256"),
+      }
+    : {};
+  if (pulled && pull.puller_certificate_sha256 === signer) bad();
+  if (!pulled) validatePinnedHTTPSAddress(address);
   return {
     protocol: "as4",
     address,
@@ -1824,10 +1856,13 @@ function as4Effect(o: Record<string, unknown>): DispatchEffect {
     key_reference_sha256: "",
     recipient_fingerprint: "",
     as4: {
-      profile: "freightctl-as4-push-signed-nrr-v1",
+      ...pull,
+      profile: pulled
+        ? "freightctl-as4-pull-offer-signed-nrr-v1"
+        : "freightctl-as4-push-signed-nrr-v1",
       server_name: serverName,
       path,
-      ca_sha256: hash(m, "ca_sha256"),
+      ca_sha256: pulled ? "" : hash(m, "ca_sha256"),
       from_party_id: from,
       from_role: as4Token(m, "from_role"),
       to_party_id: to,

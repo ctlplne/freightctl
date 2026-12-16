@@ -174,3 +174,28 @@ func (t *Transaction) DeliveryReceipt(ctx context.Context, key, meaning string, 
 	_, err = t.Tx.Exec(ctx, `INSERT INTO delivery_receipts VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, t.Scope.Tenant, t.Scope.Partner, t.Actor, key, meaning, d.ID, data, event)
 	return err
 }
+
+// AS4PullOffers lists this actor's AS4 deliveries waiting on one channel for
+// one pinned puller, oldest message first, at most limit of them.
+func (t *Transaction) AS4PullOffers(ctx context.Context, mpc, pullerPin string, limit int) ([]string, error) {
+	if limit < 1 || limit > 1000 {
+		return nil, ErrLimit
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT delivery_id::text FROM delivery_intents
+		WHERE actor_id=$1 AND state='ambiguous' AND observation->>'code'='as4_pull_offered' AND definition->>'schema_version'='12'
+		  AND definition->'as4'->'pull'->>'mpc'=$2 AND definition->'as4'->'pull'->>'puller_certificate_sha256'=$3
+		ORDER BY definition->'as4'->'message'->>'timestamp', delivery_id LIMIT $4`, t.Actor, mpc, pullerPin, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}

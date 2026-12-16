@@ -120,8 +120,22 @@ export function DispatchDetails({
           {e.as4.receiver_contract.payload === "gzip-decompressed-exact-bytes"
             ? ", sent compressed as one gzip member that the receiver promises to decompress to exactly the accepted bytes"
             : ", sent as its exact bytes"}
-          . Endpoint <code>{`https://${e.as4.server_name}${e.as4.path}`}</code>,
-          CA SHA-256 <code>{e.as4.ca_sha256}</code>. Signer certificate SHA-256{" "}
+          .{" "}
+          {e.as4.mpc !== undefined ? (
+            <>
+              Nothing is sent: the message waits on channel{" "}
+              <code>{e.as4.mpc}</code> until the partner pulls it with a request
+              signed by the certificate with SHA-256{" "}
+              <code>{e.as4.puller_certificate_sha256}</code>.
+            </>
+          ) : (
+            <>
+              Endpoint{" "}
+              <code>{`https://${e.as4.server_name}${e.as4.path}`}</code>, CA
+              SHA-256 <code>{e.as4.ca_sha256}</code>.
+            </>
+          )}{" "}
+          Signer certificate SHA-256{" "}
           <code>{e.as4.signer_certificate_sha256}</code>, receipt signer
           certificate SHA-256 <code>{e.as4.receiver_certificate_sha256}</code>.
           Receiver contract SHA-256{" "}
