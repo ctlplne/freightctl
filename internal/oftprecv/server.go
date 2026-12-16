@@ -64,6 +64,9 @@ type Config struct {
 	// certificate (the EERP certificate, which must then allow key
 	// encipherment), decrypted with its key as they arrive.
 	AcceptEncrypted bool `json:"accept_encrypted_files,omitempty"`
+	// Restart offers to continue an interrupted unstructured or text file
+	// from the whole 1K blocks already held (SSIDREST Y).
+	Restart bool `json:"restart,omitempty"`
 }
 
 type Server struct {
@@ -181,7 +184,7 @@ func (s *Server) Session(ctx context.Context, conn net.Conn) error {
 	cfg := oftp.ResponderConfig{
 		OwnCode: s.cfg.StationCode, OwnPassword: []byte(own), PartnerCode: s.cfg.PartnerCode,
 		PartnerPassword: func(offered []byte) bool { return secure.EqualDigest(secure.Digest(offered), s.cfg.PartnerPassword) },
-		BufferSize:      s.cfg.BufferSize, Credit: s.cfg.Credit, Timeout: s.Timeout,
+		BufferSize:      s.cfg.BufferSize, Credit: s.cfg.Credit, Timeout: s.Timeout, Restart: s.cfg.Restart,
 	}
 	defer clear(cfg.OwnPassword)
 	return oftp.Serve(ctx, conn, cfg, &receiver{s: s})
@@ -275,6 +278,26 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 type transfer struct {
 	r *receiver
 	b store.OFTPInboundBinding
+	// restartable and offset: this file continues from offset octets held
+	// in its durable partial (restart agreed, plain U or T file).
+	restartable bool
+	offset      int64
+}
+
+// RestartAt answers the partner's restart request (oftp.Restartable).
+// Enveloped files always start over: their envelope is unpacked as it
+// arrives and cannot resume mid-stream.
+func (t *transfer) RestartAt(ctx context.Context, requested int64) (int64, error) {
+	s := t.r.s
+	if !s.cfg.Restart || t.b.Compression != "" || t.b.Security != "" {
+		return 0, nil
+	}
+	blocks, err := s.custody.OFTPRestartPoint(ctx, s.scope, t.b, requested)
+	if err != nil {
+		return 0, err
+	}
+	t.restartable, t.offset = true, blocks*1024
+	return blocks, nil
 }
 
 func (t *transfer) Receive(ctx context.Context, data io.Reader, finish func() error) error {
@@ -304,7 +327,13 @@ func (t *transfer) Receive(ctx context.Context, data io.Reader, finish func() er
 			return secure.OpenCMSEnveloped(r, t.b.CipherSuite, certificate, key.Bytes, t.b.DecryptionPin, s.now())
 		}
 	}
-	staged, err := s.custody.StageOFTPEnvelopedFile(ctx, s.scope, s.actor, t.b, open, s.custody.MaxFile, data, finish)
+	var staged *custody.OFTPStaged
+	var err error
+	if t.restartable {
+		staged, err = s.custody.StageOFTPRestartableFile(ctx, s.scope, s.actor, t.b, t.offset, s.custody.MaxFile, data, finish)
+	} else {
+		staged, err = s.custody.StageOFTPEnvelopedFile(ctx, s.scope, s.actor, t.b, open, s.custody.MaxFile, data, finish)
+	}
 	var answer *oftp.Answer
 	switch {
 	case errors.As(err, &answer):

@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F743](docs/qualification/evidence/F743-oftp2-receive-restart.json) lets an
+OFTP2 parcel arrive in two trips: what came in before the break is kept in
+the back room, the partner resumes from there, and only the complete parcel
+reaches the shelf.
+
 [F742](docs/qualification/evidence/F742-notifications-by-mail.json) wires a
 doorbell to a letterbox too: the same note can go by mail through the
 operator's relay, and SFTPGo's "email someone on upload" rules translate.

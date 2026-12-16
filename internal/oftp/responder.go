@@ -57,6 +57,18 @@ type ResponderConfig struct {
 	Credit          int
 	// Timeout bounds each wait for the partner's next command.
 	Timeout time.Duration
+	// Restart offers restarting an interrupted file (SSIDREST Y) when the
+	// partner offers it too; transfers that implement Restartable decide
+	// where (RFC 5024 §1.5.4, §4.3.3).
+	Restart bool
+}
+
+// Restartable is a Transfer that can continue an interrupted virtual
+// file. RestartAt is called before SFPA with the partner's SFIDREST (1K
+// blocks for U and T files; 0 for a fresh start) and returns the blocks
+// it durably holds, never more than asked: the partner resends from there.
+type Restartable interface {
+	RestartAt(ctx context.Context, requested int64) (int64, error)
 }
 
 // Receiver is what the session needs from custody.
@@ -98,6 +110,7 @@ type responder struct {
 	buffer   int
 	credit   int
 	compress bool
+	restart  bool
 }
 
 // Serve runs one responder session on an accepted connection: greet, check
@@ -174,8 +187,9 @@ func (s *responder) startSession() error {
 	s.buffer = min(peer.BufferSize, s.cfg.BufferSize)
 	s.credit = min(peer.Credit, s.cfg.Credit)
 	s.compress = peer.Compression
+	s.restart = s.cfg.Restart && peer.Restart
 	own, err := (&SSID{Level: 5, Code: s.cfg.OwnCode, Password: s.cfg.OwnPassword, BufferSize: s.buffer, Mode: 'R',
-		Compression: s.compress, Credit: s.credit}).Marshal()
+		Compression: s.compress, Restart: s.restart, Credit: s.credit}).Marshal()
 	if err != nil {
 		return err
 	}
@@ -277,10 +291,25 @@ func (s *responder) file(ctx context.Context, b []byte) (bool, error) {
 	if refusal != nil {
 		return false, s.send(SFNA(*refusal))
 	}
-	if err = s.send(SFPA(0)); err != nil {
+	// Restart: the answer count is at most the partner's, and 0 when
+	// restart was not agreed or the transfer cannot continue.
+	var restart int64
+	if r, ok := transfer.(Restartable); ok && s.restart {
+		if f.Restart > 0 && (f.Format == 'U' || f.Format == 'T') {
+			restart = f.Restart
+		}
+		if restart, err = r.RestartAt(ctx, restart); err != nil {
+			return false, s.abort(ReasonResources, "file could not be prepared; retry later")
+		}
+		if restart < 0 || restart > f.Restart {
+			return false, s.abort(ReasonResources, "invalid restart position")
+		}
+	}
+	if err = s.send(SFPA(restart)); err != nil {
 		return false, err
 	}
-	data := &dataReader{s: s, decoder: DataDecoder{Compression: s.compress}, credit: s.credit}
+	// EFIDUCNT is always the whole file's count, even after a restart.
+	data := &dataReader{s: s, decoder: DataDecoder{Compression: s.compress}, credit: s.credit, base: restart * 1024}
 	err = transfer.Receive(ctx, data, data.finish)
 	var answer *Answer
 	switch {
@@ -310,6 +339,7 @@ type dataReader struct {
 	ended    bool
 	end      *EFID
 	err      error
+	base     int64 // octets held before a restart
 }
 
 type sliceWriter struct{ b *[]byte }
@@ -326,6 +356,11 @@ func (d *dataReader) Read(p []byte) (int, error) {
 		}
 		b, err := d.s.read(d.s.buffer)
 		if err != nil {
+			// The connection ending before EFID is a broken transfer, not the
+			// end of the file.
+			if errors.Is(err, io.EOF) {
+				err = io.ErrUnexpectedEOF
+			}
 			d.err = err
 			return 0, err
 		}
@@ -368,7 +403,7 @@ func (d *dataReader) finish() error {
 	if !d.ended || len(d.pending) != 0 {
 		return ErrProtocol
 	}
-	if d.end.Units != d.decoder.Units {
+	if d.end.Units != d.base+d.decoder.Units {
 		return &Answer{Reason: FileInvalidByteCount, Text: "unit count differs from the octets received"}
 	}
 	if d.end.Records != 0 {

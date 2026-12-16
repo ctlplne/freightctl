@@ -83,8 +83,21 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
 - A signed EERP (SFIDSIGN `Y`) is answered with cipher suites 03 to 06:
   SHA-256 for 03 and 04, SHA-512 for 05 and 06. Suites 01 and 02 (SHA-1)
   and 07 (SHA3) are refused before any octet travels.
-- Restart (resuming a broken transfer at an offset) is not offered: a file
-  always starts from octet 0.
+- Restart (RFC 5024 §1.5.4, §4.3.3) is offered when the agreement sets
+  `"restart": true` and the partner offers it too (SSIDREST `Y`). A plain
+  `U` or `T` file is received into a durable partial object beside custody;
+  every MiB, and when a session breaks, freightctl syncs it and notes how
+  many octets are on disk. When the partner calls again with the same
+  delivery note and asks to restart (SFIDREST, in 1K blocks), freightctl
+  answers with the whole blocks it holds, never more than asked (SFPA),
+  cuts the partial back to that point and appends the rest; the end-of-file
+  count must be the whole file's. Only the complete file is sealed, checked
+  and published, exactly as a file sent in one go, and the partial is then
+  removed. Like a parcel delivered in two trips, counted in the back room
+  and shelved only when complete. Compressed, signed and encrypted files
+  always restart from 0 (they are unpacked as they arrive). A partial in
+  progress counts toward the storage bounds and shows in custody
+  reconciliation as an object without a record.
 
 ## What the partner gets back
 

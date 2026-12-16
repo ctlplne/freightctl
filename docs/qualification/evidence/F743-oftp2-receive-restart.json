@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "F743",
+  "observed_at": "2026-12-16",
+  "base_candidate": "a03ec77",
+  "qualification_claim": false,
+  "scope": "OFTP2 receive restart (P-OFTP2-RECEIVE): with restart in the agreement and the partner's SSIDREST Y, plain U/T files are received into a durable partial with synced-length notes; a restart request is answered with the whole 1K blocks synced (at most the request), the rest appended, the whole-file EFID count checked, and only the complete file staged, sealed and accepted through the unchanged path. A connection that ends before EFID is now an unexpected EOF, not end of file.",
+  "first_failures": [
+    "The first interrupted session left no partial: a closed connection reached io.Copy as a clean end of file, so staging took the 'complete but counts disagree' path and removed the partial. The responder's data reader now reports io.ErrUnexpectedEOF when the connection ends before EFID."
+  ],
+  "contract": "Restart is agreed only when the agreement sets restart and the partner's SSID offers it; this station's SSIDREST mirrors that. SFPA count = min(SFIDREST, synced octets / 1024) for plain U/T files with a partial, 0 otherwise (fresh start discards a partial; compressed, signed or encrypted files always 0; no agreement always 0). The partial is truncated to the answer and its note rewritten before SFPA. EFIDUCNT must equal restart octets + octets received now (RFC 5024 §5.3.8 'The total count is always used, even during restart processing'). The partial is synced every MiB and on interruption; a count mismatch at EFID refuses the file and removes its partial; success stages the whole partial through StageOFTPEnvelopedFile (same hashing, sealing, duplicate and integrity checks) and removes it.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15; real custody on the local filesystem; serve-oftp2's responder driven by a raw OFTP2 initiator over an in-memory connection. No inference.",
+    "journey": "TestOFTPReceiveRestartsAnInterruptedFile, PASS: restart agreed (both SSIDs Y); a 3 MiB CSV with a signed-EERP request began fresh (SFPA 0) and the connection was cut after 320 buffers; a partial was kept; in the next session the partner asked to restart at 4000 blocks and freightctl answered 1259 (the whole blocks synced), the partner sent the rest and an EFID with the whole file's count, freightctl answered EFPA, the stored file equals all 3 MiB, and no partial remained; with restart not agreed a restart request was answered 0. The custody/EERP and held-file receive tests still pass.",
+    "log": {
+      "sha256": "3221f06ee1b7dcce9b0bf9bf039ce83df9858a1fcbc17bc0a993bd7aea5e180b",
+      "bytes": 704
+    },
+    "affected": "gofmt and go vet clean; internal/oftp unit tests pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Proven with freightctl's own raw initiator; whether stock mendelson as a sender resumes with SFIDREST has not been run (as a receiver it offers no restart, F717). Enveloped files restart from 0; partials of abandoned files are removed only by a fresh start or completion of the same virtual file (no expiry sweep yet). No publication, deployment or inference."
+}

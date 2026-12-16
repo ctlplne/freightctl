@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -681,5 +682,119 @@ func TestOFTPReceiveHeldFilesAnswerOnlyAfterTheirChecks(t *testing.T) {
 	// With nothing owed the station ends the session itself (ESID).
 	if err := <-p.done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestOFTPReceiveRestartsAnInterruptedFile: with restart agreed, a 3 MiB
+// file whose session breaks after 2.5 MiB continues in the next session
+// from the whole 1K blocks freightctl synced (never more than asked), the
+// end-of-file count is the whole file's, and only the complete file is
+// sealed and published; its partial is then gone.
+func TestOFTPReceiveRestartsAnInterruptedFile(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	fx := newFixture(t, ctx, 8<<20)
+	cfg := fx.cfg
+	cfg.Restart = true
+	srv, err := oftprecv.New(ctx, fx.service, fx.writerScope, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := bytes.Repeat([]byte("ORDER;4711;2026-12-04;PART-0815;12;PCS\r\n"), 3<<20/40)
+	file := virtualFile("BIG.CSV", "1530450009", true, secure.OFTPSuiteAESSHA256, len(content))
+	login := func(restart bool) *initiator {
+		p := fx.connect(t, srv)
+		ssid, _ := (&oftp.SSID{Level: 5, Code: partner, Password: []byte(password), BufferSize: 8192, Mode: 'S', Credit: 16, Restart: restart}).Marshal()
+		p.send(ssid)
+		own, err := oftp.ParseSSID(p.expect(oftp.CmdSSID))
+		if err != nil || own.Restart != restart {
+			t.Fatalf("restart agreed %v, want %v (%v)", own.Restart, restart, err)
+		}
+		p.buffer, p.credit = own.BufferSize, own.Credit
+		return p
+	}
+	start := func(p *initiator, restart int64) int64 {
+		f := *file
+		f.Restart = restart
+		sfid, _ := f.Marshal()
+		p.send(sfid)
+		answer := p.expect(oftp.CmdSFPA)
+		count, err := strconv.ParseInt(string(answer[1:18]), 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+	send := func(p *initiator, data []byte, stopAfter int) {
+		sent := 0
+		for rest := data; len(rest) > 0 && stopAfter != 0; stopAfter-- {
+			b, used := oftp.EncodeData(rest, p.buffer, true)
+			p.send(b)
+			rest = rest[used:]
+			if sent++; sent == p.credit {
+				p.expect(oftp.CmdCDT)
+				sent = 0
+			}
+		}
+	}
+	partials := func() int {
+		entries, _ := os.ReadDir(filepath.Join(fx.dir, "storage"))
+		n := 0
+		for _, e := range entries {
+			if strings.Contains(e.Name(), ".oftp-restart") {
+				n++
+			}
+		}
+		return n
+	}
+
+	// 1. Restart agreed; the session breaks after 2.5 MiB (320 buffers).
+	p := login(true)
+	if count := start(p, 0); count != 0 {
+		t.Fatalf("fresh start answered %d", count)
+	}
+	send(p, content, 320)
+	p.conn.Close()
+	<-p.done
+	if partials() == 0 {
+		entries, err := os.ReadDir(filepath.Join(fx.dir, "storage"))
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Fatalf("no partial was kept: %v %v", names, err)
+	}
+
+	// 2. The partner asks to restart further than freightctl holds: the
+	// answer is what was synced, in whole 1K blocks.
+	p = login(true)
+	count := start(p, 4000)
+	if count < 1 || count > 2560 || count > 4000 {
+		t.Fatalf("restart answered %d blocks", count)
+	}
+	send(p, content[count*1024:], -1)
+	// EFIDUCNT is the whole file, even after a restart.
+	p.send(oftp.EFID{Units: int64(len(content))}.Marshal())
+	if answer := p.expect(oftp.CmdEFPA); answer[0] != oftp.CmdEFPA {
+		t.Fatal(answer)
+	}
+	p.release()
+	b := store.OFTPInboundBinding{Originator: partner, Destination: station, Dataset: "BIG.CSV", Date: file.Date, Time: file.Time}
+	if stored := fx.stored(t, b.Key()); !bytes.Equal(stored, content) {
+		t.Fatalf("stored %d octets, want the whole %d", len(stored), len(content))
+	}
+	if partials() != 0 {
+		t.Fatal("the partial outlived the accepted file")
+	}
+	t.Logf("restarted at %d KiB of %d; sealed the whole file", count, len(content)/1024)
+
+	// 3. Without restart agreed, a restart request is answered with 0.
+	p = login(false)
+	other := *file
+	other.Dataset, other.Restart = "SMALL.CSV", 10
+	sfid, _ := other.Marshal()
+	p.send(sfid)
+	if answer := p.expect(oftp.CmdSFPA); string(answer[1:18]) != "00000000000000000" {
+		t.Fatalf("restart without agreement answered %q", answer[1:18])
 	}
 }
