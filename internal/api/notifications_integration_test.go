@@ -114,6 +114,14 @@ func TestNotificationSubscriptionsOverHTTPSUseTheSameAuthority(t *testing.T) {
 	if r := call(stranger, "freightctl.revoke_notification_subscription"); !r.IsError {
 		t.Fatalf("another account revoked the subscription: %+v", r.Content)
 	}
+	if r, err := agent.CallTool(t.Context(), &mcp.CallToolParams{Name: "freightctl.notification_subscriptions", Arguments: map[string]any{}}); err != nil || r.IsError ||
+		!strings.Contains(r.Content[0].(*mcp.TextContent).Text, sub.ID) {
+		t.Fatalf("agent list: %v %+v", err, r)
+	}
+	if r, err := stranger.CallTool(t.Context(), &mcp.CallToolParams{Name: "freightctl.notification_subscriptions", Arguments: map[string]any{}}); err != nil || r.IsError ||
+		strings.Contains(r.Content[0].(*mcp.TextContent).Text, sub.ID) {
+		t.Fatalf("another account's list: %v %+v", err, r)
+	}
 	if r := call(agent, "freightctl.notification_subscription"); r.IsError || !strings.Contains(r.Content[0].(*mcp.TextContent).Text, `"state":"active"`) {
 		t.Fatalf("agent status: %+v", r.Content)
 	}

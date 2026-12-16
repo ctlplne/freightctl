@@ -83,7 +83,7 @@ func TestMCPMediaOriginAndHeaderAmbiguityRefuseBeforeDatabase(t *testing.T) {
 
 func TestMCPToolSchemasBindOrdinaryRequestsAndExcludeAmbientAuthority(t *testing.T) {
 	var tools []*mcp.Tool
-	if err := json.Unmarshal(mcpCatalog, &tools); err != nil || len(tools) != 57 {
+	if err := json.Unmarshal(mcpCatalog, &tools); err != nil || len(tools) != 58 {
 		t.Fatal("missing fixed tool catalog", err)
 	}
 	raw, err := os.ReadFile("../../web/tests/fixtures/artifact-exchange.json")
@@ -111,7 +111,7 @@ func TestMCPToolSchemasBindOrdinaryRequestsAndExcludeAmbientAuthority(t *testing
 				t.Fatal("integrity tool annotations changed the receipt effect")
 			}
 		}
-		if strings.Contains(tool.Name, "notification") && (tool.Annotations.ReadOnlyHint != (tool.Name == "freightctl.notification_subscription") ||
+		if strings.Contains(tool.Name, "notification") && (tool.Annotations.ReadOnlyHint != (tool.Name == "freightctl.notification_subscription" || tool.Name == "freightctl.notification_subscriptions") ||
 			tool.Annotations.DestructiveHint == nil || *tool.Annotations.DestructiveHint || !tool.Annotations.IdempotentHint || strings.Contains(tool.Name, "create")) {
 			t.Fatal("notification tool misrepresented its effect", tool.Name)
 		}

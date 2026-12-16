@@ -4,7 +4,7 @@
   "observed_at": "2026-12-16",
   "base_candidate": "c72121d",
   "qualification_claim": false,
-  "scope": "F731 notification subscriptions on HTTPS and MCP under the caller's own credential: three routes in docs/api/notifications.openapi.json (types compared with Go) and the route index, and two MCP tools (exchange-tools-v25, 57 tools) for reading and revoking, with no agent tool to create a destination.",
+  "scope": "F731 notification subscriptions on HTTPS and MCP under the caller's own credential: three routes in docs/api/notifications.openapi.json (types compared with Go) and the route index, and two MCP tools (exchange-tools-v25, 57 tools) for reading and revoking, with no agent tool to create a destination. Later (2026-12-16) exchange-tools-v26 adds freightctl.notification_subscriptions (read-only list of the agent's own subscriptions, 58 tools); the same journey checks the owner sees its subscription and another account's list does not.",
   "first_failures": [
     "The tool catalog fixture test refused the first notification tool because no ordinary fixture arguments existed for it; fixtures and an annotation check (read-only status, non-destructive idempotent revoke, no create tool) were added."
   ],

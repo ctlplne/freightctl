@@ -4893,5 +4893,21 @@
       "idempotentHint": true,
       "openWorldHint": false
     }
+  },
+  {
+    "name": "freightctl.notification_subscriptions",
+    "description": "List the calling account's file-published notification subscriptions (an administrator's: every account's), newest first, at most 200: folder, file-name pattern, HTTPS or mail channel by reference and pin, and state. Changes nothing.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
   }
 ]
