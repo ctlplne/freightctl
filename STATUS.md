@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F727](docs/qualification/evidence/F727-sftpgo-estate-copy.json) starts the
+migration journey past planning ([copy and compare](docs/sftpgo-migration.md#copy-an-accounts-files-and-compare-them)):
+moving house with an inventory. freightctl copies a stock SFTPGo account's
+files read-only, box by box with fingerprints, never twice and never over
+another box, then walks through the old house to name what changed, appeared
+or vanished since. It also fixed SFTP to multi-key servers (only the pinned
+key type is offered now) and the stale test-template pins behind most red CI.
+
 [F726](docs/qualification/evidence/F726-secure-mail-relay-sign-in.json) lets
 secure mail sign in to the company relay: the envelope is sealed (STARTTLS)
 before the password is shown, a relay that will not seal it gets nothing,

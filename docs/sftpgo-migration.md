@@ -110,3 +110,62 @@ translation, action conversion, and other triggers remain open. Complete
 destination adoption needs isolated comparison of actual file selection,
 schedules, byte outputs, failures and receipts, followed by reviewed cutover
 and rollback.
+
+## Copy an account's files and compare them
+
+Planning explains the estate; copying moves it. Think of moving house with
+an inventory: every box in the old house is opened only to be weighed and
+fingerprinted, put in the same room of the new house, and written on the
+list. The old house is left exactly as it was. Moving again only carries
+boxes not yet on the list, and a walk-through later shows what changed,
+appeared or vanished in the old house since.
+
+Name the SFTPGo account in a protected file. The host key is pinned from a
+file (for SFTPGo, `/var/lib/sftpgo/id_ed25519.pub` on its host); nothing is
+trusted on first use. The account authenticates with an SSH key that you add
+to it, never a password:
+
+```json
+{"schema_version": 1, "address": "127.0.0.1:2022", "user": "acme",
+ "host_public_reference": "/etc/freightctl/sftpgo-host.pub",
+ "key_reference": "/etc/freightctl/migration.key",
+ "key_fingerprint": "SHA256:...", "root": "/"}
+```
+
+```sh
+freightctl migration-copy-sftp --tenant "$tenant_id" --partner "$partner_id" \
+  --token-file .private/migrator.token --source-file .private/acme-source.json \
+  --wave "$(uuidgen | tr A-Z a-z)" --target /migrated/acme --out .private/acme-wave-1.json
+freightctl migration-compare-sftp --tenant "$tenant_id" --partner "$partner_id" \
+  --token-file .private/migrator.token --source-file .private/acme-source.json \
+  --manifest .private/acme-wave-1.json --out .private/acme-compare-1.json
+```
+
+The copy walks the source read-only without following links. It creates the
+target folder and its subfolders, and places each regular file at the same
+relative path with its modification time and its exact SHA-256, after
+checking the file did not change while it was read. Links, devices and files
+over `--max-file-bytes` are listed as refused, never followed or truncated.
+`--max-files` and `--max-bytes` bound a wave. Each file's acceptance is keyed
+by the wave, its path, size and time, and a path that already holds a file
+counts as copied only when that file has exactly the source's bytes.
+Anything else is `refused_target_occupied` and is never overwritten. So
+running the same wave again copies nothing twice, and a later wave (a new
+wave UUID) copies only what is new.
+
+The manifest (owner-only, never replaced) lists every entry with its
+outcome: `copied`, `already_copied` or a `refused_…`/`deferred_…` reason.
+The comparison re-reads every regular source file and names each one:
+
+| Status | Meaning | Usual next step |
+| --- | --- | --- |
+| identical (counted) | The source still has the copied bytes and the target path still holds that copy | Nothing |
+| `source_changed` | The source now has other bytes | Decide which copy is right before cut-over |
+| `target_changed` | The target path holds another file or none | Investigate the target |
+| `new_at_source` | A file the manifest does not list | Copy it in a delta wave |
+| `gone_from_source` | A copied file the source no longer has | Decide whether the copy should stay |
+| `not_copied` | Listed but refused or deferred | Resolve the refusal |
+
+Copying needs a write credential for the target. It does not import
+accounts, credentials or rules, and it does not cut over or roll back. Those
+remain the next steps of the migration journey.

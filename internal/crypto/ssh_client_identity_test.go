@@ -1,6 +1,7 @@
 package crypto
 
 import (
+	"golang.org/x/crypto/ssh"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -43,5 +44,24 @@ func TestSSHDestinationAcceptsExistingCanonicalParticipantIdentity(t *testing.T)
 	d.KeyFingerprint, d.Host.Fingerprint = key.Fingerprint, "SHA256:substituted"
 	if ValidateSSHDestination(d) == nil {
 		t.Fatal("participant name bypassed exact host identity")
+	}
+}
+
+func TestPinnedHostKeyChoosesTheAlgorithmsOffered(t *testing.T) {
+	dir := t.TempDir()
+	if err := GenerateSSHHostIdentity(dir+"/host", dir+"/host.pub"); err != nil {
+		t.Fatal(err)
+	}
+	public, err := ReadSSHPublic(dir + "/host.pub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pinnedHostAlgorithms(public)
+	key, _ := ssh.ParsePublicKey(public.Wire)
+	if err != nil || len(got) != 1 || got[0] != key.Type() {
+		t.Fatalf("offered %v for a %s pin: %v", got, key.Type(), err)
+	}
+	if _, err = pinnedHostAlgorithms(SSHPublic{Wire: []byte("not a key")}); err == nil {
+		t.Fatal("an unusable pin was accepted")
 	}
 }

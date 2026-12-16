@@ -95,7 +95,27 @@ func initializeWorkflowTemplate(ctx context.Context, admin *pgxpool.Pool, adminR
 	if err = conn.QueryRow(ctx, `SELECT count(*),count(*) FILTER(WHERE c.relrowsecurity AND c.relforcerowsecurity) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r'`).Scan(&tables, &rls); err != nil {
 		return err
 	}
-	if tables != 107 || rls != 106 {
+	// Every public table enforces row-level security except the migration
+	// ledger itself; the count only grows with migrations (107 at
+	// migration 92), and Migrate already verified every migration checksum.
+	var unprotected []string
+	urows, err := conn.Query(ctx, `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND NOT (c.relrowsecurity AND c.relforcerowsecurity) ORDER BY 1`)
+	if err != nil {
+		return err
+	}
+	for urows.Next() {
+		var name string
+		if err = urows.Scan(&name); err != nil {
+			urows.Close()
+			return err
+		}
+		unprotected = append(unprotected, name)
+	}
+	urows.Close()
+	if err = urows.Err(); err != nil {
+		return err
+	}
+	if tables < 107 || rls != tables-1 || len(unprotected) != 1 || unprotected[0] != "freightctl_schema" {
 		return errors.New("empty workflow template schema or RLS profile differs")
 	}
 	rows, err := conn.Query(ctx, `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relname<>'freightctl_schema' ORDER BY c.relname`)

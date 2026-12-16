@@ -79,6 +79,24 @@ func (s *sshClientStream) Close() error {
 	return nil
 }
 
+// pinnedHostAlgorithms offers the server only the signature algorithms of
+// the pinned host key. A server with several host keys (RSA, ECDSA and
+// Ed25519 is common) presents the first one the client offers; offering
+// every algorithm would make it present a key other than the pinned one,
+// which the pin then (correctly) refuses.
+func pinnedHostAlgorithms(host SSHPublic) ([]string, error) {
+	key, err := ssh.ParsePublicKey(host.Wire)
+	if err != nil || publicPolicy(key) != nil {
+		return nil, errors.New("pinned SSH host key is unusable")
+	}
+	switch key.Type() {
+	case ssh.KeyAlgoRSA:
+		return []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256}, nil
+	default:
+		return []string{key.Type()}, nil
+	}
+}
+
 // DialSFTP uses only the explicit key and pinned host wire. No SSH config, agent,
 // password, DNS, command execution or forwarding is consulted.
 func DialSFTP(ctx context.Context, d SSHDestination) (io.ReadWriteCloser, error) {
@@ -124,7 +142,11 @@ func DialSFTP(ctx context.Context, d SSHDestination) (io.ReadWriteCloser, error)
 		}
 	}()
 	a := ssh.SupportedAlgorithms()
-	cfg := &ssh.ClientConfig{Config: ssh.Config{KeyExchanges: a.KeyExchanges, Ciphers: a.Ciphers, MACs: a.MACs}, User: d.User, Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)}, HostKeyAlgorithms: a.HostKeys, HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
+	hostAlgorithms, err := pinnedHostAlgorithms(d.Host)
+	if err != nil {
+		return nil, err
+	}
+	cfg := &ssh.ClientConfig{Config: ssh.Config{KeyExchanges: a.KeyExchanges, Ciphers: a.Ciphers, MACs: a.MACs}, User: d.User, Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)}, HostKeyAlgorithms: hostAlgorithms, HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
 		if publicPolicy(k) != nil || !bytes.Equal(k.Marshal(), d.Host.Wire) {
 			return errors.New("receiver host identity differs")
 		}

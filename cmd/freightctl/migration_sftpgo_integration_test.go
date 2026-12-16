@@ -1,0 +1,318 @@
+//go:build integration && sftpgopeer && (linux || darwin)
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/migration"
+	"github.com/ctlplne/freightctl/internal/store"
+)
+
+// The incumbent is stock SFTPGo Community 2.7.6 in a task-owned container.
+// Its account's files are written through SFTPGo itself by the stock
+// OpenSSH sftp client, then freightctl copies them over SFTP read-only.
+const sftpgoImage = "drakkan/sftpgo:v2.7.6-alpine@sha256:484f430b2115ec8e015644b1a5e54a5f5b8568f883cb5146e9043885f691d8f7"
+
+func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
+	defer cancel()
+	adminRef, runtimeRef := os.Getenv("FREIGHTCTL_TEST_ADMIN_FILE"), os.Getenv("FREIGHTCTL_TEST_RUNTIME_FILE")
+	if adminRef == "" || runtimeRef == "" {
+		t.Fatal("task-owned PostgreSQL is required")
+	}
+	for _, tool := range []string{"docker", "ssh-keygen", "sftp"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Fatalf("%s is required", tool)
+		}
+	}
+	dir, err := os.MkdirTemp("", "fc-mig-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	if err = os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := func(name string) string { return filepath.Join(dir, name) }
+	root, _ := filepath.Abs("../..")
+	binary := path("freightctl")
+	build := exec.CommandContext(ctx, "sh", "scripts/go.sh", "build", "-o", binary, "./cmd/freightctl")
+	build.Dir = root
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+
+	// freightctl: one writer account and private custody.
+	scope := store.Scope{Tenant: secure.NewID(), Partner: secure.NewID()}
+	tokenFile := path("writer.token")
+	if err = secure.WriteToken(tokenFile); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.Provision(ctx, adminRef, scope.Tenant, scope.Partner, tokenFile); err != nil {
+		t.Fatal(err)
+	}
+	token, err := secure.ReadSecret(tokenFile, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope.TokenHash = secure.Digest(token.Bytes)
+	token.Close()
+	db, err := store.Open(ctx, runtimeRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Pool.Close()
+	storage := path("custody")
+	disk, err := custody.Open(storage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer disk.Close()
+	service := &custody.Service{DB: db, Disk: disk, MaxFile: 8 << 20, MaxStored: 1 << 30}
+
+	// The incumbent: stock SFTPGo with its own admin, created at first start.
+	id := secure.NewID()[:8]
+	container, adminPassword := "freightctl-sftpgo-"+id, secure.NewID()
+	if out, err := exec.CommandContext(ctx, "docker", "run", "-d", "--name", container, "--label", "freightctl.purpose=migration",
+		"--memory", "256m", "--cpus", "1", "-p", "127.0.0.1::2022", "-p", "127.0.0.1::8080",
+		"-e", "SFTPGO_DATA_PROVIDER__CREATE_DEFAULT_ADMIN=true", "-e", "SFTPGO_DEFAULT_ADMIN_USERNAME=admin", "-e", "SFTPGO_DEFAULT_ADMIN_PASSWORD="+adminPassword,
+		sftpgoImage).CombinedOutput(); err != nil {
+		t.Fatalf("sftpgo: %v %s", err, out)
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			logs, _ := exec.Command("docker", "logs", "--tail", "40", container).CombinedOutput()
+			t.Logf("SFTPGo log:\n%s", logs)
+		}
+		exec.Command("docker", "rm", "-f", container).Run()
+	})
+	port := func(inner string) string {
+		out, err := exec.CommandContext(ctx, "docker", "port", container, inner+"/tcp").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(strings.Split(string(out), "\n")[0])
+	}
+	sftpAddress, apiAddress := port("2022"), port("8080")
+	api := "http://" + apiAddress + "/api/v2"
+	var bearer string
+	deadline := time.Now().Add(90 * time.Second)
+	for bearer == "" {
+		req, _ := http.NewRequestWithContext(ctx, "GET", api+"/token", nil)
+		req.SetBasicAuth("admin", adminPassword)
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			var tok struct {
+				AccessToken string `json:"access_token"`
+			}
+			json.NewDecoder(resp.Body).Decode(&tok)
+			resp.Body.Close()
+			bearer = tok.AccessToken
+		}
+		if bearer == "" {
+			if time.Now().After(deadline) {
+				t.Fatal("SFTPGo's admin API did not answer")
+			}
+			time.Sleep(time.Second)
+		}
+	}
+	// Our client key, made by stock ssh-keygen, is the account's only key.
+	if out, err := exec.CommandContext(ctx, "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "freightctl-migration", "-f", path("client")).CombinedOutput(); err != nil {
+		t.Fatalf("ssh-keygen: %v %s", err, out)
+	}
+	public, _ := os.ReadFile(path("client.pub"))
+	fp, err := exec.CommandContext(ctx, "ssh-keygen", "-l", "-E", "sha256", "-f", path("client.pub")).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fingerprint := strings.Fields(string(fp))[1]
+	user, _ := json.Marshal(map[string]any{"username": "acme", "status": 1, "public_keys": []string{strings.TrimSpace(string(public))},
+		"permissions": map[string][]string{"/": {"*"}}, "home_dir": "/srv/sftpgo/data/acme"})
+	req, _ := http.NewRequestWithContext(ctx, "POST", api+"/users", bytes.NewReader(user))
+	req.Header.Set("Authorization", "Bearer "+bearer)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusCreated {
+		body := []byte{}
+		if resp != nil {
+			body, _ = io.ReadAll(resp.Body)
+		}
+		t.Fatalf("create SFTPGo user: %v %s", err, body)
+	}
+	resp.Body.Close()
+	// SFTPGo's own host key is pinned; nothing is trusted on first use.
+	// SFTPGo writes its host keys when its SFTP service starts, which can
+	// be after its admin API answers.
+	var hostKey []byte
+	for wait := time.Now().Add(60 * time.Second); ; time.Sleep(time.Second) {
+		if hostKey, err = exec.CommandContext(ctx, "docker", "exec", container, "cat", "/var/lib/sftpgo/id_ed25519.pub").Output(); err == nil {
+			break
+		}
+		if time.Now().After(wait) {
+			t.Fatal("SFTPGo wrote no host key", err)
+		}
+	}
+	if err = os.WriteFile(path("sftpgo-host.pub"), hostKey, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path("known_hosts"), []byte("[127.0.0.1]:"+strings.Split(sftpAddress, ":")[1]+" "+string(hostKey)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// stock OpenSSH sftp writes the estate through SFTPGo.
+	stockSFTP := func(batch string) {
+		t.Helper()
+		if err := os.WriteFile(path("batch"), []byte(batch), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		host, p, _ := strings.Cut(sftpAddress, ":")
+		out, err := exec.CommandContext(ctx, "sftp", "-q", "-b", path("batch"), "-i", path("client"), "-P", p,
+			"-o", "UserKnownHostsFile="+path("known_hosts"), "-o", "StrictHostKeyChecking=yes", "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "acme@"+host).CombinedOutput()
+		if err != nil {
+			t.Fatalf("stock sftp: %v %s", err, out)
+		}
+	}
+	files := map[string][]byte{
+		"invoices/2026-11.csv": []byte("invoice;amount\r\n1001;1200.00\n1002;75.10\r\n"),
+		"invoices/scan.bin":    bytes.Repeat([]byte{0, 1, 2, 3, 250, 251, 252, 253}, 300000),
+		"archive/2026/q3.txt":  []byte("third quarter\n"),
+		"readme.txt":           []byte("estate root\n"),
+	}
+	for name, data := range files {
+		if err := os.MkdirAll(filepath.Dir(path("local/"+name)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path("local/"+name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stockSFTP("mkdir invoices\nmkdir archive\nmkdir archive/2026\n" +
+		"put " + path("local/invoices/2026-11.csv") + " invoices/2026-11.csv\n" +
+		"put " + path("local/invoices/scan.bin") + " invoices/scan.bin\n" +
+		"put " + path("local/archive/2026/q3.txt") + " archive/2026/q3.txt\n" +
+		"put " + path("local/readme.txt") + " readme.txt\n")
+	// SFTPGo refuses to create links over SFTP, but an estate on disk can
+	// hold one; make it where SFTPGo keeps the account's files.
+	if out, err := exec.CommandContext(ctx, "docker", "exec", container, "ln", "-s", "readme.txt", "/srv/sftpgo/data/acme/latest").CombinedOutput(); err != nil {
+		t.Fatalf("link: %v %s", err, out)
+	}
+
+	source, _ := json.Marshal(map[string]any{"schema_version": 1, "address": sftpAddress, "user": "acme", "host_public_reference": path("sftpgo-host.pub"),
+		"key_reference": path("client"), "key_fingerprint": fingerprint, "root": "/"})
+	if err = os.WriteFile(path("source.json"), source, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cli := func(args ...string) []byte {
+		t.Helper()
+		full := append(args, "--tenant", scope.Tenant, "--partner", scope.Partner, "--dsn-file", runtimeRef, "--token-file", tokenFile,
+			"--storage", storage, "--source-file", path("source.json"), "--max-file-bytes", "8388608")
+		out, err := exec.CommandContext(ctx, binary, full...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("freightctl %s: %v %s", args[0], err, out)
+		}
+		return out
+	}
+	readJSON := func(name string, v any) {
+		t.Helper()
+		data, err := os.ReadFile(path(name))
+		if err != nil || json.Unmarshal(data, v) != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	wave := secure.NewID()
+
+	// 1. Copy: every regular file lands at the same relative path with its
+	// exact bytes; the link is listed as refused, not followed.
+	cli("migration-copy-sftp", "--wave", wave, "--target", "/migrated/acme", "--out", path("manifest-1.json"))
+	var m migration.Manifest
+	readJSON("manifest-1.json", &m)
+	outcomes := map[string]string{}
+	for _, it := range m.Items {
+		outcomes[it.Path] = it.Outcome
+	}
+	if m.Copied != 4 || m.Refused != 1 || outcomes["latest"] != "refused_symlink" {
+		t.Fatalf("first wave: copied %d refused %d: %v", m.Copied, m.Refused, outcomes)
+	}
+	for name, want := range files {
+		_, f, err := service.DownloadPath(ctx, scope, "/migrated/acme/"+name)
+		if err != nil {
+			t.Fatalf("%s not in custody: %v", name, err)
+		}
+		got, _ := io.ReadAll(f)
+		f.Close()
+		if !bytes.Equal(got, want) {
+			t.Fatalf("%s: %d bytes in custody, want the exact %d", name, len(got), len(want))
+		}
+	}
+
+	// 2. Running the same wave again copies nothing twice.
+	cli("migration-copy-sftp", "--wave", wave, "--target", "/migrated/acme", "--out", path("manifest-resume.json"))
+	var again migration.Manifest
+	readJSON("manifest-resume.json", &again)
+	if again.Copied != 0 || again.Already != 4 || again.Bytes != 0 {
+		t.Fatalf("resume: copied %d already %d bytes %d", again.Copied, again.Already, again.Bytes)
+	}
+
+	// 3. Compare right after the copy: everything identical.
+	cli("migration-compare-sftp", "--manifest", path("manifest-1.json"), "--out", path("compare-1.json"))
+	var c migration.Comparison
+	readJSON("compare-1.json", &c)
+	if c.Identical != 4 || len(c.Differences) != 0 {
+		t.Fatalf("first comparison: %d identical, differences %+v", c.Identical, c.Differences)
+	}
+
+	// 4. The estate keeps living on the incumbent: one file changes, one
+	// appears, one goes. The comparison names each.
+	changed := []byte("invoice;amount\r\n1001;1250.00\n")
+	os.WriteFile(path("local/invoices/2026-11.csv"), changed, 0o600)
+	os.WriteFile(path("local/invoices/2026-12.csv"), []byte("invoice;amount\n2001;9.99\n"), 0o600)
+	stockSFTP("put " + path("local/invoices/2026-11.csv") + " invoices/2026-11.csv\n" +
+		"put " + path("local/invoices/2026-12.csv") + " invoices/2026-12.csv\n" +
+		"rm archive/2026/q3.txt\n")
+	cli("migration-compare-sftp", "--manifest", path("manifest-1.json"), "--out", path("compare-2.json"))
+	var c2 migration.Comparison
+	readJSON("compare-2.json", &c2)
+	status := map[string]string{}
+	for _, d := range c2.Differences {
+		status[d.Path] = d.Status
+	}
+	if c2.Identical != 2 || status["invoices/2026-11.csv"] != "source_changed" || status["invoices/2026-12.csv"] != "new_at_source" ||
+		status["archive/2026/q3.txt"] != "gone_from_source" || len(c2.Differences) != 3 {
+		t.Fatalf("second comparison: %d identical, %v", c2.Identical, status)
+	}
+
+	// 5. A delta wave copies the new file; the changed file is not written
+	// over its earlier copy (that needs an operator's decision).
+	cli("migration-copy-sftp", "--wave", secure.NewID(), "--target", "/migrated/acme", "--out", path("manifest-2.json"))
+	var delta migration.Manifest
+	readJSON("manifest-2.json", &delta)
+	deltaOut := map[string]string{}
+	for _, it := range delta.Items {
+		deltaOut[it.Path] = it.Outcome
+	}
+	if deltaOut["invoices/2026-12.csv"] != "copied" || deltaOut["invoices/2026-11.csv"] != "refused_target_occupied" || delta.Copied != 1 {
+		t.Fatalf("delta wave: %v", deltaOut)
+	}
+	_, f, err := service.DownloadPath(ctx, scope, "/migrated/acme/invoices/2026-11.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, _ := io.ReadAll(f)
+	f.Close()
+	if !bytes.Equal(kept, files["invoices/2026-11.csv"]) {
+		t.Fatal("the delta wave replaced an earlier copy")
+	}
+	fmt.Fprintf(os.Stderr, "estate copied: %d files, %d bytes; delta %d\n", m.Copied, m.Bytes, delta.Copied)
+}
