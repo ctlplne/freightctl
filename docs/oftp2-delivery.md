@@ -281,8 +281,14 @@ trust refusals, and the Go, PostgreSQL, browser and CLI definitions.
 - Sending only through a direct partner: no clearing centre or routing
   (EERPs whose originator is not the called partner are not acknowledged).
 - File services: compression (F736) or signing (F737), not both together.
-  No CMS file encryption, record formats F, V and T, or restart from an offset (stock
-  mendelson offers no restart either). A resend after a freightctl
+  No CMS file encryption or record formats F, V and T.
+- Restart (F744): freightctl offers restart in its SSID. When the partner
+  offers it too and an earlier attempt was cut (`oftp2_response_missing`),
+  reconciliation asks to restart at the whole 1K blocks that attempt sent;
+  the partner answers with at most that, and freightctl skips exactly what
+  it holds and sends the rest, with the whole file's count at the end.
+  Stock mendelson offers no restart, so with it a cut file still needs a new
+  virtual file, as above. A resend after a freightctl
   toolchain change could pack differently; the EERP hash check then keeps
   the delivery ambiguous rather than claim it. The file travels inside TLS 1.3
   only. A session cut mid-file can need a new virtual file, as above.

@@ -1314,7 +1314,8 @@
         "docs/qualification/evidence/F738-oftp2-receive-encrypted.json",
         "docs/qualification/evidence/F740-oftp2-nerp-layout.json",
         "docs/qualification/evidence/F741-oftp2-responses-follow-checks.json",
-        "docs/qualification/evidence/F743-oftp2-receive-restart.json"
+        "docs/qualification/evidence/F743-oftp2-receive-restart.json",
+        "docs/qualification/evidence/F744-oftp2-send-restart.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1553,7 +1554,8 @@
         "F740 repairs D182: NERPs were parsed with a three-octet reserved field (RFC 5024 §5.3.14 has six), so partner NERPs were unreadable. Stock mendelson's NERP 31 for a file signed with an unknown key is now kept and parsed. Receive-side NERPs remain.",
         "F741 makes OFTP2 end-to-end responses follow intake checks: nothing is owed for a held file, an EERP after release, a signed NERP 34 after rejection (migration 124). Proven with a raw OFTP2 initiator over real PostgreSQL and CSV checks; a stock peer receiving a freightctl NERP remains.",
         "F743 adds OFTP2 receive restart for plain U/T files: a durable partial with synced-length notes, SFPA at most the request and the synced whole blocks, whole-file EFID counts, sealing only when complete; a broken connection is now an unexpected EOF. Proven with a raw initiator; a stock sender's restart, enveloped-file restart remain (abandoned partials are swept at receiver start after 72 hours).",
-        "Restart with a stock sender (2026-12-16): stock mendelson 1.1b53, cut after 2 MiB by a TCP proxy while freightctl offered restart, did not reconnect within 6 minutes; its release notes describe only manual resend as a new transaction, so a stock station with automatic restart is needed to prove F743 against an independent sender."
+        "Restart with a stock sender (2026-12-16): stock mendelson 1.1b53, cut after 2 MiB by a TCP proxy while freightctl offered restart, did not reconnect within 6 minutes; its release notes describe only manual resend as a new transaction, so a stock station with automatic restart is needed to prove F743 against an independent sender.",
+        "F744 adds OFTP2 send restart: freightctl offers SSIDREST, and reconciliation after a cut attempt resumes from the octets it sent where the partner agrees; freightctl to freightctl a cut 2 MB file resumed and was proven by the signed EERP. A stock station that resumes is still needed for an independent proof."
       ],
       "current_item": {
         "id": "F425",

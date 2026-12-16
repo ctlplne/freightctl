@@ -402,7 +402,7 @@ type oftp2Session struct {
 // maxOFTP2ResponsesPerSession bounds how many responses one session keeps.
 const maxOFTP2ResponsesPerSession = 64
 
-func runOFTP2Session(ctx context.Context, spec *Definition, trust *oftp2Trust, source io.ReaderAt, check func() error, offer bool,
+func runOFTP2Session(ctx context.Context, spec *Definition, trust *oftp2Trust, source io.ReaderAt, check func() error, offer bool, resumeFrom int64,
 	keep func(*store.OFTPOutboundResponse) error, accept func(raw []byte) error) *oftp2Session {
 	d := spec.OFTP2
 	result := &oftp2Session{verdict: eerpOther}
@@ -417,7 +417,10 @@ func runOFTP2Session(ctx context.Context, spec *Definition, trust *oftp2Trust, s
 	}
 	defer conn.Close()
 	cfg := oftp.InitiatorConfig{OwnCode: d.StationCode, OwnPassword: trust.oftp2Password(), PartnerCode: d.PartnerCode,
-		PartnerPassword: func([]byte) bool { return true }, BufferSize: 4096, Credit: 64, Timeout: 60 * time.Second}
+		PartnerPassword: func([]byte) bool { return true }, BufferSize: 4096, Credit: 64, Timeout: 60 * time.Second,
+		// Offer restart: a partner that agrees can continue a cut file
+		// from the whole blocks it holds instead of receiving it again.
+		Restart: true}
 	var o *oftp.Offer
 	if offer {
 		var data io.Reader = io.NewSectionReader(source, 0, spec.Source.Size)
@@ -427,7 +430,8 @@ func runOFTP2Session(ctx context.Context, spec *Definition, trust *oftp2Trust, s
 			defer envelope.Close()
 			data, units = envelope, trust.envelopeSize
 		}
-		o = &oftp.Offer{SFID: d.sfid(spec.Source, trust.envelopeSize), Units: units, Data: &guardedOFTP2Source{r: data, check: check}}
+		o = &oftp.Offer{SFID: d.sfid(spec.Source, trust.envelopeSize), Units: units, Data: &guardedOFTP2Source{r: data, check: check},
+			ResumeFrom: min(max(resumeFrom, 0), units)}
 	}
 	kept := 0
 	result.outcome, result.err = oftp.Send(ctx, conn, cfg, o, func(ctx context.Context, raw []byte) (bool, error) {
@@ -558,7 +562,12 @@ func oftp2Ambiguous(code string, r *oftp2Session) json.RawMessage {
 		if a := r.outcome.Failed; a != nil {
 			value["efna_reason"] = a.Reason
 		}
-		value["octets_sent"] = r.outcome.Sent
+		// How far into the virtual file this attempt got: where it
+		// restarted plus what it sent.
+		value["octets_sent"] = r.outcome.Restarted + r.outcome.Sent
+		if r.outcome.Restarted > 0 {
+			value["restarted_at"] = r.outcome.Restarted
+		}
 	}
 	encoded, _ := json.Marshal(value)
 	return encoded
@@ -583,7 +592,7 @@ func (s *Service) workOFTP2(ctx context.Context, scope store.Scope, d *store.Del
 		return nil, err
 	}
 	var succeeded *store.Delivery
-	r := runOFTP2Session(ctx, spec, trust, source, check, true, s.keepOFTP2Response(ctx, scope, id), func(raw []byte) error {
+	r := runOFTP2Session(ctx, spec, trust, source, check, true, 0, s.keepOFTP2Response(ctx, scope, id), func(raw []byte) error {
 		var err error
 		succeeded, err = s.transition(ctx, scope, id, owner, fence, "succeeded",
 			oftp2Receipt(spec, trust.outcome(raw, false), false))
@@ -627,7 +636,17 @@ func (s *Service) observeOFTP2(ctx context.Context, scope store.Scope, d *store.
 	if verdict == eerpValid {
 		return oftp2Receipt(spec, trust.outcome(eerp, false), true), nil
 	}
-	r := runOFTP2Session(ctx, spec, trust, source, check, true, s.keepOFTP2Response(ctx, scope, d.ID), func([]byte) error { return nil })
+	// A cut earlier attempt may be continued where the partner holds it.
+	var earlier struct {
+		Code string `json:"code"`
+		Sent int64  `json:"octets_sent"`
+	}
+	_ = json.Unmarshal(d.Observation, &earlier)
+	resume := int64(0)
+	if earlier.Code == "oftp2_response_missing" {
+		resume = earlier.Sent
+	}
+	r := runOFTP2Session(ctx, spec, trust, source, check, true, resume, s.keepOFTP2Response(ctx, scope, d.ID), func([]byte) error { return nil })
 	if r.verdict != eerpValid {
 		if r.verdict == eerpOther {
 			r.verdict = verdict

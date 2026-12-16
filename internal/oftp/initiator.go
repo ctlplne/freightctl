@@ -27,6 +27,9 @@ type InitiatorConfig struct {
 	Credit          int
 	// Timeout bounds each wait for the partner's next command.
 	Timeout time.Duration
+	// Restart offers restarting (SSIDREST Y); an Offer's ResumeFrom is
+	// used only when the partner offers it too.
+	Restart bool
 }
 
 // Offer is one virtual file to send: its start-file command and exactly
@@ -36,6 +39,11 @@ type Offer struct {
 	SFID  *SFID
 	Data  io.Reader
 	Units int64
+	// ResumeFrom is how many octets of this virtual file an earlier
+	// attempt sent. When restart is agreed the SFID asks to restart at its
+	// whole 1K blocks; the partner answers with at most that, and the
+	// octets it already holds are skipped (RFC 5024 §4.3.3).
+	ResumeFrom int64
 }
 
 // Outcome is what the partner said about the offered file. At most one of
@@ -48,8 +56,11 @@ type Outcome struct {
 	Failed *Answer
 	// Accepted is the EFPA: the partner holds the file.
 	Accepted bool
-	// Sent counts the octets written in DATA buffers.
+	// Sent counts the octets written in DATA buffers in this session.
 	Sent int64
+	// Restarted is where this session started, in octets (0 unless the
+	// partner agreed to restart).
+	Restarted int64
 	// Released reports a normal end of session.
 	Released bool
 }
@@ -73,6 +84,7 @@ type caller struct {
 	outcome  Outcome
 	handle   ResponseHandler
 	speaking bool
+	restart  bool
 }
 
 // Send runs one initiator session on a connected stream: identify, offer
@@ -148,7 +160,7 @@ func (s *caller) startSession() error {
 		return s.abort(ReasonProtocol, "expected the ready message")
 	}
 	own, err := (&SSID{Level: 5, Code: s.cfg.OwnCode, Password: s.cfg.OwnPassword, BufferSize: s.cfg.BufferSize, Mode: 'S',
-		Credit: s.cfg.Credit}).Marshal()
+		Credit: s.cfg.Credit, Restart: s.cfg.Restart}).Marshal()
 	if err != nil {
 		return err
 	}
@@ -183,16 +195,21 @@ func (s *caller) startSession() error {
 		return s.abort(ReasonBufferSize, "the partner raised the buffer size or credit")
 	}
 	s.buffer, s.credit = peer.BufferSize, peer.Credit
+	s.restart = s.cfg.Restart && peer.Restart
 	s.speaking = true
 	return nil
 }
 
 // file offers one virtual file and sends its octets under credit.
 func (s *caller) file(offer *Offer) error {
-	if offer.SFID.Format != 'U' || offer.SFID.Restart != 0 {
-		return s.abort(ReasonUnspecified, "only unstructured files from octet 0 are sent")
+	if offer.SFID.Format != 'U' || offer.SFID.Restart != 0 || offer.ResumeFrom < 0 || offer.ResumeFrom > offer.Units {
+		return s.abort(ReasonUnspecified, "only unstructured files are sent, restarting only where agreed")
 	}
-	sfid, err := offer.SFID.Marshal()
+	f := *offer.SFID
+	if s.restart {
+		f.Restart = offer.ResumeFrom / 1024
+	}
+	sfid, err := f.Marshal()
 	if err != nil {
 		return s.abort(ReasonUnspecified, "invalid start file")
 	}
@@ -215,8 +232,15 @@ func (s *caller) file(offer *Offer) error {
 		s.outcome.Refused = a
 		return nil
 	case CmdSFPA:
-		if count, err := ParseSFPA(b); err != nil || count != 0 {
-			return s.abort(ReasonInvalidData, "restart was not agreed")
+		count, err := ParseSFPA(b)
+		if err != nil || count < 0 || count > f.Restart {
+			return s.abort(ReasonInvalidData, "restart beyond what was asked")
+		}
+		// Skip what the partner already holds.
+		if s.outcome.Restarted = count * 1024; s.outcome.Restarted > 0 {
+			if _, err = io.CopyN(io.Discard, offer.Data, s.outcome.Restarted); err != nil {
+				return s.abort(ReasonResources, "file could not be read")
+			}
 		}
 	default:
 		return s.abort(ReasonProtocol, "expected SFPA or SFNA")
@@ -244,7 +268,7 @@ func (s *caller) file(offer *Offer) error {
 		if used == 0 {
 			return s.abort(ReasonBufferSize, "buffer too small for data")
 		}
-		if s.outcome.Sent+int64(used) > offer.Units {
+		if s.outcome.Restarted+s.outcome.Sent+int64(used) > offer.Units {
 			return s.abort(ReasonResources, "file is larger than announced")
 		}
 		if err = s.send(b); err != nil {
@@ -262,7 +286,7 @@ func (s *caller) file(offer *Offer) error {
 			window = 0
 		}
 	}
-	if s.outcome.Sent != offer.Units {
+	if s.outcome.Restarted+s.outcome.Sent != offer.Units {
 		return s.abort(ReasonResources, "file size differs from what was announced")
 	}
 	if err = s.send(EFID{Units: offer.Units}.Marshal()); err != nil {

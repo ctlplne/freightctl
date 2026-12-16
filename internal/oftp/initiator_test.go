@@ -2,6 +2,7 @@ package oftp
 
 import (
 	"bytes"
+	"io"
 	"context"
 	"errors"
 	"net"
@@ -171,3 +172,74 @@ func TestNERPRoundTrip(t *testing.T) {
 }
 
 func pad(s string, n int) string { return s + strings.Repeat(" ", n-len(s)) }
+
+// restartingReceiver holds the first held octets of the file from an
+// earlier, interrupted attempt and answers restart requests with at most
+// those whole blocks.
+type restartingReceiver struct {
+	fakeReceiver
+	held   []byte
+	asked  int64
+	answer int64
+}
+
+type restartingTransfer struct {
+	fakeTransfer
+	rr *restartingReceiver
+}
+
+func (r *restartingReceiver) StartFile(ctx context.Context, f *SFID) (Transfer, *Answer) {
+	return &restartingTransfer{fakeTransfer{&r.fakeReceiver, f}, r}, nil
+}
+
+func (t *restartingTransfer) RestartAt(_ context.Context, requested int64) (int64, error) {
+	t.rr.asked = requested
+	t.rr.answer = min(requested, int64(len(t.rr.held))/1024)
+	return t.rr.answer, nil
+}
+
+func (t *restartingTransfer) Receive(ctx context.Context, data io.Reader, finish func() error) error {
+	rest, err := io.ReadAll(data)
+	if err != nil {
+		return err
+	}
+	if err = finish(); err != nil {
+		return err
+	}
+	t.r.files[t.f.Dataset] = append(append([]byte(nil), t.rr.held[:t.rr.answer*1024]...), rest...)
+	e, _ := (&EERP{Dataset: t.f.Dataset, Date: t.f.Date, Time: t.f.Time, Destination: t.f.Originator, Originator: t.f.Destination}).Marshal()
+	t.r.owed = append(t.r.owed, e)
+	return nil
+}
+
+func TestInitiatorResumesWhereTheResponderHoldsTheFile(t *testing.T) {
+	content := bytes.Repeat([]byte("ORDER;4711;2026-12-04;PART-0815;12;PCS\r\n"), 3000) // 120000 octets
+	rcfg := ResponderConfig{OwnCode: "O0013000000FREIGHTCTL", OwnPassword: []byte("OWNPW"), PartnerCode: "O0013000000PARTNER",
+		PartnerPassword: func(p []byte) bool { return string(p) == "PARTNER1" }, BufferSize: 2048, Credit: 2, Timeout: 5 * time.Second, Restart: true}
+	for _, tc := range []struct {
+		name                string
+		held                int
+		resumeFrom          int64
+		restartAgreed       bool
+		wantAsked, wantFrom int64
+	}{
+		{"partner holds less than was sent", 50 * 1024, 90000, true, 87, 50 * 1024},
+		{"partner holds more than was sent", 100 * 1024, 30000, true, 29, 29 * 1024},
+		{"restart not offered by this side", 100 * 1024, 90000, false, 0, 0},
+	} {
+		recv := &restartingReceiver{fakeReceiver: fakeReceiver{files: map[string][]byte{}}, held: content[:tc.held]}
+		cfg := callerConfig()
+		cfg.Restart = tc.restartAgreed
+		var eerps int
+		out, err, served := call(t, recv, rcfg, cfg, &Offer{SFID: testSFID(), Data: bytes.NewReader(content), Units: int64(len(content)), ResumeFrom: tc.resumeFrom}, acceptAll(&eerps))
+		if err != nil || served != nil || !out.Accepted {
+			t.Fatalf("%s: %+v %v %v", tc.name, out, err, served)
+		}
+		if recv.asked != tc.wantAsked || out.Restarted != tc.wantFrom || out.Sent != int64(len(content))-tc.wantFrom {
+			t.Fatalf("%s: asked %d, restarted %d, sent %d", tc.name, recv.asked, out.Restarted, out.Sent)
+		}
+		if !bytes.Equal(recv.files["INVOICES.CSV"], content) || eerps != 1 {
+			t.Fatalf("%s: stored %d of %d octets", tc.name, len(recv.files["INVOICES.CSV"]), len(content))
+		}
+	}
+}

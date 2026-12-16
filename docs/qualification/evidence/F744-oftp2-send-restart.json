@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F744",
+  "observed_at": "2026-12-16",
+  "base_candidate": "1305bdf",
+  "qualification_claim": false,
+  "scope": "OFTP2 send restart (P-OFTP2-SEND): the initiator offers SSIDREST Y; an Offer may resume from the octets an earlier attempt sent; when restart is agreed the SFID asks for those whole 1K blocks, the partner's SFPA (at most that) is honoured by skipping exactly what it holds, and EFID counts the whole file. Delivery reconciliation after a cut attempt (oftp2_response_missing) resumes from the recorded octets_sent, which now records restart point plus octets sent.",
+  "first_failures": [
+    "The first test run provisioned the receiver's tenant in the main database while the sender ran in a throwaway database; both ends now use the main task-owned database with separate tenants and custody."
+  ],
+  "contract": "InitiatorConfig.Restart sets SSIDREST; restart is used only when both SSIDs offer it. SFIDREST = ResumeFrom/1024; SFPA greater than the request aborts the session; the source skips SFPA×1024 octets; the announced size check and EFIDUCNT use restart point plus octets sent. Unit tests: resume where the responder holds less than was sent, where it holds more (capped at the request), and no restart when this side does not offer it.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15; two tenants with separate custody; freightctl's delivery engine as the sender and serve-oftp2's receiver (F743, restart enabled) over TLS 1.3 through a counting proxy. No inference. Both ends are freightctl.",
+    "journey": "TestOFTP2DeliveryResumesACutFileWhereTheReceiverHoldsIt, PASS in 2.4 s: a 2,053,430-octet file; the proxy cut the first session after 256 KiB from the sender, the delivery became ambiguous (oftp2_response_missing, 257,984 octets sent) and the receiver kept a partial; reconciliation called again, the receiver answered the restart with the whole blocks it synced, the second session carried 1,842,207 octets including TLS (less than the file), the receiver sealed the complete file (byte for byte) and handed over its signed EERP, the delivery succeeded with the receipt's file hash and SHA-256 equal to the file's, and the partial was gone.",
+    "log": {
+      "sha256": "33d4e4cbf465cf27461b9091548d1dba43ea0f6b197476ac9ea46afc34b37055",
+      "bytes": 547
+    },
+    "unit": "internal/oftp TestInitiatorResumesWhereTheResponderHoldsTheFile.",
+    "affected": "gofmt and go vet clean; internal/oftp and internal/delivery unit tests pass. The stock mendelson delivery journey was not rerun (disk pressure); mendelson offers no restart, so its sessions are unchanged. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Proven freightctl to freightctl only: no stock OFTP2 station that resumes was available (stock mendelson resends only as a new transaction). Restart uses the octets the earlier attempt sent as an upper bound; the partner decides what it holds. No publication, deployment or inference."
+}

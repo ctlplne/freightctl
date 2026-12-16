@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F744](docs/qualification/evidence/F744-oftp2-send-restart.json) does the same
+from the sending side: a cut OFTP2 send picks up where the receiver's back
+room left off instead of starting the parcel again.
+
 [F743](docs/qualification/evidence/F743-oftp2-receive-restart.json) lets an
 OFTP2 parcel arrive in two trips: what came in before the break is kept in
 the back room, the partner resumes from there, and only the complete parcel
