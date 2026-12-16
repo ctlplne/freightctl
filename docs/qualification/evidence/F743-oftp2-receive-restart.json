@@ -18,5 +18,5 @@
     },
     "affected": "gofmt and go vet clean; internal/oftp unit tests pass. Broad suites deferred to FINISH under S003."
   },
-  "limits": "Proven with freightctl's own raw initiator; whether stock mendelson as a sender resumes with SFIDREST has not been run (as a receiver it offers no restart, F717). Enveloped files restart from 0; abandoned partials are removed at receiver start after 72 hours (no periodic sweep while running). No publication, deployment or inference."
+  "limits": "Proven with freightctl's own raw initiator; stock mendelson 1.1b53 cannot prove it: run as a sender against this receiver with restart offered and its first session cut after 2 MiB by a TCP proxy (2026-12-16), it did not reconnect within 6 minutes, and its release notes describe only a manual 'Resend as new transaction' (as a receiver it offers no restart, F717); another stock station that resumes is needed. Enveloped files restart from 0; abandoned partials are removed at receiver start after 72 hours (no periodic sweep while running). No publication, deployment or inference."
 }
