@@ -49,6 +49,7 @@ type ImportedAccount struct {
 	Permissions []string `json:"permissions,omitempty"`
 	Keys        []string `json:"enrolled_key_fingerprints,omitempty"`
 	TokenFile   string   `json:"token_file,omitempty"`
+	Alias       string   `json:"sftp_login_alias,omitempty"`
 	NotImported []string `json:"not_imported"`
 }
 
@@ -211,6 +212,20 @@ func ImportSFTPGoAccounts(ctx context.Context, svc *custody.Service, manager sto
 		}
 		a.AccountID, a.Root, a.Permissions, a.TokenFile = r.Account.ID, folder, perms, token
 		a.Login = manager.Tenant + "." + manager.Partner + "." + r.Account.ID
+		// The partner keeps its username: a listener configured for this
+		// tenant and partner resolves it to the new account.
+		if store.ValidSFTPLoginAlias(u.Username) {
+			switch err = svc.DB.SetSFTPLoginAlias(ctx, manager, u.Username, r.Account.ID); {
+			case err == nil:
+				a.Alias = u.Username
+			case errors.Is(err, store.ErrConflict):
+				a.NotImported = append(a.NotImported, "the username as an SFTP login alias (already used for another account)")
+			default:
+				return out, err
+			}
+		} else {
+			a.NotImported = append(a.NotImported, "the username as an SFTP login alias (not a plain name)")
+		}
 		for _, line := range u.PublicKeys {
 			public, err := secure.ParseSSHAuthorizedKey([]byte(line))
 			if err != nil {

@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F730](docs/qualification/evidence/F730-sftp-login-aliases.json) keeps the
+partner's name on the door: after the move it signs in to freightctl's SFTP
+with the same username and key it used at SFTPGo; only the address and host
+key change.
+
 [F729](docs/qualification/evidence/F729-sftpgo-account-import.json) moves the
 people too ([accounts](docs/sftpgo-migration.md#import-accounts-first-then-copy-as-each-account)):
 each SFTPGo user gets new house keys that open the same rooms as before and no

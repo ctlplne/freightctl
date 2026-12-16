@@ -441,7 +441,7 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 		byUser[a.SourceUser] = a
 	}
 	acme := byUser["acme"]
-	if acme.Outcome != "imported" || acme.Root != "/accounts/acme" || strings.Join(acme.Permissions, ",") != "list,read,write,manage_paths" || len(acme.Keys) != 1 ||
+	if acme.Outcome != "imported" || acme.Root != "/accounts/acme" || acme.Alias != "acme" || strings.Join(acme.Permissions, ",") != "list,read,write,manage_paths" || len(acme.Keys) != 1 ||
 		acme.Keys[0] != fingerprint || byUser["ghost"].Outcome != "not_in_dump" {
 		t.Fatalf("import: %+v", imported.Accounts)
 	}
@@ -479,7 +479,7 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 	sftpListen := ln.Addr().String()
 	ln.Close()
 	daemon := exec.Command(binary, "serve-sftp", "--dsn-file", runtimeRef, "--storage", storage, "--listen", sftpListen, "--ssh-host-key-file", hostKeyFile,
-		"--max-file-bytes", "8388608", "--max-stored-bytes", "1073741824")
+		"--max-file-bytes", "8388608", "--max-stored-bytes", "1073741824", "--sftp-login-alias-scope", scope.Tenant+"/"+scope.Partner)
 	daemonLog, _ := os.Create(path("serve-sftp.log"))
 	daemon.Stdout, daemon.Stderr = daemonLog, daemonLog
 	if err = daemon.Start(); err != nil {
@@ -504,7 +504,7 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 	os.WriteFile(path("batch-freightctl"), []byte("ls invoices\nget invoices/scan.bin "+path("from-freightctl.bin")+"\nput "+path("local/2027-02.csv")+" invoices/2027-02.csv\n"), 0o600)
 	sout, err := exec.CommandContext(ctx, "sftp", "-q", "-b", path("batch-freightctl"), "-i", path("client"), "-P", fport,
 		"-o", "UserKnownHostsFile="+path("known_hosts_freightctl"), "-o", "StrictHostKeyChecking=yes", "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
-		acme.Login+"@127.0.0.1").CombinedOutput()
+		"acme@127.0.0.1").CombinedOutput()
 	if err != nil || !strings.Contains(string(sout), "2026-11.csv") {
 		log, _ := os.ReadFile(path("serve-sftp.log"))
 		t.Fatalf("stock sftp into freightctl with the migrated key: %v %s\n%s", err, sout, log)
@@ -512,6 +512,36 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 	if got, _ := os.ReadFile(path("from-freightctl.bin")); !bytes.Equal(got, files["invoices/scan.bin"]) {
 		t.Fatal("the migrated file read through freightctl's SFTP differs")
 	}
+	// The full login still works; an alias with another key, or an unknown
+	// name, does not.
+	os.WriteFile(path("batch-ls"), []byte("ls invoices\n"), 0o600)
+	signIn := func(user, key string) error {
+		return exec.CommandContext(ctx, "sftp", "-q", "-b", path("batch-ls"), "-i", key, "-P", fport,
+			"-o", "UserKnownHostsFile="+path("known_hosts_freightctl"), "-o", "StrictHostKeyChecking=yes", "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
+			user+"@127.0.0.1").Run()
+	}
+	if err := signIn(acme.Login, path("client")); err != nil {
+		t.Fatalf("the full login no longer works: %v", err)
+	}
+	if out, err := exec.CommandContext(ctx, "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", path("stranger")).CombinedOutput(); err != nil {
+		t.Fatalf("ssh-keygen: %v %s", err, out)
+	}
+	if signIn("acme", path("stranger")) == nil || signIn("nobody", path("client")) == nil {
+		t.Fatal("an alias signed in with another key, or an unknown name signed in")
+	}
+	// Aliases are set once: the runtime role can neither repoint nor drop one.
+	atx, err := db.Begin(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{`UPDATE sftp_login_aliases SET alias='mallory' WHERE alias='acme'`, `DELETE FROM sftp_login_aliases WHERE alias='acme'`} {
+		atx.Tx.Exec(ctx, "SAVEPOINT forge")
+		if _, err := atx.Tx.Exec(ctx, sql); err == nil {
+			t.Fatalf("alias change accepted: %s", sql)
+		}
+		atx.Tx.Exec(ctx, "ROLLBACK TO SAVEPOINT forge")
+	}
+	atx.Tx.Rollback(ctx)
 	if _, f, err := service.DownloadPath(ctx, scope, "/accounts/acme/invoices/2027-02.csv"); err != nil {
 		t.Fatalf("the file sent through freightctl's SFTP is not in the migrated folder: %v", err)
 	} else {

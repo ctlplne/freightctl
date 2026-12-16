@@ -238,11 +238,12 @@
       "evidence": [
         "docs/qualification/evidence/F727-sftpgo-estate-copy.json",
         "docs/qualification/evidence/F728-migration-cutover-rollback.json",
-        "docs/qualification/evidence/F729-sftpgo-account-import.json"
+        "docs/qualification/evidence/F729-sftpgo-account-import.json",
+        "docs/qualification/evidence/F730-sftp-login-aliases.json"
       ],
       "failures": [],
       "limits": [
-        "F727 to F729 cover planning, account import with keys, read-only estate copy (as each account), comparison, controlled cut-over and rollback of new files against stock SFTPGo 2.7.6 through the CLI, and the partner signing in to freightctl SFTP with its migrated key; rule-to-workflow translation, a stable login name, rollback of deletions, a browser surface and a non-loopback production profile remain"
+        "F727 to F730 cover planning, account import with keys and kept usernames, read-only estate copy (as each account), comparison, controlled cut-over and rollback of new files against stock SFTPGo 2.7.6 through the CLI, and the partner signing in to freightctl SFTP with its old username and key; rule-to-workflow translation, alias management, rollback of deletions, a browser surface and a non-loopback production profile remain"
       ]
     },
     {

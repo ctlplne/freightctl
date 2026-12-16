@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "F730",
+  "observed_at": "2026-12-16",
+  "base_candidate": "c717b92",
+  "qualification_claim": false,
+  "scope": "SFTP login aliases for J07 cut-over: an imported account keeps its incumbent username. Migration 117 stores one alias per account per tenant/partner, set once by an account manager with its exact event; serve-sftp --sftp-login-alias-scope tenant/partner resolves a plain username there only, then requires the account's own registered key. migration-import-sftpgo-accounts sets the alias.",
+  "first_failures": [],
+  "contract": "Alias: ^[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}$ and never starting like a UUID; primary key (tenant, partner, alias) and unique (tenant, partner, account); forced row security by tenant and partner only (resolution happens before an actor is known); insert only by a session actor with accounts_manage or admin and with the exact SFTPLoginAliasSet event {alias, account_id}; no update or delete (no grant and a guard). Listener: a username of the form uuid.uuid.uuid authenticates as before; any other is resolved in the configured tenant/partner and then authenticated by AllowSSHKey with that account's registered key; unknown aliases and other keys are refused. Setting the same alias for the same account again is a no-op; another account's alias or a second alias is a conflict, reported by the import.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 117 migrations; real custody; stock SFTPGo 2.7.6 (digest-pinned, task-owned); stock OpenSSH sftp and ssh-keygen; freightctl serve-sftp as a separate process. No inference.",
+    "journey": "TestMigrationCopiesAndComparesAStockSFTPGoEstate, PASS in 11.3 s: the F727 to F729 steps, with the import now reporting sftp_login_alias acme; serve-sftp started with --sftp-login-alias-scope; stock sftp signed in as acme (the SFTPGo username) with the key it used at SFTPGo, listed, downloaded the migrated binary byte for byte and uploaded a new file; the full tenant.partner.account login also worked; acme with a stranger's key and an unknown username were refused; as the runtime role, repointing and deleting the alias were refused.",
+    "log": {
+      "sha256": "f8c9aa0550e133857bb436d0c49fe4f9d982c52445c17ee15dba47ebf71bff2e",
+      "bytes": 357
+    },
+    "affected": "gofmt and go vet clean; -race unit tests for internal/store, internal/migration and internal/architecture pass; store migration tests pass with migration 117. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "One listener resolves aliases for one tenant/partner; aliases cannot be changed or removed yet (no operator command); the SFTP host key and address still change at cut-over (partners update known_hosts and the endpoint). Rule-to-workflow translation, rollback of deletions, a browser surface and a non-loopback production profile remain. No publication, deployment or inference."
+}

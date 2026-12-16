@@ -223,8 +223,16 @@ freightctl migration-import-sftpgo-accounts --tenant "$tenant_id" --partner "$pa
   widened into something else.
 - Each SSH public key is enrolled for the new account (keys outside
   freightctl's key policy, or with authorized-keys options, are listed and
-  skipped). The partner keeps signing in with the same key; its SFTP login
-  becomes `<tenant>.<partner>.<account>` (in the report as `sftp_login`).
+  skipped). The partner keeps signing in with the same key **and the same
+  username**: the import sets the SFTPGo username as the account's SFTP
+  login alias (migration 117). Start the listener with
+  `--sftp-login-alias-scope <tenant>/<partner>` and a plain username is
+  resolved in that one partner only, to that account, whose registered key
+  must still verify. The full login `<tenant>.<partner>.<account>`
+  (`sftp_login` in the report) keeps working. An alias is set once by an
+  account manager, one per account, and cannot be repointed or removed by
+  the runtime role. Only the server's address and host key change for the
+  partner.
 - Each account gets a new 64-character token in `--token-dir` (a new 0700
   folder). Passwords are never migrated.
 - Disabled users are skipped. Per-folder permissions below the root,

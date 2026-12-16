@@ -293,6 +293,7 @@ func run(args []string) error {
 	sshKeyID := f.String("ssh-key-id", "", "registered key UUID to revoke")
 	sshConnections := f.Int("ssh-max-connections", 16, "maximum concurrent SSH connections")
 	sshWriters := f.Int("ssh-max-writers", 2, "maximum open SFTP writers in the initial serialized profile")
+	sftpAliasScope := f.String("sftp-login-alias-scope", "", "tenant/partner whose SFTP login aliases (usernames kept from a migration) this listener resolves")
 	legacySCP := f.Bool("legacy-scp", false, "enable the literal legacy SCP regular-file profile alongside SFTP;no shell,recursive or timestamp-preservation commands")
 	sshSession := f.Duration("ssh-session-limit", 5*time.Minute, "absolute SSH connection lifetime")
 	sshIdle := f.Duration("ssh-idle-limit", 30*time.Second, "maximum SSH inactivity")
@@ -853,7 +854,15 @@ func run(args []string) error {
 		if *legacySCP {
 			sshOptions.LegacySCP = service.LegacySCP
 		}
-		return secure.ServeSFTP(stop, listener, sshOptions, db.AllowSSHKey, service.Session)
+		authorize := secure.SSHAuthorizer(db.AllowSSHKey)
+		if *sftpAliasScope != "" {
+			aliasTenant, aliasPartner, ok := strings.Cut(*sftpAliasScope, "/")
+			if !ok || !store.ValidID(aliasTenant) || !store.ValidID(aliasPartner) {
+				return errors.New("--sftp-login-alias-scope must be tenant-uuid/partner-uuid")
+			}
+			authorize = db.AllowSSHKeyWithAliases(aliasTenant, aliasPartner)
+		}
+		return secure.ServeSFTP(stop, listener, sshOptions, authorize, service.Session)
 	case "serve", "serve-as2", "serve-as2-mdn", "serve-as4", "serve-as4-pull":
 		if *namespaceMax < 1 {
 			return errors.New("namespace entry budget must be positive")
