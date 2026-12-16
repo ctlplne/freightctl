@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -222,4 +224,45 @@ func (s *Service) StageOFTPRestartableFile(ctx context.Context, scope store.Scop
 		s.Disk.removePartial(name)
 	}
 	return staged, err
+}
+
+// SweepOFTPPartials removes this tenant and partner's restart partials
+// (and their notes) untouched for longer than maxAge: transfers the
+// partner abandoned. It returns how many partials it removed. A transfer
+// still in progress touches its partial at least every MiB.
+func (s *Service) SweepOFTPPartials(ctx context.Context, scope store.Scope, maxAge time.Duration) (int, error) {
+	if s.Disk == nil || maxAge < time.Hour {
+		return 0, ErrInput
+	}
+	dir, err := s.Disk.root().Open(".")
+	if err != nil {
+		return 0, err
+	}
+	defer dir.Close()
+	prefix := scope.Tenant + "_" + scope.Partner + "_"
+	removed := 0
+	for {
+		if err = ctx.Err(); err != nil {
+			return removed, err
+		}
+		entries, readErr := dir.ReadDir(128)
+		for _, e := range entries {
+			name := e.Name()
+			if !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, oftpPartialSuffix) || !validName(strings.TrimSuffix(name, oftpPartialSuffix)) {
+				continue
+			}
+			info, err := e.Info()
+			if err != nil || !info.Mode().IsRegular() || time.Since(info.ModTime()) < maxAge {
+				continue
+			}
+			s.Disk.removePartial(strings.TrimSuffix(name, oftpPartialSuffix))
+			removed++
+		}
+		if errors.Is(readErr, io.EOF) || len(entries) == 0 {
+			return removed, nil
+		}
+		if readErr != nil {
+			return removed, readErr
+		}
+	}
 }

@@ -123,6 +123,14 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 	if err = t.Tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	if cfg.Restart {
+		// Partials of transfers abandoned for three days are removed.
+		if n, err := service.SweepOFTPPartials(ctx, scope, 72*time.Hour); err != nil {
+			return nil, err
+		} else if n > 0 {
+			log.Printf("OFTP2 receive removed %d abandoned restart partials", n)
+		}
+	}
 	if cfg.BufferSize == 0 {
 		cfg.BufferSize = 4096
 	}

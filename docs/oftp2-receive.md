@@ -97,7 +97,8 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
   and shelved only when complete. Compressed, signed and encrypted files
   always restart from 0 (they are unpacked as they arrive). A partial in
   progress counts toward the storage bounds and shows in custody
-  reconciliation as an object without a record.
+  reconciliation as an object without a record; when the receiver starts,
+  partials untouched for 72 hours (abandoned by the partner) are removed.
 
 ## What the partner gets back
 

@@ -788,11 +788,39 @@ func TestOFTPReceiveRestartsAnInterruptedFile(t *testing.T) {
 	}
 	t.Logf("restarted at %d KiB of %d; sealed the whole file", count, len(content)/1024)
 
+	// 2b. A partial abandoned for longer than three days is removed when
+	// the receiver starts.
+	p = login(true)
+	abandoned := *file
+	abandoned.Dataset = "ABANDONED.CSV"
+	sfid, _ := abandoned.Marshal()
+	p.send(sfid)
+	p.expect(oftp.CmdSFPA)
+	send(p, content, 200)
+	p.conn.Close()
+	<-p.done
+	if partials() == 0 {
+		t.Fatal("no partial for the abandoned file")
+	}
+	old := time.Now().Add(-80 * time.Hour)
+	entries, _ := os.ReadDir(filepath.Join(fx.dir, "storage"))
+	for _, e := range entries {
+		if strings.Contains(e.Name(), ".oftp-restart") {
+			os.Chtimes(filepath.Join(fx.dir, "storage", e.Name()), old, old)
+		}
+	}
+	if _, err = oftprecv.New(ctx, fx.service, fx.writerScope, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if partials() != 0 {
+		t.Fatal("an abandoned partial survived the sweep")
+	}
+
 	// 3. Without restart agreed, a restart request is answered with 0.
 	p = login(false)
 	other := *file
 	other.Dataset, other.Restart = "SMALL.CSV", 10
-	sfid, _ := other.Marshal()
+	sfid, _ = other.Marshal()
 	p.send(sfid)
 	if answer := p.expect(oftp.CmdSFPA); string(answer[1:18]) != "00000000000000000" {
 		t.Fatalf("restart without agreement answered %q", answer[1:18])
