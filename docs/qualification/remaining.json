@@ -2411,7 +2411,8 @@
         "docs/qualification/evidence/F570-native-recipient-revocation-replay.json",
         "docs/qualification/evidence/F572-original-as2-closure-and-guard-refusal.json",
         "docs/qualification/evidence/F670-collection-overwrite-postgresql-runs.json",
-        "docs/qualification/evidence/F731-file-published-notifications.json"
+        "docs/qualification/evidence/F731-file-published-notifications.json",
+        "docs/qualification/evidence/F733-notification-https-mcp.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -2629,7 +2630,8 @@
         "F568 records all 19 original workflows and 43 terminal jobs at 7a74bc2. Stock FTPS, stock DAV and recipient browser revocation still failed. The guarded fast-forward to 41e56a3 carries the local revocation fix and both AS2 envelope directions to 18 applicable original workflows.",
         "F570 records the native Linux Chrome recipient replay on 41e56a3. The previously failed revocation step, unrelated-user refusal, generated-artifact lineage and integrity recovery passed in the original job.",
         "F572 records all 18 original workflows and 41 terminal jobs at 41e56a3. Both native OpenSSL AS2, full PostgreSQL integration and schema-68 restore steps pass. Stock FTPS and DAV remain red. The enabled pre-push guard refused the outgoing range on the public AS2 CLI command literal beside a test token variable in unpublished history. The remote ref remains 41e56a3.",
-        "F731 adds file-published notifications: a transactional outbox (migration 118) and notify-worker sending pinned, HMAC-signed HTTPS POSTs with metadata only, at least once with a stable id, rechecking the subscriber's current authority and the file before each send; stock sftp uploads reached an independent Python receiver, with retry after 503, refusal on 400, superseding, partner isolation and revocation shown."
+        "F731 adds file-published notifications: a transactional outbox (migration 118) and notify-worker sending pinned, HMAC-signed HTTPS POSTs with metadata only, at least once with a stable id, rechecking the subscriber's current authority and the file before each send; stock sftp uploads reached an independent Python receiver, with retry after 503, refusal on 400, superseding, partner isolation and revocation shown.",
+        "F733 puts notification subscriptions on HTTPS (three routes, typed contract) and MCP (exchange-tools-v25: read and revoke only; agents cannot add a destination). Real HTTPS and the stock MCP client showed repeatable creation, conflict and input refusals, and owner-only status and revocation."
       ],
       "current_item": {
         "id": "F425",

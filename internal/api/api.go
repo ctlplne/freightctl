@@ -282,6 +282,9 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	for _, route := range retentionRoutes {
 		m.HandleFunc(route, s.retention)
 	}
+	for _, route := range notificationRoutes {
+		m.HandleFunc(route, s.notifications)
+	}
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/audit/export", s.exportAudit)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/audit/history/search", s.searchAuditHistory)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/audit/activity/report", s.activityReport)
@@ -594,6 +597,9 @@ func requestFailure(w http.ResponseWriter, r *http.Request, err error) {
 
 func errorStatus(err error) (int, string) {
 	if code, message, ok := retentionStatus(err); ok {
+		return code, message
+	}
+	if code, message, ok := notificationStatus(err); ok {
 		return code, message
 	}
 	if code, message, ok := mfaStatus(err); ok {

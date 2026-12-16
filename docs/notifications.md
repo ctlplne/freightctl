@@ -68,6 +68,15 @@ freightctl notification-subscribe --tenant "$tenant" --partner "$partner" \
 by state and the latest 20 notifications. `notification-revoke` stops new
 notifications; queued ones are then suppressed, not sent.
 
+Over HTTPS the same calls are `POST …/notification-subscriptions` (body as
+above plus a required `subscription_id`), `GET …/notification-subscriptions/{id}`
+and `POST …/notification-subscriptions/{id}/revoke`
+([contract](api/notifications.openapi.json)). Agents get the MCP tools
+`notification_subscription` and `revoke_notification_subscription` under
+their own credential. There is deliberately no agent tool to create a
+subscription: adding a destination stays an operator decision, so text an
+agent reads cannot make freightctl send to a new place.
+
 ## Run the notifier
 
 ```sh

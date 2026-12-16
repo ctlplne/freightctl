@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "F733",
+  "observed_at": "2026-12-16",
+  "base_candidate": "c72121d",
+  "qualification_claim": false,
+  "scope": "F731 notification subscriptions on HTTPS and MCP under the caller's own credential: three routes in docs/api/notifications.openapi.json (types compared with Go) and the route index, and two MCP tools (exchange-tools-v25, 57 tools) for reading and revoking, with no agent tool to create a destination.",
+  "first_failures": [
+    "The tool catalog fixture test refused the first notification tool because no ordinary fixture arguments existed for it; fixtures and an annotation check (read-only status, non-destructive idempotent revoke, no create tool) were added."
+  ],
+  "contract": "POST /v1/tenants/{tenant}/partners/{partner}/notification-subscriptions takes store.NotificationSubscription in the 32 KiB strict control body with subscription_id required and state/endpoint_sha256 absent, and calls CreateNotificationSubscription (same id and definition returns it, another definition 409, missing or invalid input 400 invalid_notification_subscription, no connections_manage+list or admin 403); GET .../notification-subscriptions/{subscription} returns store.NotificationStatus for the owner or an admin (others 404); POST .../{subscription}/revoke returns {subscription_id, state:revoked} and repeats as a no-op. MCP freightctl.notification_subscription (read-only) and freightctl.revoke_notification_subscription (non-destructive, idempotent) take only subscription_id.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 118 migrations; httptest TLS server running the real API; the stock Go MCP SDK client over streamable HTTPS. No inference.",
+    "journey": "TestNotificationSubscriptionsOverHTTPSUseTheSameAuthority: the administrator created a subscription over HTTPS, repeated it (same result), was refused a changed definition (409) and a missing id (400 invalid_notification_subscription); a read/list account was refused creation (403) and saw 404 for status and revoke; over MCP the stranger got not_found for status and an error for revoke, the owner read it active and revoked it, no create tool was listed; HTTPS revoke repeated as a no-op and status showed revoked. TestEveryRouteRefusesStrangersOverHTTPS walked every served route including the three new ones.",
+    "log": {
+      "sha256": "99fad4717c0dc4eb04fc332d1d7d53b2045038719721d39ab68d75f2625c529c",
+      "bytes": 315
+    },
+    "affected": "internal/api unit tests (contract and route index, MCP catalog, fixtures and annotations) pass; gofmt and go vet clean. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "No browser screen for subscriptions yet; the notifier stays a CLI worker; agents cannot create subscriptions by design. No publication, deployment or inference."
+}

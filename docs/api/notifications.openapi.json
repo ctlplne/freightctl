@@ -1,0 +1,402 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "freightctl file-published notifications",
+    "version": "1",
+    "description": "Structural interface. A subscription is a doorbell on one folder: when a complete file lands there, PostgreSQL records a notification in the same transaction, and notify-worker posts a signed note (path, file id, size, SHA-256; never the bytes) to the registered HTTPS endpoint, at least once with a stable notification_id for the receiver to deduplicate. Creating needs connections_manage and list (or admin); the subscription_id the caller chooses makes creation safely repeatable (same id and definition returns it; another definition is refused with 409). Send endpoint references and SHA-256 pins, never secret values. See docs/notifications.md."
+  },
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/notification-subscriptions": {
+      "post": {
+        "operationId": "createNotificationSubscription",
+        "summary": "Create (or return the same) subscription for the calling account; subscription_id is required, state and endpoint_sha256 are server-set",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The active subscription, with endpoint_sha256",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSubscription"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSubscription"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/notification-subscriptions/{subscription}": {
+      "get": {
+        "operationId": "getNotificationSubscription",
+        "summary": "The subscription, counts by state and its 20 latest notifications (owner or admin)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/subscription"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/notification-subscriptions/{subscription}/revoke": {
+      "post": {
+        "operationId": "revokeNotificationSubscription",
+        "summary": "Stop new notifications; queued ones are suppressed. Repeating it changes nothing",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/subscription"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationRevokeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest"
+      }
+    },
+    "parameters": {
+      "tenant": {
+        "name": "tenant",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+      },
+      "partner": {
+        "name": "partner",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+      },
+      "subscription": {
+        "name": "subscription",
+        "in": "path",
+        "required": true,
+        "description": "Subscription UUID",
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "Named refusal. 400 invalid_retention_command; 401 unauthorized; 403 permission_denied; 404 not_found; 409 legal_hold_active, retention_period_active, file_in_use_<reason>, revision_conflict, idempotency_conflict or operation_state_conflict; 410 file_bytes_deleted; 503 deletion_incomplete_retry (resend the same key to resume).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "NotificationRevokeResult": {
+        "type": "object",
+        "properties": {
+          "subscription_id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subscription_id",
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "NotificationStatus": {
+        "type": "object",
+        "properties": {
+          "subscription": {
+            "type": "object",
+            "properties": {
+              "subscription_id": {
+                "type": "string"
+              },
+              "folder": {
+                "type": "string"
+              },
+              "recursive": {
+                "type": "boolean"
+              },
+              "filename_regex": {
+                "type": "string"
+              },
+              "endpoint": {
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "server_name": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "ca_reference": {
+                    "type": "string"
+                  },
+                  "ca_sha256": {
+                    "type": "string"
+                  },
+                  "secret_reference": {
+                    "type": "string"
+                  },
+                  "secret_sha256": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "address",
+                  "server_name",
+                  "path",
+                  "ca_reference",
+                  "ca_sha256",
+                  "secret_reference",
+                  "secret_sha256"
+                ],
+                "additionalProperties": false
+              },
+              "endpoint_sha256": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "subscription_id",
+              "folder",
+              "recursive",
+              "filename_regex",
+              "endpoint"
+            ],
+            "additionalProperties": false
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "latest": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "notification_id": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "file_id": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "attempts": {
+                  "type": "integer"
+                },
+                "last_status": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "last_error": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "next_attempt_at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "notification_id",
+                "path",
+                "file_id",
+                "state",
+                "attempts",
+                "created_at",
+                "next_attempt_at"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "subscription",
+          "counts",
+          "latest"
+        ],
+        "additionalProperties": false
+      },
+      "NotificationSubscription": {
+        "type": "object",
+        "properties": {
+          "subscription_id": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "recursive": {
+            "type": "boolean"
+          },
+          "filename_regex": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "server_name": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "ca_reference": {
+                "type": "string"
+              },
+              "ca_sha256": {
+                "type": "string"
+              },
+              "secret_reference": {
+                "type": "string"
+              },
+              "secret_sha256": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "address",
+              "server_name",
+              "path",
+              "ca_reference",
+              "ca_sha256",
+              "secret_reference",
+              "secret_sha256"
+            ],
+            "additionalProperties": false
+          },
+          "endpoint_sha256": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subscription_id",
+          "folder",
+          "recursive",
+          "filename_regex",
+          "endpoint"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

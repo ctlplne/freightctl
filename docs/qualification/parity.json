@@ -3063,7 +3063,8 @@
         "docs/qualification/evidence/F654-alertmanager-delivery.json",
         "docs/qualification/evidence/F655-attention-metrics-alerts.json",
         "docs/qualification/evidence/F678-scheduled-arrival-attention.json",
-        "docs/qualification/evidence/F731-file-published-notifications.json"
+        "docs/qualification/evidence/F731-file-published-notifications.json",
+        "docs/qualification/evidence/F733-notification-https-mcp.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison"

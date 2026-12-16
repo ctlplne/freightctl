@@ -83,7 +83,7 @@ func TestMCPMediaOriginAndHeaderAmbiguityRefuseBeforeDatabase(t *testing.T) {
 
 func TestMCPToolSchemasBindOrdinaryRequestsAndExcludeAmbientAuthority(t *testing.T) {
 	var tools []*mcp.Tool
-	if err := json.Unmarshal(mcpCatalog, &tools); err != nil || len(tools) != 55 {
+	if err := json.Unmarshal(mcpCatalog, &tools); err != nil || len(tools) != 57 {
 		t.Fatal("missing fixed tool catalog", err)
 	}
 	raw, err := os.ReadFile("../../web/tests/fixtures/artifact-exchange.json")
@@ -110,6 +110,10 @@ func TestMCPToolSchemasBindOrdinaryRequestsAndExcludeAmbientAuthority(t *testing
 			if tool.Annotations.ReadOnlyHint != (tool.Name == "freightctl.inspect_exchange_integrity") || tool.Annotations.DestructiveHint == nil || *tool.Annotations.DestructiveHint || !tool.Annotations.IdempotentHint {
 				t.Fatal("integrity tool annotations changed the receipt effect")
 			}
+		}
+		if strings.Contains(tool.Name, "notification") && (tool.Annotations.ReadOnlyHint != (tool.Name == "freightctl.notification_subscription") ||
+			tool.Annotations.DestructiveHint == nil || *tool.Annotations.DestructiveHint || !tool.Annotations.IdempotentHint || strings.Contains(tool.Name, "create")) {
+			t.Fatal("notification tool misrepresented its effect", tool.Name)
 		}
 		if strings.Contains(tool.Name, "retention") || strings.Contains(tool.Name, "legal_hold") || strings.Contains(tool.Name, "deletion_ledger") || tool.Name == "freightctl.delete_file_bytes" {
 			readOnly := tool.Name == "freightctl.retention_policy" || tool.Name == "freightctl.file_retention" || tool.Name == "freightctl.deletion_ledger"
@@ -205,6 +209,8 @@ func TestMCPToolSchemasBindOrdinaryRequestsAndExcludeAmbientAuthority(t *testing
 			args = map[string]any{"file_id": "55555555-5555-4555-8555-555555555555", "sha256": fixture.Hash, "request_key": "original-delete"}
 		case "freightctl.reapply_deletion_ledger":
 			args = map[string]any{"entries": []map[string]any{{"file_id": "55555555-5555-4555-8555-555555555555", "size_bytes": 12, "sha256": fixture.Hash}}, "request_key": "original-ledger"}
+		case "freightctl.notification_subscription", "freightctl.revoke_notification_subscription":
+			args = map[string]any{"subscription_id": "55555555-5555-4555-8555-555555555555"}
 		case "freightctl.exchange_source":
 			args = map[string]any{"file_id": "55555555-5555-4555-8555-555555555555"}
 		case "freightctl.exchange_endpoint", "freightctl.incoming_exchanges":
