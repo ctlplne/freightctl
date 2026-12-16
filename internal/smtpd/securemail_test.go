@@ -39,6 +39,13 @@ func TestSecureMailConfigurationIsExact(t *testing.T) {
 	if err != nil || c.SecureMail.ExpiresInSeconds != 7*24*3600 || c.SecureMail.MaxDownloads != 3 {
 		t.Fatalf("valid secure mail refused or defaults wrong: %v %+v", err, c)
 	}
+	signedIn := secureConfig(func(m map[string]any) {
+		r := m["relay"].(map[string]any)
+		r["starttls"], r["user"], r["password_reference"] = true, "svc-files@corp.example", "/etc/freightctl/relay.password"
+	})
+	if c, err := ParseConfig(strings.NewReader(signedIn)); err != nil || !c.SecureMail.Relay.StartTLS || c.SecureMail.Relay.User != "svc-files@corp.example" {
+		t.Fatalf("a STARTTLS relay with a sign-in was refused: %v", err)
+	}
 	relay := func(k string, v any) func(map[string]any) {
 		return func(m map[string]any) { m["relay"].(map[string]any)[k] = v }
 	}
@@ -47,28 +54,39 @@ func TestSecureMailConfigurationIsExact(t *testing.T) {
 	}
 	set := func(k string, v any) func(map[string]any) { return func(m map[string]any) { m[k] = v } }
 	for name, edit := range map[string]func(map[string]any){
-		"link over http":           set("link_base_url", "http://files.example.net"),
-		"link with path":           set("link_base_url", "https://files.example.net/x"),
-		"link with user":           set("link_base_url", "https://u@files.example.net"),
-		"link with query":          set("link_base_url", "https://files.example.net?x=1"),
-		"from another domain":      set("notify_from", "secure-mail@other.example"),
-		"from not an address":      set("notify_from", "files.example.net"),
-		"root folder":              set("folder", "/"),
-		"relative folder":          set("folder", "outbound"),
-		"relay by name":            relay("address", "relay.example.net:465"),
-		"relay port zero":          relay("address", "192.0.2.25:0"),
-		"relative CA":              relay("ca_reference", "relay-ca.pem"),
-		"CA digest short":          relay("ca_sha256", "abc"),
-		"no senders":               set("senders", []any{}),
-		"sender bad address":       sender("address", "alice"),
-		"sender bad actor":         sender("actor_id", "x"),
-		"no recipient domains":     set("recipient_domains", []any{}),
-		"own domain as recipient":  set("recipient_domains", []any{"files.example.net"}),
-		"upper-case domain":        set("recipient_domains", []any{"Partner.example"}),
-		"expiry below 5 minutes":   set("expires_in_seconds", 60),
-		"expiry above 30 days":     set("expires_in_seconds", 31*24*3600),
-		"too many downloads":       set("max_downloads", 21),
-		"unknown field":            set("bcc", "x"),
+		"link over http":          set("link_base_url", "http://files.example.net"),
+		"link with path":          set("link_base_url", "https://files.example.net/x"),
+		"link with user":          set("link_base_url", "https://u@files.example.net"),
+		"link with query":         set("link_base_url", "https://files.example.net?x=1"),
+		"from another domain":     set("notify_from", "secure-mail@other.example"),
+		"from not an address":     set("notify_from", "files.example.net"),
+		"root folder":             set("folder", "/"),
+		"relative folder":         set("folder", "outbound"),
+		"relay by name":           relay("address", "relay.example.net:465"),
+		"relay port zero":         relay("address", "192.0.2.25:0"),
+		"relative CA":             relay("ca_reference", "relay-ca.pem"),
+		"CA digest short":         relay("ca_sha256", "abc"),
+		"no senders":              set("senders", []any{}),
+		"sender bad address":      sender("address", "alice"),
+		"sender bad actor":        sender("actor_id", "x"),
+		"no recipient domains":    set("recipient_domains", []any{}),
+		"own domain as recipient": set("recipient_domains", []any{"files.example.net"}),
+		"upper-case domain":       set("recipient_domains", []any{"Partner.example"}),
+		"expiry below 5 minutes":  set("expires_in_seconds", 60),
+		"expiry above 30 days":    set("expires_in_seconds", 31*24*3600),
+		"too many downloads":      set("max_downloads", 21),
+		"unknown field":           set("bcc", "x"),
+		"user without password":   relay("user", "svc-files"),
+		"password without user":   relay("password_reference", "/etc/freightctl/relay.password"),
+		"user with a space": func(m map[string]any) {
+			relay("user", "svc files")(m)
+			relay("password_reference", "/etc/freightctl/relay.password")(m)
+		},
+		"relative password": func(m map[string]any) { relay("user", "svc")(m); relay("password_reference", "relay.password")(m) },
+		"password is the CA file": func(m map[string]any) {
+			relay("user", "svc")(m)
+			relay("password_reference", "/etc/freightctl/relay-ca.pem")(m)
+		},
 		"duplicate sender address": set("senders", []any{map[string]any{"address": "a@corp.example", "tenant_id": tTenant, "partner_id": tPartner, "actor_id": tActor}, map[string]any{"address": "A@corp.example", "tenant_id": tTenant, "partner_id": tPartner, "actor_id": tActor}}),
 	} {
 		if _, err := ParseConfig(strings.NewReader(secureConfig(edit))); err == nil {

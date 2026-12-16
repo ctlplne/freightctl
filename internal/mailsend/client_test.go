@@ -129,3 +129,85 @@ func TestRepliesAreClassifiedAndTheMessageIsDotStuffed(t *testing.T) {
 	c.raw.Close()
 	wait()
 }
+
+// plainServer runs a scripted SMTP peer on a loopback TCP port, for the
+// steps that happen before TLS.
+func plainServer(t *testing.T, script func(*textproto.Conn) []string) (string, func() []string) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := make(chan []string, 1)
+	go func() {
+		conn, err := ln.Accept()
+		ln.Close()
+		if err != nil {
+			seen <- nil
+			return
+		}
+		defer conn.Close()
+		seen <- script(textproto.NewConn(conn))
+	}()
+	return ln.Addr().String(), func() []string { return <-seen }
+}
+
+func TestStartTLSIsRequiredAndNothingElseIsSaidInPlainText(t *testing.T) {
+	ctx := context.Background()
+	dest := func(addr string) Destination {
+		return Destination{Address: addr, ServerName: "relay.example.net", CAPEM: []byte("pinned"), Hello: "files.example.net", StartTLS: true,
+			User: "alice", Password: []byte("secret")}
+	}
+	// A server that does not offer STARTTLS gets nothing after EHLO.
+	addr, lines := plainServer(t, func(p *textproto.Conn) []string {
+		p.PrintfLine("220 relay ESMTP")
+		var got []string
+		for {
+			l, err := p.ReadLine()
+			if err != nil {
+				return got
+			}
+			got = append(got, l)
+			p.PrintfLine("250-relay\r\n250 AUTH PLAIN")
+		}
+	})
+	if _, err := Dial(ctx, dest(addr)); !errors.Is(err, ErrNoStartTLS) {
+		t.Fatalf("no STARTTLS offered: %v", err)
+	}
+	if got := lines(); len(got) != 1 || got[0] != "EHLO files.example.net" {
+		t.Fatalf("plain text sent beyond EHLO: %q", got)
+	}
+	// Bytes pushed after the 220 to STARTTLS (command injection) refuse
+	// the session before any TLS or credential.
+	addr, lines = plainServer(t, func(p *textproto.Conn) []string {
+		p.PrintfLine("220 relay ESMTP")
+		var got []string
+		l, _ := p.ReadLine()
+		got = append(got, l)
+		p.PrintfLine("250-relay\r\n250 STARTTLS")
+		l, _ = p.ReadLine()
+		got = append(got, l)
+		p.W.WriteString("220 go ahead\r\n250 injected\r\n")
+		p.W.Flush()
+		if l, err := p.ReadLine(); err == nil {
+			got = append(got, l)
+		}
+		return got
+	})
+	if _, err := Dial(ctx, dest(addr)); !errors.Is(err, ErrProtocol) {
+		t.Fatalf("injected bytes after STARTTLS: %v", err)
+	}
+	if got := lines(); len(got) != 2 || got[1] != "STARTTLS" {
+		t.Fatalf("after injection: %q", got)
+	}
+	// A credential with no user, or a user with a line break, is refused
+	// before connecting.
+	for _, d := range []Destination{
+		{Address: "127.0.0.1:1", ServerName: "x", CAPEM: []byte("p"), Hello: "a.example", Password: []byte("s")},
+		{Address: "127.0.0.1:1", ServerName: "x", CAPEM: []byte("p"), Hello: "a.example", User: "a\r\nRCPT", Password: []byte("s")},
+	} {
+		if _, err := Dial(ctx, d); !errors.Is(err, ErrProtocol) {
+			t.Fatalf("loose credential accepted: %v", err)
+		}
+	}
+}

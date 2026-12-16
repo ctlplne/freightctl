@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "F726",
+  "observed_at": "2026-12-16",
+  "base_candidate": "ecf7a00",
+  "qualification_claim": false,
+  "scope": "Secure mail through a relay that requires STARTTLS and a sign-in (H-OUTLOOK): internal/mailsend gains STARTTLS (RFC 3207) and AUTH PLAIN (RFC 4954) for any caller; the secure-mail relay configuration gains starttls, user and password_reference.",
+  "first_failures": [],
+  "contract": "With StartTLS the client reads the greeting and EHLO in plain text, requires the STARTTLS extension (else ErrNoStartTLS, nothing more sent), sends STARTTLS, requires 220 with no further buffered bytes (else ErrProtocol), upgrades to TLS 1.3 against the pinned CA and server name, and sends EHLO again. With a user and password (both or neither; user without NUL, CR or LF, at most 255 octets; password at most 1024) it requires AUTH with PLAIN after TLS (else ErrNoAuthPlain) and sends AUTH PLAIN with the credential cleared from its buffers after use, requiring 235. Secure mail: a refused sign-in, ErrNoAuthPlain or ErrNoStartTLS is 451 4.7.0 relay_sign_in_refused and the try is recalled as relay_unavailable; an unreadable password file is 451 4.7.5. The password is read from a protected file per relay session, never from configuration text.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.4 darwin/arm64); real PostgreSQL 16.15 (freightctl-postgres-v1); real filesystem custody; stock /usr/bin/python3 3.9 smtplib client and smtpd relay store; stock homebrew nginx 1.31.6 mail proxy with starttls only, smtp_auth plain, TLS 1.3 and auth_http answered by a small test service that checks the user and password and names the upstream smtpd. No containers, no inference.",
+    "journey": "TestSecureMailStockClientsSendLinksThroughAStockRelayAndWithdrawThemOnFailure (tags integration securemailpeer, -race), PASS: all earlier steps unchanged; new 6d: with starttls and the right password the message was answered 250, the relay took the receipt and the notification, nginx's auth service saw exactly one good sign-in and the try was sent; with a wrong password the answer was 451 4.7.0, the try recalled and nothing relayed, and the auth service saw exactly one refused sign-in; pointed at the plain smtpd (no STARTTLS offered) the answer was also 451 4.7.0 with nothing relayed and no credential sent.",
+    "log": {
+      "sha256": "3a14260bd3cfcd8dd0e93248012549c2388116d2fddefd072f0541c6dab6357c",
+      "bytes": 246
+    },
+    "unit": "internal/mailsend: no STARTTLS offered means nothing beyond EHLO is sent; bytes injected after the STARTTLS 220 end the session before TLS or credentials; a password without a user or a user with CRLF is refused before connecting. internal/smtpd: configuration accepts a STARTTLS relay with a sign-in and refuses a user without a password, a password without a user, a user with a space, a relative password reference and a password file equal to the CA file.",
+    "regression": "TestAS1DeliveryIndependentApprovalLostReplyAndSignedReceiptReconcile (tags integration as1peer), which shares internal/mailsend, passes.",
+    "affected": "gofmt and go vet clean; -race unit tests for internal/mailsend and internal/smtpd pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "AUTH PLAIN only; the sign-in is checked by a test auth_http service behind stock nginx, not by a production MTA (Postfix, Exchange); a native Microsoft Outlook run, an Outlook add-in, HTML bodies and the GoAnywhere comparison remain. No publication, deployment or inference."
+}

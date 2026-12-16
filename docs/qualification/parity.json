@@ -1792,12 +1792,13 @@
       "state": "implementing",
       "evidence": [
         "docs/qualification/evidence/F719-secure-mail.json",
-        "docs/qualification/evidence/F725-secure-mail-recipients.json"
+        "docs/qualification/evidence/F725-secure-mail-recipients.json",
+        "docs/qualification/evidence/F726-secure-mail-relay-sign-in.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
         "F719 proves secure mail with stock Python smtplib and curl as mail clients through a mac-local stock Python smtpd behind nginx; a native Microsoft Outlook run, an Outlook add-in and a production relay are not qualified",
-        "Relay AUTH and STARTTLS relays and HTML bodies are not implemented (F725 adds up to 8 recipients per message); an observed Linux CI run of the securemailpeer journey is owed"
+        "HTML bodies are not implemented (F725 adds up to 8 recipients per message; F726 adds STARTTLS relays and AUTH PLAIN sign-in, proven against stock nginx mail proxy rather than a production MTA); an observed Linux CI run of the securemailpeer journey is owed"
       ]
     },
     {

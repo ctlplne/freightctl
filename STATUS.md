@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F726](docs/qualification/evidence/F726-secure-mail-relay-sign-in.json) lets
+secure mail sign in to the company relay: the envelope is sealed (STARTTLS)
+before the password is shown, a relay that will not seal it gets nothing,
+and a refused sign-in withdraws the links.
+
 [F725](docs/qualification/evidence/F725-secure-mail-recipients.json) lets one
 secure mail reach up to eight outside recipients: one parcel in one locker,
 a separate key card for each courier, and the sender told exactly who got

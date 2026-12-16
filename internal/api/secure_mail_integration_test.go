@@ -14,6 +14,7 @@ import (
 	"mime"
 	"mime/quotedprintable"
 	"net"
+	"net/http"
 	"net/mail"
 	"os"
 	"os/exec"
@@ -95,7 +96,14 @@ s.quit()
 
 type secureRelay struct {
 	spool, address string
-	caPEM          []byte
+	// submission is stock nginx's mail proxy on the same relay: plain SMTP
+	// that requires STARTTLS, then AUTH PLAIN checked by the test's
+	// auth_http service; plain is the stock smtpd itself, which offers
+	// neither.
+	submission, plain string
+	password          string
+	signIns, refusals atomic.Int32
+	caPEM             []byte
 	// loseAt, when set, makes the next session lose the relay's reply to
 	// its loseAt-th end of data.
 	loseAt atomic.Int32
@@ -228,11 +236,36 @@ func startSecureRelay(t *testing.T, dir string) *secureRelay {
 	ssl("req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-noenc", "-subj", "/CN=relay.corp.example", "-keyout", "relay.key", "-out", "relay.csr")
 	os.WriteFile(filepath.Join(dir, "relay.ext"), []byte("subjectAltName=DNS:relay.corp.example\nextendedKeyUsage=serverAuth\n"), 0o600)
 	ssl("x509", "-req", "-in", "relay.csr", "-CA", "relay-ca.pem", "-CAkey", "relay-ca.key", "-days", "1", "-sha256", "-extfile", "relay.ext", "-out", "relay.pem")
-	port := secureFreePort(t)
+	port, submission := secureFreePort(t), secureFreePort(t)
+	r.plain = proxy
+	r.password = secure.NewID()
+	_, upstreamPort, _ := net.SplitHostPort(proxy)
+	// nginx asks this service whether a sign-in is good and where to send
+	// the session afterwards (the stock mail proxy's auth_http protocol).
+	authLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("Auth-Method") == "plain" && req.Header.Get("Auth-User") == "svc-files@corp.example" && req.Header.Get("Auth-Pass") == r.password {
+			r.signIns.Add(1)
+			w.Header().Set("Auth-Status", "OK")
+			w.Header().Set("Auth-Server", "127.0.0.1")
+			w.Header().Set("Auth-Port", upstreamPort)
+			return
+		}
+		r.refusals.Add(1)
+		w.Header().Set("Auth-Status", "Invalid login or password")
+		w.Header().Set("Auth-Error-Code", "535 5.7.8")
+	})}
+	go auth.Serve(authLn)
+	t.Cleanup(func() { auth.Close() })
 	conf := fmt.Sprintf(`daemon off; worker_processes 1; pid %[1]s/nginx.pid; error_log %[1]s/nginx-error.log;
 events { worker_connections 64; }
 stream { server { listen 127.0.0.1:%[2]d ssl; ssl_protocols TLSv1.3; ssl_certificate %[1]s/relay.pem; ssl_certificate_key %[1]s/relay.key; proxy_pass %[3]s; } }
-`, dir, port, proxy)
+mail { auth_http %[5]s; xclient off; server { listen 127.0.0.1:%[4]d; protocol smtp; server_name relay.corp.example; smtp_auth plain; starttls only;
+  ssl_protocols TLSv1.3; ssl_certificate %[1]s/relay.pem; ssl_certificate_key %[1]s/relay.key; proxy_pass_error_message on; } }
+`, dir, port, proxy, submission, authLn.Addr().String())
 	os.WriteFile(filepath.Join(dir, "nginx.conf"), []byte(conf), 0o600)
 	front := exec.Command(nginx, "-p", dir, "-e", filepath.Join(dir, "nginx-error.log"), "-c", filepath.Join(dir, "nginx.conf"))
 	if err := front.Start(); err != nil {
@@ -240,6 +273,7 @@ stream { server { listen 127.0.0.1:%[2]d ssl; ssl_protocols TLSv1.3; ssl_certifi
 	}
 	t.Cleanup(func() { front.Process.Kill(); front.Wait() })
 	r.address = fmt.Sprintf("127.0.0.1:%d", port)
+	r.submission = fmt.Sprintf("127.0.0.1:%d", submission)
 	for i := 0; ; i++ {
 		c, err := net.Dial("tcp", r.address)
 		if err == nil {
@@ -361,12 +395,18 @@ func TestSecureMailStockClientsSendLinksThroughAStockRelayAndWithdrawThemOnFailu
 	relay := startSecureRelay(t, dir)
 	caFile := write("relay-ca-pinned.pem", relay.caPEM)
 	closed := fmt.Sprintf("127.0.0.1:%d", secureFreePort(t))
-	serve := func(relayAddress string) string {
+	serve := func(relayAddress string, relayOptions ...map[string]any) string {
 		t.Helper()
+		relayCfg := map[string]any{"address": relayAddress, "server_name": "relay.corp.example", "ca_reference": caFile, "ca_sha256": secure.Digest(relay.caPEM)}
+		for _, o := range relayOptions {
+			for k, v := range o {
+				relayCfg[k] = v
+			}
+		}
 		cfgJSON, _ := json.Marshal(map[string]any{"schema_version": 1, "domain": "files.corp.example", "routes": []any{map[string]any{"name": "drop", "directory": "/outbound"}},
 			"max_message_bytes": 4 << 20, "max_attachments": 4,
 			"secure_mail": map[string]any{"folder": "/outbound/secure-mail", "link_base_url": server.URL, "notify_from": "secure-mail@files.corp.example",
-				"relay": map[string]any{"address": relayAddress, "server_name": "relay.corp.example", "ca_reference": caFile, "ca_sha256": secure.Digest(relay.caPEM)},
+				"relay": relayCfg,
 				"senders": []any{map[string]any{"address": "alice@corp.example", "tenant_id": scope.Tenant, "partner_id": scope.Partner, "actor_id": actor},
 					map[string]any{"address": "dana@corp.example", "tenant_id": noDeliver.Tenant, "partner_id": noDeliver.Partner, "actor_id": actorOf(noDeliver)}},
 				"recipient_domains": []any{"partner.example"}, "expires_in_seconds": 3600, "max_downloads": 2}})
@@ -693,6 +733,38 @@ func TestSecureMailStockClientsSendLinksThroughAStockRelayAndWithdrawThemOnFailu
 	v = send(good, alice, token.Bytes, "alice@corp.example", "r1@partner.example,r2@partner.example,r3@partner.example,r4@partner.example,r5@partner.example,r6@partner.example,r7@partner.example,r8@partner.example,r9@partner.example", "<too-many@corp.example>")
 	if refusedRcpt, _ := v["refused"].(map[string]any); v["code"] != float64(250) || len(refusedRcpt) != 1 || refusedRcpt["r9@partner.example"] != float64(452) || len(relay.messages(t))-before != 16 {
 		t.Fatalf("nine recipients: %v, %d mails", v, len(relay.messages(t))-before)
+	}
+
+	// 6d. The operator's relay takes submissions only after STARTTLS and a
+	// sign-in (stock nginx mail proxy, AUTH PLAIN). With the right password
+	// the mails go through; with a wrong one, or at a server that offers no
+	// STARTTLS, nothing is handed over and the links are withdrawn.
+	goodPassword := write("relay.password", []byte(relay.password+"\n"))
+	wrongPassword := write("relay-wrong.password", []byte("not-"+relay.password+"\n"))
+	signIn := func(file string) map[string]any {
+		return map[string]any{"starttls": true, "user": "svc-files@corp.example", "password_reference": file}
+	}
+	submitted := serve(relay.submission, signIn(goodPassword))
+	before = len(relay.messages(t))
+	msg7 := "<q4-drawings-7@corp.example>"
+	if v = send(submitted, alice, token.Bytes, "alice@corp.example", "bob@partner.example", msg7); v["code"] != float64(250) || len(relay.messages(t))-before != 2 || relay.signIns.Load() != 1 {
+		t.Fatalf("STARTTLS and sign-in: %v, %d mails, %d sign-ins", v, len(relay.messages(t))-before, relay.signIns.Load())
+	}
+	if a := attempts("bob@partner.example", msg7); len(a) != 1 || a[0].State != "sent" {
+		t.Fatalf("signed-in attempt: %+v", a)
+	}
+	for name, address := range map[string]string{"wrong password": serve(relay.submission, signIn(wrongPassword)), "no STARTTLS": serve(relay.plain, signIn(goodPassword))} {
+		msg := "<refused-" + strings.ReplaceAll(name, " ", "-") + "@corp.example>"
+		before = len(relay.messages(t))
+		if v = send(address, alice, token.Bytes, "alice@corp.example", "bob@partner.example", msg); v["code"] != float64(451) || !strings.Contains(fmt.Sprint(v["reply"]), "4.7.0") {
+			t.Fatalf("%s: %v", name, v)
+		}
+		if a := attempts("bob@partner.example", msg); len(a) != 1 || a[0].State != "recalled" || len(relay.messages(t)) != before {
+			t.Fatalf("%s: attempts %+v, %d new mails", name, a, len(relay.messages(t))-before)
+		}
+	}
+	if relay.refusals.Load() != 1 {
+		t.Fatalf("the relay saw %d refused sign-ins, want the one wrong password", relay.refusals.Load())
 	}
 
 	// 7. Stock curl as a second mail client sends a message Python composed.

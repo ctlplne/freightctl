@@ -113,10 +113,19 @@ Secure mail is off unless the [mail drop](mail-drop.md) configuration has a
   recipients and drop addresses never share a message.
 - Links last `expires_in_seconds` (5 minutes to 30 days, default 7 days) and
   allow `max_downloads` each (1 to 20, default 3).
-- **Relay**: implicit TLS 1.3 to a numeric address, verified against a CA
-  file pinned by SHA-256. A replaced CA file stops sending (`451 4.7.5`).
-  freightctl does not sign in to the relay, so the relay must accept this
-  host by address or certificate.
+- **Relay**: TLS 1.3 to a numeric address, verified against a CA file
+  pinned by SHA-256. A replaced CA file stops sending (`451 4.7.5`). TLS
+  starts at once (implicit TLS, port 465), or with `"starttls": true` after
+  STARTTLS (submission, port 587): then nothing but the greeting, EHLO and
+  STARTTLS is ever said in plain text, a server that does not offer
+  STARTTLS is refused, and bytes pushed after its "ready" reply end the
+  session (STARTTLS command injection). With `"user"` and
+  `"password_reference"` (a protected file holding only the password)
+  freightctl signs in with AUTH PLAIN after TLS. A refused sign-in, or a
+  relay that offers no STARTTLS or no AUTH PLAIN, is `451 4.7.0` with the
+  links withdrawn and nothing handed over; an unreadable password file is
+  `451 4.7.5`. Without a user, the relay must accept this host by address
+  or certificate.
 - The folder must exist in each sender's namespace (`451 4.3.5` until it
   does). Each message's files land in `FOLDER/mail-<id>/` with a `ready.json`
   manifest, as in the mail drop.
@@ -158,7 +167,7 @@ emails are cleared after sending.
   into dead links.
 - If the relay accepted both emails but recording the success failed, the
   sender still gets 250 (the emails left) and the try stays `sending`.
-- No relay sign-in (AUTH), no STARTTLS relays, no HTML or rich-text bodies,
+- AUTH PLAIN only (no LOGIN, CRAM or OAuth), no HTML or rich-text bodies,
   and no Outlook add-in.
 - Proven with stock Python smtplib and stock curl as mail clients and a stock
   nginx + Python smtpd relay; Microsoft Outlook itself has not been run

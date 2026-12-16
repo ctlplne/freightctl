@@ -73,15 +73,22 @@ type SecureMail struct {
 	MaxDownloads     int             `json:"max_downloads,omitempty"`
 }
 
-// SecureMailRelay is the operator's mail server: implicit TLS 1.3 to a
-// numeric address, verified against a pinned CA file. freightctl does not
-// sign in to it, so the relay must accept this host by its own rules.
+// SecureMailRelay is the operator's mail server: TLS 1.3 to a numeric
+// address, verified against a pinned CA file, either at once (implicit TLS,
+// 465) or after STARTTLS (submission, 587). With User and PasswordFile set,
+// freightctl signs in with AUTH PLAIN after TLS; otherwise the relay must
+// accept this host by its own rules.
 type SecureMailRelay struct {
-	Address    string `json:"address"`
-	ServerName string `json:"server_name"`
-	CAFile     string `json:"ca_reference"`
-	CASHA256   string `json:"ca_sha256"`
+	Address      string `json:"address"`
+	ServerName   string `json:"server_name"`
+	CAFile       string `json:"ca_reference"`
+	CASHA256     string `json:"ca_sha256"`
+	StartTLS     bool   `json:"starttls,omitempty"`
+	User         string `json:"user,omitempty"`
+	PasswordFile string `json:"password_reference,omitempty"`
 }
+
+var relayUser = regexp.MustCompile(`^[\x21-\x7e]{1,255}$`)
 
 // SecureSender binds one mailbox address to one credential. A session may
 // send secure mail only as an address bound to the credential it signed in
@@ -137,6 +144,12 @@ func (m *SecureMail) valid(domain string) bool {
 	host, port, err := net.SplitHostPort(r.Address)
 	if err != nil || net.ParseIP(host) == nil || !validPort(port) || !domainName.MatchString(r.ServerName) || len(r.ServerName) > 253 ||
 		!secure.ValidAS2CertificateReference(r.CAFile) || !hexDigest.MatchString(r.CASHA256) {
+		return false
+	}
+	// A relay sign-in names a user and a protected password file, never the
+	// password itself; both or neither.
+	if (r.User == "") != (r.PasswordFile == "") || r.User != "" && (!relayUser.MatchString(r.User) ||
+		!secure.ValidAS2CertificateReference(r.PasswordFile) || r.PasswordFile == r.CAFile) {
 		return false
 	}
 	if m.ExpiresInSeconds < int64(store.ShareMinLifetime/time.Second) || m.ExpiresInSeconds > int64(store.ShareMaxLifetime/time.Second) ||

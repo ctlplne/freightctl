@@ -245,8 +245,23 @@ func (ss *session) relay(ctx context.Context, recipient string, notice, receipt 
 	if err != nil {
 		return "", "relay_unavailable", refuse(451, "4.7.5", "secure mail relay trust changed; links withdrawn, operator action needed", "relay_trust_changed")
 	}
-	conn, err := mailsend.Dial(rctx, mailsend.Destination{Address: cfg.Relay.Address, ServerName: cfg.Relay.ServerName, CAPEM: ca, Hello: ss.s.cfg.Domain})
-	if err != nil {
+	dest := mailsend.Destination{Address: cfg.Relay.Address, ServerName: cfg.Relay.ServerName, CAPEM: ca, Hello: ss.s.cfg.Domain, StartTLS: cfg.Relay.StartTLS}
+	if cfg.Relay.User != "" {
+		password, err := secure.ReadSecret(cfg.Relay.PasswordFile, 1024)
+		if err != nil {
+			return "", "relay_unavailable", refuse(451, "4.7.5", "secure mail relay credential unavailable; links withdrawn, operator action needed", "relay_credential_unavailable")
+		}
+		defer password.Close()
+		dest.User, dest.Password = cfg.Relay.User, bytes.TrimRight(password.Bytes, "\r\n")
+	}
+	conn, err := mailsend.Dial(rctx, dest)
+	var signIn *mailsend.ReplyError
+	switch {
+	case errors.As(err, &signIn) && signIn.Stage == "AUTH" || errors.Is(err, mailsend.ErrNoAuthPlain) || errors.Is(err, mailsend.ErrNoStartTLS):
+		// The relay refused our sign-in or would not protect it: nothing
+		// was handed over, and retrying will not help until an operator acts.
+		return "", "relay_unavailable", refuse(451, "4.7.0", "secure mail relay refused freightctl's sign-in or TLS; links withdrawn, operator action needed", "relay_sign_in_refused")
+	case err != nil:
 		return "", "relay_unavailable", errSecureRelay
 	}
 	defer conn.Close()
