@@ -1,4 +1,9 @@
 import { ArtifactExchanges } from "./artifact-exchanges";
+import {
+  Notifications,
+  notificationMessages,
+  notificationsAllowed,
+} from "./notifications";
 import { ArtifactSend } from "./artifact-send";
 import { ArtifactOnward } from "./artifact-onward";
 import { AuditHistory } from "./audit-history";
@@ -86,6 +91,7 @@ const messages: Record<string, string> = {
   ...retentionMessages,
   ...mfaMessages,
   ...shareMessages,
+  ...notificationMessages,
   ...packageMessages,
   ...guestMessages,
   ...formMessages,
@@ -206,6 +212,7 @@ function App() {
       | "attention"
       | "security"
       | "shares"
+      | "notifications"
       | "packages"
       | "guests"
       | "forms"
@@ -824,6 +831,14 @@ function App() {
                 Share links
               </button>
             )}
+            {notificationsAllowed(session) && (
+              <button
+                aria-current={tab === "notifications" ? "page" : undefined}
+                onClick={() => setTab("notifications")}
+              >
+                File notifications
+              </button>
+            )}
             {packagesAllowed(session) && (
               <button
                 aria-current={tab === "packages" ? "page" : undefined}
@@ -1147,46 +1162,48 @@ function App() {
                         ? "Sign-in security"
                         : tab === "shares"
                           ? "Share links"
-                          : tab === "packages"
-                            ? "Guest packages"
-                            : tab === "retention"
-                              ? "Retention and legal holds"
-                              : tab === "audit"
-                                ? "Audit history"
-                                : tab === "onward"
-                                  ? "Onward delivery"
-                                  : tab === "endpoints"
-                                    ? "Receive endpoints"
-                                    : tab === "sent"
-                                      ? "Sent artifacts"
-                                      : tab === "send"
-                                        ? "Send artifacts"
-                                        : tab === "receive"
-                                          ? "Receive artifacts"
-                                          : tab === "files"
-                                            ? "Files"
-                                            : tab === "uploads"
-                                              ? "Uploads"
-                                              : tab === "partners"
-                                                ? "Partners"
-                                                : tab === "collections"
-                                                  ? "Remote collection"
-                                                  : tab === "schedules"
-                                                    ? "Workflow schedules"
-                                                    : tab === "approvals"
-                                                      ? "Independent approvals"
-                                                      : tab === "onboarding"
-                                                        ? "Onboarding plans"
-                                                        : tab === "policy"
-                                                          ? "Intake policy"
-                                                          : tab === "accounts"
-                                                            ? "Accounts"
-                                                            : tab === "agents"
-                                                              ? "Remote agents"
-                                                              : tab ===
-                                                                  "connections"
-                                                                ? "SFTP routes"
-                                                                : "Intake checks"}
+                          : tab === "notifications"
+                            ? "File notifications"
+                            : tab === "packages"
+                              ? "Guest packages"
+                              : tab === "retention"
+                                ? "Retention and legal holds"
+                                : tab === "audit"
+                                  ? "Audit history"
+                                  : tab === "onward"
+                                    ? "Onward delivery"
+                                    : tab === "endpoints"
+                                      ? "Receive endpoints"
+                                      : tab === "sent"
+                                        ? "Sent artifacts"
+                                        : tab === "send"
+                                          ? "Send artifacts"
+                                          : tab === "receive"
+                                            ? "Receive artifacts"
+                                            : tab === "files"
+                                              ? "Files"
+                                              : tab === "uploads"
+                                                ? "Uploads"
+                                                : tab === "partners"
+                                                  ? "Partners"
+                                                  : tab === "collections"
+                                                    ? "Remote collection"
+                                                    : tab === "schedules"
+                                                      ? "Workflow schedules"
+                                                      : tab === "approvals"
+                                                        ? "Independent approvals"
+                                                        : tab === "onboarding"
+                                                          ? "Onboarding plans"
+                                                          : tab === "policy"
+                                                            ? "Intake policy"
+                                                            : tab === "accounts"
+                                                              ? "Accounts"
+                                                              : tab === "agents"
+                                                                ? "Remote agents"
+                                                                : tab ===
+                                                                    "connections"
+                                                                  ? "SFTP routes"
+                                                                  : "Intake checks"}
                 </h1>
                 <p>
                   {tab === "processing"
@@ -1197,46 +1214,48 @@ function App() {
                         ? "Turn on two-step sign-in for your account, and reset it for someone who lost their app."
                         : tab === "shares"
                           ? "Send one exact file version to someone without an account, with a passcode, a download limit and an expiry."
-                          : tab === "packages"
-                            ? "Send a set of exact file versions to someone without an account, after a colleague approves the exact list."
-                            : tab === "retention"
-                              ? "How long files are kept, which are frozen for a case, and deleting stored bytes while keeping the evidence."
-                              : tab === "audit"
-                                ? "Search recorded action metadata under your current audit permission."
-                                : tab === "onward"
-                                  ? "Review an owned artifact and an already approved workflow, then queue and work through ordinary transfer controls."
-                                  : tab === "endpoints"
-                                    ? "Approve exact participant bindings and versioned receive endpoint changes."
-                                    : tab === "sent"
-                                      ? "Inspect original offer receipts and current access state; receiver outcomes stay explicit."
-                                      : tab === "send"
-                                        ? "Review an exact source and approved recipient before offering access."
-                                        : tab === "receive"
-                                          ? "Discover and retrieve exact artifacts under current receive permissions."
-                                          : tab === "files"
-                                            ? "Published paths. Retrieval checks your current access and intake policy."
-                                            : tab === "uploads"
-                                              ? "Send one exact file. Continue from the last server-confirmed checkpoint."
-                                              : tab === "partners"
-                                                ? "Enroll partners under explicit tenant authority; review each administrator credential and grants."
-                                                : tab === "collections"
-                                                  ? "Review ready manifests, exact input receipts, intake holds and separate downstream decisions."
-                                                  : tab === "schedules"
-                                                    ? "Review calendar rules, complete source revisions, deadlines and ordinary transfer receipts."
-                                                    : tab === "approvals"
-                                                      ? "Review exact production effects under the partner’s approval policy."
-                                                      : tab === "onboarding"
-                                                        ? "Record responsible contacts and exact exchange requirements as versioned drafts."
-                                                        : tab === "policy"
-                                                          ? "Review expected columns, processing limits and exact policy versions before activation or revocation."
-                                                          : tab === "accounts"
-                                                            ? "Review scoped access, credential rotation, expiry and revocation."
-                                                            : tab === "agents"
-                                                              ? "Watch remote agents check in, queue and cancel their jobs, rotate and revoke them."
-                                                              : tab ===
-                                                                  "connections"
-                                                                ? "Assign an exact registered connection to a receiving account, or withdraw a route you assigned."
-                                                                : "Held files need their required checks and a separate release decision."}
+                          : tab === "notifications"
+                            ? "See which folders ring a receiver when a file arrives, what was sent and how it was answered, and switch one off."
+                            : tab === "packages"
+                              ? "Send a set of exact file versions to someone without an account, after a colleague approves the exact list."
+                              : tab === "retention"
+                                ? "How long files are kept, which are frozen for a case, and deleting stored bytes while keeping the evidence."
+                                : tab === "audit"
+                                  ? "Search recorded action metadata under your current audit permission."
+                                  : tab === "onward"
+                                    ? "Review an owned artifact and an already approved workflow, then queue and work through ordinary transfer controls."
+                                    : tab === "endpoints"
+                                      ? "Approve exact participant bindings and versioned receive endpoint changes."
+                                      : tab === "sent"
+                                        ? "Inspect original offer receipts and current access state; receiver outcomes stay explicit."
+                                        : tab === "send"
+                                          ? "Review an exact source and approved recipient before offering access."
+                                          : tab === "receive"
+                                            ? "Discover and retrieve exact artifacts under current receive permissions."
+                                            : tab === "files"
+                                              ? "Published paths. Retrieval checks your current access and intake policy."
+                                              : tab === "uploads"
+                                                ? "Send one exact file. Continue from the last server-confirmed checkpoint."
+                                                : tab === "partners"
+                                                  ? "Enroll partners under explicit tenant authority; review each administrator credential and grants."
+                                                  : tab === "collections"
+                                                    ? "Review ready manifests, exact input receipts, intake holds and separate downstream decisions."
+                                                    : tab === "schedules"
+                                                      ? "Review calendar rules, complete source revisions, deadlines and ordinary transfer receipts."
+                                                      : tab === "approvals"
+                                                        ? "Review exact production effects under the partner’s approval policy."
+                                                        : tab === "onboarding"
+                                                          ? "Record responsible contacts and exact exchange requirements as versioned drafts."
+                                                          : tab === "policy"
+                                                            ? "Review expected columns, processing limits and exact policy versions before activation or revocation."
+                                                            : tab === "accounts"
+                                                              ? "Review scoped access, credential rotation, expiry and revocation."
+                                                              : tab === "agents"
+                                                                ? "Watch remote agents check in, queue and cancel their jobs, rotate and revoke them."
+                                                                : tab ===
+                                                                    "connections"
+                                                                  ? "Assign an exact registered connection to a receiving account, or withdraw a route you assigned."
+                                                                  : "Held files need their required checks and a separate release decision."}
                 </p>
               </div>
               <button
@@ -1288,6 +1307,17 @@ function App() {
             )}
             {tab === "shares" && sharesAllowed(session) && (
               <ShareLinks
+                api={api}
+                session={session}
+                onError={reportError}
+                onNotice={(message) => {
+                  setError("");
+                  setNotice(message);
+                }}
+              />
+            )}
+            {tab === "notifications" && notificationsAllowed(session) && (
+              <Notifications
                 api={api}
                 session={session}
                 onError={reportError}

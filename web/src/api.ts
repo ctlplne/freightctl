@@ -1,4 +1,5 @@
 import { operationKey, digestBytes } from "./crypto";
+import { asNotificationList, asNotificationRevoke, asNotificationStatus, type NotificationStatus, type NotificationSubscription } from "./notification-types";
 import {
   auditHistorySessionStamp,
   auditHistoryAllowed,
@@ -185,6 +186,19 @@ export class Api {
       headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("create", [body, nonce]) },
       body: JSON.stringify(body),
     }, (v) => asShareIssue(v, body));
+  }
+  // File-published notifications: read and revoke only; registering a
+  // destination is an operator action (CLI or HTTPS).
+  async notificationSubscriptions(signal?: AbortSignal): Promise<NotificationSubscription[]> {
+    return this.request(`${this.prefix}/notification-subscriptions`, { method: "GET", ...(signal ? { signal } : {}) }, asNotificationList);
+  }
+  async notificationStatus(id: string, signal?: AbortSignal): Promise<NotificationStatus> {
+    if (!uuid(id)) throw new ApiError("invalid_notification_subscription", 400);
+    return this.request(`${this.prefix}/notification-subscriptions/${id}`, { method: "GET", ...(signal ? { signal } : {}) }, (v) => asNotificationStatus(v, id));
+  }
+  async revokeNotificationSubscription(id: string): Promise<{ subscription_id: string; state: "revoked" }> {
+    if (!uuid(id)) throw new ApiError("invalid_notification_subscription", 400);
+    return this.request(`${this.prefix}/notification-subscriptions/${id}/revoke`, { method: "POST" }, (v) => asNotificationRevoke(v, id));
   }
   async shares(signal?: AbortSignal): Promise<Share[]> {
     return this.request(`${this.prefix}/shares`, { method: "GET", ...(signal ? { signal } : {}) }, asShareList);

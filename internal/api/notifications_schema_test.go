@@ -17,6 +17,7 @@ func notificationSchemas() map[string]func() (*jsonschema.Schema, error) {
 		"NotificationSubscription": func() (*jsonschema.Schema, error) { return jsonschema.For[store.NotificationSubscription](nil) },
 		"NotificationStatus":       func() (*jsonschema.Schema, error) { return jsonschema.For[store.NotificationStatus](nil) },
 		"NotificationRevokeResult": func() (*jsonschema.Schema, error) { return jsonschema.For[notificationRevokeResult](nil) },
+		"NotificationList":         func() (*jsonschema.Schema, error) { return jsonschema.For[notificationList](nil) },
 	}
 }
 

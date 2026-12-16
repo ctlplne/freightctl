@@ -48,6 +48,38 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "listNotificationSubscriptions",
+        "summary": "The calling account's subscriptions (an administrator's: every account's), newest first, at most 200",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Subscriptions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        }
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/notification-subscriptions/{subscription}": {
@@ -176,6 +208,88 @@
       }
     },
     "schemas": {
+      "NotificationList": {
+        "type": "object",
+        "properties": {
+          "subscriptions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "subscription_id": {
+                  "type": "string"
+                },
+                "folder": {
+                  "type": "string"
+                },
+                "recursive": {
+                  "type": "boolean"
+                },
+                "filename_regex": {
+                  "type": "string"
+                },
+                "endpoint": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "type": "string"
+                    },
+                    "server_name": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "ca_reference": {
+                      "type": "string"
+                    },
+                    "ca_sha256": {
+                      "type": "string"
+                    },
+                    "secret_reference": {
+                      "type": "string"
+                    },
+                    "secret_sha256": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "server_name",
+                    "path",
+                    "ca_reference",
+                    "ca_sha256",
+                    "secret_reference",
+                    "secret_sha256"
+                  ],
+                  "additionalProperties": false
+                },
+                "endpoint_sha256": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "subscription_id",
+                "folder",
+                "recursive",
+                "filename_regex",
+                "endpoint"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "subscriptions"
+        ],
+        "additionalProperties": false
+      },
       "NotificationRevokeResult": {
         "type": "object",
         "properties": {

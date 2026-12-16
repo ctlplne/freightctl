@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F739",
+  "observed_at": "2026-12-16",
+  "base_candidate": "42afa32",
+  "qualification_claim": false,
+  "scope": "File-published notifications in the browser and a list route: GET .../notification-subscriptions (the caller's subscriptions, an administrator's: everyone's, newest first, at most 200) with a typed contract, and the File notifications screen that lists subscriptions, shows outcomes and the latest notifications in words that do not overclaim, and revokes after confirmation; it never asks for server file paths, so destinations are still added only by an operator through the CLI or HTTPS.",
+  "first_failures": [
+    "Formatting the edited api.ts with Prettier rewrote the whole file, which the repository does not keep Prettier-formatted; the change was redone with only the new lines and Prettier applied to the formatted files only."
+  ],
+  "contract": "List: GET returns {subscriptions:[...]} with each subscription's id, folder in the caller's view, recursion, file-name pattern, endpoint references and pins, endpoint digest and state; another account's list is empty. Browser decoders accept only the exact server shapes (unknown keys, other states, relative or dotted folders, duplicate ids, a delivered record without a 2xx answer, non-UTC instants and over 8 attempts are refused); timestamps are UTC from the store. The screen shows outcome counts and the latest records, says that delivered means the receiver's server answered and not that it fetched or processed the file, and revokes only after a second confirming click.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15; the embedded UI served by the real HTTPS API over TLS; Playwright headless Chromium 151.0.7922.34 with sandbox, one renderer and all external requests blocked; axe-core WCAG 2.2 AA checks. No inference.",
+    "journey": "TestNotificationNativeBrowserListsDetailsAndRevokes, PASS in 3.9 s: a subscriber account (connections_manage, list, read, write) subscribed to /inbox for *.csv; two published files were notified through the real worker with a stand-in receiver answering 204 and 400; the browser signed in with the subscriber's credential file, found the subscription with its folder, pattern and endpoint and no text inputs, opened details showing one delivered and one failed note with the answers 204 and 400 and the no-overclaim sentence, revoked after confirming and saw it marked revoked with no revoke button; 3 accessibility checks passed and no request left the origin; the database then showed the subscription revoked with the same counts. TestNotificationSubscriptionsOverHTTPSUseTheSameAuthority now also checks the list (own subscription only; another account sees an empty list) and TestEveryRouteRefusesStrangersOverHTTPS walks the new route.",
+    "log": {
+      "sha256": "3c6f132f47dca45ddecbe9c58361958fe36f4059b24d2b154c1578c52baecc98",
+      "bytes": 339
+    },
+    "unit": "web tests/notifications.test.mjs: list, status and revoke decoders accept the exact shapes and refuse the listed variants.",
+    "affected": "Web typecheck, 341 browser unit tests and build pass and assets rebuilt; internal/api contract, route index and MCP tests pass; gofmt and go vet clean. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "No browser form to add a subscription (by design); the stand-in receiver in the browser journey only produces outcomes (the real receiver is proven in F731). No publication, deployment or inference."
+}

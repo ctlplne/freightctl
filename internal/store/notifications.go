@@ -336,7 +336,42 @@ func (s *Store) NotificationSubscriptionStatus(ctx context.Context, scope Scope,
 			return nil, err
 		}
 		r.Path = notificationView(t.Root, actual)
+		r.CreatedAt, r.NextAttempt = r.CreatedAt.UTC(), r.NextAttempt.UTC()
 		out.Latest = append(out.Latest, r)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, t.Tx.Commit(ctx)
+}
+
+// ListNotificationSubscriptions returns the calling account's
+// subscriptions (every account's, for an administrator), newest first, at
+// most 200.
+func (s *Store) ListNotificationSubscriptions(ctx context.Context, scope Scope) ([]NotificationSubscription, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.begin(ctx, scope, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	rows, err := t.Tx.Query(ctx, `SELECT s.subscription_id::text,s.folder,s.recursive,s.filename_regex,s.endpoint,s.endpoint_sha256,s.state
+		FROM notification_subscriptions s JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(s.tenant_id,s.partner_id,s.created_event_id)
+		WHERE s.owner_actor_id=$1 OR $2 ORDER BY e.happened_at DESC,s.subscription_id LIMIT 200`, t.Actor, t.Has("admin"))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []NotificationSubscription{}
+	for rows.Next() {
+		var n NotificationSubscription
+		var folder string
+		if err = rows.Scan(&n.ID, &folder, &n.Recursive, &n.FilenameRegex, &n.Endpoint, &n.EndpointSHA256, &n.State); err != nil {
+			return nil, err
+		}
+		n.Folder = notificationView(t.Root, folder)
+		out = append(out, n)
 	}
 	if err = rows.Err(); err != nil {
 		return nil, err

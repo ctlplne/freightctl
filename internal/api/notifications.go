@@ -14,6 +14,13 @@ var notificationRoutes = []string{
 	"POST /v1/tenants/{tenant}/partners/{partner}/notification-subscriptions",
 	"GET /v1/tenants/{tenant}/partners/{partner}/notification-subscriptions/{subscription}",
 	"POST /v1/tenants/{tenant}/partners/{partner}/notification-subscriptions/{subscription}/revoke",
+	"GET /v1/tenants/{tenant}/partners/{partner}/notification-subscriptions",
+}
+
+// notificationList is the list response: the caller's subscriptions (an
+// administrator's: every account's), newest first, at most 200.
+type notificationList struct {
+	Subscriptions []store.NotificationSubscription `json:"subscriptions"`
 }
 
 // notificationRevokeResult is the revoke response.
@@ -50,6 +57,11 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("subscription")
 		if err = s.Service.DB.RevokeNotificationSubscription(ctx, identity, id); err == nil {
 			result = notificationRevokeResult{SubscriptionID: id, State: "revoked"}
+		}
+	case notificationRoutes[3]:
+		var list []store.NotificationSubscription
+		if list, err = s.Service.DB.ListNotificationSubscriptions(ctx, identity); err == nil {
+			result = notificationList{Subscriptions: list}
 		}
 	default:
 		err = store.ErrNotFound

@@ -6490,6 +6490,47 @@
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/notification-subscriptions": {
+      "get": {
+        "operationId": "getNotificationSubscriptions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "notification-subscriptions"
+        ],
+        "x-freightctl-contract": [
+          "notifications.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/notification-subscriptions"
+      },
       "post": {
         "operationId": "postNotificationSubscriptions",
         "parameters": [
@@ -15125,6 +15166,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 329,
-  "x-freightctl-schema-routes": 114
+  "x-freightctl-route-count": 330,
+  "x-freightctl-schema-routes": 115
 }

@@ -77,6 +77,12 @@ their own credential. There is deliberately no agent tool to create a
 subscription: adding a destination stays an operator decision, so text an
 agent reads cannot make freightctl send to a new place.
 
+In the browser, **File notifications** lists the account's subscriptions
+(an administrator's: everyone's), shows for one how many notes were
+delivered, failed or not sent and why, with the latest 20, and revokes it
+after a confirmation. It deliberately has no form to add one: that names
+files on the server. `GET …/notification-subscriptions` is the list call.
+
 ## Run the notifier
 
 ```sh

@@ -57,6 +57,17 @@ func TestNotificationSubscriptionsOverHTTPSUseTheSameAuthority(t *testing.T) {
 	exchangeAPIRequest(t, server, "POST", base+"/notification-subscriptions", nil, readerBearer, body(other), 403)
 	exchangeAPIRequest(t, server, "GET", base+"/notification-subscriptions/"+sub.ID, nil, readerBearer, nil, 404)
 	exchangeAPIRequest(t, server, "POST", base+"/notification-subscriptions/"+sub.ID+"/revoke", nil, readerBearer, nil, 404)
+	// The list shows an account its own subscriptions only.
+	var listed struct {
+		Subscriptions []store.NotificationSubscription `json:"subscriptions"`
+	}
+	if _, raw = exchangeAPIRequest(t, server, "GET", base+"/notification-subscriptions", nil, bearer, nil, 200); json.Unmarshal(raw, &listed) != nil ||
+		len(listed.Subscriptions) != 1 || listed.Subscriptions[0].ID != sub.ID || listed.Subscriptions[0].EndpointSHA256 != sub.Endpoint.Digest() {
+		t.Fatalf("list: %s", raw)
+	}
+	if _, raw = exchangeAPIRequest(t, server, "GET", base+"/notification-subscriptions", nil, readerBearer, nil, 200); string(raw) != `{"subscriptions":[]}`+"\n" {
+		t.Fatalf("another account's list: %s", raw)
+	}
 	_, raw = exchangeAPIRequest(t, server, "GET", base+"/notification-subscriptions/"+sub.ID, nil, bearer, nil, 200)
 	var status store.NotificationStatus
 	if json.Unmarshal(raw, &status) != nil || status.Subscription.State != "active" || status.Subscription.Folder != "/" {
