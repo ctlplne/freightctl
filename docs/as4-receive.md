@@ -191,6 +191,35 @@ receipt certificate so its access point can verify receipts. If the
 account loses `write` or is revoked, every new message gets a 503 and
 nothing is stored; the access point keeps retrying until its own limit.
 
+## Asynchronous receipts
+
+Some partners want the receipt later, on their own endpoint, instead of in
+the HTTP answer (the ebMS callback pattern). Add their pinned endpoint to
+the agreement:
+
+```json
+"receipt_callback": {
+  "address": "203.0.113.20:443",
+  "server_name": "as4.partner.example",
+  "path": "/holodeckb2b/as4",
+  "ca_reference": "/etc/freightctl/partner-as4-ca.pem",
+  "ca_sha256": "<sha256 of that CA file>"
+}
+```
+
+Every check and the commit are unchanged. Once the message, its file and its
+first receipt are committed, `serve-as4` answers the push with an empty
+`202 Accepted`. A second later it posts the signed receipt to the partner
+over TLS 1.3, trusting only the pinned CA for `server_name`. Posting at once
+raced the partner's own bookkeeping: stock Holodeck could not yet match the
+receipt to a message it was still sending, and resent the message. Posts run
+in at most 16 background slots; when all are busy, the receipt is posted in
+the request itself. Like a parcel counter that signs the slip after the
+courier has left and mails it to the sender's office: if the slip is lost,
+the sender's reception awareness brings the parcel again, freightctl
+recognises it, keeps nothing new and mails a new slip. Refusals still come
+back in the HTTP answer.
+
 ## Pulling from a partner
 
 Some partners do not push: they keep messages for you on a **message
@@ -277,6 +306,14 @@ trailing-byte members, non-gzip bytes, gzip bytes changed after signing
 stock curl: exact bytes, two different receipts for a resend, and a refused
 action; a bad agreement file stops the command before it listens.
 
+`TestAS4ReceiveFromStockHolodeckWithCallbackReceipts` (tags `integration
+as4peer`) has stock Holodeck B2B 8.1.1 push with a P-Mode that expects the
+receipt by callback, to its endpoint behind stock nginx TLS 1.3: a CSV
+stored as exact bytes, answered 202, its callback receipt accepted by
+Holodeck with no resend; and a second message whose receipt callback is
+cut, stored once, resent by Holodeck and answered with a second receipt
+that arrives.
+
 `TestAS4PullFromStockHolodeckWithCallbackReceiptsAndReofferedMessages`
 (tags `integration as4peer`) pulls from stock Holodeck B2B 8.1.1 behind
 stock nginx TLS 1.3, with one-way/pull P-Modes that authorise only
@@ -302,7 +339,10 @@ path.
   pulls from a partner's MPC; the reverse is not built).
 - Receipts bundled with the next PullRequest (freightctl sends them as a
   separate callback), and pull authorisation by username token.
-- Asynchronous (callback) receipts, bundled receipts, two-way MEPs.
+- Asynchronous receipts are posted once per acknowledged message; a failed
+  post relies on the partner's resend, and errors are never sent by
+  callback.
+- Bundled receipts, two-way MEPs.
 - WS-Security payload encryption, split/join, more than one attachment per
   message. (Compression is received; freightctl's own AS4 sender does not
   compress yet.)

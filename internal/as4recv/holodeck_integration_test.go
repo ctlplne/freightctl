@@ -204,7 +204,7 @@ func TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends(t *testing.T) {
 		}
 		deployed, _ := docker(ctx, nil, "exec", container, "sh", "-c", `grep -c "Successfully deployed P-Mode \[freightctl-out" logs/holodeckb2b.log 2>/dev/null || true`)
 		refused, _ := docker(ctx, nil, "exec", container, "sh", "-c", `grep -c "Could not deploy" logs/holodeckb2b.log 2>/dev/null || true`)
-		if partnerDER != nil && strings.TrimSpace(deployed) == "4" {
+		if partnerDER != nil && strings.TrimSpace(deployed) == "5" {
 			break
 		}
 		if r := strings.TrimSpace(refused); (r != "" && r != "0") || time.Now().After(deadline) {

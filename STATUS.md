@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F724](docs/qualification/evidence/F724-as4-callback-receipts.json) lets an
+AS4 partner take its receipt later
+([Asynchronous receipts](docs/as4-receive.md#asynchronous-receipts)): the
+counter says "got it" at once and mails the signed slip to the partner's own
+office a moment later. Mailing it at once raced stock Holodeck, which then
+sent the parcel again; a lost slip still ends with one parcel and a new slip.
+
 [F723](docs/qualification/evidence/F723-as4-pull-offer.json) is the other
 direction ([Letting the partner pull](docs/as4-delivery.md#letting-the-partner-pull)):
 freightctl leaves a sealed AS4 parcel at its own counter for one named

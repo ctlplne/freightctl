@@ -54,6 +54,10 @@ type Config struct {
 	// Pull, when set, makes this agreement also collectable with
 	// freightctl as4-pull from the partner's channel.
 	Pull *PullConfig `json:"pull,omitempty"`
+	// ReceiptCallback, when set, is the partner's pinned MSH endpoint for
+	// asynchronous receipts: a pushed message is answered with an empty
+	// 202 and the signed receipt is posted there afterwards.
+	ReceiptCallback *secure.AS4Destination `json:"receipt_callback,omitempty"`
 }
 
 type Handler struct {
@@ -63,6 +67,7 @@ type Handler struct {
 	authority int64
 	cfg       Config
 	slots     chan struct{}
+	callbacks chan struct{}
 	now       func() time.Time
 }
 
@@ -79,12 +84,16 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 		!token(cfg.Agreement) || !token(cfg.Service) || !token(cfg.ServiceType) || !token(cfg.Action) ||
 		!validPin(cfg.SenderPin) || !validPin(cfg.ReceiptPin) || cfg.SenderPin == cfg.ReceiptPin ||
 		cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 8 || cfg.Pull != nil && !cfg.Pull.valid() ||
+		cfg.ReceiptCallback != nil && !cfg.ReceiptCallback.Valid() ||
 		service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 {
 		return nil, ErrConfiguration
 	}
 	refs := []string{cfg.SenderCert, cfg.ReceiptCert, cfg.ReceiptKey}
 	if cfg.Pull != nil {
 		refs = append(refs, cfg.Pull.Destination.CAFile)
+	}
+	if cfg.ReceiptCallback != nil {
+		refs = append(refs, cfg.ReceiptCallback.CAFile)
 	}
 	for i, ref := range refs {
 		if !secure.ValidAS2CertificateReference(ref) {
@@ -112,7 +121,7 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 		slots = 2
 	}
 	return &Handler{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg,
-		slots: make(chan struct{}, slots), now: time.Now}, nil
+		slots: make(chan struct{}, slots), callbacks: make(chan struct{}, 16), now: time.Now}, nil
 }
 
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
@@ -178,6 +187,27 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.refuse(w, o.refTo, o.code, o.description)
 	case o.err != nil:
 		h.transient(w, o.err)
+	case h.cfg.ReceiptCallback != nil:
+		// Asynchronous receipt: the message is committed; acknowledge the
+		// request now and send the signed receipt to the partner's own
+		// endpoint once this exchange has finished, so the partner already
+		// counts the message as sent and waiting. If that fails, the
+		// partner's reception awareness sends the message again and the
+		// resend is answered with a new receipt.
+		w.Header().Set("Content-Length", "0")
+		w.WriteHeader(http.StatusAccepted)
+		http.NewResponseController(w).Flush()
+		select {
+		case h.callbacks <- struct{}{}:
+			go func() {
+				defer func() { <-h.callbacks }()
+				time.Sleep(CallbackDelay)
+				h.callback(o)
+			}()
+		default:
+			// Every callback slot is busy: send it now, in this request.
+			h.callback(o)
+		}
 	default:
 		defer secure.Clear(o.receipt)
 		w.Header().Set("Content-Type", "application/soap+xml; charset=UTF-8")
@@ -292,6 +322,19 @@ func (h *Handler) processOpened(ctx context.Context, request *secure.AS4Request,
 		return outcome{err: err, messageID: m.MessageID}
 	}
 	return outcome{receipt: reply.Receipt, receiptID: receiptID, messageID: m.MessageID, duplicate: reply.Duplicate}
+}
+
+// CallbackDelay is how long after acknowledging a pushed message the
+// asynchronous receipt is posted.
+var CallbackDelay = time.Second
+
+func (h *Handler) callback(o outcome) {
+	defer secure.Clear(o.receipt)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := secure.PostAS4Signal(ctx, *h.cfg.ReceiptCallback, o.receipt); err != nil {
+		log.Printf("AS4 receive: callback receipt %s for %s not confirmed: %v", o.receiptID, o.messageID, err)
+	}
 }
 
 func (h *Handler) transient(w http.ResponseWriter, err error) {

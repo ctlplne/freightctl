@@ -25,9 +25,10 @@
 #     verifying signed receipts, and the TLS CA (FREIGHTCTL_TLS_CA_PEM)
 #     trusted by Holodeck's certificate manager for the HTTPS connection to
 #     FREIGHTCTL_RECEIVER_URL;
-#   - four push P-Modes (partner/Deliver, stranger/Deliver,
-#     partner/Cancel, and partner/Deliver with AS4 compression, which gzips
-#     the payload before signing) with signed receipts expected in the response,
+#   - five push P-Modes (partner/Deliver, stranger/Deliver,
+#     partner/Cancel, partner/Deliver with AS4 compression, which gzips
+#     the payload before signing, and partner/Deliver with the receipt
+#     expected by callback) with signed receipts otherwise expected in the response,
 #     reception awareness (resend after 5 seconds, up to 3 times) and
 #     receipt and error notifications written to data/msg_in;
 #   - the stock workers polling every 2 seconds instead of 10 to 30.
@@ -268,6 +269,11 @@ PMODE
   # AS4 compression: Holodeck gzips the payload before signing it.
   pmode freightctl-out-gzip freightctl-partner partnerpw Deliver \
     '<PayloadProfile><UseAS4Compression>true</UseAS4Compression></PayloadProfile>'
+  # The same push with the receipt expected asynchronously: freightctl
+  # answers 202 and posts its signed receipt to this Holodeck's endpoint.
+  sed -e 's|<id>freightctl-out</id>|<id>freightctl-out-callback</id>|' \
+      -e 's|<Receipt><NotifyReceiptToBusinessApplication>|<Receipt><ReplyPattern>CALLBACK</ReplyPattern><NotifyReceiptToBusinessApplication>|' \
+      repository/pmodes/freightctl-out.xml > repository/pmodes/freightctl-out-callback.xml
   mkdir -p data/payloads
   exec sh bin/startServer.sh
 fi

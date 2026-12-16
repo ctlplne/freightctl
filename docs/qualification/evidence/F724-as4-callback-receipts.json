@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "F724",
+  "observed_at": "2026-12-16",
+  "base_candidate": "423ef11",
+  "qualification_claim": false,
+  "scope": "Asynchronous (callback) receipts on AS4 receive (P-AS4-RECEIVE): an agreement may name the partner's pinned MSH endpoint as receipt_callback. serve-as4 then answers a committed push with an empty 202 and posts the signed receipt to that endpoint over pinned TLS 1.3 one second after the exchange ends, from at most 16 background slots (inline when all are busy). Refusals stay in the HTTP answer.",
+  "first_failures": [
+    "Red: the first implementation posted the receipt inside the request right after flushing the 202. Stock Holodeck could not yet match it to a message it was still sending; it recorded one receipt notification but resent the message three times (four receipts kept for one message). The receipt is now posted one second after the exchange completes; the same journey then sees no resend."
+  ],
+  "contract": "receipt_callback is an AS4 destination (numeric address, server_name, path, ca_reference, ca_sha256) whose CA reference must differ from the agreement's other references. With it, an accepted or duplicate push is answered 202 with Content-Length 0 after the commit, and the signed receipt (the same record and receipt sequence as a synchronous one) is posted via PostAS4Signal after CallbackDelay (1 s); any 2xx without an ebMS error is delivery, anything else is logged and left to the partner's reception awareness. ebMS refusals and 503s are unchanged.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.4 darwin/arm64); real PostgreSQL 16.15 (freightctl-postgres-v1) with all 114 migrations; real filesystem custody; stock Holodeck B2B 8.1.1 sender role (freightctl-as4-peer:holodeck-8.1.1) with a callback-receipt P-Mode, behind stock nginx 1.29-alpine TLS 1.3, both task-owned and removed. No inference.",
+    "journey": "TestAS4ReceiveFromStockHolodeckWithCallbackReceipts (tags integration as4peer), PASS in 56.8 s: (1) a CSV pushed by Holodeck stored as exact bytes, answered 202 (no 200), its callback receipt accepted by Holodeck, and no resend after the retry interval (one message, one receipt); (2) the callback for a second message cut at the TCP relay: stored once, resent by Holodeck, answered with a second receipt that Holodeck accepted, still one stored copy.",
+    "log": {
+      "sha256": "1f9d1582079a9815dc08c09033b410d8fdd52c0b8065eecfcfb5a8209f4c4858",
+      "bytes": 372
+    },
+    "red_log": {
+      "sha256": "f3e2abb6b92887a1225cfd4803036a6bf17311964239497644ef3884e52030a2",
+      "bytes": 1157
+    },
+    "regression": {
+      "summary": "internal/as4recv full integration and as4peer suite (push with synchronous receipts now deploying five Holodeck P-Modes, gzip, pull initiation, guards) and TestNativeAS4ReceiveThroughCurl pass",
+      "log": {
+        "sha256": "b36e628b383ec1e06f96ff3267711bcef850eaf3744e536acdeb94e6e00ff5da",
+        "bytes": 118
+      }
+    },
+    "affected": "gofmt and go vet clean; -race unit tests for internal/architecture pass (as4recv has integration tests only). Broad suites deferred to FINISH under S003."
+  },
+  "limits": "One callback post per acknowledged message after a fixed one-second delay; a failed post relies on the partner's resend. Errors are never sent by callback. Asynchronous receipts for freightctl's own pushes (the partner posting a receipt to freightctl later) are not built. Stock Holodeck B2B 8.1.1 only. No publication, deployment or inference."
+}
