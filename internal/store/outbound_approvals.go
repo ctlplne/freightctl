@@ -313,6 +313,9 @@ type OFTP2ReceiverContract struct {
 	Response       string `json:"response"`
 	Duplicates     string `json:"duplicates"`
 	Payload        string `json:"payload"`
+	// SignedBy, when present, is the SHA-256 of the certificate freightctl
+	// signs each file with (CMS SignedData); the receiver verifies it.
+	SignedBy string `json:"signed_by_certificate_sha256,omitempty"`
 }
 
 // OutboundOFTP2Effect is what a reviewer approves for an OFTP2 send: the

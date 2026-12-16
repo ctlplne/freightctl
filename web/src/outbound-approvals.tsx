@@ -110,6 +110,15 @@ export function DispatchDetails({
           "cms-zlib-decompressed-exact-octets"
             ? ", sent ZLIB-compressed in a CMS envelope that the receiver promises to decompress to exactly the accepted octets"
             : ""}
+          {e.oftp2.receiver_contract.signed_by_certificate_sha256 ? (
+            <>
+              , each file signed (CMS) with the certificate SHA-256{" "}
+              <code>
+                {e.oftp2.receiver_contract.signed_by_certificate_sha256}
+              </code>{" "}
+              that the receiver verifies
+            </>
+          ) : null}
           .
         </p>
       ) : null}

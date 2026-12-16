@@ -30,6 +30,11 @@ func (d *OFTP2Definition) compressed() bool {
 	return d.ReceiverContract.Payload == oftp2CompressedPayload
 }
 
+// signed reports whether the receiver contract names the certificate
+// freightctl signs the file with (SFIDSEC 02, SFIDENV 1: CMS SignedData
+// carrying the file, RFC 5024 §6.2).
+func (d *OFTP2Definition) signed() bool { return d.ReceiverContract.SignedBy != "" }
+
 // OFTP2Request is what an operator asks for: the partner station's pinned
 // TLS endpoint and EERP certificate, both OFTP codes, this station's
 // password by reference, the virtual file name and the cipher suite whose
@@ -51,6 +56,11 @@ type OFTP2Request struct {
 	Description      string                      `json:"description"`
 	CipherSuite      int                         `json:"cipher_suite"`
 	ReceiverContract store.OFTP2ReceiverContract `json:"receiver_contract"`
+	// Signed contract only: this station's file-signing certificate (DER,
+	// its SHA-256 is the contract's signed_by_certificate_sha256) and its
+	// PKCS#8 key, by reference.
+	FileSigningCertificate string `json:"file_signing_certificate_reference,omitempty"`
+	FileSigningKey         string `json:"file_signing_key_reference,omitempty"`
 }
 
 // OFTP2Definition is the distinct schema13 profile: one accepted file sent
@@ -67,7 +77,10 @@ type OFTP2Definition struct {
 
 func validOFTP2Contract(c store.OFTP2ReceiverContract) bool {
 	return c.Schema == 1 && dispatchHashPattern.MatchString(c.DocumentSHA256) && c.Response == "signed-eerp" &&
-		c.Duplicates == "virtual-file-identity" && (c.Payload == "unstructured-exact-octets" || c.Payload == oftp2CompressedPayload)
+		c.Duplicates == "virtual-file-identity" && (c.Payload == "unstructured-exact-octets" || c.Payload == oftp2CompressedPayload) &&
+		// A signed file is sent uncompressed (signing and compressing
+		// together is not offered yet).
+		(c.SignedBy == "" || dispatchHashPattern.MatchString(c.SignedBy) && c.Payload == "unstructured-exact-octets")
 }
 
 func validOFTP2Description(s string) bool {
@@ -88,7 +101,28 @@ func (r *OFTP2Request) Valid() bool {
 		secure.ValidAS2CertificateReference(r.EERPCertificate) && dispatchHashPattern.MatchString(r.EERPPin) &&
 		r.StationPassword != r.EERPCertificate && r.StationPassword != r.Destination.CAFile && r.EERPCertificate != r.Destination.CAFile &&
 		r.EERPPin != r.Destination.CASHA256 && oftp.ValidString(r.Dataset, 26) && validOFTP2Description(r.Description) &&
-		secure.OFTPFileHash(r.CipherSuite) != nil && validOFTP2Contract(r.ReceiverContract)
+		secure.OFTPFileHash(r.CipherSuite) != nil && validOFTP2Contract(r.ReceiverContract) && r.validSigning()
+}
+
+// validSigning: both signing references exactly when the contract names a
+// signer, distinct from every other reference, and a signer pin distinct
+// from the other pins.
+func (r *OFTP2Request) validSigning() bool {
+	if r.ReceiverContract.SignedBy == "" {
+		return r.FileSigningCertificate == "" && r.FileSigningKey == ""
+	}
+	refs := []string{r.StationPassword, r.EERPCertificate, r.Destination.CAFile, r.FileSigningCertificate, r.FileSigningKey}
+	for i, ref := range refs[3:] {
+		if !secure.ValidAS2CertificateReference(ref) {
+			return false
+		}
+		for _, other := range refs[:3+i] {
+			if ref == other {
+				return false
+			}
+		}
+	}
+	return r.ReceiverContract.SignedBy != r.EERPPin && r.ReceiverContract.SignedBy != r.Destination.CASHA256
 }
 
 func (d *OFTP2Definition) Valid(source store.File) bool {
@@ -113,6 +147,9 @@ func (d *OFTP2Definition) sfid(source store.File, envelope int64) *oftp.SFID {
 		Format: 'U', FileSize: blocks, OriginalSize: blocks, CipherSuite: d.CipherSuite, SignedEERP: true, Description: d.Description}
 	if d.compressed() {
 		f.FileSize, f.Compression, f.Envelope = (envelope+1023)/1024, 1, 1
+	}
+	if d.signed() {
+		f.FileSize, f.Security, f.Envelope = (envelope+1023)/1024, 2, 1
 	}
 	return f
 }
@@ -146,6 +183,9 @@ type oftp2Outcome struct {
 	// Compressed contract: the envelope that travelled.
 	EnvelopeSize   int64  `json:"compressed_size_bytes,omitempty"`
 	EnvelopeSHA256 string `json:"compressed_sha256,omitempty"`
+	// Signed contract: the signed envelope that travelled.
+	SignedSize   int64  `json:"signed_size_bytes,omitempty"`
+	SignedSHA256 string `json:"signed_sha256,omitempty"`
 }
 
 func oftp2Receipt(spec *Definition, o oftp2Outcome, reconciled bool) json.RawMessage {
@@ -157,6 +197,9 @@ func oftp2Receipt(spec *Definition, o oftp2Outcome, reconciled bool) json.RawMes
 		"business_acceptance": "unknown"}
 	if d.compressed() {
 		value["compressed_size_bytes"], value["compressed_sha256"] = o.EnvelopeSize, o.EnvelopeSHA256
+	}
+	if d.signed() {
+		value["signed_size_bytes"], value["signed_sha256"] = o.SignedSize, o.SignedSHA256
 	}
 	result, _ := json.Marshal(value)
 	return result
@@ -180,16 +223,23 @@ type oftp2Trust struct {
 	password *secure.Secret
 	eerp     []byte
 	fileHash []byte
-	// Compressed contract: the envelope's layout and SHA-256.
-	layout         secure.CMSCompressedLayout
+	// Compressed or signed contract: the envelope as it travels, rebuilt
+	// from custody for each use (both are deterministic), its size and
+	// its SHA-256.
+	envelope       func(io.Reader) io.ReadCloser
+	envelopeSize   int64
 	envelopeSHA256 string
+	signedFile     bool
 }
 
 // outcome is the receipt's view of what travelled.
 func (t *oftp2Trust) outcome(eerp []byte, resent bool) oftp2Outcome {
 	o := oftp2Outcome{FileHash: hex.EncodeToString(t.fileHash), EERP: secure.Digest(eerp), Resent: resent}
-	if t.envelopeSHA256 != "" {
-		o.EnvelopeSize, o.EnvelopeSHA256 = t.layout.Size, t.envelopeSHA256
+	switch {
+	case t.envelope != nil && t.signedFile:
+		o.SignedSize, o.SignedSHA256 = t.envelopeSize, t.envelopeSHA256
+	case t.envelope != nil:
+		o.EnvelopeSize, o.EnvelopeSHA256 = t.envelopeSize, t.envelopeSHA256
 	}
 	return o
 }
@@ -221,15 +271,47 @@ func loadOFTP2Trust(spec *Definition, source io.ReaderAt) (*oftp2Trust, error) {
 	// the session: the accepted octets, or their compressed envelope.
 	trust := &oftp2Trust{password: password, eerp: eerp}
 	h := secure.OFTPFileHash(d.CipherSuite)
-	if d.compressed() {
-		if trust.layout, err = secure.MeasureCMSCompressed(io.NewSectionReader(source, 0, spec.Source.Size)); err != nil {
+	section := func() io.Reader { return io.NewSectionReader(source, 0, spec.Source.Size) }
+	switch {
+	case d.compressed():
+		layout, merr := secure.MeasureCMSCompressed(section())
+		if merr != nil {
 			password.Close()
-			return nil, err
+			return nil, merr
 		}
-		envelope := secure.CMSCompressedReader(io.NewSectionReader(source, 0, spec.Source.Size), trust.layout)
+		trust.envelope = func(r io.Reader) io.ReadCloser { return secure.CMSCompressedReader(r, layout) }
+		trust.envelopeSize = layout.Size
+	case d.signed():
+		// Sign with this station's key; the certificate must be the one
+		// the reviewed contract names.
+		certificate, cerr := secure.ReadOFTPCertificate(d.FileSigningCertificate, d.ReceiverContract.SignedBy)
+		if cerr != nil {
+			password.Close()
+			return nil, cerr
+		}
+		key, kerr := secure.ReadSecret(d.FileSigningKey, secure.MaxAS2PrivateKey)
+		if kerr != nil {
+			password.Close()
+			return nil, secure.ErrOFTPTrust
+		}
+		layout, lerr := secure.PrepareCMSSigned(section(), spec.Source.Size, d.CipherSuite, certificate, key.Bytes, d.ReceiverContract.SignedBy, time.Now())
+		key.Close()
+		if lerr != nil {
+			password.Close()
+			return nil, lerr
+		}
+		trust.envelope = func(r io.Reader) io.ReadCloser { return io.NopCloser(layout.Reader(r)) }
+		trust.envelopeSize, trust.signedFile = layout.Size, true
+	}
+	if trust.envelope != nil {
+		envelope := trust.envelope(section())
 		sum := secure.NewDigest()
-		_, err = io.Copy(io.MultiWriter(h, sum), envelope)
+		var n int64
+		n, err = io.Copy(io.MultiWriter(h, sum), envelope)
 		envelope.Close()
+		if err == nil && n != trust.envelopeSize {
+			err = secure.ErrOFTPTrust
+		}
 		trust.envelopeSHA256 = hex.EncodeToString(sum.Sum(nil))
 	} else {
 		_, err = io.Copy(h, io.NewSectionReader(source, 0, spec.Source.Size))
@@ -340,12 +422,12 @@ func runOFTP2Session(ctx context.Context, spec *Definition, trust *oftp2Trust, s
 	if offer {
 		var data io.Reader = io.NewSectionReader(source, 0, spec.Source.Size)
 		units := spec.Source.Size
-		if d.compressed() {
-			envelope := secure.CMSCompressedReader(data, trust.layout)
+		if trust.envelope != nil {
+			envelope := trust.envelope(data)
 			defer envelope.Close()
-			data, units = envelope, trust.layout.Size
+			data, units = envelope, trust.envelopeSize
 		}
-		o = &oftp.Offer{SFID: d.sfid(spec.Source, trust.layout.Size), Units: units, Data: &guardedOFTP2Source{r: data, check: check}}
+		o = &oftp.Offer{SFID: d.sfid(spec.Source, trust.envelopeSize), Units: units, Data: &guardedOFTP2Source{r: data, check: check}}
 	}
 	kept := 0
 	result.outcome, result.err = oftp.Send(ctx, conn, cfg, o, func(ctx context.Context, raw []byte) (bool, error) {

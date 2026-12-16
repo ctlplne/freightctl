@@ -54,7 +54,7 @@ func oftp2Docker(args ...string) ([]byte, error) {
 	return stdout.Bytes(), nil
 }
 
-func startOFTP2Peer(t *testing.T, dir string) *oftp2Peer {
+func startOFTP2Peer(t *testing.T, dir string, senderSign []byte) *oftp2Peer {
 	t.Helper()
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Fatal("docker is required for the mendelson peer")
@@ -77,6 +77,14 @@ func startOFTP2Peer(t *testing.T, dir string) *oftp2Peer {
 		}
 		_, _ = oftp2Docker("rm", "-f", p.container)
 	})
+	if senderSign != nil {
+		// freightctl's file-signing certificate, trusted for signed files.
+		put := exec.Command("docker", "exec", "-i", p.container, "sh", "-c", "cat > /work/sender-sign.der")
+		put.Stdin = bytes.NewReader(senderSign)
+		if out, err := put.CombinedOutput(); err != nil {
+			t.Fatal(string(out), err)
+		}
+	}
 	if _, err := oftp2Docker("exec", p.container, "sh", "-c", "mkdir -p /work/files && touch /work/ready"); err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +152,19 @@ func TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	peer := startOFTP2Peer(t, dir)
+	// freightctl's own file-signing identity for signed sends.
+	s3OpenSSL(t, keys, "req", "-x509", "-newkey", "rsa:3072", "-sha256", "-nodes", "-days", "2", "-subj", "/CN=freightctl-file-signing",
+		"-addext", "keyUsage=critical,digitalSignature", "-addext", "basicConstraints=critical,CA:FALSE", "-keyout", "sender.key", "-outform", "DER", "-out", "sender.der")
+	s3OpenSSL(t, keys, "pkcs8", "-topk8", "-nocrypt", "-in", "sender.key", "-outform", "DER", "-out", "sender.p8")
+	senderDER, err := os.ReadFile(filepath.Join(keys, "sender.der"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	senderKey, err := os.ReadFile(filepath.Join(keys, "sender.p8"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer := startOFTP2Peer(t, dir, senderDER)
 	proxy := startFaultProxy(t, peer.address)
 
 	consumer, scope, token, server := browserAPI(t, 10*time.Minute)
@@ -430,6 +450,35 @@ func TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession(t *t
 	}
 	exactlyOnce(packed)
 	t.Logf("compressed: %d octets sent as a %d-octet CMS envelope; mendelson holds the original once", len(packed), len(envelope))
+
+	// 3c. Signed (receiver contract names signed_by_certificate_sha256):
+	// freightctl signs the file with its own key as CMS SignedData
+	// (SFIDSEC 02, SFIDENV 1). Mendelson verifies the signature with the
+	// certificate it was given and keeps exactly the accepted octets; its
+	// signed EERP hashes the signed envelope as it travelled.
+	signedContract := contract
+	signedContract.SignedBy = secure.Digest(senderDER)
+	senderCertRef, senderKeyRef := reference("sender-sign.der", senderDER), reference("sender-sign.p8", senderKey)
+	sealed := bytes.Repeat([]byte("INVOIC;8008;2026-12-04;EUR;990.00;DUE-20270104\r\n"), 40000)
+	d3c := create(sealed, request(peer.address, func(r *delivery.OFTP2Request) {
+		r.Dataset, r.ReceiverContract = "SIGNED.CSV", signedContract
+		r.FileSigningCertificate, r.FileSigningKey = senderCertRef, senderKeyRef
+	}))
+	approve(d3c)
+	if worked, err = engine.Work(t.Context(), scope, d3c.ID); err != nil || worked.State != "ambiguous" || code(worked) != "oftp2_eerp_pending" {
+		t.Fatalf("signed send: %+v %v", worked, err)
+	}
+	settled, _ = settle(d3c)
+	if r = receiptOf(settled); r["file_hash"] != r["signed_sha256"] || r["signed_size_bytes"].(float64) <= float64(len(sealed)) || r["sha256"] != secure.Digest(sealed) {
+		t.Fatalf("signed receipt: %s", settled.Observation)
+	}
+	exactlyOnce(sealed)
+	verified, _ := oftp2Docker("exec", peer.container, "sh", "-c", "grep -ih 'SIGNED.CSV' /opt/oftp2/log/*/oftp2.log | grep -i 'signature'")
+	t.Logf("mendelson on SIGNED.CSV:\n%s", verified)
+	if !strings.Contains(strings.ToLower(string(verified)), "verif") {
+		t.Fatal("mendelson did not report verifying the file signature")
+	}
+	t.Logf("signed: %d octets sent in a %v-octet CMS SignedData; mendelson verified it and holds the original once", len(sealed), r["signed_size_bytes"])
 
 	// 4. The session is cut after 64 KiB of encrypted bytes. Mendelson
 	// keeps the partial file as a pending transmission, offers no OFTP

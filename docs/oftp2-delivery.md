@@ -90,6 +90,18 @@ Create it with `freightctl delivery-create --request-file <file>`.
   custody without keeping a packed copy, and every attempt offers the
   same octets. The signed EERP then hashes the envelope as it travelled
   (§5.3.13).
+- `receiver_contract.signed_by_certificate_sha256` (optional, with the
+  uncompressed payload only) makes freightctl sign each file: a DER CMS
+  SignedData carrying the octets (SFIDSEC 02, SFIDENV 1, RFC 5024 §6.2),
+  RSA PKCS#1 v1.5 with the suite's digest over signed attributes (content
+  type and message digest, no signing time), the certificate included.
+  `file_signing_certificate_reference` (DER, its SHA-256 must be that pin)
+  and `file_signing_key_reference` (PKCS#8 DER) name this station's
+  signing identity; both are required exactly when the contract names a
+  signer, and must differ from every other reference. Like sealing each
+  letter with the company stamp the partner already holds a copy of. The
+  envelope is deterministic too, so it is built from custody for each
+  attempt, and the reviewer sees the signer pin in the contract.
 
 When the delivery is created, freightctl mints the virtual file's date
 (`CCYYMMDD`, UTC) and time stamp (`HHMMSS` plus a random 4-digit counter,
@@ -185,8 +197,9 @@ required, reviewed part of the receiver contract.
 
 Under the compressed contract the receipt adds `compressed_size_bytes` and
 `compressed_sha256` (the envelope that travelled), and for suites 03/04
-`file_hash` is that envelope's SHA-256; `sha256` and `size_bytes` still name
-the accepted octets.
+`file_hash` is that envelope's SHA-256; under the signed contract it adds
+`signed_size_bytes` and `signed_sha256` in the same way. `sha256` and
+`size_bytes` still name the accepted octets.
 
 The receipt means the partner's station received exactly these octets as
 this virtual file and signed for them. It does not mean the partner's
@@ -267,8 +280,8 @@ trust refusals, and the Go, PostgreSQL, browser and CLI definitions.
 
 - Sending only through a direct partner: no clearing centre or routing
   (EERPs whose originator is not the called partner are not acknowledged).
-- File services: compression only (F736). No CMS file encryption or
-  signing, record formats F, V and T, or restart from an offset (stock
+- File services: compression (F736) or signing (F737), not both together.
+  No CMS file encryption, record formats F, V and T, or restart from an offset (stock
   mendelson offers no restart either). A resend after a freightctl
   toolchain change could pack differently; the EERP hash check then keeps
   the delivery ambiguous rather than claim it. The file travels inside TLS 1.3

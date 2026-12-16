@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F737](docs/qualification/evidence/F737-oftp2-send-signed.json) seals outgoing
+OFTP2 files with freightctl's own stamp, one the partner already holds a copy
+of; mendelson checked the seal and kept the exact letter.
+
 [F736](docs/qualification/evidence/F736-oftp2-send-compressed.json) packs
 outgoing parcels too: with the receiver's written promise to unpack them,
 freightctl vacuum-packs an OFTP2 file the same way every time, so it can

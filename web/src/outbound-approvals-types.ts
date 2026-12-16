@@ -84,6 +84,8 @@ export interface OFTP2ReviewEffect {
     // The accepted octets as sent, or ZLIB-compressed in a CMS envelope the
     // receiver promises to decompress to exactly them.
     payload: "unstructured-exact-octets" | "cms-zlib-decompressed-exact-octets";
+    // freightctl signs each file with this certificate (CMS SignedData).
+    signed_by_certificate_sha256?: string;
   };
 }
 export interface AS4ReviewEffect {
@@ -1931,13 +1933,26 @@ function oftp2Effect(o: Record<string, unknown>): DispatchEffect {
     "eerp_certificate_sha256",
     "receiver_contract",
   ]);
+  // A signed send names the certificate freightctl signs with.
+  const signedBy =
+    c.signed_by_certificate_sha256 === undefined
+      ? undefined
+      : hash(c, "signed_by_certificate_sha256");
   exact(c, [
     "schema_version",
     "document_sha256",
     "response",
     "duplicates",
     "payload",
+    ...(signedBy === undefined ? [] : ["signed_by_certificate_sha256"]),
   ]);
+  if (
+    signedBy !== undefined &&
+    (c.payload !== "unstructured-exact-octets" ||
+      signedBy === hash(m, "eerp_certificate_sha256") ||
+      signedBy === hash(m, "ca_sha256"))
+  )
+    bad();
   const filename = text(o, "filename", 128),
     address = text(o, "address", 128),
     serverName = text(m, "server_name", 253),
@@ -2021,6 +2036,9 @@ function oftp2Effect(o: Record<string, unknown>): DispatchEffect {
           c.payload === "cms-zlib-decompressed-exact-octets"
             ? "cms-zlib-decompressed-exact-octets"
             : "unstructured-exact-octets",
+        ...(signedBy === undefined
+          ? {}
+          : { signed_by_certificate_sha256: signedBy }),
       },
     },
   };

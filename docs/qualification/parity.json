@@ -2826,11 +2826,12 @@
       "state": "implementing",
       "evidence": [
         "docs/qualification/evidence/F717-oftp2-send-mendelson.json",
-        "docs/qualification/evidence/F736-oftp2-send-compressed.json"
+        "docs/qualification/evidence/F736-oftp2-send-compressed.json",
+        "docs/qualification/evidence/F737-oftp2-send-signed.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison",
-        "CMS-encrypted and signed virtual files (compressed ones are sent since F736), record formats F, V and T, restart from an offset and clearing-centre routing are not implemented; F717 covers unencrypted, unsigned, uncompressed U files proven by signed EERPs",
+        "CMS-encrypted virtual files and files both signed and compressed (compressed ones are sent since F736, signed ones since F737), record formats F, V and T, restart from an offset and clearing-centre routing are not implemented; F717 covers unencrypted, unsigned, uncompressed U files proven by signed EERPs",
         "Owner-provided independent commercial or Odette-certified OFTP2 station and partner certificates; F717 covers stock mendelson opensource OFTP2 1.1b53 as the receiving station only",
         "SSIDAUTH secure authentication and plain TCP are not implemented; an observed Linux CI run of the oftppeer delivery step is owed"
       ],

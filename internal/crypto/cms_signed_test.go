@@ -65,3 +65,41 @@ func TestOpenCMSSignedVerifiesThePinnedSignerAfterTheLastOctet(t *testing.T) {
 		}
 	}
 }
+
+func TestPrepareCMSSignedBuildsWhatBothVerifiersAccept(t *testing.T) {
+	station, other := newAS4Identity(t, "freightctl station"), newAS4Identity(t, "someone else")
+	content := bytes.Repeat([]byte("DESADV;9001;2026-12-04;PALLET-17;1;PAL\n"), 9000)
+	for _, suite := range []int{OFTPSuiteAESSHA256, OFTPSuiteAESSHA512} {
+		layout, err := PrepareCMSSigned(bytes.NewReader(content), int64(len(content)), suite, station.cert, station.pkcs8, station.pin, as4TestNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		envelope, err := io.ReadAll(layout.Reader(bytes.NewReader(content)))
+		if err != nil || int64(len(envelope)) != layout.Size {
+			t.Fatalf("suite %d: %d octets for layout %d: %v", suite, len(envelope), layout.Size, err)
+		}
+		again, _ := PrepareCMSSigned(bytes.NewReader(content), int64(len(content)), suite, station.cert, station.pkcs8, station.pin, as4TestNow)
+		if second, _ := io.ReadAll(again.Reader(bytes.NewReader(content))); !bytes.Equal(second, envelope) {
+			t.Fatal("the same source signed to different envelopes")
+		}
+		// This package's streaming verifier, and the pkcs7 library.
+		if got, err := openSigned(envelope, suite, station); err != nil || !bytes.Equal(got, content) {
+			t.Fatalf("suite %d: streaming verifier: %v", suite, err)
+		}
+		parsed, err := pkcs7.Parse(envelope)
+		if err != nil || !bytes.Equal(parsed.Content, content) || parsed.VerifyWithChainAtTime(nil, as4TestNow) != nil {
+			t.Fatalf("suite %d: pkcs7 library: %v", suite, err)
+		}
+		if _, err := openSigned(envelope, suite, other); !errors.Is(err, ErrCMSSigned) {
+			t.Fatal("another pin accepted")
+		}
+		changed := bytes.Clone(content)
+		changed[10] ^= 1
+		if _, err := io.ReadAll(layout.Reader(bytes.NewReader(changed))); err == nil {
+			t.Fatal("a changed source streamed under the old signature")
+		}
+	}
+	if _, err := PrepareCMSSigned(bytes.NewReader(content), int64(len(content)), OFTPSuiteAESSHA256, station.cert, other.pkcs8, station.pin, as4TestNow); !errors.Is(err, ErrCMSSigned) {
+		t.Fatal("a key that does not belong to the certificate signed")
+	}
+}

@@ -20,7 +20,8 @@
 # files ZLIB-compressed in a CMS envelope), FREIGHTCTL_SIGN (0|1: sign
 # files; the station then publishes /out/partner-sign.der and
 # /out/signing-ready and waits for /work/go), FREIGHTCTL_WAIT seconds.
-# Receive role: FREIGHTCTL_ROLE=receive, FREIGHTCTL_STATION,
+# Receive role: optional /work/sender-sign.der (freightctl's file-signing
+# certificate, trusted for signed files), FREIGHTCTL_ROLE=receive, FREIGHTCTL_STATION,
 # FREIGHTCTL_PARTNER, FREIGHTCTL_PASSWORD, FREIGHTCTL_TLS_NAME (the DNS
 # name in mendelson's TLS certificate) and FREIGHTCTL_WAIT; it publishes
 # /out/partner-tls.der and /out/partner-sign.der, then /out/listening, and
@@ -63,8 +64,15 @@ fingerprint() { keytool -printcert -file "$1" | sed -n 's/^[[:space:]]*SHA1: //p
 BC=jlib/bcprov-jdk18on-1.83.jar:jlib/bcpkix-jdk18on-1.83.jar:jlib/bcutil-jdk18on-1.83.jar
 keystore() { java -cp "/opt/freightctl-peer:$BC" FreightctlPeerKeystore "$@"; }
 rm -f certificates.p12 certificates_ssl.p12
+SENDER_SQL=
 if [ "$ROLE" = receive ]; then
-  LOCAL_FP=$(keystore certificates.p12 partner-sign freightctl-oftp2-partner-sign)
+  if [ -f /work/sender-sign.der ]; then
+    # freightctl signs its files: trust its file-signing certificate.
+    LOCAL_FP=$(keystore certificates.p12 partner-sign freightctl-oftp2-partner-sign freightctl-sign /work/sender-sign.der)
+    SENDER_SQL="UPDATE certificates SET fingerprintsha1='$(fingerprint /work/sender-sign.der)' WHERE partnerid=0"
+  else
+    LOCAL_FP=$(keystore certificates.p12 partner-sign freightctl-oftp2-partner-sign)
+  fi
   keystore certificates_ssl.p12 partner-tls "$FREIGHTCTL_TLS_NAME" >/dev/null
   cp certificates.p12.der /out/partner-sign.der
   cp certificates_ssl.p12.der /out/partner-tls.der
@@ -109,6 +117,7 @@ if [ "$ROLE" = receive ]; then
 UPDATE partner SET oftpid='$FREIGHTCTL_PARTNER',name='partner' WHERE id=1
 UPDATE partner SET oftpid='$FREIGHTCTL_STATION',name='freightctl',host='freightctl.invalid',port=1,enabledprotocols='TLSv1.3',signoutbound=0,compressoutbound=0,encryptoutbound=0,requestsignedeerp=0,usepassword=1,password='$FREIGHTCTL_PASSWORD',connectionmode=1,connectionpollminutes=10000 WHERE id=0
 UPDATE certificates SET fingerprintsha1='$LOCAL_FP' WHERE partnerid=1
+$SENDER_SQL
 UPDATE portlistener SET enabledprotocols='TLSv1.3' WHERE id=3
 DELETE FROM outboundpoll
 SELECT id,oftpid,name,host,port,enabledprotocols,usepassword FROM partner ORDER BY id
