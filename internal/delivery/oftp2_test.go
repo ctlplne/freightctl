@@ -137,8 +137,15 @@ func newEERPFixture(t *testing.T) eerpFixture {
 			t.Fatalf("openssl %v: %v %s", args, err, out)
 		}
 	}
-	run("req", "-x509", "-newkey", "rsa:3072", "-nodes", "-days", "1", "-subj", "/CN=oftp-partner-eerp", "-addext", "keyUsage=critical,digitalSignature",
-		"-addext", "basicConstraints=critical,CA:FALSE", "-keyout", "eerp.key", "-outform", "DER", "-out", "eerp.der")
+	// An explicit configuration: the host's openssl.cnf (LibreSSL on macOS
+	// runners, OpenSSL 1.1 or 3 elsewhere) may add its own CA extensions to
+	// req -x509 output, which the signer rightly refuses.
+	config := "[req]\ndistinguished_name = dn\nx509_extensions = leaf\nprompt = no\n[dn]\nCN = oftp-partner-eerp\n" +
+		"[leaf]\nkeyUsage = critical,digitalSignature\nbasicConstraints = critical,CA:FALSE\n"
+	if err := os.WriteFile(filepath.Join(dir, "eerp.cnf"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run("req", "-x509", "-config", "eerp.cnf", "-newkey", "rsa:3072", "-nodes", "-sha256", "-days", "1", "-keyout", "eerp.key", "-outform", "DER", "-out", "eerp.der")
 	run("pkcs8", "-topk8", "-nocrypt", "-in", "eerp.key", "-outform", "DER", "-out", "eerp.p8")
 	cert, err := os.ReadFile(filepath.Join(dir, "eerp.der"))
 	if err != nil {
