@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"time"
+	"unicode/utf8"
 )
 
 // InitiatorConfig is one partner agreement as the calling side sees it.
@@ -354,7 +355,7 @@ func ParseNERP(b []byte) (*NERP, error) {
 	f := command(b, CmdNERP)
 	n := &NERP{}
 	n.Dataset = f.str(26, false)
-	f.take(3)
+	f.take(6) // NERPRSV1 is X(6) (RFC 5024 §5.3.14), unlike the EERP's X(3)
 	n.Date, n.Time = string(f.take(8)), string(f.take(10))
 	n.Destination = f.str(25, false)
 	n.Originator = f.str(25, false)
@@ -371,4 +372,59 @@ func ParseNERP(b []byte) (*NERP, error) {
 		n.Signature = bytes.Clone(f.take(int(binary.BigEndian.Uint16(v))))
 	}
 	return n, f.end()
+}
+
+// SignedContent is what NERPSIG signs (RFC 5024 §5.3.14): NERPDSN,
+// NERPDATE, NERPTIME, NERPDEST, NERPORIG, NERPCREA and NERPHSH, each in its
+// entirety including padding. The reason code and text are not signed.
+func (n *NERP) SignedContent() ([]byte, error) {
+	var b bytes.Buffer
+	if err := putString(&b, n.Dataset, 26, false); err != nil {
+		return nil, err
+	}
+	if !validDate(n.Date) || !validTime(n.Time) {
+		return nil, ErrProtocol
+	}
+	b.WriteString(n.Date + n.Time)
+	for _, field := range []string{n.Destination, n.Originator, n.Creator} {
+		if err := putString(&b, field, 25, false); err != nil {
+			return nil, err
+		}
+	}
+	b.Write(n.Hash)
+	return b.Bytes(), nil
+}
+
+// Marshal builds the NERP command.
+func (n *NERP) Marshal() ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteByte(CmdNERP)
+	if err := putString(&b, n.Dataset, 26, false); err != nil {
+		return nil, err
+	}
+	if !validDate(n.Date) || !validTime(n.Time) || len(n.Hash) > 0xffff || len(n.Signature) > 0xffff ||
+		len(n.Text) > 999 || !utf8.ValidString(n.Text) {
+		return nil, ErrProtocol
+	}
+	b.WriteString("      " + n.Date + n.Time)
+	for _, field := range []string{n.Destination, n.Originator, n.Creator} {
+		if err := putString(&b, field, 25, false); err != nil {
+			return nil, err
+		}
+	}
+	if err := putNumber(&b, int64(n.Reason), 2); err != nil {
+		return nil, err
+	}
+	if err := putNumber(&b, int64(len(n.Text)), 3); err != nil {
+		return nil, err
+	}
+	b.WriteString(n.Text)
+	_ = binary.Write(&b, binary.BigEndian, uint16(len(n.Hash)))
+	b.Write(n.Hash)
+	_ = binary.Write(&b, binary.BigEndian, uint16(len(n.Signature)))
+	b.Write(n.Signature)
+	if b.Len() > MaxExchangeBuffer {
+		return nil, ErrProtocol
+	}
+	return b.Bytes(), nil
 }

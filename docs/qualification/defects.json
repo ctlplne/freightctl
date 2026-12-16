@@ -1282,7 +1282,7 @@
       "journey": "J10",
       "reproduction": "Replay the retained original actual PostgreSQL/native collection regression with unchanged assertions and original file, lease, attempt, cutoff and resource bounds.",
       "first_failure": ".private/collection-cross-actor-first.log",
-      "cause": "Actor-private input/job RLS hid another actor\u2019s unfinished hold from the shared availability function, allowing another administrator to download the first accepted input.",
+      "cause": "Actor-private input/job RLS hid another actor’s unfinished hold from the shared availability function, allowing another administrator to download the first accepted input.",
       "resolution": "Retain private source history. Add a minimal forced-RLS tenant/partner file hold without source/job/actor/path metadata, bound to exact original acceptance/capture events with guarded projections and deferred completeness. Refuse premature clearing by owner and foreign accounts.",
       "regression_evidence": [
         "docs/qualification/evidence/F038-remote-collection.json",
@@ -2359,7 +2359,7 @@
       "journey": "Fresh schema37 initialization before registered FTPS workflow qualification",
       "title": "A CASE expression inside the protocol guard IF must be grouped for the PL/pgSQL reader",
       "first_failure": "Both native Go/PostgreSQL jobs and both metadata jobs stop at initialization with SQLSTATE42601:syntax error at end of input. The separate direct dispatch job stops at the same initialization error. No new PostgreSQL workflow/receiver integration test executed. Full original logs are retained.",
-      "resolution": "Group the CASE expression used to compare the registered protocol schema inside the IF predicate. PostgreSQL expr_until_then/read_sql_construct stops on THEN outside parentheses; it consumes the first CASE THEN otherwise. The comparison and all exact bindings remain unchanged. Migration37 failed within the migration transaction and has no accepted ledger entry in any observed environment; migrations1\u201336 and retained35 remain unchanged. Repair requires fresh native initialization and the original suites plus new workflow cases to replay before it is called verified. At07a73b5 both complete native suites initialize successfully and both exact metadata restores pass schema37/64 tables/63 forced-RLS tables/42 synthetic rows. The public workflow and direct dispatch profiles also initialize and pass. Separate D147/D148 failures remain visible; those do not reopen this parser defect.",
+      "resolution": "Group the CASE expression used to compare the registered protocol schema inside the IF predicate. PostgreSQL expr_until_then/read_sql_construct stops on THEN outside parentheses; it consumes the first CASE THEN otherwise. The comparison and all exact bindings remain unchanged. Migration37 failed within the migration transaction and has no accepted ledger entry in any observed environment; migrations1–36 and retained35 remain unchanged. Repair requires fresh native initialization and the original suites plus new workflow cases to replay before it is called verified. At07a73b5 both complete native suites initialize successfully and both exact metadata restores pass schema37/64 tables/63 forced-RLS tables/42 synthetic rows. The public workflow and direct dispatch profiles also initialize and pass. Separate D147/D148 failures remain visible; those do not reopen this parser defect.",
       "mechanism_source": "https://github.com/postgres/postgres/blob/REL_17_STABLE/src/pl/plpgsql/src/pl_gram.y#L2535-L2601",
       "regression_evidence": [
         "docs/qualification/evidence/F073-ftps-workflow-connections.json"
@@ -2959,6 +2959,21 @@
       "resolution": "F613 makes the test driver expose each exact passive listener. The two PASV errors, same fixed port and no-available-port refusal remain asserted; each listener must report net.ErrClosed through SetDeadline or Accept. Ten focused local race iterations and the unchanged upstream inventory contracts pass. The original native failure remains failed until the new source runs the full native protocol/race step.",
       "regression_evidence": [
         "docs/qualification/evidence/F613-ftp-passive-listener-gate.json"
+      ]
+    },
+    {
+      "id": "D182",
+      "severity": "protocol interoperability defect (OFTP2 negative end-to-end responses unreadable)",
+      "state": "repaired locally and proven against stock mendelson; CI replay owed",
+      "observed_on": "2026-12-16",
+      "candidate": "f16af1c",
+      "journey": "TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession step 3d (untrusted signer)",
+      "title": "NERP parsed with the EERP's three-octet reserved field instead of six",
+      "first_failure": "Reading RFC 5024 §5.3.14 verbatim for the receive-side NERP showed NERPRSV1 X(6) with NERPDATE at position 33; ParseNERP skipped three octets, and the unit test fixtures encoded the same assumption, so they passed. Any NERP from a partner would fail to parse, be treated as not addressed to this station and never be acknowledged.",
+      "cause": "The NERP layout was copied from the EERP (whose reserved field is three octets) without checking §5.3.14.",
+      "resolution": "F740: ParseNERP takes six reserved octets and refuses the three-octet layout; fixtures corrected; NERP.Marshal and SignedContent added. Stock mendelson's NERP 31 is now kept and parsed.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F740-oftp2-nerp-layout.json"
       ]
     }
   ]

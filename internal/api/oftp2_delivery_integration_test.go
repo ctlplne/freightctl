@@ -19,6 +19,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/delivery"
+	"github.com/ctlplne/freightctl/internal/oftp"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 	"github.com/ctlplne/freightctl/internal/store"
 )
@@ -479,6 +480,65 @@ func TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession(t *t
 		t.Fatal("mendelson did not report verifying the file signature")
 	}
 	t.Logf("signed: %d octets sent in a %v-octet CMS SignedData; mendelson verified it and holds the original once", len(sealed), r["signed_size_bytes"])
+
+	// 3d. Signed with a key mendelson was never given: it cannot verify the
+	// signature and answers with a negative end-to-end response (NERP),
+	// which freightctl keeps and reports; nothing claims delivery.
+	s3OpenSSL(t, keys, "pkcs8", "-topk8", "-nocrypt", "-in", "stranger.key", "-outform", "DER", "-out", "stranger.p8")
+	strangerKey, err := os.ReadFile(filepath.Join(keys, "stranger.p8"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	untrustedContract := contract
+	untrustedContract.SignedBy = secure.Digest(strangerDER)
+	strangerSignRef, strangerKeyRef := reference("stranger-sign.der", strangerDER), reference("stranger-sign.p8", strangerKey)
+	untrusted := bytes.Repeat([]byte("REMADV;6006;2026-12-04;EUR;77.00\r\n"), 500)
+	d3d := create(untrusted, request(peer.address, func(r *delivery.OFTP2Request) {
+		r.Dataset, r.ReceiverContract = "UNTRUSTED.CSV", untrustedContract
+		r.FileSigningCertificate, r.FileSigningKey = strangerSignRef, strangerKeyRef
+	}))
+	approve(d3d)
+	if worked, err = engine.Work(t.Context(), scope, d3d.ID); err != nil || worked.State != "ambiguous" {
+		t.Fatalf("untrusted signer send: %+v %v", worked, err)
+	}
+	// Mendelson verifies after the session and owes a NERP, handed over
+	// when freightctl next calls. Reconciliation keeps it and never turns
+	// the delivery into a success.
+	var reason int
+	for i := 0; i < 30 && reason == 0; i++ {
+		time.Sleep(2 * time.Second)
+		if got, err := engine.Reconcile(t.Context(), scope, d3d.ID); err != nil || got.State != "ambiguous" {
+			t.Fatalf("reconcile after an untrusted signature: %+v %v", got, err)
+		}
+		tx, err := consumer.DB.Begin(t.Context(), scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		vf := fileOf(d3d)
+		kept, err := tx.OFTPOutboundResponses(t.Context(), oftp2StationCode, oftp2PartnerCode, vf.Dataset, vf.Date, vf.Time, 64)
+		tx.Tx.Rollback(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range kept {
+			if r.Command == "NERP" {
+				// Parsed with the six-octet reserved field of RFC 5024 §5.3.14.
+				n, err := oftp.ParseNERP(r.Response)
+				if err != nil {
+					t.Fatalf("kept NERP does not parse: %v %q", err, r.Response)
+				}
+				reason = n.Reason
+				t.Logf("mendelson NERP: reason %02d %q, creator %s", n.Reason, n.Text, n.Creator)
+			}
+		}
+	}
+	if reason != 31 {
+		t.Fatalf("want NERP reason 31 (file signature not valid), got %d", reason)
+	}
+	if copies, _ := peer.held(untrusted); copies != 0 {
+		t.Fatal("mendelson kept a file whose signature it could not verify")
+	}
+	t.Logf("untrusted signer: mendelson's NERP 31 kept and parsed; the delivery stays ambiguous")
 
 	// 4. The session is cut after 64 KiB of encrypted bytes. Mendelson
 	// keeps the partial file as a pending transmission, offers no OFTP

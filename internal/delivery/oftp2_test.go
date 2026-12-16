@@ -208,7 +208,7 @@ func TestOFTP2ResponseVerdicts(t *testing.T) {
 		}
 		other := oftp2Spec(t, source)
 		other.OFTP2.Time = "0000000000"
-		nerp := []byte("N" + pad26(spec.OFTP2.Dataset) + "   " + spec.OFTP2.Date + spec.OFTP2.Time + pad25(spec.OFTP2.StationCode) + pad25(spec.OFTP2.PartnerCode) + pad25(spec.OFTP2.PartnerCode) + "12" + "000" + "\x00\x00\x00\x00")
+		nerp := []byte("N" + pad26(spec.OFTP2.Dataset) + "      " + spec.OFTP2.Date + spec.OFTP2.Time + pad25(spec.OFTP2.StationCode) + pad25(spec.OFTP2.PartnerCode) + pad25(spec.OFTP2.PartnerCode) + "12" + "000" + "\x00\x00\x00\x00")
 		for name, tc := range map[string]struct {
 			raw  []byte
 			want eerpVerdict
@@ -284,7 +284,7 @@ func TestOFTP2KeepsOnlyResponsesForThisStationFromThisPartner(t *testing.T) {
 		r.PartnerCode != o.PartnerCode || r.SHA256 != secure.Digest(r.Response) {
 		t.Fatalf("kept %+v", r)
 	}
-	nerp := []byte("N" + pad26(o.Dataset) + "   " + o.Date + o.Time + pad25(o.StationCode) + pad25(o.PartnerCode) + pad25(o.PartnerCode) + "12" + "000" + "\x00\x00\x00\x00")
+	nerp := []byte("N" + pad26(o.Dataset) + "      " + o.Date + o.Time + pad25(o.StationCode) + pad25(o.PartnerCode) + pad25(o.PartnerCode) + "12" + "000" + "\x00\x00\x00\x00")
 	if r = oftp2Response(spec, nerp); r == nil || r.Command != "NERP" || r.Dataset != o.Dataset {
 		t.Fatalf("NERP %+v", r)
 	}

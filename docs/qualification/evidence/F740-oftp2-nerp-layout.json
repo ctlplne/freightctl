@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F740",
+  "observed_at": "2026-12-16",
+  "base_candidate": "f16af1c",
+  "qualification_claim": false,
+  "scope": "D182 repair: OFTP2 NERP parsing used a three-octet reserved field (as in the EERP); RFC 5024 §5.3.14 gives NERPRSV1 as X(6), so every NERP a partner sent was unreadable and never acknowledged. ParseNERP now takes six octets; NERP.Marshal and NERP.SignedContent (NERPDSN, NERPDATE, NERPTIME, NERPDEST, NERPORIG, NERPCREA, NERPHSH; reason not signed) are added for the receive side. Stock mendelson's NERP is now kept and parsed.",
+  "first_failures": [
+    "The delivery journey's new untrusted-signer step first expected the delivery observation to change to oftp2_nerp_received; reconciliation deliberately leaves an ambiguous delivery's observation unchanged unless a valid EERP proves it, so the step now asserts the kept NERP itself (parsed, reason 31) and that the delivery stays ambiguous."
+  ],
+  "contract": "NERP octets: 'N', NERPDSN X(26), NERPRSV1 X(6), NERPDATE 9(8), NERPTIME 9(10), NERPDEST X(25), NERPORIG X(25), NERPCREA X(25), NERPREAS 9(2), NERPREASL 9(3), NERPREAST T(n), NERPHSHL U(2), NERPHSH, NERPSIGL U(2), NERPSIG (RFC 5024 §5.3.14, read verbatim 2026-12-16). Parsing refuses a three-octet reserved field. Marshal round-trips the parsed octets exactly.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15; stock mendelson opensource OFTP2 1.1b53 receive role in a task-owned container over TLS 1.3. No inference.",
+    "journey": "TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession, PASS in 228.7 s: all earlier steps plus 3d: a file signed with a key mendelson was never given was refused by mendelson, which handed over a NERP in a later session; freightctl kept and acknowledged it, parsed it as reason 31 (file signature not valid) from creator O0013PARTNER, left the delivery ambiguous, and mendelson held no copy.",
+    "log": {
+      "sha256": "076e144e5cf77a0f17fd54ffafee52a18f870adea5fb13108f8794cabf761170",
+      "bytes": 2349
+    },
+    "unit": "internal/oftp TestNERPRoundTrip (six-octet reserved field, marshal round trip, signed content, a three-octet layout refused); internal/delivery NERP fixtures corrected.",
+    "affected": "gofmt and go vet clean; internal/oftp and internal/delivery unit tests pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Reconciliation records a NERP but does not rewrite the delivery's observation (it stays ambiguous with the earlier code); the receive side does not yet send NERPs. No publication, deployment or inference."
+}

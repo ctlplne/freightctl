@@ -145,7 +145,7 @@ func TestInitiatorChecksTheResponder(t *testing.T) {
 }
 
 func TestNERPRoundTrip(t *testing.T) {
-	raw := []byte("N" + pad("INVOICES.CSV", 26) + "   " + "20261204" + "1530450001" + pad("O0013PARTNER", 25) + pad("O0013FREIGHTCTL", 25) +
+	raw := []byte("N" + pad("INVOICES.CSV", 26) + "      " + "20261204" + "1530450001" + pad("O0013PARTNER", 25) + pad("O0013FREIGHTCTL", 25) +
 		pad("O0013FREIGHTCTL", 25) + "13" + "007" + "DUPLICA" + "\x00\x02\xab\xcd" + "\x00\x00")
 	n, err := ParseNERP(raw)
 	if err != nil || n.Dataset != "INVOICES.CSV" || n.Reason != 13 || n.Text != "DUPLICA" || !bytes.Equal(n.Hash, []byte{0xab, 0xcd}) || len(n.Signature) != 0 {
@@ -153,6 +153,20 @@ func TestNERPRoundTrip(t *testing.T) {
 	}
 	if _, err = ParseNERP(raw[:len(raw)-1]); err == nil {
 		t.Fatal("truncated NERP parsed")
+	}
+	// Building it gives the same octets, and parses back.
+	built, err := n.Marshal()
+	if err != nil || !bytes.Equal(built, raw) {
+		t.Fatalf("marshal: %v\n%q\n%q", err, built, raw)
+	}
+	content, err := n.SignedContent()
+	if err != nil || string(content) != pad("INVOICES.CSV", 26)+"20261204"+"1530450001"+pad("O0013PARTNER", 25)+pad("O0013FREIGHTCTL", 25)+pad("O0013FREIGHTCTL", 25)+"\xab\xcd" {
+		t.Fatalf("signed content %q %v", content, err)
+	}
+	// The reserved field is six octets: three would shift the date.
+	if _, err = ParseNERP([]byte("N" + pad("INVOICES.CSV", 26) + "   " + "20261204" + "1530450001" + pad("O0013PARTNER", 25) + pad("O0013FREIGHTCTL", 25) +
+		pad("O0013FREIGHTCTL", 25) + "13" + "007" + "DUPLICA" + "\x00\x02\xab\xcd" + "\x00\x00")); err == nil {
+		t.Fatal("a NERP with a three-octet reserved field parsed")
 	}
 }
 

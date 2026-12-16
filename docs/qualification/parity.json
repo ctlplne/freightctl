@@ -2827,7 +2827,8 @@
       "evidence": [
         "docs/qualification/evidence/F717-oftp2-send-mendelson.json",
         "docs/qualification/evidence/F736-oftp2-send-compressed.json",
-        "docs/qualification/evidence/F737-oftp2-send-signed.json"
+        "docs/qualification/evidence/F737-oftp2-send-signed.json",
+        "docs/qualification/evidence/F740-oftp2-nerp-layout.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison",
