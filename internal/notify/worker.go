@@ -107,12 +107,23 @@ func (w *Worker) Once(ctx context.Context) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	status, err := post(ctx, j.Endpoint, j.ID, body)
+	var status int
+	if j.Mail != nil {
+		var b Body
+		_ = json.Unmarshal(body, &b)
+		status, err = SendMail(ctx, j.Mail, b)
+	} else {
+		status, err = post(ctx, *j.Endpoint, j.ID, body)
+	}
 	o := store.NotificationOutcome{}
 	switch {
 	case err == nil && status >= 200 && status <= 299:
+		// HTTPS 2xx, or SMTP 250: the receiver (or relay) took it.
 		o.State, o.Status = "delivered", ptr(status)
-	case err == nil && status != 408 && status != 425 && status != 429 && status < 500:
+	case err == nil && j.Mail != nil && status >= 500:
+		// SMTP 5xx: the relay refused for good.
+		o.State, o.Status, o.Error = "failed", ptr(status), ptr("receiver_refused")
+	case err == nil && j.Mail == nil && status != 408 && status != 425 && status != 429 && status < 500:
 		// The receiver answered and refused: retrying the same request
 		// cannot change its mind.
 		o.State, o.Status, o.Error = "failed", ptr(status), ptr("receiver_refused")

@@ -32,7 +32,7 @@ func TestNotificationSubscriptionsOverHTTPSUseTheSameAuthority(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "ca.pem"), []byte("-----BEGIN CERTIFICATE-----\n"), 0o644)
 	sub := store.NotificationSubscription{ID: secure.NewID(), Folder: "/", Recursive: true, FilenameRegex: `\.csv$`,
-		Endpoint: secure.NotificationEndpoint{Address: "127.0.0.1:8443", ServerName: "notify.test", Path: "/hooks/files",
+		Endpoint: &secure.NotificationEndpoint{Address: "127.0.0.1:8443", ServerName: "notify.test", Path: "/hooks/files",
 			CAReference: filepath.Join(dir, "ca.pem"), CASHA256: secure.Digest([]byte("ca")), SecretReference: filepath.Join(dir, "hook.secret"), SecretSHA256: secure.Digest([]byte("s"))}}
 	body := func(s store.NotificationSubscription) []byte {
 		b, _ := json.Marshal(s)

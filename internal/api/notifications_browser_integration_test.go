@@ -72,7 +72,7 @@ func TestNotificationNativeBrowserListsDetailsAndRevokes(t *testing.T) {
 		t.Fatal(err)
 	}
 	sub, err := service.DB.CreateNotificationSubscription(ctx, subscriberScope, store.NotificationSubscription{ID: secure.NewID(), Folder: "/inbox", FilenameRegex: `\.csv$`,
-		Endpoint: secure.NotificationEndpoint{Address: "10.0.0.7:8443", ServerName: "hooks.partner.example", Path: "/hooks/files",
+		Endpoint: &secure.NotificationEndpoint{Address: "10.0.0.7:8443", ServerName: "hooks.partner.example", Path: "/hooks/files",
 			CAReference: "/etc/freightctl/hooks-ca.pem", CASHA256: secure.Digest([]byte("ca")), SecretReference: "/etc/freightctl/hooks.secret", SecretSHA256: secure.Digest([]byte("secret"))}})
 	if err != nil {
 		t.Fatal(err)

@@ -240,7 +240,8 @@
         "docs/qualification/evidence/F728-migration-cutover-rollback.json",
         "docs/qualification/evidence/F729-sftpgo-account-import.json",
         "docs/qualification/evidence/F730-sftp-login-aliases.json",
-        "docs/qualification/evidence/F732-sftpgo-rule-translation.json"
+        "docs/qualification/evidence/F732-sftpgo-rule-translation.json",
+        "docs/qualification/evidence/F742-notifications-by-mail.json"
       ],
       "failures": [],
       "limits": [

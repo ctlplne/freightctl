@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F742](docs/qualification/evidence/F742-notifications-by-mail.json) wires a
+doorbell to a letterbox too: the same note can go by mail through the
+operator's relay, and SFTPGo's "email someone on upload" rules translate.
+
 [F741](docs/qualification/evidence/F741-oftp2-responses-follow-checks.json)
 stops saying "delivered" too early: an OFTP2 file held at customs (intake
 checks) gets its receipt only once cleared, and a signed "refused" (NERP)

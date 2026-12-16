@@ -286,6 +286,12 @@ Fill them in, then run `notification-subscribe` with the request.
 - synchronous execution (freightctl notifies after the file is safely
   stored and never blocks the upload).
 
+**Email** actions on the same rules become mail subscription drafts, one
+per recipient address (templated recipients are listed as unsupported).
+`needs_input` names the relay, its CA, the sender address and any sign-in;
+`not_translated` lists subject and body templates, blind copies and
+attachments: freightctl never mails file contents.
+
 Rules it cannot translate are listed as `unsupported` with a reason:
 
 - a glob outside the last path segment;

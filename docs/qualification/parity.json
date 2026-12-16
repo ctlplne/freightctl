@@ -3072,7 +3072,8 @@
         "docs/qualification/evidence/F678-scheduled-arrival-attention.json",
         "docs/qualification/evidence/F731-file-published-notifications.json",
         "docs/qualification/evidence/F733-notification-https-mcp.json",
-        "docs/qualification/evidence/F739-notifications-browser.json"
+        "docs/qualification/evidence/F739-notifications-browser.json",
+        "docs/qualification/evidence/F742-notifications-by-mail.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison"

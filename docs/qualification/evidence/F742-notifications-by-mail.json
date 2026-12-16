@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "F742",
+  "observed_at": "2026-12-16",
+  "base_candidate": "129c88e",
+  "qualification_claim": false,
+  "scope": "File-published notifications by mail (migration 125): a subscription rings exactly one channel, the F731 HTTPS endpoint or one mail recipient through a pinned relay (implicit TLS or STARTTLS, optional AUTH PLAIN by reference); notify-worker sends a plain-text metadata-only message with the notification id as Message-ID; SFTPGo email actions translate into mail subscription drafts; contract, browser decoders and screen show either channel.",
+  "first_failures": [],
+  "contract": "Mail channel keys exactly: address (numeric IP:port), server_name, ca_reference, ca_sha256, starttls, user, password_reference, password_sha256 (all three sign-in fields empty or all set), from, to (plain addresses). SMTP: 250 after data is delivered; 5xx anywhere is failed after that attempt; 4xx, TLS or connection failures are retried on the F731 schedule up to 8 attempts. Message: From, To, Subject (RFC 2047 UTF-8) 'File available: <path>', Date, Message-ID <notification id@notifications.freightctl.invalid>, text/plain quoted-printable body with path, file id, size, SHA-256, publication time and an availability-only sentence; never file contents. PostgreSQL accepts either the HTTPS or the mail shape in the endpoint column; the endpoint digest covers whichever channel.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 125 migrations; the operator's stock relay: nginx 1.29 TLS 1.3 (stream and mail proxy with auth_http) in front of Python's standard smtpd. No inference.",
+    "journey": "TestFileNotificationsByMailThroughAStockRelay, PASS in 3.7 s: three mail subscriptions on /inbox; publishing '/inbox/Liefer März.csv' notified ops@ over implicit TLS (250, delivered), audit@ over STARTTLS on submission with AUTH PLAIN checked by the relay's auth service (250, delivered, one sign-in) and nobody@, which the relay refused with 550 (failed after one attempt); the relay kept exactly two messages from freightctl@corp.example whose Message-ID carries the notification id, whose UTF-8 subject decodes to 'File available: /inbox/Liefer März.csv', whose body names the path and SHA-256 and states it is availability only, and which do not contain the file contents. The HTTPS journey (F731), HTTPS routes and route walk (F733) and browser journey (F739) pass again after the channel change.",
+    "log": {
+      "sha256": "840f901ef3ff6b0d566cdc8fa1796e65d35ca5409fd0d3d1a694dee7f615c823",
+      "bytes": 651
+    },
+    "unit": "internal/migration TestTranslateSFTPGoUploadHooksIntoNotificationDrafts (an email action gives a mail draft per address with relay, CA, sender and sign-in as inputs and templates, attachments listed as not translated; a templated recipient is unsupported); web tests/notifications.test.mjs (exactly one channel; mail sign-in fields all or none; plain addresses only).",
+    "affected": "Web typecheck, 342 tests and build pass and assets rebuilt; notifications contract regenerated; gofmt and go vet clean; internal/api, internal/store, internal/migration unit tests pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "One recipient per subscription; the relay's 250 is acceptance by the relay, not reading; the browser shows but cannot create mail subscriptions; no DKIM signing by freightctl (the relay's job). No publication, deployment or inference."
+}

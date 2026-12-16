@@ -76,6 +76,36 @@ test("subscriptions decode only the exact server shape", () => {
     assert.throws(() => asNotificationList(bad), /invalid_server_response/);
 });
 
+test("a subscription has exactly one channel", () => {
+  const mail = {
+    address: "10.0.0.25:465",
+    server_name: "relay.corp.example",
+    ca_reference: "/etc/freightctl/relay-ca.pem",
+    ca_sha256: hex("d"),
+    starttls: false,
+    user: "",
+    password_reference: "",
+    password_sha256: "",
+    from: "freightctl@corp.example",
+    to: "ops@partner.example",
+  };
+  const { endpoint, ...noEndpoint } = subscription();
+  assert.equal(
+    asNotificationList({ subscriptions: [{ ...noEndpoint, mail }] })[0].mail.to,
+    "ops@partner.example",
+  );
+  for (const bad of [
+    noEndpoint,
+    { ...subscription(), mail },
+    { ...noEndpoint, mail: { ...mail, user: "u" } },
+    { ...noEndpoint, mail: { ...mail, to: "Ops <ops@partner.example>" } },
+  ])
+    assert.throws(
+      () => asNotificationList({ subscriptions: [bad] }),
+      /invalid_server_response/,
+    );
+});
+
 test("status keeps outcomes honest", () => {
   const s = asNotificationStatus(
     {

@@ -187,7 +187,7 @@ func TestFilePublishedNotificationsReachAnIndependentHTTPSReceiver(t *testing.T)
 
 	// Subscriptions: A on /inbox (*.csv, not recursive); B on its whole root.
 	subscribe := func(scope store.Scope, name, folder, regex string, recursive bool) store.NotificationSubscription {
-		raw, _ := json.Marshal(store.NotificationSubscription{Folder: folder, Recursive: recursive, FilenameRegex: regex, Endpoint: endpoint})
+		raw, _ := json.Marshal(store.NotificationSubscription{Folder: folder, Recursive: recursive, FilenameRegex: regex, Endpoint: &endpoint})
 		os.WriteFile(path(name+"-sub.json"), raw, 0o600)
 		var sub store.NotificationSubscription
 		if err := json.Unmarshal(run(append([]string{"notification-subscribe", "--request-file", path(name + "-sub.json")}, selectors(scope, name)...)...), &sub); err != nil || sub.State != "active" || sub.Folder != folder {

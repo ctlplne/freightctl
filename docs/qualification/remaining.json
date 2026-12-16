@@ -2428,7 +2428,8 @@
         "docs/qualification/evidence/F670-collection-overwrite-postgresql-runs.json",
         "docs/qualification/evidence/F731-file-published-notifications.json",
         "docs/qualification/evidence/F733-notification-https-mcp.json",
-        "docs/qualification/evidence/F739-notifications-browser.json"
+        "docs/qualification/evidence/F739-notifications-browser.json",
+        "docs/qualification/evidence/F742-notifications-by-mail.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -2648,7 +2649,8 @@
         "F572 records all 18 original workflows and 41 terminal jobs at 41e56a3. Both native OpenSSL AS2, full PostgreSQL integration and schema-68 restore steps pass. Stock FTPS and DAV remain red. The enabled pre-push guard refused the outgoing range on the public AS2 CLI command literal beside a test token variable in unpublished history. The remote ref remains 41e56a3.",
         "F731 adds file-published notifications: a transactional outbox (migration 118) and notify-worker sending pinned, HMAC-signed HTTPS POSTs with metadata only, at least once with a stable id, rechecking the subscriber's current authority and the file before each send; stock sftp uploads reached an independent Python receiver, with retry after 503, refusal on 400, superseding, partner isolation and revocation shown.",
         "F733 puts notification subscriptions on HTTPS (three routes, typed contract) and MCP (exchange-tools-v25: read and revoke only; agents cannot add a destination). Real HTTPS and the stock MCP client showed repeatable creation, conflict and input refusals, and owner-only status and revocation.",
-        "F739 adds the File notifications browser view and its list route: a real headless Chromium listed a subscription, showed one delivered and one refused note without overclaiming, and revoked it after confirming, with WCAG 2.2 AA checks passing and the database agreeing. Adding destinations stays an operator action."
+        "F739 adds the File notifications browser view and its list route: a real headless Chromium listed a subscription, showed one delivered and one refused note without overclaiming, and revoked it after confirming, with WCAG 2.2 AA checks passing and the database agreeing. Adding destinations stays an operator action.",
+        "F742 adds notification by mail (migration 125): one recipient through a pinned relay with implicit TLS or STARTTLS and AUTH PLAIN, metadata-only plain text with the notification id as Message-ID; a stock nginx/Python relay delivered two and refused one (550, failed). SFTPGo email actions translate into mail drafts."
       ],
       "current_item": {
         "id": "F425",

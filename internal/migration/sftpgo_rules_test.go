@@ -10,7 +10,7 @@ const rulesDump = `{"version":17,
   {"name":"hook","type":1,"options":{"http_config":{"endpoint":"https://hooks.example.test:8443/in?x=1","method":"POST","body":"{{.VirtualPath}}","headers":[{"key":"X","value":"y"}]}}},
   {"name":"get-hook","type":1,"options":{"http_config":{"endpoint":"https://10.0.0.5/get","method":"GET"}}},
   {"name":"ip-hook","type":1,"options":{"http_config":{"endpoint":"http://10.0.0.5/plain","method":"POST"}}},
-  {"name":"mail","type":3}],
+  {"name":"mail","type":3,"options":{"email_config":{"recipients":["ops@acme.example","{{.Email}}"],"subject":"Upload {{.ObjectName}}","attachments":["{{.VirtualPath}}"]}}}],
  "event_rules":[
   {"name":"csv","status":1,"trigger":1,"conditions":{"fs_events":["upload","download"],"options":{"names":[{"pattern":"acme"}],"fs_paths":[{"pattern":"/invoices/*.csv"}]}},
    "actions":[{"name":"hook","order":1,"relation_options":{"execute_sync":true}},{"name":"mail","order":2}]},
@@ -28,7 +28,12 @@ func TestTranslateSFTPGoUploadHooksIntoNotificationDrafts(t *testing.T) {
 	for _, d := range drafts {
 		line := d.SourceAction + " " + d.Disposition + " " + d.Reason
 		if d.Request != nil {
-			line += " " + d.User + " " + d.Request.Folder + " " + d.Request.FilenameRegex + " " + d.Request.Endpoint.Address + "|" + d.Request.Endpoint.ServerName + "|" + d.Request.Endpoint.Path
+			line += " " + d.User + " " + d.Request.Folder + " " + d.Request.FilenameRegex
+			if d.Request.Mail != nil {
+				line += " mail:" + d.Request.Mail.To
+			} else {
+				line += " " + d.Request.Endpoint.Address + "|" + d.Request.Endpoint.ServerName + "|" + d.Request.Endpoint.Path
+			}
 			if d.Request.Recursive {
 				line += " recursive"
 			}
@@ -37,6 +42,8 @@ func TestTranslateSFTPGoUploadHooksIntoNotificationDrafts(t *testing.T) {
 	}
 	want := []string{
 		`/event_rules/0/actions/0 draft_needs_input  acme /accounts/acme/invoices ^.*\.csv$ |hooks.example.test|/in`,
+		`/event_rules/0/actions/1 draft_needs_input  acme /accounts/acme/invoices ^.*\.csv$ mail:ops@acme.example`,
+		`/event_rules/0/actions/1 unsupported email_recipient_is_a_template_or_not_an_address`,
 		`/event_rules/1/actions/0 draft_needs_input  acme /accounts/acme ^.*$ 10.0.0.5:80|10.0.0.5|/plain recursive`,
 		`/event_rules/1/actions/0 draft_needs_input  globex /accounts/globex ^.*$ 10.0.0.5:80|10.0.0.5|/plain recursive`,
 		`/event_rules/1/actions/1 unsupported only_post_hooks_map_to_notifications`,
@@ -52,7 +59,10 @@ func TestTranslateSFTPGoUploadHooksIntoNotificationDrafts(t *testing.T) {
 			t.Fatalf("%q not reported: %s", want, joined)
 		}
 	}
-	if !strings.Contains(strings.Join(drafts[1].NeedsInput, "|"), "must accept HTTPS") {
+	if mail := drafts[1]; !strings.Contains(strings.Join(mail.NotTranslated, "|"), "never mails file contents") || !strings.Contains(strings.Join(mail.NeedsInput, "|"), "mail.from") {
+		t.Fatalf("mail draft: %+v", mail)
+	}
+	if !strings.Contains(strings.Join(drafts[3].NeedsInput, "|"), "must accept HTTPS") {
 		t.Fatal("a clear-text hook was not flagged")
 	}
 }

@@ -26,12 +26,26 @@ export interface NotificationEndpoint {
   secret_reference: string;
   secret_sha256: string;
 }
+export interface NotificationMail {
+  address: string;
+  server_name: string;
+  ca_reference: string;
+  ca_sha256: string;
+  starttls: boolean;
+  user: string;
+  password_reference: string;
+  password_sha256: string;
+  from: string;
+  to: string;
+}
 export interface NotificationSubscription {
   subscription_id: string;
   folder: string;
   recursive: boolean;
   filename_regex: string;
-  endpoint: NotificationEndpoint;
+  // Exactly one channel.
+  endpoint?: NotificationEndpoint;
+  mail?: NotificationMail;
   endpoint_sha256: string;
   state: "active" | "revoked";
 }
@@ -142,22 +156,65 @@ function asEndpoint(value: unknown): NotificationEndpoint {
   return e;
 }
 
+function asMail(value: unknown): NotificationMail {
+  const o = exact(value, [
+    "address",
+    "server_name",
+    "ca_reference",
+    "ca_sha256",
+    "starttls",
+    "user",
+    "password_reference",
+    "password_sha256",
+    "from",
+    "to",
+  ]);
+  if (typeof o.starttls !== "boolean") bad();
+  const mailbox = (v: unknown) => {
+    const m = text(v, 254);
+    if (!/^[^@<>\s]+@[a-z0-9.-]+$/.test(m)) bad();
+    return m;
+  };
+  const m: NotificationMail = {
+    address: text(o.address, 64),
+    server_name: text(o.server_name, 253),
+    ca_reference: text(o.ca_reference, 1024),
+    ca_sha256: digest(o.ca_sha256),
+    starttls: o.starttls,
+    user: text(o.user, 256, true),
+    password_reference: text(o.password_reference, 1024, true),
+    password_sha256: o.password_sha256 === "" ? "" : digest(o.password_sha256),
+    from: mailbox(o.from),
+    to: mailbox(o.to),
+  };
+  if (
+    (m.user === "") !== (m.password_sha256 === "") ||
+    (m.user === "") !== (m.password_reference === "")
+  )
+    bad();
+  return m;
+}
+
 export function asNotificationSubscription(
   value: unknown,
   expected?: string,
 ): NotificationSubscription {
-  const o = exact(value, [
-    "subscription_id",
-    "folder",
-    "recursive",
-    "filename_regex",
-    "endpoint",
-    "endpoint_sha256",
-    "state",
-  ]);
+  const o = exact(
+    value,
+    [
+      "subscription_id",
+      "folder",
+      "recursive",
+      "filename_regex",
+      "endpoint_sha256",
+      "state",
+    ],
+    ["endpoint", "mail"],
+  );
   if (
     typeof o.recursive !== "boolean" ||
-    (o.state !== "active" && o.state !== "revoked")
+    (o.state !== "active" && o.state !== "revoked") ||
+    (o.endpoint === undefined) === (o.mail === undefined)
   )
     bad();
   const s: NotificationSubscription = {
@@ -165,7 +222,9 @@ export function asNotificationSubscription(
     folder: path(o.folder),
     recursive: o.recursive,
     filename_regex: text(o.filename_regex, 256),
-    endpoint: asEndpoint(o.endpoint),
+    ...(o.endpoint !== undefined
+      ? { endpoint: asEndpoint(o.endpoint) }
+      : { mail: asMail(o.mail) }),
     endpoint_sha256: digest(o.endpoint_sha256),
     state: o.state,
   };

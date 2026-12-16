@@ -19,6 +19,7 @@ import (
 const (
 	sftpgoFilesystemTrigger = 1
 	sftpgoHTTPAction        = 1
+	sftpgoEmailAction       = 3
 )
 
 // NotificationDraft is one SFTPGo upload rule's HTTP action, translated for
@@ -65,6 +66,14 @@ type sftpgoActionDetail struct {
 	Name    string `json:"name"`
 	Type    int    `json:"type"`
 	Options struct {
+		Email struct {
+			Recipients  []string `json:"recipients"`
+			Bcc         []string `json:"bcc"`
+			Subject     string   `json:"subject"`
+			Body        string   `json:"body"`
+			Attachments []string `json:"attachments"`
+			ContentType int      `json:"content_type"`
+		} `json:"email_config"`
 		HTTP struct {
 			Endpoint      string            `json:"endpoint"`
 			Method        string            `json:"method"`
@@ -76,6 +85,70 @@ type sftpgoActionDetail struct {
 			SkipTLSVerify bool              `json:"skip_tls_verify"`
 		} `json:"http_config"`
 	} `json:"options"`
+}
+
+type target struct {
+	folder, regex string
+	recursive     bool
+}
+
+// translateSFTPGoEmail turns an email action into one mail subscription
+// draft per recipient, per covered user and path. The relay, its CA, the
+// sender address and any sign-in are the operator's to supply; templates,
+// copies and attachments are not reproduced (freightctl never mails file
+// contents).
+func translateSFTPGoEmail(source, actionSource string, a sftpgoActionDetail, link *sftpgoActionLink, reason string, common []string,
+	names []sftpgoPattern, users []string, targetRoot string, targets []target) []NotificationDraft {
+	e := a.Options.Email
+	draft := NotificationDraft{SourceRule: source, SourceAction: actionSource, Disposition: "unsupported"}
+	switch {
+	case reason != "":
+		draft.Reason = reason
+	case link.Options.Failure:
+		draft.Reason = "failure_actions_have_no_mapping"
+	case len(e.Recipients) == 0:
+		draft.Reason = "email_without_recipients"
+	}
+	if draft.Reason != "" {
+		return []NotificationDraft{draft}
+	}
+	notTranslated := append([]string(nil), common...)
+	if e.Subject != "" || e.Body != "" || e.ContentType != 0 {
+		notTranslated = append(notTranslated, "the subject and body templates (freightctl sends its own plain-text note: path, file id, size, SHA-256)")
+	}
+	if len(e.Bcc) > 0 {
+		notTranslated = append(notTranslated, "blind copies (subscribe each address instead)")
+	}
+	if len(e.Attachments) > 0 {
+		notTranslated = append(notTranslated, "attachments (freightctl never mails file contents; fetching is a separate, authorized step)")
+	}
+	if link.Options.Synchronous || link.Options.StopOnError {
+		notTranslated = append(notTranslated, "synchronous execution (freightctl notifies after the file is safely stored, never blocking the upload)")
+	}
+	needs := []string{"mail.address, server_name, ca_reference and ca_sha256: the relay and the CA its certificate chains to",
+		"mail.from: the sender address", "mail.starttls, user, password_reference and password_sha256 when the relay needs submission with sign-in"}
+	var out []NotificationDraft
+	for _, user := range users {
+		if !matchesPattern(names, user) {
+			continue
+		}
+		for _, to := range e.Recipients {
+			if strings.Contains(to, "{{") || !strings.Contains(to, "@") || strings.ContainsAny(to, " <>") {
+				d := draft
+				d.User, d.Reason = user, "email_recipient_is_a_template_or_not_an_address"
+				out = append(out, d)
+				continue
+			}
+			for _, tg := range targets {
+				d := draft
+				d.User, d.Disposition, d.NeedsInput, d.NotTranslated = user, "draft_needs_input", needs, notTranslated
+				d.Request = &store.NotificationSubscription{Folder: path.Join(targetRoot, user, tg.folder), Recursive: tg.recursive, FilenameRegex: tg.regex,
+					Mail: &store.NotificationMail{To: strings.ToLower(to)}}
+				out = append(out, d)
+			}
+		}
+	}
+	return out
 }
 
 // globSegment turns one SFTPGo glob segment (*, ?, [...]) into an anchored
@@ -165,10 +238,6 @@ func TranslateSFTPGoNotifications(data []byte, users []string, targetRoot string
 			common = append(common, "file size conditions")
 		}
 		// The folder and file-name pattern: only globs in the last segment.
-		type target struct {
-			folder, regex string
-			recursive     bool
-		}
 		var targets []target
 		reason := ""
 		if len(o.FSPaths) == 0 {
@@ -193,6 +262,10 @@ func TranslateSFTPGoNotifications(data []byte, users []string, targetRoot string
 			}
 			actionSource := fmt.Sprintf("%s/actions/%d", source, j)
 			a, ok := actions[link.Name]
+			if ok && a.Type == sftpgoEmailAction {
+				out = append(out, translateSFTPGoEmail(source, actionSource, a, link, reason, common, rule.Conditions.Options.Names, selected, targetRoot, targets)...)
+				continue
+			}
 			if !ok || a.Type != sftpgoHTTPAction {
 				continue // the plan (migration-plan-sftpgo) reports other actions
 			}
@@ -256,7 +329,7 @@ func TranslateSFTPGoNotifications(data []byte, users []string, targetRoot string
 					d.NeedsInput, d.NotTranslated = needs, notTranslated
 					d.Request = &store.NotificationSubscription{
 						Folder: folder, Recursive: tg.recursive, FilenameRegex: tg.regex,
-						Endpoint: secure.NotificationEndpoint{Address: address, ServerName: host, Path: endpointPath},
+						Endpoint: &secure.NotificationEndpoint{Address: address, ServerName: host, Path: endpointPath},
 					}
 					out = append(out, d)
 				}

@@ -80,7 +80,9 @@ export function Notifications({
   const watches = (s: NotificationSubscription) =>
     `${s.folder}${s.recursive ? " and below" : ""}, names matching ${s.filename_regex}`;
   const target = (s: NotificationSubscription) =>
-    `https://${s.endpoint.server_name}${s.endpoint.path} at ${s.endpoint.address}`;
+    s.endpoint
+      ? `https://${s.endpoint.server_name}${s.endpoint.path} at ${s.endpoint.address}`
+      : `mail to ${s.mail?.to} through ${s.mail?.server_name} at ${s.mail?.address}`;
   return (
     <section aria-label="File notifications" className="panel">
       <h2>File notifications</h2>
@@ -166,12 +168,25 @@ export function Notifications({
       {detail && (
         <section aria-label="Notification details">
           <h3>{watches(detail.subscription)}</h3>
-          <p>
-            Sends to {target(detail.subscription)}. Receiver CA SHA-256{" "}
-            <code>{detail.subscription.endpoint.ca_sha256}</code>; signing
-            secret SHA-256{" "}
-            <code>{detail.subscription.endpoint.secret_sha256}</code>.
-          </p>
+          {detail.subscription.endpoint ? (
+            <p>
+              Sends to {target(detail.subscription)}. Receiver CA SHA-256{" "}
+              <code>{detail.subscription.endpoint.ca_sha256}</code>; signing
+              secret SHA-256{" "}
+              <code>{detail.subscription.endpoint.secret_sha256}</code>.
+            </p>
+          ) : (
+            <p>
+              Sends a {detail.subscription.mail?.starttls ? "STARTTLS" : "TLS"}{" "}
+              mail from {detail.subscription.mail?.from} as{" "}
+              {target(detail.subscription)}. Relay CA SHA-256{" "}
+              <code>{detail.subscription.mail?.ca_sha256}</code>
+              {detail.subscription.mail?.user
+                ? `; signs in as ${detail.subscription.mail.user}`
+                : ""}
+              .
+            </p>
+          )}
           <ul aria-label="Notifications by outcome">
             {notificationStates
               .filter((state) => (detail.counts[state] ?? 0) > 0)

@@ -83,6 +83,31 @@ delivered, failed or not sent and why, with the latest 20, and revokes it
 after a confirmation. It deliberately has no form to add one: that names
 files on the server. `GET …/notification-subscriptions` is the list call.
 
+## Notify by mail
+
+Instead of `endpoint`, a subscription may name `mail`: one recipient
+through the operator's relay. The relay's address is numeric, its
+certificate must carry `server_name` and chain to the pinned CA; `starttls`
+selects submission with STARTTLS instead of implicit TLS; `user`,
+`password_reference` and `password_sha256` sign in with AUTH PLAIN after
+TLS (all three empty for no sign-in).
+
+```json
+"mail": {
+  "address": "10.0.0.25:465", "server_name": "relay.corp.example",
+  "ca_reference": "/etc/freightctl/relay-ca.pem", "ca_sha256": "<sha256>",
+  "starttls": false, "user": "", "password_reference": "", "password_sha256": "",
+  "from": "freightctl@corp.example", "to": "ops@partner.example"
+}
+```
+
+The message is plain text: subject `File available: <path>`, and the
+path, file ID, size, SHA-256 and publication time, never the contents.
+Its Message-ID is the notification ID on every attempt, so a mailbox can
+spot a repeat after a lost reply. The relay's 250 means delivered (to the
+relay, not read); a 5xx is a refusal (failed at once); a 4xx or no answer
+is retried like HTTPS.
+
 ## Run the notifier
 
 ```sh

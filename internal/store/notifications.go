@@ -2,8 +2,11 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -17,28 +20,104 @@ var ErrNotificationInput = errors.New("invalid notification subscription or outc
 // NotificationSubscription is a doorbell on one folder (migration 118).
 // Folder is in the subscriber's own view (relative to its namespace root).
 type NotificationSubscription struct {
-	ID             string                      `json:"subscription_id"`
-	Folder         string                      `json:"folder"`
-	Recursive      bool                        `json:"recursive"`
-	FilenameRegex  string                      `json:"filename_regex"`
-	Endpoint       secure.NotificationEndpoint `json:"endpoint"`
-	EndpointSHA256 string                      `json:"endpoint_sha256,omitempty"`
-	State          string                      `json:"state,omitempty"`
+	ID             string                       `json:"subscription_id"`
+	Folder         string                       `json:"folder"`
+	Recursive      bool                         `json:"recursive"`
+	FilenameRegex  string                       `json:"filename_regex"`
+	Endpoint       *secure.NotificationEndpoint `json:"endpoint,omitempty"`
+	Mail           *NotificationMail            `json:"mail,omitempty"`
+	EndpointSHA256 string                       `json:"endpoint_sha256,omitempty"`
+	State          string                       `json:"state,omitempty"`
+}
+
+// NotificationMail sends each notification as one plain-text message to
+// one recipient through a relay: a fixed address and the TLS name and CA
+// it must present (implicit TLS, or STARTTLS on submission), optionally
+// signing in with AUTH PLAIN (password by reference, pinned by SHA-256).
+type NotificationMail struct {
+	Address           string `json:"address"`
+	ServerName        string `json:"server_name"`
+	CAReference       string `json:"ca_reference"`
+	CASHA256          string `json:"ca_sha256"`
+	StartTLS          bool   `json:"starttls"`
+	User              string `json:"user"`
+	PasswordReference string `json:"password_reference"`
+	PasswordSHA256    string `json:"password_sha256"`
+	From              string `json:"from"`
+	To                string `json:"to"`
+}
+
+var notificationMailAddress = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+/=?^_{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_{|}~-]+)*@[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+
+// ValidNotificationMail checks a mail channel's shape (references are
+// opened only when sending).
+func ValidNotificationMail(m *NotificationMail) bool {
+	if m == nil || !secure.ValidHTTPSPeer(m.Address, m.ServerName) || !sha256Hex.MatchString(m.CASHA256) ||
+		!validReference(m.CAReference) || len(m.From) > 254 || len(m.To) > 254 ||
+		!notificationMailAddress.MatchString(m.From) || !notificationMailAddress.MatchString(m.To) {
+		return false
+	}
+	if m.User == "" {
+		return m.PasswordReference == "" && m.PasswordSHA256 == ""
+	}
+	return len(m.User) <= 256 && !strings.ContainsAny(m.User, "\x00\r\n") && validReference(m.PasswordReference) &&
+		m.PasswordReference != m.CAReference && sha256Hex.MatchString(m.PasswordSHA256)
+}
+
+func validReference(ref string) bool {
+	return len(ref) > 1 && len(ref) <= 1024 && filepath.IsAbs(ref) && filepath.Clean(ref) == ref && !strings.ContainsAny(ref, "\x00\r\n")
+}
+
+// channelDigest fingerprints whichever channel the subscription uses.
+func (n *NotificationSubscription) channelDigest() string {
+	if n.Endpoint != nil {
+		return n.Endpoint.Digest()
+	}
+	b, _ := json.Marshal(n.Mail)
+	return secure.Digest(b)
+}
+
+func (n *NotificationSubscription) validChannel() bool {
+	return (n.Endpoint != nil) != (n.Mail != nil) && (n.Endpoint == nil || secure.ValidNotificationEndpoint(*n.Endpoint)) &&
+		(n.Mail == nil || ValidNotificationMail(n.Mail))
+}
+
+// channelJSON is what the endpoint column holds.
+func (n *NotificationSubscription) channelJSON() any {
+	if n.Endpoint != nil {
+		return n.Endpoint
+	}
+	return n.Mail
+}
+
+// decodeChannel fills Endpoint or Mail from the stored column.
+func (n *NotificationSubscription) decodeChannel(raw []byte) error {
+	var keys map[string]json.RawMessage
+	if json.Unmarshal(raw, &keys) != nil {
+		return ErrState
+	}
+	if _, mail := keys["to"]; mail {
+		n.Mail = &NotificationMail{}
+		return json.Unmarshal(raw, n.Mail)
+	}
+	n.Endpoint = &secure.NotificationEndpoint{}
+	return json.Unmarshal(raw, n.Endpoint)
 }
 
 // NotificationJob is one claimed notification, held under a lease and fence.
 type NotificationJob struct {
-	ID             string                      `json:"notification_id"`
-	SubscriptionID string                      `json:"subscription_id"`
-	Subscription   string                      `json:"subscription_state"`
-	Path           string                      `json:"path"`
-	FileID         string                      `json:"file_id"`
-	Size           int64                       `json:"size_bytes"`
-	SHA256         string                      `json:"sha256"`
-	PublishedAt    time.Time                   `json:"published_at"`
-	Attempts       int                         `json:"attempts"`
-	Fence          int64                       `json:"fence"`
-	Endpoint       secure.NotificationEndpoint `json:"-"`
+	ID             string                       `json:"notification_id"`
+	SubscriptionID string                       `json:"subscription_id"`
+	Subscription   string                       `json:"subscription_state"`
+	Path           string                       `json:"path"`
+	FileID         string                       `json:"file_id"`
+	Size           int64                        `json:"size_bytes"`
+	SHA256         string                       `json:"sha256"`
+	PublishedAt    time.Time                    `json:"published_at"`
+	Attempts       int                          `json:"attempts"`
+	Fence          int64                        `json:"fence"`
+	Endpoint       *secure.NotificationEndpoint `json:"-"`
+	Mail           *NotificationMail            `json:"-"`
 }
 
 // NotificationOutcome is what one attempt established.
@@ -90,7 +169,7 @@ func notificationView(root, actual string) string {
 // folder. Repeating the same subscription id with the same definition
 // returns it; a different definition is a conflict.
 func (s *Store) CreateNotificationSubscription(ctx context.Context, scope Scope, in NotificationSubscription) (*NotificationSubscription, error) {
-	if !ValidID(in.ID) || !validNotificationRegex(in.FilenameRegex) || !secure.ValidNotificationEndpoint(in.Endpoint) {
+	if !ValidID(in.ID) || !validNotificationRegex(in.FilenameRegex) || !in.validChannel() {
 		return nil, ErrNotificationInput
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -122,11 +201,15 @@ func (s *Store) CreateNotificationSubscription(ctx context.Context, scope Scope,
 			return nil, ErrNotificationInput
 		}
 	}
-	digest := in.Endpoint.Digest()
+	digest := in.channelDigest()
 	var existing NotificationSubscription
 	var actualFolder, owner string
+	var channel []byte
 	err = t.Tx.QueryRow(ctx, `SELECT folder,recursive,filename_regex,endpoint,endpoint_sha256,state,owner_actor_id::text FROM notification_subscriptions WHERE subscription_id=$1`, in.ID).
-		Scan(&actualFolder, &existing.Recursive, &existing.FilenameRegex, &existing.Endpoint, &existing.EndpointSHA256, &existing.State, &owner)
+		Scan(&actualFolder, &existing.Recursive, &existing.FilenameRegex, &channel, &existing.EndpointSHA256, &existing.State, &owner)
+	if err == nil {
+		err = existing.decodeChannel(channel)
+	}
 	switch {
 	case err == nil:
 		if owner != t.Actor || actualFolder != folder || existing.Recursive != in.Recursive || existing.FilenameRegex != in.FilenameRegex || existing.EndpointSHA256 != digest {
@@ -143,7 +226,7 @@ func (s *Store) CreateNotificationSubscription(ctx context.Context, scope Scope,
 		return nil, err
 	}
 	if _, err = t.Tx.Exec(ctx, `INSERT INTO notification_subscriptions(tenant_id,partner_id,subscription_id,owner_actor_id,folder,recursive,filename_regex,endpoint,endpoint_sha256,state,created_event_id)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'active',$10)`, t.Scope.Tenant, t.Scope.Partner, in.ID, t.Actor, folder, in.Recursive, in.FilenameRegex, in.Endpoint, digest, event); err != nil {
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'active',$10)`, t.Scope.Tenant, t.Scope.Partner, in.ID, t.Actor, folder, in.Recursive, in.FilenameRegex, in.channelJSON(), digest, event); err != nil {
 		return nil, constraintError(err)
 	}
 	if err = t.Tx.Commit(ctx); err != nil {
@@ -213,6 +296,7 @@ func (s *Store) ClaimNotification(ctx context.Context, scope Scope, subscription
 	}
 	j := &NotificationJob{}
 	var actual string
+	var channel []byte
 	err = t.Tx.QueryRow(ctx, `SELECT o.notification_id::text,o.subscription_id::text,s.state,o.path,o.file_id::text,f.size_bytes,f.sha256,e.happened_at,o.attempts,o.fence,s.endpoint
 		FROM notification_outbox o JOIN notification_subscriptions s USING(tenant_id,partner_id,subscription_id)
 		JOIN files f USING(tenant_id,partner_id,file_id)
@@ -220,13 +304,18 @@ func (s *Store) ClaimNotification(ctx context.Context, scope Scope, subscription
 		WHERE s.owner_actor_id=$1 AND ($2='' OR o.subscription_id::text=$2) AND o.state='queued' AND o.next_attempt_at<=clock_timestamp()
 		AND (o.lease_until IS NULL OR o.lease_until<=clock_timestamp())
 		ORDER BY o.next_attempt_at,o.created_at LIMIT 1 FOR UPDATE OF o SKIP LOCKED`, t.Actor, subscriptionID).
-		Scan(&j.ID, &j.SubscriptionID, &j.Subscription, &actual, &j.FileID, &j.Size, &j.SHA256, &j.PublishedAt, &j.Attempts, &j.Fence, &j.Endpoint)
+		Scan(&j.ID, &j.SubscriptionID, &j.Subscription, &actual, &j.FileID, &j.Size, &j.SHA256, &j.PublishedAt, &j.Attempts, &j.Fence, &channel)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
+	var sub NotificationSubscription
+	if err = sub.decodeChannel(channel); err != nil {
+		return nil, ErrState
+	}
+	j.Endpoint, j.Mail = sub.Endpoint, sub.Mail
 	j.Fence++
 	if _, err = t.Tx.Exec(ctx, `UPDATE notification_outbox SET fence=$2,lease_until=clock_timestamp()+make_interval(secs=>$3) WHERE notification_id=$1`, j.ID, j.Fence, lease.Seconds()); err != nil {
 		return nil, constraintError(err)
@@ -299,9 +388,13 @@ func (s *Store) NotificationSubscriptionStatus(ctx context.Context, scope Scope,
 	defer t.Tx.Rollback(ctx)
 	out := &NotificationStatus{Counts: map[string]int{}}
 	var folder, owner string
+	var channel []byte
 	sub := &out.Subscription
 	err = t.Tx.QueryRow(ctx, `SELECT folder,recursive,filename_regex,endpoint,endpoint_sha256,state,owner_actor_id::text FROM notification_subscriptions WHERE subscription_id=$1`, id).
-		Scan(&folder, &sub.Recursive, &sub.FilenameRegex, &sub.Endpoint, &sub.EndpointSHA256, &sub.State, &owner)
+		Scan(&folder, &sub.Recursive, &sub.FilenameRegex, &channel, &sub.EndpointSHA256, &sub.State, &owner)
+	if err == nil {
+		err = sub.decodeChannel(channel)
+	}
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && owner != t.Actor && !t.Has("admin")) {
 		return nil, ErrNotFound
 	}
@@ -367,7 +460,11 @@ func (s *Store) ListNotificationSubscriptions(ctx context.Context, scope Scope) 
 	for rows.Next() {
 		var n NotificationSubscription
 		var folder string
-		if err = rows.Scan(&n.ID, &folder, &n.Recursive, &n.FilenameRegex, &n.Endpoint, &n.EndpointSHA256, &n.State); err != nil {
+		var channel []byte
+		if err = rows.Scan(&n.ID, &folder, &n.Recursive, &n.FilenameRegex, &channel, &n.EndpointSHA256, &n.State); err != nil {
+			return nil, err
+		}
+		if err = n.decodeChannel(channel); err != nil {
 			return nil, err
 		}
 		n.Folder = notificationView(t.Root, folder)
