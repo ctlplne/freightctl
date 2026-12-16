@@ -1,0 +1,345 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"time"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/vpath"
+	"github.com/jackc/pgx/v5"
+)
+
+// ErrNotificationInput reports an invalid subscription or outcome.
+var ErrNotificationInput = errors.New("invalid notification subscription or outcome")
+
+// NotificationSubscription is a doorbell on one folder (migration 118).
+// Folder is in the subscriber's own view (relative to its namespace root).
+type NotificationSubscription struct {
+	ID             string                      `json:"subscription_id"`
+	Folder         string                      `json:"folder"`
+	Recursive      bool                        `json:"recursive"`
+	FilenameRegex  string                      `json:"filename_regex"`
+	Endpoint       secure.NotificationEndpoint `json:"endpoint"`
+	EndpointSHA256 string                      `json:"endpoint_sha256,omitempty"`
+	State          string                      `json:"state,omitempty"`
+}
+
+// NotificationJob is one claimed notification, held under a lease and fence.
+type NotificationJob struct {
+	ID             string                      `json:"notification_id"`
+	SubscriptionID string                      `json:"subscription_id"`
+	Subscription   string                      `json:"subscription_state"`
+	Path           string                      `json:"path"`
+	FileID         string                      `json:"file_id"`
+	Size           int64                       `json:"size_bytes"`
+	SHA256         string                      `json:"sha256"`
+	PublishedAt    time.Time                   `json:"published_at"`
+	Attempts       int                         `json:"attempts"`
+	Fence          int64                       `json:"fence"`
+	Endpoint       secure.NotificationEndpoint `json:"-"`
+}
+
+// NotificationOutcome is what one attempt established.
+type NotificationOutcome struct {
+	State   string    // queued (retry), delivered, failed, superseded or suppressed
+	Status  *int      // receiver HTTP status, when one arrived
+	Error   *string   // short reason, never receiver-controlled text
+	RetryAt time.Time // for queued
+}
+
+// NotificationRecord is one row of a subscription's history.
+type NotificationRecord struct {
+	ID          string    `json:"notification_id"`
+	Path        string    `json:"path"`
+	FileID      string    `json:"file_id"`
+	State       string    `json:"state"`
+	Attempts    int       `json:"attempts"`
+	LastStatus  *int      `json:"last_status,omitempty"`
+	LastError   *string   `json:"last_error,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	NextAttempt time.Time `json:"next_attempt_at"`
+}
+
+// NotificationStatus is a subscription with its counts and latest records.
+type NotificationStatus struct {
+	Subscription NotificationSubscription `json:"subscription"`
+	Counts       map[string]int           `json:"counts"`
+	Latest       []NotificationRecord     `json:"latest"`
+}
+
+func validNotificationRegex(value string) bool {
+	if len(value) < 1 || len(value) > 256 {
+		return false
+	}
+	_, err := regexp.Compile(value)
+	return err == nil
+}
+
+func notificationView(root, actual string) string {
+	view, err := vpath.Relative(root, actual)
+	if err != nil {
+		return ""
+	}
+	return view
+}
+
+// CreateNotificationSubscription registers a subscription for the calling
+// account, which must be able to manage outbound connections and list the
+// folder. Repeating the same subscription id with the same definition
+// returns it; a different definition is a conflict.
+func (s *Store) CreateNotificationSubscription(ctx context.Context, scope Scope, in NotificationSubscription) (*NotificationSubscription, error) {
+	if !ValidID(in.ID) || !validNotificationRegex(in.FilenameRegex) || !secure.ValidNotificationEndpoint(in.Endpoint) {
+		return nil, ErrNotificationInput
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = t.Reauthorize(ctx); err != nil {
+		return nil, err
+	}
+	if !t.Has("admin") && !(t.Has("connections_manage") && t.Has("list")) {
+		return nil, ErrForbidden
+	}
+	folder, err := vpath.Resolve(t.Root, in.Folder)
+	if err != nil {
+		return nil, ErrNotificationInput
+	}
+	if folder != "/" {
+		if err = t.CheckAncestors(ctx, folder); err != nil {
+			return nil, err
+		}
+		e, err := t.Entry(ctx, folder)
+		if err != nil {
+			return nil, err
+		}
+		if e.Kind != "dir" {
+			return nil, ErrNotificationInput
+		}
+	}
+	digest := in.Endpoint.Digest()
+	var existing NotificationSubscription
+	var actualFolder, owner string
+	err = t.Tx.QueryRow(ctx, `SELECT folder,recursive,filename_regex,endpoint,endpoint_sha256,state,owner_actor_id::text FROM notification_subscriptions WHERE subscription_id=$1`, in.ID).
+		Scan(&actualFolder, &existing.Recursive, &existing.FilenameRegex, &existing.Endpoint, &existing.EndpointSHA256, &existing.State, &owner)
+	switch {
+	case err == nil:
+		if owner != t.Actor || actualFolder != folder || existing.Recursive != in.Recursive || existing.FilenameRegex != in.FilenameRegex || existing.EndpointSHA256 != digest {
+			return nil, ErrConflict
+		}
+		existing.ID, existing.Folder = in.ID, notificationView(t.Root, actualFolder)
+		return &existing, t.Tx.Commit(ctx)
+	case !errors.Is(err, pgx.ErrNoRows):
+		return nil, err
+	}
+	event, err := t.Append(ctx, "NotificationSubscriptionCreated", in.ID, map[string]any{
+		"subscription_id": in.ID, "folder": folder, "recursive": in.Recursive, "filename_regex": in.FilenameRegex, "endpoint_sha256": digest})
+	if err != nil {
+		return nil, err
+	}
+	if _, err = t.Tx.Exec(ctx, `INSERT INTO notification_subscriptions(tenant_id,partner_id,subscription_id,owner_actor_id,folder,recursive,filename_regex,endpoint,endpoint_sha256,state,created_event_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'active',$10)`, t.Scope.Tenant, t.Scope.Partner, in.ID, t.Actor, folder, in.Recursive, in.FilenameRegex, in.Endpoint, digest, event); err != nil {
+		return nil, constraintError(err)
+	}
+	if err = t.Tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	out := in
+	out.Folder, out.EndpointSHA256, out.State = notificationView(t.Root, folder), digest, "active"
+	return &out, nil
+}
+
+// RevokeNotificationSubscription stops new notifications; queued ones are
+// suppressed by the worker. Revoking a revoked subscription changes nothing.
+func (s *Store) RevokeNotificationSubscription(ctx context.Context, scope Scope, id string) error {
+	if !ValidID(id) {
+		return ErrNotificationInput
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = t.Reauthorize(ctx); err != nil {
+		return err
+	}
+	var state, owner string
+	if err = t.Tx.QueryRow(ctx, `SELECT state,owner_actor_id::text FROM notification_subscriptions WHERE subscription_id=$1 FOR UPDATE`, id).Scan(&state, &owner); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if owner != t.Actor && !t.Has("admin") {
+		return ErrNotFound
+	}
+	if state == "revoked" {
+		return t.Tx.Commit(ctx)
+	}
+	event, err := t.Append(ctx, "NotificationSubscriptionRevoked", id, map[string]string{"subscription_id": id})
+	if err != nil {
+		return err
+	}
+	if _, err = t.Tx.Exec(ctx, `UPDATE notification_subscriptions SET state='revoked',revoked_event_id=$2 WHERE subscription_id=$1`, id, event); err != nil {
+		return constraintError(err)
+	}
+	return t.Tx.Commit(ctx)
+}
+
+// ClaimNotification takes the next due notification of the calling
+// account's subscriptions (optionally one subscription) under a lease of at
+// most five minutes, raising its fence. It returns ErrNotFound when nothing
+// is due.
+func (s *Store) ClaimNotification(ctx context.Context, scope Scope, subscriptionID string, lease time.Duration) (*NotificationJob, error) {
+	if (subscriptionID != "" && !ValidID(subscriptionID)) || lease < time.Second || lease > 5*time.Minute {
+		return nil, ErrNotificationInput
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = t.Reauthorize(ctx); err != nil {
+		return nil, err
+	}
+	j := &NotificationJob{}
+	var actual string
+	err = t.Tx.QueryRow(ctx, `SELECT o.notification_id::text,o.subscription_id::text,s.state,o.path,o.file_id::text,f.size_bytes,f.sha256,e.happened_at,o.attempts,o.fence,s.endpoint
+		FROM notification_outbox o JOIN notification_subscriptions s USING(tenant_id,partner_id,subscription_id)
+		JOIN files f USING(tenant_id,partner_id,file_id)
+		JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(o.tenant_id,o.partner_id,o.publication_event_id)
+		WHERE s.owner_actor_id=$1 AND ($2='' OR o.subscription_id::text=$2) AND o.state='queued' AND o.next_attempt_at<=clock_timestamp()
+		AND (o.lease_until IS NULL OR o.lease_until<=clock_timestamp())
+		ORDER BY o.next_attempt_at,o.created_at LIMIT 1 FOR UPDATE OF o SKIP LOCKED`, t.Actor, subscriptionID).
+		Scan(&j.ID, &j.SubscriptionID, &j.Subscription, &actual, &j.FileID, &j.Size, &j.SHA256, &j.PublishedAt, &j.Attempts, &j.Fence, &j.Endpoint)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	j.Fence++
+	if _, err = t.Tx.Exec(ctx, `UPDATE notification_outbox SET fence=$2,lease_until=clock_timestamp()+make_interval(secs=>$3) WHERE notification_id=$1`, j.ID, j.Fence, lease.Seconds()); err != nil {
+		return nil, constraintError(err)
+	}
+	if err = t.Tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	j.Path = notificationView(t.Root, actual)
+	return j, nil
+}
+
+// FinishNotification records one attempt's outcome under the job's fence,
+// with its event, in one transaction. ErrConflict means the lease was lost.
+func (s *Store) FinishNotification(ctx context.Context, scope Scope, j *NotificationJob, o NotificationOutcome) error {
+	attempts := j.Attempts
+	kind := map[string]string{"queued": "NotificationAttemptFailed", "delivered": "NotificationDelivered", "failed": "NotificationFailed",
+		"superseded": "NotificationSuperseded", "suppressed": "NotificationSuppressed"}[o.State]
+	switch o.State {
+	case "queued", "delivered", "failed":
+		attempts++
+	case "superseded", "suppressed":
+	default:
+		return ErrNotificationInput
+	}
+	if o.Error != nil && (len(*o.Error) > 256 || *o.Error == "") {
+		return ErrNotificationInput
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = t.Reauthorize(ctx); err != nil {
+		return err
+	}
+	event, err := t.Append(ctx, kind, j.ID, map[string]any{"notification_id": j.ID, "state": o.State, "attempts": attempts, "status": o.Status, "error": o.Error})
+	if err != nil {
+		return err
+	}
+	var retry any
+	if o.State == "queued" {
+		retry = o.RetryAt
+	}
+	tag, err := t.Tx.Exec(ctx, `UPDATE notification_outbox SET state=$3,attempts=$4,last_status=$5,last_error=$6,outcome_event_id=$7,lease_until=NULL,
+		next_attempt_at=coalesce($8::timestamptz,next_attempt_at) WHERE notification_id=$1 AND fence=$2 AND state='queued'`,
+		j.ID, j.Fence, o.State, attempts, o.Status, o.Error, event, retry)
+	if err != nil {
+		return constraintError(err)
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrConflict
+	}
+	return t.Tx.Commit(ctx)
+}
+
+// NotificationSubscriptionStatus returns a subscription of the calling
+// account with its counts by state and its 20 latest notifications.
+func (s *Store) NotificationSubscriptionStatus(ctx context.Context, scope Scope, id string) (*NotificationStatus, error) {
+	if !ValidID(id) {
+		return nil, ErrNotificationInput
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.begin(ctx, scope, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	out := &NotificationStatus{Counts: map[string]int{}}
+	var folder, owner string
+	sub := &out.Subscription
+	err = t.Tx.QueryRow(ctx, `SELECT folder,recursive,filename_regex,endpoint,endpoint_sha256,state,owner_actor_id::text FROM notification_subscriptions WHERE subscription_id=$1`, id).
+		Scan(&folder, &sub.Recursive, &sub.FilenameRegex, &sub.Endpoint, &sub.EndpointSHA256, &sub.State, &owner)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && owner != t.Actor && !t.Has("admin")) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	sub.ID, sub.Folder = id, notificationView(t.Root, folder)
+	rows, err := t.Tx.Query(ctx, `SELECT state,count(*) FROM notification_outbox WHERE subscription_id=$1 GROUP BY state`, id)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var state string
+		var n int
+		if err = rows.Scan(&state, &n); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out.Counts[state] = n
+	}
+	rows.Close()
+	rows, err = t.Tx.Query(ctx, `SELECT notification_id::text,path,file_id::text,state,attempts,last_status,last_error,created_at,next_attempt_at FROM notification_outbox
+		WHERE subscription_id=$1 ORDER BY created_at DESC,notification_id LIMIT 20`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var r NotificationRecord
+		var actual string
+		if err = rows.Scan(&r.ID, &actual, &r.FileID, &r.State, &r.Attempts, &r.LastStatus, &r.LastError, &r.CreatedAt, &r.NextAttempt); err != nil {
+			return nil, err
+		}
+		r.Path = notificationView(t.Root, actual)
+		out.Latest = append(out.Latest, r)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, t.Tx.Commit(ctx)
+}

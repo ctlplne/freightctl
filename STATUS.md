@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F731](docs/qualification/evidence/F731-file-published-notifications.json) adds
+[doorbells](docs/notifications.md): when a complete file lands in a watched
+folder, PostgreSQL writes the bell card in the same transaction, and a worker
+rings the subscriber's HTTPS endpoint with a signed note (path, id, size,
+SHA-256; never the bytes), retrying with the same card number until it is
+answered. [F732](docs/qualification/evidence/F732-sftpgo-rule-translation.json)
+rewires SFTPGo's "on upload, call this URL" rules into those doorbells.
+
 [F730](docs/qualification/evidence/F730-sftp-login-aliases.json) keeps the
 partner's name on the door: after the move it signs in to freightctl's SFTP
 with the same username and key it used at SFTPGo; only the address and host

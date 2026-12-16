@@ -415,6 +415,25 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 	// user acme becomes a freightctl account rooted where its files were
 	// copied, with its SSH key. The same stock sftp and key sign in to
 	// freightctl, read a migrated file and send a new one.
+	// Before the dump, an upload rule with an HTTP hook, created through
+	// SFTPGo's own admin API (which validates it), to be translated below.
+	for _, created := range []struct{ route, body string }{
+		{"/eventactions", `{"name":"notify-hook","type":1,"options":{"http_config":{"endpoint":"https://notify.test/hooks/files","method":"POST","timeout":10,"body":"{\"path\":\"{{.VirtualPath}}\"}"}}}`},
+		{"/eventrules", `{"name":"csv-upload","status":1,"trigger":1,"conditions":{"fs_events":["upload"],"options":{"names":[{"pattern":"acme"}],"fs_paths":[{"pattern":"/invoices/*.csv"}]}},"actions":[{"name":"notify-hook","order":1}]}`},
+	} {
+		creq, _ := http.NewRequestWithContext(ctx, "POST", api+created.route, strings.NewReader(created.body))
+		creq.Header.Set("Authorization", "Bearer "+bearer)
+		creq.Header.Set("Content-Type", "application/json")
+		cresp, err := http.DefaultClient.Do(creq)
+		if err != nil || cresp.StatusCode != http.StatusCreated {
+			body := []byte{}
+			if cresp != nil {
+				body, _ = io.ReadAll(cresp.Body)
+			}
+			t.Fatalf("create SFTPGo %s: %v %s", created.route, err, body)
+		}
+		cresp.Body.Close()
+	}
 	dreq, _ := http.NewRequestWithContext(ctx, "GET", api+"/dumpdata?output-data=1", nil)
 	dreq.Header.Set("Authorization", "Bearer "+bearer)
 	dresp, err := http.DefaultClient.Do(dreq)
@@ -468,6 +487,56 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 	if accountCopy.Copied < 4 {
 		t.Fatalf("the imported account's copy: %+v", accountCopy)
 	}
+	// 11. Rules: the upload hook becomes a notification subscription draft
+	// for acme's migrated folder. The operator supplies what only it can
+	// (the receiver's trusted address, CA and a new signing secret) and
+	// subscribes; an independent HTTPS receiver then hears about acme's next
+	// upload.
+	if out, err := exec.CommandContext(ctx, binary, "migration-translate-sftpgo-rules", "--source-file", path("sftpgo-dump.json"), "--users", "acme",
+		"--target-root", "/accounts", "--out", path("notification-drafts.json")).CombinedOutput(); err != nil {
+		t.Fatalf("translate rules: %v %s", err, out)
+	}
+	var drafts []migration.NotificationDraft
+	readJSON("notification-drafts.json", &drafts)
+	if len(drafts) != 1 || drafts[0].Disposition != "draft_needs_input" || drafts[0].User != "acme" || drafts[0].Request.Folder != "/accounts/acme/invoices" ||
+		drafts[0].Request.FilenameRegex != `^.*\.csv$` || drafts[0].Request.Endpoint.ServerName != "notify.test" || drafts[0].Request.Endpoint.Path != "/hooks/files" ||
+		drafts[0].Request.Endpoint.Address != "" || len(drafts[0].NeedsInput) != 3 || !strings.Contains(strings.Join(drafts[0].NotTranslated, "|"), "body template") {
+		t.Fatalf("drafts: %+v", drafts)
+	}
+	os.WriteFile(path("tls.cnf"), []byte("[req]\ndistinguished_name=dn\nx509_extensions=v3\nprompt=no\n[dn]\nCN=notify.test\n[v3]\nsubjectAltName=DNS:notify.test\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n"), 0o600)
+	if out, err := exec.CommandContext(ctx, "openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2",
+		"-config", path("tls.cnf"), "-keyout", path("receiver.key"), "-out", path("receiver.pem")).CombinedOutput(); err != nil {
+		t.Fatalf("openssl: %v %s", err, out)
+	}
+	os.Chmod(path("receiver.pem"), 0o644)
+	hookSecret := []byte(secure.NewID() + secure.NewID())
+	os.WriteFile(path("hook.secret"), hookSecret, 0o600)
+	os.WriteFile(path("receiver.py"), []byte(notificationReceiver), 0o600)
+	receiver := exec.Command("python3", "-I", path("receiver.py"), path("receiver.pem"), path("receiver.key"), path("hook.secret"), path("received.jsonl"), path("receiver.port"))
+	if err = receiver.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { receiver.Process.Kill(); receiver.Wait() })
+	var receiverPort []byte
+	for i := 0; len(receiverPort) == 0; i++ {
+		if receiverPort, _ = os.ReadFile(path("receiver.port")); len(receiverPort) == 0 {
+			if i > 100 {
+				t.Fatal("receiver did not start")
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	receiverPEM, _ := os.ReadFile(path("receiver.pem"))
+	completed := *drafts[0].Request
+	completed.Endpoint.Address = "127.0.0.1:" + string(receiverPort)
+	completed.Endpoint.CAReference, completed.Endpoint.CASHA256 = path("receiver.pem"), secure.Digest(receiverPEM)
+	completed.Endpoint.SecretReference, completed.Endpoint.SecretSHA256 = path("hook.secret"), secure.Digest(hookSecret)
+	completedRaw, _ := json.Marshal(completed)
+	os.WriteFile(path("subscription.json"), completedRaw, 0o600)
+	managerSelectors := []string{"--tenant", scope.Tenant, "--partner", scope.Partner, "--dsn-file", runtimeRef, "--token-file", tokenFile, "--storage", storage}
+	if out, err := exec.CommandContext(ctx, binary, append([]string{"notification-subscribe", "--request-file", path("subscription.json")}, managerSelectors...)...).CombinedOutput(); err != nil {
+		t.Fatalf("subscribe: %v %s", err, out)
+	}
 	hostKeyFile := path("freightctl-host")
 	if out, err := exec.CommandContext(ctx, binary, "ssh-host-keygen", "--ssh-host-key-file", hostKeyFile).CombinedOutput(); err != nil {
 		t.Fatalf("host key: %v %s", err, out)
@@ -512,6 +581,22 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 	if got, _ := os.ReadFile(path("from-freightctl.bin")); !bytes.Equal(got, files["invoices/scan.bin"]) {
 		t.Fatal("the migrated file read through freightctl's SFTP differs")
 	}
+	// The partner's upload over freightctl SFTP rang the translated hook.
+	if out, err := exec.CommandContext(ctx, binary, append([]string{"notify-worker", "--once"}, managerSelectors...)...).CombinedOutput(); err != nil || !strings.Contains(string(out), `"state":"delivered"`) {
+		t.Fatalf("notify-worker: %v %s", err, out)
+	}
+	heard, _ := os.ReadFile(path("received.jsonl"))
+	var notice struct {
+		Body struct {
+			Path   string `json:"path"`
+			SHA256 string `json:"sha256"`
+		} `json:"body"`
+	}
+	json.Unmarshal(heard, &notice)
+	localCSV, _ := os.ReadFile(path("local/2027-02.csv"))
+	if notice.Body.Path != "/accounts/acme/invoices/2027-02.csv" || notice.Body.SHA256 != secure.Digest(localCSV) {
+		t.Fatalf("the receiver heard: %s", heard)
+	}
 	// The full login still works; an alias with another key, or an unknown
 	// name, does not.
 	os.WriteFile(path("batch-ls"), []byte("ls invoices\n"), 0o600)
@@ -547,5 +632,5 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 	} else {
 		f.Close()
 	}
-	fmt.Fprintf(os.Stderr, "estate copied: %d files, %d bytes; delta %d; cut over and rolled back with %d returned; account %s signed in with its migrated key\n", m.Copied, m.Bytes, delta.Copied, rolled.Returned, acme.AccountID)
+	fmt.Fprintf(os.Stderr, "estate copied: %d files, %d bytes; delta %d; cut over and rolled back with %d returned; account %s signed in with its migrated key; its upload rang the translated hook\n", m.Copied, m.Bytes, delta.Copied, rolled.Returned, acme.AccountID)
 }

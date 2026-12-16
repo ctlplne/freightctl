@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "F732",
+  "observed_at": "2026-12-16",
+  "base_candidate": "06de724",
+  "qualification_claim": false,
+  "scope": "J07 rule translation: migration-translate-sftpgo-rules turns enabled SFTPGo filesystem rules that fire on upload and run an HTTP POST action into F731 notification subscription drafts for each covered imported user, listing what needs operator input and what is not translated.",
+  "first_failures": [],
+  "contract": "Rule trigger 1 (filesystem) with fs_events including upload; HTTP actions (type 1) with POST only; folder <target-root>/<user>/<dir> and an anchored regex from a glob (*, ?) in the last path segment only; no path pattern means the whole folder recursively; users filtered by the rule's name patterns; numeric hook hosts become the address, names need input; needs_input lists address, CA and a new signing secret, and HTTPS for clear-text hooks; not_translated lists body templates, headers, query strings, HTTP sign-in, other events, protocol/size/group/role conditions, synchronous execution and skip-TLS-verify; unsupported with reasons: globs outside the last segment, inverse matches, non-POST methods, failure actions, unusable URLs; disabled and non-upload rules skipped.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 (freightctl-postgres-v1) with all 118 migrations; real filesystem custody; freightctl serve-sftp and notify-worker as separate processes; stock OpenSSH sftp/ssh-keygen and LibreSSL openssl; stock SFTPGo Community 2.7.6 (digest-pinned, task-owned) and the independent Python standard-library HTTPS receiver. No inference.",
+    "journey": "TestMigrationCopiesAndComparesAStockSFTPGoEstate, PASS in 45.6 s: the F727 to F730 steps, plus an HTTP POST action and an upload rule for acme on /invoices/*.csv created through SFTPGo's own admin API (which validated both) before the dump; the translation produced exactly one draft (folder /accounts/acme/invoices, regex ^.*\\.csv$, server notify.test, path /hooks/files, three inputs needed, body template listed as not translated); the operator completed it with the receiver's address, CA and secret and subscribed as the manager; acme's upload over freightctl SFTP with its migrated username and key was then delivered by notify-worker to the independent receiver with the uploaded file's SHA-256.",
+    "log": {
+      "sha256": "d7a65a265ba27cc3402fa5f79b29183118802768d47683b05274aa6b78703ab1",
+      "bytes": 394
+    },
+    "affected": "Unit test TestTranslateSFTPGoUploadHooksIntoNotificationDrafts (drafts per user, recursion, numeric address, POST-only, unsupported globs, disabled and non-upload rules skipped, reported changes); gofmt and go vet clean. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Only upload rules with HTTP POST hooks translate; SFTPGo's request formats are not reproduced (receivers must accept freightctl's signed JSON); command, email, filesystem, retention and other actions stay plan items for review; SFTPGo's own path-pattern matching was reproduced from its documented glob semantics for the last segment only. No publication, deployment or inference."
+}

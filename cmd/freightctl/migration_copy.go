@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -340,4 +341,37 @@ func runMigrationImportAccounts(args []string, stdout, stderr io.Writer) error {
 		json.NewEncoder(stdout).Encode(map[string]any{"accounts": summary, "report": *out})
 	}
 	return err
+}
+
+// migration-translate-sftpgo-rules turns SFTPGo upload rules with HTTP POST
+// hooks into notification subscription drafts for the imported accounts.
+// It reads only the dump and writes a new private file; nothing is created
+// until an operator completes a draft and runs notification-subscribe.
+func runMigrationTranslateRules(args []string, stdout, stderr io.Writer) error {
+	f := flag.NewFlagSet("migration-translate-sftpgo-rules", flag.ContinueOnError)
+	f.SetOutput(stderr)
+	dumpFile := f.String("source-file", "", "protected SFTPGo format-17 dump")
+	users := f.String("users", "", "comma-separated imported SFTPGo usernames")
+	targetRoot := f.String("target-root", "", "the account import's --target-root")
+	out := f.String("out", "", "new file for the JSON drafts")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 || *dumpFile == "" || *users == "" || *targetRoot == "" || *out == "" {
+		return migration.ErrImportInput
+	}
+	dump, err := secure.ReadSecret(*dumpFile, 8<<20)
+	if err != nil {
+		return err
+	}
+	defer dump.Close()
+	drafts, err := migration.TranslateSFTPGoNotifications(dump.Bytes, strings.Split(*users, ","), *targetRoot)
+	if err != nil {
+		return err
+	}
+	if _, err = writeResult(*out, drafts); err != nil {
+		return err
+	}
+	io.WriteString(stdout, strconv.Itoa(len(drafts))+" notification drafts written to "+*out+"\n")
+	return nil
 }

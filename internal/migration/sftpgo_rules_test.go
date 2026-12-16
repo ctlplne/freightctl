@@ -1,0 +1,58 @@
+package migration
+
+import (
+	"strings"
+	"testing"
+)
+
+const rulesDump = `{"version":17,
+ "event_actions":[
+  {"name":"hook","type":1,"options":{"http_config":{"endpoint":"https://hooks.example.test:8443/in?x=1","method":"POST","body":"{{.VirtualPath}}","headers":[{"key":"X","value":"y"}]}}},
+  {"name":"get-hook","type":1,"options":{"http_config":{"endpoint":"https://10.0.0.5/get","method":"GET"}}},
+  {"name":"ip-hook","type":1,"options":{"http_config":{"endpoint":"http://10.0.0.5/plain","method":"POST"}}},
+  {"name":"mail","type":3}],
+ "event_rules":[
+  {"name":"csv","status":1,"trigger":1,"conditions":{"fs_events":["upload","download"],"options":{"names":[{"pattern":"acme"}],"fs_paths":[{"pattern":"/invoices/*.csv"}]}},
+   "actions":[{"name":"hook","order":1,"relation_options":{"execute_sync":true}},{"name":"mail","order":2}]},
+  {"name":"all","status":1,"trigger":1,"conditions":{"fs_events":["upload"]},"actions":[{"name":"ip-hook","order":1},{"name":"get-hook","order":2}]},
+  {"name":"deep","status":1,"trigger":1,"conditions":{"fs_events":["upload"],"options":{"fs_paths":[{"pattern":"/in*/x.csv"}]}},"actions":[{"name":"ip-hook","order":1}]},
+  {"name":"off","status":0,"trigger":1,"conditions":{"fs_events":["upload"]},"actions":[{"name":"ip-hook","order":1}]},
+  {"name":"del","status":1,"trigger":1,"conditions":{"fs_events":["delete"]},"actions":[{"name":"ip-hook","order":1}]}]}`
+
+func TestTranslateSFTPGoUploadHooksIntoNotificationDrafts(t *testing.T) {
+	drafts, err := TranslateSFTPGoNotifications([]byte(rulesDump), []string{"globex", "acme"}, "/accounts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, d := range drafts {
+		line := d.SourceAction + " " + d.Disposition + " " + d.Reason
+		if d.Request != nil {
+			line += " " + d.User + " " + d.Request.Folder + " " + d.Request.FilenameRegex + " " + d.Request.Endpoint.Address + "|" + d.Request.Endpoint.ServerName + "|" + d.Request.Endpoint.Path
+			if d.Request.Recursive {
+				line += " recursive"
+			}
+		}
+		got = append(got, line)
+	}
+	want := []string{
+		`/event_rules/0/actions/0 draft_needs_input  acme /accounts/acme/invoices ^.*\.csv$ |hooks.example.test|/in`,
+		`/event_rules/1/actions/0 draft_needs_input  acme /accounts/acme ^.*$ 10.0.0.5:80|10.0.0.5|/plain recursive`,
+		`/event_rules/1/actions/0 draft_needs_input  globex /accounts/globex ^.*$ 10.0.0.5:80|10.0.0.5|/plain recursive`,
+		`/event_rules/1/actions/1 unsupported only_post_hooks_map_to_notifications`,
+		`/event_rules/2/actions/0 unsupported path_pattern_has_no_mapping`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("drafts:\n%s", strings.Join(got, "\n"))
+	}
+	first := drafts[0]
+	joined := strings.Join(first.NotTranslated, "|") + strings.Join(first.NeedsInput, "|")
+	for _, want := range []string{"download", "body template", "custom headers", "synchronous", "endpoint.address", "ca_reference", "secret_reference"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("%q not reported: %s", want, joined)
+		}
+	}
+	if !strings.Contains(strings.Join(drafts[1].NeedsInput, "|"), "must accept HTTPS") {
+		t.Fatal("a clear-text hook was not flagged")
+	}
+}

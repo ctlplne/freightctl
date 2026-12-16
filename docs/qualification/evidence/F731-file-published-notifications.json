@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F731",
+  "observed_at": "2026-12-16",
+  "base_candidate": "06de724",
+  "qualification_claim": false,
+  "scope": "File-published notifications (O-MONITOR, GOAL notifications task, AX05 availability-only notice): migration 118 subscriptions and a transactional outbox, notify-worker with lease, fence, recheck and bounded retries, and pinned, HMAC-SHA256-signed HTTPS POSTs carrying metadata only; CLI notification-subscribe, notification-status, notification-revoke, notify-worker.",
+  "first_failures": [
+    "Migration 118 first used a subquery in a CHECK constraint (not allowed) and then a CASE inside a PL/pgSQL IF condition, which PL/pgSQL cut at the first THEN; the keys check now uses jsonb operators and the CASE is evaluated into a variable.",
+    "The endpoint path check used a regex repeat count of 511; PostgreSQL allows at most 255 ('invalid repetition count'). It is now a length check plus an unbounded character class. The broken 118 had only reached the task-owned development database, which was rolled back to 117 and re-migrated; no committed migration was edited."
+  ],
+  "contract": "Outbox rows only from the definer-rights namespace trigger in the publishing transaction (insert, copy, rename or move of a complete file whose path or file changed; not property/mode changes, uploads in progress or .freightctl working files), matching active subscriptions by folder (direct or recursive), file-name regex and the subscriber's namespace root, under tenant/partner row security; subscriptions need connections_manage+list or admin, an exact event, at most 64 active per partner, revocation only; runtime role has no INSERT/DELETE on the outbox and every change needs the current lease and fence (claim at most 5 minutes) and an exact outcome event; worker rechecks the path still holds the file (superseded) and the subscriber may still list it (suppressed); 2xx delivered, 408/425/429/5xx/no answer retried 5 s x4^n up to 1 h and 8 attempts, other 4xx failed; body schema 1 with notification id, subscription, tenant, partner, view path, file id, size, SHA-256, publication time and attempt; headers Freightctl-Notification-Id and Freightctl-Signature t=<unix>,v1=HMAC-SHA256(secret, t.body); fixed numeric address, pinned CA and server name, no redirects, 30 s timeout, 4 KiB response read.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 (freightctl-postgres-v1) with all 118 migrations; real filesystem custody; freightctl serve-sftp and notify-worker as separate processes; stock OpenSSH sftp/ssh-keygen and LibreSSL openssl; an independent receiver using only Python 3 standard library (http.server, ssl, hmac). No inference.",
+    "journey": "TestFilePublishedNotificationsReachAnIndependentHTTPSReceiver, PASS in 18.6 s: two partners; partner A's operator key enrolled and stock sftp into serve-sftp; A subscribed to /inbox (\\.csv$) and B to its whole root; stock sftp uploaded a.csv, flaky.csv, refuse.csv, notes.txt, sub/b.csv, other/c.csv and d.csv.filepart renamed to d.csv; the long-running notify-worker delivered a.csv, flaky.csv (receiver answered 503 first; delivered as attempt 2) and d.csv with the right tenant, partner, subscription, size and SHA-256, each signature verified by the receiver, no duplicates; refuse.csv failed after one attempt with 400; nothing for notes.txt, sub/b.csv or other/c.csv; partner B's worker found nothing; a file replaced before the worker ran gave superseded then delivered (second contents); the runtime role's insert, settle-without-lease, repoint and delete were refused; after revocation the next upload queued nothing.",
+    "log": {
+      "sha256": "bf7d957dea9e16390a5041917df8bad6ce22bc4299b0b1e5a20004deaada3695",
+      "bytes": 393
+    },
+    "affected": "gofmt and go vet clean; internal/crypto notification unit tests (independent Python HMAC vector, endpoint validation); -race unit tests for internal/store, internal/migration, internal/architecture pass; store and workflow migration/RLS/grant invariant integration tests pass with migration 118. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Only HTTPS POST receivers with a pinned CA; no browser or HTTPS API surface yet (CLI only); the worker runs per subscribing account; the suppressed path (subscriber loses authority) is implemented but not exercised by the journey; no email or message-queue notifications; delivery is at least once by design; development profile on loopback. No publication, deployment or inference."
+}

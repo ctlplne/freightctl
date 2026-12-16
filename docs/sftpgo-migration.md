@@ -245,3 +245,54 @@ Then copy each user's files **with its own new token** into its own root
 (`--target /`), so the account owns them, and compare, cut over and roll
 back as above with that same token. freightctl has no way to give an
 existing file to another account: whoever stores a file owns it.
+
+## Translate upload hooks into notifications
+
+SFTPGo event rules that fire on **upload** and run an **HTTP POST** action
+become [notification](notifications.md) subscription drafts, one per
+imported user the rule covers:
+
+```sh
+freightctl migration-translate-sftpgo-rules --source-file .private/sftpgo-dump.json \
+  --users acme,globex --target-root /accounts --out .private/notification-drafts.json
+```
+
+The command only reads the dump and writes a new private file. A draft's
+`request` is the subscription:
+
+- folder `<target-root>/<user>/<dir>`;
+- file-name regex from the glob in the last segment of the rule's path
+  pattern (`/invoices/*.csv` becomes folder `/accounts/acme/invoices` and
+  regex `^.*\.csv$`);
+- the hook's host name and path.
+
+No path pattern means the user's whole folder, recursively.
+
+`needs_input` lists what only you can supply:
+
+- the receiver's IP address (freightctl never resolves names at send time),
+- its CA,
+- a new signing secret shared with the receiver.
+
+Fill them in, then run `notification-subscribe` with the request.
+
+`not_translated` lists what changes and is never approximated:
+
+- SFTPGo's body template, custom headers, query string and HTTP sign-in
+  (freightctl sends its own signed JSON, so **the receiver must accept
+  that format**);
+- other events in the same rule;
+- protocol, size, group and role conditions;
+- synchronous execution (freightctl notifies after the file is safely
+  stored and never blocks the upload).
+
+Rules it cannot translate are listed as `unsupported` with a reason:
+
+- a glob outside the last path segment;
+- inverse matches;
+- a method other than POST;
+- failure actions.
+
+Disabled rules are skipped. Other action types (commands, email,
+filesystem actions, …) stay in the plan from `migration-plan-sftpgo` for
+review.
