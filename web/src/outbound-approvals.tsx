@@ -105,7 +105,12 @@ export function DispatchDetails({
           <code>{String(e.oftp2.cipher_suite).padStart(2, "0")}</code> (
           {e.oftp2.cipher_suite >= 5 ? "SHA-512" : "SHA-256"}). Receiver
           contract SHA-256{" "}
-          <code>{e.oftp2.receiver_contract.document_sha256}</code>.
+          <code>{e.oftp2.receiver_contract.document_sha256}</code>
+          {e.oftp2.receiver_contract.payload ===
+          "cms-zlib-decompressed-exact-octets"
+            ? ", sent ZLIB-compressed in a CMS envelope that the receiver promises to decompress to exactly the accepted octets"
+            : ""}
+          .
         </p>
       ) : null}
       {e.as4 ? (

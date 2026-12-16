@@ -78,6 +78,18 @@ Create it with `freightctl delivery-create --request-file <file>`.
 - `cipher_suite` is 3 or 4 (SHA-256) or 5 or 6 (SHA-512): it names the hash
   the signed EERP must carry. The file itself is sent unencrypted and
   unsigned inside TLS 1.3 (see Limits).
+- `receiver_contract.payload` is `unstructured-exact-octets` (the accepted
+  octets as they are) or `cms-zlib-decompressed-exact-octets`: freightctl
+  then sends them ZLIB-compressed in a DER CMS CompressedData envelope
+  (SFIDCOMP 1, SFIDENV 1, RFC 5024 §6.4), announcing the envelope's size
+  (SFIDFSIZ) and the original's (SFIDOSIZ), and the receiver promises to
+  unpack exactly the accepted octets. Like vacuum-packing a parcel: less
+  to carry, same goods out of the pack. The envelope is built the same way
+  every time (Go's ZLIB at the default level is deterministic for one
+  toolchain), so freightctl measures it, hashes it and streams it from
+  custody without keeping a packed copy, and every attempt offers the
+  same octets. The signed EERP then hashes the envelope as it travelled
+  (§5.3.13).
 
 When the delivery is created, freightctl mints the virtual file's date
 (`CCYYMMDD`, UTC) and time stamp (`HHMMSS` plus a random 4-digit counter,
@@ -92,7 +104,7 @@ password, EERP certificate and CA sharing a reference; equal pins for the CA
 and the EERP certificate; lower-case or over-long codes; the same code on
 both sides; a dataset with spaces; a description with control characters;
 SHA-1 suites; an impossible date or time; caller-chosen date or time; and
-any receiver promise other than the three above.
+any receiver promise other than those above.
 
 ## What one send does
 
@@ -170,6 +182,11 @@ required, reviewed part of the receiver contract.
  "sha256": "<accepted sha256>", "held_before_resend": true,
  "reconciled": true, "business_acceptance": "unknown"}
 ```
+
+Under the compressed contract the receipt adds `compressed_size_bytes` and
+`compressed_sha256` (the envelope that travelled), and for suites 03/04
+`file_hash` is that envelope's SHA-256; `sha256` and `size_bytes` still name
+the accepted octets.
 
 The receipt means the partner's station received exactly these octets as
 this virtual file and signed for them. It does not mean the partner's
@@ -250,9 +267,11 @@ trust refusals, and the Go, PostgreSQL, browser and CLI definitions.
 
 - Sending only through a direct partner: no clearing centre or routing
   (EERPs whose originator is not the called partner are not acknowledged).
-- No OFTP file services: no CMS file encryption or signing, no file
-  compression, record formats F, V and T, or restart from an offset (stock
-  mendelson offers no restart either). The file travels inside TLS 1.3
+- File services: compression only (F736). No CMS file encryption or
+  signing, record formats F, V and T, or restart from an offset (stock
+  mendelson offers no restart either). A resend after a freightctl
+  toolchain change could pack differently; the EERP hash check then keeps
+  the delivery ambiguous rather than claim it. The file travels inside TLS 1.3
   only. A session cut mid-file can need a new virtual file, as above.
 - No secure authentication (SSIDAUTH), OFTP over plain TCP, X.25 or ISDN.
 - The partner's SSID password is not checked; the partner is authenticated

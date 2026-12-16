@@ -9,6 +9,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -401,6 +402,34 @@ func TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession(t *t
 		t.Fatalf("SHA-512 receipt: %s", settled.Observation)
 	}
 	exactlyOnce(second)
+
+	// 3b. Compressed (receiver contract cms-zlib-decompressed-exact-octets):
+	// freightctl sends the octets ZLIB-compressed in a CMS envelope
+	// (SFIDCOMP 1, SFIDENV 1). Mendelson unpacks it into its inbox as
+	// exactly the accepted octets, and its signed EERP carries the SHA-256
+	// of the envelope as it travelled, which the receipt names.
+	packedContract := contract
+	packedContract.Payload = "cms-zlib-decompressed-exact-octets"
+	packed := bytes.Repeat([]byte("DELFOR;4711;2026-12-04;PART-0815;W52;1200;PCS\r\n"), 60000)
+	d3b := create(packed, request(peer.address, func(r *delivery.OFTP2Request) {
+		r.Dataset, r.ReceiverContract = "PACKED.CSV", packedContract
+	}))
+	approve(d3b)
+	if worked, err = engine.Work(t.Context(), scope, d3b.ID); err != nil || worked.State != "ambiguous" || code(worked) != "oftp2_eerp_pending" {
+		t.Fatalf("compressed send: %+v %v", worked, err)
+	}
+	settled, _ = settle(d3b)
+	layout, err := secure.MeasureCMSCompressed(bytes.NewReader(packed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	envelope, _ := io.ReadAll(secure.CMSCompressedReader(bytes.NewReader(packed), layout))
+	if r = receiptOf(settled); r["file_hash"] != secure.Digest(envelope) || r["compressed_sha256"] != secure.Digest(envelope) ||
+		r["compressed_size_bytes"] != float64(len(envelope)) || len(envelope) >= len(packed)/10 || r["sha256"] != secure.Digest(packed) {
+		t.Fatalf("compressed receipt: %s", settled.Observation)
+	}
+	exactlyOnce(packed)
+	t.Logf("compressed: %d octets sent as a %d-octet CMS envelope; mendelson holds the original once", len(packed), len(envelope))
 
 	// 4. The session is cut after 64 KiB of encrypted bytes. Mendelson
 	// keeps the partial file as a pending transmission, offers no OFTP

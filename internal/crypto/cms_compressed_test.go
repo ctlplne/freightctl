@@ -107,3 +107,38 @@ func TestOpenCMSCompressedRefusesDamagedEnvelopes(t *testing.T) {
 		}
 	}
 }
+
+func TestCMSCompressedWriterRoundTripsThroughTheReader(t *testing.T) {
+	for _, original := range [][]byte{[]byte("x"), bytes.Repeat([]byte("ORDER;4711;PART-0815;12;PCS\r\n"), 40000), randomish(300000)} {
+		layout, err := MeasureCMSCompressed(bytes.NewReader(original))
+		if err != nil {
+			t.Fatal(err)
+		}
+		envelope, err := io.ReadAll(CMSCompressedReader(bytes.NewReader(original), layout))
+		if err != nil || int64(len(envelope)) != layout.Size {
+			t.Fatalf("envelope %d octets, layout %+v: %v", len(envelope), layout, err)
+		}
+		again, _ := io.ReadAll(CMSCompressedReader(bytes.NewReader(original), layout))
+		if !bytes.Equal(envelope, again) {
+			t.Fatal("the same source gave two envelopes")
+		}
+		if got, err := decompress(envelope); err != nil || !bytes.Equal(got, original) {
+			t.Fatalf("round trip: %v", err)
+		}
+		if _, err := io.ReadAll(CMSCompressedReader(bytes.NewReader(append(bytes.Clone(original), 'y')), layout)); !errors.Is(err, ErrCMSCompressedChanged) {
+			t.Fatalf("a changed source streamed: %v", err)
+		}
+	}
+}
+
+func randomish(n int) []byte {
+	out := make([]byte, n)
+	x := uint32(2463534242)
+	for i := range out {
+		x ^= x << 13
+		x ^= x >> 17
+		x ^= x << 5
+		out[i] = byte(x)
+	}
+	return out
+}

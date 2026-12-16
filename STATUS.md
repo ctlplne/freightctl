@@ -5,6 +5,12 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F736](docs/qualification/evidence/F736-oftp2-send-compressed.json) packs
+outgoing parcels too: with the receiver's written promise to unpack them,
+freightctl vacuum-packs an OFTP2 file the same way every time, so it can
+weigh the pack, sign for it and ship it straight from the shelf; mendelson
+unpacked a 2.8 MB file from 8.5 KB.
+
 [F735](docs/qualification/evidence/F735-oftp2-receive-signed.json) checks wax
 seals: a signed OFTP2 file is compared with the partner's known stamp (the
 pinned certificate) after its last octet and before it reaches the shelf;

@@ -81,7 +81,9 @@ export interface OFTP2ReviewEffect {
     document_sha256: string;
     response: "signed-eerp";
     duplicates: "virtual-file-identity";
-    payload: "unstructured-exact-octets";
+    // The accepted octets as sent, or ZLIB-compressed in a CMS envelope the
+    // receiver promises to decompress to exactly them.
+    payload: "unstructured-exact-octets" | "cms-zlib-decompressed-exact-octets";
   };
 }
 export interface AS4ReviewEffect {
@@ -1970,7 +1972,8 @@ function oftp2Effect(o: Record<string, unknown>): DispatchEffect {
     c.schema_version !== 1 ||
     c.response !== "signed-eerp" ||
     c.duplicates !== "virtual-file-identity" ||
-    c.payload !== "unstructured-exact-octets"
+    (c.payload !== "unstructured-exact-octets" &&
+      c.payload !== "cms-zlib-decompressed-exact-octets")
   )
     bad();
   const day = new Date(
@@ -2014,7 +2017,10 @@ function oftp2Effect(o: Record<string, unknown>): DispatchEffect {
         document_sha256: hash(c, "document_sha256"),
         response: "signed-eerp",
         duplicates: "virtual-file-identity",
-        payload: "unstructured-exact-octets",
+        payload:
+          c.payload === "cms-zlib-decompressed-exact-octets"
+            ? "cms-zlib-decompressed-exact-octets"
+            : "unstructured-exact-octets",
       },
     },
   };

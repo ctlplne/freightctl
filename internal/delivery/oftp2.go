@@ -20,6 +20,16 @@ import (
 
 const oftp2Profile = "freightctl-oftp2-send-tls-v1"
 
+// oftp2CompressedPayload is the receiver contract under which freightctl
+// sends the accepted octets ZLIB-compressed in a CMS CompressedData
+// envelope (SFIDCOMP 1, SFIDENV 1; RFC 5024 §6.4) and the receiver promises
+// to decompress them to exactly those octets.
+const oftp2CompressedPayload = "cms-zlib-decompressed-exact-octets"
+
+func (d *OFTP2Definition) compressed() bool {
+	return d.ReceiverContract.Payload == oftp2CompressedPayload
+}
+
 // OFTP2Request is what an operator asks for: the partner station's pinned
 // TLS endpoint and EERP certificate, both OFTP codes, this station's
 // password by reference, the virtual file name and the cipher suite whose
@@ -57,7 +67,7 @@ type OFTP2Definition struct {
 
 func validOFTP2Contract(c store.OFTP2ReceiverContract) bool {
 	return c.Schema == 1 && dispatchHashPattern.MatchString(c.DocumentSHA256) && c.Response == "signed-eerp" &&
-		c.Duplicates == "virtual-file-identity" && c.Payload == "unstructured-exact-octets"
+		c.Duplicates == "virtual-file-identity" && (c.Payload == "unstructured-exact-octets" || c.Payload == oftp2CompressedPayload)
 }
 
 func validOFTP2Description(s string) bool {
@@ -85,7 +95,7 @@ func (d *OFTP2Definition) Valid(source store.File) bool {
 	if d == nil || !d.OFTP2Request.Valid() || source.Size < 0 {
 		return false
 	}
-	sfid := d.sfid(source)
+	sfid := d.sfid(source, 0)
 	_, err := sfid.Marshal()
 	return err == nil && oftp2DatePattern.MatchString(d.Date) && oftp2TimePattern.MatchString(d.Time)
 }
@@ -95,11 +105,16 @@ var (
 	oftp2TimePattern = regexp.MustCompile(`^[0-9]{10}$`)
 )
 
-// sfid is the start-file command every attempt sends.
-func (d *OFTP2Definition) sfid(source store.File) *oftp.SFID {
+// sfid is the start-file command every attempt sends. A compressed file
+// announces its envelope's size and the original's (SFIDOSIZ).
+func (d *OFTP2Definition) sfid(source store.File, envelope int64) *oftp.SFID {
 	blocks := (source.Size + 1023) / 1024
-	return &oftp.SFID{Dataset: d.Dataset, Date: d.Date, Time: d.Time, Destination: d.PartnerCode, Originator: d.StationCode,
+	f := &oftp.SFID{Dataset: d.Dataset, Date: d.Date, Time: d.Time, Destination: d.PartnerCode, Originator: d.StationCode,
 		Format: 'U', FileSize: blocks, OriginalSize: blocks, CipherSuite: d.CipherSuite, SignedEERP: true, Description: d.Description}
+	if d.compressed() {
+		f.FileSize, f.Compression, f.Envelope = (envelope+1023)/1024, 1, 1
+	}
+	return f
 }
 
 // mintOFTP2Identity fixes the virtual file's date and time stamp after the
@@ -128,6 +143,9 @@ type oftp2Outcome struct {
 	FileHash string `json:"file_hash"`
 	EERP     string `json:"eerp_sha256"`
 	Resent   bool   `json:"held_before_resend"`
+	// Compressed contract: the envelope that travelled.
+	EnvelopeSize   int64  `json:"compressed_size_bytes,omitempty"`
+	EnvelopeSHA256 string `json:"compressed_sha256,omitempty"`
 }
 
 func oftp2Receipt(spec *Definition, o oftp2Outcome, reconciled bool) json.RawMessage {
@@ -137,6 +155,9 @@ func oftp2Receipt(spec *Definition, o oftp2Outcome, reconciled bool) json.RawMes
 		"cipher_suite": d.CipherSuite, "file_hash": o.FileHash, "eerp_sha256": o.EERP, "eerp_certificate_sha256": d.EERPPin,
 		"size_bytes": spec.Source.Size, "sha256": spec.Source.SHA256, "held_before_resend": o.Resent, "reconciled": reconciled,
 		"business_acceptance": "unknown"}
+	if d.compressed() {
+		value["compressed_size_bytes"], value["compressed_sha256"] = o.EnvelopeSize, o.EnvelopeSHA256
+	}
 	result, _ := json.Marshal(value)
 	return result
 }
@@ -159,6 +180,18 @@ type oftp2Trust struct {
 	password *secure.Secret
 	eerp     []byte
 	fileHash []byte
+	// Compressed contract: the envelope's layout and SHA-256.
+	layout         secure.CMSCompressedLayout
+	envelopeSHA256 string
+}
+
+// outcome is the receipt's view of what travelled.
+func (t *oftp2Trust) outcome(eerp []byte, resent bool) oftp2Outcome {
+	o := oftp2Outcome{FileHash: hex.EncodeToString(t.fileHash), EERP: secure.Digest(eerp), Resent: resent}
+	if t.envelopeSHA256 != "" {
+		o.EnvelopeSize, o.EnvelopeSHA256 = t.layout.Size, t.envelopeSHA256
+	}
+	return o
 }
 
 func (t *oftp2Trust) close() {
@@ -184,13 +217,29 @@ func loadOFTP2Trust(spec *Definition, source io.ReaderAt) (*oftp2Trust, error) {
 		return nil, err
 	}
 	// The hash a signed EERP must carry: the suite's hash of exactly the
-	// accepted octets, read from custody before the session.
+	// transmitted virtual file (RFC 5024 §5.3.13), read from custody before
+	// the session: the accepted octets, or their compressed envelope.
+	trust := &oftp2Trust{password: password, eerp: eerp}
 	h := secure.OFTPFileHash(d.CipherSuite)
-	if _, err = io.Copy(h, io.NewSectionReader(source, 0, spec.Source.Size)); err != nil {
+	if d.compressed() {
+		if trust.layout, err = secure.MeasureCMSCompressed(io.NewSectionReader(source, 0, spec.Source.Size)); err != nil {
+			password.Close()
+			return nil, err
+		}
+		envelope := secure.CMSCompressedReader(io.NewSectionReader(source, 0, spec.Source.Size), trust.layout)
+		sum := secure.NewDigest()
+		_, err = io.Copy(io.MultiWriter(h, sum), envelope)
+		envelope.Close()
+		trust.envelopeSHA256 = hex.EncodeToString(sum.Sum(nil))
+	} else {
+		_, err = io.Copy(h, io.NewSectionReader(source, 0, spec.Source.Size))
+	}
+	if err != nil {
 		password.Close()
 		return nil, err
 	}
-	return &oftp2Trust{password: password, eerp: eerp, fileHash: h.Sum(nil)}, nil
+	trust.fileHash = h.Sum(nil)
+	return trust, nil
 }
 
 // oftp2Password is the password field of this station's SSID.
@@ -289,8 +338,14 @@ func runOFTP2Session(ctx context.Context, spec *Definition, trust *oftp2Trust, s
 		PartnerPassword: func([]byte) bool { return true }, BufferSize: 4096, Credit: 64, Timeout: 60 * time.Second}
 	var o *oftp.Offer
 	if offer {
-		o = &oftp.Offer{SFID: d.sfid(spec.Source), Units: spec.Source.Size,
-			Data: &guardedOFTP2Source{r: io.NewSectionReader(source, 0, spec.Source.Size), check: check}}
+		var data io.Reader = io.NewSectionReader(source, 0, spec.Source.Size)
+		units := spec.Source.Size
+		if d.compressed() {
+			envelope := secure.CMSCompressedReader(data, trust.layout)
+			defer envelope.Close()
+			data, units = envelope, trust.layout.Size
+		}
+		o = &oftp.Offer{SFID: d.sfid(spec.Source, trust.layout.Size), Units: units, Data: &guardedOFTP2Source{r: data, check: check}}
 	}
 	kept := 0
 	result.outcome, result.err = oftp.Send(ctx, conn, cfg, o, func(ctx context.Context, raw []byte) (bool, error) {
@@ -449,7 +504,7 @@ func (s *Service) workOFTP2(ctx context.Context, scope store.Scope, d *store.Del
 	r := runOFTP2Session(ctx, spec, trust, source, check, true, s.keepOFTP2Response(ctx, scope, id), func(raw []byte) error {
 		var err error
 		succeeded, err = s.transition(ctx, scope, id, owner, fence, "succeeded",
-			oftp2Receipt(spec, oftp2Outcome{FileHash: hex.EncodeToString(trust.fileHash), EERP: secure.Digest(raw)}, false))
+			oftp2Receipt(spec, trust.outcome(raw, false), false))
 		return err
 	})
 	if succeeded != nil {
@@ -483,13 +538,12 @@ func (s *Service) observeOFTP2(ctx context.Context, scope store.Scope, d *store.
 		return nil, err
 	}
 	defer trust.close()
-	fileHash := hex.EncodeToString(trust.fileHash)
 	verdict, eerp, err := s.keptOFTP2Verdict(ctx, scope, spec, trust)
 	if err != nil {
 		return nil, err
 	}
 	if verdict == eerpValid {
-		return oftp2Receipt(spec, oftp2Outcome{FileHash: fileHash, EERP: secure.Digest(eerp)}, true), nil
+		return oftp2Receipt(spec, trust.outcome(eerp, false), true), nil
 	}
 	r := runOFTP2Session(ctx, spec, trust, source, check, true, s.keepOFTP2Response(ctx, scope, d.ID), func([]byte) error { return nil })
 	if r.verdict != eerpValid {
@@ -502,5 +556,5 @@ func (s *Service) observeOFTP2(ctx context.Context, scope store.Scope, d *store.
 		return nil, r.err
 	}
 	resent := r.outcome != nil && r.outcome.Refused != nil && r.outcome.Refused.Reason == oftp.FileDuplicate
-	return oftp2Receipt(spec, oftp2Outcome{FileHash: fileHash, EERP: secure.Digest(r.eerp), Resent: resent}, true), nil
+	return oftp2Receipt(spec, trust.outcome(r.eerp, resent), true), nil
 }

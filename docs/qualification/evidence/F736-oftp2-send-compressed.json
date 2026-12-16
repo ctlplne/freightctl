@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "F736",
+  "observed_at": "2026-12-16",
+  "base_candidate": "f28afb9",
+  "qualification_claim": false,
+  "scope": "OFTP2 send of compressed virtual files (P-OFTP2-SEND): a reviewed receiver contract may promise cms-zlib-decompressed-exact-octets; freightctl then sends the accepted octets ZLIB-compressed in a deterministic DER CMS CompressedData envelope (SFIDCOMP 1, SFIDENV 1, SFIDFSIZ of the envelope, SFIDOSIZ of the original), measured, hashed and streamed from custody without a packed copy; migration 121 extends the definition and receipt checks; the browser review states the compression.",
+  "first_failures": [],
+  "contract": "Envelope: ContentInfo{id-ct-compressedData, [0]{CompressedData{0, {id-alg-zlibCompress}, {id-data, [0]{OCTET STRING ZLIB(default level)}}}}} in DER with definite lengths computed from the measured ZLIB size; a stream whose ZLIB size differs from the measurement fails instead of sending another size. Suites 03/04: the EERP and receipt file_hash are the envelope's SHA-256; 05/06: its SHA-512. Receipt adds compressed_size_bytes and compressed_sha256; sha256 and size_bytes stay the accepted octets. PostgreSQL (migration 121): payload one of unstructured-exact-octets or cms-zlib-decompressed-exact-octets; compressed receipts must carry both envelope fields and, for 03/04, file_hash equal to compressed_sha256.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 121 migrations; real HTTPS API for the independent dispatch review; stock mendelson opensource OFTP2 1.1b53 receive role in a task-owned container over TLS 1.3. No inference.",
+    "journey": "TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession, PASS in 60.1 s: the existing steps (wrong EERP pin ambiguous, 2 MiB suite 04, SHA-512 suite 06, cut session, changed certificate blocked) unchanged, plus step 3b: a 2,820,000-octet file under the compressed contract was reviewed (PostgreSQL definition and expected effect equal to Go's), approved by an independent reviewer and sent as an 8,485-octet CMS envelope; mendelson held exactly the original octets once in its inbox; reconciliation collected mendelson's signed EERP whose hash is the envelope's SHA-256, and the receipt names the envelope's size and SHA-256 and the original's.",
+    "log": {
+      "sha256": "dc2160ec80c275518098693960edd9889fb188ff23904b890b0ef168089b93f6",
+      "bytes": 972
+    },
+    "unit": "internal/crypto TestCMSCompressedWriterRoundTripsThroughTheReader (one octet, repetitive and pseudo-random sources; identical envelopes for the same source; the F734 decoder unpacks each; a changed source refuses to stream).",
+    "affected": "Web typecheck, prettier and 339 browser tests pass and assets rebuilt; gofmt and go vet clean; -race unit tests for internal/delivery, internal/crypto, internal/api and internal/browser pass; store OFTP2 and migration integration tests pass with migration 121. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Compression costs three ZLIB passes per attempt (measure, hash, send); no CMS encryption or signing on send yet; a toolchain change between attempts could change the envelope (the EERP check then keeps the delivery ambiguous); one stock peer. No publication, deployment or inference."
+}

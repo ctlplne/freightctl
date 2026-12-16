@@ -86,7 +86,7 @@ func TestOFTP2DefinitionMintsOneVirtualFileIdentity(t *testing.T) {
 	if o.Time != first {
 		t.Fatal("identity re-minted")
 	}
-	f := o.sfid(source)
+	f := o.sfid(source, 0)
 	if f.FileSize != 3 || f.OriginalSize != 3 || f.Format != 'U' || !f.SignedEERP || f.CipherSuite != 4 || f.Originator != "O0013FREIGHTCTL" || f.Destination != "O0013PARTNER" {
 		t.Fatalf("SFID %+v", f)
 	}
