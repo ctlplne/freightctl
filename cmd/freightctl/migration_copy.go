@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
@@ -278,4 +279,65 @@ func runMigrationRollback(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	return json.NewEncoder(stdout).Encode(map[string]any{"wave_id": w.ID, "state": w.State, "returned": r.Returned, "rolled_back_at": w.RolledBackAt, "report": *out})
+}
+
+// migration-import-sftpgo-accounts gives selected SFTPGo users freightctl
+// accounts rooted at their copied folders, with mapped permissions, new
+// tokens and their SSH keys, and writes what was and was not imported.
+func runMigrationImportAccounts(args []string, stdout, stderr io.Writer) error {
+	f := flag.NewFlagSet("migration-import-sftpgo-accounts", flag.ContinueOnError)
+	f.SetOutput(stderr)
+	tenant := f.String("tenant", "", "tenant UUID")
+	partner := f.String("partner", "", "partner UUID")
+	dsn := f.String("dsn-file", ".private/pg-runtime.dsn", "protected runtime database reference")
+	admin := f.String("admin-dsn-file", ".private/pg-admin.dsn", "protected administrator database reference (SSH key enrollment)")
+	token := f.String("token-file", "", "protected credential of an account manager with write")
+	storage := f.String("storage", ".private/custody", "private custody directory")
+	dumpFile := f.String("source-file", "", "protected SFTPGo format-17 dump")
+	users := f.String("users", "", "comma-separated SFTPGo usernames to import")
+	targetRoot := f.String("target-root", "", "folder under which each user's folder is <target-root>/<username>")
+	tokenDir := f.String("token-dir", "", "private folder for the imported accounts' new tokens")
+	out := f.String("out", "", "new file for the JSON result")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 || *token == "" || *dumpFile == "" || *users == "" || *targetRoot == "" || *tokenDir == "" || *out == "" {
+		return migration.ErrImportInput
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	db, err := store.Open(ctx, *dsn)
+	if err != nil {
+		return err
+	}
+	defer db.Pool.Close()
+	disk, err := custody.Open(*storage)
+	if err != nil {
+		return err
+	}
+	defer disk.Close()
+	credential, err := secure.ReadSecret(*token, 64)
+	if err != nil {
+		return err
+	}
+	scope := store.Scope{Tenant: *tenant, Partner: *partner, TokenHash: secure.Digest(credential.Bytes)}
+	credential.Close()
+	dump, err := secure.ReadSecret(*dumpFile, 8<<20)
+	if err != nil {
+		return err
+	}
+	defer dump.Close()
+	result, err := migration.ImportSFTPGoAccounts(ctx, &custody.Service{DB: db, Disk: disk, MaxFile: 1, MaxStored: 1}, scope, dump.Bytes,
+		migration.ImportOptions{Users: strings.Split(*users, ","), TargetRoot: *targetRoot, TokenDir: *tokenDir, AdminRef: *admin})
+	if result != nil {
+		if _, werr := writeResult(*out, result); werr != nil {
+			return werr
+		}
+		summary := map[string]string{}
+		for _, a := range result.Accounts {
+			summary[a.SourceUser] = a.Outcome
+		}
+		json.NewEncoder(stdout).Encode(map[string]any{"accounts": summary, "report": *out})
+	}
+	return err
 }

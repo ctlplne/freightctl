@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F729",
+  "observed_at": "2026-12-16",
+  "base_candidate": "8cf1192",
+  "qualification_claim": false,
+  "scope": "Account import for J07: migration-import-sftpgo-accounts turns selected users of an SFTPGo format-17 dump into freightctl accounts rooted at <target-root>/<username> with permissions mapped one to one, a new token each and their SSH keys enrolled; files are then copied with each account's own token into its own root (migration 116 allows a wave whose target is the account root), so the partner signs in to freightctl's SFTP with the same key and finds its files.",
+  "first_failures": [
+    "The first mapping collapsed SFTPGo list and download into freightctl read and upload into write; freightctl separates list, read, write and manage_paths, so the imported account was refused realpath. The mapping is now one to one (unit test).",
+    "Files copied by the manager were owned by the manager, so the imported account could read but not write (freightctl has no ownership change by design). Accounts are now imported first and each copies its own files with its own token into its own root; the root folder, which must exist before the account, is created with mode 0770 so the account can work in it. Migration 116 allows a wave target of the account root.",
+    "Migration 115 refused '/' as a wave target; it was already applied to the development database, so migration 116 replaces the check instead of editing 115."
+  ],
+  "contract": "Import: format-17 dump users selected by name; disabled users skipped; root permissions mapped (list->list, download->read, upload/overwrite->write, delete*/rename*/create_dirs->manage_paths, *->all four), anything else listed; per-folder permissions, password, virtual folders, groups, quotas, expiry and filters listed under not_imported; folder <target-root>/<username> created with mode 0770; account id derived from tenant, partner and username; token written once per user into a 0700 folder (kept on a rerun); each authorized-keys line without options and within key policy enrolled with ManageSSHKey (administrator reference plus the account token). Report gives account id, root, permissions, enrolled fingerprints, token file and sftp_login tenant.partner.account.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 (freightctl-postgres-v1) with all 116 migrations; real filesystem custody; stock SFTPGo Community 2.7.6 (digest-pinned, task-owned); stock OpenSSH sftp and ssh-keygen; freightctl serve-sftp as a separate process. No inference.",
+    "journey": "TestMigrationCopiesAndComparesAStockSFTPGoEstate, PASS in 15.1 s through the real CLI: the F727 and F728 steps, then (10) SFTPGo's own dump exported through its admin API; acme imported with root /accounts/acme, permissions list, read, write and manage_paths and its ssh-keygen key enrolled, an absent user reported not_in_dump; the same import again changed nothing (already_imported, same account id); the imported account copied its files into its own root with its own token; freightctl serve-sftp then accepted stock sftp signing in as the reported login with the same key the user had at SFTPGo, listed the migrated folder, returned the 2.4 MB binary byte for byte and accepted a new upload into the migrated folder.",
+    "log": {
+      "sha256": "9963b2f1d255ed051033237d7b14e06545e148d78b9e452ff44be999a34aae56",
+      "bytes": 357
+    },
+    "unit": "internal/migration: permission mapping one to one, unsupported permissions noted, nothing widened.",
+    "affected": "gofmt and go vet clean; -race unit tests for internal/migration, internal/store and internal/architecture pass; store migration tests pass with migration 116. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "The SFTP login name changes (tenant.partner.account), so partners must update their username; passwords, per-folder permissions, virtual folders, groups, quotas, expiry and filters are reported, not migrated; event rules are planned (migration-plan-sftpgo) but not translated into workflows; no browser surface; development profile (loopback). Stock SFTPGo 2.7.6 only. No publication, deployment or inference."
+}

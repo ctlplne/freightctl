@@ -5,6 +5,12 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F729](docs/qualification/evidence/F729-sftpgo-account-import.json) moves the
+people too ([accounts](docs/sftpgo-migration.md#import-accounts-first-then-copy-as-each-account)):
+each SFTPGo user gets new house keys that open the same rooms as before and no
+more, its files are carried in by that account so they are its own, and the
+partner signed in to freightctl with the very key it used at SFTPGo.
+
 [F728](docs/qualification/evidence/F728-migration-cutover-rollback.json) adds
 controlled [cut-over and rollback](docs/sftpgo-migration.md#cut-over-and-roll-back):
 a wave goes into effect only when the walk-through finds the old room and the

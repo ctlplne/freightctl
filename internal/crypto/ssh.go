@@ -323,3 +323,20 @@ func ServeSFTP(ctx context.Context, listener net.Listener, options SSHOptions, a
 		}(connection)
 	}
 }
+
+// ParseSSHAuthorizedKey reads exactly one public key in authorized-keys
+// form, as an incumbent server exports it. Options (forced commands, source
+// restrictions) are refused: they would be policy carried in from outside.
+func ParseSSHAuthorizedKey(line []byte) (SSHPublic, error) {
+	if len(line) < 1 || len(line) > 16384 {
+		return SSHPublic{}, errors.New("SSH public key exceeds its bound")
+	}
+	key, _, options, rest, err := ssh.ParseAuthorizedKey(line)
+	if err != nil || len(options) != 0 || len(bytes.TrimSpace(rest)) != 0 {
+		return SSHPublic{}, errors.New("one SSH public key without options is required")
+	}
+	if err = publicPolicy(key); err != nil {
+		return SSHPublic{}, err
+	}
+	return SSHPublic{Wire: key.Marshal(), Fingerprint: ssh.FingerprintSHA256(key)}, nil
+}

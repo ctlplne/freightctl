@@ -370,3 +370,14 @@ func (t *Transaction) changeAccount(ctx context.Context, key string, c AccountCo
 func sameExpiry(a, b *time.Time) bool {
 	return a == nil && b == nil || a != nil && b != nil && a.Equal(*b)
 }
+
+// AccountIDFor derives a stable account id from a name, so a repeated
+// import creates the same account instead of a second one.
+func AccountIDFor(name string) string {
+	h := secure.Digest([]byte("freightctl-derived-account\x00" + name))
+	b := []byte(h[:32])
+	b[12] = '8'                                                    // version 8: application-defined
+	b[16] = "89ab"[strings.IndexByte("0123456789abcdef", b[16])%4] // RFC 9562 variant
+	s := string(b)
+	return s[:8] + "-" + s[8:12] + "-" + s[12:16] + "-" + s[16:20] + "-" + s[20:]
+}

@@ -74,7 +74,9 @@ var ErrCopyInput = errors.New("estate copy needs a valid SFTP source, an absolut
 
 func (o CopyOptions) valid() bool {
 	target, err := vpath.Canonical(o.Target)
-	return store.ValidID(o.Wave) && err == nil && target == o.Target && target != "/" && !vpath.ControlPath(target) &&
+	// "/" is the account's own root: an imported account copies its files
+	// there with its own credential, so it owns them.
+	return store.ValidID(o.Wave) && err == nil && target == o.Target && (target == "/" || !vpath.ControlPath(target)) &&
 		o.MaxFiles >= 1 && o.MaxFiles <= 100000 && o.MaxBytes >= 1
 }
 
@@ -243,8 +245,8 @@ func Copy(ctx context.Context, svc *custody.Service, scope store.Scope, src SFTP
 	}
 	m := &Manifest{Schema: 1, Wave: o.Wave, Address: src.Destination.Address, User: src.Destination.User, HostPin: src.Destination.Host.Fingerprint,
 		Root: src.Root, Target: o.Target, Items: []Item{}}
-	// The target and any missing folders above it.
-	for i, folder := 1, ""; i <= len(strings.Split(strings.TrimPrefix(o.Target, "/"), "/")); i++ {
+	// The target and any missing folders above it (none for the root).
+	for i, folder := 1, ""; o.Target != "/" && i <= len(strings.Split(strings.TrimPrefix(o.Target, "/"), "/")); i++ {
 		folder = "/" + strings.Join(strings.Split(strings.TrimPrefix(o.Target, "/"), "/")[:i], "/")
 		if _, err = svc.MakeDirectoryIfAbsent(ctx, scope, "migrate-dir:"+secure.Digest([]byte(o.Wave+"\n"+folder)), folder); err != nil && !errors.Is(err, store.ErrExists) {
 			return nil, err

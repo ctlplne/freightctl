@@ -166,8 +166,7 @@ The comparison re-reads every regular source file and names each one:
 | `gone_from_source` | A copied file the source no longer has | Decide whether the copy should stay |
 | `not_copied` | Listed but refused or deferred | Resolve the refusal |
 
-Copying needs a write credential for the target. Accounts, credentials and
-rules are not imported yet.
+Copying needs a write credential for the target.
 
 ## Cut over and roll back
 
@@ -201,3 +200,40 @@ Like moving house room by room: the walk-through must find both rooms
 identical before you start living in the new one, and moving back carries
 only what you brought in since, never throwing out anything still in the
 old house.
+
+## Import accounts first, then copy as each account
+
+Import gives each selected SFTPGo user a freightctl account that opens the
+same rooms its old key did, and no more:
+
+```sh
+freightctl migration-import-sftpgo-accounts --tenant "$tenant_id" --partner "$partner_id" \
+  --token-file .private/manager.token --admin-dsn-file .private/pg-admin.dsn \
+  --source-file .private/sftpgo-dump.json --users acme,globex \
+  --target-root /accounts --token-dir .private/imported --out .private/import.json
+```
+
+- Each user's root is `<target-root>/<username>`, created with mode 0770 so
+  the account (which did not exist yet when its folder was made) can work in
+  it and owns everything it creates there.
+- Root permissions map one to one: `list` to list, `download` to read,
+  `upload` and `overwrite` to write, and creating, renaming or deleting
+  entries to `manage_paths`; `*` is all four. A permission with no
+  equivalent (`chmod`, `chown`, `create_symlinks`, …) is listed, never
+  widened into something else.
+- Each SSH public key is enrolled for the new account (keys outside
+  freightctl's key policy, or with authorized-keys options, are listed and
+  skipped). The partner keeps signing in with the same key; its SFTP login
+  becomes `<tenant>.<partner>.<account>` (in the report as `sftp_login`).
+- Each account gets a new 64-character token in `--token-dir` (a new 0700
+  folder). Passwords are never migrated.
+- Disabled users are skipped. Per-folder permissions below the root,
+  virtual folders, groups, quotas, expiry dates and filters are listed under
+  `not_imported` for review.
+- Running the import again finds the same accounts (derived ids) and keys and
+  changes nothing.
+
+Then copy each user's files **with its own new token** into its own root
+(`--target /`), so the account owns them, and compare, cut over and roll
+back as above with that same token. freightctl has no way to give an
+existing file to another account: whoever stores a file owns it.

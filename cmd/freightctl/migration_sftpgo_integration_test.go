@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -410,5 +411,111 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 		tx.Tx.Exec(ctx, "ROLLBACK TO SAVEPOINT forge")
 	}
 	tx.Tx.Rollback(ctx)
-	fmt.Fprintf(os.Stderr, "estate copied: %d files, %d bytes; delta %d; cut over and rolled back with %d returned\n", m.Copied, m.Bytes, delta.Copied, rolled.Returned)
+	// 10. Accounts: SFTPGo's own dump is exported through its admin API, and
+	// user acme becomes a freightctl account rooted where its files were
+	// copied, with its SSH key. The same stock sftp and key sign in to
+	// freightctl, read a migrated file and send a new one.
+	dreq, _ := http.NewRequestWithContext(ctx, "GET", api+"/dumpdata?output-data=1", nil)
+	dreq.Header.Set("Authorization", "Bearer "+bearer)
+	dresp, err := http.DefaultClient.Do(dreq)
+	if err != nil || dresp.StatusCode != http.StatusOK {
+		t.Fatalf("SFTPGo dump: %v", err)
+	}
+	dumpRaw, _ := io.ReadAll(io.LimitReader(dresp.Body, 8<<20))
+	dresp.Body.Close()
+	if err = os.WriteFile(path("sftpgo-dump.json"), dumpRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	importArgs := func(out string) []string {
+		return []string{"migration-import-sftpgo-accounts", "--tenant", scope.Tenant, "--partner", scope.Partner, "--dsn-file", runtimeRef, "--admin-dsn-file", adminRef,
+			"--token-file", tokenFile, "--storage", storage, "--source-file", path("sftpgo-dump.json"), "--users", "acme,ghost",
+			"--target-root", "/accounts", "--token-dir", path("imported-tokens"), "--out", path(out)}
+	}
+	if out, err := exec.CommandContext(ctx, binary, importArgs("import-1.json")...).CombinedOutput(); err != nil {
+		t.Fatalf("import: %v %s", err, out)
+	}
+	var imported migration.AccountImport
+	readJSON("import-1.json", &imported)
+	byUser := map[string]migration.ImportedAccount{}
+	for _, a := range imported.Accounts {
+		byUser[a.SourceUser] = a
+	}
+	acme := byUser["acme"]
+	if acme.Outcome != "imported" || acme.Root != "/accounts/acme" || strings.Join(acme.Permissions, ",") != "list,read,write,manage_paths" || len(acme.Keys) != 1 ||
+		acme.Keys[0] != fingerprint || byUser["ghost"].Outcome != "not_in_dump" {
+		t.Fatalf("import: %+v", imported.Accounts)
+	}
+	if out, err := exec.CommandContext(ctx, binary, importArgs("import-2.json")...).CombinedOutput(); err != nil {
+		t.Fatalf("import again: %v %s", err, out)
+	}
+	var again2 migration.AccountImport
+	readJSON("import-2.json", &again2)
+	for _, a := range again2.Accounts {
+		if a.SourceUser == "acme" && (a.Outcome != "already_imported" || a.AccountID != acme.AccountID) {
+			t.Fatalf("a repeated import changed the account: %+v", a)
+		}
+	}
+	// Accounts first, then files: the imported account copies its own files
+	// into its own root with its own credential, so it owns them.
+	accountWave := secure.NewID()
+	if out, err := exec.CommandContext(ctx, binary, "migration-copy-sftp", "--tenant", scope.Tenant, "--partner", scope.Partner, "--dsn-file", runtimeRef,
+		"--token-file", acme.TokenFile, "--storage", storage, "--source-file", path("source.json"), "--max-file-bytes", "8388608",
+		"--wave", accountWave, "--target", "/", "--out", path("manifest-account.json")).CombinedOutput(); err != nil {
+		t.Fatalf("copy as the imported account: %v %s", err, out)
+	}
+	var accountCopy migration.Manifest
+	readJSON("manifest-account.json", &accountCopy)
+	if accountCopy.Copied < 4 {
+		t.Fatalf("the imported account's copy: %+v", accountCopy)
+	}
+	hostKeyFile := path("freightctl-host")
+	if out, err := exec.CommandContext(ctx, binary, "ssh-host-keygen", "--ssh-host-key-file", hostKeyFile).CombinedOutput(); err != nil {
+		t.Fatalf("host key: %v %s", err, out)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sftpListen := ln.Addr().String()
+	ln.Close()
+	daemon := exec.Command(binary, "serve-sftp", "--dsn-file", runtimeRef, "--storage", storage, "--listen", sftpListen, "--ssh-host-key-file", hostKeyFile,
+		"--max-file-bytes", "8388608", "--max-stored-bytes", "1073741824")
+	daemonLog, _ := os.Create(path("serve-sftp.log"))
+	daemon.Stdout, daemon.Stderr = daemonLog, daemonLog
+	if err = daemon.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { daemon.Process.Kill(); daemon.Wait() })
+	for i := 0; ; i++ {
+		if c, err := net.Dial("tcp", sftpListen); err == nil {
+			c.Close()
+			break
+		}
+		if i > 100 {
+			log, _ := os.ReadFile(path("serve-sftp.log"))
+			t.Fatalf("serve-sftp did not listen: %s", log)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	freightHost, _ := os.ReadFile(hostKeyFile + ".pub")
+	_, fport, _ := strings.Cut(sftpListen, ":")
+	os.WriteFile(path("known_hosts_freightctl"), []byte("[127.0.0.1]:"+fport+" "+string(freightHost)), 0o600)
+	os.WriteFile(path("local/2027-02.csv"), []byte("invoice;amount\n4001;1.00\n"), 0o600)
+	os.WriteFile(path("batch-freightctl"), []byte("ls invoices\nget invoices/scan.bin "+path("from-freightctl.bin")+"\nput "+path("local/2027-02.csv")+" invoices/2027-02.csv\n"), 0o600)
+	sout, err := exec.CommandContext(ctx, "sftp", "-q", "-b", path("batch-freightctl"), "-i", path("client"), "-P", fport,
+		"-o", "UserKnownHostsFile="+path("known_hosts_freightctl"), "-o", "StrictHostKeyChecking=yes", "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
+		acme.Login+"@127.0.0.1").CombinedOutput()
+	if err != nil || !strings.Contains(string(sout), "2026-11.csv") {
+		log, _ := os.ReadFile(path("serve-sftp.log"))
+		t.Fatalf("stock sftp into freightctl with the migrated key: %v %s\n%s", err, sout, log)
+	}
+	if got, _ := os.ReadFile(path("from-freightctl.bin")); !bytes.Equal(got, files["invoices/scan.bin"]) {
+		t.Fatal("the migrated file read through freightctl's SFTP differs")
+	}
+	if _, f, err := service.DownloadPath(ctx, scope, "/accounts/acme/invoices/2027-02.csv"); err != nil {
+		t.Fatalf("the file sent through freightctl's SFTP is not in the migrated folder: %v", err)
+	} else {
+		f.Close()
+	}
+	fmt.Fprintf(os.Stderr, "estate copied: %d files, %d bytes; delta %d; cut over and rolled back with %d returned; account %s signed in with its migrated key\n", m.Copied, m.Bytes, delta.Copied, rolled.Returned, acme.AccountID)
 }

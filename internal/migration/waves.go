@@ -112,7 +112,7 @@ func RollBack(ctx context.Context, svc *custody.Service, scope store.Scope, src 
 	}
 	r := &Rollback{Schema: 1, Wave: m.Wave, Files: []Returned{}}
 	for _, e := range files {
-		rel := strings.TrimPrefix(e.Path, m.Target+"/")
+		rel := strings.TrimPrefix(e.Path, strings.TrimSuffix(m.Target, "/")+"/")
 		ret := Returned{Path: rel, Size: e.Size}
 		if it, ok := copied[e.Path]; ok {
 			if it.FileID == e.FileID {
