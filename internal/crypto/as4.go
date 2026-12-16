@@ -725,7 +725,7 @@ func as4UnsignedError(envelope []byte, messageID string) ([]string, bool) {
 		return nil, false
 	}
 	signal := as4Only(as4Only(as4Only(doc.Root(), as4SOAP, "Header"), as4EB, "Messaging"), as4EB, "SignalMessage")
-	if signal == nil || as4Only(signal, as4EB, "Error") == nil {
+	if !as4HasError(signal) {
 		return nil, false
 	}
 	ref := as4Text(as4Only(as4Only(signal, as4EB, "MessageInfo"), as4EB, "RefToMessageId"))
@@ -738,6 +738,20 @@ func as4UnsignedError(envelope []byte, messageID string) ([]string, bool) {
 		return nil, false
 	}
 	return as4ErrorCodes(signal), true
+}
+
+// as4HasError reports whether a signal carries one or more eb:Error
+// elements (an MSH may report several faults of one message unit).
+func as4HasError(signal *etree.Element) bool {
+	if signal == nil {
+		return false
+	}
+	for _, c := range signal.ChildElements() {
+		if as4Is(c, as4EB, "Error") {
+			return true
+		}
+	}
+	return false
 }
 
 func as4ErrorCodes(signal *etree.Element) []string {

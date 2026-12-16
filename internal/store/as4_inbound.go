@@ -22,6 +22,15 @@ const AS4ReceiveProfile = "freightctl-as4-receive-push-signed-nrr-v1"
 // holds the decompressed bytes, whose digest is stored_sha256.
 const AS4ReceiveGzipProfile = "freightctl-as4-receive-push-signed-gzip-nrr-v1"
 
+// AS4PullProfile and AS4PullGzipProfile are the same checks for a message
+// freightctl collected with a signed PullRequest; the binding then names
+// the message partition channel (MPC) it was pulled from, and the receipt
+// travels back to the partner as a separate signal.
+const (
+	AS4PullProfile     = "freightctl-as4-receive-pull-signed-nrr-v1"
+	AS4PullGzipProfile = "freightctl-as4-receive-pull-signed-gzip-nrr-v1"
+)
+
 // AS4InboundBinding is what one inbound message means: who sent what to
 // whom under which agreement, the exact payload digest the sender signed,
 // the pinned certificates and where the file is published. It excludes
@@ -46,11 +55,23 @@ type AS4InboundBinding struct {
 	// attachment is staged.
 	Compression  string `json:"compression_type,omitempty"`
 	StoredSHA256 string `json:"stored_sha256,omitempty"`
-	SenderPin    string `json:"sender_certificate_sha256"`
-	ReceiptPin   string `json:"receipt_certificate_sha256"`
-	Target       string `json:"virtual_path"`
-	StorageID    string `json:"storage_id"`
-	Authority    int64  `json:"authority_revision"`
+	// MPC is set only under the pull profiles.
+	MPC        string `json:"mpc,omitempty"`
+	SenderPin  string `json:"sender_certificate_sha256"`
+	ReceiptPin string `json:"receipt_certificate_sha256"`
+	Target     string `json:"virtual_path"`
+	StorageID  string `json:"storage_id"`
+	Authority  int64  `json:"authority_revision"`
+}
+
+// Gzip reports whether the binding is one of the compressed profiles.
+func (b AS4InboundBinding) Gzip() bool {
+	return b.Profile == AS4ReceiveGzipProfile || b.Profile == AS4PullGzipProfile
+}
+
+// Pulled reports whether the binding is one of the pull profiles.
+func (b AS4InboundBinding) Pulled() bool {
+	return b.Profile == AS4PullProfile || b.Profile == AS4PullGzipProfile
 }
 
 // Key names the message by its sender, recipient and message id: the

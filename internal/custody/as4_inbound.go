@@ -45,15 +45,20 @@ var ErrDecompression = errors.New("AS4 payload does not decompress within the fi
 
 func validAS4InboundBinding(b store.AS4InboundBinding, actor string) bool {
 	target, err := vpath.Canonical(b.Target)
-	profile := b.Profile == store.AS4ReceiveProfile && b.Compression == "" && b.StoredSHA256 == "" ||
-		b.Profile == store.AS4ReceiveGzipProfile && b.Compression == secure.AS4Gzip && (b.StoredSHA256 == "" || digestPattern.MatchString(b.StoredSHA256))
+	plain := b.Profile == store.AS4ReceiveProfile || b.Profile == store.AS4PullProfile
+	profile := plain && b.Compression == "" && b.StoredSHA256 == "" ||
+		b.Gzip() && b.Compression == secure.AS4Gzip && (b.StoredSHA256 == "" || digestPattern.MatchString(b.StoredSHA256))
+	// A pulled message names its channel; a pushed one names none.
+	if b.Pulled() != (b.MPC != "") || b.MPC != "" && !secure.ValidAS4Token(b.MPC) {
+		return false
+	}
 	return err == nil && target == b.Target && target != "/" && !vpath.ControlPath(target) && store.ValidID(actor) &&
 		profile && digestPattern.MatchString(b.PayloadSHA256) && b.Authority > 0
 }
 
 // storedSHA256 is the digest the stored file must have.
 func storedSHA256(b store.AS4InboundBinding) string {
-	if b.Profile == store.AS4ReceiveGzipProfile {
+	if b.Gzip() {
 		return b.StoredSHA256
 	}
 	return b.PayloadSHA256
@@ -118,7 +123,7 @@ func (s *Service) StageAS4Attachment(ctx context.Context, scope store.Scope, act
 		stored := secure.NewDigest()
 		var n int64
 		var err error
-		if b.Profile == store.AS4ReceiveGzipProfile {
+		if b.Gzip() {
 			n, err = gunzipAS4(io.MultiWriter(w, stored), io.TeeReader(attachment, signed), bound)
 			if errors.Is(err, ErrDecompression) {
 				// Genuine signed bytes that do not unpack are a

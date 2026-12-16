@@ -32,10 +32,96 @@
 #     receipt and error notifications written to data/msg_in;
 #   - the stock workers polling every 2 seconds instead of 10 to 30.
 #
+# With FREIGHTCTL_PEER_ROLE=pull it is the sending partner that holds
+# messages on a channel for freightctl to pull:
+#
+#   - a new RSA-3072 signing key for the partner (certificate printed
+#     between markers) and one for a stranger;
+#   - freightctl's AS4 certificate (FREIGHTCTL_RECEIPT_PEM), which signs its
+#     PullRequests and receipts, trusted and named as the only key allowed
+#     to pull the channel FREIGHTCTL_MPC;
+#   - one-way/pull P-Modes (partner/Deliver, stranger/Deliver and
+#     partner/Deliver with AS4 compression) whose signed user messages wait
+#     on that channel, reception awareness (offered again after 5 seconds
+#     without a receipt, up to 3 times) and receipt and error notifications
+#     written to data/msg_in;
+#   - the stock workers polling every 2 seconds instead of 10 to 30.
+#
 # Messages are submitted the stock way: a payload and a message metadata
 # (.mmd) document in data/msg_out.
 set -eu
 cd /opt/holodeckb2b
+if [ "${FREIGHTCTL_PEER_ROLE:-receiver}" = pull ]; then
+  : "${FREIGHTCTL_RECEIPT_PEM:?}" "${FREIGHTCTL_MPC:?}"
+  rm -f repository/certs/*.jks repository/pmodes/*.xml data/msg_out/* 2>/dev/null || true
+  for who in partner stranger; do
+    keytool -genkeypair -storetype JKS -alias freightctl-$who -keyalg RSA -keysize 3072 -sigalg SHA256withRSA -dname CN=freightctl-$who \
+      -validity 2 -ext KeyUsage=digitalSignature -keystore repository/certs/privatekeys.jks -storepass secrets -keypass ${who}pw >/dev/null 2>&1
+  done
+  echo freightctl-partner-certificate-begin
+  keytool -exportcert -rfc -alias freightctl-partner -keystore repository/certs/privatekeys.jks -storepass secrets 2>/dev/null
+  echo freightctl-partner-certificate-end
+  printf '%s\n' "$FREIGHTCTL_RECEIPT_PEM" > /tmp/puller.pem
+  keytool -importcert -noprompt -storetype JKS -alias freightctl-puller -file /tmp/puller.pem -keystore repository/certs/trustedcerts.jks -storepass trusted >/dev/null 2>&1
+  keytool -importcert -noprompt -storetype JKS -alias freightctl-puller -file /tmp/puller.pem -keystore repository/certs/partnerkeys.jks -storepass nosecrets >/dev/null 2>&1
+  sed -i -e 's/interval="10"/interval="2"/g' -e 's/interval="30"/interval="2"/g' conf/workers.xml
+  pmode() {
+    cat > repository/pmodes/$1.xml <<PMODE
+<?xml version="1.0" encoding="UTF-8"?>
+<PMode xmlns="http://holodeck-b2b.org/schemas/2014/10/pmode">
+    <id>$1</id>
+    <mep>http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/oneWay</mep>
+    <mepBinding>http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/pull</mepBinding>
+    <Initiator>
+        <PartyId>urn:freightctl:acme</PartyId>
+        <Role>Receiver</Role>
+    </Initiator>
+    <Responder>
+        <PartyId>urn:partner:sender</PartyId>
+        <Role>Sender</Role>
+        <SecurityConfiguration>
+            <Signing>
+                <KeystoreAlias password="$3">$2</KeystoreAlias>
+                <KeyReferenceMethod>BSTReference</KeyReferenceMethod>
+                <Algorithm>http://www.w3.org/2001/04/xmldsig-more#rsa-sha256</Algorithm>
+                <HashFunction>http://www.w3.org/2001/04/xmlenc#sha256</HashFunction>
+            </Signing>
+        </SecurityConfiguration>
+    </Responder>
+    <Agreement><name>urn:agreement:invoices</name></Agreement>
+    <Leg>
+        <Receipt><NotifyReceiptToBusinessApplication>true</NotifyReceiptToBusinessApplication></Receipt>
+        <ReceptionAwareness><MaxRetries>3</MaxRetries><RetryInterval>5</RetryInterval></ReceptionAwareness>
+        <DefaultDelivery>
+            <DeliveryMethod>org.holodeckb2b.backend.file.NotifyAndDeliverOperation</DeliveryMethod>
+            <Parameter><name>format</name><value>ebms</value></Parameter>
+            <Parameter><name>deliveryDirectory</name><value>data/msg_in</value></Parameter>
+        </DefaultDelivery>
+        <PullRequestFlow>
+            <Mpc>$FREIGHTCTL_MPC</Mpc>
+            <SecurityConfiguration>
+                <Signing><KeystoreAlias>freightctl-puller</KeystoreAlias></Signing>
+            </SecurityConfiguration>
+        </PullRequestFlow>
+        <UserMessageFlow>
+            <BusinessInfo>
+                <Action>Deliver</Action>
+                <Mpc>$FREIGHTCTL_MPC</Mpc>
+                <Service><name>Invoices</name><type>urn:services</type></Service>
+            </BusinessInfo>
+            <ErrorHandling><NotifyErrorToBusinessApplication>true</NotifyErrorToBusinessApplication></ErrorHandling>${4:-}
+        </UserMessageFlow>
+    </Leg>
+</PMode>
+PMODE
+  }
+  pmode freightctl-pull freightctl-partner partnerpw
+  pmode freightctl-pull-stranger freightctl-stranger strangerpw
+  pmode freightctl-pull-gzip freightctl-partner partnerpw \
+    '<PayloadProfile><UseAS4Compression>true</UseAS4Compression></PayloadProfile>'
+  mkdir -p data/payloads
+  exec sh bin/startServer.sh
+fi
 if [ "${FREIGHTCTL_PEER_ROLE:-receiver}" = sender ]; then
   : "${FREIGHTCTL_RECEIPT_PEM:?}" "${FREIGHTCTL_TLS_CA_PEM:?}" "${FREIGHTCTL_RECEIVER_URL:?}"
   rm -f repository/certs/*.jks repository/pmodes/*.xml data/msg_out/* 2>/dev/null || true

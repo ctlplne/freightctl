@@ -191,6 +191,67 @@ receipt certificate so its access point can verify receipts. If the
 account loses `write` or is revoked, every new message gets a 503 and
 nothing is stored; the access point keeps retrying until its own limit.
 
+## Pulling from a partner
+
+Some partners do not push: they keep messages for you on a **message
+partition channel** (MPC), and you collect them. That is collecting
+registered post from the partner's counter instead of waiting for the
+postman. The clerk's checks do not change; only who walks to whom does.
+
+Add a `pull` block to the same agreement file:
+
+```json
+"pull": {
+  "destination": {
+    "address": "203.0.113.20:443",
+    "server_name": "as4.partner.example",
+    "path": "/holodeckb2b/as4",
+    "ca_reference": "/etc/freightctl/partner-as4-ca.pem",
+    "ca_sha256": "<sha256 of that CA file>"
+  },
+  "mpc": "urn:freightctl:mpc:acme"
+}
+```
+
+Then run:
+
+```sh
+freightctl as4-pull --tenant "$tenant_id" --partner "$partner_id" \
+  --dsn-file .private/pg-runtime.dsn --token-file .private/as4-writer.token \
+  --storage .private/custody --request-file .private/as4-receiver.json --interval 30s
+```
+
+Each round:
+
+1. **Ask.** freightctl signs an ebMS `PullRequest` for the channel with the
+   agreement's receipt key (the same key that signs receipts) and posts it
+   over TLS 1.3 to the numeric address, trusting only the pinned CA for
+   `server_name`. The partner's MSH authorises the pull by that signature:
+   only the holder of freightctl's key can empty freightctl's channel.
+2. **Take.** If something waits, the answer is the signed user message.
+   It passes every check a pushed message passes (pinned signer, agreement,
+   exact signed attachment digest, compression) and must also sit on
+   exactly the configured channel. It is stored, or recognised as a resend,
+   exactly as above. Its record uses the profile
+   `freightctl-as4-receive-pull-signed-nrr-v1` (or `…-pull-signed-gzip-nrr-v1`)
+   and names the channel in `mpc`; migration 113 requires a pulled record to
+   name its channel and a pushed one to name none.
+3. **Answer.** The signed receipt (or the ebMS refusal) goes back as a
+   separate POST to the same endpoint (the ebMS callback pattern), after the
+   record committed.
+
+| What happened | `as4-pull` reports | What follows |
+| --- | --- | --- |
+| Nothing waiting (`EBMS:0006`) | `empty` | Waits `--interval`, then asks again |
+| New message stored, receipt taken | `received`, `answer_delivered: true` | Asks again at once |
+| Receipt post failed or was refused | `received`, `answer_delivered: false` | The partner offers the message again after its retry interval; the next pull answers `duplicate` with a new receipt and keeps nothing new |
+| Message failed a check | `refused` with the ebMS `code` | Nothing kept; the refusal is sent back. A message whose seal failed is refused without naming it (freightctl never echoes an unauthenticated id), so the partner may answer with its own error and offer it again until its retries run out |
+| The partner refused the pull (`EBMS:0101`, a SOAP Fault, …) | `error_signal` with the partner's codes | Nothing collected |
+| Database, storage, key or authority unavailable | `unavailable` | Nothing committed or answered; the partner offers it again |
+
+`--once` stops at the first empty or failed answer; `--max-messages` bounds
+one run. Each result is one JSON line on standard output.
+
 ## Proven so far
 
 `TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends` (tags
@@ -216,6 +277,20 @@ trailing-byte members, non-gzip bytes, gzip bytes changed after signing
 stock curl: exact bytes, two different receipts for a resend, and a refused
 action; a bad agreement file stops the command before it listens.
 
+`TestAS4PullFromStockHolodeckWithCallbackReceiptsAndReofferedMessages`
+(tags `integration as4peer`) pulls from stock Holodeck B2B 8.1.1 behind
+stock nginx TLS 1.3, with one-way/pull P-Modes that authorise only
+freightctl's signing certificate for the channel: an empty channel; a mixed
+CRLF/LF CSV pulled, stored as exact bytes under the pull profile with its
+channel, and its callback receipt accepted by Holodeck; an 8 MiB message
+whose receipt connection is cut, stored once, offered again by Holodeck's
+reception awareness and answered as a duplicate with a second receipt; a
+Holodeck-compressed message unwrapped under the compressed pull profile; a
+message signed by a key freightctl does not pin refused with `EBMS:0101`
+and nothing kept; and a pull signed by a key Holodeck does not authorise,
+answered `EBMS:0101` with nothing collected, before the authorised pull
+collects the waiting message.
+
 Build the peer with
 `docker build --tag freightctl-as4-peer:holodeck-8.1.1 scripts/peers/holodeck`
 and run the journey with the PostgreSQL references and `openssl` on the
@@ -223,8 +298,10 @@ path.
 
 ## Not yet
 
-- Pull: a partner pulling messages from freightctl, or freightctl pulling
-  from a partner's MPC.
+- Pull response: a partner pulling messages from freightctl (freightctl
+  pulls from a partner's MPC; the reverse is not built).
+- Receipts bundled with the next PullRequest (freightctl sends them as a
+  separate callback), and pull authorisation by username token.
 - Asynchronous (callback) receipts, bundled receipts, two-way MEPs.
 - WS-Security payload encryption, split/join, more than one attachment per
   message. (Compression is received; freightctl's own AS4 sender does not

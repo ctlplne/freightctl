@@ -864,11 +864,12 @@
       "state": "implementing",
       "evidence": [
         "docs/qualification/evidence/F707-as4-receive-holodeck.json",
-        "docs/qualification/evidence/F715-as4-receive-gzip.json"
+        "docs/qualification/evidence/F715-as4-receive-gzip.json",
+        "docs/qualification/evidence/F722-as4-pull-initiation.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
-        "Pull initiation (freightctl pulling messages from a partner's MPC) is not implemented; F707 covers push response only",
+        "Pull initiation is implemented (F722, stock Holodeck B2B 8.1.1 behind nginx TLS 1.3, receipts by callback); bundled receipts and username-token pull authorisation are not",
         "Owner-provided independent production-grade AS4 access point (for example Domibus, Axway or a Peppol test access point) and partner certificates; F707 covers stock Holodeck B2B 8.1.1 as the sender only",
         "Asynchronous (callback) receipts, payload encryption, more than one attachment and more than one agreement per listener are not implemented; F715 receives AS4 gzip compression from stock Holodeck"
       ],

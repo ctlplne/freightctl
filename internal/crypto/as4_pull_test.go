@@ -1,0 +1,50 @@
+package crypto
+
+import (
+	"strings"
+	"testing"
+)
+
+// Holodeck B2B 8.1.1's answer to a PullRequest signed by a key it does not
+// authorise for the channel: two errors in one signal.
+const holodeckPullRefusal = `<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://www.w3.org/2003/05/soap-envelope" xmlns:eb3="http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/"><soapenv:Header><eb3:Messaging xmlns:mustUnderstand="http://www.w3.org/2003/05/soap-envelope" mustUnderstand:mustUnderstand="true"><eb3:SignalMessage><eb3:MessageInfo><eb3:Timestamp>2026-12-16T07:23:03.444Z</eb3:Timestamp><eb3:MessageId>3ab7c175@e76a6acfeb6c</eb3:MessageId><eb3:RefToMessageId>pull-1@freightctl.invalid</eb3:RefToMessageId></eb3:MessageInfo><eb3:Error errorCode="EBMS:0101" severity="failure" origin="security" category="Processing" refToMessageInError="pull-1@freightctl.invalid" shortDescription="FailedAuthentication"><eb3:ErrorDetail>Authentication of message unit failed!</eb3:ErrorDetail></eb3:Error><eb3:Error errorCode="EBMS:0010" severity="failure" origin="ebms" category="Processing" refToMessageInError="pull-1@freightctl.invalid" shortDescription="ProcessingModeMismatch"><eb3:ErrorDetail>Can not process pull request because no P-Mode was found!</eb3:ErrorDetail></eb3:Error></eb3:SignalMessage></eb3:Messaging></soapenv:Header><soapenv:Body/></soapenv:Envelope>`
+
+func TestAS4ErrorSignalsWithSeveralErrorsAreErrors(t *testing.T) {
+	raw := []byte(holodeckPullRefusal)
+	if codes, ok := as4AnyError(raw); !ok || strings.Join(codes, ",") != "EBMS:0101,EBMS:0010" {
+		t.Fatalf("any: %v %v", codes, ok)
+	}
+	if codes, ok := as4UnsignedError(raw, "pull-1@freightctl.invalid"); !ok || len(codes) != 2 {
+		t.Fatalf("named: %v %v", codes, ok)
+	}
+	if _, ok := as4UnsignedError(raw, "other@freightctl.invalid"); ok {
+		t.Fatal("an error naming another message must not match")
+	}
+	fault := `<S12:Envelope xmlns:S12="http://www.w3.org/2003/05/soap-envelope"><S12:Body><S12:Fault><S12:Code><S12:Value>S12:Sender</S12:Value><S12:Subcode><S12:Value>wsse:FailedCheck</S12:Value></S12:Subcode></S12:Code><S12:Reason><S12:Text xml:lang="en">x</S12:Text></S12:Reason></S12:Fault></S12:Body></S12:Envelope>`
+	if codes, ok := as4SOAPFault([]byte(fault)); !ok || codes[0] != "SOAP:Sender:FailedCheck" {
+		t.Fatalf("fault: %v %v", codes, ok)
+	}
+}
+
+func TestAS4PullRequestIsSignedOverItsSignalAndBody(t *testing.T) {
+	id := newAS4Identity(t, "puller")
+	cert, key, now := id.cert, id.pkcs8, as4TestNow
+	envelope, err := SignAS4PullRequest("pull-1@freightctl.invalid", now.UTC().Format("2006-01-02T15:04:05.000Z"), "urn:freightctl:mpc:acme", cert, key, id.pin, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, public, _ := as4SigningCertificate(cert, id.pin, now)
+	doc, refs, err := verifyAS4Signature(envelope, public, nil)
+	if err != nil || len(refs) != 2 {
+		t.Fatalf("signature: %v %d", err, len(refs))
+	}
+	pull := as4Only(as4Only(as4Only(as4Only(doc.Root(), as4SOAP, "Header"), as4EB, "Messaging"), as4EB, "SignalMessage"), as4EB, "PullRequest")
+	if pull == nil || pull.SelectAttrValue("mpc", "") != "urn:freightctl:mpc:acme" {
+		t.Fatal("the signed signal must name the channel")
+	}
+	for _, bad := range []string{"", "a b", "<x>"} {
+		if _, err := SignAS4PullRequest("pull-1@freightctl.invalid", now.UTC().Format("2006-01-02T15:04:05.000Z"), bad, cert, key, id.pin, now); err == nil {
+			t.Fatalf("channel %q accepted", bad)
+		}
+	}
+}

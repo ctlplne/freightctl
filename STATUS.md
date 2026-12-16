@@ -5,6 +5,15 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F722](docs/qualification/evidence/F722-as4-pull-initiation.json) lets
+freightctl collect AS4 messages a partner keeps for it
+([Pulling from a partner](docs/as4-receive.md#pulling-from-a-partner)),
+like fetching registered post from the partner's counter: freightctl signs
+the request so only it can empty its own channel, every parcel passes the
+same checks as a delivered one, and the signed slip goes back afterwards.
+If the slip is lost, the partner offers the parcel again and freightctl
+recognises it. Proven against stock Holodeck B2B behind TLS.
+
 [F721](docs/qualification/evidence/F721-as4-send-compression.json) lets an
 [AS4 delivery](docs/as4-delivery.md) shrink-wrap its file: when the partner's
 reviewed contract says it unwraps gzip, freightctl signs and sends one gzip

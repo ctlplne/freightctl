@@ -192,6 +192,20 @@ func as4Party(el *etree.Element) (AS4Party, bool) {
 // attachment; the header must describe exactly one push user message with
 // that attachment. Nothing outside the signed elements is read.
 func VerifyAS4UserMessage(envelope []byte, attachmentID string, senderCertificate []byte, senderPin string, now time.Time) (*AS4Inbound, error) {
+	return verifyAS4UserMessage(envelope, attachmentID, senderCertificate, senderPin, as4DefaultMPC, now)
+}
+
+// VerifyAS4PulledUserMessage is VerifyAS4UserMessage for a message pulled
+// from a partner: it must sit on exactly the message partition channel
+// that was pulled (an absent mpc attribute means the default channel).
+func VerifyAS4PulledUserMessage(envelope []byte, attachmentID string, senderCertificate []byte, senderPin, mpc string, now time.Time) (*AS4Inbound, error) {
+	if !as4Token.MatchString(mpc) {
+		return nil, ErrAS4Message
+	}
+	return verifyAS4UserMessage(envelope, attachmentID, senderCertificate, senderPin, mpc, now)
+}
+
+func verifyAS4UserMessage(envelope []byte, attachmentID string, senderCertificate []byte, senderPin, mpc string, now time.Time) (*AS4Inbound, error) {
 	_, key, err := as4SigningCertificate(senderCertificate, senderPin, now)
 	if err != nil || !as4Token.MatchString(attachmentID) {
 		return nil, ErrAS4Message
@@ -248,10 +262,15 @@ func VerifyAS4UserMessage(envelope []byte, attachmentID string, senderCertificat
 	if user == nil || len(messaging.ChildElements()) != 1 {
 		return nil, ErrAS4Message
 	}
+	channel := as4DefaultMPC
 	for _, a := range user.Attr {
-		if a.Space != "" || a.Key != "mpc" || a.Value != as4DefaultMPC {
+		if a.Space != "" || a.Key != "mpc" {
 			return nil, ErrAS4Message
 		}
+		channel = a.Value
+	}
+	if channel != mpc {
+		return nil, ErrAS4Message
 	}
 	if !as4Children(user, "MessageInfo", "PartyInfo", "CollaborationInfo", "PayloadInfo") {
 		return nil, ErrAS4Message

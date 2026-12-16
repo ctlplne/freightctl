@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "F722",
+  "observed_at": "2026-12-16",
+  "base_candidate": "ec2a94a",
+  "qualification_claim": false,
+  "scope": "Start AS4 pull initiation on receive (P-AS4-RECEIVE): freightctl as4-pull sends an ebMS PullRequest for one message partition channel, signed with the agreement's receipt key, over pinned TLS 1.3; runs the pulled user message through exactly the push receiver's checks (now shared as processOpened) plus the channel match; commits the record and first receipt; and posts the signed receipt or refusal back as a separate signal. Migration 113 adds two pull profiles whose bindings must name the channel. Pull response (a partner pulling from freightctl) is not built.",
+  "first_failures": [
+    "The first journey run met a test database still at migration 112 (schema digest differs); the dev database was migrated to 113 with init.",
+    "The first pull after Holodeck logged its P-Modes failed at the transport: nginx answered before Holodeck's listener was up. The journey now waits until a pull is answered, and the transport error names the HTTP status and content-type count.",
+    "A message signed by a key freightctl does not pin was correctly refused with EBMS:0101, but Holodeck answered that anonymous refusal with EBMS:0010 because it names no message; freightctl keeps never echoing an unauthenticated id, and the result now reports answer_delivered and the partner's codes rather than assuming delivery.",
+    "Holodeck answered an unauthorised PullRequest with one signal carrying two eb:Error elements (EBMS:0101 and EBMS:0010). The error detector required exactly one Error and read it as not an error, so the pull failed as a malformed answer; the same single-Error assumption sat in the AS4 send path's error-signal detection. Both now accept one or more errors (unit test with Holodeck's exact answer); a SOAP Fault answer to a pull is also a refusal."
+  ],
+  "contract": "Agreement pull block: destination {numeric address, server_name, path, ca_reference, ca_sha256} and mpc (an AS4 token); its CA reference must differ from the other references. PullRequest: eb:SignalMessage with MessageInfo and PullRequest mpc, WS-Security RSA-SHA256 over eb:Messaging and the empty Body with the BST of the pinned receipt certificate. Answer: multipart/related opens as a user message bounded by the file limit plus 80 KiB; an application/soap+xml answer must be an ebMS error (EBMS:0006 is empty) or a SOAP Fault, else the pull fails. The pulled message must be signed by the pinned sender, match the agreement and name exactly the configured mpc; it is staged, accepted or answered as a duplicate exactly as a pushed one, under freightctl-as4-receive-pull-signed-nrr-v1 or -pull-signed-gzip-nrr-v1 with binding key mpc. The receipt (or an ebMS refusal, naming no id when the seal failed) is posted after commit; any 2xx without an ebMS error is delivery, any error is reported. Results: empty, received, duplicate, refused, error_signal, unavailable, each one JSON line from as4-pull.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.4 darwin/arm64); real PostgreSQL 16.15 (freightctl-postgres-v1) with all 113 migrations; real filesystem custody; stock Holodeck B2B 8.1.1 (freightctl-as4-peer:holodeck-8.1.1, rebuilt from the digest-pinned release archive; 768 MiB, one CPU) behind stock nginx 1.29-alpine (digest-pinned) TLS 1.3 on a task-owned network, both removed after each run. No inference.",
+    "journey": "TestAS4PullFromStockHolodeckWithCallbackReceiptsAndReofferedMessages (tags integration as4peer), PASS in 76.8 s: (0) empty channel answered EBMS:0006; (1) a 1,008,000-byte mixed CRLF/LF CSV pulled, stored as exact bytes under the pull profile naming urn:freightctl:mpc:acme, callback receipt accepted by Holodeck, not offered again; (2) an 8 MiB message whose receipt connection was cut: stored once with one receipt, offered again by Holodeck's reception awareness, answered as a duplicate with a second receipt that Holodeck accepted, still one stored copy; (3) a Holodeck-compressed message stored unwrapped under the compressed pull profile; (4) a message signed by the stranger key refused EBMS:0101 with nothing kept (Holodeck answered the anonymous refusal EBMS:0010); (5) a pull signed by a key Holodeck does not authorise answered EBMS:0101 and EBMS:0010 with nothing collected, then the authorised pull collected the waiting message.",
+    "log": {
+      "sha256": "20d194bba6d7b0387980d8c8a6a851c2c0dd86b35762f97b1b0c1aadcf576d8d",
+      "bytes": 438
+    },
+    "regression": {
+      "summary": "internal/as4recv all integration and as4peer tests (push from stock Holodeck, gzip, custody and guards), internal/api AS4 delivery to stock Holodeck, store and custody migration and AS4 tests, and TestNativeAS4ReceiveThroughCurl pass",
+      "log": {
+        "sha256": "32f9e7c7e6d7765443d2ad1040953cd8c5bbacf15eee962455b7109a387c235c",
+        "bytes": 234
+      }
+    },
+    "unit": "internal/crypto: Holodeck's two-error refusal is an error for both detectors, an error naming another message does not match, a SOAP Fault reduces to SOAP:Sender:FailedCheck, the PullRequest verifies over exactly Messaging and Body and names the channel, loose channels refused. internal/custody: bindings name a channel exactly when pulled, and compression matches the profile.",
+    "affected": "gofmt and go vet (plain and integration as4peer) clean; -race unit tests for internal/crypto (AS4), internal/custody, internal/store, internal/architecture and cmd/freightctl pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Pull initiation only: a partner pulling from freightctl (pull response) is not built. Receipts go back as a separate callback, not bundled with the next PullRequest; no username-token pull authorisation. The PostgreSQL rule that pull records name their channel is proven on the accepted path by the journey and at the custody layer by unit test, not by a forged-row SQL test. Stock Holodeck B2B 8.1.1 only; the production-grade access point and the GoAnywhere comparison remain. No publication, deployment or inference."
+}

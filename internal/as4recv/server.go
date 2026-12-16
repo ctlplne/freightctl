@@ -51,6 +51,9 @@ type Config struct {
 	ReceiptKey    string          `json:"receipt_key_reference"`
 	ReceiptPin    string          `json:"receipt_certificate_sha256"`
 	MaxConcurrent int             `json:"max_concurrent,omitempty"`
+	// Pull, when set, makes this agreement also collectable with
+	// freightctl as4-pull from the partner's channel.
+	Pull *PullConfig `json:"pull,omitempty"`
 }
 
 type Handler struct {
@@ -75,11 +78,14 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 		!token(cfg.From.ID) || !token(cfg.From.Role) || !token(cfg.To.ID) || !token(cfg.To.Role) || cfg.From.ID == cfg.To.ID ||
 		!token(cfg.Agreement) || !token(cfg.Service) || !token(cfg.ServiceType) || !token(cfg.Action) ||
 		!validPin(cfg.SenderPin) || !validPin(cfg.ReceiptPin) || cfg.SenderPin == cfg.ReceiptPin ||
-		cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 8 ||
+		cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 8 || cfg.Pull != nil && !cfg.Pull.valid() ||
 		service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 {
 		return nil, ErrConfiguration
 	}
 	refs := []string{cfg.SenderCert, cfg.ReceiptCert, cfg.ReceiptKey}
+	if cfg.Pull != nil {
+		refs = append(refs, cfg.Pull.Destination.CAFile)
+	}
 	for i, ref := range refs {
 		if !secure.ValidAS2CertificateReference(ref) {
 			return nil, ErrConfiguration
@@ -164,60 +170,102 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.refuse(w, "", "EBMS:0004", "Other")
 		return
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
+	defer cancel()
+	o := h.processOpened(ctx, request, r.ContentLength, limit, "")
+	switch {
+	case o.code != "":
+		h.refuse(w, o.refTo, o.code, o.description)
+	case o.err != nil:
+		h.transient(w, o.err)
+	default:
+		defer secure.Clear(o.receipt)
+		w.Header().Set("Content-Type", "application/soap+xml; charset=UTF-8")
+		w.Header().Set("Content-Length", strconv.Itoa(len(o.receipt)))
+		w.WriteHeader(http.StatusOK)
+		w.Write(o.receipt)
+	}
+}
+
+// outcome is what one inbound user message came to: a signed receipt, an
+// ebMS refusal (code, the message it names, a short description), or a
+// temporary failure with nothing committed.
+type outcome struct {
+	receipt     []byte
+	receiptID   string
+	messageID   string
+	duplicate   bool
+	code, refTo string
+	description string
+	err         error
+}
+
+func refused(refTo, code, description string) outcome {
+	return outcome{code: code, refTo: refTo, description: description}
+}
+
+// processOpened checks one opened user message and, if it passes, stores it
+// (or recognises a resend) and signs the receipt. mpc is empty for a push;
+// for a pull it is the channel that was pulled, which the message must name.
+// wire is the message's length on the wire when known (otherwise -1) and
+// limit the most bytes it may take.
+func (h *Handler) processOpened(ctx context.Context, request *secure.AS4Request, wire, limit int64, mpc string) outcome {
 	cert, err := secure.ReadSecret(h.cfg.SenderCert, secure.MaxAS2Certificate)
 	if err != nil {
-		unavailable(w)
-		return
+		return outcome{err: err}
 	}
-	m, err := secure.VerifyAS4UserMessage(request.Envelope, request.AttachmentID, cert.Bytes, h.cfg.SenderPin, h.now())
+	var m *secure.AS4Inbound
+	if mpc == "" {
+		m, err = secure.VerifyAS4UserMessage(request.Envelope, request.AttachmentID, cert.Bytes, h.cfg.SenderPin, h.now())
+	} else {
+		m, err = secure.VerifyAS4PulledUserMessage(request.Envelope, request.AttachmentID, cert.Bytes, h.cfg.SenderPin, mpc, h.now())
+	}
 	cert.Close()
 	if err != nil {
-		h.refuse(w, "", "EBMS:0101", "FailedAuthentication")
-		return
+		return refused("", "EBMS:0101", "FailedAuthentication")
 	}
 	if m.From != h.cfg.From || m.To != h.cfg.To || m.Agreement != h.cfg.Agreement || m.Service != h.cfg.Service ||
 		m.ServiceType != h.cfg.ServiceType || m.Action != h.cfg.Action {
-		h.refuse(w, m.MessageID, "EBMS:0010", "ProcessingModeMismatch")
-		return
+		return refused(m.MessageID, "EBMS:0010", "ProcessingModeMismatch")
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
-	defer cancel()
 	// A compressed payload travels as one gzip member in an application/gzip
 	// part; the part type and the signed CompressionType must agree.
-	profile, bound := store.AS4ReceiveProfile, min(r.ContentLength, h.custody.MaxFile)
+	plain, gzip := store.AS4ReceiveProfile, store.AS4ReceiveGzipProfile
+	if mpc != "" {
+		plain, gzip = store.AS4PullProfile, store.AS4PullGzipProfile
+	}
+	profile, bound := plain, h.custody.MaxFile
+	if wire > 0 {
+		bound = min(wire, h.custody.MaxFile)
+	}
 	if compressed := m.PayloadCompression == secure.AS4Gzip; compressed != (request.AttachmentType == secure.AS4Gzip) {
-		h.refuse(w, m.MessageID, "EBMS:0303", "DecompressionFailure")
-		return
+		return refused(m.MessageID, "EBMS:0303", "DecompressionFailure")
 	} else if compressed {
-		profile, bound = store.AS4ReceiveGzipProfile, h.custody.MaxFile
+		profile, bound = gzip, h.custody.MaxFile
 	}
 	b := store.AS4InboundBinding{Profile: profile, Compression: m.PayloadCompression, From: m.From.ID, FromRole: m.From.Role, To: m.To.ID, ToRole: m.To.Role,
 		Agreement: m.Agreement, Service: m.Service, ServiceType: m.ServiceType, Action: m.Action, ConversationID: m.ConversationID,
-		MessageID: m.MessageID, PayloadMIME: m.PayloadMIME, PayloadSHA256: m.PayloadSHA256, SenderPin: h.cfg.SenderPin,
+		MessageID: m.MessageID, PayloadMIME: m.PayloadMIME, PayloadSHA256: m.PayloadSHA256, MPC: mpc, SenderPin: h.cfg.SenderPin,
 		ReceiptPin: h.cfg.ReceiptPin, StorageID: h.custody.Disk.Identity(), Authority: h.authority}
 	if b.Target, err = vpath.Resolve(h.cfg.Directory, "/"+b.Key()+".bin"); err != nil {
-		h.refuse(w, m.MessageID, "EBMS:0004", "Other")
-		return
+		return refused(m.MessageID, "EBMS:0004", "Other")
 	}
-	sign := h.signer(m)
+	var receiptID string
+	sign := h.signer(m, &receiptID)
 	seen, err := h.custody.AS4InboundSeen(ctx, h.scope, h.actor, b)
 	var reply *custody.AS4InboundReply
 	switch {
 	case errors.Is(err, store.ErrConflict):
-		h.refuse(w, m.MessageID, "EBMS:0004", "Other")
-		return
+		return refused(m.MessageID, "EBMS:0004", "Other")
 	case err != nil:
-		h.transient(w, err)
-		return
+		return outcome{err: err, messageID: m.MessageID}
 	case seen:
 		// The parcel is already logged: weigh and fingerprint this copy
 		// without keeping it, then stamp another slip.
 		if err = drain(request, m.PayloadSHA256, limit); errors.Is(err, custody.ErrIntegrity) || errors.Is(err, secure.ErrAS4Message) {
-			h.refuse(w, m.MessageID, "EBMS:0101", "FailedAuthentication")
-			return
+			return refused(m.MessageID, "EBMS:0101", "FailedAuthentication")
 		} else if err != nil {
-			unavailable(w)
-			return
+			return outcome{err: err, messageID: m.MessageID}
 		}
 		reply, err = h.custody.AnswerAS4Duplicate(ctx, h.scope, h.actor, b, sign)
 	default:
@@ -225,33 +273,25 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var stored string
 		size, stored, err = h.custody.StageAS4Attachment(ctx, h.scope, h.actor, b, bound, request.Attachment, request.Finish)
 		if errors.Is(err, custody.ErrIntegrity) || errors.Is(err, secure.ErrAS4Message) {
-			h.refuse(w, m.MessageID, "EBMS:0101", "FailedAuthentication")
-			return
+			return refused(m.MessageID, "EBMS:0101", "FailedAuthentication")
 		}
 		if errors.Is(err, custody.ErrDecompression) {
-			h.refuse(w, m.MessageID, "EBMS:0303", "DecompressionFailure")
-			return
+			return refused(m.MessageID, "EBMS:0303", "DecompressionFailure")
 		}
 		if err == nil {
-			if profile == store.AS4ReceiveGzipProfile {
+			if b.Gzip() {
 				b.StoredSHA256 = stored
 			}
 			reply, err = h.custody.AcceptAS4(ctx, h.scope, h.actor, b, size, sign)
 		}
 	}
 	if errors.Is(err, store.ErrConflict) {
-		h.refuse(w, m.MessageID, "EBMS:0004", "Other")
-		return
+		return refused(m.MessageID, "EBMS:0004", "Other")
 	}
 	if err != nil {
-		h.transient(w, err)
-		return
+		return outcome{err: err, messageID: m.MessageID}
 	}
-	defer secure.Clear(reply.Receipt)
-	w.Header().Set("Content-Type", "application/soap+xml; charset=UTF-8")
-	w.Header().Set("Content-Length", strconv.Itoa(len(reply.Receipt)))
-	w.WriteHeader(http.StatusOK)
-	w.Write(reply.Receipt)
+	return outcome{receipt: reply.Receipt, receiptID: receiptID, messageID: m.MessageID, duplicate: reply.Duplicate}
 }
 
 func (h *Handler) transient(w http.ResponseWriter, err error) {
@@ -281,7 +321,7 @@ func drain(request *secure.AS4Request, want string, limit int64) error {
 
 // signer signs receipts for this transmission with the pinned receipt key,
 // read when the receipt is signed so a changed key file is caught then.
-func (h *Handler) signer(m *secure.AS4Inbound) custody.AS4Sign {
+func (h *Handler) signer(m *secure.AS4Inbound, signed *string) custody.AS4Sign {
 	return func(now time.Time, duplicate bool) (*store.AS4ReceiptRecord, []byte, error) {
 		cert, err := secure.ReadSecret(h.cfg.ReceiptCert, secure.MaxAS2Certificate)
 		if err != nil {
@@ -298,6 +338,7 @@ func (h *Handler) signer(m *secure.AS4Inbound) custody.AS4Sign {
 		if err != nil {
 			return nil, nil, err
 		}
+		*signed = id
 		return &store.AS4ReceiptRecord{ReceiptID: id, Timestamp: ts, RefToMessageID: m.MessageID, References: m.References,
 			EnvelopeSHA256: m.EnvelopeSHA256, ReceiptSHA256: secure.Digest(body), ReceiptPin: h.cfg.ReceiptPin,
 			Duplicate: duplicate, Authority: h.authority}, body, nil
