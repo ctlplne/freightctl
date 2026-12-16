@@ -91,7 +91,7 @@ func TestMCPStockClientExchangeUsesOrdinaryAuthorityAndSeparateReply(t *testing.
 		t.Fatal("wrong partner discovered MCP catalog")
 	}
 	catalog, err := a.ListTools(ctx, &mcp.ListToolsParams{})
-	if err != nil || len(catalog.Tools) != 55 || catalog.NextCursor != "" || catalog.TTLMs != 0 || catalog.CacheScope != "private" {
+	if err != nil || len(catalog.Tools) != catalogToolCount(t) || catalog.NextCursor != "" || catalog.TTLMs != 0 || catalog.CacheScope != "private" {
 		t.Fatal("stock client did not observe exact private noncached catalog")
 	}
 	call := func(client *mcp.ClientSession, name string, args map[string]any, ok bool) *mcp.CallToolResult {
@@ -557,4 +557,15 @@ func TestMCPStockClientExchangeUsesOrdinaryAuthorityAndSeparateReply(t *testing.
 	}
 	call(operator, "work_onward", map[string]any{"run_id": generic.ID, "start": onset, "receipt_key": "mcp-generic-run", "request_key": "must-not-adopt"}, false)
 
+}
+
+// catalogToolCount is the number of tools in the embedded catalog the
+// server serves, so stock-client checks follow the catalog.
+func catalogToolCount(t *testing.T) int {
+	t.Helper()
+	var tools []json.RawMessage
+	if err := json.Unmarshal(mcpCatalog, &tools); err != nil || len(tools) == 0 {
+		t.Fatal("embedded MCP catalog unreadable")
+	}
+	return len(tools)
 }

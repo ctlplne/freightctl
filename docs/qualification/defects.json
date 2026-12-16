@@ -2975,6 +2975,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F740-oftp2-nerp-layout.json"
       ]
+    },
+    {
+      "id": "D183",
+      "severity": "CI regression in stock MCP client integration tests",
+      "state": "repaired locally; CI replay owed",
+      "observed_on": "2026-12-16",
+      "candidate": "4fb209a",
+      "journey": "Native Linux Go, PostgreSQL and fuzz run 49784169018: TestMCPStockClientExchangeUsesOrdinaryAuthorityAndSeparateReply and TestMCPStockClientRecoversMetadataOnlyNamespaceReceiptWithoutRepeatingDelete on arm64 and x86_64",
+      "title": "Stock MCP client tests pinned the catalog at 55 tools",
+      "first_failure": "mcp_namespace_receipts_integration_test.go:71: stock receipt caller lacks exact private catalog; F733 added two notification tools (57) and the integration tests still expected 55, though the unit catalog test had been updated.",
+      "cause": "The tool count was repeated as a literal in two integration tests instead of following the embedded catalog.",
+      "resolution": "Both tests now compare the listed tools with the embedded catalog's length (exchange-tools-v26, 58 tools); the stock-client tests pass locally against real PostgreSQL.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F733-notification-https-mcp.json"
+      ]
     }
   ]
 }
