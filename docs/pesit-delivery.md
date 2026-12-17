@@ -119,9 +119,17 @@ Stock Waarp Gateway 0.18.0 as the PeSIT-TLS server
 an approved review, refuses a wrong password, blocks an invalid password
 file and reconciles a session cut mid-file.
 
+The receipt's `resumed_at_checkpoint` names the partner's checkpoint a
+resend resumed after (0 when the transfer went whole). After a restart the
+counts at TRANS.END are all the file's bytes and the records this
+connection sent, as stock Waarp Gateway counts them; the partner's echo
+may use either reading of each count.
+
 ## Limits
 
 Binary files only; no compression, messages, read transfers or secured
 hors-SIT profile. Waarp 0.18.0 keeps a transfer whose connection was cut
 in its RUNNING state and refuses it again (restarted or whole) until its
-operator ends it, so such a delivery stays ambiguous until then.
+operator pauses or cancels it, so such a delivery stays ambiguous until
+then; after a pause the reconciliation resumes after Waarp's checkpoint
+([F764](qualification/evidence/F764-pesit-restart-stock-waarp.json)).

@@ -109,6 +109,9 @@ type pesitOutcome struct {
 	Records    uint64 `json:"records"`
 	SyncPoints uint32 `json:"sync_points"`
 	Resent     bool   `json:"resent"`
+	// ResumedAt is the partner's checkpoint a resend resumed after (0:
+	// sent whole).
+	ResumedAt uint32 `json:"resumed_at_checkpoint"`
 }
 
 func pesitReceipt(spec *Definition, o pesitOutcome, reconciled bool) json.RawMessage {
@@ -116,7 +119,7 @@ func pesitReceipt(spec *Definition, o pesitOutcome, reconciled bool) json.RawMes
 	value := map[string]any{"code": "pesit_trans_end_confirmed", "protocol": "pesit", "server_name": p.Destination.ServerName,
 		"requester_id": p.RequesterID, "server_id": p.ServerID, "file_name": p.FileName, "transfer_id": p.TransferID, "created": p.Created,
 		"size_bytes": spec.Source.Size, "sha256": spec.Source.SHA256, "records": o.Records, "sync_points": o.SyncPoints,
-		"resent": o.Resent, "reconciled": reconciled, "business_acceptance": "unknown"}
+		"resent": o.Resent, "resumed_at_checkpoint": o.ResumedAt, "reconciled": reconciled, "business_acceptance": "unknown"}
 	result, _ := json.Marshal(value)
 	return result
 }
@@ -269,5 +272,5 @@ func (s *Service) observePeSIT(ctx context.Context, scope store.Scope, d *store.
 		}
 		return nil, a.err
 	}
-	return pesitReceipt(spec, pesitOutcome{Records: a.result.Articles, SyncPoints: a.result.SyncPoints, Resent: true}, true), nil
+	return pesitReceipt(spec, pesitOutcome{Records: a.result.Articles, SyncPoints: a.result.SyncPoints, Resent: true, ResumedAt: a.result.ResumedAt}, true), nil
 }

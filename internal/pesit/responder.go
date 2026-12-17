@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"strings"
 	"time"
@@ -58,13 +59,24 @@ type Announcement struct {
 type Transfer interface {
 	// Write takes one complete article.
 	Write(article []byte) error
-	// Sync makes everything written so far durable before ACK(SYN).
-	Sync(point uint32) error
+	// Sync makes everything written so far (articles records in all)
+	// durable before ACK(SYN).
+	Sync(point uint32, articles uint64) error
 	// End accepts the file durably; bytes and articles are what arrived
 	// (already checked against the partner's counts).
 	End(ctx context.Context, bytes, articles uint64) error
 	// Abort discards an unfinished transfer.
 	Abort()
+}
+
+// Resumer is a Transfer that can continue a restarted transfer: Resume
+// names the last checkpoint it holds durably (0: none) and the bytes and
+// records up to it. The responder answers ACK(WRITE) with that restart
+// point and counts on from there. Rewind discards what arrived after that
+// checkpoint (resynchronisation, RESYN).
+type Resumer interface {
+	Resume() (point uint32, bytes, articles uint64)
+	Rewind() error
 }
 
 // Refusal is a diagnostic answer to a CREATE.
@@ -103,6 +115,10 @@ type ResponderConfig struct {
 	Timeout, Idle time.Duration
 	// MaxArticles bounds the articles of one transfer.
 	MaxArticles uint64
+	// Restart offers restarting (PI 23 = 1, when the requester asks): a
+	// restarted transfer resumes after the receiver's last durable
+	// checkpoint, and RESYN rewinds to it. Its transfers must be Resumers.
+	Restart bool
 }
 
 // ErrAborted reports a connection the partner or this server aborted.
@@ -217,7 +233,11 @@ func Serve(ctx context.Context, conn net.Conn, cfg ResponderConfig) error {
 	}
 	accepted := []Param{NumParam(PIVersion, Version2)}
 	accepted = append(accepted, Param{Code: PISyncOptions, Value: []byte{byte(sync[0] >> 8), byte(sync[0]), byte(sync[1])}})
-	accepted = append(accepted, NumParam(PIResync, 0))
+	resync := uint64(0)
+	if v, ok := elements[0].Get(PIResync); ok && cfg.Restart && len(v) == 1 && v[0] == 1 {
+		resync = 1
+	}
+	accepted = append(accepted, NumParam(PIResync, resync))
 	if err = s.send(ACONNECT, accepted...); err != nil {
 		return err
 	}
@@ -376,11 +396,17 @@ func (s *session) create(ctx context.Context, f *FPDU, partner *ResponderPartner
 	default:
 		return s.abort(DiagProtocol, fmt.Errorf("expected WRITE, got %02X", g.Type))
 	}
-	// Every transfer starts at the beginning: restart point 0.
-	if err = s.send(AckWrite, Success.Param(), NumParam(PIRestartPoint, 0)); err != nil {
+	// A new transfer starts at the beginning; a restarted one after the
+	// last checkpoint the transfer holds durably.
+	var resume [3]uint64
+	if r, ok := transfer.(Resumer); ok && a.Restarted {
+		point, bytes, articles := r.Resume()
+		resume = [3]uint64{uint64(point), bytes, articles}
+	}
+	if err = s.send(AckWrite, Success.Param(), NumParam(PIRestartPoint, resume[0])); err != nil {
 		return err
 	}
-	ended, err := s.receive(ctx, a, transfer)
+	ended, err := s.receive(ctx, a, transfer, resume)
 	if err != nil {
 		return err
 	}
@@ -414,9 +440,9 @@ func (s *session) closeOut(_ error) error {
 
 // receive takes the data phase: articles and synchronisation points until
 // DTF.END, then TRANS.END. It reports whether the file was accepted.
-func (s *session) receive(ctx context.Context, a Announcement, t Transfer) (bool, error) {
-	var bytes, articles, sinceSync uint64
-	var point uint32
+func (s *session) receive(ctx context.Context, a Announcement, t Transfer, resume [3]uint64) (bool, error) {
+	var sinceSync uint64
+	point, bytes, articles := uint32(resume[0]), resume[1], resume[2]
 	var segment []byte
 	segmenting := false
 	limit := uint64(a.SyncIntervalKB)*1024 + uint64(a.ArticleLength)
@@ -498,7 +524,7 @@ func (s *session) receive(ctx context.Context, a Announcement, t Transfer) (bool
 			if !ok || !ok2 || a.SyncIntervalKB == 0 || segmenting || n != uint64(point)+1 {
 				return fail(&Refusal{Diagnostic: DiagProtocol})
 			}
-			if err = t.Sync(uint32(n)); err != nil {
+			if err = t.Sync(uint32(n), articles); err != nil {
 				return fail(err)
 			}
 			point, sinceSync = uint32(n), 0
@@ -514,7 +540,25 @@ func (s *session) receive(ctx context.Context, a Announcement, t Transfer) (bool
 				t.Abort()
 				return false, s.finishFailed()
 			}
-			return s.transEnd(ctx, t, bytes, articles)
+			return s.transEnd(ctx, t, bytes, articles, [2]uint64{resume[1], resume[2]})
+		case RESYN:
+			// The sender asks to resume from checkpoint p. This receiver keeps
+			// only its last durable checkpoint: it goes back to it when p is
+			// at or after it, and refuses (2 218) a point before it.
+			v, _ := f.Get(PIRestartPoint)
+			p, ok := Num(v)
+			r, resumable := t.(Resumer)
+			if !ok || !resumable || !s.cfg.Restart || segmenting || p < uint64(point) {
+				return fail(&Refusal{Diagnostic: Diagnostic{2, 218}})
+			}
+			if err = r.Rewind(); err != nil {
+				return fail(err)
+			}
+			kept, b, n := r.Resume()
+			point, bytes, articles, sinceSync = kept, b, n, 0
+			if err = s.send(AckResyn, NumParam(PIRestartPoint, uint64(point))); err != nil {
+				return false, err
+			}
 		case IDT:
 			t.Abort()
 			if err = s.send(AckIDT); err != nil {
@@ -539,7 +583,13 @@ func (s *session) finishFailed() error {
 	return s.send(AckTransEn, DiagAbnormalEnd.Param())
 }
 
-func (s *session) transEnd(ctx context.Context, t Transfer, bytes, articles uint64) (bool, error) {
+// transEnd checks the requester's counts. After a restart (base: the
+// bytes and records held before it) a requester may count the whole file
+// or only what it sent since the restart, and implementations differ even
+// between the two counts (stock Waarp Gateway counts all bytes but only the
+// records since the restart): PeSIT E does not say. Each count is accepted
+// when it is exactly one of the two, and the acknowledgement echoes it.
+func (s *session) transEnd(ctx context.Context, t Transfer, bytes, articles uint64, base [2]uint64) (bool, error) {
 	f, err := s.read(s.cfg.Timeout)
 	if err != nil {
 		return false, err
@@ -547,18 +597,32 @@ func (s *session) transEnd(ctx context.Context, t Transfer, bytes, articles uint
 	if f.Type != TransEnd {
 		return false, s.abort(DiagProtocol, fmt.Errorf("expected TRANS.END, got %02X", f.Type))
 	}
-	counts := []Param{NumParam(PIByteCount, bytes), NumParam(PIArticleCount, articles)}
-	for _, c := range []struct {
-		code byte
-		n    uint64
-	}{{PIByteCount, bytes}, {PIArticleCount, articles}} {
-		if v, ok := f.Get(c.code); ok {
-			if n, ok := Num(v); !ok || n != c.n {
-				t.Abort()
-				return false, s.send(AckTransEn, append([]Param{DiagCounts.Param()}, counts...)...)
+	total := [2]uint64{bytes, articles}
+	echo := total
+	for i, code := range []byte{PIByteCount, PIArticleCount} {
+		v, ok := f.Get(code)
+		if !ok {
+			continue
+		}
+		n, ok := Num(v)
+		if ok && (n == total[i] || base[i] > 0 && n == total[i]-base[i]) {
+			echo[i] = n
+			continue
+		}
+		announced := [2]string{"-", "-"}
+		for k, c := range []byte{PIByteCount, PIArticleCount} {
+			if v, ok := f.Get(c); ok {
+				if m, ok := Num(v); ok {
+					announced[k] = fmt.Sprint(m)
+				}
 			}
 		}
+		log.Printf("PeSIT end of transfer refused: the requester counted %s bytes and %s records, %d bytes and %d records arrived (%d and %d held before a restart)",
+			announced[0], announced[1], bytes, articles, base[0], base[1])
+		t.Abort()
+		return false, s.send(AckTransEn, DiagCounts.Param(), NumParam(PIByteCount, total[0]), NumParam(PIArticleCount, total[1]))
 	}
+	counts := []Param{NumParam(PIByteCount, echo[0]), NumParam(PIArticleCount, echo[1])}
 	if bytes == 0 {
 		t.Abort()
 		return false, s.send(AckTransEn, append([]Param{DiagFileCharacteristics.Param()}, counts...)...)

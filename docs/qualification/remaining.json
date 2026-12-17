@@ -1336,7 +1336,8 @@
         "docs/qualification/evidence/F760-as4-pull-several-channels.json",
         "docs/qualification/evidence/F761-as4-pull-username-token.json",
         "docs/qualification/evidence/F762-pesit-receive-stock-waarp.json",
-        "docs/qualification/evidence/F763-pesit-send-stock-waarp.json"
+        "docs/qualification/evidence/F763-pesit-send-stock-waarp.json",
+        "docs/qualification/evidence/F764-pesit-restart-stock-waarp.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1594,7 +1595,8 @@
         "F760: one AS4 pull responder serves several channels, each with its own pinned puller certificate; stock Holodeck pulled two channels from one responder.",
         "F761: AS4 pulls carry and check a digest-form UsernameToken (ebms role) in addition to the pinned signature, proven both ways with stock Holodeck B2B 8.1.1.",
         "F762: first PeSIT implementation: PeSIT E hors-SIT server over TLS 1.3 receives binary write transfers into custody with counts and durable acceptance before ACK(TRANS.END), proven with stock Waarp Gateway 0.18.0; send, restart, read, text records and messages remain.",
-        "F763: PeSIT send: schema 14 delivery writes binary files to a partner's PeSIT server inside TLS 1.3 after independent review, succeeds only on ACK(TRANS.END) 0 with the exact counts, keeps refusals and cuts ambiguous and reconciles by resending the same transfer; proven with stock Waarp Gateway 0.18.0."
+        "F763: PeSIT send: schema 14 delivery writes binary files to a partner's PeSIT server inside TLS 1.3 after independent review, succeeds only on ACK(TRANS.END) 0 with the exact counts, keeps refusals and cuts ambiguous and reconciles by resending the same transfer; proven with stock Waarp Gateway 0.18.0.",
+        "F764: PeSIT restart both ways: freightctl's server syncs each checkpoint before acknowledging it and resumes a restarted transfer after the last one; its requester resumes after the partner's checkpoint; both proven with stock Waarp Gateway 0.18.0."
       ],
       "current_item": {
         "id": "F425",

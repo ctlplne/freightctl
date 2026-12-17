@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -335,4 +336,206 @@ func lines(s, prefix string) string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// cutListener ends the first connection it accepts where the server
+// would acknowledge checkpoint cutAt (ACK(SYN), already durable): instead
+// the server aborts the connection (ABORT 2 201, resources temporarily
+// short), as a server stopping mid-transfer would. The requester, soon
+// waiting for that acknowledgement, reads the ABORT and hangs up.
+type cutListener struct {
+	net.Listener
+	cutAt    int
+	accepted atomic.Int32
+}
+
+func (l *cutListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil || l.accepted.Add(1) != 1 {
+		return c, err
+	}
+	return &cutConn{Conn: c, left: l.cutAt}, nil
+}
+
+type cutConn struct {
+	net.Conn
+	left int
+	cut  atomic.Bool
+}
+
+// Write sees each network unit in clear (the TLS listener is inside).
+func (c *cutConn) Write(p []byte) (int, error) {
+	if c.cut.Load() {
+		return 0, io.ErrClosedPipe
+	}
+	if len(p) >= 8 && p[4] == 0xC0 && p[5] == 0x38 {
+		if c.left--; c.left == 0 {
+			c.cut.Store(true)
+			// ABORT: phase 40, type 25, the requester's id, this server's
+			// id, diagnostic 2 201 coded without PI and length.
+			abort := []byte{0, 9, 0, 9, 0x40, 0x25, p[6], 1, 2, 0, 201}
+			c.Conn.Write(abort)
+			go func() {
+				c.Conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+				io.Copy(io.Discard, c.Conn)
+				c.Conn.Close()
+			}()
+			return 0, io.ErrClosedPipe
+		}
+	}
+	return c.Conn.Write(p)
+}
+
+// Read ends for the server at the cut; the drain owns the connection.
+func (c *cutConn) Read(p []byte) (int, error) {
+	if c.cut.Load() {
+		return 0, io.ErrUnexpectedEOF
+	}
+	return c.Conn.Read(p)
+}
+
+func (c *cutConn) Close() error {
+	if c.cut.Load() {
+		return nil
+	}
+	return c.Conn.Close()
+}
+
+// TestPeSITReceiveResumesAStockWaarpTransferAfterACut: with restart on,
+// freightctl syncs each checkpoint before acknowledging it. Stock Waarp
+// Gateway 0.18.0 sends a 3 MiB file; the server aborts where checkpoint
+// 15 (about 1 MiB) would be acknowledged;
+// its operator resumes the transfer, freightctl answers the restarted
+// CREATE with its last durable checkpoint, Waarp sends only the rest, and
+// freightctl keeps the whole file once, byte for byte.
+func TestPeSITReceiveResumesAStockWaarpTransferAfterACut(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Minute)
+	defer cancel()
+	fx := newFixture(t, ctx, 64<<20)
+	dir := fx.dir
+	ssl := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("openssl", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("openssl %v: %v %s", args, err, out)
+		}
+	}
+	ssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-noenc", "-days", "1", "-subj", "/CN=freightctl.test",
+		"-addext", "subjectAltName=DNS:freightctl.test", "-addext", "extendedKeyUsage=serverAuth", "-keyout", "tls.key", "-out", "tls.pem")
+	if err := os.Chmod(filepath.Join(dir, "tls.key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	certPEM, err := os.ReadFile(filepath.Join(dir, "tls.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := secure.NewID()[:8]
+	network := "freightctl-pesit-" + id
+	if out, err := docker(ctx, nil, "network", "create", network); err != nil {
+		t.Fatal(out, err)
+	}
+	t.Cleanup(func() { docker(context.Background(), nil, "network", "rm", network) })
+	host, addHost := "127.0.0.1", "freightctl.test:host-gateway"
+	if runtime.GOOS == "linux" {
+		gw, err := docker(ctx, nil, "network", "inspect", "-f", "{{(index .IPAM.Config 0).Gateway}}", network)
+		if err != nil {
+			t.Fatal(gw, err)
+		}
+		host = strings.TrimSpace(gw)
+		addHost = "freightctl.test:" + host
+	}
+	tcp, err := net.Listen("tcp", host+":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := secure.NewPeSITListener(tcp, filepath.Join(dir, "tls.pem"), filepath.Join(dir, "tls.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const login, password = "WAARPC", "Pw.4711x"
+	srv, err := pesitrecv.New(ctx, fx.service, fx.writerScope, pesitrecv.Config{Schema: 1, ServerID: "FREIGHTCTL", Restart: true,
+		Partners: []pesitrecv.Partner{{RequesterID: login, Password: secure.Digest([]byte(password)), Directory: "/inbound/waarp"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	serving, stop := context.WithCancel(ctx)
+	defer stop()
+	cut := &cutListener{Listener: listener, cutAt: 15}
+	go srv.Serve(serving, cut)
+	port := tcp.Addr().(*net.TCPAddr).Port
+
+	container := "freightctl-pesit-waarp-" + id
+	if out, err := docker(ctx, nil, "run", "-d", "--name", container, "--network", network, "--add-host", addHost,
+		"--memory", "512m", "--cpus", "1", "--pids-limit", "256", "--label", "freightctl.purpose=pesit-interoperability",
+		"-e", "FREIGHTCTL_SERVER_ADDRESS=freightctl.test:"+strconv.Itoa(port), "-e", "FREIGHTCTL_SERVER_ID=FREIGHTCTL",
+		"-e", "FREIGHTCTL_LOGIN="+login, "-e", "FREIGHTCTL_PASSWORD="+password,
+		"-e", "FREIGHTCTL_TLS_CA_PEM="+string(certPEM), waarpPeerImage); err != nil {
+		t.Fatal(out, err)
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			logs, _ := docker(context.Background(), nil, "exec", container, "sh", "-c", "tail -60 log/gatewayd.log")
+			t.Log("Waarp log:\n" + logs)
+		}
+		docker(context.Background(), nil, "rm", "-f", container)
+	})
+	cli := func(args ...string) string {
+		t.Helper()
+		out, err := docker(ctx, nil, append([]string{"exec", container, "bin/waarp-gateway", "-a", "http://admin:admin_password@127.0.0.1:8080"}, args...)...)
+		if err != nil {
+			t.Fatalf("waarp-gateway %v: %v %s", args, err, out)
+		}
+		return out
+	}
+	deadline := time.Now().Add(3 * time.Minute)
+	for {
+		out, _ := docker(ctx, nil, "exec", container, "sh", "-c", "grep -c 'has started' log/gatewayd.log")
+		if strings.TrimSpace(out) == "1" {
+			break
+		}
+		if time.Now().After(deadline) {
+			logs, _ := docker(ctx, nil, "logs", "--tail", "40", container)
+			t.Fatalf("Waarp did not start:\n%s", logs)
+		}
+		time.Sleep(time.Second)
+	}
+	data := make([]byte, 3<<20+4567)
+	rand.NewChaCha8([32]byte{3, 3}).Read(data)
+	if out, err := docker(ctx, data, "exec", "-i", container, "sh", "-c", "cat > data/out/resume.bin"); err != nil {
+		t.Fatal(out, err)
+	}
+	out := cli("transfer", "add", "-f", "resume.bin", "-w", "send", "-p", "FREIGHTCTL", "-l", login, "-r", "default")
+	tid := strings.TrimSpace(out[strings.LastIndex(out, "ID: ")+4:])
+	wait := func(want string) string {
+		t.Helper()
+		end := time.Now().Add(5 * time.Minute)
+		for {
+			got := cli("transfer", "get", tid)
+			if strings.Contains(got, want) {
+				return got
+			}
+			if time.Now().After(end) {
+				t.Fatalf("transfer %s never reached %s:\n%s", tid, want, got)
+			}
+			time.Sleep(time.Second)
+		}
+	}
+	got := wait("[ERROR]")
+	t.Logf("cut at checkpoint 15:\n%s", lines(got, "Error"))
+	if n := len(fx.records(t, ctx)); n != 0 {
+		t.Fatalf("a cut transfer was recorded: %d", n)
+	}
+	cli("transfer", "resume", tid)
+	got = wait("[DONE]")
+	t.Logf("resumed:\n%s", lines(got, "Data transferred"))
+	records := fx.records(t, ctx)
+	if len(records) != 1 || cut.accepted.Load() < 2 {
+		t.Fatalf("records %d after %d connections", len(records), cut.accepted.Load())
+	}
+	r := records[0]
+	if stored := fx.stored(t, ctx, r.File.ID); !bytes.Equal(stored, data) {
+		t.Fatalf("stored %d bytes, want the %d Waarp sent", len(stored), len(data))
+	}
+	t.Logf("accepted %s: %d bytes in %d records after a resumed transfer", r.Binding.FileName, r.File.Size, r.Binding.Articles)
 }

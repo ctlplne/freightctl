@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "F764",
+  "observed_at": "2026-12-17",
+  "base_candidate": "4471f24",
+  "qualification_claim": false,
+  "scope": "PeSIT restart in both roles (P-PESIT-RECEIVE, P-PESIT-SEND): durable checkpoints and resume after the last checkpoint when receiving, resume after the partner's checkpoint when sending, proven with stock Waarp Gateway 0.18.0 both ways.",
+  "first_failures": [
+    "Waarp read freightctl's PI 23 = 0 (resynchronisation not offered) as 'server does not allow restarts' and refused to resume; with restart on, freightctl now answers PI 23 = 1 and handles RESYN by going back to its last durable checkpoint (an earlier point is refused, 2 218).",
+    "After a resume Waarp counted all the file's bytes but only the records sent since the restart, so freightctl refused its end of transfer (3 319); PeSIT E does not define the convention, so each count is now accepted when it is exactly the whole-file or the since-restart value and echoed as announced, and freightctl's requester counts the way Waarp does.",
+    "On Docker Desktop, closing the TCP or TLS connection did not reliably reach the Waarp container (both roles stayed RUNNING with 0 B, and pausing then timed out). The receive journey therefore ends the first connection with a protocol ABORT (2 201) where checkpoint 15 would be acknowledged; the send journey's operator pauses Waarp's stuck transfer.",
+    "One of twelve runs of TestPeSITSendToStockWaarp failed with an undetailed protocol error at connection; it did not recur in eleven reruns. Those errors now name what arrived."
+  ],
+  "contract": "Receive with restart on: records go into a durable partial named after requester, server, file name and transfer number; at each SYN the partial is synced and a note (checkpoint, bytes, records) written before ACK(SYN); a restarted CREATE (PI 15 = 1) gets ACK(WRITE) PI 18 = the noted checkpoint and the partial is cut back to it; the file is sealed and accepted only when complete with matching counts; partials untouched for 72 hours are swept at start. Send: a restarted transfer honours the partner's restart point n by resuming at n intervals (freightctl places checkpoint n there) and counts all bytes and the records it sent; the receipt names resumed_at_checkpoint (migration 141: positive only for a resend).",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 141 migrations; real custody; stock Waarp Gateway 0.18.0 (release archive SHA-256 6e0f52410d24cc5e96c32d48eba64c271eb398da24f61305b1b7806faef921a4, linux/amd64 under emulation) in task-owned containers over TLS 1.3. No inference.",
+    "journey": "TestPeSITReceiveResumesAStockWaarpTransferAfterACut PASS in 14.3 s: Waarp sent a 3,150,295-byte file; freightctl aborted where checkpoint 15 would be acknowledged; Waarp marked the transfer ERROR; its operator resumed it; freightctl answered with checkpoint 15 (983,040 bytes, 240 records held), Waarp sent the rest, counted 3,150,295 bytes and 530 records, and freightctl accepted one byte-identical file of 770 records. TestPeSITDeliveryStockWaarpConfirmedCountsRefusalAndCutSession PASS in 9.4 s: after the cut session, Waarp's operator paused its stuck transfer and reconciliation resumed it after Waarp's checkpoint 7 (resumed_at_checkpoint 7) and was confirmed, Waarp holding identical bytes with 2 DONE transfers. TestPeSITReceiveFromStockWaarp and TestPeSITSendToStockWaarp PASS again.",
+    "logs": {
+      "receive": {
+        "sha256": "b02fad168f2179584d3e5036cb90866c527e191564c637dd37e70bffb799aa36",
+        "bytes": 2379
+      },
+      "delivery": {
+        "sha256": "b84889c3dbf9f686a28fc5116dd284af77d6ced6bfc10789ae7faf3d102cba86",
+        "bytes": 1561
+      },
+      "requester": {
+        "sha256": "0786ac0c54fd0059d47cb58c628fbc10aa5b47461b8d8cca51b28af673417012",
+        "bytes": 381
+      }
+    },
+    "unit": "internal/pesit: a restarted CREATE is answered with the held checkpoint, data continues at the next SYN, RESYN goes back to the kept checkpoint and to an earlier point is refused (2 218), mixed count conventions are accepted and echoed; the requester resumes after a server checkpoint and counts all bytes and its own records.",
+    "affected": "go vet and go test for internal/pesit, internal/pesitrecv, internal/custody, internal/delivery, internal/store; TestCleanDatabaseMigrationsAndUnknownVersion. CI: the x86_64 PeSIT step also runs the resume journey."
+  },
+  "limits": "The partial keeps only its last checkpoint, so RESYN to an earlier point is refused; partial staging copies the file once more when sealed; the count convention after a restart follows the one stock peer observed; Docker Desktop did not deliver connection closes to the peer container, so the receive journey cuts with a protocol ABORT and the send journey relies on Waarp's operator pausing the stuck transfer; an intermittent connect-time protocol error was seen once. No publication, deployment or inference."
+}

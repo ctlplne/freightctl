@@ -367,8 +367,15 @@ func TestPeSITDeliveryStockWaarpConfirmedCountsRefusalAndCutSession(t *testing.T
 	if running == "" {
 		t.Fatalf("no running transfer at Waarp:\n%s", list)
 	}
-	if out, err := pesitDocker("exec", peer.container, "bin/waarp-gateway", "-a", "http://admin:admin_password@127.0.0.1:8080", "transfer", "cancel", running); err != nil {
-		t.Fatal(string(out), err)
+	// Pausing keeps the transfer resumable; cancelling ends it (a resend
+	// is then a new transfer). Pause first.
+	ended := "paused"
+	if _, err := pesitDocker("exec", peer.container, "bin/waarp-gateway", "-a", "http://admin:admin_password@127.0.0.1:8080", "transfer", "pause", running); err != nil {
+		t.Logf("Waarp could not pause transfer %s (%v); cancelling it", running, err)
+		ended = "cancelled"
+		if out, err := pesitDocker("exec", peer.container, "bin/waarp-gateway", "-a", "http://admin:admin_password@127.0.0.1:8080", "transfer", "cancel", running); err != nil {
+			t.Fatal(string(out), err)
+		}
 	}
 	for i := 1; ; i++ {
 		settled, err = engine.Reconcile(t.Context(), scope, d4.ID)
@@ -376,7 +383,7 @@ func TestPeSITDeliveryStockWaarpConfirmedCountsRefusalAndCutSession(t *testing.T
 			t.Fatalf("reconcile %d: %+v %v", i, settled, err)
 		}
 		if settled.State == "succeeded" {
-			t.Logf("reconciled on attempt %d after Waarp's operator cancelled transfer %s", i, running)
+			t.Logf("reconciled on attempt %d after Waarp's operator %s transfer %s", i, ended, running)
 			break
 		}
 		if i == 10 {
@@ -388,6 +395,11 @@ func TestPeSITDeliveryStockWaarpConfirmedCountsRefusalAndCutSession(t *testing.T
 	if r = observed(settled); r["reconciled"] != true || r["resent"] != true || r["sha256"] != secure.Digest(cut) {
 		t.Fatalf("reconciled receipt: %v", r)
 	}
+	// A paused transfer is resumed after the checkpoint Waarp held.
+	if ended == "paused" && r["resumed_at_checkpoint"].(float64) < 1 {
+		t.Fatalf("the paused transfer was not resumed: %v", r)
+	}
+	t.Logf("reconciled receipt: %v", r)
 	if got := peer.kept("cut.bin"); !bytes.Equal(got, cut) {
 		t.Fatalf("Waarp kept %d bytes after the resend, want the %d accepted", len(got), len(cut))
 	}

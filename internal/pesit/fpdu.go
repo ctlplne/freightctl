@@ -441,7 +441,7 @@ func SplitNSDU(b []byte) ([]*FPDU, error) {
 		}
 		n := int(binary.BigEndian.Uint16(b))
 		if n < 6 || n > len(b) {
-			return nil, ErrProtocol
+			return nil, fmt.Errorf("%w: element of %d bytes in a unit of %d", ErrProtocol, n, len(b))
 		}
 		f, err := Decode(b[:n])
 		if err != nil {

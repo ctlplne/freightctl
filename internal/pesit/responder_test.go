@@ -75,7 +75,10 @@ type memTransfer struct {
 }
 
 func (m *memTransfer) Write(a []byte) error { m.articles++; m.data.Write(a); return nil }
-func (m *memTransfer) Sync(p uint32) error  { m.synced = append(m.synced, p); return nil }
+func (m *memTransfer) Sync(p uint32, _ uint64) error {
+	m.synced = append(m.synced, p)
+	return nil
+}
 func (m *memTransfer) End(context.Context, uint64, uint64) error {
 	if m.endErr != nil {
 		return m.endErr
@@ -439,9 +442,10 @@ func TestInitiatorResumesAfterTheServersCheckpoint(t *testing.T) {
 	if err != nil || res.Stage != StageConfirm || res.ResumedAt != 2 || res.ResumedBytes != 2*64*1024 || res.Bytes != uint64(len(data)) {
 		t.Fatalf("resume: %+v %v", res, err)
 	}
-	// 260 KiB in 4 KiB records: 65 records; the server already held 32.
+	// 260 KiB in 4 KiB records: 65 records; the server already held 32, so
+	// this connection counts all the bytes and the 33 records it sent.
 	if !bytes.Equal(s.restarts, []byte{1}) || !bytes.Equal(s.bytes, data[2*64*1024:]) || len(s.syns) != 2 || s.syns[0] != 3 || s.syns[1] != 4 ||
-		s.counts != [2]uint64{uint64(len(data)), 65} {
+		s.counts != [2]uint64{uint64(len(data)), 65 - 32} {
 		t.Fatalf("server saw restarted %x, %d bytes from the offset, checkpoints %v, counts %v", s.restarts, len(s.bytes), s.syns, s.counts)
 	}
 
@@ -480,4 +484,94 @@ func articles(f *FPDU) []byte {
 		rest = rest[2+n:]
 	}
 	return out
+}
+
+// resumable is a transfer that already holds checkpoint 2 (8 KiB in 2
+// records).
+type resumable struct {
+	memTransfer
+	rewound int
+}
+
+func (r *resumable) Resume() (uint32, uint64, uint64) { return 2, 8192, 2 }
+func (r *resumable) Rewind() error                    { r.rewound++; r.data.Reset(); return nil }
+
+type resumingReceiver struct{ t *resumable }
+
+func (r *resumingReceiver) Create(context.Context, Announcement) (Transfer, error) { return r.t, nil }
+
+func TestResponderResumesARestartedTransferAndResynchronises(t *testing.T) {
+	held := &resumable{}
+	server, client := tcpPair(t)
+	cfg := testConfig(&resumingReceiver{t: held})
+	cfg.Restart = true
+	done := make(chan error, 1)
+	go func() { done <- Serve(context.Background(), server, cfg); server.Close() }()
+	q := &scripted{t: t, conn: client}
+	defer client.Close()
+	connect(q, "sesame12")
+	if v, _ := q.expect(ACONNECT, Success).Get(PIResync); !bytes.Equal(v, []byte{1}) {
+		t.Fatalf("restart not offered: %x", v)
+	}
+	raw, _ := hex.DecodeString(waarpCreate)
+	create, _ := Decode(raw)
+	create.Dst = 1
+	create.Params = append(create.Params[:2:2], append([]Param{NumParam(PIRestarted, 1)}, create.Params[2:]...)...)
+	q.send(create)
+	q.expect(AckCreate, Success)
+	q.send(New(ORF, 1, 0))
+	q.expect(AckORF, Success)
+	q.send(New(WRITE, 1, 0))
+	if v, _ := q.expect(AckWrite, Success).Get(PIRestartPoint); !bytes.Equal(v, []byte{2}) {
+		t.Fatalf("restart point %x", v)
+	}
+	// Data resumes after checkpoint 2: the next SYN is 3.
+	q.send(&FPDU{Phase: PhaseData, Type: DTF, Dst: 1, Data: bytes.Repeat([]byte{7}, 4096)}, New(SYN, 1, 0, NumParam(PISyncNumber, 3)))
+	q.expect(AckSyn, Success)
+	if held.synced[0] != 3 {
+		t.Fatalf("checkpoint %v", held.synced)
+	}
+	// RESYN back to 3 is answered with the receiver's kept checkpoint (2).
+	q.send(New(RESYN, 1, 0, Success.Param(), NumParam(PIRestartPoint, 3)))
+	if v, _ := q.expect(AckResyn, Success).Get(PIRestartPoint); !bytes.Equal(v, []byte{2}) || held.rewound != 1 {
+		t.Fatalf("resync point %x, rewound %d", v, held.rewound)
+	}
+	q.send(&FPDU{Phase: PhaseData, Type: DTF, Dst: 1, Data: bytes.Repeat([]byte{8}, 100)}, New(DTFEnd, 1, 0, Success.Param()))
+	// All the bytes (8192 held + 100) and the records since the restart (1).
+	q.send(New(TransEnd, 1, 0, NumParam(PIByteCount, 8292), NumParam(PIArticleCount, 1)))
+	end := q.expect(AckTransEn, Success)
+	if v, _ := end.Get(PIByteCount); !bytes.Equal(v, NumParam(0, 8292).Value) {
+		t.Fatalf("echoed bytes %x", v)
+	}
+	if v, _ := end.Get(PIArticleCount); !bytes.Equal(v, []byte{1}) {
+		t.Fatalf("echoed records %x", v)
+	}
+	q.send(New(CRF, 1, 0, Success.Param()))
+	q.expect(AckCRF, Success)
+	q.send(New(DESELECT, 1, 0, Success.Param()))
+	q.expect(AckDeselct, Success)
+	q.send(New(RELEASE, 1, 0x5f, Success.Param()))
+	q.expect(RELCONF, Success)
+	if err := <-done; err != nil || !held.ended {
+		t.Fatalf("serve: %v ended %v", err, held.ended)
+	}
+
+	// A RESYN to a point before the kept checkpoint is refused (2 218).
+	held = &resumable{}
+	server, client = tcpPair(t)
+	cfg = testConfig(&resumingReceiver{t: held})
+	cfg.Restart = true
+	go func() { done <- Serve(context.Background(), server, cfg); server.Close() }()
+	q = &scripted{t: t, conn: client}
+	connect(q, "sesame12")
+	q.expect(ACONNECT, Success)
+	q.send(create)
+	q.expect(AckCreate, Success)
+	q.send(New(ORF, 1, 0))
+	q.expect(AckORF, Success)
+	q.send(New(WRITE, 1, 0))
+	q.expect(AckWrite, Success)
+	q.send(New(RESYN, 1, 0, Success.Param(), NumParam(PIRestartPoint, 1)))
+	q.expect(ABORT, Diagnostic{2, 218})
+	<-done
 }

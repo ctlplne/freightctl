@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F764](docs/qualification/evidence/F764-pesit-restart-stock-waarp.json)
+lets a broken PeSIT transfer continue where it stopped, both ways: each
+signed checkpoint is on disk before it is acknowledged, and a resumed
+transfer picks up after the last one.
+
 [F763](docs/qualification/evidence/F763-pesit-send-stock-waarp.json)
 sends files over PeSIT too: a reviewed delivery writes a file to a partner's
 PeSIT server inside TLS 1.3 and counts as delivered only when the partner

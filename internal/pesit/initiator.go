@@ -79,8 +79,9 @@ type SendResult struct {
 	SyncPoints      uint32
 	// ResumedAt is the checkpoint a restarted transfer resumed after (0:
 	// from the beginning) and ResumedBytes its offset.
-	ResumedAt    uint32
-	ResumedBytes int64
+	ResumedAt       uint32
+	ResumedBytes    int64
+	resumedArticles uint64
 	// ServerTransferID is the partner's PI 13 in ACK(CREATE), if any.
 	ServerTransferID uint32
 	// Closed reports a clean CRF/DESELECT/RELEASE after confirmation.
@@ -216,16 +217,16 @@ func Send(ctx context.Context, conn net.Conn, cfg InitiatorConfig, file Outbound
 	case f.Type == RCONNECT || f.Type == ABORT:
 		return refused(d, errors.New("connection refused"))
 	case f.Type != ACONNECT || f.Dst != q.mine || f.Src == 0:
-		return r, ErrProtocol
+		return r, fmt.Errorf("%w: answer to CONNECT is %02X for connection %d from %d", ErrProtocol, f.Type, f.Dst, f.Src)
 	}
 	q.theirs = f.Src
 	if v, ok := f.Get(PIVersion); ok && (len(v) != 1 || v[0] != Version2) {
-		return r, ErrProtocol
+		return r, fmt.Errorf("%w: partner version %x", ErrProtocol, v)
 	}
 	window := cfg.SyncWindow
 	if v, ok := f.Get(PISyncOptions); ok {
 		if len(v) != 3 {
-			return r, ErrProtocol
+			return r, fmt.Errorf("%w: checkpoint options %x", ErrProtocol, v)
 		}
 		agreed := int(v[0])<<8 | int(v[1])
 		switch {
@@ -276,7 +277,7 @@ func Send(ctx context.Context, conn net.Conn, cfg InitiatorConfig, file Outbound
 	if v, ok := f.Get(PIMaxEntity); ok {
 		n, ok := Num(v)
 		if !ok || n < 64 {
-			return r, ErrProtocol
+			return r, fmt.Errorf("%w: entity size %x", ErrProtocol, v)
 		}
 		if int(n) < entity {
 			entity = int(n)
@@ -327,7 +328,11 @@ func Send(ctx context.Context, conn net.Conn, cfg InitiatorConfig, file Outbound
 		return r, err
 	}
 	r.Stage = StageTransEnd
-	if err = q.send(q.element(TransEnd, NumParam(PIByteCount, r.Bytes), NumParam(PIArticleCount, r.Articles))); err != nil {
+	// After a restart, count as stock Waarp Gateway does: all the file's
+	// bytes, and the records this connection sent (PeSIT E does not say);
+	// the partner's echo may use either reading of each count.
+	sent := [2]uint64{r.Bytes, r.Articles - r.resumedArticles}
+	if err = q.send(q.element(TransEnd, NumParam(PIByteCount, sent[0]), NumParam(PIArticleCount, sent[1]))); err != nil {
 		// It may have left: from here the outcome is unknown.
 		r.TransEndSent = true
 		return r, err
@@ -343,12 +348,12 @@ func Send(ctx context.Context, conn net.Conn, cfg InitiatorConfig, file Outbound
 	if d != Success {
 		return refused(d, errors.New("end of transfer refused"))
 	}
-	for _, c := range []struct {
+	for i, c := range []struct {
 		code byte
 		n    uint64
 	}{{PIByteCount, r.Bytes}, {PIArticleCount, r.Articles}} {
 		if v, ok := f.Get(c.code); ok {
-			if n, ok := Num(v); !ok || n != c.n {
+			if n, ok := Num(v); !ok || n != c.n && n != sent[i] {
 				// The partner confirmed different counts: not this file.
 				return r, fmt.Errorf("%w: partner confirmed %d for %d", ErrProtocol, n, c.n)
 			}
@@ -391,6 +396,7 @@ func (q *requester) data(file OutboundFile, entity, interval, window int, r *Sen
 		per := (limit + file.ArticleLength - 1) / file.ArticleLength
 		sent = int64(start) * int64(limit)
 		r.Bytes, r.Articles, r.ResumedAt, r.ResumedBytes, r.SyncPoints = uint64(sent), uint64(start)*uint64(per), start, sent, start
+		r.resumedArticles = r.Articles
 		next = start + 1
 	}
 	data := file.Open(sent)

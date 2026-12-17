@@ -90,11 +90,32 @@ Records of a binary file are stored back to back (their boundaries carry
 no meaning for binary data); the record count, format and length are
 recorded with the file.
 
-Checkpoints (SYN) are acknowledged as they come, but this profile always
-restarts an interrupted transfer from the beginning: ACK(WRITE) names
-restart point 0, and resynchronisation (RESYN) is not offered (PI 23 = 0).
-Resuming from a checkpoint, text and EBCDIC files and serving reads are not
-yet implemented. Sending files to a partner's PeSIT server is a delivery:
+## Restart
+
+Without `"restart": true` every interrupted transfer starts again from the
+beginning: ACK(WRITE) names restart point 0, restarting is not offered
+(PI 23 = 0) and checkpoints are acknowledged as flow control only.
+
+With `"restart": true` each transfer is received into a durable partial
+beside custody, named after the transfer (requester, server, file name,
+transfer number). At every checkpoint (SYN) the partial is synced to disk
+and a note records the checkpoint, bytes and records it covers, before the
+partner hears ACK(SYN). Like a parcel delivered in several trips: what was
+signed for at each slip stays stacked in the back room. If the connection
+breaks, the partner's restarted transfer (CREATE with PI 15 = 1) is told
+to resume after the last noted checkpoint (ACK(WRITE) PI 18) and the
+partial is cut back to it; RESYN during a transfer goes back to that
+checkpoint too (an earlier one is refused, 2 218). The file is sealed and
+accepted only when it is complete and its counts match; a partial is never
+published. Partials untouched for three days are removed when the server
+starts.
+
+After a restart, PeSIT E does not say whether the end-of-transfer counts
+cover the whole file or only what was sent since: stock Waarp Gateway
+counts all the bytes but only the records since the restart. Each count is
+accepted when it is exactly one of the two, and echoed as announced.
+
+Text and EBCDIC files and serving reads are not yet implemented. Sending files to a partner's PeSIT server is a delivery:
 see [PeSIT delivery](pesit-delivery.md).
 
 ## Interoperability
@@ -104,4 +125,7 @@ implementation) as the requester over TLS 1.3: binary files of 60 bytes
 and 3 MB arrive byte-identical with their record counts, a wrong password
 is refused at connection, and a second file under a name already taken is
 refused before any byte travels
-([F762](qualification/evidence/F762-pesit-receive-stock-waarp.json)).
+([F762](qualification/evidence/F762-pesit-receive-stock-waarp.json)). With
+restart on, a 3 MiB transfer aborted at checkpoint 15 was resumed by
+Waarp's operator, continued after the 983,040 bytes held and accepted once,
+byte for byte ([F764](qualification/evidence/F764-pesit-restart-stock-waarp.json)).

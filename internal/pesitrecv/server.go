@@ -48,6 +48,11 @@ type Config struct {
 	SyncIntervalKB int `json:"sync_interval_kb,omitempty"`
 	SyncWindow     int `json:"sync_window,omitempty"`
 	MaxConcurrent  int `json:"max_concurrent,omitempty"`
+	// Restart receives every transfer into a durable partial, synced at
+	// each checkpoint before it is acknowledged, so a restarted transfer
+	// (CREATE with PI 15 = 1) resumes after the last checkpoint instead of
+	// from the beginning. Partials untouched for three days are removed.
+	Restart bool `json:"restart,omitempty"`
 }
 
 // Partner is one requester: its identifier (PI 3), the SHA-256 of its
@@ -117,6 +122,13 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 	if err = t.Tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	if cfg.Restart {
+		if n, err := service.SweepPeSITPartials(ctx, scope, 72*time.Hour); err != nil {
+			return nil, err
+		} else if n > 0 {
+			log.Printf("PeSIT receive removed %d abandoned restart partials", n)
+		}
+	}
 	slots := cfg.MaxConcurrent
 	if slots == 0 {
 		slots = 2
@@ -162,7 +174,7 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 func (s *Server) Session(ctx context.Context, conn net.Conn) error {
 	cfg := pesit.ResponderConfig{
 		ServerID: s.cfg.ServerID, MaxEntity: pesit.MaxFPDU, SyncIntervalKB: s.cfg.SyncIntervalKB, SyncWindow: s.cfg.SyncWindow,
-		Timeout: s.Timeout, Idle: s.Idle, MaxArticles: uint64(s.custody.MaxFile),
+		Timeout: s.Timeout, Idle: s.Idle, MaxArticles: uint64(s.custody.MaxFile), Restart: s.cfg.Restart,
 		Partners: func(requester string) (*pesit.ResponderPartner, bool) {
 			for i := range s.cfg.Partners {
 				p := &s.cfg.Partners[i]
@@ -215,6 +227,20 @@ func (r *receiver) Create(ctx context.Context, a pesit.Announcement) (pesit.Tran
 		}
 		return nil, refuse(pesit.DiagNoResources)
 	}
+	if r.s.cfg.Restart {
+		p, err := r.s.custody.OpenPeSITPartial(ctx, r.s.scope, r.s.actor, b, a.Restarted)
+		if err != nil {
+			log.Printf("PeSIT receive could not open the partial for %q from %s: %v", a.FileName, a.Requester, err)
+			if errors.Is(err, custody.ErrCapacity) {
+				return nil, refuse(pesit.DiagQuota)
+			}
+			return nil, refuse(pesit.DiagNoResources)
+		}
+		if a.Restarted && p.Point > 0 {
+			log.Printf("PeSIT receive resumes %q from %s after checkpoint %d (%d bytes, %d records held)", a.FileName, a.Requester, p.Point, p.Bytes, p.Articles)
+		}
+		return &partialTransfer{r: r, b: b, p: p}, nil
+	}
 	pr, pw := io.Pipe()
 	t := &transfer{r: r, b: b, pw: pw, done: make(chan staged, 1)}
 	go func() {
@@ -261,7 +287,7 @@ func (t *transfer) Write(article []byte) error {
 // Sync acknowledges a checkpoint. This profile always restarts transfers
 // from the beginning (restart point 0), so a checkpoint is a flow-control
 // acknowledgement only: nothing is resumed from it.
-func (t *transfer) Sync(uint32) error { return nil }
+func (t *transfer) Sync(uint32, uint64) error { return nil }
 
 func (t *transfer) End(ctx context.Context, bytes, articles uint64) error {
 	t.pw.Close()
@@ -295,4 +321,74 @@ func (t *transfer) Abort() {
 	t.once = true
 	t.pw.CloseWithError(errAbandoned)
 	<-t.done
+}
+
+// partialTransfer receives into the transfer's durable partial: each
+// checkpoint is synced before it is acknowledged, and a broken connection
+// keeps what the last checkpoint covered for a restarted transfer.
+type partialTransfer struct {
+	r    *receiver
+	b    store.PeSITInboundBinding
+	p    *custody.PeSITPartial
+	done bool
+}
+
+func (t *partialTransfer) Resume() (uint32, uint64, uint64) {
+	return t.p.Point, uint64(t.p.Bytes), uint64(t.p.Articles)
+}
+
+func (t *partialTransfer) Rewind() error {
+	if err := t.p.Rewind(); err != nil {
+		return refuse(pesit.Diagnostic{Type: 2, Reason: 218})
+	}
+	return nil
+}
+
+func (t *partialTransfer) Write(article []byte) error {
+	if err := t.p.Write(article); err != nil {
+		return diagnostic(err)
+	}
+	return nil
+}
+
+func (t *partialTransfer) Sync(point uint32, articles uint64) error {
+	if err := t.p.Checkpoint(point, int64(articles)); err != nil {
+		log.Printf("PeSIT receive could not keep checkpoint %d of %q: %v", point, t.b.FileName, err)
+		return refuse(pesit.DiagSystem)
+	}
+	return nil
+}
+
+func (t *partialTransfer) End(ctx context.Context, bytes, articles uint64) error {
+	t.done = true
+	st, err := t.p.Seal(ctx, t.r.s.scope, t.r.s.actor, t.b)
+	if err != nil {
+		t.p.Close()
+		log.Printf("PeSIT receive could not seal %q from %s: %v", t.b.FileName, t.b.RequesterID, err)
+		return diagnostic(err)
+	}
+	if uint64(st.Size) != bytes {
+		return refuse(pesit.DiagCounts)
+	}
+	b := t.b
+	b.PayloadSHA256, b.Articles = st.SHA256, int64(articles)
+	id, replayed, err := t.r.s.custody.AcceptPeSIT(ctx, t.r.s.scope, t.r.s.actor, b, st.Size)
+	if err != nil {
+		log.Printf("PeSIT receive could not accept %q from %s: %v", b.FileName, b.RequesterID, err)
+		if errors.Is(err, store.ErrConflict) {
+			return refuse(pesit.DiagFileExists)
+		}
+		return refuse(pesit.DiagSystem)
+	}
+	log.Printf("PeSIT receive accepted %q from %s as file %s (%d bytes, %d records, replayed %v)", b.FileName, b.RequesterID, id, st.Size, articles, replayed)
+	return nil
+}
+
+// Abort keeps the partial for a restart; only what a checkpoint noted
+// counts when the transfer resumes.
+func (t *partialTransfer) Abort() {
+	if !t.done {
+		t.done = true
+		t.p.Close()
+	}
 }

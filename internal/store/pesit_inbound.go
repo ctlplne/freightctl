@@ -51,6 +51,13 @@ func (b PeSITInboundBinding) Key() string {
 		strconv.FormatInt(b.TransferID, 10)+"\x00"+b.Created))
 }
 
+// RestartKey names the transfer across a restart: the requester, the
+// server, the file name and the transfer number (a restarted transfer
+// keeps its number, PeSIT E PI 13; its creation stamp may differ).
+func (b PeSITInboundBinding) RestartKey() string {
+	return "pesit-restart-" + secure.Digest([]byte(b.RequesterID+"\x00"+b.ServerID+"\x00"+b.FileName+"\x00"+strconv.FormatInt(b.TransferID, 10)))
+}
+
 // SameFile reports whether two bindings announce the same transfer.
 func (b PeSITInboundBinding) SameFile(o PeSITInboundBinding) bool {
 	b.Authority, o.Authority, b.StorageID, o.StorageID = 0, 0, "", ""
