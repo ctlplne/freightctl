@@ -69,7 +69,10 @@ mode, host, port, cafile, user, sender, rcpt, msgid, spec = sys.argv[1:10]
 spec = json.loads(spec)
 m = EmailMessage()
 m["From"], m["To"], m["Subject"], m["Message-ID"] = sender, ", ".join(rcpt.split(",")), spec["subject"], msgid
-m.set_content(spec["note"])
+if "html" in spec:
+    m.set_content(spec["html"], subtype="html")
+else:
+    m.set_content(spec["note"])
 for a in spec["files"]:
     data = open(a["path"], "rb").read()
     maintype, subtype = a["type"].split("/")
@@ -447,11 +450,16 @@ func TestSecureMailStockClientsSendLinksThroughAStockRelayAndWithdrawThemOnFailu
 	files := []any{map[string]any{"path": path("drawing.bin"), "name": "drawing.bin", "type": "application/octet-stream"},
 		map[string]any{"path": path("orders.csv"), "name": "orders.csv", "type": "text/csv"}}
 	write("client.py", []byte(secureMailClient))
+	htmlBody := "" // when set, the next send is an HTML-only message
 	send := func(listener, user string, tok []byte, from, to, msgID string) map[string]any {
 		t.Helper()
 		address, cert, _ := strings.Cut(listener, "|")
 		host, port, _ := strings.Cut(address, ":")
-		spec, _ := json.Marshal(map[string]any{"subject": "Q4 drawings — révision 3", "note": "Hi Bob,\nhere are the drawings and the order lines.\nAlice", "files": files})
+		fields := map[string]any{"subject": "Q4 drawings — révision 3", "note": "Hi Bob,\nhere are the drawings and the order lines.\nAlice", "files": files}
+		if htmlBody != "" {
+			fields["html"] = htmlBody
+		}
+		spec, _ := json.Marshal(fields)
 		c := exec.CommandContext(ctx, "python3", "-I", path("client.py"), "send", host, port, cert, user, from, to, msgID, string(spec))
 		c.Stdin = bytes.NewReader(append(append([]byte{}, tok...), '\n'))
 		out, err := c.CombinedOutput()
@@ -569,6 +577,33 @@ func TestSecureMailStockClientsSendLinksThroughAStockRelayAndWithdrawThemOnFailu
 		t.Fatalf("resend after a sent attempt: %v, %d relayed", v, len(relay.messages(t)))
 	}
 
+	// 2b. An HTML-only message (as a mail client with rich text and no
+	// plain alternative sends it): the recipient's notification quotes the
+	// words of the HTML body and nothing of its markup, links or images.
+	htmlBody = `<html><head><style>p{font-family:Calibri}</style></head><body><p>Dear Bob,</p>` +
+		`<p>please find the <b>Q4</b> drawings &amp; <a href="https://phish.example/login">order lines</a> attached.</p>` +
+		`<img src="https://tracker.example/open.gif"><p>Alice</p></body></html>`
+	msgHTML := "<q4-drawings-html@corp.example>"
+	if v := send(good, alice, token.Bytes, "alice@corp.example", "bob@partner.example", msgHTML); v["code"] != float64(250) {
+		t.Fatalf("HTML-only secure mail refused: %v", v)
+	}
+	htmlBody = ""
+	got = relay.messages(t)
+	if len(got) != 4 {
+		t.Fatalf("relay holds %d messages after the HTML-only send", len(got))
+	}
+	_, htmlNotice := decodedMail(t, got[3].raw)
+	if !strings.Contains(htmlNotice, "> Dear Bob,") || !strings.Contains(htmlNotice, "> please find the Q4 drawings & order lines attached.") ||
+		!strings.Contains(htmlNotice, "> Alice") || len(linksIn(htmlNotice)) != 2 {
+		t.Fatalf("HTML-only notification:\n%s", htmlNotice)
+	}
+	for _, leak := range []string{"<p>", "<b>", "phish.example", "tracker.example", "Calibri", "&amp;"} {
+		if strings.Contains(string(got[3].raw), leak) {
+			t.Fatalf("the notification carries %q of the sender's HTML:\n%s", leak, htmlNotice)
+		}
+	}
+	t.Logf("HTML-only message: the recipient's notification quotes:\n%s", htmlNotice[:min(len(htmlNotice), 400)])
+
 	// 3. Refusals before anything is kept or mailed.
 	for name, c := range map[string]struct{ from, to, status string }{
 		"unbound sender":   {"mallory@corp.example", "bob@partner.example", "5.7.1"},
@@ -585,7 +620,7 @@ func TestSecureMailStockClientsSendLinksThroughAStockRelayAndWithdrawThemOnFailu
 		!strings.Contains(fmt.Sprint(v["reply"]), "read and deliver") {
 		t.Fatalf("no-deliver sender: %v", v)
 	}
-	if len(relay.messages(t)) != 2 {
+	if len(relay.messages(t)) != 4 {
 		t.Fatal("a refused message reached the relay")
 	}
 

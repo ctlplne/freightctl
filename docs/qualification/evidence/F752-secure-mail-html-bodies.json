@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F752",
+  "observed_at": "2026-12-17",
+  "base_candidate": "473b2f1",
+  "qualification_claim": false,
+  "scope": "Secure mail HTML bodies (H-OUTLOOK): a message with only an HTML body now carries the sender's note as the words of its first HTML part (standard-library extraction: tags, comments, script/style/head/title/template/noscript content, images and link targets dropped; block elements become line breaks; character references decoded; at most 256 KiB of HTML read, at most 4,000 characters kept, then the existing cleanText bound). A plain-text body, when present, still wins. The notification stays plain text: no sender markup reaches the recipient.",
+  "first_failures": [
+    "The first unit expectation assumed 'Hello<b>x</b>' reads as two words; browsers render it as one, so the expectation was corrected. A real defect was found and fixed: table cells could leave a double space ('Line  1'); cells now use the same single-space rule as text runs."
+  ],
+  "contract": "Note = first text/plain body (UTF-8 or ASCII) if any; otherwise the text of the first text/html body (same charset rule). Output passes cleanText (valid UTF-8, LF lines, no control or format characters, at most 4,000 characters). Notifications are text/plain quoted-printable as before.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15; stock Python 3 email/smtplib as the mail client over implicit TLS with AUTH PLAIN; stock Python smtpd relay behind stock nginx; stock curl as the recipient. No inference.",
+    "journey": "TestSecureMailStockClientsSendLinksThroughAStockRelayAndWithdrawThemOnFailure PASS in 13.8 s with new step 2b: stock Python sent an HTML-only message (style block, bold text, an entity, a link to phish.example, a tracking image on tracker.example); the relay received the passcode receipt and Bob's notification, which quotes 'Dear Bob,', 'please find the Q4 drawings & order lines attached.' and 'Alice' with both share links, and contains none of '<p>', '<b>', 'phish.example', 'tracker.example', 'Calibri' or '&amp;'. All other steps still pass.",
+    "log": {
+      "sha256": "10c1bbaef3696605ce06fb490fecef3bb1a7e081386e42f7fdb2bf4c5e75813a",
+      "bytes": 856
+    },
+    "unit": "internal/smtpd TestHTMLBodyBecomesAPlainNote (head, style, script, comment, image and link target dropped; paragraphs, breaks, table cells and entities rendered; a plain body wins over HTML).",
+    "affected": "gofmt and go vet clean; internal/smtpd unit tests pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Notifications are plain text only (no HTML alternative); HTML in charsets other than UTF-8/ASCII is not quoted; native Outlook, an Outlook add-in and a production relay remain unqualified. No publication, deployment or inference."
+}

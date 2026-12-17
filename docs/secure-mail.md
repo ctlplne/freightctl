@@ -21,7 +21,14 @@ tries again later with new lockers.
   `secure-mail@files.example.net`), **Reply-To** the sender, and a Subject
   that names the sender and their subject.
 - The sender's first plain-text body part, quoted (at most 4,000 characters,
-  control characters removed). HTML bodies are not carried.
+  control characters removed). A message with only an HTML body (as a mail
+  client sends rich text without a plain alternative) is quoted as the
+  words of its first HTML part: tags, styles, scripts, comments, images and
+  link targets are dropped, paragraphs and line breaks kept, character
+  references decoded. Like reading a printed letter aloud: the words
+  survive, the letterhead, pictures and hidden ink do not. The
+  notification itself stays plain text, so no sender markup, tracking
+  image or disguised link ever reaches the recipient.
 - For each file: its name, size, SHA-256 and a link
   `https://HOST/#share=TENANT/PARTNER/SHARE/SECRET`. The secret is after `#`,
   so the browser never sends it to the server.
@@ -167,7 +174,8 @@ emails are cleared after sending.
   into dead links.
 - If the relay accepted both emails but recording the success failed, the
   sender still gets 250 (the emails left) and the try stays `sending`.
-- AUTH PLAIN only (no LOGIN, CRAM or OAuth), no HTML or rich-text bodies,
+- AUTH PLAIN only (no LOGIN, CRAM or OAuth); HTML bodies are carried as
+  their text only (never as HTML),
   and no Outlook add-in.
 - Proven with stock Python smtplib and stock curl as mail clients and a stock
   nginx + Python smtpd relay; Microsoft Outlook itself has not been run

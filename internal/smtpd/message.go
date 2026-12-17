@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
+	"html"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -163,6 +164,9 @@ func parseMessage(raw []byte, maxAttachments int, maxFile int64) (*message, *ref
 		subject = decoded
 	}
 	out.subject = cleanText(strings.Join(strings.Fields(subject), " "), 200)
+	if w.note == "" {
+		w.note = w.htmlNote
+	}
 	out.note = cleanText(w.note, maxNote)
 	return out, nil
 }
@@ -175,6 +179,9 @@ type walker struct {
 	found          []attachment
 	note           string
 	noted          bool
+	// The first HTML body, as text: the note when no plain-text body came.
+	htmlNote  string
+	htmlNoted bool
 }
 
 // maxNote bounds the sender's note carried into a secure-mail notification.
@@ -245,12 +252,18 @@ func (w *walker) walk(h textproto.MIMEHeader, body io.Reader, depth int) *refusa
 	}
 	if disposition != "attachment" && name == "" {
 		// A text body, not a file. The first plain-text one in UTF-8 or
-		// ASCII is kept as the sender's note; others are not stored.
+		// ASCII is kept as the sender's note; without one, the text of the
+		// first HTML body (never its markup). Others are not stored.
 		charset := strings.ToLower(params["charset"])
-		if w.noted || mediaType != "text/plain" || charset != "" && charset != "utf-8" && charset != "us-ascii" {
+		plain, rich := mediaType == "text/plain" && !w.noted, mediaType == "text/html" && !w.htmlNoted
+		if !plain && !rich || charset != "" && charset != "utf-8" && charset != "us-ascii" {
 			return nil
 		}
-		w.noted = true
+		if plain {
+			w.noted = true
+		} else {
+			w.htmlNoted = true
+		}
 		var text io.Reader
 		switch strings.ToLower(strings.TrimSpace(h.Get("Content-Transfer-Encoding"))) {
 		case "base64":
@@ -262,11 +275,19 @@ func (w *walker) walk(h textproto.MIMEHeader, body io.Reader, depth int) *refusa
 		default:
 			return nil
 		}
-		data, err := io.ReadAll(io.LimitReader(text, maxNote*4))
+		limit := int64(maxNote * 4)
+		if rich {
+			limit = maxHTMLNote
+		}
+		data, err := io.ReadAll(io.LimitReader(text, limit))
 		if err != nil {
 			return nil
 		}
-		w.note = string(data)
+		if rich {
+			w.htmlNote = htmlText(string(data))
+		} else {
+			w.note = string(data)
+		}
 		return nil
 	}
 	if len(w.found) >= w.maxAttachments {
@@ -316,4 +337,94 @@ func (w *walker) uniqueName(raw string, n int) string {
 	}
 	w.names[strings.ToLower(name)] = true
 	return name
+}
+
+// maxHTMLNote bounds how much of an HTML body is read for its text: markup
+// takes room, the note itself is still at most maxNote characters.
+const maxHTMLNote = 256 << 10
+
+// htmlText keeps the words of an HTML body and drops everything else:
+// tags, comments, scripts, styles and the head, links reduced to their
+// visible text. Block elements become line breaks and character references
+// are decoded. Like reading a printed letter aloud: the words survive, the
+// letterhead, images and hidden ink do not. The result is plain text that
+// cleanText then bounds; no markup ever reaches a notification.
+func htmlText(src string) string {
+	var b strings.Builder
+	space := func() {
+		if s := b.String(); s != "" && s[len(s)-1] != ' ' && s[len(s)-1] != '\n' {
+			b.WriteByte(' ')
+		}
+	}
+	skip := ""
+	for i := 0; i < len(src); {
+		switch {
+		case strings.HasPrefix(src[i:], "<!--"):
+			end := strings.Index(src[i+4:], "-->")
+			if end < 0 {
+				i = len(src)
+			} else {
+				i += 4 + end + 3
+			}
+		case src[i] == '<':
+			end := strings.IndexByte(src[i:], '>')
+			if end < 0 {
+				i = len(src)
+				break
+			}
+			tag := strings.ToLower(strings.TrimSpace(src[i+1 : i+end]))
+			i += end + 1
+			closing := strings.HasPrefix(tag, "/")
+			name := strings.TrimPrefix(tag, "/")
+			if j := strings.IndexAny(name, " \t\r\n/"); j >= 0 {
+				name = name[:j]
+			}
+			if skip != "" {
+				if closing && name == skip {
+					skip = ""
+				}
+				break
+			}
+			switch name {
+			case "script", "style", "head", "title", "template", "noscript":
+				if !closing {
+					skip = name
+				}
+			case "br", "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre", "table", "ul", "ol", "hr":
+				b.WriteByte('\n')
+			case "td", "th":
+				space()
+			}
+		default:
+			end := strings.IndexByte(src[i:], '<')
+			if end < 0 {
+				end = len(src) - i
+			}
+			if run := src[i : i+end]; skip == "" {
+				if words := strings.Fields(run); len(words) == 0 {
+					space()
+				} else {
+					if strings.ContainsRune(" \t\r\n", rune(run[0])) {
+						space()
+					}
+					b.WriteString(html.UnescapeString(strings.Join(words, " ")))
+					if strings.ContainsRune(" \t\r\n", rune(run[len(run)-1])) {
+						space()
+					}
+				}
+			}
+			i += end
+		}
+	}
+	// Collapse runs of blank lines left by nested blocks.
+	lines := strings.Split(b.String(), "\n")
+	var out []string
+	for _, l := range lines {
+		l = strings.TrimSpace(l)
+		if l == "" && (len(out) == 0 || out[len(out)-1] == "") {
+			continue
+		}
+		out = append(out, l)
+	}
+	return strings.TrimSpace(strings.Join(out, "\n"))
 }

@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F752](docs/qualification/evidence/F752-secure-mail-html-bodies.json) reads
+a rich-text covering note aloud: secure mail now quotes the words of an
+HTML-only message and drops its markup, links and tracking images.
+
 [F751](docs/qualification/evidence/F751-as4-send-encrypted.json) does the
 reverse: AS4 parcels leave sealed with freightctl's stamp and then locked
 for the partner alone, and a stock receiver unlocked and receipted them.

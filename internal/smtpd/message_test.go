@@ -165,3 +165,38 @@ func TestPlainCredentialShape(t *testing.T) {
 		}
 	}
 }
+
+// An HTML-only message carries its words as the note, never its markup;
+// a plain-text body, when there is one, wins.
+func TestHTMLBodyBecomesAPlainNote(t *testing.T) {
+	htmlBody := `<html><head><title>x</title><style>p{color:red}</style><script>alert(1)</script></head><body>` +
+		`<p>Dear Ana,</p><p>Hello<b>x</b> world &amp; please find the <a href="https://evil.example/">invoices</a> attached.<br>` +
+		`Total:&nbsp;&euro;990.00</p><!-- tracking --><img src="https://track.example/p.gif"><table><tr><td>Line</td><td>1</td></tr></table></body></html>`
+	raw := mixed(
+		part("Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n", strings.ReplaceAll(htmlBody, "=", "=3D")),
+		part("Content-Disposition: attachment; filename=\"invoice.csv\"\r\n", "a,b"),
+	)
+	m, verdict := parseMessage([]byte(raw), 16, 1<<20)
+	if verdict != nil {
+		t.Fatal(verdict)
+	}
+	// Paragraphs keep a blank line between them; "Hello<b>x</b>" renders
+	// as one word, as a browser shows it.
+	want := "Dear Ana,\n\nHellox world & please find the invoices attached.\nTotal:\u00a0€990.00\n\nLine 1"
+	if m.note != want {
+		t.Fatalf("note %q, want %q", m.note, want)
+	}
+	for _, leak := range []string{"<", "evil.example", "track.example", "alert", "color", "tracking"} {
+		if strings.Contains(m.note, leak) {
+			t.Fatalf("the note carries %q: %q", leak, m.note)
+		}
+	}
+	both := mixed(
+		part("Content-Type: text/html\r\n", "<p>rich</p>"),
+		part("Content-Type: text/plain\r\n", "plain words"),
+		part("Content-Disposition: attachment; filename=\"a.txt\"\r\n", "a"),
+	)
+	if m, _ = parseMessage([]byte(both), 16, 1<<20); m.note != "plain words" {
+		t.Fatalf("with both bodies the note is %q", m.note)
+	}
+}
