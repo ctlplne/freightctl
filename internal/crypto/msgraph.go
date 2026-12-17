@@ -65,6 +65,18 @@ const (
 	GraphChunkSize = 32 * 320 << 10
 	graphMaxChunks = 25000
 	graphMaxJSON   = 64 << 10
+	// An upload survives at most this many interruptions (a cut
+	// connection, a lost answer, throttling or a busy service) before the
+	// attempt gives up and the delivery is retried with a new session.
+	graphMaxRecoveries = 6
+	// The longest pause freightctl honours from a Retry-After header; a
+	// longer one ends the attempt as busy, so a worker never sleeps on a
+	// delivery for long.
+	graphMaxRetryAfter = 60 * time.Second
+	graphMaxBackoff    = 15 * time.Second
+	// Graph API calls (not session uploads) are tried at most this many
+	// times when Graph answers 429, or 503 to a read.
+	graphCallTries = 3
 )
 
 // GraphDriveDestination names one drive and the three pinned services.
@@ -185,6 +197,9 @@ func graphAssertion(app *graphApplication, clientID, audience string, now time.T
 type GraphUpload struct {
 	session string // capability: path and query on the content host
 	Chunks  int
+	// Recovered counts interruptions the session survived: each one was
+	// followed by asking the session which byte it expects next.
+	Recovered int
 }
 
 // GraphItem is what a read-back observed.
@@ -222,6 +237,7 @@ type GraphDriveDeliveryClient struct {
 	quickXor string
 	check    func() error
 	now      func() time.Time
+	wait     func(context.Context, time.Duration) error
 }
 
 // NewGraphDriveDeliveryClient also hashes the exact custody file for the
@@ -267,6 +283,7 @@ func newGraphClient(ctx context.Context, d GraphDriveDestination, check func() e
 		return nil, err
 	}
 	c := &GraphDriveDeliveryClient{dest: d, app: app, check: check, now: time.Now}
+	c.wait = c.pause
 	peer := func(address, serverName string) (graphPeer, error) {
 		trust, err := httpsReadTrust(HTTPSReadDestination{Address: address, ServerName: serverName, CAFile: d.CAFile, CASHA256: d.CASHA256})
 		if err != nil {
@@ -445,17 +462,76 @@ func (c *GraphDriveDeliveryClient) authorize(ctx context.Context) (string, error
 	return answer.Token, nil
 }
 
-// graphCall sends one Graph request with the current access token.
+// graphCall sends one Graph request with the current access token. When
+// Graph throttles it (429), or is busy answering a read (503), it waits as
+// long as Retry-After asks (at most graphMaxRetryAfter) and tries again,
+// at most graphCallTries times in all; a 429 means Graph did not act on
+// the request, so repeating it changes nothing.
 func (c *GraphDriveDeliveryClient) graphCall(ctx context.Context, method, target string, body []byte) (*graphResponse, error) {
-	token, err := c.authorize(ctx)
-	if err != nil {
-		return nil, err
+	for try := 1; ; try++ {
+		token, err := c.authorize(ctx)
+		if err != nil {
+			return nil, err
+		}
+		extra := map[string]string{"Authorization": "Bearer " + token, "Accept": "application/json"}
+		if body != nil {
+			extra["Content-Type"] = "application/json"
+		}
+		r, err := c.send(ctx, c.graph, method, target, body, extra)
+		if err != nil || try == graphCallTries || !(r.status == http.StatusTooManyRequests || r.status == http.StatusServiceUnavailable && method == http.MethodGet) {
+			return r, err
+		}
+		delay, ok := graphRetryAfter(r.header, graphBackoff(try-1), c.now())
+		if !ok {
+			return r, nil
+		}
+		_ = graphFailure(r)
+		if err = c.wait(ctx, delay); err != nil {
+			return nil, err
+		}
 	}
-	extra := map[string]string{"Authorization": "Bearer " + token, "Accept": "application/json"}
-	if body != nil {
-		extra["Content-Type"] = "application/json"
+}
+
+// graphBackoff is the pause after the k-th interruption when the service
+// names none: 1 s, 2 s, 4 s ... at most graphMaxBackoff.
+func graphBackoff(k int) time.Duration {
+	return min(time.Second<<min(k, 10), graphMaxBackoff)
+}
+
+// graphRetryAfter reads Retry-After as seconds or an HTTP date. Without
+// one the fallback applies. A pause longer than graphMaxRetryAfter is
+// refused (false): the attempt ends as busy instead of holding a worker.
+func graphRetryAfter(h http.Header, fallback time.Duration, now time.Time) (time.Duration, bool) {
+	v := strings.TrimSpace(h.Get("Retry-After"))
+	if v == "" {
+		return fallback, true
 	}
-	return c.send(ctx, c.graph, method, target, body, extra)
+	var d time.Duration
+	if seconds, err := strconv.Atoi(v); err == nil {
+		if seconds < 0 || seconds > int(graphMaxRetryAfter/time.Second) {
+			return 0, false
+		}
+		d = time.Duration(seconds) * time.Second
+	} else if at, err := http.ParseTime(v); err == nil {
+		d = max(at.Sub(now), 0)
+	} else {
+		return fallback, true
+	}
+	return d, d <= graphMaxRetryAfter
+}
+
+// pause waits d unless the attempt or the client is cancelled first.
+func (c *GraphDriveDeliveryClient) pause(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-c.ctx.Done():
+		return c.ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 // graphFailure maps a refusal by status. Throttling and server errors can
@@ -567,6 +643,16 @@ func (c *GraphDriveDeliveryClient) session(raw string) (string, error) {
 // Upload opens a deferred-commit session conditional on the name being
 // absent and uploads every byte. Nothing is visible until Commit. A file
 // of zero bytes has no session: its single PUT is the commit.
+//
+// An interrupted chunk is resumed, not restarted: after a cut connection,
+// a lost answer, throttling or a busy service, freightctl waits (as long
+// as Retry-After asks, within graphMaxRetryAfter), asks the session which
+// byte it expects next, and continues from there. Like a courier who drops
+// a box on the stairs and phones the desk: "did page 41 arrive?" The
+// answer must be exactly the start of the interrupted chunk (resend it)
+// or exactly its end (it landed; go on); any other answer is a protocol
+// failure. After graphMaxRecoveries interruptions, or when the session is
+// gone (404), the attempt ends and the next one opens a new session.
 func (c *GraphDriveDeliveryClient) Upload(ctx context.Context, file *os.File) (*GraphUpload, error) {
 	if c.size == 0 {
 		return &GraphUpload{}, nil
@@ -592,41 +678,110 @@ func (c *GraphDriveDeliveryClient) Upload(ctx context.Context, file *os.File) (*
 	}
 	upload := &GraphUpload{session: target}
 	buffer := make([]byte, GraphChunkSize)
+	// expects reports whether a nextExpectedRanges answer names exactly
+	// the byte at offset (or nothing at all once every byte is in).
+	expects := func(next []string, offset int64) bool {
+		if offset == c.size {
+			return len(next) == 0
+		}
+		return len(next) == 1 && strings.HasPrefix(next[0], strconv.FormatInt(offset, 10)+"-")
+	}
+	var progress struct {
+		Next []string `json:"nextExpectedRanges"`
+	}
+	asking := false
 	for sent := int64(0); sent < c.size; {
 		n := min(int64(GraphChunkSize), c.size-sent)
-		if _, err = file.ReadAt(buffer[:n], sent); err != nil {
-			return nil, ErrGraph
+		if asking {
+			// The session's own status: no token, the URL is the credential.
+			r, err = c.send(ctx, c.content, http.MethodGet, target, nil, nil)
+			if err == nil && r.status == http.StatusOK {
+				progress.Next = nil
+				if err = graphDecode(r, &progress); err != nil {
+					return nil, err
+				}
+				switch {
+				case expects(progress.Next, sent):
+				case expects(progress.Next, sent+n):
+					sent += n
+					upload.Chunks++
+				default:
+					return nil, ErrGraph
+				}
+				asking = false
+				continue
+			}
+		} else {
+			if _, err = file.ReadAt(buffer[:n], sent); err != nil {
+				return nil, ErrGraph
+			}
+			r, err = c.send(ctx, c.content, http.MethodPut, target, buffer[:n], map[string]string{
+				"Content-Range": "bytes " + strconv.FormatInt(sent, 10) + "-" + strconv.FormatInt(sent+n-1, 10) + "/" + strconv.FormatInt(c.size, 10)})
+			if err == nil && r.status == http.StatusAccepted {
+				progress.Next = nil
+				if err = graphDecode(r, &progress); err != nil {
+					return nil, err
+				}
+				sent += n
+				upload.Chunks++
+				// The service must expect exactly the next byte, or nothing
+				// once all are in. With deferCommit the last chunk too is
+				// only accepted (202): a 200/201 here would mean the file
+				// became visible before the commit intent, which is refused
+				// as a protocol failure.
+				if !expects(progress.Next, sent) {
+					return nil, ErrGraph
+				}
+				continue
+			}
 		}
-		// The session URL is the credential: no Authorization header.
-		r, err = c.send(ctx, c.content, http.MethodPut, target, buffer[:n], map[string]string{
-			"Content-Range": "bytes " + strconv.FormatInt(sent, 10) + "-" + strconv.FormatInt(sent+n-1, 10) + "/" + strconv.FormatInt(c.size, 10)})
+		delay, err := c.interrupted(r, err, upload.Recovered)
 		if err != nil {
 			return nil, err
 		}
-		if r.status != http.StatusAccepted {
-			return nil, graphFailure(r)
+		if upload.Recovered == graphMaxRecoveries {
+			return nil, ErrGraphBusy
 		}
-		var progress struct {
-			Next []string `json:"nextExpectedRanges"`
-		}
-		if err = graphDecode(r, &progress); err != nil {
+		upload.Recovered++
+		if err = c.wait(ctx, delay); err != nil {
 			return nil, err
 		}
-		sent += n
-		upload.Chunks++
-		// The service must expect exactly the next byte, or nothing once
-		// all are in. With deferCommit the last chunk too is only accepted
-		// (202): a 200/201 here would mean the file became visible before
-		// the commit intent, which is refused as a protocol failure.
-		if sent < c.size && (len(progress.Next) != 1 || !strings.HasPrefix(progress.Next[0], strconv.FormatInt(sent, 10)+"-")) ||
-			sent == c.size && len(progress.Next) != 0 {
-			return nil, ErrGraph
-		}
+		asking = true
 	}
 	if upload.Chunks != c.chunkCount() {
 		return nil, ErrGraph
 	}
 	return upload, nil
+}
+
+// interrupted decides whether a failed session request can be resumed
+// and how long to wait first. Cancellation, a failed authority check and
+// refusals of authority end the attempt; a session that is gone (404)
+// ends it too, as a plain protocol failure that is retried with a new
+// session, never as a missing drive.
+func (c *GraphDriveDeliveryClient) interrupted(r *graphResponse, err error, recovered int) (time.Duration, error) {
+	fallback := graphBackoff(recovered)
+	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, ErrGraph) {
+			return 0, err
+		}
+		// A transport failure: the connection broke or its answer was lost.
+		return fallback, nil
+	}
+	switch r.status {
+	case http.StatusRequestedRangeNotSatisfiable, http.StatusRequestTimeout, http.StatusTooManyRequests,
+		http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		delay, ok := graphRetryAfter(r.header, fallback, c.now())
+		_ = graphFailure(r)
+		if !ok {
+			return 0, ErrGraphBusy
+		}
+		return delay, nil
+	case http.StatusNotFound:
+		_ = graphFailure(r)
+		return 0, ErrGraph
+	}
+	return 0, graphFailure(r)
 }
 
 // Commit makes the file visible: the empty POST to the session (or the

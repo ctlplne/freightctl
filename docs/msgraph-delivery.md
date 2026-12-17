@@ -88,8 +88,33 @@ and the item path, never the credential itself.
    10 MiB chunks (a multiple of the 320 KiB Graph requires). The session URL
    is itself a credential, so it is never logged, stored or returned, and no
    access token is ever sent to it. The drive must expect exactly the next
-   byte after each chunk. A broken upload is invisible; the next attempt
-   opens a new session and sends every byte again.
+   byte after each chunk.
+
+   **An interrupted chunk is resumed, not restarted.** Like a courier who
+   drops a box on the stairs and phones the desk to ask which page arrived
+   last. freightctl handles a cut connection, a lost answer, throttling
+   (429) and a busy or failing service (408, 416, 500, 502, 503, 504) the
+   same way:
+   - it waits as long as `Retry-After` asks (seconds or an HTTP date),
+     otherwise 1 s, 2 s, 4 s … up to 15 s;
+   - it reads the session's status (a GET of the session URL, still with
+     no token);
+   - it carries on from the byte the session names.
+
+   That byte must be exactly the start of the interrupted chunk (send it
+   again) or exactly its end (it landed, so it is not sent twice). Any
+   other answer is a protocol failure. Some cases end the attempt instead,
+   and the delivery is retried later with a new session, because an
+   uncommitted session is invisible:
+   - a `Retry-After` over 60 s (`graph_receiver_busy`), rather than
+     holding a worker;
+   - six interruptions in one attempt;
+   - a session that is gone (404), which means `graph_upload_incomplete`,
+     never `graph_drive_missing`.
+
+   Graph API calls (the name check, opening the session, metadata reads,
+   and collection's reads) wait out `Retry-After` the same way: up to three
+   tries on 429, and on 503 for reads.
 3. **Commit.** freightctl records the commit intent in PostgreSQL, rechecks
    its authority, and sends the one empty POST that makes the file appear.
    The drive refuses it if the name was taken meanwhile. An empty file has
@@ -115,7 +140,8 @@ of 22 lengths around the hash's 160-bit ring edges.
 | `graph_credentials_refused` | Entra ID refused the application (wrong certificate, expired, removed) | Check the app registration's certificate |
 | `graph_access_denied` | Graph refused the operation (403) | Ask the partner to grant the application write access to the site or drive |
 | `graph_drive_missing` | The drive is absent or not shared with the application | Check the drive ID and the site grant |
-| `graph_receiver_busy` | Throttling (429/503) | Retried later automatically |
+| `graph_receiver_busy` | Throttling (429/503) that outlasted the waits above, or asked for more than 60 s | Retried later automatically |
+| `graph_upload_incomplete` | The upload broke more than six times, the session expired, or the drive named an unexpected next byte | Retried later automatically with a new session |
 | `graph_item_occupied` | Something already has this delivery's item path | Investigate; freightctl never replaces it |
 | `graph_commit_outcome_uncertain` | The commit's answer was lost | `delivery-reconcile` reads the item back; nothing is resent |
 | `graph_commit_refused_item_exists` | A file appeared at the name between upload and commit | Investigate; reconcile only succeeds if the item holds exactly these bytes |
@@ -177,7 +203,9 @@ and so does collection from a folder
 ([F774](qualification/evidence/F774-msgraph-drive-collection-contract.json)),
 and so does a calendar slot that goes from attention to waiting to ready
 and then collects
-([F776](qualification/evidence/F776-remote-collection-calendars.json)).
+([F776](qualification/evidence/F776-remote-collection-calendars.json)),
+and so does resuming a session after a cut chunk, a lost answer or
+throttling ([F777](qualification/evidence/F777-msgraph-upload-resume.json)).
 A fake tests freightctl's side of the contract; it does not qualify
 Microsoft's live service. The live journey needs an owner-provided
 Microsoft 365 tenant with a SharePoint site and a OneDrive, and an app

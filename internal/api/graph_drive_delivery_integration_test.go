@@ -43,7 +43,12 @@ type graphContract struct {
 	folders  map[string]bool // folder paths this application can see
 	sessions map[string]string
 	data     map[string][]byte
+	totals   map[string]int64
 	requests int
+	opened   int    // upload sessions created
+	puts     int    // chunk PUTs that reached the content host
+	statuses int    // session status reads
+	throttle string // when set, the next chunk PUT gets 429 with this Retry-After
 }
 
 func (g *graphContract) item(name string, data []byte) map[string]any {
@@ -79,6 +84,7 @@ func (g *graphContract) serve(kind string) http.HandlerFunc {
 			}
 			id := secure.NewID()
 			g.sessions[id] = name
+			g.opened++
 			json.NewEncoder(w).Encode(map[string]any{"uploadUrl": "https://" + g.content + "/up/" + id + "?guid=capability"})
 		case kind == "graph" && r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, ":/content"):
 			name := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, drive+"/root:/"), ":/content")
@@ -111,7 +117,27 @@ func (g *graphContract) serve(kind string) http.HandlerFunc {
 				w.WriteHeader(404)
 				return
 			}
+			if r.Method == http.MethodGet {
+				// The session's status: Microsoft documents a GET of the
+				// upload URL answering the ranges it still expects.
+				g.statuses++
+				next := []string{}
+				if total, ok := g.totals[id]; !ok || int64(len(g.data[id])) < total {
+					next = []string{strconv.Itoa(len(g.data[id])) + "-"}
+				}
+				json.NewEncoder(w).Encode(map[string]any{"expirationDateTime": time.Now().Add(time.Hour).UTC().Format(time.RFC3339), "nextExpectedRanges": next})
+				return
+			}
 			if r.Method == http.MethodPut {
+				g.puts++
+				if g.throttle != "" {
+					io.Copy(io.Discard, r.Body)
+					w.Header().Set("Retry-After", g.throttle)
+					g.throttle = ""
+					w.WriteHeader(429)
+					io.WriteString(w, `{"error":{"code":"activityLimitReached"}}`)
+					return
+				}
 				var from, to, total int64
 				chunk, _ := io.ReadAll(r.Body)
 				if _, err := fmt.Sscanf(r.Header.Get("Content-Range"), "bytes %d-%d/%d", &from, &to, &total); err != nil || from != int64(len(g.data[id])) || int64(len(chunk)) != to-from+1 {
@@ -119,6 +145,7 @@ func (g *graphContract) serve(kind string) http.HandlerFunc {
 					return
 				}
 				g.data[id] = append(g.data[id], chunk...)
+				g.totals[id] = total
 				next := []string{}
 				if int64(len(g.data[id])) < total {
 					next = []string{strconv.Itoa(len(g.data[id])) + "-"}
@@ -163,7 +190,7 @@ func startGraphFixture(t *testing.T) *graphFixture {
 	// httptest's own certificate covers *.example.com and is its own CA, so
 	// the three services share it as one pinned CA bundle.
 	names := []string{"graph.example.com", "login.example.com", "partner.example.com"}
-	g := &graphContract{items: map[string][]byte{}, sessions: map[string]string{}, data: map[string][]byte{}}
+	g := &graphContract{items: map[string][]byte{}, sessions: map[string]string{}, data: map[string][]byte{}, totals: map[string]int64{}}
 	var der []byte
 	start := func(kind string) string {
 		server := httptest.NewUnstartedServer(g.serve(kind))
@@ -416,6 +443,83 @@ func TestGraphDriveDeliveryContractReviewCommitLostAnswerAndOccupiedName(t *test
 		if err != nil || ok != c.want {
 			t.Fatalf("PostgreSQL receipt check %v, want %v: %v", ok, c.want, err)
 		}
+	}
+
+	// 7-10. An interrupted session is resumed, not restarted: freightctl
+	// asks the session which byte it expects and goes on from there.
+	counts := func() (opened, puts, statuses int) {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		return g.opened, g.puts, g.statuses
+	}
+	resumed := func(label string, data []byte, prepare func(), wantPuts, wantStatuses int, minimum time.Duration) {
+		t.Helper()
+		d, name := create(data)
+		approve(d, name)
+		opened0, puts0, statuses0 := counts()
+		tripped0 := proxy.tripped.Load()
+		prepare()
+		began := time.Now()
+		worked, err := engine.Work(t.Context(), scope, d.ID)
+		elapsed := time.Since(began)
+		if err != nil || worked.State != "succeeded" || code(worked) != "msgraph_drive_integrity_observed" || receiptOf(worked)["chunks"] != float64((len(data)+secure.GraphChunkSize-1)/secure.GraphChunkSize) {
+			t.Fatalf("%s: %+v %v", label, worked, err)
+		}
+		opened, puts, statuses := counts()
+		if opened-opened0 != 1 || puts-puts0 != wantPuts || statuses-statuses0 != wantStatuses || elapsed < minimum {
+			t.Fatalf("%s: %d sessions, %d PUTs (want %d), %d status reads (want %d), %v", label, opened-opened0, puts-puts0, wantPuts, statuses-statuses0, wantStatuses, elapsed)
+		}
+		if label != "throttled chunk" && proxy.tripped.Load() != tripped0+1 {
+			t.Fatalf("%s: the fault did not happen", label)
+		}
+		if stored, ok := stored(name); !ok || !bytes.Equal(stored, data) {
+			t.Fatalf("%s: the drive holds different bytes", label)
+		}
+	}
+	resumeData := func(seed string) []byte {
+		return bytes.Repeat([]byte(seed+";"+strings.Repeat("y", 63-len(seed))+"\n"), (21<<20)/64)
+	}
+	// 7. The second chunk's connection is cut after 4 MiB: the drive keeps
+	// nothing of it, says it still expects byte 10 MiB, and that chunk
+	// alone is sent again (4 PUTs for 3 chunks).
+	resumed("cut chunk", resumeData("invoice 7007"), func() { proxy.arm(2, 4<<20) }, 4, 1, 0)
+	// 8. The second chunk arrives whole but its answer is lost: the drive
+	// says it expects byte 20 MiB, so nothing is sent twice (3 PUTs).
+	resumed("lost chunk answer", resumeData("invoice 8008"), func() { proxy.arm(2, 0) }, 3, 1, 0)
+	// 9. The drive throttles the first chunk with Retry-After: 1. freightctl
+	// waits that second, asks the session, and sends it again.
+	resumed("throttled chunk", resumeData("invoice 9009"), func() {
+		g.mu.Lock()
+		g.throttle = "1"
+		g.mu.Unlock()
+	}, 4, 1, time.Second)
+
+	// 10. Retry-After longer than freightctl will wait (an hour) ends the
+	// attempt as busy without sleeping on it; nothing is visible, and the
+	// next attempt opens a new session and delivers.
+	tenth := resumeData("invoice 1010")
+	d10, name10 := create(tenth)
+	approve(d10, name10)
+	opened0, _, _ := counts()
+	g.mu.Lock()
+	g.throttle = "3600"
+	g.mu.Unlock()
+	began := time.Now()
+	if worked, err = engine.Work(t.Context(), scope, d10.ID); err != nil || worked.State != "retry" || code(worked) != "graph_receiver_busy" || time.Since(began) > 30*time.Second {
+		t.Fatalf("long Retry-After: %+v %v", worked, err)
+	}
+	if _, ok := stored(name10); ok {
+		t.Fatal("a throttled upload became visible")
+	}
+	time.Sleep(time.Until(worked.NextAt) + 200*time.Millisecond)
+	if worked, err = engine.Work(t.Context(), scope, d10.ID); err != nil || worked.State != "succeeded" {
+		t.Fatalf("retry after throttling: %+v %v", worked, err)
+	}
+	if opened, _, _ := counts(); opened-opened0 != 2 {
+		t.Fatalf("the retry used %d sessions, want a new one", opened-opened0)
+	}
+	if data, ok := stored(name10); !ok || !bytes.Equal(data, tenth) {
+		t.Fatal("the retried delivery holds different bytes")
 	}
 	t.Logf("contract journey complete: %d requests across the three services", g.requests)
 }

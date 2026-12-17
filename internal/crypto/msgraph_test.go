@@ -2,6 +2,7 @@ package crypto
 
 import (
 	"bytes"
+	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
@@ -44,21 +45,36 @@ const (
 // graphFake plays the three services: Entra ID's token endpoint, Graph and
 // the drive's content host. It checks every request freightctl makes.
 type graphFake struct {
-	t        *testing.T
-	mu       sync.Mutex
-	cert     *x509.Certificate
-	content  string // host:port of the content host as URLs name it
-	items    map[string][]byte
-	folders  map[string]bool // folder paths this application can see
-	sessions map[string]*graphFakeSession
-	tokens   int
-	refuse   string // "credential", "throttle-chunk", "foreign-upload", "tamper", "race"
-	authSeen []string
+	t              *testing.T
+	mu             sync.Mutex
+	cert           *x509.Certificate
+	content        string // host:port of the content host as URLs name it
+	items          map[string][]byte
+	folders        map[string]bool // folder paths this application can see
+	sessions       map[string]*graphFakeSession
+	tokens         int
+	refuse         string // "credential", "throttle-chunk", "foreign-upload", "tamper", "race", or one of the interruptions below
+	authSeen       []string
+	puts           int   // chunk PUTs that reached the content host
+	received       int64 // chunk bytes the content host kept
+	statuses       int   // session status reads
+	sessionsOpened int
 }
 
 type graphFakeSession struct {
-	name string
-	data []byte
+	name  string
+	data  []byte
+	total int64
+}
+
+// hangUp closes the connection without an answer.
+func (f *graphFake) hangUp(w http.ResponseWriter) {
+	conn, _, err := w.(http.Hijacker).Hijack()
+	if err != nil {
+		f.t.Errorf("hijack: %v", err)
+		return
+	}
+	conn.Close()
 }
 
 func (f *graphFake) token(w http.ResponseWriter, r *http.Request) {
@@ -119,6 +135,12 @@ func (f *graphFake) graph(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && path == drive:
 		json.NewEncoder(w).Encode(map[string]string{"id": graphTestDrive})
 	case r.Method == http.MethodPost && strings.HasSuffix(path, ":/createUploadSession"):
+		f.sessionsOpened++
+		if f.refuse == "throttle-graph" && f.sessionsOpened == 1 {
+			w.Header().Set("Retry-After", "2")
+			w.WriteHeader(429)
+			return
+		}
 		name := strings.TrimSuffix(strings.TrimPrefix(path, drive+"/root:/"), ":/createUploadSession")
 		var body struct {
 			Item  map[string]string `json:"item"`
@@ -184,22 +206,63 @@ func (f *graphFake) contentHost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch r.Method {
-		case http.MethodPut:
-			if f.refuse == "throttle-chunk" {
-				io.Copy(io.Discard, r.Body)
-				w.Header().Set("Retry-After", "5")
-				w.WriteHeader(429)
-				return
+		case http.MethodGet:
+			// The session's status: which byte it expects next.
+			f.statuses++
+			next := []string{}
+			if f.refuse == "status-lies" {
+				next = []string{strconv.Itoa(len(s.data)+1) + "-"}
+			} else if int64(len(s.data)) < s.total {
+				next = []string{strconv.Itoa(len(s.data)) + "-"}
 			}
+			json.NewEncoder(w).Encode(map[string]any{"expirationDateTime": time.Now().Add(time.Hour).UTC().Format(time.RFC3339), "nextExpectedRanges": next})
+		case http.MethodPut:
+			f.puts++
 			var from, to, total int64
 			if _, err := fmt.Sscanf(r.Header.Get("Content-Range"), "bytes %d-%d/%d", &from, &to, &total); err != nil || from != int64(len(s.data)) {
 				f.t.Errorf("content range %q after %d", r.Header.Get("Content-Range"), len(s.data))
+			}
+			s.total = total
+			switch {
+			case f.refuse == "throttle-chunk", f.refuse == "throttle-long", f.refuse == "throttle-once" && f.puts == 1, f.refuse == "busy-once" && f.puts == 2:
+				io.Copy(io.Discard, r.Body)
+				switch f.refuse {
+				case "throttle-long":
+					w.Header().Set("Retry-After", "3600")
+				case "busy-once":
+					w.Header().Set("Retry-After", time.Now().Add(3*time.Second).UTC().Format(http.TimeFormat))
+				default:
+					w.Header().Set("Retry-After", "5")
+				}
+				status := 429
+				if f.refuse == "busy-once" {
+					status = 503
+				}
+				w.WriteHeader(status)
+				return
+			case f.refuse == "session-gone":
+				io.Copy(io.Discard, r.Body)
+				w.WriteHeader(404)
+				io.WriteString(w, `{"error":{"code":"itemNotFound"}}`)
+				return
 			}
 			chunk, _ := io.ReadAll(r.Body)
 			if int64(len(chunk)) != to-from+1 || (to+1 < total && len(chunk)%(320<<10) != 0) {
 				f.t.Errorf("chunk of %d bytes for %d-%d", len(chunk), from, to)
 			}
+			// The second chunk's connection breaks: before the service
+			// keeps the bytes (a cut upload) or after (a lost answer).
+			broken := f.puts == 2 && (f.refuse == "cut-chunk" || f.refuse == "lost-answer" || f.refuse == "status-lies")
+			if broken && f.refuse != "lost-answer" {
+				f.hangUp(w)
+				return
+			}
 			s.data = append(s.data, chunk...)
+			f.received += int64(len(chunk))
+			if broken {
+				f.hangUp(w)
+				return
+			}
 			next := []string{}
 			if int64(len(s.data)) < total {
 				next = []string{strconv.Itoa(len(s.data)) + "-"}
@@ -289,30 +352,48 @@ func graphFixture(t *testing.T) (*graphFake, GraphDriveDestination) {
 }
 
 func graphDeliver(t *testing.T, d GraphDriveDestination, data []byte) (*GraphDriveDeliveryClient, *GraphItem, error) {
+	c, item, _, err := graphDeliverWaits(t, d, data)
+	return c, item, err
+}
+
+// graphDeliverWaits records the pauses the client asks for instead of
+// sleeping through them.
+func graphDeliverWaits(t *testing.T, d GraphDriveDestination, data []byte) (*GraphDriveDeliveryClient, *GraphItem, *[]time.Duration, error) {
 	t.Helper()
 	source := gcsSource(t, data)
 	sum := sha256.Sum256(data)
+	waits := new([]time.Duration)
 	c, err := NewGraphDriveDeliveryClient(t.Context(), d, graphTestPath, "x", int64(len(data)), fmt.Sprintf("%x", sum), source, func() error { return nil })
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, waits, err
 	}
 	t.Cleanup(func() { c.Close() })
-	if err = c.RequireAbsent(t.Context()); err != nil {
-		return c, nil, err
+	c.wait = func(_ context.Context, d time.Duration) error {
+		*waits = append(*waits, d)
+		return nil
+	}
+	item, err := graphUploadCommitVerify(t, c, source)
+	return c, item, waits, err
+}
+
+func graphUploadCommitVerify(t *testing.T, c *GraphDriveDeliveryClient, source *os.File) (*GraphItem, error) {
+	t.Helper()
+	if err := c.RequireAbsent(t.Context()); err != nil {
+		return nil, err
 	}
 	upload, err := c.Upload(t.Context(), source)
 	if err != nil {
-		return c, nil, err
+		return nil, err
 	}
 	item, err := c.Commit(t.Context(), upload)
 	if err != nil {
-		return c, nil, err
+		return nil, err
 	}
 	final, err := c.VerifyFinal(t.Context())
 	if err == nil && (final.ID != item.ID || final.QuickXor != c.QuickXor()) {
 		t.Fatalf("read-back %+v differs from commit %+v", final, item)
 	}
-	return c, final, err
+	return final, err
 }
 
 func graphData(n int) []byte {
@@ -356,6 +437,9 @@ func TestGraphDriveRefusals(t *testing.T) {
 	}{
 		{"credential", ErrGraphCredential},
 		{"throttle-chunk", ErrGraphBusy},
+		{"throttle-long", ErrGraphBusy},
+		{"status-lies", ErrGraph},
+		{"session-gone", ErrGraph},
 		{"foreign-upload", ErrGraph},
 		{"race", ErrGraphOccupied},
 		{"tamper", ErrGraph},
@@ -363,10 +447,106 @@ func TestGraphDriveRefusals(t *testing.T) {
 		t.Run(c.refuse, func(t *testing.T) {
 			f, d := graphFixture(t)
 			f.refuse = c.refuse
-			if _, _, err := graphDeliver(t, d, graphData(GraphChunkSize+1)); !errors.Is(err, c.want) {
+			_, _, waits, err := graphDeliverWaits(t, d, graphData(GraphChunkSize+1))
+			if !errors.Is(err, c.want) || c.want == ErrGraph && errors.Is(err, ErrGraphNotFound) {
 				t.Fatalf("%s: %v, want %v", c.refuse, err, c.want)
 			}
+			if _, ok := f.items[graphTestPath]; ok && c.refuse != "race" && c.refuse != "tamper" {
+				t.Fatalf("%s: a file became visible", c.refuse)
+			}
+			switch c.refuse {
+			case "throttle-chunk":
+				// Every pause honours Retry-After, the session is asked
+				// after each, and the attempt stops after the last allowed.
+				if len(*waits) != graphMaxRecoveries || f.statuses != graphMaxRecoveries || f.puts != graphMaxRecoveries+1 {
+					t.Fatalf("throttled: waits %v, statuses %d, puts %d", *waits, f.statuses, f.puts)
+				}
+				for _, w := range *waits {
+					if w != 5*time.Second {
+						t.Fatalf("throttled: waited %v, Retry-After said 5s", w)
+					}
+				}
+			case "throttle-long", "session-gone":
+				// Too long a pause, or a session that is gone, ends the
+				// attempt at once.
+				if len(*waits) != 0 || f.statuses != 0 || f.puts != 1 {
+					t.Fatalf("%s: waits %v, statuses %d, puts %d", c.refuse, *waits, f.statuses, f.puts)
+				}
+			}
 		})
+	}
+}
+
+// TestGraphDriveResumesAnInterruptedSession breaks one chunk in each way
+// a real network or a busy service can, and checks that the upload goes on
+// from the byte the session says it expects: a cut chunk is sent again, a
+// chunk whose answer was lost is not, and throttling waits as Retry-After
+// asks (seconds or an HTTP date). The drive ends with exactly the bytes.
+func TestGraphDriveResumesAnInterruptedSession(t *testing.T) {
+	data := graphData(3*GraphChunkSize + 777)
+	for _, c := range []struct {
+		refuse   string
+		received int64 // chunk bytes the drive kept
+		puts     int
+		statuses int
+		waits    []time.Duration
+	}{
+		{"cut-chunk", int64(len(data)), 5, 1, []time.Duration{time.Second}},
+		{"lost-answer", int64(len(data)), 4, 1, []time.Duration{time.Second}},
+		{"throttle-once", int64(len(data)), 5, 1, []time.Duration{5 * time.Second}},
+		{"busy-once", int64(len(data)), 5, 1, nil},
+		{"throttle-graph", int64(len(data)), 4, 0, []time.Duration{2 * time.Second}},
+	} {
+		t.Run(c.refuse, func(t *testing.T) {
+			f, d := graphFixture(t)
+			f.refuse = c.refuse
+			_, item, waits, err := graphDeliverWaits(t, d, data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(f.items[graphTestPath], data) || item.Size != int64(len(data)) || f.received != c.received || f.puts != c.puts || f.statuses != c.statuses {
+				t.Fatalf("drive holds %d bytes, kept %d chunk bytes, %d PUTs, %d status reads", len(f.items[graphTestPath]), f.received, f.puts, f.statuses)
+			}
+			if c.refuse == "busy-once" {
+				// Retry-After as an HTTP date three seconds ahead.
+				if len(*waits) != 1 || (*waits)[0] <= time.Second || (*waits)[0] > 3*time.Second {
+					t.Fatalf("busy: waits %v", *waits)
+				}
+			} else if fmt.Sprint(*waits) != fmt.Sprint(c.waits) {
+				t.Fatalf("waits %v, want %v", *waits, c.waits)
+			}
+		})
+	}
+}
+
+func TestGraphRetryAfter(t *testing.T) {
+	now := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		header string
+		want   time.Duration
+		ok     bool
+	}{
+		{"", 4 * time.Second, true},
+		{"0", 0, true},
+		{"60", time.Minute, true},
+		{"61", 0, false},
+		{"-1", 0, false},
+		{"99999999999999999999", 4 * time.Second, true},
+		{now.Add(30 * time.Second).Format(http.TimeFormat), 30 * time.Second, true},
+		{now.Add(-time.Minute).Format(http.TimeFormat), 0, true},
+		{now.Add(2 * time.Minute).Format(http.TimeFormat), 2 * time.Minute, false},
+		{"soon", 4 * time.Second, true},
+	} {
+		h := http.Header{}
+		if c.header != "" {
+			h.Set("Retry-After", c.header)
+		}
+		if got, ok := graphRetryAfter(h, 4*time.Second, now); ok != c.ok || ok && got != c.want {
+			t.Errorf("Retry-After %q: %v %v, want %v %v", c.header, got, ok, c.want, c.ok)
+		}
+	}
+	if graphBackoff(0) != time.Second || graphBackoff(3) != 8*time.Second || graphBackoff(4) != graphMaxBackoff || graphBackoff(60) != graphMaxBackoff {
+		t.Fatal("backoff schedule changed")
 	}
 }
 

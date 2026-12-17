@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F777",
+  "observed_at": "2026-12-18",
+  "base_candidate": "6a64e97",
+  "qualification_claim": false,
+  "scope": "C-ONEDRIVE and C-SHAREPOINT resumable bytes and throttling: a OneDrive/SharePoint upload session interrupted mid-file is resumed from the byte the session expects instead of being restarted, and Microsoft Graph's Retry-After is honoured within a bound.",
+  "first_failures": [
+    "Before F777 any failed chunk ended the attempt (graph_upload_incomplete) and the next attempt opened a new session and sent every byte again; a 429 on a Graph call ended the attempt at once; a 404 on the session URL (an expired session) was reported as graph_drive_missing and blocked the delivery.",
+    "Red: the extended journey against the previous client fails at step 7 (cut chunk) with state retry/graph_upload_incomplete; with transport recovery disabled the unit cases cut-chunk and lost-answer fail."
+  ],
+  "contract": "After a transport failure or a 408/416/429/500/502/503/504 answer to a chunk PUT or a status read, freightctl waits Retry-After (integer seconds or HTTP date, at most 60 s; without one 1 s doubling to 15 s), reads the session status with a tokenless GET of the session URL, and continues only if nextExpectedRanges names exactly the interrupted chunk's start (resend it) or its end (it landed; never sent twice), or nothing when that chunk was the last. Any other answer is ErrGraph. At most six interruptions per attempt, then graph_receiver_busy; a longer Retry-After ends the attempt as busy without sleeping; a 404 session is graph_upload_incomplete, retried with a new session. Cancellation and failed authority checks end the attempt; authority is rechecked before every request. Graph API calls retry 429 (and 503 for GET) up to three tries. Nothing changes the commit: the file stays invisible until the single commit POST after the durable commit intent, the receipt shape is unchanged, and the session URL is still never logged, stored or returned.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with 147 migrations; Graph contract fake of Entra ID, Graph and the content host (httptest TLS) behind a TCP fault proxy. No containers, no inference.",
+    "journey": "TestGraphDriveDeliveryContractReviewCommitLostAnswerAndOccupiedName PASS (33.3 s, -race), new steps 7-10 with independent review and real PostgreSQL state: 21 MiB file with the second chunk's connection cut after 4 MiB -> succeeded, one session, 4 PUTs, 1 status read, exact bytes; second chunk's answer lost after the drive kept it -> succeeded, 3 PUTs (nothing sent twice), 1 status read; first chunk throttled with Retry-After: 1 -> succeeded after waiting at least 1 s, 4 PUTs; Retry-After: 3600 -> state retry/graph_receiver_busy at once, nothing visible, then the next attempt delivers with a new session. Steps 1-6 and the Graph collection, Graph calendar and DAV calendar journeys pass in the same run.",
+    "log": {
+      "sha256": "1b96850bbd703277f31e590b98eb59e25ee12d07e701fe37005e2973826de9f1",
+      "bytes": 489
+    },
+    "unit": "internal/crypto TestGraphDriveResumesAnInterruptedSession (cut-chunk, lost-answer, throttle-once, busy-once with an HTTP-date Retry-After, throttle-graph on createUploadSession), TestGraphDriveRefusals (throttle-chunk stops after six honoured 5 s pauses with a status read after each; throttle-long and session-gone end at once without waiting; status-lies is a protocol failure; nothing visible), TestGraphRetryAfter (seconds, dates, bounds, garbage, backoff schedule).",
+    "affected": "go vet (crypto, delivery, integration and graphcontract api); unit tests for crypto, delivery and architecture; the native-linux CI Graph step runs the same four journeys."
+  },
+  "limits": "Contract fake, not Microsoft's live service (owner tenant owed); the fake follows Microsoft's documented session status answer and keeps no partial chunk. A session URL is kept only in memory, so a resume happens within one attempt; a crash or lease loss still restarts with a new session. Folder listing/delta pagination remain unimplemented. The receipt does not record how many interruptions an upload survived."
+}

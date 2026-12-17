@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F777](docs/qualification/evidence/F777-msgraph-upload-resume.json)
+resumes an interrupted OneDrive/SharePoint upload from the byte the session
+expects, sends no chunk twice, and waits out Microsoft's Retry-After within a
+bound.
+
 [F776](docs/qualification/evidence/F776-remote-collection-calendars.json)
 lets WebDAV and OneDrive/SharePoint folders wait on a calendar for each due
 time's ready manifest, telling "not published yet" apart from "cannot look".
