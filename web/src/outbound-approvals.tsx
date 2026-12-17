@@ -34,59 +34,63 @@ export function DispatchDetails({
         <code>{d.source.policy}</code>.
       </p>
       <p>
-        {e.protocol === "pesit"
-          ? "PeSIT version E (hors SIT) over TLS 1.3, confirmed by the partner's end-of-transfer acknowledgement with the exact counts"
-          : e.protocol === "oftp2"
-            ? "OFTP2 (RFC 5024) over TLS 1.3, answered by a signed end-to-end response (EERP)"
-            : e.protocol === "as4"
-              ? "AS4 (ebMS 3.0 one-way push) over HTTPS with TLS 1.3, signed message and signed receipt"
-              : e.protocol === "smb"
-                ? "SMB 3.1.1 with signing and encryption required, NTLMv2 account"
-                : e.protocol === "gcs"
-                  ? "Google Cloud Storage over HTTPS with TLS 1.3, service account"
-                  : e.protocol === "azure-blob"
-                    ? "Azure Blob Storage over HTTPS with TLS 1.3, shared access signature"
-                    : e.protocol === "s3"
-                      ? "S3-compatible object storage over HTTPS with TLS 1.3, access key"
-                      : e.protocol === "as3-ftps"
-                        ? "AS3 over FTPS with TLS 1.3"
-                        : e.protocol === "as1-smtps"
-                          ? "AS1 email over SMTP with implicit TLS 1.3"
-                          : e.protocol === "nats-jetstream"
-                            ? "NATS JetStream over TLS 1.3"
-                            : e.protocol === "as2"
-                              ? "AS2 over HTTPS"
-                              : e.protocol === "webdav"
-                                ? "WebDAV"
-                                : e.protocol === "ftps"
-                                  ? "FTPS"
-                                  : "SFTP"}{" "}
+        {e.protocol === "msgraph-drive"
+          ? "OneDrive or SharePoint through Microsoft Graph over HTTPS with TLS 1.3, application certificate"
+          : e.protocol === "pesit"
+            ? "PeSIT version E (hors SIT) over TLS 1.3, confirmed by the partner's end-of-transfer acknowledgement with the exact counts"
+            : e.protocol === "oftp2"
+              ? "OFTP2 (RFC 5024) over TLS 1.3, answered by a signed end-to-end response (EERP)"
+              : e.protocol === "as4"
+                ? "AS4 (ebMS 3.0 one-way push) over HTTPS with TLS 1.3, signed message and signed receipt"
+                : e.protocol === "smb"
+                  ? "SMB 3.1.1 with signing and encryption required, NTLMv2 account"
+                  : e.protocol === "gcs"
+                    ? "Google Cloud Storage over HTTPS with TLS 1.3, service account"
+                    : e.protocol === "azure-blob"
+                      ? "Azure Blob Storage over HTTPS with TLS 1.3, shared access signature"
+                      : e.protocol === "s3"
+                        ? "S3-compatible object storage over HTTPS with TLS 1.3, access key"
+                        : e.protocol === "as3-ftps"
+                          ? "AS3 over FTPS with TLS 1.3"
+                          : e.protocol === "as1-smtps"
+                            ? "AS1 email over SMTP with implicit TLS 1.3"
+                            : e.protocol === "nats-jetstream"
+                              ? "NATS JetStream over TLS 1.3"
+                              : e.protocol === "as2"
+                                ? "AS2 over HTTPS"
+                                : e.protocol === "webdav"
+                                  ? "WebDAV"
+                                  : e.protocol === "ftps"
+                                    ? "FTPS"
+                                    : "SFTP"}{" "}
         <code>{e.user ? `${e.user}@${e.address}` : e.address}</code>.{" "}
-        {e.pesit
-          ? "Exact transfer (file name, transfer number, creation stamp)"
-          : e.oftp2
-            ? "Exact virtual file (dataset, date, time)"
-            : e.as4
-              ? "Exact AS4 message id"
-              : e.smb
-                ? `Exact file path on share ${e.smb.share}`
-                : e.gcs
-                  ? `Exact object name in bucket ${e.gcs.bucket}`
-                  : e.azure_blob
-                    ? `Exact blob name in container ${e.azure_blob.container}`
-                    : e.s3
-                      ? `Exact object key in bucket ${e.s3.bucket}`
-                      : e.as3
-                        ? "Exact upload path"
-                        : e.as1
-                          ? "Exact recipient mailbox"
-                          : e.jetstream
-                            ? "Exact subject"
-                            : e.as2
-                              ? "Exact POST path"
-                              : e.ftps || e.dav
-                                ? "Exact final path"
-                                : "Exact reserved final path"}{" "}
+        {e.graph_drive
+          ? `Exact item path in drive ${e.graph_drive.drive_id}`
+          : e.pesit
+            ? "Exact transfer (file name, transfer number, creation stamp)"
+            : e.oftp2
+              ? "Exact virtual file (dataset, date, time)"
+              : e.as4
+                ? "Exact AS4 message id"
+                : e.smb
+                  ? `Exact file path on share ${e.smb.share}`
+                  : e.gcs
+                    ? `Exact object name in bucket ${e.gcs.bucket}`
+                    : e.azure_blob
+                      ? `Exact blob name in container ${e.azure_blob.container}`
+                      : e.s3
+                        ? `Exact object key in bucket ${e.s3.bucket}`
+                        : e.as3
+                          ? "Exact upload path"
+                          : e.as1
+                            ? "Exact recipient mailbox"
+                            : e.jetstream
+                              ? "Exact subject"
+                              : e.as2
+                                ? "Exact POST path"
+                                : e.ftps || e.dav
+                                  ? "Exact final path"
+                                  : "Exact reserved final path"}{" "}
         <code>{e.final_path}</code>.
       </p>
       {e.pesit ? (
@@ -247,6 +251,27 @@ export function DispatchDetails({
           <code>{e.gcs.receiver_contract.document_sha256}</code>.
         </p>
       ) : null}
+      {e.graph_drive ? (
+        <p>
+          The item path stays inside the agreed folder{" "}
+          <code>{e.graph_drive.folder}</code> and names this delivery, so
+          another delivery never writes to it. Tenant{" "}
+          <code>{e.graph_drive.tenant_id}</code>, application{" "}
+          <code>{e.graph_drive.client_id}</code> signing in with the exact
+          certificate credential SHA-256{" "}
+          <code>{e.graph_drive.credential_sha256}</code> (reference SHA-256{" "}
+          <code>{e.graph_drive.credential_reference_sha256}</code>). TLS 1.3
+          hostnames <code>{e.graph_drive.token_server_name}</code> at{" "}
+          <code>{e.graph_drive.token_address}</code>,{" "}
+          <code>{e.graph_drive.server_name}</code> at <code>{e.address}</code>{" "}
+          and <code>{e.graph_drive.content_server_name}</code> at{" "}
+          <code>{e.graph_drive.content_address}</code>, CA SHA-256{" "}
+          <code>{e.graph_drive.ca_sha256}</code>, CA reference SHA-256{" "}
+          <code>{e.graph_drive.ca_reference_sha256}</code>. Receiver contract
+          SHA-256 <code>{e.graph_drive.receiver_contract.document_sha256}</code>
+          .
+        </p>
+      ) : null}
       {e.azure_blob ? (
         <p>
           The blob name stays inside the agreed prefix{" "}
@@ -342,6 +367,7 @@ export function DispatchDetails({
         </>
       ) : null}
       {e.s3 ||
+      e.graph_drive ||
       e.azure_blob ||
       e.gcs ||
       e.smb ||
@@ -557,6 +583,16 @@ export function DispatchDetails({
           generation read back and matching. A lost finalize reply keeps the
           result ambiguous and stops automatic resend; recovery only reads the
           name. Receiver processing and business acceptance remain unknown.
+        </p>
+      ) : e.graph_drive ? (
+        <p>
+          Approval permits one upload session for the exact file. Its bytes stay
+          invisible until one final commit, which the drive refuses if anything
+          already has the name. A broken upload opens a new session and sends
+          every byte again. Success needs the item&apos;s size and QuickXorHash
+          and its full bytes read back and matching. A lost commit reply keeps
+          the result ambiguous and stops automatic resend; recovery only reads
+          the name. Receiver processing and business acceptance remain unknown.
         </p>
       ) : e.azure_blob ? (
         <p>

@@ -62,6 +62,13 @@ func validFTPSDefinition(f *FTPSDefinition, finalDirectory string) bool {
 }
 
 func validProtocolDefinition(d *Definition) bool {
+	if d.Schema == 15 {
+		return d.FTPS == nil && d.DAV == nil && d.AS2 == nil && d.JetStream == nil && d.AS1 == nil && d.AS3 == nil && d.S3 == nil && d.AzureBlob == nil && d.GCS == nil && d.SMB == nil && d.AS4 == nil && d.OFTP2 == nil && d.PeSIT == nil && d.Binding == nil && d.Encryption == nil && d.Transfer == nil &&
+			reflect.DeepEqual(d.Destination, secure.SSHDestination{}) && d.Directory == "" && ValidFTPSFilename(d.Filename) && d.GraphDrive.Valid()
+	}
+	if d.GraphDrive != nil {
+		return false
+	}
 	if d.Schema == 14 {
 		return d.FTPS == nil && d.DAV == nil && d.AS2 == nil && d.JetStream == nil && d.AS1 == nil && d.AS3 == nil && d.S3 == nil && d.AzureBlob == nil && d.GCS == nil && d.SMB == nil && d.AS4 == nil && d.OFTP2 == nil && d.Binding == nil && d.Encryption == nil && d.Transfer == nil &&
 			reflect.DeepEqual(d.Destination, secure.SSHDestination{}) && d.Directory == "" && ValidFTPSFilename(d.Filename) && d.PeSIT.Valid(d.Source)

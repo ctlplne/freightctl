@@ -230,6 +230,8 @@ func dispatchEffect(ctx context.Context, t *store.Transaction, d *store.Delivery
 		effect = oftp2Effect(spec)
 	} else if spec.PeSIT != nil {
 		effect = pesitEffect(spec)
+	} else if spec.GraphDrive != nil {
+		effect = graphDriveEffect(d, spec)
 	} else if spec.JetStream != nil {
 		effect = jetstreamEffect(d, spec)
 	} else if spec.DAV != nil {

@@ -104,6 +104,13 @@ func canonicalPortableObservation(d *store.Delivery, spec *Definition) (string, 
 		}
 		protocol, observation = "as4", as4Receipt(spec, outcome, reconciled)
 	}
+	if spec.GraphDrive != nil {
+		outcome, reconciled, err := historicalGraphOutcome(d.Observation)
+		if err != nil {
+			return "", nil, err
+		}
+		protocol, observation = "msgraph-drive", graphDriveReceipt(d, spec, outcome, reconciled)
+	}
 	if spec.PeSIT != nil {
 		outcome, reconciled, err := historicalPeSITOutcome(d.Observation)
 		if err != nil {

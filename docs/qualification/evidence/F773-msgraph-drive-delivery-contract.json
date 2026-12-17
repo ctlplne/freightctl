@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "F773",
+  "observed_at": "2026-12-17",
+  "base_candidate": "5a29b25",
+  "qualification_claim": false,
+  "scope": "C-SHAREPOINT and C-ONEDRIVE: delivery schema 15 writes one accepted file into a OneDrive for Business or SharePoint document library through Microsoft Graph, with independent dispatch review, a deferred-commit upload session, a conflict-refused commit, QuickXorHash plus full SHA-256 read-back and read-only reconciliation.",
+  "first_failures": [
+    "Before F773 freightctl had no SharePoint or OneDrive connector; both parity rows were planned.",
+    "The first contract run used an RS256 client assertion with x5t and x5t#S256 headers; Microsoft's certificate-credentials page documents PS256 (RSA-PSS) with x5t#S256, so the assertion was changed to that form before recording.",
+    "The stock rclone cross-check first compared rclone's URL-safe base64 output with Graph's standard alphabet; the comparison now normalises the alphabet.",
+    "The first journey draft imported crypto/* in internal/api, which the architecture boundary forbids; it now uses httptest's own certificate and stock OpenSSL for the application credential."
+  ],
+  "contract": "internal/crypto GraphDriveDeliveryClient: three pinned services (Entra ID token endpoint, Graph, the drive's content host), each a numeric address with TLS 1.3, its own server name and one CA bundle pinned by SHA-256; certificate credential (PKCS #8 RSA >= 2048 with its certificate, pinned by SHA-256) signs a PS256 client assertion; access token held in a protected buffer and never sent to the content host; upload and download URLs accepted only on the pinned content host and port and never logged or stored; createUploadSession with deferCommit and conflictBehavior=fail; 10 MiB chunks (multiple of 320 KiB) with exact nextExpectedRanges; commit is the empty POST (an empty file is one PUT with conflictBehavior=fail); success needs name, size, QuickXorHash and full-content SHA-256. Delivery schema 15 commits the intent before the commit; lost answers are ambiguous; Reconcile only reads. Migration 145: definition, receipt, guard, reviewed effect and review schema list in PostgreSQL. Browser review shows tenant, application, credential SHA-256, services, drive and item path.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with 145 migrations; real custody; a TLS 1.3 contract fake of the three Microsoft services following Microsoft's documented upload-session behavior; stock rclone v1.76.1 (Homebrew) as independent QuickXorHash. No inference.",
+    "journey": "TestGraphDriveDeliveryContractReviewCommitLostAnswerAndOccupiedName PASS (7.3 s): independent review with PostgreSQL definition and expected-effect equality and no credential in the preview; a 25 MiB file in 3 chunks committed and read back (receipt quickxor equals custody's); an empty file by one PUT; a commit answer dropped by a fault proxy after the drive created the file stays ambiguous, is not retried, and a read-only reconcile succeeds with commit_acknowledged false and no new session; an occupied name blocks without replacing; a file appearing before the commit is refused and reconcile does not claim it; PostgreSQL accepts freightctl's receipt and refuses one naming another item path.",
+    "logs": {
+      "journey": {
+        "sha256": "4864705bf2ea170926402d63814fbb28887ca7567cc37604f662ec581d782af3",
+        "bytes": 339
+      },
+      "quickxor_rclone": {
+        "sha256": "b7124442a66279d5e12174964dce5a51cc04a1367e0e546138ccbfd0a8e94f58",
+        "bytes": 223
+      }
+    },
+    "unit": "internal/crypto TestGraphDrive* (chunked delivery and read-back, empty file, refused credential, throttled chunk, foreign upload host, commit race, tampered read-back, credential and destination checks), TestQuickXorHash*; TestQuickXorHashMatchesStockRclone: 22 lengths match stock rclone; internal/store dispatch schema/protocol matrix through 15; cmd/freightctl TestDeliveryCLISelectsAnExactGraphDrive; web 344 tests including the Graph drive review.",
+    "affected": "go vet internal/crypto, internal/delivery, internal/store, internal/api (graphcontract), cmd/freightctl; web prettier, typecheck, test and build; migration 145 applied. CI: a native Linux step runs the rclone cross-check (Ubuntu's rclone) and the contract journey."
+  },
+  "limits": "A contract fake tests freightctl's side only; no live Microsoft service has been exercised. The deferCommit final-chunk status is not documented by Microsoft; freightctl accepts only 202 there. The live journey needs an owner-provided Microsoft 365 tenant with a SharePoint site and a OneDrive, and an app registration with a certificate and Sites.Selected write access. Receive/collection from SharePoint or OneDrive, delta pagination and resuming an interrupted session are not implemented. One combined unit run reported the internal/crypto package failing without its output captured; three following runs of that package passed; the cause is not known."
+}

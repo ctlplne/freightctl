@@ -1,0 +1,402 @@
+package crypto
+
+import (
+	"bytes"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"crypto/ecdsa"
+	"crypto/elliptic"
+
+	"github.com/ctlplne/freightctl/internal/protectedfs"
+)
+
+const (
+	graphTestTenant = "11111111-2222-3333-4444-555555555555"
+	graphTestClient = "66666666-7777-8888-9999-aaaaaaaaaaaa"
+	graphTestDrive  = "b!AbC-dEf_123"
+	graphTestPath   = "inbound/acme/x-invoices.csv"
+)
+
+// graphFake plays the three services: Entra ID's token endpoint, Graph and
+// the drive's content host. It checks every request freightctl makes.
+type graphFake struct {
+	t        *testing.T
+	mu       sync.Mutex
+	cert     *x509.Certificate
+	content  string // host:port of the content host as URLs name it
+	items    map[string][]byte
+	sessions map[string]*graphFakeSession
+	tokens   int
+	refuse   string // "credential", "throttle-chunk", "foreign-upload", "tamper", "race"
+	authSeen []string
+}
+
+type graphFakeSession struct {
+	name string
+	data []byte
+}
+
+func (f *graphFake) token(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r.Method != http.MethodPost || r.URL.Path != "/"+graphTestTenant+"/oauth2/v2.0/token" || r.ParseForm() != nil {
+		f.t.Errorf("token request %s %s", r.Method, r.URL.Path)
+		w.WriteHeader(400)
+		return
+	}
+	if r.PostForm.Get("client_id") != graphTestClient || r.PostForm.Get("grant_type") != "client_credentials" ||
+		r.PostForm.Get("scope") != "https://graph.example.test/.default" || r.PostForm.Get("client_assertion_type") != "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" {
+		f.t.Errorf("token form %v", r.PostForm)
+	}
+	parts := strings.Split(r.PostForm.Get("client_assertion"), ".")
+	header, _ := base64.RawURLEncoding.DecodeString(parts[0])
+	claims, _ := base64.RawURLEncoding.DecodeString(parts[1])
+	signature, _ := base64.RawURLEncoding.DecodeString(parts[2])
+	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
+	thumb := sha256.Sum256(f.cert.Raw)
+	var h map[string]string
+	var c map[string]any
+	json.Unmarshal(header, &h)
+	json.Unmarshal(claims, &c)
+	if rsa.VerifyPSS(f.cert.PublicKey.(*rsa.PublicKey), crypto.SHA256, sum[:], signature, &rsa.PSSOptions{SaltLength: rsa.PSSSaltLengthEqualsHash}) != nil || h["alg"] != "PS256" || len(h) != 3 ||
+		h["x5t#S256"] != base64.RawURLEncoding.EncodeToString(thumb[:]) || c["iss"] != graphTestClient || c["sub"] != graphTestClient ||
+		c["aud"] != "https://login.example.test/"+graphTestTenant+"/oauth2/v2.0/token" {
+		f.t.Errorf("client assertion %v %v", h, c)
+	}
+	if f.refuse == "credential" {
+		w.WriteHeader(401)
+		io.WriteString(w, `{"error":"invalid_client"}`)
+		return
+	}
+	f.tokens++
+	json.NewEncoder(w).Encode(map[string]any{"token_type": "Bearer", "expires_in": 3599, "access_token": "graph-token-" + strconv.Itoa(f.tokens) + "-not-for-logs"})
+}
+
+func (f *graphFake) item(name string, data []byte) map[string]any {
+	q := NewQuickXorHash()
+	q.Write(data)
+	return map[string]any{"id": "01ITEM" + strconv.Itoa(len(name)), "name": name[strings.LastIndexByte(name, '/')+1:], "eTag": `"{E}",1`, "size": len(data),
+		"file":                         map[string]any{"hashes": map[string]string{"quickXorHash": QuickXorBase64(q)}},
+		"@microsoft.graph.downloadUrl": "https://" + f.content + "/download/" + url.PathEscape(name) + "?tempauth=capability"}
+}
+
+func (f *graphFake) graph(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.authSeen = append(f.authSeen, r.Header.Get("Authorization"))
+	if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer graph-token-") {
+		w.WriteHeader(401)
+		return
+	}
+	drive := "/v1.0/drives/" + graphTestDrive
+	path := r.URL.Path
+	switch {
+	case r.Method == http.MethodGet && path == drive:
+		json.NewEncoder(w).Encode(map[string]string{"id": graphTestDrive})
+	case r.Method == http.MethodPost && strings.HasSuffix(path, ":/createUploadSession"):
+		name := strings.TrimSuffix(strings.TrimPrefix(path, drive+"/root:/"), ":/createUploadSession")
+		var body struct {
+			Item  map[string]string `json:"item"`
+			Defer bool              `json:"deferCommit"`
+		}
+		if json.NewDecoder(r.Body).Decode(&body) != nil || !body.Defer || body.Item["@microsoft.graph.conflictBehavior"] != "fail" {
+			f.t.Errorf("upload session request %+v", body)
+		}
+		if _, exists := f.items[name]; exists {
+			w.WriteHeader(409)
+			return
+		}
+		id := NewID()
+		f.sessions[id] = &graphFakeSession{name: name}
+		host := f.content
+		if f.refuse == "foreign-upload" {
+			host = "elsewhere.example.test"
+		}
+		json.NewEncoder(w).Encode(map[string]any{"uploadUrl": "https://" + host + "/up/" + id + "?guid=capability", "nextExpectedRanges": []string{"0-"}})
+	case r.Method == http.MethodPut && strings.HasSuffix(path, ":/content"):
+		name := strings.TrimSuffix(strings.TrimPrefix(path, drive+"/root:/"), ":/content")
+		if r.URL.Query().Get("@microsoft.graph.conflictBehavior") != "fail" {
+			f.t.Errorf("empty-file PUT without conflictBehavior=fail")
+		}
+		if _, exists := f.items[name]; exists {
+			w.WriteHeader(409)
+			return
+		}
+		data, _ := io.ReadAll(r.Body)
+		f.items[name] = data
+		w.WriteHeader(201)
+		json.NewEncoder(w).Encode(f.item(name, data))
+	case r.Method == http.MethodGet && strings.HasPrefix(path, drive+"/root:/"):
+		name := strings.TrimPrefix(path, drive+"/root:/")
+		data, ok := f.items[name]
+		if !ok {
+			w.WriteHeader(404)
+			io.WriteString(w, `{"error":{"code":"itemNotFound"}}`)
+			return
+		}
+		json.NewEncoder(w).Encode(f.item(name, data))
+	default:
+		f.t.Errorf("unexpected Graph request %s %s", r.Method, r.URL)
+		w.WriteHeader(400)
+	}
+}
+
+func (f *graphFake) contentHost(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r.Header.Get("Authorization") != "" {
+		f.t.Errorf("the content host received an Authorization header")
+	}
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/up/") && r.URL.Query().Get("guid") == "capability":
+		s, ok := f.sessions[strings.TrimPrefix(r.URL.Path, "/up/")]
+		if !ok {
+			w.WriteHeader(404)
+			return
+		}
+		switch r.Method {
+		case http.MethodPut:
+			if f.refuse == "throttle-chunk" {
+				io.Copy(io.Discard, r.Body)
+				w.Header().Set("Retry-After", "5")
+				w.WriteHeader(429)
+				return
+			}
+			var from, to, total int64
+			if _, err := fmt.Sscanf(r.Header.Get("Content-Range"), "bytes %d-%d/%d", &from, &to, &total); err != nil || from != int64(len(s.data)) {
+				f.t.Errorf("content range %q after %d", r.Header.Get("Content-Range"), len(s.data))
+			}
+			chunk, _ := io.ReadAll(r.Body)
+			if int64(len(chunk)) != to-from+1 || (to+1 < total && len(chunk)%(320<<10) != 0) {
+				f.t.Errorf("chunk of %d bytes for %d-%d", len(chunk), from, to)
+			}
+			s.data = append(s.data, chunk...)
+			next := []string{}
+			if int64(len(s.data)) < total {
+				next = []string{strconv.Itoa(len(s.data)) + "-"}
+			}
+			w.WriteHeader(202)
+			json.NewEncoder(w).Encode(map[string]any{"nextExpectedRanges": next})
+		case http.MethodPost:
+			if f.refuse == "race" {
+				f.items[s.name] = []byte("someone else")
+			}
+			if _, exists := f.items[s.name]; exists {
+				w.WriteHeader(409)
+				return
+			}
+			f.items[s.name] = s.data
+			delete(f.sessions, strings.TrimPrefix(r.URL.Path, "/up/"))
+			w.WriteHeader(201)
+			json.NewEncoder(w).Encode(f.item(s.name, s.data))
+		}
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/download/") && r.URL.Query().Get("tempauth") == "capability":
+		data := f.items[strings.TrimPrefix(r.URL.Path, "/download/")]
+		if f.refuse == "tamper" && len(data) > 0 {
+			data = append([]byte{data[0] ^ 1}, data[1:]...)
+		}
+		w.Write(data)
+	default:
+		f.t.Errorf("unexpected content request %s %s", r.Method, r.URL)
+		w.WriteHeader(400)
+	}
+}
+
+func graphCredentialPEM(t *testing.T) ([]byte, *x509.Certificate) {
+	t.Helper()
+	key := gcsTestKey(t)
+	template := &x509.Certificate{SerialNumber: big.NewInt(7), Subject: pkix.Name{CommonName: "freightctl-graph"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, _ := x509.ParseCertificate(der)
+	pkcs8, _ := x509.MarshalPKCS8PrivateKey(key)
+	return append(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...), cert
+}
+
+func graphFixture(t *testing.T) (*graphFake, GraphDriveDestination) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"graph.example.test", "login.example.test", "content.example.test"}
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: names[0]}, DNSNames: names,
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	credential, cert := graphCredentialPEM(t)
+	f := &graphFake{t: t, cert: cert, items: map[string][]byte{}, sessions: map[string]*graphFakeSession{}}
+	start := func(h http.HandlerFunc) string {
+		server := httptest.NewUnstartedServer(h)
+		server.Config.ErrorLog = log.New(io.Discard, "", 0)
+		server.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+		server.StartTLS()
+		t.Cleanup(server.Close)
+		return strings.TrimPrefix(server.URL, "https://")
+	}
+	graph, token, content := start(f.graph), start(f.token), start(f.contentHost)
+	f.content = "content.example.test:" + content[strings.LastIndexByte(content, ':')+1:]
+	private := t.TempDir()
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	d := GraphDriveDestination{Address: graph, ServerName: names[0], TokenAddress: token, TokenServerName: names[1], ContentAddress: content, ContentServerName: names[2],
+		CAFile: filepath.Join(private, "ca.pem"), CASHA256: Digest(ca), Tenant: graphTestTenant, ClientID: graphTestClient,
+		CredentialFile: filepath.Join(private, "app.pem"), CredentialSHA256: Digest(credential), DriveID: graphTestDrive}
+	for p, data := range map[string][]byte{d.CAFile: ca, d.CredentialFile: credential} {
+		file, err := protectedfs.CreateExclusive(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, writeErr := file.Write(data)
+		if err = errors.Join(writeErr, file.Close()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return f, d
+}
+
+func graphDeliver(t *testing.T, d GraphDriveDestination, data []byte) (*GraphDriveDeliveryClient, *GraphItem, error) {
+	t.Helper()
+	source := gcsSource(t, data)
+	sum := sha256.Sum256(data)
+	c, err := NewGraphDriveDeliveryClient(t.Context(), d, graphTestPath, "x", int64(len(data)), fmt.Sprintf("%x", sum), source, func() error { return nil })
+	if err != nil {
+		return nil, nil, err
+	}
+	t.Cleanup(func() { c.Close() })
+	if err = c.RequireAbsent(t.Context()); err != nil {
+		return c, nil, err
+	}
+	upload, err := c.Upload(t.Context(), source)
+	if err != nil {
+		return c, nil, err
+	}
+	item, err := c.Commit(t.Context(), upload)
+	if err != nil {
+		return c, nil, err
+	}
+	final, err := c.VerifyFinal(t.Context())
+	if err == nil && (final.ID != item.ID || final.QuickXor != c.QuickXor()) {
+		t.Fatalf("read-back %+v differs from commit %+v", final, item)
+	}
+	return c, final, err
+}
+
+func graphData(n int) []byte {
+	data := make([]byte, n)
+	for i := range data {
+		data[i] = byte(i*7 + i/1000)
+	}
+	return data
+}
+
+func TestGraphDriveDeliversInChunksAndReadsBack(t *testing.T) {
+	f, d := graphFixture(t)
+	data := graphData(2*GraphChunkSize + 12345)
+	c, item, err := graphDeliver(t, d, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(f.items[graphTestPath], data) || item.Size != int64(len(data)) || item.QuickXor != c.QuickXor() || f.tokens != 1 {
+		t.Fatalf("delivered %d bytes, item %+v, tokens %d", len(f.items[graphTestPath]), item, f.tokens)
+	}
+	// Delivering again finds the name taken before anything is uploaded.
+	if _, _, err = graphDeliver(t, d, data); !errors.Is(err, ErrGraphOccupied) {
+		t.Fatalf("second delivery: %v", err)
+	}
+}
+
+func TestGraphDriveEmptyFile(t *testing.T) {
+	f, d := graphFixture(t)
+	if _, item, err := graphDeliver(t, d, nil); err != nil || item.Size != 0 || len(f.sessions) != 0 {
+		t.Fatalf("empty file: %+v %v", item, err)
+	}
+	if _, ok := f.items[graphTestPath]; !ok {
+		t.Fatal("empty file not created")
+	}
+}
+
+func TestGraphDriveRefusals(t *testing.T) {
+	for _, c := range []struct {
+		refuse string
+		want   error
+	}{
+		{"credential", ErrGraphCredential},
+		{"throttle-chunk", ErrGraphBusy},
+		{"foreign-upload", ErrGraph},
+		{"race", ErrGraphOccupied},
+		{"tamper", ErrGraph},
+	} {
+		t.Run(c.refuse, func(t *testing.T) {
+			f, d := graphFixture(t)
+			f.refuse = c.refuse
+			if _, _, err := graphDeliver(t, d, graphData(GraphChunkSize+1)); !errors.Is(err, c.want) {
+				t.Fatalf("%s: %v, want %v", c.refuse, err, c.want)
+			}
+		})
+	}
+}
+
+func TestGraphDriveCredentialAndDestinationChecks(t *testing.T) {
+	_, d := graphFixture(t)
+	// A key whose certificate is for another key is refused.
+	other, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	credential, _ := graphCredentialPEM(t)
+	pkcs8, _ := x509.MarshalPKCS8PrivateKey(other)
+	mismatched := append(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}), credential[bytes.Index(credential, []byte("-----BEGIN CERTIFICATE")):]...)
+	if _, err = parseGraphCredential(mismatched); !errors.Is(err, ErrGraphTrust) {
+		t.Fatalf("mismatched key and certificate: %v", err)
+	}
+	if _, err = parseGraphCredential(credential[:bytes.Index(credential, []byte("-----BEGIN CERTIFICATE"))]); !errors.Is(err, ErrGraphTrust) {
+		t.Fatalf("key without certificate: %v", err)
+	}
+	// A changed credential file no longer matches its pin.
+	changed := d
+	changed.CredentialSHA256 = strings.Repeat("0", 64)
+	if _, err = NewGraphDriveDeliveryClient(t.Context(), changed, graphTestPath, "x", 1, strings.Repeat("a", 64), nil, func() error { return nil }); !errors.Is(err, ErrGraphTrust) {
+		t.Fatalf("changed credential: %v", err)
+	}
+	for name, mutate := range map[string]func(*GraphDriveDestination){
+		"tenant":       func(d *GraphDriveDestination) { d.Tenant = "common" },
+		"drive":        func(d *GraphDriveDestination) { d.DriveID = "../x" },
+		"server ip":    func(d *GraphDriveDestination) { d.ServerName = "127.0.0.1" },
+		"relative ref": func(d *GraphDriveDestination) { d.CAFile = "ca.pem" },
+		"hostname":     func(d *GraphDriveDestination) { d.ContentAddress = "content.example.test:443" },
+	} {
+		bad := d
+		mutate(&bad)
+		if ValidateGraphDriveDestination(bad) == nil {
+			t.Fatalf("%s accepted", name)
+		}
+	}
+}

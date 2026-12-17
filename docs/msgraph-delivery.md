@@ -1,0 +1,136 @@
+# OneDrive and SharePoint delivery (Microsoft Graph)
+
+Some partners take files into a SharePoint document library or a OneDrive
+for Business folder instead of a server. A Microsoft Graph drive delivery
+writes one accepted file into one such library ("drive"), inside the folder
+the partner's administrator granted, through Microsoft Graph.
+
+Think of posting pages into a sealed envelope and then dropping it in the
+post box. You can fill the envelope as often as you like; nobody sees it.
+Dropping it in the box is the one moment that counts, and the box refuses
+the envelope if the address already has a letter. Afterwards you ask the
+recipient to read the whole letter back to you.
+
+## Three Microsoft services
+
+A delivery talks to three services. Each is reached at a pinned numeric
+address, with TLS 1.3, under its own server name, trusting only the CA
+bundle pinned by SHA-256:
+
+| Service | Typical server name | What freightctl does there |
+| --- | --- | --- |
+| Microsoft Entra ID token service | `login.microsoftonline.com` | Proves the registered application with a certificate and receives a short-lived access token |
+| Microsoft Graph | `graph.microsoft.com` | Checks the drive and the name, opens the upload session, reads the item's metadata |
+| The drive's own host | `contoso.sharepoint.com` (or `contoso-my.sharepoint.com` for OneDrive) | Takes the session's bytes, the commit and the read-back |
+
+The application signs in with a **certificate credential**: freightctl signs
+a short client assertion (a PS256 JWT naming the certificate by its SHA-256 thumbprint, ten minutes, a fresh `jti`) with the
+application's private key. No shared secret ever travels, and the key never
+leaves freightctl. The credential file is a protected PEM file holding one
+PKCS #8 RSA private key (2048 bits or more) and the one certificate for it;
+upload that certificate to the app registration in Entra ID.
+
+Grant the application the least authority that works: the `Sites.Selected`
+application permission, then write access to the one site (or drive) by the
+site's administrator. freightctl only names the one drive and folder in the
+definition, but Microsoft enforces what the application may touch.
+
+## The definition
+
+```json
+{
+  "file_id": "<accepted file>",
+  "filename": "invoices.csv",
+  "graph_drive": {
+    "destination": {
+      "address": "<pinned address of graph.microsoft.com>:443",
+      "server_name": "graph.microsoft.com",
+      "token_address": "<pinned address of login.microsoftonline.com>:443",
+      "token_server_name": "login.microsoftonline.com",
+      "content_address": "<pinned address of contoso.sharepoint.com>:443",
+      "content_server_name": "contoso.sharepoint.com",
+      "ca_reference": "/etc/freightctl/microsoft-ca.pem",
+      "ca_sha256": "<sha256 of that CA bundle>",
+      "tenant_id": "<directory (tenant) ID>",
+      "client_id": "<application (client) ID>",
+      "credential_reference": "/etc/freightctl/graph-app.pem",
+      "credential_sha256": "<sha256 of that credential file>",
+      "drive_id": "<drive ID, b!...>"
+    },
+    "folder": "Shared-Documents/inbound",
+    "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "<sha256 of the partner's written contract>",
+      "visibility": "deferred-commit-session",
+      "overwrite": "conflict-fail",
+      "duplicates": "item-names-delivery-id",
+      "receipt": "quickxor-and-full-readback"
+    }
+  }
+}
+```
+
+Create it with `freightctl delivery-create --request-file <file>`. The item
+path is `<folder>/<delivery id>-<filename>`, so each delivery names a file
+of its own. The definition is checked in Go and again in PostgreSQL
+(migration 145); the independent dispatch review shows the tenant, the
+application, the exact credential's SHA-256, the three services, the drive
+and the item path, never the credential itself.
+
+## What happens
+
+1. **Name check.** freightctl gets a token, checks that the drive answers,
+   and checks that nothing has the item path yet. A name already in use
+   blocks the delivery (`graph_item_occupied`); freightctl never replaces a
+   file.
+2. **Upload.** freightctl opens an upload session with
+   `deferCommit: true` and `conflictBehavior: fail`, then sends the file in
+   10 MiB chunks (a multiple of the 320 KiB Graph requires). The session URL
+   is itself a credential, so it is never logged, stored or returned, and no
+   access token is ever sent to it. The drive must expect exactly the next
+   byte after each chunk. A broken upload is invisible; the next attempt
+   opens a new session and sends every byte again.
+3. **Commit.** freightctl records the commit intent in PostgreSQL, rechecks
+   its authority, and sends the one empty POST that makes the file appear.
+   The drive refuses it if the name was taken meanwhile. An empty file has
+   no session: its single `PUT .../content?@microsoft.graph.conflictBehavior=fail`
+   is the commit.
+4. **Read-back.** freightctl reads the item's metadata from Graph (name,
+   size, QuickXorHash) and its full content from the drive's own host
+   through the download URL Graph gives, accepted only on the pinned host.
+   Success needs the exact size, the QuickXorHash freightctl computed from
+   custody, and the SHA-256 of every byte.
+
+QuickXorHash is Microsoft's file checksum. It is not cryptographic (anyone
+can make two files with one value), so freightctl uses it only to recognise
+its bytes in Microsoft's terms; the full read-back's SHA-256 is the proof.
+freightctl's implementation matches stock rclone's independent one on files
+of 22 lengths around the hash's 160-bit ring edges.
+
+## When something goes wrong
+
+| Observation | Meaning | Next action |
+| --- | --- | --- |
+| `graph_trust_reference_changed` | The CA bundle or credential file no longer matches its pin, or the credential is unusable | Fix the file or review a new definition |
+| `graph_credentials_refused` | Entra ID refused the application (wrong certificate, expired, removed) | Check the app registration's certificate |
+| `graph_access_denied` | Graph refused the operation (403) | Ask the partner to grant the application write access to the site or drive |
+| `graph_drive_missing` | The drive is absent or not shared with the application | Check the drive ID and the site grant |
+| `graph_receiver_busy` | Throttling (429/503) | Retried later automatically |
+| `graph_item_occupied` | Something already has this delivery's item path | Investigate; freightctl never replaces it |
+| `graph_commit_outcome_uncertain` | The commit's answer was lost | `delivery-reconcile` reads the item back; nothing is resent |
+| `graph_commit_refused_item_exists` | A file appeared at the name between upload and commit | Investigate; reconcile only succeeds if the item holds exactly these bytes |
+
+`delivery-reconcile` only reads: it never opens a session or commits. The
+receipt claims the exact item, its QuickXorHash and the read-back, never
+that the partner processed the file (`business_acceptance` is `unknown`).
+
+## What is and is not proven
+
+The client's requests, the upload session sequence, the conflict refusals,
+the lost-commit recovery and every PostgreSQL guard run against a contract
+fake of the three services on real PostgreSQL
+([F773](qualification/evidence/F773-msgraph-drive-delivery-contract.json)).
+A fake tests freightctl's side of the contract; it does not qualify
+Microsoft's live service. The live journey needs an owner-provided
+Microsoft 365 tenant with a SharePoint site and a OneDrive, and an app
+registration with a certificate and `Sites.Selected` write access to them.

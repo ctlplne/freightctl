@@ -168,6 +168,17 @@
       "observed_on": "2026-12-17",
       "observation_kind": "Specification only; no runtime or vendor interoperability",
       "installation_observed": false
+    },
+    {
+      "id": "MS-GRAPH-UPLOAD",
+      "title": "Microsoft Graph driveItem createUploadSession and Microsoft Entra certificate credentials",
+      "product": "Protocol documentation",
+      "edition": "Not an incumbent edition",
+      "version": "Microsoft Graph v1.0; pages read 2026-12-17",
+      "url": "https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession?view=graph-rest-1.0",
+      "observed_on": "2026-12-17",
+      "observation_kind": "Documentation only; no live Microsoft service observed",
+      "installation_observed": false
     }
   ],
   "protocol_reviewed_on": "2026-10-29"

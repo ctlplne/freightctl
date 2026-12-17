@@ -263,6 +263,9 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 	if spec.PeSIT != nil {
 		return s.workPeSIT(ctx, scope, d, spec, owner, fence, check, source)
 	}
+	if spec.GraphDrive != nil {
+		return s.workGraphDrive(ctx, scope, d, spec, owner, fence, check, source)
+	}
 	if spec.S3 != nil {
 		return s.workS3(ctx, scope, d, spec, owner, fence, check, source)
 	}
@@ -458,6 +461,7 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 	var object *secure.S3Object
 	var blob *secure.AzureObject
 	var gcsObject *secure.GCSObject
+	var graphItem *secure.GraphItem
 	if spec.AS1 != nil {
 		receiptObserved, err = s.observeAS1(ctx, t.Scope, d, spec, check)
 	} else if spec.AS3 != nil {
@@ -468,6 +472,8 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 		blob, err = observeAzureBlob(ctx, d, spec, check)
 	} else if spec.GCS != nil {
 		gcsObject, err = observeGCS(ctx, d, spec, check)
+	} else if spec.GraphDrive != nil {
+		graphItem, err = observeGraphDrive(ctx, d, spec, check)
 	} else if spec.SMB != nil {
 		err = observeSMB(ctx, d, spec, check)
 	} else if spec.AS4 != nil {
@@ -528,6 +534,9 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 	}
 	if spec.GCS != nil {
 		d.Observation = gcsReceipt(d, spec, gcsOutcome{Generation: gcsObject.Generation}, true)
+	}
+	if spec.GraphDrive != nil {
+		d.Observation = graphDriveReceipt(d, spec, graphOutcome{ItemID: graphItem.ID, ETag: graphItem.ETag, QuickXor: graphItem.QuickXor}, true)
 	}
 	if spec.SMB != nil {
 		d.Observation = smbReceipt(d, spec, true)

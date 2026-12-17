@@ -18,31 +18,32 @@ type OutboundDispatchPolicy struct {
 	EventID string `json:"event_id,omitempty"`
 }
 type OutboundDispatchEffect struct {
-	Protocol             string                   `json:"protocol"`
-	Address              string                   `json:"address"`
-	User                 string                   `json:"user"`
-	Directory            string                   `json:"directory"`
-	Filename             string                   `json:"filename"`
-	FinalPath            string                   `json:"final_path"`
-	HostFingerprint      string                   `json:"host_fingerprint"`
-	KeyFingerprint       string                   `json:"key_fingerprint"`
-	KeyReferenceHash     string                   `json:"key_reference_sha256"`
-	Encryption           *EncryptionPolicy        `json:"encryption,omitempty"`
-	RecipientFingerprint string                   `json:"recipient_fingerprint"`
-	Workflow             *ExecutionBinding        `json:"workflow_binding,omitempty"`
-	FTPS                 *OutboundFTPSEffect      `json:"ftps,omitempty"`
-	DAV                  *OutboundDAVEffect       `json:"dav,omitempty"`
-	AS2                  *OutboundAS2Effect       `json:"as2,omitempty"`
-	JetStream            *OutboundJetStreamEffect `json:"jetstream,omitempty"`
-	AS1                  *OutboundAS1Effect       `json:"as1,omitempty"`
-	AS3                  *OutboundAS3Effect       `json:"as3,omitempty"`
-	S3                   *OutboundS3Effect        `json:"s3,omitempty"`
-	AzureBlob            *OutboundAzureBlobEffect `json:"azure_blob,omitempty"`
-	GCS                  *OutboundGCSEffect       `json:"gcs,omitempty"`
-	SMB                  *OutboundSMBEffect       `json:"smb,omitempty"`
-	AS4                  *OutboundAS4Effect       `json:"as4,omitempty"`
-	OFTP2                *OutboundOFTP2Effect     `json:"oftp2,omitempty"`
-	PeSIT                *OutboundPeSITEffect     `json:"pesit,omitempty"`
+	Protocol             string                    `json:"protocol"`
+	Address              string                    `json:"address"`
+	User                 string                    `json:"user"`
+	Directory            string                    `json:"directory"`
+	Filename             string                    `json:"filename"`
+	FinalPath            string                    `json:"final_path"`
+	HostFingerprint      string                    `json:"host_fingerprint"`
+	KeyFingerprint       string                    `json:"key_fingerprint"`
+	KeyReferenceHash     string                    `json:"key_reference_sha256"`
+	Encryption           *EncryptionPolicy         `json:"encryption,omitempty"`
+	RecipientFingerprint string                    `json:"recipient_fingerprint"`
+	Workflow             *ExecutionBinding         `json:"workflow_binding,omitempty"`
+	FTPS                 *OutboundFTPSEffect       `json:"ftps,omitempty"`
+	DAV                  *OutboundDAVEffect        `json:"dav,omitempty"`
+	AS2                  *OutboundAS2Effect        `json:"as2,omitempty"`
+	JetStream            *OutboundJetStreamEffect  `json:"jetstream,omitempty"`
+	AS1                  *OutboundAS1Effect        `json:"as1,omitempty"`
+	AS3                  *OutboundAS3Effect        `json:"as3,omitempty"`
+	S3                   *OutboundS3Effect         `json:"s3,omitempty"`
+	AzureBlob            *OutboundAzureBlobEffect  `json:"azure_blob,omitempty"`
+	GCS                  *OutboundGCSEffect        `json:"gcs,omitempty"`
+	SMB                  *OutboundSMBEffect        `json:"smb,omitempty"`
+	AS4                  *OutboundAS4Effect        `json:"as4,omitempty"`
+	OFTP2                *OutboundOFTP2Effect      `json:"oftp2,omitempty"`
+	PeSIT                *OutboundPeSITEffect      `json:"pesit,omitempty"`
+	GraphDrive           *OutboundGraphDriveEffect `json:"graph_drive,omitempty"`
 }
 
 type AS2DispatchMessage struct {
@@ -258,6 +259,43 @@ type OutboundAzureBlobEffect struct {
 	Container        string                    `json:"container"`
 	Prefix           string                    `json:"prefix"`
 	ReceiverContract AzureBlobReceiverContract `json:"receiver_contract"`
+}
+
+// GraphDriveReceiverContract is the receiver operator's documented promise
+// for a OneDrive or SharePoint drive: a file uploaded into a deferred-commit
+// session becomes visible only on the commit, which is refused if the name
+// exists; the name belongs to one delivery; the committed file's
+// QuickXorHash and full bytes can be read back.
+type GraphDriveReceiverContract struct {
+	Schema         int    `json:"schema_version"`
+	DocumentSHA256 string `json:"document_sha256"`
+	Visibility     string `json:"visibility"`
+	Overwrite      string `json:"overwrite"`
+	Duplicates     string `json:"duplicates"`
+	Receipt        string `json:"receipt"`
+}
+
+// OutboundGraphDriveEffect is what a reviewer approves for a OneDrive or
+// SharePoint send: the three pinned Microsoft services, the tenant, the
+// registered application, the exact certificate credential it signs with,
+// the drive and the granted folder. References appear only as hashes; the
+// application's client ID is the effect's user.
+type OutboundGraphDriveEffect struct {
+	Profile                 string                     `json:"profile"`
+	ServerName              string                     `json:"server_name"`
+	TokenAddress            string                     `json:"token_address"`
+	TokenServerName         string                     `json:"token_server_name"`
+	ContentAddress          string                     `json:"content_address"`
+	ContentServerName       string                     `json:"content_server_name"`
+	CASHA256                string                     `json:"ca_sha256"`
+	CAReferenceHash         string                     `json:"ca_reference_sha256"`
+	CredentialReferenceHash string                     `json:"credential_reference_sha256"`
+	CredentialSHA256        string                     `json:"credential_sha256"`
+	Tenant                  string                     `json:"tenant_id"`
+	ClientID                string                     `json:"client_id"`
+	DriveID                 string                     `json:"drive_id"`
+	Folder                  string                     `json:"folder"`
+	ReceiverContract        GraphDriveReceiverContract `json:"receiver_contract"`
 }
 
 // GCSReceiverContract is the receiver operator's documented promise: an
@@ -565,6 +603,12 @@ func (t *Transaction) OutboundDispatchReview(ctx context.Context, id string, loc
 }
 
 func validOutboundDispatchProtocol(schema int, effect OutboundDispatchEffect) bool {
+	if schema == 15 {
+		return effect.Protocol == "msgraph-drive" && effect.GraphDrive != nil && effect.PeSIT == nil && effect.OFTP2 == nil && effect.AS4 == nil && effect.SMB == nil && effect.GCS == nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+	}
+	if effect.GraphDrive != nil {
+		return false
+	}
 	if schema == 14 {
 		return effect.Protocol == "pesit" && effect.PeSIT != nil && effect.OFTP2 == nil && effect.AS4 == nil && effect.SMB == nil && effect.GCS == nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
 	}

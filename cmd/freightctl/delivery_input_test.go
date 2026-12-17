@@ -224,3 +224,26 @@ func TestDeliveryCLISelectsAnExactPeSITServer(t *testing.T) {
 		}
 	}
 }
+
+func TestDeliveryCLISelectsAnExactGraphDrive(t *testing.T) {
+	input := `{"file_id":"560c7064-e908-42b7-82a0-b45aa56c7828","filename":"invoices.csv","graph_drive":{"destination":{"address":"192.0.2.30:443","server_name":"graph.microsoft.com",` +
+		`"token_address":"192.0.2.31:443","token_server_name":"login.microsoftonline.com","content_address":"192.0.2.32:443","content_server_name":"partner.sharepoint.com",` +
+		`"ca_reference":"/private/microsoft-ca.pem","ca_sha256":"` + strings.Repeat("a", 64) + `","tenant_id":"11111111-2222-3333-4444-555555555555",` +
+		`"client_id":"66666666-7777-8888-9999-aaaaaaaaaaaa","credential_reference":"/private/graph-app.pem","credential_sha256":"` + strings.Repeat("b", 64) + `","drive_id":"b!partner-drive"},` +
+		`"folder":"Shared-Documents/inbound","receiver_contract":{"schema_version":1,"document_sha256":"` + strings.Repeat("c", 64) + `","visibility":"deferred-commit-session",` +
+		`"overwrite":"conflict-fail","duplicates":"item-names-delivery-id","receipt":"quickxor-and-full-readback"}}}`
+	r, err := decodeDeliveryRequest(strings.NewReader(input))
+	if err != nil || r.GraphDrive == nil || !r.GraphDrive.Valid() || r.GraphDrive.Destination.DriveID != "b!partner-drive" || r.Directory != "" {
+		t.Fatal("delivery CLI did not decode the exact Microsoft Graph drive profile", err)
+	}
+	for _, bad := range []string{
+		`{"graph_drive":{"folder":"a","folder":"b"}}`,
+		`{"graph_drive":{"destination":{"client_secret":"not-by-value"}}}`,
+		`{"graph_drive":{"destination":{"drive_id":"b!one","drive_id":"b!two"}}}`,
+		`{"graph_drive":{"receiver_contract":{"overwrite":"conflict-fail","overwrite":"replace"}}}`,
+	} {
+		if _, err := decodeDeliveryRequest(strings.NewReader(bad)); err == nil {
+			t.Error("delivery CLI admitted ambiguous or inline Microsoft Graph drive authority:", bad)
+		}
+	}
+}

@@ -23,27 +23,28 @@ var keyPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 type Request struct {
-	FileID         string               `json:"file_id"`
-	Address        string               `json:"address"`
-	User           string               `json:"user"`
-	Directory      string               `json:"directory"`
-	Filename       string               `json:"filename"`
-	HostPublicFile string               `json:"host_public_file"`
-	KeyFile        string               `json:"key_file"`
-	KeyPublicFile  string               `json:"key_public_file"`
-	FTPS           *FTPSDefinition      `json:"ftps,omitempty"`
-	DAV            *DAVDefinition       `json:"dav,omitempty"`
-	AS2            *AS2Selection        `json:"as2,omitempty"`
-	JetStream      *JetStreamDefinition `json:"jetstream,omitempty"`
-	AS1            *AS1Definition       `json:"as1,omitempty"`
-	AS3            *AS3Definition       `json:"as3,omitempty"`
-	S3             *S3Definition        `json:"s3,omitempty"`
-	AzureBlob      *AzureBlobDefinition `json:"azure_blob,omitempty"`
-	GCS            *GCSDefinition       `json:"gcs,omitempty"`
-	SMB            *SMBDefinition       `json:"smb,omitempty"`
-	AS4            *AS4Request          `json:"as4,omitempty"`
-	OFTP2          *OFTP2Request        `json:"oftp2,omitempty"`
-	PeSIT          *PeSITRequest        `json:"pesit,omitempty"`
+	FileID         string                `json:"file_id"`
+	Address        string                `json:"address"`
+	User           string                `json:"user"`
+	Directory      string                `json:"directory"`
+	Filename       string                `json:"filename"`
+	HostPublicFile string                `json:"host_public_file"`
+	KeyFile        string                `json:"key_file"`
+	KeyPublicFile  string                `json:"key_public_file"`
+	FTPS           *FTPSDefinition       `json:"ftps,omitempty"`
+	DAV            *DAVDefinition        `json:"dav,omitempty"`
+	AS2            *AS2Selection         `json:"as2,omitempty"`
+	JetStream      *JetStreamDefinition  `json:"jetstream,omitempty"`
+	AS1            *AS1Definition        `json:"as1,omitempty"`
+	AS3            *AS3Definition        `json:"as3,omitempty"`
+	S3             *S3Definition         `json:"s3,omitempty"`
+	AzureBlob      *AzureBlobDefinition  `json:"azure_blob,omitempty"`
+	GCS            *GCSDefinition        `json:"gcs,omitempty"`
+	SMB            *SMBDefinition        `json:"smb,omitempty"`
+	AS4            *AS4Request           `json:"as4,omitempty"`
+	OFTP2          *OFTP2Request         `json:"oftp2,omitempty"`
+	PeSIT          *PeSITRequest         `json:"pesit,omitempty"`
+	GraphDrive     *GraphDriveDefinition `json:"graph_drive,omitempty"`
 }
 type Definition struct {
 	Schema         int                          `json:"schema_version"`
@@ -71,6 +72,7 @@ type Definition struct {
 	AS4            *AS4Definition               `json:"as4,omitempty"`
 	OFTP2          *OFTP2Definition             `json:"oftp2,omitempty"`
 	PeSIT          *PeSITDefinition             `json:"pesit,omitempty"`
+	GraphDrive     *GraphDriveDefinition        `json:"graph_drive,omitempty"`
 }
 type Result struct {
 	Delivery *store.Delivery `json:"delivery"`
@@ -109,7 +111,7 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 	// AS4 message an endpoint and an OFTP2 virtual file a partner station,
 	// not a directory.
 	directory := ""
-	if r.JetStream == nil && r.AS1 == nil && r.AS3 == nil && r.S3 == nil && r.AzureBlob == nil && r.GCS == nil && r.SMB == nil && r.AS4 == nil && r.OFTP2 == nil && r.PeSIT == nil {
+	if r.JetStream == nil && r.AS1 == nil && r.AS3 == nil && r.S3 == nil && r.AzureBlob == nil && r.GCS == nil && r.SMB == nil && r.AS4 == nil && r.OFTP2 == nil && r.PeSIT == nil && r.GraphDrive == nil {
 		canonical, err := vpath.Canonical(r.Directory)
 		if err != nil || canonical != r.Directory || vpath.ControlPath(canonical) {
 			return nil, ErrInput
@@ -194,6 +196,10 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 		// The message identity is minted in saveDraft, after the replay check.
 		definition.Schema, definition.AS4 = 12, &AS4Definition{Destination: r.AS4.Destination, Pull: r.AS4.Pull, Keys: r.AS4.Keys,
 			Message: r.AS4.message(*file, "", "", ""), ReceiverContract: r.AS4.ReceiverContract}
+	}
+	if r.GraphDrive != nil {
+		copy := *r.GraphDrive
+		definition.Schema, definition.GraphDrive = 15, &copy
 	}
 	if r.PeSIT != nil {
 		// The transfer's number and stamp are minted in saveDraft, after
@@ -336,6 +342,12 @@ func scopedDelivery(ctx context.Context, t *store.Transaction, id string, lock b
 }
 
 func requestDestination(r Request) (secure.SSHDestination, *FTPSDefinition, error) {
+	if r.GraphDrive != nil {
+		if r.FTPS != nil || r.DAV != nil || r.AS2 != nil || r.JetStream != nil || r.AS1 != nil || r.AS3 != nil || r.S3 != nil || r.AzureBlob != nil || r.GCS != nil || r.SMB != nil || r.AS4 != nil || r.OFTP2 != nil || r.PeSIT != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !ValidFTPSFilename(r.Filename) || !r.GraphDrive.Valid() {
+			return secure.SSHDestination{}, nil, ErrInput
+		}
+		return secure.SSHDestination{}, nil, nil
+	}
 	if r.PeSIT != nil {
 		if r.FTPS != nil || r.DAV != nil || r.AS2 != nil || r.JetStream != nil || r.AS1 != nil || r.AS3 != nil || r.S3 != nil || r.AzureBlob != nil || r.GCS != nil || r.SMB != nil || r.AS4 != nil || r.OFTP2 != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !ValidFTPSFilename(r.Filename) || !r.PeSIT.Valid() {
 			return secure.SSHDestination{}, nil, ErrInput

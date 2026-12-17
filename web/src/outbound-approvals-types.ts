@@ -39,7 +39,8 @@ export interface DispatchEffect {
     | "smb"
     | "as4"
     | "oftp2"
-    | "pesit";
+    | "pesit"
+    | "msgraph-drive";
   address: string;
   user: string;
   directory: string;
@@ -64,6 +65,35 @@ export interface DispatchEffect {
   as4?: AS4ReviewEffect;
   oftp2?: OFTP2ReviewEffect;
   pesit?: PeSITReviewEffect;
+  graph_drive?: GraphDriveReviewEffect;
+}
+// One file per delivery in a OneDrive for Business or SharePoint drive,
+// written through Microsoft Graph by one registered application that signs
+// in with a certificate. The item path is the reviewed folder, then the
+// delivery id and filename.
+export interface GraphDriveReviewEffect {
+  profile: "freightctl-msgraph-drive-upload-v1";
+  server_name: string;
+  token_address: string;
+  token_server_name: string;
+  content_address: string;
+  content_server_name: string;
+  ca_sha256: string;
+  ca_reference_sha256: string;
+  credential_reference_sha256: string;
+  credential_sha256: string;
+  tenant_id: string;
+  client_id: string;
+  drive_id: string;
+  folder: string;
+  receiver_contract: {
+    schema_version: 1;
+    document_sha256: string;
+    visibility: "deferred-commit-session";
+    overwrite: "conflict-fail";
+    duplicates: "item-names-delivery-id";
+    receipt: "quickxor-and-full-readback";
+  };
 }
 // One PeSIT write transfer per delivery: its file name, transfer number
 // and creation stamp are the "final path", written from this requester to
@@ -365,7 +395,8 @@ export interface DispatchSelection {
   reviewer_id: string;
 }
 export interface DispatchDefinition {
-  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
+  schema_version:
+    1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
   author_id: string;
   authority_revision: number;
   reviewer_id: string;
@@ -2294,8 +2325,137 @@ function pesitEffect(o: Record<string, unknown>): DispatchEffect {
     },
   };
 }
+// A DNS server name (never an address), as a TLS identity.
+function dnsName(o: Record<string, unknown>, k: string): string {
+  const v = text(o, k, 253);
+  if (
+    !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/.test(
+      v,
+    ) ||
+    /^[0-9.]+$/.test(v)
+  )
+    bad();
+  return v;
+}
+function graphDriveEffect(
+  o: Record<string, unknown>,
+  deliveryID: string,
+): DispatchEffect {
+  exact(o, [
+    "protocol",
+    "address",
+    "user",
+    "directory",
+    "filename",
+    "final_path",
+    "host_fingerprint",
+    "key_fingerprint",
+    "key_reference_sha256",
+    "recipient_fingerprint",
+    "graph_drive",
+  ]);
+  const g = object(o.graph_drive),
+    c = object(g.receiver_contract);
+  exact(g, [
+    "profile",
+    "server_name",
+    "token_address",
+    "token_server_name",
+    "content_address",
+    "content_server_name",
+    "ca_sha256",
+    "ca_reference_sha256",
+    "credential_reference_sha256",
+    "credential_sha256",
+    "tenant_id",
+    "client_id",
+    "drive_id",
+    "folder",
+    "receiver_contract",
+  ]);
+  exact(c, [
+    "schema_version",
+    "document_sha256",
+    "visibility",
+    "overwrite",
+    "duplicates",
+    "receipt",
+  ]);
+  const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    filename = text(o, "filename", 128),
+    name = text(o, "final_path", 1024),
+    address = text(o, "address", 128),
+    tokenAddress = text(g, "token_address", 128),
+    contentAddress = text(g, "content_address", 128),
+    tenant = text(g, "tenant_id", 36),
+    client = text(g, "client_id", 36),
+    drive = text(g, "drive_id", 128),
+    folder = text(g, "folder", 400),
+    user = text(o, "user", 36);
+  if (
+    g.profile !== "freightctl-msgraph-drive-upload-v1" ||
+    !guid.test(tenant) ||
+    !guid.test(client) ||
+    user !== client ||
+    !/^[A-Za-z0-9!_-]{1,128}$/.test(drive) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(filename) ||
+    !s3Key(folder) ||
+    name !== `${folder}/${deliveryID}-${filename}` ||
+    o.directory !== "" ||
+    o.host_fingerprint !== "" ||
+    o.key_fingerprint !== "" ||
+    o.key_reference_sha256 !== "" ||
+    o.recipient_fingerprint !== "" ||
+    c.schema_version !== 1 ||
+    c.visibility !== "deferred-commit-session" ||
+    c.overwrite !== "conflict-fail" ||
+    c.duplicates !== "item-names-delivery-id" ||
+    c.receipt !== "quickxor-and-full-readback"
+  )
+    bad();
+  for (const a of [address, tokenAddress, contentAddress])
+    validatePinnedHTTPSAddress(a);
+  return {
+    protocol: "msgraph-drive",
+    address,
+    user,
+    directory: "",
+    filename,
+    final_path: name,
+    host_fingerprint: "",
+    key_fingerprint: "",
+    key_reference_sha256: "",
+    recipient_fingerprint: "",
+    graph_drive: {
+      profile: "freightctl-msgraph-drive-upload-v1",
+      server_name: dnsName(g, "server_name"),
+      token_address: tokenAddress,
+      token_server_name: dnsName(g, "token_server_name"),
+      content_address: contentAddress,
+      content_server_name: dnsName(g, "content_server_name"),
+      ca_sha256: hash(g, "ca_sha256"),
+      ca_reference_sha256: hash(g, "ca_reference_sha256"),
+      credential_reference_sha256: hash(g, "credential_reference_sha256"),
+      credential_sha256: hash(g, "credential_sha256"),
+      tenant_id: tenant,
+      client_id: client,
+      drive_id: drive,
+      folder,
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: hash(c, "document_sha256"),
+        visibility: "deferred-commit-session",
+        overwrite: "conflict-fail",
+        duplicates: "item-names-delivery-id",
+        receipt: "quickxor-and-full-readback",
+      },
+    },
+  };
+}
 function effect(v: unknown, deliveryID: string): DispatchEffect {
   const o = object(v);
+  if (o.protocol === "msgraph-drive") return graphDriveEffect(o, deliveryID);
+  if (o.graph_drive !== undefined) bad();
   if (o.protocol === "pesit") return pesitEffect(o);
   if (o.pesit !== undefined) bad();
   if (o.protocol === "oftp2") return oftp2Effect(o);
@@ -2407,7 +2567,9 @@ export function asDispatchDefinition(v: unknown): DispatchDefinition {
       schema !== 11 &&
       schema !== 12 &&
       schema !== 13 &&
-      schema !== 14) ||
+      schema !== 14 &&
+      schema !== 15) ||
+    (schema === 15) !== (fx.protocol === "msgraph-drive") ||
     (schema === 14) !== (fx.protocol === "pesit") ||
     (schema === 13) !== (fx.protocol === "oftp2") ||
     (schema === 12) !== (fx.protocol === "as4") ||

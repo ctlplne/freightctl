@@ -5,6 +5,12 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F773](docs/qualification/evidence/F773-msgraph-drive-delivery-contract.json)
+adds OneDrive and SharePoint delivery through Microsoft Graph: sealed until
+one commit, read back in full, proven against a contract fake on real
+PostgreSQL; the live journey waits for an owner-provided Microsoft 365
+tenant.
+
 [F772](docs/qualification/evidence/F772-rclone-peer-security-triage.json)
 moves the stock rclone DAV peer to v1.76.1, which fixes two of its
 dependency advisories; two x/net advisories still hold its security gate

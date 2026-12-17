@@ -1731,3 +1731,82 @@ test("PeSIT review decodes one exact transfer and refuses weaker contracts", () 
   wrongSchema.schema_version = 13;
   assert.throws(() => asDispatchDefinition(wrongSchema));
 });
+test("Microsoft Graph drive review decodes one exact item and refuses weaker contracts", () => {
+  const graph = () => {
+    const f = fresh("direct");
+    const d = f.preview.definition;
+    d.schema_version = 15;
+    const e = d.effect;
+    e.protocol = "msgraph-drive";
+    e.address = "192.0.2.30:443";
+    e.user = "66666666-7777-8888-9999-aaaaaaaaaaaa";
+    e.directory = "";
+    e.final_path = `Shared-Documents/inbound/${d.delivery_id}-${e.filename}`;
+    e.host_fingerprint = "";
+    e.key_fingerprint = "";
+    e.key_reference_sha256 = "";
+    e.recipient_fingerprint = "";
+    delete e.encryption;
+    delete e.workflow_binding;
+    e.graph_drive = {
+      profile: "freightctl-msgraph-drive-upload-v1",
+      server_name: "graph.microsoft.com",
+      token_address: "192.0.2.31:443",
+      token_server_name: "login.microsoftonline.com",
+      content_address: "192.0.2.32:443",
+      content_server_name: "partner.sharepoint.com",
+      ca_sha256: "a".repeat(64),
+      ca_reference_sha256: "b".repeat(64),
+      credential_reference_sha256: "c".repeat(64),
+      credential_sha256: "e".repeat(64),
+      tenant_id: "11111111-2222-3333-4444-555555555555",
+      client_id: "66666666-7777-8888-9999-aaaaaaaaaaaa",
+      drive_id: "b!partner-drive",
+      folder: "Shared-Documents/inbound",
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: "d".repeat(64),
+        visibility: "deferred-commit-session",
+        overwrite: "conflict-fail",
+        duplicates: "item-names-delivery-id",
+        receipt: "quickxor-and-full-readback",
+      },
+    };
+    return d;
+  };
+  const d = graph();
+  assert.deepEqual(asDispatchDefinition(d), d);
+  const html = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: asDispatchDefinition(d) }),
+  );
+  for (const expected of [
+    "OneDrive or SharePoint through Microsoft Graph",
+    "Exact item path in drive b!partner-drive",
+    "<code>partner.sharepoint.com</code>",
+    "<code>Shared-Documents/inbound</code>",
+    "refuses if anything already has the name",
+  ])
+    assert.ok(html.includes(expected), expected);
+  const refused = [
+    (d) => (d.effect.graph_drive.receiver_contract.overwrite = "replace"),
+    (d) => (d.effect.graph_drive.receiver_contract.visibility = "immediate"),
+    (d) => (d.effect.graph_drive.tenant_id = "common"),
+    (d) => (d.effect.graph_drive.drive_id = "../drive"),
+    (d) => (d.effect.graph_drive.folder = "../outside"),
+    (d) => (d.effect.graph_drive.content_server_name = "192.0.2.32"),
+    (d) =>
+      (d.effect.graph_drive.token_address = "login.microsoftonline.com:443"),
+    (d) => (d.effect.graph_drive.client_secret = "secret"),
+    (d) => (d.effect.user = "someone"),
+    (d) => (d.effect.final_path = "Shared-Documents/inbound/other.csv"),
+    (d) => (d.effect.pesit = {}),
+  ];
+  for (const change of refused) {
+    const bad = graph();
+    change(bad);
+    assert.throws(() => asDispatchDefinition(bad), String(change));
+  }
+  const wrongSchema = graph();
+  wrongSchema.schema_version = 14;
+  assert.throws(() => asDispatchDefinition(wrongSchema));
+});
