@@ -313,7 +313,7 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,azurepeer -count=1 -p 1 -race -v \
             -run '^TestAzureBlobDeliveryStockAzuriteBlocksConditionalCommitAndLostAnswer$' ./internal/api
-      - name: OneDrive and SharePoint delivery contract (Microsoft Graph fake) and QuickXorHash against stock rclone
+      - name: OneDrive and SharePoint delivery contract (Microsoft Graph fake), WebDAV and Graph calendar arrival, and QuickXorHash against stock rclone
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:
           FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
@@ -329,7 +329,7 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,rclonehash -count=1 -v -run '^TestQuickXorHashMatchesStockRclone$' ./internal/crypto
           sh scripts/go.sh test -tags=integration,graphcontract -count=1 -p 1 -race -v \
-            -run '^TestGraphDrive(DeliveryContractReviewCommitLostAnswerAndOccupiedName|CollectionContractReadsNamedFilesIntoCustody)$' ./internal/api
+            -run '^(TestGraphDrive(DeliveryContractReviewCommitLostAnswerAndOccupiedName|CollectionContractReadsNamedFilesIntoCustody|CalendarWaitsForDueReadyManifestThenCollects)|TestDAVCalendarWaitsForDueReadyManifestThenCollects)$' ./internal/api
       - name: Cloud Storage delivery against Google's storage-testbench with resumable upload and lost finalize
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:

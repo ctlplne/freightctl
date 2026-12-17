@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -146,13 +147,59 @@ func TestDAVCollectionReadsShareOneOutboundTrace(t *testing.T) {
 			t.Fatal("fresh collection reused a trace")
 		}
 		// A failed read marks the collection's span failed when it closes.
-		stand.response = &secure.HTTPSReadResponse{StatusCode: 404, Header: make(http.Header), Body: io.NopCloser(bytes.NewReader(nil))}
+		// (A 404 ready manifest is "not published yet", not a failure.)
+		stand.response = &secure.HTTPSReadResponse{StatusCode: 500, Header: make(http.Header), Body: io.NopCloser(bytes.NewReader(nil))}
 		if _, err := p.ReadManifest(t.Context(), "batch.ready.json", check); err == nil {
-			t.Fatal("404 accepted")
+			t.Fatal("500 accepted")
 		}
 		p.Close()
 		if parent != nil && (len(recorded) != 1 || recorded[0].Name != tracecontext.CollectionRead || !recorded[0].Failed || recorded[0].Header() != stand.traces[0]) {
 			t.Fatalf("collection span: %+v", recorded)
 		}
+	}
+}
+
+type davErrorStandIn struct{ err error }
+
+func (s davErrorStandIn) Get(context.Context, string) (*secure.HTTPSReadResponse, error) {
+	return nil, s.err
+}
+func (davErrorStandIn) Close() error { return nil }
+
+// A scheduled arrival polls for a ready manifest that may not be published
+// yet. Only that manifest read may say "not there yet" (os.ErrNotExist);
+// a file the manifest already promised must exist.
+func TestDAVCollectionReportsOnlyAnUnpublishedManifestAsNotYet(t *testing.T) {
+	check := func() error { return nil }
+	p, peer := davReadFixture([]byte(`{"error":"not found"}`), 21)
+	peer.response.StatusCode = http.StatusNotFound
+	if data, err := p.ReadManifest(t.Context(), "batch.ready.json", check); !errors.Is(err, os.ErrNotExist) || data != nil || p.failed {
+		t.Fatal("an unpublished DAV ready manifest was not reported as not-yet", err, p.failed)
+	}
+	p, peer = davReadFixture([]byte("missing"), 7)
+	peer.response.StatusCode = http.StatusNotFound
+	var staging bytes.Buffer
+	if err := p.CopyVerified(t.Context(), "input.dat", 7, secure.Digest([]byte("missing")), &staging, check); err == nil || errors.Is(err, os.ErrNotExist) || staging.Len() != 0 || !p.failed {
+		t.Fatal("a promised DAV file that vanished was treated as not-yet", err)
+	}
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusGone, http.StatusInternalServerError} {
+		p, peer = davReadFixture([]byte("x"), 1)
+		peer.response.StatusCode = status
+		if _, err := p.ReadManifest(t.Context(), "batch.ready.json", check); err == nil || errors.Is(err, os.ErrNotExist) {
+			t.Fatal("a refused or failed manifest read was treated as not-yet", status, err)
+		}
+	}
+	// The Graph reader already decided "visible folder, no such file".
+	p = &DAVCollectionPeer{client: davErrorStandIn{secure.ErrGraphFileAbsent}, directory: "/reviewed/inbox"}
+	if _, err := p.ReadManifest(t.Context(), "batch.ready.json", check); !errors.Is(err, os.ErrNotExist) || p.failed {
+		t.Fatal("Graph absent manifest was not reported as not-yet", err)
+	}
+	p = &DAVCollectionPeer{client: davErrorStandIn{secure.ErrGraphNotFound}, directory: "/reviewed/inbox"}
+	if _, err := p.ReadManifest(t.Context(), "batch.ready.json", check); errors.Is(err, os.ErrNotExist) || !p.failed {
+		t.Fatal("an invisible Graph folder was treated as not-yet", err)
+	}
+	p = &DAVCollectionPeer{client: davErrorStandIn{secure.ErrGraphFileAbsent}, directory: "/reviewed/inbox"}
+	if err := p.CopyVerified(t.Context(), "input.dat", 7, secure.Digest([]byte("missing")), &staging, check); err == nil || !p.failed {
+		t.Fatal("a promised Graph file that vanished was accepted", err)
 	}
 }

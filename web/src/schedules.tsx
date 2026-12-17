@@ -245,6 +245,40 @@ function Definition({ d }: { d: ScheduleDefinition }) {
               </code>
               .
             </>
+          ) : d.collection.source_connection.graph_drive ? (
+            <>
+              Read-only OneDrive or SharePoint folder{" "}
+              <code>{d.collection.source_connection.directory}</code> in drive{" "}
+              <code>{d.collection.source_connection.graph_drive.drive_id}</code>
+              , tenant{" "}
+              <code>
+                {d.collection.source_connection.graph_drive.tenant_id}
+              </code>
+              , application{" "}
+              <code>
+                {d.collection.source_connection.graph_drive.client_id}
+              </code>{" "}
+              with certificate credential{" "}
+              <code>
+                {d.collection.source_connection.graph_drive.credential_sha256}
+              </code>
+              ; pinned CA{" "}
+              <code>
+                {d.collection.source_connection.graph_drive.ca_sha256}
+              </code>
+              . A missing ready manifest counts as &ldquo;not yet&rdquo; only
+              while the folder itself stays visible to the application.
+            </>
+          ) : d.collection.source_connection.dav ? (
+            <>
+              Read-only WebDAV source{" "}
+              <code>{d.collection.source_connection.address}</code>, directory{" "}
+              <code>{d.collection.source_connection.directory}</code>, TLS name{" "}
+              <code>{d.collection.source_connection.dav.server_name}</code>;
+              pinned CA{" "}
+              <code>{d.collection.source_connection.dav.ca_sha256}</code>. A 404
+              for the ready manifest counts as &ldquo;not yet&rdquo;.
+            </>
           ) : (
             <>
               Read-only{" "}
@@ -376,11 +410,6 @@ export function Schedules({
   function selection(): ScheduleSelection {
     if (!workflow) throw new ApiError("invalid_workflow_schedule", 400);
     const reviewedSource = workflow.source;
-    if (
-      reviewedSource?.kind === "webdav.collect" ||
-      reviewedSource?.kind === "msgraph.collect"
-    )
-      throw new ApiError("invalid_workflow_schedule", 400);
     return {
       name: form.name,
       workflow: {

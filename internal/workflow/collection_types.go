@@ -51,9 +51,6 @@ func normalizeCollectionSource(s CollectionSource) error {
 	if _, e = vpath.Canonical(path.Join(s.Directory, strings.Repeat("x", 193))); e != nil {
 		return ErrInput
 	}
-	if (s.Kind == "webdav.collect" || s.Kind == "msgraph.collect") && s.Contract != CollectionContract {
-		return ErrInput
-	}
 	return nil
 }
 func parseCollectionManifest(data []byte, source CollectionSource) (*CollectionManifest, string, error) {

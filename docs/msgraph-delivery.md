@@ -149,9 +149,23 @@ QuickXorHash), reads the bytes from the drive's pinned content host, and
 accepts them into custody only if they match the manifest's length and
 SHA-256 and, at the end of each file, Microsoft's QuickXorHash. It never
 lists, uploads, moves or deletes anything there, and the connection can
-never be used to deliver. Scheduled manifests are not offered for this
-source (like WebDAV). Migration 146 checks the connection shape, its
+never be used to deliver. Migration 146 checks the connection shape, its
 review view and the kind in PostgreSQL.
+
+### On a calendar
+
+The folder can also be a [scheduled source](scheduled-collections.md): the
+workflow uses the scheduled contract and a manifest name with `{due_utc}`
+(`ledger-{due_utc}.ready.json`), and each due time knocks on the folder
+every poll interval until its own ready note appears. Graph answers 404
+both for "no such file yet" and for "this application cannot see that
+folder", which need very different responses (patience versus a person
+fixing sharing). So after a 404 for the note, freightctl asks for the
+folder itself: if Graph returns it as a folder of this drive, the note is
+simply not there yet and the arrival keeps waiting; anything else (404,
+403, a file where the folder should be) raises attention. Like a courier
+who first checks the mailbox exists before deciding the letter is just
+late. Migration 147 admits the scheduled contract for this kind.
 
 ## What is and is not proven
 
@@ -160,7 +174,10 @@ the lost-commit recovery and every PostgreSQL guard run against a contract
 fake of the three services on real PostgreSQL
 ([F773](qualification/evidence/F773-msgraph-drive-delivery-contract.json)),
 and so does collection from a folder
-([F774](qualification/evidence/F774-msgraph-drive-collection-contract.json)).
+([F774](qualification/evidence/F774-msgraph-drive-collection-contract.json)),
+and so does a calendar slot that goes from attention to waiting to ready
+and then collects
+([F776](qualification/evidence/F776-remote-collection-calendars.json)).
 A fake tests freightctl's side of the contract; it does not qualify
 Microsoft's live service. The live journey needs an owner-provided
 Microsoft 365 tenant with a SharePoint site and a OneDrive, and an app

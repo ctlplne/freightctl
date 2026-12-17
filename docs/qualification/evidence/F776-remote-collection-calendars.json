@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F776",
+  "observed_at": "2026-12-18",
+  "base_candidate": "ec0653a",
+  "qualification_claim": false,
+  "scope": "W-SCHEDULE with C-WEBDAV, C-SHAREPOINT and C-ONEDRIVE sources: read-only WebDAV (webdav.collect) and OneDrive/SharePoint (msgraph.collect) folders can be calendar sources that wait for each due time's own ready manifest, like SFTP, FTPS and local sources.",
+  "first_failures": [
+    "Go (normalizeCollectionSource, validScheduleSource), PostgreSQL (freightctl_collection_protocol_matches, freightctl_scheduled_source_shape, freightctl_schedule_collection_config_default) and the browser (asCollectionSource, schedule selection) all refused the scheduled contract for webdav.collect and msgraph.collect.",
+    "Arrival probing needs os.ErrNotExist for 'not published yet'. The DAV reader mapped a 404 manifest to a generic refusal, and the Graph reader returned ErrGraphNotFound, which also means 'this application cannot see the folder'. Red: with either mapping disabled the new journeys fail at the waiting step with attention/ready_manifest_unavailable."
+  ],
+  "contract": "Migration 147 widens only the kind lists of the three SQL functions; each source still needs its exact approved read-only connection revision, the {due_utc} manifest pattern, file/batch bounds, a writable target, current authority and forced RLS, and still cannot recurse, list, write, delete or deliver. DAV: a 404 for the ready manifest is os.ErrNotExist (keep waiting, trace span not failed); 401/403/410/5xx and redirects raise attention; a 404 for a promised file stays a failure. Graph: after a 404 for the manifest, freightctl reads the folder item itself; only a folder of this drive with the expected name makes the answer ErrGraphFileAbsent (os.ErrNotExist); 404, 403 or a file in its place raise attention. Browser: the schedule definition binds webdav.collect to protocol webdav and msgraph.collect to msgraph-drive and shows each source's pinned identity in review.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with 147 migrations; Graph contract fake of Entra ID, Graph and the content host (httptest TLS); a second freightctl instance as the WebDAV server. No containers, no inference.",
+    "journey": "TestGraphDriveCalendarWaitsForDueReadyManifestThenCollects PASS (12.3 s, -race): HTTP preview (no source contact), draft, activate, due tick; probe with the folder unshared -> attention/ready_manifest_unavailable; folder shared, no note -> waiting/expected_ready_manifest_not_observed; note published (another slot's note ignored) -> ready; admit, work -> captured 885000 bytes equal to the drive's, drive unwritten. TestDAVCalendarWaitsForDueReadyManifestThenCollects PASS (14.2 s, -race): the producer freightctl's real 404 -> waiting; producer publishes file then note -> ready; captured 216000 bytes equal; producer state changed only by read audits. Existing Graph delivery and collection journeys still pass in the same run.",
+    "log": {
+      "sha256": "e8134c4731e72ff6bff010f64ab5d83b7a58b8e9edeac9f66241500b78dd1154",
+      "bytes": 1176
+    },
+    "unit": "internal/crypto TestGraphDriveReadClientReadsNamedFilesOnly (invisible folder, visible folder, file in place of folder); internal/delivery TestDAVCollectionReportsOnlyAnUnpublishedManifestAsNotYet and the trace test now failing on a 500; internal/workflow TestDAVCollectionUsesExactReviewedReadOnlyConnection (both kinds admitted, recursion and undated manifests refused); web 349 tests including remote-collection-calendars.",
+    "affected": "go vet (integration, graphcontract); unit tests for store, api, workflow, delivery, crypto, architecture; workflow integration Calendar|Arrival|Scheduled|ScheduleCollection|DAVCollection|LocalConnection PASS (51 s); web prettier, typecheck, test and build."
+  },
+  "limits": "The Graph side is a contract fake, not Microsoft's live service (owner tenant owed). The DAV server here is freightctl itself; the independent stock rclone DAV peer's gate stays red on upstream x/net advisories (D180), so no stock-peer calendar run is claimed. Missing still means only 'not observed by the cutoff'. Folder listing/delta pagination and upload-session resume remain unimplemented."
+}

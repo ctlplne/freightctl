@@ -99,7 +99,16 @@ func TestDAVCollectionUsesExactReviewedReadOnlyConnection(t *testing.T) {
 	}
 	scheduled := source
 	scheduled.Contract, scheduled.Manifest = ScheduledCollectionContract, "batch-{due_utc}.ready.json"
-	if normalizeCollectionSource(scheduled) == nil || validScheduleSource(ScheduleSourceSelection{Kind: "webdav.collect", Pattern: scheduled.Manifest}) {
-		t.Fatal("manual DAV source gained unqualified calendar arrival authority")
+	// A remote read-only source may wait for a due-named ready manifest like
+	// SFTP, FTPS and local sources. It still cannot recurse or use a manifest
+	// name without the due token.
+	for _, kind := range []string{"webdav.collect", "msgraph.collect"} {
+		scheduled.Kind = kind
+		if normalizeCollectionSource(scheduled) != nil || !validScheduleSource(ScheduleSourceSelection{Kind: kind, Pattern: scheduled.Manifest}) {
+			t.Fatal("remote read-only source cannot wait for a due-named ready manifest", kind)
+		}
+		if validScheduleSource(ScheduleSourceSelection{Kind: kind, Pattern: scheduled.Manifest, Recursive: true}) || validScheduleSource(ScheduleSourceSelection{Kind: kind, Pattern: "batch.ready.json"}) {
+			t.Fatal("remote scheduled source accepted recursion or a manifest name without its due time", kind)
+		}
 	}
 }

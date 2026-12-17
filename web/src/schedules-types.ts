@@ -63,6 +63,8 @@ export interface SourceSelection {
     | "sftp.collect"
     | "ftps.collect"
     | "local.collect"
+    | "webdav.collect"
+    | "msgraph.collect"
     | "owned_released_records";
 }
 export interface ArrivalSelection {
@@ -496,7 +498,9 @@ export function asScheduleDefinition(v: unknown): ScheduleDefinition {
     remote =
       source.kind === "sftp.collect" ||
       source.kind === "ftps.collect" ||
-      source.kind === "local.collect",
+      source.kind === "local.collect" ||
+      source.kind === "webdav.collect" ||
+      source.kind === "msgraph.collect",
     regex = remote
       ? ""
       : "^" +
@@ -546,10 +550,7 @@ export function asScheduleDefinition(v: unknown): ScheduleDefinition {
         ? { kind: "owned_released_records" as const }
         : remote
           ? {
-              kind: source.kind as Exclude<
-                CollectionSource["kind"],
-                "webdav.collect" | "msgraph.collect"
-              >,
+              kind: source.kind as CollectionSource["kind"],
             }
           : {}),
       filename_regex: regex,
@@ -577,6 +578,10 @@ export function asScheduleDefinition(v: unknown): ScheduleDefinition {
       input.kind !== d.source.kind ||
       (input.kind === "ftps.collect") !== (connection.protocol === "ftps") ||
       (input.kind === "local.collect") !== (connection.protocol === "local") ||
+      (input.kind === "webdav.collect") !==
+        (connection.protocol === "webdav") ||
+      (input.kind === "msgraph.collect") !==
+        (connection.protocol === "msgraph-drive") ||
       input.manifest !== pattern ||
       input.target_directory !== d.source.directory ||
       input.max_files !== d.max_files_per_occurrence ||

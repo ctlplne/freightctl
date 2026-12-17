@@ -10,6 +10,8 @@ In Collections, select “Expect a separate manifest for each scheduled due time
 
 The token uses the absolute UTC instant. The two occurrences of a repeated local clock time during a daylight-saving change therefore expect different names. A yesterday manifest cannot satisfy today’s occurrence. This contract still requires the producer to finish and keep the named payload files immutable before publishing the ready manifest. The manifest JSON format is the same as [manual collection](collection-workflows.md).
 
+Every collection source kind can do this: SFTP, FTPS, a local folder, WebDAV (`webdav.collect`) and a OneDrive or SharePoint folder (`msgraph.collect`). Each must tell "the note is not there yet" (keep waiting) apart from "I cannot look" (attention). SFTP, FTPS and local folders report a missing file directly. A WebDAV server's 404 for the note means not yet. Microsoft Graph answers 404 both for a missing file and for a folder this application cannot see, so freightctl then asks for the folder itself and waits only if Graph returns it as a folder ([details](msgraph-delivery.md#on-a-calendar)).
+
 Approve the workflow, then choose it in Schedules. Its source connection, pinned host identity, target folder, manifest template and byte/file bounds stay fixed by the approved workflow. Review the time zone and frozen offset rules, weekdays, holidays, repeated-time policy, missed-run rule and concurrency bounds before activating the calendar.
 
 ## Three time boundaries

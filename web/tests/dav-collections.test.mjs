@@ -68,8 +68,10 @@ test("DAV review refuses mixed protocol,secret fields or implied write authority
   const scheduled = source();
   scheduled.completion_contract =
     "immutable-files-sha256-scheduled-manifest-v1";
-  scheduled.manifest = "batch-{due_utc}.ready.json";
+  scheduled.manifest = "batch.ready.json";
   assert.throws(() => p.asCollectionSource(scheduled));
+  scheduled.manifest = "batch-{due_utc}.ready.json";
+  assert.equal(p.asCollectionSource(scheduled).kind, "webdav.collect");
 });
 
 test("Basic DAV source review binds its explicit credential profile and public user", () => {

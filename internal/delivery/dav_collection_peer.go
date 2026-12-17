@@ -3,8 +3,10 @@ package delivery
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
+	"os"
 	"path"
 	"strings"
 
@@ -63,7 +65,12 @@ func (p *DAVCollectionPeer) Close() error {
 	return p.client.Close()
 }
 
-func (p *DAVCollectionPeer) get(ctx context.Context, name string, check func() error) (*secure.HTTPSReadResponse, error) {
+// get reads one name. Only a ready manifest may be "not there yet": with
+// manifest set, a plain 404 (or the Graph reader's absent-file answer)
+// comes back as os.ErrNotExist, which a scheduled arrival treats as "keep
+// waiting until the cutoff". A file the manifest already promised must
+// exist, so for files a 404 stays an ordinary failure.
+func (p *DAVCollectionPeer) get(ctx context.Context, name string, check func() error, manifest bool) (*secure.HTTPSReadResponse, error) {
 	if check == nil || !collectionName.MatchString(name) {
 		return nil, ErrInput
 	}
@@ -72,12 +79,20 @@ func (p *DAVCollectionPeer) get(ctx context.Context, name string, check func() e
 	}
 	response, err := p.client.Get(secure.WithTraceparent(ctx, p.trace), path.Join(p.directory, name))
 	if err != nil {
+		if manifest && errors.Is(err, os.ErrNotExist) {
+			return nil, os.ErrNotExist
+		}
 		p.failed = true
 		return nil, err
 	}
 	if response == nil || response.Body == nil {
 		p.failed = true
 		return nil, ErrInput
+	}
+	if manifest && response.StatusCode == http.StatusNotFound {
+		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 32<<10))
+		response.Body.Close()
+		return nil, os.ErrNotExist
 	}
 	if response.StatusCode != http.StatusOK || response.Header.Get("Content-Range") != "" || (response.Header.Get("Content-Encoding") != "" && response.Header.Get("Content-Encoding") != "identity") {
 		p.failed = true
@@ -88,7 +103,7 @@ func (p *DAVCollectionPeer) get(ctx context.Context, name string, check func() e
 }
 
 func (p *DAVCollectionPeer) ReadManifest(ctx context.Context, name string, check func() error) ([]byte, error) {
-	response, err := p.get(ctx, name, check)
+	response, err := p.get(ctx, name, check, true)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +133,7 @@ func (p *DAVCollectionPeer) CopyVerified(ctx context.Context, name string, size 
 	if check == nil || output == nil || size < 0 || size > 1<<30 || len(digest) != 64 || strings.Trim(digest, "0123456789abcdef") != "" {
 		return ErrInput
 	}
-	response, err := p.get(ctx, name, check)
+	response, err := p.get(ctx, name, check, false)
 	if err != nil {
 		return err
 	}

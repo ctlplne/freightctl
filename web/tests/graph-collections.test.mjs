@@ -59,7 +59,7 @@ test("OneDrive/SharePoint collection exposes exact read-only identities without 
   assert.deepEqual(p.asCollectionSource(source()), source());
 });
 
-test("OneDrive/SharePoint review refuses secrets, write authority, mixed protocols and scheduled manifests", () => {
+test("OneDrive/SharePoint review refuses secrets, write authority, mixed protocols and undated calendar manifests", () => {
   for (const mutate of [
     (c) => (c.graph_drive.read_only = false),
     (c) => (c.graph_drive.credential_reference = "/private/app.pem"),
@@ -76,8 +76,12 @@ test("OneDrive/SharePoint review refuses secrets, write authority, mixed protoco
     mutate(c);
     assert.throws(() => p.asCollectionConnection(c), String(mutate));
   }
+  // A calendar manifest must carry its due time; with it, the read-only
+  // folder may wait for each slot's ready note.
   const scheduled = source();
   scheduled.completion_contract =
     "immutable-files-sha256-scheduled-manifest-v1";
   assert.throws(() => p.asCollectionSource(scheduled));
+  scheduled.manifest = "ledger-{due_utc}.ready.json";
+  assert.equal(p.asCollectionSource(scheduled).kind, "msgraph.collect");
 });

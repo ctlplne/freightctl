@@ -1246,7 +1246,8 @@
         "docs/qualification/evidence/F421-original-namespace-receipts.json",
         "docs/qualification/evidence/F423-mcp-namespace-receipts.json",
         "docs/qualification/evidence/F425-collection-overwrite-identities.json",
-        "docs/qualification/evidence/F670-collection-overwrite-postgresql-runs.json"
+        "docs/qualification/evidence/F670-collection-overwrite-postgresql-runs.json",
+        "docs/qualification/evidence/F776-remote-collection-calendars.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
@@ -1952,11 +1953,12 @@
       "state": "implementing",
       "evidence": [
         "docs/qualification/evidence/F773-msgraph-drive-delivery-contract.json",
-        "docs/qualification/evidence/F774-msgraph-drive-collection-contract.json"
+        "docs/qualification/evidence/F774-msgraph-drive-collection-contract.json",
+        "docs/qualification/evidence/F776-remote-collection-calendars.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
-        "Owner-provided Microsoft 365 tenant with a SharePoint site and a OneDrive, and an app registration with a certificate credential and Sites.Selected write (delivery) and read (collection) access, for the live journey (F773 delivery and F774 collection cover a contract fake on real PostgreSQL only); folder listing/delta pagination and session resume are not implemented"
+        "Owner-provided Microsoft 365 tenant with a SharePoint site and a OneDrive, and an app registration with a certificate credential and Sites.Selected write (delivery) and read (collection) access, for the live journey (F773 delivery, F774 collection and F776 calendar arrival cover a contract fake on real PostgreSQL only); folder listing/delta pagination and session resume are not implemented"
       ]
     },
     {
@@ -2485,11 +2487,12 @@
       "state": "implementing",
       "evidence": [
         "docs/qualification/evidence/F773-msgraph-drive-delivery-contract.json",
-        "docs/qualification/evidence/F774-msgraph-drive-collection-contract.json"
+        "docs/qualification/evidence/F774-msgraph-drive-collection-contract.json",
+        "docs/qualification/evidence/F776-remote-collection-calendars.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Automation installation and exact edition/version for observed comparison",
-        "Owner-provided Microsoft 365 tenant with a SharePoint site and a OneDrive, and an app registration with a certificate credential and Sites.Selected write (delivery) and read (collection) access, for the live journey (F773 delivery and F774 collection cover a contract fake on real PostgreSQL only); folder listing/delta pagination and session resume are not implemented"
+        "Owner-provided Microsoft 365 tenant with a SharePoint site and a OneDrive, and an app registration with a certificate credential and Sites.Selected write (delivery) and read (collection) access, for the live journey (F773 delivery, F774 collection and F776 calendar arrival cover a contract fake on real PostgreSQL only); folder listing/delta pagination and session resume are not implemented"
       ]
     },
     {
@@ -2528,7 +2531,8 @@
       "evidence": [
         "docs/qualification/evidence/F037-scheduled-workflows.json",
         "docs/qualification/evidence/F038-remote-collection.json",
-        "docs/qualification/evidence/F039-scheduled-arrivals.json"
+        "docs/qualification/evidence/F039-scheduled-arrivals.json",
+        "docs/qualification/evidence/F776-remote-collection-calendars.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Automation installation and exact edition/version for observed comparison"

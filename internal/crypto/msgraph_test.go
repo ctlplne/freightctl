@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -48,6 +49,7 @@ type graphFake struct {
 	cert     *x509.Certificate
 	content  string // host:port of the content host as URLs name it
 	items    map[string][]byte
+	folders  map[string]bool // folder paths this application can see
 	sessions map[string]*graphFakeSession
 	tokens   int
 	refuse   string // "credential", "throttle-chunk", "foreign-upload", "tamper", "race"
@@ -151,6 +153,10 @@ func (f *graphFake) graph(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(f.item(name, data))
 	case r.Method == http.MethodGet && strings.HasPrefix(path, drive+"/root:/"):
 		name := strings.TrimPrefix(path, drive+"/root:/")
+		if f.folders[name] {
+			json.NewEncoder(w).Encode(map[string]any{"id": "01FOLDER", "name": name[strings.LastIndexByte(name, '/')+1:], "folder": map[string]any{"childCount": len(f.items)}})
+			return
+		}
 		data, ok := f.items[name]
 		if !ok {
 			w.WriteHeader(404)
@@ -419,9 +425,28 @@ func TestGraphDriveReadClientReadsNamedFilesOnly(t *testing.T) {
 	if err != nil || !bytes.Equal(read, data) {
 		t.Fatalf("read %d bytes: %v", len(read), err)
 	}
-	if _, err = r.Get(t.Context(), "/inbound/acme/absent.csv"); !errors.Is(err, ErrGraphNotFound) {
-		t.Fatalf("absent file: %v", err)
+	// Graph answers 404 both for "no such file yet" and for "this
+	// application cannot see the folder". Only a visible folder makes a
+	// missing name mean "not there yet" (os.ErrNotExist, keep waiting).
+	if _, err = r.Get(t.Context(), "/inbound/acme/absent.csv"); !errors.Is(err, ErrGraphNotFound) || errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("absent file in an invisible folder: %v", err)
 	}
+	f.mu.Lock()
+	f.folders = map[string]bool{"inbound/acme": true}
+	f.mu.Unlock()
+	if _, err = r.Get(t.Context(), "/inbound/acme/absent.csv"); !errors.Is(err, ErrGraphFileAbsent) || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("absent file in a visible folder: %v", err)
+	}
+	f.mu.Lock()
+	f.folders = nil
+	f.items["inbound/acme"] = []byte("a file where the folder should be")
+	f.mu.Unlock()
+	if _, err = r.Get(t.Context(), "/inbound/acme/absent.csv"); !errors.Is(err, ErrGraph) || errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("absent file under a file named like the folder: %v", err)
+	}
+	f.mu.Lock()
+	delete(f.items, "inbound/acme")
+	f.mu.Unlock()
 	for _, bad := range []string{"/inbound/other/manifest.json", "/inbound/acme/../acme/manifest.json", "/inbound/acme/sub/x.csv", "inbound/acme/manifest.json"} {
 		if _, err = r.Get(t.Context(), bad); !errors.Is(err, ErrGraph) {
 			t.Fatalf("%s: %v", bad, err)

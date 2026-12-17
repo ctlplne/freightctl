@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -53,6 +54,10 @@ var (
 	ErrGraphNotFound   = errors.New("Microsoft Graph drive is absent or not shared with this application")
 	ErrGraphBusy       = errors.New("Microsoft Graph is throttling or busy")
 	ErrGraphOccupied   = errors.New("Microsoft Graph drive item name already exists")
+	// ErrGraphFileAbsent means the folder is visible to this application
+	// and the named file is not in it yet. It is os.ErrNotExist, so a
+	// scheduled arrival keeps waiting instead of raising attention.
+	ErrGraphFileAbsent = fmt.Errorf("Microsoft Graph folder has no file with this name yet: %w", os.ErrNotExist)
 )
 
 const (
@@ -496,6 +501,9 @@ type graphResource struct {
 			QuickXor string `json:"quickXorHash"`
 		} `json:"hashes"`
 	} `json:"file"`
+	Folder *struct {
+		ChildCount int64 `json:"childCount"`
+	} `json:"folder"`
 	Parent struct {
 		DriveID string `json:"driveId"`
 	} `json:"parentReference"`
@@ -728,7 +736,8 @@ func (r *GraphDriveReadClient) Close() error { return r.c.Close() }
 // a folder) with this exact name, its size and QuickXorHash; the bytes come
 // from the pinned content host, and the body fails at its end unless they
 // hash to that QuickXorHash. The caller still checks the SHA-256 it was
-// promised. A missing file is ErrGraphNotFound.
+// promised. A missing file in a visible folder is ErrGraphFileAbsent; a
+// folder this application cannot see is ErrGraphNotFound.
 func (r *GraphDriveReadClient) Get(ctx context.Context, fullPath string) (*HTTPSReadResponse, error) {
 	name, ok := strings.CutPrefix(fullPath, "/"+r.folder+"/")
 	if !ok || !s3Segment.MatchString(name) || name == "." || name == ".." {
@@ -738,6 +747,13 @@ func (r *GraphDriveReadClient) Get(ctx context.Context, fullPath string) (*HTTPS
 	response, err := c.graphCall(ctx, http.MethodGet, c.drivePath()+"/root:/"+r.folder+"/"+name, nil)
 	if err != nil {
 		return nil, err
+	}
+	if response.status == http.StatusNotFound {
+		_ = graphFailure(response) // drains and closes the 404 body
+		if err = r.folderVisible(ctx); err != nil {
+			return nil, err
+		}
+		return nil, ErrGraphFileAbsent
 	}
 	if response.status != http.StatusOK {
 		return nil, graphFailure(response)
@@ -763,6 +779,31 @@ func (r *GraphDriveReadClient) Get(ctx context.Context, fullPath string) (*HTTPS
 	}
 	return &HTTPSReadResponse{StatusCode: http.StatusOK, ContentLength: *item.Size, Header: http.Header{},
 		Body: &graphReadBody{body: content.body, left: *item.Size, hash: NewQuickXorHash(), want: item.File.Hashes.QuickXor}}, nil
+}
+
+// folderVisible tells "this file is not there yet" apart from "this
+// application cannot see the folder at all". Graph answers 404 for both,
+// so after a 404 for a file freightctl asks for the folder itself: it must
+// come back as a folder of this drive. Anything else stays a refusal
+// (ErrGraphNotFound, ErrGraphDenied, ...), which needs a person, not
+// patience.
+func (r *GraphDriveReadClient) folderVisible(ctx context.Context) error {
+	c := r.c
+	response, err := c.graphCall(ctx, http.MethodGet, c.drivePath()+"/root:/"+r.folder, nil)
+	if err != nil {
+		return err
+	}
+	if response.status != http.StatusOK {
+		return graphFailure(response)
+	}
+	var folder graphResource
+	if err = graphDecode(response, &folder); err != nil {
+		return err
+	}
+	if folder.Folder == nil || folder.File != nil || folder.Name != r.folder[strings.LastIndex(r.folder, "/")+1:] {
+		return ErrGraph
+	}
+	return nil
 }
 
 // graphReadBody yields exactly the reported size and checks the

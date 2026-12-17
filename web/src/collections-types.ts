@@ -392,8 +392,6 @@ export function asCollectionSource(v: unknown): CollectionSource {
       o.kind !== "local.collect" &&
       o.kind !== "webdav.collect" &&
       o.kind !== "msgraph.collect") ||
-    ((o.kind === "webdav.collect" || o.kind === "msgraph.collect") &&
-      o.completion_contract !== collectionContract) ||
     ![collectionContract, scheduledCollectionContract].includes(
       String(o.completion_contract),
     )

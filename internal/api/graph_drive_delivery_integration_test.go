@@ -40,6 +40,7 @@ type graphContract struct {
 	mu       sync.Mutex
 	content  string // host:port the URLs name
 	items    map[string][]byte
+	folders  map[string]bool // folder paths this application can see
 	sessions map[string]string
 	data     map[string][]byte
 	requests int
@@ -95,7 +96,12 @@ func (g *graphContract) serve(kind string) http.HandlerFunc {
 				json.NewEncoder(w).Encode(g.item(name, body))
 				return
 			}
+			if g.folders[name] {
+				json.NewEncoder(w).Encode(map[string]any{"id": "01FOLDER", "name": name[strings.LastIndexByte(name, '/')+1:], "folder": map[string]any{"childCount": 0}})
+				return
+			}
 			w.WriteHeader(404)
+			io.WriteString(w, `{"error":{"code":"itemNotFound","message":"The resource could not be found."}}`)
 		case kind == "content" && r.Header.Get("Authorization") != "":
 			w.WriteHeader(400)
 		case kind == "content" && strings.HasPrefix(r.URL.Path, "/up/"):

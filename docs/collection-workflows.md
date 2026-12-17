@@ -38,7 +38,11 @@ runtime operations;they are independent of GitHub runner capacity.
 
 The review shows read-only HTTPS identity and fingerprints of the CA/token
 references. It exposes no token value,token digest or host credential path.
-The source is excluded from delivery pickers and scheduled-arrival admission.
+The source is excluded from delivery pickers. It can wait on a calendar
+([scheduled collection](scheduled-collections.md)): a 404 for the due-named
+ready manifest means "not published yet" and the arrival keeps waiting; any
+other refusal (401, 403, a redirect, a server error) raises attention. A
+404 for a file the manifest already promised stays a failure.
 Receiving a batch grants no forwarding or execution authority. Add and approve
 ordinary onward steps separately when required;business acceptance stays unknown
 without a receiver contract. A saved original work receipt does not reopen the
