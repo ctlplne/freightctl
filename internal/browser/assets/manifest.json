@@ -167,11 +167,11 @@
     },
     {
       "path": "web/src/collections-types.ts",
-      "sha256": "e9a80ad69901a4ee7042b44e29d08415babfc087711051c6954f7b4e202675d6"
+      "sha256": "fda7da2f70a4e6cac62b02e0b62a1583617fe66860214ec23caf07125042f2c3"
     },
     {
       "path": "web/src/collections.tsx",
-      "sha256": "ef250adf8146ac100ff765bdac35682dc6d46bf5ad0fbfd9a74224771ecfbf12"
+      "sha256": "707c3398dbffd1a4198712ddcd7f5cc2adda26a614592ab1e5c9c4e79410bf85"
     },
     {
       "path": "web/src/connection-provisioning-types.ts",
@@ -407,11 +407,11 @@
     },
     {
       "path": "web/src/schedules-types.ts",
-      "sha256": "173bfc140d3eabd3a536ede18e74ea481e3b5b8b68a0f9ed19fb955452ede912"
+      "sha256": "fe2f93595edf41dd2cd8d610c055d215a5c870c9d1f60013e80e0d7c367f85df"
     },
     {
       "path": "web/src/schedules.tsx",
-      "sha256": "ba96833a0c5d8e49c8bb6f29c2bcc2af2cdf81ef10e779b781f4965cc585764b"
+      "sha256": "f0b23f7ad4255811105c89edc872fa6542a4f26522884c4306876c50a1513569"
     },
     {
       "path": "web/src/share-types.ts",
@@ -454,8 +454,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "e3a8de56ebfef969b18d3c6b78614c3793cdaed5a092e90b17f5392658e719d5",
-      "size": 1188136
+      "sha256": "391cb12fb5b1743fcf47a17e2753ccf8006e99482f5af0b62cf260060120b282",
+      "size": 1190981
     },
     {
       "name": "app.js.LEGAL.txt",

@@ -222,8 +222,27 @@ type GraphDriveDeliveryClient struct {
 // NewGraphDriveDeliveryClient also hashes the exact custody file for the
 // QuickXorHash Graph reports (when source is given).
 func NewGraphDriveDeliveryClient(ctx context.Context, d GraphDriveDestination, path, delivery string, size int64, digest string, source *os.File, check func() error) (*GraphDriveDeliveryClient, error) {
-	if ValidateGraphDriveDestination(d) != nil || !ValidGraphItemPath(path) || !s3Segment.MatchString(delivery) || size < 0 || size > GraphChunkSize*graphMaxChunks ||
-		!httpsReadDigest(digest) || check == nil {
+	if !ValidGraphItemPath(path) || !s3Segment.MatchString(delivery) || size < 0 || size > GraphChunkSize*graphMaxChunks || !httpsReadDigest(digest) {
+		return nil, ErrGraph
+	}
+	c, err := newGraphClient(ctx, d, check)
+	if err != nil {
+		return nil, err
+	}
+	c.path, c.delivery, c.size, c.digest = path, delivery, size, digest
+	if source != nil {
+		if c.quickXor, err = graphHashes(source, size, digest); err != nil {
+			c.Close()
+			return nil, err
+		}
+	}
+	return c, nil
+}
+
+// newGraphClient checks the destination, reads and checks the pinned
+// credential and builds the three pinned peers. It binds no item.
+func newGraphClient(ctx context.Context, d GraphDriveDestination, check func() error) (*GraphDriveDeliveryClient, error) {
+	if ValidateGraphDriveDestination(d) != nil || check == nil {
 		return nil, ErrGraph
 	}
 	if err := check(); err != nil {
@@ -242,12 +261,7 @@ func NewGraphDriveDeliveryClient(ctx context.Context, d GraphDriveDestination, p
 	if err != nil {
 		return nil, err
 	}
-	c := &GraphDriveDeliveryClient{dest: d, app: app, path: path, delivery: delivery, size: size, digest: digest, check: check, now: time.Now}
-	if source != nil {
-		if c.quickXor, err = graphHashes(source, size, digest); err != nil {
-			return nil, err
-		}
-	}
+	c := &GraphDriveDeliveryClient{dest: d, app: app, check: check, now: time.Now}
 	peer := func(address, serverName string) (graphPeer, error) {
 		trust, err := httpsReadTrust(HTTPSReadDestination{Address: address, ServerName: serverName, CAFile: d.CAFile, CASHA256: d.CASHA256})
 		if err != nil {
@@ -295,9 +309,13 @@ func graphHashes(file *os.File, size int64, digest string) (string, error) {
 func (c *GraphDriveDeliveryClient) QuickXor() string { return c.quickXor }
 
 func (c *GraphDriveDeliveryClient) Close() error {
-	c.cancel()
+	if c.cancel != nil {
+		c.cancel()
+	}
 	for _, p := range []graphPeer{c.graph, c.token, c.content} {
-		p.transport.CloseIdleConnections()
+		if p.transport != nil {
+			p.transport.CloseIdleConnections()
+		}
 	}
 	if c.access != nil {
 		c.access.Close()
@@ -680,3 +698,110 @@ func (c *GraphDriveDeliveryClient) VerifyFinal(ctx context.Context) (*GraphItem,
 	}
 	return observed, nil
 }
+
+// GraphDriveReadClient reads files by name from one folder of one drive,
+// for collection. It has no upload, commit, delete or listing capability:
+// it can only ask Graph for one named file's metadata and then read that
+// file's bytes from the drive's own pinned host.
+type GraphDriveReadClient struct {
+	c      *GraphDriveDeliveryClient
+	folder string
+}
+
+// MaxGraphRead bounds one collected file.
+const MaxGraphRead = 1 << 30
+
+func NewGraphDriveReadClient(ctx context.Context, d GraphDriveDestination, folder string, check func() error) (*GraphDriveReadClient, error) {
+	if !ValidGraphItemPath(folder) || len(folder) > 400 {
+		return nil, ErrGraph
+	}
+	c, err := newGraphClient(ctx, d, check)
+	if err != nil {
+		return nil, err
+	}
+	return &GraphDriveReadClient{c: c, folder: folder}, nil
+}
+
+func (r *GraphDriveReadClient) Close() error { return r.c.Close() }
+
+// Get reads the file at "/<folder>/<name>": Graph must report a file (not
+// a folder) with this exact name, its size and QuickXorHash; the bytes come
+// from the pinned content host, and the body fails at its end unless they
+// hash to that QuickXorHash. The caller still checks the SHA-256 it was
+// promised. A missing file is ErrGraphNotFound.
+func (r *GraphDriveReadClient) Get(ctx context.Context, fullPath string) (*HTTPSReadResponse, error) {
+	name, ok := strings.CutPrefix(fullPath, "/"+r.folder+"/")
+	if !ok || !s3Segment.MatchString(name) || name == "." || name == ".." {
+		return nil, ErrGraph
+	}
+	c := r.c
+	response, err := c.graphCall(ctx, http.MethodGet, c.drivePath()+"/root:/"+r.folder+"/"+name, nil)
+	if err != nil {
+		return nil, err
+	}
+	if response.status != http.StatusOK {
+		return nil, graphFailure(response)
+	}
+	var item graphResource
+	if err = graphDecode(response, &item); err != nil {
+		return nil, err
+	}
+	if item.Name != name || item.Size == nil || *item.Size < 0 || *item.Size > MaxGraphRead || item.File == nil || len(item.File.Hashes.QuickXor) != 28 {
+		return nil, ErrGraph
+	}
+	target, err := c.session(item.Download)
+	if err != nil {
+		return nil, err
+	}
+	content, err := c.send(ctx, c.content, http.MethodGet, target, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	if content.status != http.StatusOK || content.header.Get("Content-Range") != "" ||
+		(content.header.Get("Content-Encoding") != "" && content.header.Get("Content-Encoding") != "identity") {
+		return nil, graphFailure(content)
+	}
+	return &HTTPSReadResponse{StatusCode: http.StatusOK, ContentLength: *item.Size, Header: http.Header{},
+		Body: &graphReadBody{body: content.body, left: *item.Size, hash: NewQuickXorHash(), want: item.File.Hashes.QuickXor}}, nil
+}
+
+// graphReadBody yields exactly the reported size and checks the
+// QuickXorHash when the last byte has been read.
+type graphReadBody struct {
+	body io.ReadCloser
+	left int64
+	hash interface {
+		io.Writer
+		Sum([]byte) []byte
+	}
+	want string
+	done bool
+}
+
+func (b *graphReadBody) Read(p []byte) (int, error) {
+	if b.left == 0 {
+		if !b.done {
+			b.done = true
+			var extra [1]byte
+			if n, _ := b.body.Read(extra[:]); n != 0 || base64.StdEncoding.EncodeToString(b.hash.Sum(nil)) != b.want {
+				return 0, ErrGraph
+			}
+		}
+		return 0, io.EOF
+	}
+	if int64(len(p)) > b.left {
+		p = p[:b.left]
+	}
+	n, err := b.body.Read(p)
+	b.hash.Write(p[:n])
+	b.left -= int64(n)
+	if err == io.EOF && b.left > 0 {
+		return n, io.ErrUnexpectedEOF
+	}
+	if err == io.EOF {
+		err = nil
+	}
+	return n, err
+}
+
+func (b *graphReadBody) Close() error { return b.body.Close() }

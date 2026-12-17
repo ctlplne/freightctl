@@ -46,6 +46,14 @@ func openCollectionSourcePeer(ctx context.Context, connection *ConnectionDefinit
 			}
 			return peer, nil
 		}
+	case "msgraph.collect":
+		if connection.Schema == 5 && connection.Local == nil && connection.FTPS == nil && connection.DAV == nil && reflect.DeepEqual(connection.Destination, secure.SSHDestination{}) && connection.GraphDrive.Valid() {
+			peer, err := delivery.OpenGraphCollectionPeer(ctx, connection.GraphDrive, connection.Directory, check)
+			if err != nil {
+				return nil, err
+			}
+			return peer, nil
+		}
 	case "webdav.collect":
 		if connection.Schema == 4 && connection.Local == nil && connection.FTPS == nil && reflect.DeepEqual(connection.Destination, secure.SSHDestination{}) && connection.DAV.Valid() {
 			peer, err := delivery.OpenDAVCollectionPeer(ctx, connection.DAV, connection.Directory, check)

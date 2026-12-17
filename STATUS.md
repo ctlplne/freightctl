@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F774](docs/qualification/evidence/F774-msgraph-drive-collection-contract.json)
+lets workflows collect manifest-named files from a OneDrive or SharePoint
+folder, read-only, into custody.
+
 [F773](docs/qualification/evidence/F773-msgraph-drive-delivery-contract.json)
 adds OneDrive and SharePoint delivery through Microsoft Graph: sealed until
 one commit, read back in full, proven against a contract fake on real

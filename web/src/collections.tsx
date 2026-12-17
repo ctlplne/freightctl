@@ -212,8 +212,10 @@ function SourceReview({
         ) : (
           <>
             <code>
-              {connection.dav ? "HTTPS " : connection.user + "@"}
-              {connection.address}
+              {connection.graph_drive
+                ? "Microsoft Graph drive " + connection.graph_drive.drive_id
+                : (connection.dav ? "HTTPS " : connection.user + "@") +
+                  connection.address}
             </code>
             , folder <code>{connection.directory}</code>
           </>
@@ -239,6 +241,20 @@ function SourceReview({
             <code>{connection.local.root_fingerprint}</code>; protected
             configuration <code>{connection.local.configuration_sha256}</code>.
             Receiving these files grants no forwarding or execution authority.
+          </>
+        ) : connection.graph_drive ? (
+          <>
+            Read-only OneDrive or SharePoint source. Tenant{" "}
+            <code>{connection.graph_drive.tenant_id}</code>, application{" "}
+            <code>{connection.graph_drive.client_id}</code> signing in with the
+            exact certificate credential{" "}
+            <code>{connection.graph_drive.credential_sha256}</code>; TLS names{" "}
+            <code>{connection.graph_drive.token_server_name}</code>,{" "}
+            <code>{connection.graph_drive.server_name}</code> and{" "}
+            <code>{connection.graph_drive.content_server_name}</code>; pinned CA{" "}
+            <code>{connection.graph_drive.ca_sha256}</code>. Files are read by
+            name only, never written, moved or deleted. Receiving files grants
+            no forwarding or execution authority.
           </>
         ) : connection.dav ? (
           <>
@@ -570,7 +586,8 @@ export function Collections({
       steps: form.steps.map((s) => {
         if (
           selectedConnection(s.connection).local ||
-          selectedConnection(s.connection).dav
+          selectedConnection(s.connection).dav ||
+          selectedConnection(s.connection).graph_drive
         )
           throw new ApiError("invalid_workflow_collection", 400);
         return {
@@ -592,7 +609,9 @@ export function Collections({
               ? "ftps.collect"
               : source.protocol === "webdav"
                 ? "webdav.collect"
-                : "sftp.collect",
+                : source.protocol === "msgraph-drive"
+                  ? "msgraph.collect"
+                  : "sftp.collect",
         connection: reference(source),
         manifest: form.manifest,
         target_directory: form.directory,
@@ -907,7 +926,7 @@ export function Collections({
     <>
       <option value="">Choose a registered connection</option>
       {connections
-        .filter((c) => !receiver || (!c.local && !c.dav))
+        .filter((c) => !receiver || (!c.local && !c.dav && !c.graph_drive))
         .map((c) => (
           <option
             key={connectionKey(c)}
@@ -916,15 +935,20 @@ export function Collections({
           >
             {(c.local
               ? "Local read-only · " + c.local.root_fingerprint.slice(0, 12)
-              : c.dav
-                ? "HTTPS read-only · " + c.address + " · " + c.directory
-                : (c.protocol === "ftps" ? "FTPS " + c.ftps!.mode : "SFTP") +
+              : c.graph_drive
+                ? "OneDrive/SharePoint read-only · " +
+                  c.graph_drive.drive_id +
                   " · " +
-                  c.user +
-                  "@" +
-                  c.address +
-                  " · " +
-                  c.directory) +
+                  c.directory
+                : c.dav
+                  ? "HTTPS read-only · " + c.address + " · " + c.directory
+                  : (c.protocol === "ftps" ? "FTPS " + c.ftps!.mode : "SFTP") +
+                    " · " +
+                    c.user +
+                    "@" +
+                    c.address +
+                    " · " +
+                    c.directory) +
               " · v" +
               c.version +
               " · " +
@@ -1017,7 +1041,7 @@ export function Collections({
                     );
                     edit({
                       source: e.target.value,
-                      ...(chosen?.dav
+                      ...(chosen?.dav || chosen?.graph_drive
                         ? {
                             scheduled: false,
                             manifest: "settlement.ready.json",
@@ -1038,7 +1062,8 @@ export function Collections({
                   busy ||
                   connections.some(
                     (c) =>
-                      connectionKey(c) === form.source && c.dav !== undefined,
+                      connectionKey(c) === form.source &&
+                      (c.dav !== undefined || c.graph_drive !== undefined),
                   )
                 }
                 onChange={(e) =>

@@ -376,7 +376,10 @@ export function Schedules({
   function selection(): ScheduleSelection {
     if (!workflow) throw new ApiError("invalid_workflow_schedule", 400);
     const reviewedSource = workflow.source;
-    if (reviewedSource?.kind === "webdav.collect")
+    if (
+      reviewedSource?.kind === "webdav.collect" ||
+      reviewedSource?.kind === "msgraph.collect"
+    )
       throw new ApiError("invalid_workflow_schedule", 400);
     return {
       name: form.name,

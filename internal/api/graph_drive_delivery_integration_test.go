@@ -25,6 +25,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/delivery"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
 // graphContract is a contract fake of the three Microsoft services a
@@ -136,7 +137,23 @@ func (g *graphContract) serve(kind string) http.HandlerFunc {
 	}
 }
 
-func TestGraphDriveDeliveryContractReviewCommitLostAnswerAndOccupiedName(t *testing.T) {
+type graphFixture struct {
+	contract                   *graphContract
+	proxy                      *faultProxy
+	graphAddress, tokenAddress string
+	names                      []string
+	caRef, credentialRef       string
+	ca, credential             []byte
+}
+
+func (f *graphFixture) destination() secure.GraphDriveDestination {
+	return secure.GraphDriveDestination{Address: f.graphAddress, ServerName: f.names[0], TokenAddress: f.tokenAddress, TokenServerName: f.names[1],
+		ContentAddress: f.proxy.address, ContentServerName: f.names[2], CAFile: f.caRef, CASHA256: secure.Digest(f.ca), Tenant: "11111111-2222-3333-4444-555555555555",
+		ClientID: "66666666-7777-8888-9999-aaaaaaaaaaaa", CredentialFile: f.credentialRef, CredentialSHA256: secure.Digest(f.credential), DriveID: "b!partner-drive"}
+}
+
+func startGraphFixture(t *testing.T) *graphFixture {
+	t.Helper()
 	// httptest's own certificate covers *.example.com and is its own CA, so
 	// the three services share it as one pinned CA bundle.
 	names := []string{"graph.example.com", "login.example.com", "partner.example.com"}
@@ -154,8 +171,6 @@ func TestGraphDriveDeliveryContractReviewCommitLostAnswerAndOccupiedName(t *test
 	proxy := startFaultProxy(t, contentAddress)
 	g.content = names[2] + ":" + proxy.address[strings.LastIndexByte(proxy.address, ':')+1:]
 
-	consumer, scope, token, server := browserAPI(t, 10*time.Minute)
-	consumer.MaxFile, consumer.MaxStored = 32<<20, 256<<20
 	private := t.TempDir()
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 	caRef := filepath.Join(private, "microsoft-ca.pem")
@@ -184,11 +199,18 @@ func TestGraphDriveDeliveryContractReviewCommitLostAnswerAndOccupiedName(t *test
 	if err = errors.Join(werr, f.Close()); err != nil {
 		t.Fatal(err)
 	}
+	return &graphFixture{contract: g, proxy: proxy, graphAddress: graphAddress, tokenAddress: tokenAddress, names: names, caRef: caRef, credentialRef: credentialRef, ca: ca, credential: credential}
+}
+
+func TestGraphDriveDeliveryContractReviewCommitLostAnswerAndOccupiedName(t *testing.T) {
+	fx := startGraphFixture(t)
+	g, proxy := fx.contract, fx.proxy
+	consumer, scope, token, server := browserAPI(t, 10*time.Minute)
+	consumer.MaxFile, consumer.MaxStored = 32<<20, 256<<20
+	credentialRef := fx.credentialRef
 	contract := store.GraphDriveReceiverContract{Schema: 1, DocumentSHA256: secure.Digest([]byte("contract fake: deferred-commit sessions, conflictBehavior=fail, name carries the delivery, QuickXorHash and full read-back; not a live Microsoft service")),
 		Visibility: "deferred-commit-session", Overwrite: "conflict-fail", Duplicates: "item-names-delivery-id", Receipt: "quickxor-and-full-readback"}
-	definition := &delivery.GraphDriveDefinition{Destination: secure.GraphDriveDestination{Address: graphAddress, ServerName: names[0], TokenAddress: tokenAddress, TokenServerName: names[1],
-		ContentAddress: proxy.address, ContentServerName: names[2], CAFile: caRef, CASHA256: secure.Digest(ca), Tenant: "11111111-2222-3333-4444-555555555555",
-		ClientID: "66666666-7777-8888-9999-aaaaaaaaaaaa", CredentialFile: credentialRef, CredentialSHA256: secure.Digest(credential), DriveID: "b!partner-drive"},
+	definition := &delivery.GraphDriveDefinition{Destination: fx.destination(),
 		Folder: "Shared-Documents/inbound", ReceiverContract: contract}
 
 	prefix := "/v1/tenants/" + scope.Tenant + "/partners/" + scope.Partner
@@ -390,4 +412,138 @@ func TestGraphDriveDeliveryContractReviewCommitLostAnswerAndOccupiedName(t *test
 		}
 	}
 	t.Logf("contract journey complete: %d requests across the three services", g.requests)
+}
+
+// TestGraphDriveCollectionContractReadsNamedFilesIntoCustody registers a
+// OneDrive/SharePoint folder as a read-only collection source and collects
+// a manifest-named file from it into custody, against the contract fake.
+func TestGraphDriveCollectionContractReadsNamedFilesIntoCustody(t *testing.T) {
+	fx := startGraphFixture(t)
+	g := fx.contract
+	consumer, scope, token, server := browserAPI(t, 10*time.Minute)
+	prefix := "/v1/tenants/" + scope.Tenant + "/partners/" + scope.Partner
+	if _, err := consumer.PathCommand(t.Context(), scope, "graph-collection-directory", store.PathCommand{Operation: "mkdir", Path: "/inbox"}); err != nil {
+		t.Fatal(err)
+	}
+	data := bytes.Repeat([]byte("partner ledger line; collected read-only from SharePoint\n"), 20000)
+	manifest := exchangeAPIJSON(t, workflow.CollectionManifest{Schema: 1, Batch: secure.NewID(), Files: []workflow.CollectionFile{{Name: "ledger.csv", Size: int64(len(data)), SHA256: secure.Digest(data)}}})
+	g.mu.Lock()
+	g.items["Shared-Documents/outbound/ledger.csv"] = data
+	g.items["Shared-Documents/outbound/batch.ready.json"] = manifest
+	g.mu.Unlock()
+	engine := &workflow.Service{Custody: consumer}
+	source := &delivery.GraphCollectionSource{Schema: 1, Destination: fx.destination()}
+	// A delivery-style or escaping folder is refused before registration.
+	for _, directory := range []string{"/", "/Shared-Documents/../outside", "/Shared Documents"} {
+		if _, err := engine.RegisterConnection(t.Context(), scope, "graph-collection-bad-"+secure.NewID()[:8], workflow.ConnectionRequest{Directory: directory, GraphDrive: source}); err == nil {
+			t.Fatalf("folder %q registered", directory)
+		}
+	}
+	registered, err := engine.RegisterConnection(t.Context(), scope, "graph-collection-register", workflow.ConnectionRequest{Directory: "/Shared-Documents/outbound", GraphDrive: source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var connection workflow.ConnectionView
+	if json.Unmarshal(registered.Resource, &connection) != nil || connection.GraphDrive == nil || !connection.GraphDrive.ReadOnly || connection.Protocol != "msgraph-drive" ||
+		bytes.Contains(registered.Resource, []byte(fx.credentialRef)) {
+		t.Fatalf("Graph registration lost exact read-only metadata: %s", registered.Resource)
+	}
+	tx, err := consumer.DB.Begin(t.Context(), scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	configuration, err := tx.Configuration(t.Context(), true, connection.ID, connection.Version, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shape, viewEqual bool
+	goView, _ := json.Marshal(connection)
+	if err = tx.Tx.QueryRow(t.Context(), `SELECT freightctl_graph_collection_connection($1::jsonb),freightctl_collection_connection_view(c)=$2::jsonb FROM connection_revisions c WHERE connection_id=$3 AND version=$4`,
+		configuration.Definition, string(goView), connection.ID, connection.Version).Scan(&shape, &viewEqual); err != nil || !shape || !viewEqual {
+		t.Fatal("PostgreSQL refused the Graph connection shape or its view differs from Go", err, shape, viewEqual)
+	}
+	for _, change := range []func(map[string]any){
+		func(d map[string]any) { d["directory"] = "/Shared-Documents/../outside" },
+		func(d map[string]any) { d["schema_version"] = 4 },
+		func(d map[string]any) {
+			d["graph_drive"].(map[string]any)["destination"].(map[string]any)["content_address"] = "partner.example.com:443"
+		},
+		func(d map[string]any) {
+			d["graph_drive"].(map[string]any)["destination"].(map[string]any)["credential_sha256"] = "invalid"
+		},
+	} {
+		var altered map[string]any
+		if json.Unmarshal(configuration.Definition, &altered) != nil {
+			t.Fatal("stored definition invalid")
+		}
+		change(altered)
+		if err = tx.Tx.QueryRow(t.Context(), `SELECT freightctl_graph_collection_connection($1::jsonb)`, exchangeAPIJSON(t, altered)).Scan(&shape); err != nil || shape {
+			t.Fatal("PostgreSQL accepted an altered Graph connection", err)
+		}
+	}
+	authority := tx.AuthorityRevision
+	tx.Tx.Rollback(t.Context())
+	// The collection connection can never be used to deliver.
+	if _, err = workflow.DeliveryConnectionDefinition(configuration); err == nil {
+		t.Fatal("a Graph collection source became a delivery connection")
+	}
+	definition := workflow.Definition{Schema: 1, Name: "SharePoint ledger collection", Steps: []workflow.Step{}, Source: &workflow.CollectionSource{Kind: "msgraph.collect",
+		Connection: workflow.Reference{ID: connection.ID, Version: connection.Version, Hash: connection.Hash}, Manifest: "batch.ready.json", Directory: "/inbox",
+		Contract: workflow.CollectionContract, MaxFiles: 4, MaxFile: 4 << 20, MaxTotal: 8 << 20}}
+	drafted, err := engine.Draft(t.Context(), scope, "graph-collection-draft", workflow.DraftRequest{Definition: definition})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var declared store.Configuration
+	if json.Unmarshal(drafted.Resource, &declared) != nil {
+		t.Fatal("workflow draft invalid")
+	}
+	if _, err = engine.Decide(t.Context(), scope, declared.ID, declared.Version, "graph-collection-approve", "approve", workflow.Decision{Hash: declared.Hash, Revision: declared.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	headers := map[string]string{"Authorization": "Bearer " + string(token.Bytes)}
+	selection := workflow.CollectionSelection{Workflow: workflow.Reference{ID: declared.ID, Version: declared.Version, Hash: declared.Hash}, Timeout: 120, Authority: authority}
+	g.mu.Lock()
+	requestsBefore := g.requests
+	g.mu.Unlock()
+	_, raw := exchangeAPIRequest(t, server, "POST", prefix+"/workflow-collections/preview", nil, headers, exchangeAPIJSON(t, selection), 200)
+	var preview workflow.CollectionPreview
+	g.mu.Lock()
+	contacted := g.requests != requestsBefore
+	g.mu.Unlock()
+	if json.Unmarshal(raw, &preview) != nil || preview.ExternalContact || contacted || preview.Definition.Connection.GraphDrive == nil || bytes.Contains(raw, []byte(fx.credentialRef)) {
+		t.Fatalf("Graph collection preview contacted the source or leaked a reference: %s", raw)
+	}
+	headers["Idempotency-Key"] = "graph-collection-admit"
+	_, raw = exchangeAPIRequest(t, server, "POST", prefix+"/workflow-collections", nil, headers, exchangeAPIJSON(t, workflow.CollectionStartRequest{Selection: selection, Hash: preview.Hash}), 200)
+	var admitted workflow.Result
+	var action workflow.CollectionAction
+	if json.Unmarshal(raw, &admitted) != nil || json.Unmarshal(admitted.Resource, &action) != nil || !store.ValidID(action.ID) {
+		t.Fatal("admission receipt invalid")
+	}
+	initial, err := engine.CollectionStatus(t.Context(), scope, action.ID)
+	if err != nil || initial.Job == nil {
+		t.Fatal(err)
+	}
+	headers["Idempotency-Key"] = "graph-collection-work"
+	exchangeAPIRequest(t, server, "POST", prefix+"/workflow-collections/"+initial.Job.ID+"/work", nil, headers, exchangeAPIJSON(t, workflow.CollectionWorkRequest{Hash: initial.Job.Hash}), 200)
+	view, err := engine.CollectionStatus(t.Context(), scope, initial.Job.ID)
+	if err != nil || !view.Job.Captured || view.Job.State != "captured" || len(view.Inputs) != 1 || view.BusinessAcceptance != "unknown" {
+		t.Fatalf("Graph collection did not capture the exact input: %+v %v", view, err)
+	}
+	stored, stream, err := consumer.DownloadPath(t.Context(), scope, view.Inputs[0].Target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actual, err := io.ReadAll(io.LimitReader(stream, int64(len(data))+1))
+	stream.Close()
+	if err != nil || !bytes.Equal(actual, data) || stored.SHA256 != secure.Digest(data) {
+		t.Fatal("collected custody differs from the drive's file")
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if len(g.sessions) != 0 || len(g.items) != 2 || !bytes.Equal(g.items["Shared-Documents/outbound/ledger.csv"], data) {
+		t.Fatal("collection wrote to the drive")
+	}
+	t.Logf("collected %d bytes read-only from the drive folder; %d requests", len(data), g.requests)
 }

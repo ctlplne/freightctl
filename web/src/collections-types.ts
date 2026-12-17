@@ -41,7 +41,12 @@ export const collectionContract = "immutable-files-sha256-manifest-v1";
 export const scheduledCollectionContract =
   "immutable-files-sha256-scheduled-manifest-v1";
 export interface CollectionSource {
-  kind: "sftp.collect" | "ftps.collect" | "local.collect" | "webdav.collect";
+  kind:
+    | "sftp.collect"
+    | "ftps.collect"
+    | "local.collect"
+    | "webdav.collect"
+    | "msgraph.collect";
   connection: Reference;
   manifest: string;
   target_directory: string;
@@ -91,10 +96,29 @@ export interface CollectionConnection {
   directory: string;
   host_fingerprint: string;
   key_fingerprint: string;
-  protocol?: "ftps" | "local" | "webdav";
+  protocol?: "ftps" | "local" | "webdav" | "msgraph-drive";
   ftps?: FTPSConnectionProof;
   local?: LocalCollectionProof;
   dav?: DAVCollectionProof;
+  graph_drive?: GraphCollectionProof;
+}
+// A OneDrive or SharePoint folder read through Microsoft Graph by one
+// registered application with a certificate: identities and hashes only.
+export interface GraphCollectionProof {
+  profile: "freightctl-msgraph-drive-collection-source-v1";
+  server_name: string;
+  token_address: string;
+  token_server_name: string;
+  content_address: string;
+  content_server_name: string;
+  ca_sha256: string;
+  ca_reference_sha256: string;
+  credential_reference_sha256: string;
+  credential_sha256: string;
+  tenant_id: string;
+  client_id: string;
+  drive_id: string;
+  read_only: true;
 }
 export type DAVCollectionProof = {
   server_name: string;
@@ -366,8 +390,9 @@ export function asCollectionSource(v: unknown): CollectionSource {
     (o.kind !== "sftp.collect" &&
       o.kind !== "ftps.collect" &&
       o.kind !== "local.collect" &&
-      o.kind !== "webdav.collect") ||
-    (o.kind === "webdav.collect" &&
+      o.kind !== "webdav.collect" &&
+      o.kind !== "msgraph.collect") ||
+    ((o.kind === "webdav.collect" || o.kind === "msgraph.collect") &&
       o.completion_contract !== collectionContract) ||
     ![collectionContract, scheduledCollectionContract].includes(
       String(o.completion_contract),
@@ -402,6 +427,75 @@ export function asCollectionSource(v: unknown): CollectionSource {
     max_files: maxFiles,
     max_file_bytes: maxFile,
     max_total_bytes: maxTotal,
+  };
+}
+const graphGUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function graphDNSName(o: Record<string, unknown>, k: string): string {
+  const v = str(o, k, 253);
+  if (
+    !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/.test(
+      v,
+    ) ||
+    /^[0-9.]+$/.test(v)
+  )
+    bad();
+  return v;
+}
+function graphAddress(o: Record<string, unknown>, k: string): string {
+  const v = str(o, k, 60);
+  const m = /^(\[[0-9a-f:]+\]|[0-9]{1,3}(\.[0-9]{1,3}){3}):([0-9]{1,5})$/.exec(
+    v,
+  );
+  const port = m?.[3] ?? "";
+  if (!m || Number(port) < 1 || Number(port) > 65535 || port.startsWith("0"))
+    bad();
+  return v;
+}
+function asGraphCollectionProof(v: unknown): GraphCollectionProof {
+  const o = object(v);
+  keys(o, [
+    "profile",
+    "server_name",
+    "token_address",
+    "token_server_name",
+    "content_address",
+    "content_server_name",
+    "ca_sha256",
+    "ca_reference_sha256",
+    "credential_reference_sha256",
+    "credential_sha256",
+    "tenant_id",
+    "client_id",
+    "drive_id",
+    "read_only",
+  ]);
+  const tenant = str(o, "tenant_id", 36),
+    client = str(o, "client_id", 36),
+    drive = str(o, "drive_id", 128);
+  if (
+    o.profile !== "freightctl-msgraph-drive-collection-source-v1" ||
+    o.read_only !== true ||
+    !graphGUID.test(tenant) ||
+    !graphGUID.test(client) ||
+    !/^[A-Za-z0-9!_-]{1,128}$/.test(drive)
+  )
+    bad();
+  return {
+    profile: "freightctl-msgraph-drive-collection-source-v1",
+    server_name: graphDNSName(o, "server_name"),
+    token_address: graphAddress(o, "token_address"),
+    token_server_name: graphDNSName(o, "token_server_name"),
+    content_address: graphAddress(o, "content_address"),
+    content_server_name: graphDNSName(o, "content_server_name"),
+    ca_sha256: hash(o, "ca_sha256"),
+    ca_reference_sha256: hash(o, "ca_reference_sha256"),
+    credential_reference_sha256: hash(o, "credential_reference_sha256"),
+    credential_sha256: hash(o, "credential_sha256"),
+    tenant_id: tenant,
+    client_id: client,
+    drive_id: drive,
+    read_only: true,
   };
 }
 function asDAVCollectionProof(v: unknown): DAVCollectionProof {
@@ -489,7 +583,9 @@ export function asCollectionConnection(v: unknown): CollectionConnection {
         ? ["protocol", "local"]
         : o.protocol === "webdav"
           ? ["protocol", "dav"]
-          : [],
+          : o.protocol === "msgraph-drive"
+            ? ["protocol", "graph_drive"]
+            : [],
   );
   if (o.state !== "active" && o.state !== "revoked") bad();
   const directory = path(str(o, "directory", 1024));
@@ -503,7 +599,20 @@ export function asCollectionConnection(v: unknown): CollectionConnection {
     o.protocol !== undefined &&
     o.protocol !== "ftps" &&
     o.protocol !== "local" &&
-    o.protocol !== "webdav"
+    o.protocol !== "webdav" &&
+    o.protocol !== "msgraph-drive"
+  )
+    bad();
+  const graph =
+    o.protocol === "msgraph-drive"
+      ? asGraphCollectionProof(o.graph_drive)
+      : undefined;
+  if (
+    graph &&
+    (o.user !== graph.client_id ||
+      o.host_fingerprint !== "" ||
+      o.key_fingerprint !== "" ||
+      directory === "/")
   )
     bad();
   if (
@@ -538,8 +647,9 @@ export function asCollectionConnection(v: unknown): CollectionConnection {
     state: o.state as CollectionConnection["state"],
     revision: num(o, "revision"),
     address: o.protocol === "local" ? "" : str(o, "address", 300),
-    user:
-      o.protocol === "webdav"
+    user: graph
+      ? graph.client_id
+      : o.protocol === "webdav"
         ? davUser
         : o.protocol === "local"
           ? ""
@@ -548,11 +658,17 @@ export function asCollectionConnection(v: unknown): CollectionConnection {
             : asSSHUsername(o.user),
     directory,
     host_fingerprint:
-      o.protocol === "ftps" || o.protocol === "local" || o.protocol === "webdav"
+      o.protocol === "ftps" ||
+      o.protocol === "local" ||
+      o.protocol === "webdav" ||
+      graph
         ? ""
         : sshFingerprint(str(o, "host_fingerprint", 100)),
     key_fingerprint:
-      o.protocol === "ftps" || o.protocol === "local" || o.protocol === "webdav"
+      o.protocol === "ftps" ||
+      o.protocol === "local" ||
+      o.protocol === "webdav" ||
+      graph
         ? ""
         : sshFingerprint(str(o, "key_fingerprint", 100)),
     ...(o.protocol === "ftps"
@@ -564,7 +680,9 @@ export function asCollectionConnection(v: unknown): CollectionConnection {
         ? { protocol: "local" as const, local: asLocalCollectionProof(o.local) }
         : o.protocol === "webdav"
           ? { protocol: "webdav" as const, dav: asDAVCollectionProof(o.dav) }
-          : {}),
+          : graph
+            ? { protocol: "msgraph-drive" as const, graph_drive: graph }
+            : {}),
   };
 }
 export function asCollectionConnections(v: unknown): {

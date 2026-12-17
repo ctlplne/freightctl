@@ -1950,11 +1950,12 @@
       "acceptance_journey": "J03",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F773-msgraph-drive-delivery-contract.json"
+        "docs/qualification/evidence/F773-msgraph-drive-delivery-contract.json",
+        "docs/qualification/evidence/F774-msgraph-drive-collection-contract.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
-        "Owner-provided Microsoft 365 tenant with a SharePoint site and a OneDrive, and an app registration with a certificate credential and Sites.Selected write access, for the live journey (F773 covers a contract fake on real PostgreSQL only); receive/collection, delta pagination and session resume are not implemented"
+        "Owner-provided Microsoft 365 tenant with a SharePoint site and a OneDrive, and an app registration with a certificate credential and Sites.Selected write (delivery) and read (collection) access, for the live journey (F773 delivery and F774 collection cover a contract fake on real PostgreSQL only); folder listing/delta pagination and session resume are not implemented"
       ]
     },
     {
@@ -2482,11 +2483,12 @@
       "acceptance_journey": "J03",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F773-msgraph-drive-delivery-contract.json"
+        "docs/qualification/evidence/F773-msgraph-drive-delivery-contract.json",
+        "docs/qualification/evidence/F774-msgraph-drive-collection-contract.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Automation installation and exact edition/version for observed comparison",
-        "Owner-provided Microsoft 365 tenant with a SharePoint site and a OneDrive, and an app registration with a certificate credential and Sites.Selected write access, for the live journey (F773 covers a contract fake on real PostgreSQL only); receive/collection, delta pagination and session resume are not implemented"
+        "Owner-provided Microsoft 365 tenant with a SharePoint site and a OneDrive, and an app registration with a certificate credential and Sites.Selected write (delivery) and read (collection) access, for the live journey (F773 delivery and F774 collection cover a contract fake on real PostgreSQL only); folder listing/delta pagination and session resume are not implemented"
       ]
     },
     {

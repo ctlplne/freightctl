@@ -124,12 +124,43 @@ of 22 lengths around the hash's 160-bit ring edges.
 receipt claims the exact item, its QuickXorHash and the read-back, never
 that the partner processed the file (`business_acceptance` is `unknown`).
 
+## Collecting from a OneDrive or SharePoint folder
+
+The same three services and certificate credential can register a
+**read-only collection source**: one folder of one drive that a workflow
+reads files from, like a library card for one shelf. Register it with
+`freightctl connection-register` and a request such as:
+
+```json
+{
+  "directory": "/Shared-Documents/outbound",
+  "graph_drive": {
+    "schema_version": 1,
+    "destination": { "...": "the same destination object as above" }
+  }
+}
+```
+
+A workflow names it with source kind `msgraph.collect`, a ready manifest
+(`batch.ready.json`) and the immutable-files SHA-256 manifest contract.
+When the partner publishes the manifest, freightctl asks Graph for each
+named file in that folder (exact name, a file not a folder, its size and
+QuickXorHash), reads the bytes from the drive's pinned content host, and
+accepts them into custody only if they match the manifest's length and
+SHA-256 and, at the end of each file, Microsoft's QuickXorHash. It never
+lists, uploads, moves or deletes anything there, and the connection can
+never be used to deliver. Scheduled manifests are not offered for this
+source (like WebDAV). Migration 146 checks the connection shape, its
+review view and the kind in PostgreSQL.
+
 ## What is and is not proven
 
 The client's requests, the upload session sequence, the conflict refusals,
 the lost-commit recovery and every PostgreSQL guard run against a contract
 fake of the three services on real PostgreSQL
-([F773](qualification/evidence/F773-msgraph-drive-delivery-contract.json)).
+([F773](qualification/evidence/F773-msgraph-drive-delivery-contract.json)),
+and so does collection from a folder
+([F774](qualification/evidence/F774-msgraph-drive-collection-contract.json)).
 A fake tests freightctl's side of the contract; it does not qualify
 Microsoft's live service. The live journey needs an owner-provided
 Microsoft 365 tenant with a SharePoint site and a OneDrive, and an app

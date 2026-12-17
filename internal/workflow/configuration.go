@@ -26,6 +26,7 @@ type ConnectionDefinition struct {
 	FTPS        *delivery.FTPSDefinition        `json:"ftps,omitempty"`
 	Local       *delivery.LocalCollectionSource `json:"local,omitempty"`
 	DAV         *delivery.DAVCollectionSource   `json:"dav,omitempty"`
+	GraphDrive  *delivery.GraphCollectionSource `json:"graph_drive,omitempty"`
 }
 type ConnectionRequest struct {
 	ID              string                          `json:"connection_id,omitempty"`
@@ -39,6 +40,7 @@ type ConnectionRequest struct {
 	FTPS            *delivery.FTPSDefinition        `json:"ftps,omitempty"`
 	Local           *delivery.LocalCollectionSource `json:"local,omitempty"`
 	DAV             *delivery.DAVCollectionSource   `json:"dav,omitempty"`
+	GraphDrive      *delivery.GraphCollectionSource `json:"graph_drive,omitempty"`
 }
 type ConnectionView struct {
 	ID              string               `json:"id"`
@@ -55,6 +57,26 @@ type ConnectionView struct {
 	FTPS            *FTPSConnectionView  `json:"ftps,omitempty"`
 	Local           *LocalConnectionView `json:"local,omitempty"`
 	DAV             *DAVConnectionView   `json:"dav,omitempty"`
+	GraphDrive      *GraphConnectionView `json:"graph_drive,omitempty"`
+}
+
+// GraphConnectionView shows a OneDrive or SharePoint collection source by
+// hashes and identities only: never the credential or a reference path.
+type GraphConnectionView struct {
+	Profile                 string `json:"profile"`
+	ServerName              string `json:"server_name"`
+	TokenAddress            string `json:"token_address"`
+	TokenServerName         string `json:"token_server_name"`
+	ContentAddress          string `json:"content_address"`
+	ContentServerName       string `json:"content_server_name"`
+	CASHA256                string `json:"ca_sha256"`
+	CAReferenceHash         string `json:"ca_reference_sha256"`
+	CredentialReferenceHash string `json:"credential_reference_sha256"`
+	CredentialSHA256        string `json:"credential_sha256"`
+	Tenant                  string `json:"tenant_id"`
+	ClientID                string `json:"client_id"`
+	DriveID                 string `json:"drive_id"`
+	ReadOnly                bool   `json:"read_only"`
 }
 
 type DAVConnectionView struct {
@@ -114,6 +136,15 @@ func connectionDefinitionSnapshot(c *store.Configuration) (*ConnectionDefinition
 	if err != nil || hash != c.Hash || pathErr != nil || canonical != d.Directory || vpath.ControlPath(canonical) {
 		return nil, store.ErrState
 	}
+	if d.Schema != 5 && d.GraphDrive != nil {
+		return nil, store.ErrState
+	}
+	if d.Schema == 5 {
+		if _, ok := delivery.GraphCollectionFolder(d.Directory); ok && d.FTPS == nil && d.Local == nil && d.DAV == nil && reflect.DeepEqual(d.Destination, secure.SSHDestination{}) && d.GraphDrive.Valid() {
+			return &d, nil
+		}
+		return nil, store.ErrState
+	}
 	if d.Schema == 1 && d.DAV == nil && d.FTPS == nil && d.Local == nil && secure.ValidateSSHDestinationPublic(d.Destination) == nil {
 		return &d, nil
 	}
@@ -136,7 +167,7 @@ func DeliveryConnectionDefinition(c *store.Configuration) (*ConnectionDefinition
 	if err != nil {
 		return nil, err
 	}
-	if d.Local != nil || d.DAV != nil {
+	if d.Local != nil || d.DAV != nil || d.GraphDrive != nil {
 		return nil, ErrInput
 	}
 	return d, nil
@@ -173,6 +204,13 @@ func viewConnection(c *store.Configuration) (ConnectionView, error) {
 	}
 	if d.Local != nil {
 		return ConnectionView{ID: c.ID, Version: c.Version, Hash: c.Hash, State: c.State, Revision: c.Revision, Directory: "/", Protocol: "local", Local: &LocalConnectionView{Profile: delivery.LocalCollectionProfile, RootReferenceHash: secure.Digest([]byte(d.Local.Reference)), ConfigurationHash: d.Local.SHA256, RootFingerprint: d.Local.RootFingerprint, ReadOnly: true}}, nil
+	}
+	if d.GraphDrive != nil {
+		g := d.GraphDrive.Destination
+		return ConnectionView{ID: c.ID, Version: c.Version, Hash: c.Hash, State: c.State, Revision: c.Revision, Address: g.Address, User: g.ClientID, Directory: d.Directory, Protocol: "msgraph-drive",
+			GraphDrive: &GraphConnectionView{Profile: "freightctl-msgraph-drive-collection-source-v1", ServerName: g.ServerName, TokenAddress: g.TokenAddress, TokenServerName: g.TokenServerName,
+				ContentAddress: g.ContentAddress, ContentServerName: g.ContentServerName, CASHA256: g.CASHA256, CAReferenceHash: secure.Digest([]byte(g.CAFile)),
+				CredentialReferenceHash: secure.Digest([]byte(g.CredentialFile)), CredentialSHA256: g.CredentialSHA256, Tenant: g.Tenant, ClientID: g.ClientID, DriveID: g.DriveID, ReadOnly: true}}, nil
 	}
 	if d.DAV != nil {
 		peer := d.DAV.Destination
@@ -226,7 +264,13 @@ func (s *Service) RegisterConnection(ctx context.Context, scope store.Scope, key
 		return nil, ErrInput
 	}
 	definition := ConnectionDefinition{Schema: 2, Directory: directory, FTPS: r.FTPS}
-	if r.DAV != nil {
+	if r.GraphDrive != nil {
+		if _, ok := delivery.GraphCollectionFolder(directory); !ok || r.DAV != nil || r.FTPS != nil || r.Local != nil || r.Address != "" || r.User != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !r.GraphDrive.Valid() {
+			return nil, ErrInput
+		}
+		graph := *r.GraphDrive
+		definition = ConnectionDefinition{Schema: 5, Directory: directory, GraphDrive: &graph}
+	} else if r.DAV != nil {
 		if r.FTPS != nil || r.Local != nil || r.Address != "" || r.User != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !r.DAV.Valid() {
 			return nil, ErrInput
 		}

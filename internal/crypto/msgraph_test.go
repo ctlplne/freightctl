@@ -400,3 +400,41 @@ func TestGraphDriveCredentialAndDestinationChecks(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphDriveReadClientReadsNamedFilesOnly(t *testing.T) {
+	f, d := graphFixture(t)
+	data := graphData(700000)
+	f.items["inbound/acme/manifest.json"] = data
+	r, err := NewGraphDriveReadClient(t.Context(), d, "inbound/acme", func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	got, err := r.Get(t.Context(), "/inbound/acme/manifest.json")
+	if err != nil || got.ContentLength != int64(len(data)) {
+		t.Fatal(got, err)
+	}
+	read, err := io.ReadAll(got.Body)
+	got.Body.Close()
+	if err != nil || !bytes.Equal(read, data) {
+		t.Fatalf("read %d bytes: %v", len(read), err)
+	}
+	if _, err = r.Get(t.Context(), "/inbound/acme/absent.csv"); !errors.Is(err, ErrGraphNotFound) {
+		t.Fatalf("absent file: %v", err)
+	}
+	for _, bad := range []string{"/inbound/other/manifest.json", "/inbound/acme/../acme/manifest.json", "/inbound/acme/sub/x.csv", "inbound/acme/manifest.json"} {
+		if _, err = r.Get(t.Context(), bad); !errors.Is(err, ErrGraph) {
+			t.Fatalf("%s: %v", bad, err)
+		}
+	}
+	// Bytes that differ from the reported QuickXorHash fail at their end.
+	f.refuse = "tamper"
+	got, err = r.Get(t.Context(), "/inbound/acme/manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = io.ReadAll(got.Body); !errors.Is(err, ErrGraph) {
+		t.Fatalf("tampered read: %v", err)
+	}
+	got.Body.Close()
+}

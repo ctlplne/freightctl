@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/vpath"
 )
 
 // GraphDriveDefinition is the distinct schema15 profile: one accepted file
@@ -161,4 +163,40 @@ func observeGraphDrive(ctx context.Context, d *store.Delivery, spec *Definition,
 	}
 	defer client.Close()
 	return client.VerifyFinal(ctx)
+}
+
+// GraphCollectionSource is read-only: a registered connection that names
+// one OneDrive or SharePoint drive and the three pinned Microsoft services.
+// The connection's directory ("/<folder>") is the one folder collection
+// reads files from, by name. It cannot be used as a delivery endpoint.
+type GraphCollectionSource struct {
+	Schema      int                          `json:"schema_version"`
+	Destination secure.GraphDriveDestination `json:"destination"`
+}
+
+func (g *GraphCollectionSource) Valid() bool {
+	return g != nil && g.Schema == 1 && secure.ValidateGraphDriveDestination(g.Destination) == nil
+}
+
+// GraphCollectionFolder is the drive folder a connection directory names.
+func GraphCollectionFolder(directory string) (string, bool) {
+	folder, ok := strings.CutPrefix(directory, "/")
+	return folder, ok && len(folder) <= 400 && secure.ValidGraphItemPath(folder)
+}
+
+// OpenGraphCollectionPeer reads a manifest and files by name from the
+// connection's folder, with the same bounded, verified copy as DAV
+// collection: every byte is checked against the manifest's SHA-256, and
+// against Microsoft's QuickXorHash at the end of each file.
+func OpenGraphCollectionPeer(ctx context.Context, definition *GraphCollectionSource, directory string, check func() error) (*DAVCollectionPeer, error) {
+	canonical, err := vpath.Canonical(directory)
+	folder, ok := GraphCollectionFolder(directory)
+	if !definition.Valid() || check == nil || err != nil || canonical != directory || vpath.ControlPath(directory) || !ok {
+		return nil, ErrInput
+	}
+	client, err := secure.NewGraphDriveReadClient(ctx, definition.Destination, folder, check)
+	if err != nil {
+		return nil, err
+	}
+	return newDAVCollectionPeer(ctx, client, directory), nil
 }

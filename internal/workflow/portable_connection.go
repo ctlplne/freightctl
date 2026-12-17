@@ -67,6 +67,18 @@ func portableConnectionRegistration(d ConnectionDefinition) PortableConnection {
 		} else {
 			result.RequiredBindings = append(result.RequiredBindings, "dav.destination.token_reference", "dav.destination.token_sha256")
 		}
+	case 5:
+		result.Protocol = "msgraph-drive"
+		g := d.GraphDrive.Destination
+		result.Registration.GraphDrive = &delivery.GraphCollectionSource{
+			Schema: d.GraphDrive.Schema,
+			Destination: secure.GraphDriveDestination{
+				Address: g.Address, ServerName: g.ServerName, TokenAddress: g.TokenAddress, TokenServerName: g.TokenServerName,
+				ContentAddress: g.ContentAddress, ContentServerName: g.ContentServerName, CASHA256: g.CASHA256,
+				Tenant: g.Tenant, ClientID: g.ClientID, DriveID: g.DriveID,
+			},
+		}
+		result.RequiredBindings = []string{"graph_drive.destination.ca_reference", "graph_drive.destination.credential_reference", "graph_drive.destination.credential_sha256"}
 	}
 	return result
 }

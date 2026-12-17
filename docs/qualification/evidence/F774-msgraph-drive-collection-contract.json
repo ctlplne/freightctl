@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F774",
+  "observed_at": "2026-12-17",
+  "base_candidate": "4e62741",
+  "qualification_claim": false,
+  "scope": "C-SHAREPOINT and C-ONEDRIVE collection: a OneDrive for Business or SharePoint folder registered as a read-only collection source (connection schema 5, workflow source kind msgraph.collect) from which manifest-named files are read into custody.",
+  "first_failures": [
+    "After F773 SharePoint and OneDrive could only receive files from freightctl; no collection source existed."
+  ],
+  "contract": "internal/crypto GraphDriveReadClient: the same three pinned services and certificate credential as F773; Get asks Graph for one named file in the registered folder (exact name, a file, size <= 1 GiB, 28-character QuickXorHash), reads it from the pinned content host via the download URL (accepted only on that host and port), yields exactly the reported size and fails at the end unless the QuickXorHash matches; no listing, upload, move or delete. delivery.OpenGraphCollectionPeer reuses the DAV collection peer's bounded manifest read and verified copy (length and SHA-256 per manifest). Workflow: connection schema 5 with directory '/<folder>', never a delivery connection; kind msgraph.collect only with the immutable-files manifest contract; not schedulable. Migration 146: connection shape (CHECK constraint, connection guard), protocol match and connection view in PostgreSQL. Portable export lists ca_reference, credential_reference and credential_sha256 as required bindings. Browser collections page shows the source read-only.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with 146 migrations; real custody; the F773 TLS 1.3 contract fake of the three Microsoft services. No inference.",
+    "journey": "TestGraphDriveCollectionContractReadsNamedFilesIntoCustody PASS (4.5 s): '/', an escaping and a spaced folder are refused at registration; the registered connection's shape passes PostgreSQL and its SQL view equals Go's; four altered shapes are refused; the connection is refused as a delivery connection; a reviewed workflow preview contacts no service and shows no reference; one collection captured the manifest-named 1,140,000-byte file into custody byte-exact in 5 requests (token, two metadata, two content); the drive is unchanged. TestGraphDriveDeliveryContractReviewCommitLostAnswerAndOccupiedName still passes on the shared fixture.",
+    "log": {
+      "sha256": "a01f1b9d3a43b659764d39dd83b5d224cc2a4c066d91c0719d3a415757f39c3d",
+      "bytes": 603
+    },
+    "unit": "internal/crypto TestGraphDriveReadClientReadsNamedFilesOnly (named read, absent file, other folder, traversal, subfolder, relative path, tampered bytes); web tests/graph-collections.test.mjs (exact connection and source decode; refusal of read_only false, inline references, secrets, tenant 'common', IP server name, hostname address, foreign user, SSH fingerprint, root folder, mixed DAV, scheduled manifest); web 346 pass.",
+    "affected": "go vet ./internal/... ./cmd/...; go test internal/workflow, internal/delivery, internal/crypto, internal/store, internal/architecture, cmd/freightctl; integration Collection|Connection|Portable in internal/store pass, internal/workflow passes except TestFTPSCollectionRoutesStockSFTPAndEncryptedFTPSWithSeparateConsent, which needs an external independent-recipient manifest.json not present on this machine; web prettier, typecheck, test and build. CI: the native Linux Graph step also runs the collection journey."
+  },
+  "limits": "Contract fake only; no live Microsoft service. Files are read by name from one folder (manifest contract); folder listing, delta queries and their pagination, and scheduled manifests are not implemented. The live journey needs the owner-provided Microsoft 365 tenant and app registration (read access to the source site)."
+}

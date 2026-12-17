@@ -548,7 +548,7 @@ export function asScheduleDefinition(v: unknown): ScheduleDefinition {
           ? {
               kind: source.kind as Exclude<
                 CollectionSource["kind"],
-                "webdav.collect"
+                "webdav.collect" | "msgraph.collect"
               >,
             }
           : {}),
