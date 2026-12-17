@@ -353,4 +353,16 @@ cat > repository/pmodes/freightctl-push-nrr.xml <<'PMODE'
     </Leg>
 </PMode>
 PMODE
+# Encrypted payloads (action Seal): the same push, whose payload freightctl
+# signs and then encrypts to a new RSA-3072 decryption key of this partner
+# (certificate printed between markers so the test can pin it); Holodeck
+# decrypts before it checks the signature.
+keytool -genkeypair -storetype JKS -alias freightctl-receiver-decrypt -keyalg RSA -keysize 3072 -sigalg SHA256withRSA -dname CN=freightctl-receiver-decrypt \
+  -validity 2 -ext KeyUsage=keyEncipherment -keystore repository/certs/privatekeys.jks -storepass secrets -keypass decryptpw >/dev/null 2>&1
+echo freightctl-decrypt-certificate-begin
+keytool -exportcert -rfc -alias freightctl-receiver-decrypt -keystore repository/certs/privatekeys.jks -storepass secrets 2>/dev/null
+echo freightctl-decrypt-certificate-end
+sed -e 's|<id>freightctl-push-nrr</id>|<id>freightctl-push-nrr-encrypted</id>|' -e 's|<Action>Deliver</Action>|<Action>Seal</Action>|' \
+    -e '/<\/HashFunction>/{n;s|</Signing>|</Signing><Encryption><KeystoreAlias password="decryptpw">freightctl-receiver-decrypt</KeystoreAlias></Encryption>|}' \
+    repository/pmodes/freightctl-push-nrr.xml > repository/pmodes/freightctl-push-nrr-encrypted.xml
 exec sh bin/startServer.sh

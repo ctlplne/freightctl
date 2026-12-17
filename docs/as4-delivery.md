@@ -142,6 +142,31 @@ that member's digest. The reviewer sees the contract in the dispatch
 review: "sent compressed as one gzip member that the receiver promises to
 decompress to exactly the accepted bytes".
 
+## Encryption
+
+Set the receiver contract's `encrypted_to_certificate_sha256` to the pin
+of the partner's decryption certificate and add `keys`
+`encryption_certificate_reference` (DER, key encipherment allowed; it may
+be the receipt certificate) and `encryption_certificate_sha256` (the same
+pin). freightctl then signs the payload as usual and encrypts it the
+eDelivery AS4 way (migration 133): a fresh AES-128-GCM key and IV per
+send, the key under RSA-OAEP (SHA-256, MGF1-SHA-256) to the certificate
+named by issuer and serial number, an `EncryptedKey` and an
+`Attachment-Content-Only` `EncryptedData` in the security header, and the
+attachment part carrying IV, ciphertext and tag. Like a parcel sealed with
+the company stamp and then locked in a box only the partner can open.
+
+- The signature covers the plaintext's digest, so the receipt and its
+  references are exactly those of an unencrypted send; the receipt record
+  is unchanged.
+- The payload is encrypted whole (AES-GCM), so an encrypted send is at most
+  64 MiB, and only pushed (an offered pull is never encrypted).
+- Each send encrypts afresh; a reconciliation resend is the same signed
+  message (same message id and digests) under a new lock, which the
+  receiver's duplicate elimination answers with a receipt again.
+- With compression too, the gzip member is signed and then encrypted; the
+  `EncryptedData` names `application/gzip` as the type before encryption.
+
 ## Letting the partner pull
 
 Some partners cannot be reached: their access point only pulls. Then
@@ -361,7 +386,8 @@ its second receipt.
   authorisation by username token and a repeated receipt for an already
   completed delivery are not accepted. A worker lost between the committed
   intent and the offer leaves the delivery ambiguous without being offered.
-- Signing only: no WS-Security payload encryption, no split/join of large
+- Payload encryption is AES-128-GCM with RSA-OAEP only (no CBC or other
+  key transports), at most 64 MiB, pushed only; no split/join of large
   messages. Compression is gzip only, and a freightctl upgrade that changed
   the compressor's output would make a later reconciliation resend a
   different (still exact once decompressed) member under the same message

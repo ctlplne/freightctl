@@ -120,6 +120,8 @@ export interface AS4ReviewEffect {
     // The attachment is the accepted octets, or one gzip member the
     // receiver decompresses to exactly them (AS4 compression).
     payload: "octet-stream-exact-bytes" | "gzip-decompressed-exact-bytes";
+    // The partner certificate the payload is encrypted to, when it is.
+    encrypted_to_certificate_sha256?: string;
   };
 }
 export interface SMBReviewEffect {
@@ -1788,13 +1790,26 @@ function as4Effect(o: Record<string, unknown>): DispatchEffect {
     "receiver_certificate_sha256",
     "receiver_contract",
   ]);
+  // An encrypted push names the partner certificate it is sealed to.
+  const encryptedTo =
+    c.encrypted_to_certificate_sha256 === undefined
+      ? undefined
+      : hash(c, "encrypted_to_certificate_sha256");
   exact(c, [
     "schema_version",
     "document_sha256",
     "receipt",
     "duplicates",
     "payload",
+    ...(encryptedTo === undefined ? [] : ["encrypted_to_certificate_sha256"]),
   ]);
+  if (
+    encryptedTo !== undefined &&
+    (pulled ||
+      encryptedTo === hash(m, "signer_certificate_sha256") ||
+      encryptedTo === m.ca_sha256)
+  )
+    bad();
   const filename = text(o, "filename", 128),
     messageID = text(o, "final_path", 84),
     serverName = pulled ? empty(m, "server_name") : text(m, "server_name", 253),
@@ -1889,6 +1904,9 @@ function as4Effect(o: Record<string, unknown>): DispatchEffect {
           c.payload === "gzip-decompressed-exact-bytes"
             ? "gzip-decompressed-exact-bytes"
             : "octet-stream-exact-bytes",
+        ...(encryptedTo === undefined
+          ? {}
+          : { encrypted_to_certificate_sha256: encryptedTo }),
       },
     },
   };

@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F751](docs/qualification/evidence/F751-as4-send-encrypted.json) does the
+reverse: AS4 parcels leave sealed with freightctl's stamp and then locked
+for the partner alone, and a stock receiver unlocked and receipted them.
+
 [F750](docs/qualification/evidence/F750-as4-receive-encrypted.json) opens
 AS4 parcels locked for freightctl alone: the partner's seal is checked
 first, then the parcel is unlocked and its exact contents kept.

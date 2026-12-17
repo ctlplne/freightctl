@@ -3,11 +3,13 @@ package crypto
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
+	"io"
 	"math/big"
 	"strings"
 	"time"
@@ -212,4 +214,78 @@ func as4Shape(el *etree.Element, children ...[2]string) bool {
 		}
 	}
 	return true
+}
+
+// sealAS4Payload encrypts the payload the eDelivery AS4 way for the pinned
+// recipient and adds the EncryptedKey and EncryptedData to the signed
+// envelope's security header: a fresh AES-128-GCM key and 12-octet IV,
+// the key under RSA-OAEP (SHA-256, MGF1-SHA-256) to the certificate named
+// by issuer and serial number. The payload (at most MaxAS4EncryptedPayload
+// octets) must read exactly as the signed message describes it. The
+// returned ciphertext is IV || content || tag.
+func sealAS4Payload(envelope []byte, m AS4UserMessage, source io.ReaderAt, certificate []byte, pin string, now time.Time) ([]byte, []byte, error) {
+	recipient, public := parseAS2Leaf(certificate, pin, x509.KeyUsageKeyEncipherment, now)
+	if recipient == nil || public == nil || m.PayloadSize < 0 || m.PayloadSize > MaxAS4EncryptedPayload {
+		return nil, nil, ErrAS4Trust
+	}
+	plain := ProtectBytes(make([]byte, m.PayloadSize))
+	defer plain.Close()
+	if _, err := io.ReadFull(io.NewSectionReader(source, 0, m.PayloadSize), plain.Bytes); err != nil || Digest(plain.Bytes) != m.PayloadSHA256 {
+		return nil, nil, ErrAS4Message
+	}
+	key := ProtectBytes(make([]byte, 16))
+	defer key.Close()
+	iv := make([]byte, 12)
+	if _, err := rand.Read(key.Bytes); err != nil {
+		return nil, nil, err
+	}
+	if _, err := rand.Read(iv); err != nil {
+		return nil, nil, err
+	}
+	wrapped, err := rsa.EncryptOAEP(sha256.New(), rand.Reader, public, key.Bytes, nil)
+	if err != nil {
+		return nil, nil, ErrAS4Trust
+	}
+	block, err := aes.NewCipher(key.Bytes)
+	if err != nil {
+		return nil, nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, nil, err
+	}
+	sealed := gcm.Seal(append(make([]byte, 0, 12+len(plain.Bytes)+16), iv...), iv, plain.Bytes, nil)
+	mime := "application/octet-stream"
+	if m.Compression == AS4Gzip {
+		mime = AS4Gzip
+	}
+	security := `<xenc:EncryptedKey xmlns:xenc="` + as4XENC + `" Id="freightctl-ek"><xenc:EncryptionMethod Algorithm="` + as4RSAOAEP + `">` +
+		`<ds:DigestMethod xmlns:ds="` + as4DS + `" Algorithm="` + as4SHA256 + `"/><xenc11:MGF xmlns:xenc11="` + as4XENC11 + `" Algorithm="` + as4MGF1SHA256 + `"/></xenc:EncryptionMethod>` +
+		`<ds:KeyInfo xmlns:ds="` + as4DS + `"><wsse:SecurityTokenReference><ds:X509Data><ds:X509IssuerSerial><ds:X509IssuerName>` + as4Escape(recipient.Issuer.String()) +
+		`</ds:X509IssuerName><ds:X509SerialNumber>` + recipient.SerialNumber.String() + `</ds:X509SerialNumber></ds:X509IssuerSerial></ds:X509Data></wsse:SecurityTokenReference></ds:KeyInfo>` +
+		`<xenc:CipherData><xenc:CipherValue>` + base64.StdEncoding.EncodeToString(wrapped) + `</xenc:CipherValue></xenc:CipherData>` +
+		`<xenc:ReferenceList><xenc:DataReference URI="#freightctl-ed"/></xenc:ReferenceList></xenc:EncryptedKey>` +
+		`<xenc:EncryptedData xmlns:xenc="` + as4XENC + `" Id="freightctl-ed" MimeType="` + mime + `" Type="` + as4ContentOnly + `">` +
+		`<xenc:EncryptionMethod Algorithm="` + as4AES128GCM + `"/><ds:KeyInfo xmlns:ds="` + as4DS + `">` +
+		`<wsse:SecurityTokenReference xmlns:wsse11="http://docs.oasis-open.org/wss/oasis-wss-wssecurity-secext-1.1.xsd" wsse11:TokenType="` + as4EncryptedKeyTok + `">` +
+		`<wsse:Reference URI="#freightctl-ek"/></wsse:SecurityTokenReference></ds:KeyInfo>` +
+		`<xenc:CipherData><xenc:CipherReference URI="cid:` + m.PayloadID + `"><xenc:Transforms><ds:Transform xmlns:ds="` + as4DS + `" Algorithm="` + as4CiphertextXform + `"/>` +
+		`</xenc:Transforms></xenc:CipherReference></xenc:CipherData></xenc:EncryptedData>`
+	// Into the security header, before the token and signature (as
+	// WSS4J orders them); the signature covers neither.
+	open := `S12:mustUnderstand="true">`
+	at := strings.Index(string(envelope), `<wsse:Security `)
+	if at < 0 || strings.Count(string(envelope), `<wsse:Security `) != 1 {
+		return nil, nil, ErrAS4Message
+	}
+	end := strings.Index(string(envelope[at:]), open)
+	if end < 0 {
+		return nil, nil, ErrAS4Message
+	}
+	end += at + len(open)
+	out := append(append(append([]byte(nil), envelope[:end]...), security...), envelope[end:]...)
+	if len(out) > MaxAS4Envelope {
+		return nil, nil, ErrAS4Message
+	}
+	return sealed, out, nil
 }

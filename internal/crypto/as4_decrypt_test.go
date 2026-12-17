@@ -107,3 +107,42 @@ func TestOpenAS4EncryptedAttachmentOnlyTheAgreedWay(t *testing.T) {
 		}
 	}
 }
+
+// freightctl's own encrypted message opens with its own decryptor, keeps a
+// signature that still verifies over the plaintext, and refuses a payload
+// that is not the signed one.
+func TestSealAS4PayloadRoundTrip(t *testing.T) {
+	signer, receiver := newAS4Identity(t, "as4-signer"), newStationIdentity(t, "as4-receiver")
+	payload := bytes.Repeat([]byte("INVOIC;8008;EUR;990.00\r\n"), 5000)
+	m := testAS4Message(payload)
+	prepared, err := PrepareAS4UserMessage(m, signer.cert, signer.pkcs8, signer.pin, as4TestNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, envelope, err := sealAS4Payload(prepared.Envelope, m, bytes.NewReader(payload), receiver.cert, receiver.pin, as4TestNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sealed) != 12+len(payload)+16 || bytes.Contains(sealed, payload[:24]) {
+		t.Fatalf("ciphertext of %d octets", len(sealed))
+	}
+	in, err := VerifyAS4EncryptedUserMessage(envelope, m.PayloadID, signer.cert, signer.pin, as4TestNow)
+	if err != nil || in.PayloadSHA256 != m.PayloadSHA256 {
+		t.Fatalf("signature after sealing: %v", err)
+	}
+	if _, err := VerifyAS4UserMessage(envelope, m.PayloadID, signer.cert, signer.pin, as4TestNow); err == nil {
+		t.Fatal("an encrypted message passed as an unencrypted one")
+	}
+	d, err := OpenAS4EncryptedAttachment(envelope, m.PayloadID, sealed, receiver.cert, receiver.pkcs8, receiver.pin, as4TestNow)
+	if err != nil || !bytes.Equal(d.Plain.Bytes, payload) || d.Algorithm != "aes128-gcm" {
+		t.Fatalf("open: %v", err)
+	}
+	other := bytes.Clone(payload)
+	other[0] ^= 1
+	if _, _, err := sealAS4Payload(prepared.Envelope, m, bytes.NewReader(other), receiver.cert, receiver.pin, as4TestNow); err == nil {
+		t.Fatal("a payload that is not the signed one was sealed")
+	}
+	if _, _, err := sealAS4Payload(prepared.Envelope, m, bytes.NewReader(payload), signer.cert, signer.pin, as4TestNow); err == nil {
+		t.Fatal("sealed to a certificate without key encipherment")
+	}
+}

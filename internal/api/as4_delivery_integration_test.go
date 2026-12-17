@@ -46,6 +46,8 @@ type as4Peer struct {
 	holodeck, frontend string
 	address            string
 	caPEM, receiverDER []byte
+	// decryptDER is the partner's payload decryption certificate.
+	decryptDER []byte
 }
 
 func as4Docker(args ...string) ([]byte, error) {
@@ -155,12 +157,19 @@ http {
 		if dialErr == nil {
 			conn.Close()
 		}
+		sealing, _ := as4Docker("exec", p.holodeck, "sh", "-c", `grep -c "Successfully deployed P-Mode \[freightctl-push-nrr-encrypted\]" logs/holodeckb2b.log 2>/dev/null || true`)
+		dbegin, dend := bytes.Index(logs, []byte("freightctl-decrypt-certificate-begin\n")), bytes.Index(logs, []byte("freightctl-decrypt-certificate-end"))
 		if begin, end := bytes.Index(logs, []byte("freightctl-receiver-certificate-begin\n")), bytes.Index(logs, []byte("freightctl-receiver-certificate-end")); begin >= 0 && end > begin &&
-			strings.TrimSpace(string(deployed)) == "1" && dialErr == nil {
+			dbegin >= 0 && dend > dbegin && strings.TrimSpace(string(deployed)) == "1" && strings.TrimSpace(string(sealing)) == "1" && dialErr == nil {
 			pem := logs[begin+len("freightctl-receiver-certificate-begin\n") : end]
 			writeS3File(t, filepath.Join(tls, "receiver.pem"), string(pem))
 			s3OpenSSL(t, tls, "x509", "-in", "receiver.pem", "-outform", "DER", "-out", "receiver.der")
 			if p.receiverDER, err = os.ReadFile(filepath.Join(tls, "receiver.der")); err != nil {
+				t.Fatal(err)
+			}
+			writeS3File(t, filepath.Join(tls, "decrypt.pem"), string(logs[dbegin+len("freightctl-decrypt-certificate-begin\n"):dend]))
+			s3OpenSSL(t, tls, "x509", "-in", "decrypt.pem", "-outform", "DER", "-out", "decrypt.der")
+			if p.decryptDER, err = os.ReadFile(filepath.Join(tls, "decrypt.der")); err != nil {
 				t.Fatal(err)
 			}
 			break
@@ -416,6 +425,47 @@ func TestAS4DeliveryStockHolodeckSignedReceiptDuplicateEliminationAndLostAnswer(
 	}
 	exactlyOnce(dz, compressedData)
 	t.Logf("compressed delivery: %d accepted bytes sent as a %d-byte gzip member, delivered exactly once", len(compressedData), int(memberSize))
+
+	// 1c. Encrypted (receiver contract names encrypted_to_certificate_sha256):
+	// freightctl signs, then encrypts the payload to the partner's pinned
+	// decryption certificate (AES-128-GCM under RSA-OAEP); Holodeck
+	// decrypts, verifies the signature over the plaintext, returns a signed
+	// receipt for exactly those references and its operator holds the
+	// accepted octets once. Then the same with compression inside.
+	decryptRef := reference("partner-decrypt.der", peer.decryptDER)
+	for _, tc := range []struct {
+		name    string
+		payload string
+		data    []byte
+	}{
+		{"encrypted", delivery.AS4PayloadExact, bytes.Repeat([]byte("remittance 7007;EUR 4410.50;PAID\r\n"), 30000)},
+		{"compressed and encrypted", delivery.AS4PayloadGzip, bytes.Repeat([]byte("remittance 7008;EUR 12.00;PAID\r\nremittance 7009;EUR 1.50;OPEN\n"), 20000)},
+	} {
+		dx := create(tc.data, request(peer.address, func(r *delivery.AS4Request) {
+			r.Action, r.ReceiverContract.Payload = "Seal", tc.payload
+			r.ReceiverContract.EncryptedTo = secure.Digest(peer.decryptDER)
+			r.Keys.EncryptionCertificate, r.Keys.EncryptionPin = decryptRef, secure.Digest(peer.decryptDER)
+		}))
+		approve(dx, "Seal")
+		worked, err = engine.Work(t.Context(), scope, dx.ID)
+		if err != nil || worked.State != "succeeded" || worked.Attempts != 1 {
+			t.Fatalf("%s send: %+v %v", tc.name, worked, err)
+		}
+		rx := receiptOf(worked)
+		xrefs, _ := rx["non_repudiation_references"].([]any)
+		if rx["sha256"] != secure.Digest(tc.data) || len(xrefs) != 3 {
+			t.Fatalf("%s receipt: %s", tc.name, worked.Observation)
+		}
+		if tc.payload == delivery.AS4PayloadExact {
+			plainSum, _ := hex.DecodeString(secure.Digest(tc.data))
+			if xrefs[2].(map[string]any)["digest"] != base64.StdEncoding.EncodeToString(plainSum) {
+				t.Fatalf("%s: the receipt does not repeat the plaintext digest: %s", tc.name, worked.Observation)
+			}
+		}
+		exactlyOnce(dx, tc.data)
+		decrypted, _ := as4Docker("exec", peer.holodeck, "sh", "-c", `grep -i -E "decrypt" logs/holodeckb2b.log | tail -3`)
+		t.Logf("%s delivery: %d accepted bytes signed, encrypted to the partner's certificate and delivered exactly once; Holodeck log:\n%s", tc.name, len(tc.data), decrypted)
+	}
 
 	// 2. A 20 MiB file. The receipt is lost after Holodeck delivered: the
 	// delivery is ambiguous and is never worked again. Reconciliation

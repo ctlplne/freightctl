@@ -784,6 +784,20 @@ test("AS4 review decodes one exact signed message and refuses weaker receipts", 
   };
   const d = as4();
   assert.deepEqual(asDispatchDefinition(d), d);
+  // Signed, then encrypted to the partner's certificate: decoded and
+  // shown; the signer's pin, or a pulled offer, cannot be the recipient.
+  const sealed = as4();
+  sealed.effect.as4.receiver_contract.encrypted_to_certificate_sha256 =
+    "e".repeat(64);
+  assert.deepEqual(asDispatchDefinition(sealed), sealed);
+  assert.ok(
+    renderToStaticMarkup(
+      createElement(DispatchDetails, { d: asDispatchDefinition(sealed) }),
+    ).includes("encrypted (AES-128-GCM under RSA-OAEP)"),
+  );
+  sealed.effect.as4.receiver_contract.encrypted_to_certificate_sha256 =
+    sealed.effect.as4.signer_certificate_sha256;
+  assert.throws(() => asDispatchDefinition(sealed));
   const html = renderToStaticMarkup(
     createElement(DispatchDetails, { d: asDispatchDefinition(d) }),
   );

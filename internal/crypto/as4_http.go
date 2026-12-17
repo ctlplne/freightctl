@@ -44,12 +44,19 @@ type AS4Keys struct {
 	SignerPin           string `json:"signer_certificate_sha256"`
 	ReceiverCertificate string `json:"receiver_certificate_reference"`
 	ReceiverPin         string `json:"receiver_certificate_sha256"`
+	// Encryption, when set: the partner certificate payloads are
+	// encrypted to (eDelivery AS4: AES-128-GCM under RSA-OAEP), by
+	// reference and pin. It may be the receipt certificate.
+	EncryptionCertificate string `json:"encryption_certificate_reference,omitempty"`
+	EncryptionPin         string `json:"encryption_certificate_sha256,omitempty"`
 }
 
 func (k AS4Keys) Valid() bool {
 	return ValidAS2CertificateReference(k.SignerKey) && ValidAS2CertificateReference(k.SignerCertificate) &&
 		ValidAS2CertificateReference(k.ReceiverCertificate) && httpsReadDigest(k.SignerPin) && httpsReadDigest(k.ReceiverPin) &&
-		k.SignerKey != k.SignerCertificate && k.SignerPin != k.ReceiverPin
+		k.SignerKey != k.SignerCertificate && k.SignerPin != k.ReceiverPin &&
+		(k.EncryptionCertificate == "") == (k.EncryptionPin == "") && (k.EncryptionPin == "" || ValidAS2CertificateReference(k.EncryptionCertificate) &&
+		httpsReadDigest(k.EncryptionPin) && k.EncryptionPin != k.SignerPin && k.EncryptionCertificate != k.SignerKey && k.EncryptionCertificate != k.SignerCertificate)
 }
 
 // AS4Send is one signed message bound to one destination. It opens no
@@ -63,6 +70,8 @@ type AS4Send struct {
 	receiver    []byte
 	receiverPin string
 	source      io.ReaderAt
+	size        int64 // octets in the payload part (the ciphertext when encrypted)
+	encrypted   bool
 	check       func() error
 	now         time.Time
 	attempted   atomic.Bool
@@ -107,8 +116,24 @@ func NewAS4Send(d AS4Destination, k AS4Keys, m AS4UserMessage, source io.ReaderA
 	if err != nil {
 		return nil, ErrAS4Trust
 	}
-	return &AS4Send{destination: d, message: m, prepared: prepared, receiver: bytes.Clone(receiver.Bytes), receiverPin: k.ReceiverPin,
-		source: source, check: check, now: now}, nil
+	send := &AS4Send{destination: d, message: m, prepared: prepared, receiver: bytes.Clone(receiver.Bytes), receiverPin: k.ReceiverPin,
+		source: source, size: m.PayloadSize, check: check, now: now}
+	if k.EncryptionPin != "" {
+		// Signed first (the signature covers the plaintext's digest), then
+		// sealed once for this send: every Post sends the same octets.
+		recipient, err := read(k.EncryptionCertificate, k.EncryptionPin, MaxAS2Certificate)
+		if err != nil {
+			return nil, err
+		}
+		defer recipient.Close()
+		sealed, envelope, err := sealAS4Payload(prepared.Envelope, m, source, recipient.Bytes, k.EncryptionPin, now)
+		if err != nil {
+			return nil, err
+		}
+		send.prepared = &AS4Prepared{Envelope: envelope, References: prepared.References}
+		send.source, send.size, send.encrypted = bytes.NewReader(sealed), int64(len(sealed)), true
+	}
+	return send, nil
 }
 
 // Prepared returns the signed envelope's references.
@@ -177,8 +202,13 @@ func (s *AS4Send) Post(ctx context.Context) (*AS4Receipt, error) {
 	}
 	defer transport.CloseIdleConnections()
 	before, after := AS4MIMEFraming(s.message, s.prepared)
-	body := &as4Body{before: before, after: after, payload: s.source, size: s.message.PayloadSize}
-	size := int64(len(before)) + s.message.PayloadSize + int64(len(after))
+	if s.encrypted {
+		// The ciphertext part is plain octets; its type before encryption
+		// is the EncryptedData MimeType.
+		before = bytes.Replace(before, []byte("Content-Type: "+AS4Gzip+"\r\n"), []byte("Content-Type: application/octet-stream\r\n"), 1)
+	}
+	body := &as4Body{before: before, after: after, payload: s.source, size: s.size}
+	size := int64(len(before)) + s.size + int64(len(after))
 	source := &guardedDeliverySource{ctx: ctx, check: s.check, source: io.NewSectionReader(body, 0, size), every: 1 << 20}
 	defer closeAS2Source(source)
 	target := url.URL{Scheme: "https", Host: d.Address, Path: d.Path}

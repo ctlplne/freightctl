@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F751",
+  "observed_at": "2026-12-17",
+  "base_candidate": "5f88b18",
+  "qualification_claim": false,
+  "scope": "AS4 send of encrypted payloads (P-AS4-SEND): a reviewed receiver contract may name encrypted_to_certificate_sha256 with the keys referencing that certificate; freightctl signs the payload (digest over the plaintext or gzip member) and then encrypts it the eDelivery AS4 way (AES-128-GCM, RSA-OAEP SHA-256/MGF1-SHA-256, IssuerSerial; EncryptedKey and Attachment-Content-Only EncryptedData in the security header; part = IV || ciphertext || tag). Sealed once per send, so every Post of one send is identical. Migration 133 extends the AS4 definition guard (pushed only, at most 64 MiB, pins distinct); the web approvals show the recipient pin.",
+  "first_failures": [
+    "None in the run: both encrypted steps passed against stock Holodeck on the first attempt."
+  ],
+  "contract": "Contract encrypted_to_certificate_sha256 equals keys.encryption_certificate_sha256, with keys.encryption_certificate_reference; push only; source at most 64 MiB; pin distinct from the signer and CA. The receipt is unchanged: its non-repudiation references are the signed references (the attachment reference is the plaintext's digest, or the gzip member's).",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 133 migrations; real custody and delivery engine; stock Holodeck B2B 8.1.1 receiver behind stock nginx TLS 1.3 with a P-Mode (action Seal) whose responder holds a fresh RSA-3072 decryption key. No inference.",
+    "journey": "TestAS4DeliveryStockHolodeckSignedReceiptDuplicateEliminationAndLostAnswer PASS in 28.0 s with new step 1c: a 1,020,000-octet CSV signed and encrypted, and a 1,240,000-octet CSV gzipped, signed and encrypted, each to the partner's pinned decryption certificate; Holodeck logged 'Performing DECRYPT action' and 'Completed DECRYPT action', verified the signature, returned a signed receipt whose attachment reference is the plaintext digest (exact case) and delivered exactly the accepted octets once. All earlier steps still pass.",
+    "log": {
+      "sha256": "7280c575f84068165ef131dc96fa0e791e5354c1e3a2d801672f6e79f7adaf0c",
+      "bytes": 2276
+    },
+    "unit": "internal/crypto TestSealAS4PayloadRoundTrip (ciphertext IV+content+tag, signature still verifies as an encrypted message and not as a plain one, freightctl's decryptor opens it, a payload differing from the signed one and a signing-only recipient are refused). web approvals test.",
+    "affected": "gofmt and go vet clean; internal/crypto and internal/delivery unit tests pass; store migration tests pass with migration 133; web typecheck, 342 tests and build pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "AES-128-GCM with RSA-OAEP only; at most 64 MiB; pushed only; a recipient that cannot decrypt was not exercised against Holodeck (only by unit tests). No publication, deployment or inference."
+}

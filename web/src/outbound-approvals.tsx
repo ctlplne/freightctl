@@ -154,6 +154,15 @@ export function DispatchDetails({
           {e.as4.receiver_contract.payload === "gzip-decompressed-exact-bytes"
             ? ", sent compressed as one gzip member that the receiver promises to decompress to exactly the accepted bytes"
             : ", sent as its exact bytes"}
+          {e.as4.receiver_contract.encrypted_to_certificate_sha256 ? (
+            <>
+              , signed and then encrypted (AES-128-GCM under RSA-OAEP) to the
+              partner certificate SHA-256{" "}
+              <code>
+                {e.as4.receiver_contract.encrypted_to_certificate_sha256}
+              </code>
+            </>
+          ) : null}
           .{" "}
           {e.as4.mpc !== undefined ? (
             <>

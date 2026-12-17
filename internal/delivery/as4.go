@@ -87,6 +87,18 @@ func validAS4Contract(c store.AS4ReceiverContract) bool {
 		c.Duplicates == "duplicate-elimination" && (c.Payload == AS4PayloadExact || c.Payload == AS4PayloadGzip)
 }
 
+// validAS4Encryption: the contract names the partner's encryption
+// certificate exactly when the keys reference it, by the same pin, distinct
+// from the TLS CA; pushed only (an offered pull is never encrypted), and
+// the payload fits the encrypted bound (AES-GCM is sealed whole).
+func validAS4Encryption(c store.AS4ReceiverContract, d secure.AS4Destination, p *AS4PullOffer, k secure.AS4Keys, size int64) bool {
+	if c.EncryptedTo == "" {
+		return k.EncryptionPin == ""
+	}
+	return c.EncryptedTo == k.EncryptionPin && p == nil && c.EncryptedTo != d.CASHA256 && k.EncryptionCertificate != d.CAFile &&
+		size <= secure.MaxAS4EncryptedPayload
+}
+
 // message returns the message this request would send for a source, with
 // the given identity.
 func (r *AS4Request) message(source store.File, messageID, payloadID, timestamp string) secure.AS4UserMessage {
@@ -100,6 +112,7 @@ func (r *AS4Request) message(source store.File, messageID, payloadID, timestamp 
 func (r *AS4Request) Valid() bool {
 	placeholder := store.File{SHA256: "0000000000000000000000000000000000000000000000000000000000000000"}
 	return r != nil && validAS4Route(r.Destination, r.Pull, r.Keys) && r.Keys.Valid() && validAS4Contract(r.ReceiverContract) &&
+		validAS4Encryption(r.ReceiverContract, r.Destination, r.Pull, r.Keys, 0) &&
 		r.message(placeholder, "m-placeholder@freightctl.invalid", "p-placeholder@freightctl.invalid", "2026-01-01T00:00:00.000Z").Valid()
 }
 
@@ -109,6 +122,7 @@ func (a *AS4Definition) Valid(source store.File) bool {
 	}
 	m := a.Message
 	return validAS4Route(a.Destination, a.Pull, a.Keys) && a.Keys.Valid() && validAS4Contract(a.ReceiverContract) && m.Valid() &&
+		validAS4Encryption(a.ReceiverContract, a.Destination, a.Pull, a.Keys, source.Size) &&
 		m.PayloadSHA256 == source.SHA256 && m.PayloadSize == source.Size
 }
 

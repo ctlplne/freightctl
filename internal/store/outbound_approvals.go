@@ -299,6 +299,10 @@ type AS4ReceiverContract struct {
 	Receipt        string `json:"receipt"`
 	Duplicates     string `json:"duplicates"`
 	Payload        string `json:"payload"`
+	// EncryptedTo, when present, is the SHA-256 of the partner certificate
+	// the payload is encrypted to (eDelivery AS4: AES-128-GCM under
+	// RSA-OAEP); the receiver decrypts with its key.
+	EncryptedTo string `json:"encrypted_to_certificate_sha256,omitempty"`
 }
 
 // OFTP2ReceiverContract is the partner operator's documented promise: a
