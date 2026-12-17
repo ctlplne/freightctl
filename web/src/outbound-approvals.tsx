@@ -119,6 +119,16 @@ export function DispatchDetails({
               that the receiver verifies
             </>
           ) : null}
+          {e.oftp2.receiver_contract.encrypted_to_certificate_sha256 ? (
+            <>
+              , then encrypted once (CMS EnvelopedData, AES-256) to the partner
+              certificate SHA-256{" "}
+              <code>
+                {e.oftp2.receiver_contract.encrypted_to_certificate_sha256}
+              </code>{" "}
+              and kept, so every attempt sends the same sealed octets
+            </>
+          ) : null}
           .
         </p>
       ) : null}

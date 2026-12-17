@@ -76,8 +76,8 @@ Create it with `freightctl delivery-create --request-file <file>`.
 - `eerp_certificate_reference` is the partner's EERP signing certificate
   (DER), compared to `eerp_certificate_sha256` before anything is sent.
 - `cipher_suite` is 3 or 4 (SHA-256) or 5 or 6 (SHA-512): it names the hash
-  the signed EERP must carry. The file itself is sent unencrypted inside
-  TLS 1.3 (see Limits), signed and/or compressed when the contract says so.
+  the signed EERP must carry. The file travels inside TLS 1.3, and is
+  signed, compressed and/or encrypted when the contract says so.
 - `receiver_contract.payload` is `unstructured-exact-octets` (the accepted
   octets as they are) or `cms-zlib-decompressed-exact-octets`: freightctl
   then sends them ZLIB-compressed in a DER CMS CompressedData envelope
@@ -106,6 +106,24 @@ Create it with `freightctl delivery-create --request-file <file>`.
   the signed envelope then compressed, the order RFC 5024 §6.1 fixes: seal
   the letter, then vacuum-pack it. The SFID says both (SFIDSEC 02,
   SFIDCOMP 1) and the transmitted file is the compressed envelope.
+- `receiver_contract.encrypted_to_certificate_sha256` (optional, suites 04
+  and 06 only) makes freightctl encrypt each file to the partner's
+  certificate, named by `file_encryption_certificate_reference` (DER, its
+  SHA-256 must be that pin, key encipherment allowed; it may be the EERP
+  certificate). The file (signed and/or compressed first, when asked) is
+  sealed as a DER CMS EnvelopedData (RFC 5024 §6.3, SFIDSEC 01 or 03,
+  SFIDENV 1): a fresh random AES-256 key in CBC mode, transported to the
+  certificate with RSA PKCS#1 v1.5 (rsaEncryption, the RFC 5024 key
+  transport). Because that key is random, the envelope would differ every
+  time it was built, so freightctl seals it **once per delivery**, before
+  any connection, as its own custody object (migration 130,
+  `oftp2_prepared_files`, recorded with an `OFTP2FilePrepared` event under
+  the live lease). Every attempt, restart and reconciliation sends exactly
+  those octets, and the signed EERP must hash them. Like locking the parcel
+  in a box once and keeping that box, instead of repacking it for every
+  courier. PostgreSQL refuses to publish or succeed an encrypted send
+  without its exact sealed envelope; retention counts the envelope as a
+  copy of the file and deletes it with the file.
 
 When the delivery is created, freightctl mints the virtual file's date
 (`CCYYMMDD`, UTC) and time stamp (`HHMMSS` plus a random 4-digit counter,
@@ -204,7 +222,9 @@ Under the compressed contract the receipt adds `compressed_size_bytes` and
 `file_hash` is that envelope's SHA-256; under the signed contract it adds
 `signed_size_bytes` and `signed_sha256` in the same way. A file both
 signed and compressed names only the compressed envelope (the outer one,
-what travelled and what the EERP hashes). `sha256` and
+what travelled and what the EERP hashes). An encrypted file names only
+`encrypted_size_bytes` and `encrypted_sha256`, the sealed envelope, whatever
+is inside it. `sha256` and
 `size_bytes` still name the accepted octets.
 
 The receipt means the partner's station received exactly these octets as

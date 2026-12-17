@@ -357,3 +357,51 @@ func TestOFTP2SignedAndCompressedEnvelope(t *testing.T) {
 		t.Fatalf("receipt %v", receipt)
 	}
 }
+
+// An encrypted send names the partner certificate by reference and pin,
+// uses an AES suite, and announces encryption over whatever else it
+// carries; its receipt names only the sealed envelope.
+func TestOFTP2EncryptedRequestAndReceipt(t *testing.T) {
+	source := store.File{ID: "4b0a8c55-0000-4000-8000-000000000003", Size: 4096, SHA256: strings.Repeat("e", 64)}
+	encrypted := func() *Definition {
+		spec := oftp2Spec(t, source)
+		spec.OFTP2.ReceiverContract.EncryptedTo = spec.OFTP2.EERPPin
+		spec.OFTP2.FileEncryptionCertificate = spec.OFTP2.EERPCertificate
+		return spec
+	}
+	if spec := encrypted(); !spec.OFTP2.Valid(source) {
+		t.Fatal("an encrypted request to the EERP certificate is refused")
+	}
+	for name, change := range map[string]func(*OFTP2Definition){
+		"no reference":       func(d *OFTP2Definition) { d.FileEncryptionCertificate = "" },
+		"reference only":     func(d *OFTP2Definition) { d.ReceiverContract.EncryptedTo = "" },
+		"CA reference":       func(d *OFTP2Definition) { d.FileEncryptionCertificate = d.Destination.CAFile },
+		"password reference": func(d *OFTP2Definition) { d.FileEncryptionCertificate = d.StationPassword },
+		"CA pin":             func(d *OFTP2Definition) { d.ReceiverContract.EncryptedTo = d.Destination.CASHA256 },
+		"3DES suite":         func(d *OFTP2Definition) { d.CipherSuite = secure.OFTPSuite3DESSHA256 },
+		"bad pin":            func(d *OFTP2Definition) { d.ReceiverContract.EncryptedTo = "x" },
+	} {
+		spec := encrypted()
+		change(spec.OFTP2)
+		if spec.OFTP2.Valid(source) {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	spec := encrypted()
+	spec.OFTP2.ReceiverContract.Payload = oftp2CompressedPayload
+	spec.OFTP2.ReceiverContract.SignedBy = strings.Repeat("d", 64)
+	spec.OFTP2.FileSigningCertificate, spec.OFTP2.FileSigningKey = "/private/sign.der", "/private/sign.p8"
+	if !spec.OFTP2.Valid(source) {
+		t.Fatal("signed, compressed and encrypted is refused")
+	}
+	if f := spec.OFTP2.sfid(source, 5000); f.Security != 3 || f.Compression != 1 || f.Envelope != 1 || f.FileSize != 5 {
+		t.Fatalf("sfid %+v", f)
+	}
+	trust := &oftp2Trust{envelopeSize: 5000, envelopeSHA256: strings.Repeat("f", 64), encryptedFile: true, fileHash: []byte{1}}
+	receipt := map[string]any{}
+	json.Unmarshal(oftp2Receipt(spec, trust.outcome([]byte("E"), false), false), &receipt)
+	if receipt["encrypted_sha256"] != trust.envelopeSHA256 || receipt["encrypted_size_bytes"] != float64(5000) ||
+		receipt["compressed_sha256"] != nil || receipt["signed_sha256"] != nil {
+		t.Fatalf("receipt %v", receipt)
+	}
+}

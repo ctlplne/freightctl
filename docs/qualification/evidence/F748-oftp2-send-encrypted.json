@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F748",
+  "observed_at": "2026-12-17",
+  "base_candidate": "d931623",
+  "qualification_claim": false,
+  "scope": "OFTP2 send of encrypted virtual files (P-OFTP2-SEND): a reviewed receiver contract may name encrypted_to_certificate_sha256 (AES suites 04/06); freightctl encrypts the file (after signing and/or compressing it when the contract says so, RFC 5024 §6.1 order) to the pinned partner certificate as DER CMS EnvelopedData (RFC 5024 §6.3) and sends SFIDSEC 01 or 03 with SFIDENV 1. The content key is random, so the envelope is sealed once per delivery before any connection and kept as its own custody object (migration 130: oftp2_prepared_files with RLS, an OFTP2FilePrepared event, a lease-bound guard, a constraint trigger requiring the exact envelope for publishing and success, retention and reconciliation coverage). New streaming writer internal/crypto SealCMSEnveloped.",
+  "first_failures": [
+    "None in the run: both encrypted steps passed against stock mendelson on the first attempt; the unit and store tests passed on their first run."
+  ],
+  "contract": "EnvelopedData version 0; one KeyTransRecipientInfo (issuerAndSerialNumber of the pinned certificate, rsaEncryption with NULL parameters, RSA PKCS#1 v1.5 wrapped key); encryptedContentInfo id-data, aes256-CBC with a random 16-octet IV, primitive [0] content with PKCS#7 padding; definite DER lengths throughout. Sealed once under the live staging lease (fence, owner, definition hash, source file and SHA-256, storage, recipient pin, size <= source + 256 KiB) and reused; publishing and success require it; the receipt names encrypted_size_bytes and encrypted_sha256 only, and file_hash equals encrypted_sha256 for suite 04.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 130 migrations; real custody and delivery engine; stock mendelson opensource OFTP2 1.1b53 receive role in a task-owned container over TLS 1.3, suite 04. No inference.",
+    "journey": "TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession PASS in 80.2 s with new step 3e: a 1,230,000-octet file sealed as a 1,230,563-octet EnvelopedData (mendelson logged 'Encryption (AES256-CBC)' and decrypted it with its station key) and a 2,040,000-octet file signed, compressed and encrypted into an 8,382-octet envelope (mendelson logged 'Encryption (AES256-CBC), Signature (SHA-256), Compression (ZLIB)', decrypted, uncompressed and verified the signature). Each delivery has exactly one prepared envelope whose SHA-256 is the receipt's encrypted_sha256 and file_hash; reconciliation reused it (identical offer refused as a duplicate, signed EERP accepted); mendelson holds exactly the accepted octets once. All earlier steps still pass.",
+    "log": {
+      "sha256": "44d8137c78f4214e4c463b413b6660c108e776eb953c8923cb383b465a8c39b8",
+      "bytes": 6353
+    },
+    "unit": "internal/crypto TestSealCMSEnvelopedOpensForThePinnedRecipientOnly (sizes 0 to 200,000 around block and buffer edges, both AES suites: strict DER, independently decrypted by digitorus/pkcs7 and by OpenCMSEnveloped, predicted size exact, a stranger cannot open it; 3DES, wrong pin, signing-only certificate and short or long sources refused). internal/delivery TestOFTP2EncryptedRequestAndReceipt (reference and pin together, AES suites only, distinct from CA/password/signing; SFIDSEC 03 with compression; receipt names only the sealed envelope). web outbound-approvals test: encryption decoded and shown; CA pin, 3DES suite and malformed pin refused.",
+    "affected": "gofmt and go vet clean; internal/crypto, internal/delivery unit tests pass; store migration/RLS/retention tests and custody/api retention and reconciliation tests pass with migration 130; web typecheck, 342 tests and build pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Encryption uses RSA PKCS#1 v1.5 key transport as RFC 5024 names it (no RSA-OAEP option); 3DES suites are not offered for sending. A partner that cannot decrypt answers with a NERP, exercised only for signatures (F740). No publication, deployment or inference."
+}

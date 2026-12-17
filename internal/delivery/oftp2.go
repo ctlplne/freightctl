@@ -35,6 +35,11 @@ func (d *OFTP2Definition) compressed() bool {
 // carrying the file, RFC 5024 §6.2).
 func (d *OFTP2Definition) signed() bool { return d.ReceiverContract.SignedBy != "" }
 
+// encrypted reports whether the receiver contract names the partner
+// certificate each file is encrypted to (SFIDSEC 01 or 03, SFIDENV 1: CMS
+// EnvelopedData, RFC 5024 §6.3), the outermost layer.
+func (d *OFTP2Definition) encrypted() bool { return d.ReceiverContract.EncryptedTo != "" }
+
 // OFTP2Request is what an operator asks for: the partner station's pinned
 // TLS endpoint and EERP certificate, both OFTP codes, this station's
 // password by reference, the virtual file name and the cipher suite whose
@@ -61,6 +66,10 @@ type OFTP2Request struct {
 	// PKCS#8 key, by reference.
 	FileSigningCertificate string `json:"file_signing_certificate_reference,omitempty"`
 	FileSigningKey         string `json:"file_signing_key_reference,omitempty"`
+	// Encrypted contract only: the partner certificate (DER) files are
+	// encrypted to, by reference; its SHA-256 is the contract's
+	// encrypted_to_certificate_sha256.
+	FileEncryptionCertificate string `json:"file_encryption_certificate_reference,omitempty"`
 }
 
 // OFTP2Definition is the distinct schema13 profile: one accepted file sent
@@ -101,7 +110,23 @@ func (r *OFTP2Request) Valid() bool {
 		secure.ValidAS2CertificateReference(r.EERPCertificate) && dispatchHashPattern.MatchString(r.EERPPin) &&
 		r.StationPassword != r.EERPCertificate && r.StationPassword != r.Destination.CAFile && r.EERPCertificate != r.Destination.CAFile &&
 		r.EERPPin != r.Destination.CASHA256 && oftp.ValidString(r.Dataset, 26) && validOFTP2Description(r.Description) &&
-		secure.OFTPFileHash(r.CipherSuite) != nil && validOFTP2Contract(r.ReceiverContract) && r.validSigning()
+		secure.OFTPFileHash(r.CipherSuite) != nil && validOFTP2Contract(r.ReceiverContract) && r.validSigning() && r.validEncryption()
+}
+
+// validEncryption: the partner certificate reference exactly when the
+// contract names its pin, distinct from this station's password, the CA
+// and the signing identity (it may be the EERP certificate: one partner key
+// may both sign EERPs and decrypt files), and an AES suite (04 or 06).
+func (r *OFTP2Request) validEncryption() bool {
+	c := r.ReceiverContract
+	if c.EncryptedTo == "" {
+		return r.FileEncryptionCertificate == ""
+	}
+	ref := r.FileEncryptionCertificate
+	return secure.ValidAS2CertificateReference(ref) && dispatchHashPattern.MatchString(c.EncryptedTo) &&
+		ref != r.StationPassword && ref != r.Destination.CAFile && ref != r.FileSigningCertificate && ref != r.FileSigningKey &&
+		c.EncryptedTo != r.Destination.CASHA256 && c.EncryptedTo != c.SignedBy &&
+		(r.CipherSuite == secure.OFTPSuiteAESSHA256 || r.CipherSuite == secure.OFTPSuiteAESSHA512)
 }
 
 // validSigning: both signing references exactly when the contract names a
@@ -151,6 +176,9 @@ func (d *OFTP2Definition) sfid(source store.File, envelope int64) *oftp.SFID {
 	if d.signed() {
 		f.FileSize, f.Security, f.Envelope = (envelope+1023)/1024, 2, 1
 	}
+	if d.encrypted() {
+		f.FileSize, f.Security, f.Envelope = (envelope+1023)/1024, f.Security|1, 1
+	}
 	return f
 }
 
@@ -186,6 +214,9 @@ type oftp2Outcome struct {
 	// Signed contract: the signed envelope that travelled.
 	SignedSize   int64  `json:"signed_size_bytes,omitempty"`
 	SignedSHA256 string `json:"signed_sha256,omitempty"`
+	// Encrypted contract: the sealed envelope that travelled.
+	EncryptedSize   int64  `json:"encrypted_size_bytes,omitempty"`
+	EncryptedSHA256 string `json:"encrypted_sha256,omitempty"`
 }
 
 func oftp2Receipt(spec *Definition, o oftp2Outcome, reconciled bool) json.RawMessage {
@@ -195,6 +226,12 @@ func oftp2Receipt(spec *Definition, o oftp2Outcome, reconciled bool) json.RawMes
 		"cipher_suite": d.CipherSuite, "file_hash": o.FileHash, "eerp_sha256": o.EERP, "eerp_certificate_sha256": d.EERPPin,
 		"size_bytes": spec.Source.Size, "sha256": spec.Source.SHA256, "held_before_resend": o.Resent, "reconciled": reconciled,
 		"business_acceptance": "unknown"}
+	if d.encrypted() {
+		// The transmitted file is the sealed envelope, whatever is inside.
+		value["encrypted_size_bytes"], value["encrypted_sha256"] = o.EncryptedSize, o.EncryptedSHA256
+		result, _ := json.Marshal(value)
+		return result
+	}
 	if d.compressed() {
 		value["compressed_size_bytes"], value["compressed_sha256"] = o.EnvelopeSize, o.EnvelopeSHA256
 	}
@@ -231,12 +268,15 @@ type oftp2Trust struct {
 	envelopeSHA256 string
 	signedFile     bool
 	compressedFile bool
+	encryptedFile  bool
 }
 
 // outcome is the receipt's view of what travelled.
 func (t *oftp2Trust) outcome(eerp []byte, resent bool) oftp2Outcome {
 	o := oftp2Outcome{FileHash: hex.EncodeToString(t.fileHash), EERP: secure.Digest(eerp), Resent: resent}
 	switch {
+	case t.encryptedFile:
+		o.EncryptedSize, o.EncryptedSHA256 = t.envelopeSize, t.envelopeSHA256
 	case t.envelope != nil && t.signedFile && !t.compressedFile:
 		o.SignedSize, o.SignedSHA256 = t.envelopeSize, t.envelopeSHA256
 	case t.envelope != nil:
@@ -604,6 +644,19 @@ func (s *Service) workOFTP2(ctx context.Context, scope store.Scope, d *store.Del
 		return nil, err
 	}
 	defer trust.close()
+	if spec.OFTP2.encrypted() {
+		// Sealed once, before any connection; every attempt sends it.
+		sealed, prepared, perr := s.prepareOFTP2Envelope(ctx, scope, d, spec, trust, source, check)
+		if errors.Is(perr, secure.ErrOFTPTrust) {
+			return s.transition(ctx, scope, id, owner, fence, "blocked", observation("oftp2_trust_reference_changed"))
+		} else if perr != nil {
+			return s.transition(ctx, scope, id, owner, fence, "retry", observation("oftp2_encryption_preparation_unavailable"))
+		}
+		defer sealed.Close()
+		if err = trust.seal(sealed, prepared, spec.OFTP2.CipherSuite); err != nil {
+			return s.transition(ctx, scope, id, owner, fence, "retry", observation("oftp2_encryption_preparation_unavailable"))
+		}
+	}
 	if _, err = s.transition(ctx, scope, id, owner, fence, "publishing", observation("oftp2_send_intent_committed")); err != nil {
 		return nil, err
 	}
@@ -645,6 +698,22 @@ func (s *Service) observeOFTP2(ctx context.Context, scope store.Scope, d *store.
 		return nil, err
 	}
 	defer trust.close()
+	if spec.OFTP2.encrypted() {
+		// The envelope sealed before the first attempt: the only octets the
+		// partner can hold, and what its EERP must hash.
+		prepared, perr := s.oftp2Prepared(ctx, scope, d.ID)
+		if perr != nil {
+			return nil, perr
+		}
+		sealed, perr := s.openOFTP2Prepared(ctx, scope, d, spec, prepared)
+		if perr != nil {
+			return nil, perr
+		}
+		defer sealed.Close()
+		if err = trust.seal(sealed, prepared, spec.OFTP2.CipherSuite); err != nil {
+			return nil, err
+		}
+	}
 	verdict, eerp, err := s.keptOFTP2Verdict(ctx, scope, spec, trust)
 	if err != nil {
 		return nil, err

@@ -970,6 +970,30 @@ test("OFTP2 review decodes one exact virtual file and refuses weaker responses",
   both.effect.oftp2.receiver_contract.signed_by_certificate_sha256 =
     both.effect.oftp2.eerp_certificate_sha256;
   assert.throws(() => asDispatchDefinition(both));
+  // Encrypted to the partner's certificate (AES suites only), shown with
+  // its pin; a CA pin or a 3DES suite is refused.
+  const sealed = oftp2();
+  sealed.effect.oftp2.receiver_contract.encrypted_to_certificate_sha256 =
+    sealed.effect.oftp2.eerp_certificate_sha256;
+  assert.deepEqual(asDispatchDefinition(sealed), sealed);
+  const sealedHTML = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: asDispatchDefinition(sealed) }),
+  );
+  assert.ok(sealedHTML.includes("encrypted once (CMS EnvelopedData, AES-256)"));
+  for (const change of [
+    (d) =>
+      (d.effect.oftp2.receiver_contract.encrypted_to_certificate_sha256 =
+        d.effect.oftp2.ca_sha256),
+    (d) => (d.effect.oftp2.cipher_suite = 3),
+    (d) =>
+      (d.effect.oftp2.receiver_contract.encrypted_to_certificate_sha256 = "x"),
+  ]) {
+    const bad = oftp2();
+    bad.effect.oftp2.receiver_contract.encrypted_to_certificate_sha256 =
+      bad.effect.oftp2.eerp_certificate_sha256;
+    change(bad);
+    assert.throws(() => asDispatchDefinition(bad), String(change));
+  }
   const refused = [
     (d) => (d.schema_version = 12),
     (d) => (d.effect.final_path = "ORDERS.CSV|20261204|1530450043"),

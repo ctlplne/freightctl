@@ -510,6 +510,66 @@ func TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession(t *t
 	}
 	t.Logf("signed and compressed: %d octets sent in a %v-octet CMS envelope; mendelson verified it and holds the original once", len(both), r["compressed_size_bytes"])
 
+	// 3e. Encrypted (receiver contract names encrypted_to_certificate_sha256):
+	// freightctl seals the file once to mendelson's certificate as CMS
+	// EnvelopedData (AES-256-CBC, SFIDSEC 01, SFIDENV 1), keeps the sealed
+	// envelope in custody and sends exactly it. Mendelson decrypts and keeps
+	// exactly the accepted octets; its signed EERP hashes the envelope as it
+	// travelled. Then the same with all three services (signed, compressed,
+	// encrypted, SFIDSEC 03, SFIDCOMP 1).
+	for _, tc := range []struct {
+		name, dataset string
+		contract      store.OFTP2ReceiverContract
+		signs         bool
+		data          []byte
+	}{
+		{"encrypted", "SEALED.CSV", func() store.OFTP2ReceiverContract {
+			c := contract
+			c.EncryptedTo = secure.Digest(peer.signDER)
+			return c
+		}(), false,
+			bytes.Repeat([]byte("REMADV;7007;2026-12-04;EUR;4410.50;PAID\r\n"), 30000)},
+		{"signed, compressed and encrypted", "ALLTHREE.CSV", func() store.OFTP2ReceiverContract {
+			c := bothContract
+			c.EncryptedTo = secure.Digest(peer.signDER)
+			return c
+		}(), true, bytes.Repeat([]byte("ORDRSP;6006;2026-12-04;PART-0815;ACCEPTED;800;PCS\r\n"), 40000)},
+	} {
+		dx := create(tc.data, request(peer.address, func(r *delivery.OFTP2Request) {
+			r.Dataset, r.ReceiverContract, r.FileEncryptionCertificate = tc.dataset, tc.contract, eerpRef
+			if tc.signs {
+				r.FileSigningCertificate, r.FileSigningKey = senderCertRef, senderKeyRef
+			}
+		}))
+		approve(dx)
+		if worked, err = engine.Work(t.Context(), scope, dx.ID); err != nil || worked.State != "ambiguous" || code(worked) != "oftp2_eerp_pending" {
+			t.Fatalf("%s send: %+v %v", tc.name, worked, err)
+		}
+		settled, _ = settle(dx)
+		r = receiptOf(settled)
+		if r["file_hash"] != r["encrypted_sha256"] || r["sha256"] != secure.Digest(tc.data) || r["compressed_sha256"] != nil || r["signed_sha256"] != nil {
+			t.Fatalf("%s receipt: %s", tc.name, settled.Observation)
+		}
+		var prepared int
+		var preparedSHA string
+		ptx, err := consumer.DB.Begin(t.Context(), scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = ptx.Tx.QueryRow(t.Context(), `SELECT count(*),coalesce(max(sha256),'') FROM oftp2_prepared_files WHERE delivery_id=$1`, dx.ID).Scan(&prepared, &preparedSHA)
+		ptx.Tx.Rollback(t.Context())
+		if err != nil || prepared != 1 || preparedSHA != r["encrypted_sha256"] {
+			t.Fatalf("%s: %d prepared envelopes (%s) %v", tc.name, prepared, preparedSHA, err)
+		}
+		exactlyOnce(tc.data)
+		logged, _ := oftp2Docker("exec", peer.container, "sh", "-c", "grep -ih '"+tc.dataset+"' /opt/oftp2/log/*/oftp2.log | grep -i 'encrypt\\|decrypt\\|signature\\|compress'")
+		t.Logf("mendelson on %s:\n%s", tc.dataset, logged)
+		if !strings.Contains(strings.ToLower(string(logged)), "decrypt") {
+			t.Fatalf("mendelson did not report decrypting %s", tc.dataset)
+		}
+		t.Logf("%s: %d octets sent in a %v-octet sealed CMS EnvelopedData; mendelson decrypted it and holds the original once", tc.name, len(tc.data), r["encrypted_size_bytes"])
+	}
+
 	// 3d. Signed with a key mendelson was never given: it cannot verify the
 	// signature and answers with a negative end-to-end response (NERP),
 	// which freightctl keeps and reports; nothing claims delivery.
