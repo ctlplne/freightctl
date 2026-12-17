@@ -147,7 +147,7 @@ func (q *scripted) expect(typ byte, diag Diagnostic) *FPDU {
 func start(t *testing.T, r Receiver) (*scripted, chan error) {
 	server, client := net.Pipe()
 	done := make(chan error, 1)
-	go func() { done <- Serve(context.Background(), server, testConfig(r)); server.Close() }()
+	go func(server net.Conn) { done <- Serve(context.Background(), server, testConfig(r)); server.Close() }(server)
 	t.Cleanup(func() { client.Close() })
 	return &scripted{t: t, conn: client}, done
 }
@@ -303,7 +303,7 @@ func TestInitiatorWritesToResponder(t *testing.T) {
 	r := &memReceiver{}
 	server, client := tcpPair(t)
 	done := make(chan error, 1)
-	go func() { done <- Serve(context.Background(), server, testConfig(r)); server.Close() }()
+	go func(server net.Conn) { done <- Serve(context.Background(), server, testConfig(r)); server.Close() }(server)
 	defer client.Close()
 	data := bytes.Repeat([]byte("0123456789abcdef"), 300*1024/16+7)
 	cfg := InitiatorConfig{RequesterID: "FREIGHTC", ServerID: "srv", Password: []byte("sesame12"), SyncIntervalKB: 64, SyncWindow: 2, Preconnect: true, Timeout: 5 * time.Second}
@@ -323,7 +323,7 @@ func TestInitiatorWritesToResponder(t *testing.T) {
 
 	// Refusals are reported with the stage and diagnostic, before data.
 	server, client = tcpPair(t)
-	go func() { done <- Serve(context.Background(), server, testConfig(r)); server.Close() }()
+	go func(server net.Conn) { done <- Serve(context.Background(), server, testConfig(r)); server.Close() }(server)
 	res, err = Send(context.Background(), client, cfg, OutboundFile{FileName: "refuse.bin", TransferID: 43, Created: "261217120000",
 		ArticleLength: 4096, Size: 10, Open: func(int64) io.Reader { return bytes.NewReader(make([]byte, 10)) }})
 	client.Close()
@@ -332,7 +332,7 @@ func TestInitiatorWritesToResponder(t *testing.T) {
 	}
 	<-done
 	server, client = tcpPair(t)
-	go func() { done <- Serve(context.Background(), server, testConfig(r)); server.Close() }()
+	go func(server net.Conn) { done <- Serve(context.Background(), server, testConfig(r)); server.Close() }(server)
 	bad := cfg
 	bad.Password = []byte("nope")
 	res, err = Send(context.Background(), client, bad, OutboundFile{FileName: "x.bin", TransferID: 44, Created: "261217120000",
@@ -506,7 +506,7 @@ func TestResponderResumesARestartedTransferAndResynchronises(t *testing.T) {
 	cfg := testConfig(&resumingReceiver{t: held})
 	cfg.Restart = true
 	done := make(chan error, 1)
-	go func() { done <- Serve(context.Background(), server, cfg); server.Close() }()
+	go func(server net.Conn) { done <- Serve(context.Background(), server, cfg); server.Close() }(server)
 	q := &scripted{t: t, conn: client}
 	defer client.Close()
 	connect(q, "sesame12")
@@ -561,7 +561,7 @@ func TestResponderResumesARestartedTransferAndResynchronises(t *testing.T) {
 	server, client = tcpPair(t)
 	cfg = testConfig(&resumingReceiver{t: held})
 	cfg.Restart = true
-	go func() { done <- Serve(context.Background(), server, cfg); server.Close() }()
+	go func(server net.Conn) { done <- Serve(context.Background(), server, cfg); server.Close() }(server)
 	q = &scripted{t: t, conn: client}
 	connect(q, "sesame12")
 	q.expect(ACONNECT, Success)
@@ -614,7 +614,7 @@ func TestReadFromResponderServingAnOutbox(t *testing.T) {
 	read := func(name string) (*ReadResult, *memSink, error) {
 		server, client := tcpPair(t)
 		done := make(chan error, 1)
-		go func() { done <- Serve(context.Background(), server, cfg); server.Close() }()
+		go func(server net.Conn) { done <- Serve(context.Background(), server, cfg); server.Close() }(server)
 		defer client.Close()
 		sink := &memSink{}
 		r, err := Read(context.Background(), client, InitiatorConfig{RequesterID: "FREIGHTC", ServerID: "srv", Password: []byte("sesame12"),
@@ -658,7 +658,7 @@ func TestResponderTakesMessagesWholeOrInSegments(t *testing.T) {
 	run := func(steps func(q *scripted)) {
 		server, client := tcpPair(t)
 		done := make(chan error, 1)
-		go func() { done <- Serve(context.Background(), server, cfg); server.Close() }()
+		go func(server net.Conn) { done <- Serve(context.Background(), server, cfg); server.Close() }(server)
 		q := &scripted{t: t, conn: client}
 		connect(q, "sesame12")
 		q.expect(ACONNECT, Success)
