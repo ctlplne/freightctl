@@ -17,7 +17,7 @@
       "bytes": 547
     },
     "unit": "internal/oftp TestInitiatorResumesWhereTheResponderHoldsTheFile.",
-    "affected": "gofmt and go vet clean; internal/oftp and internal/delivery unit tests pass. The stock mendelson delivery journey was not rerun (disk pressure); mendelson offers no restart, so its sessions are unchanged. Broad suites deferred to FINISH under S003."
+    "affected": "gofmt and go vet clean; internal/oftp and internal/delivery unit tests pass. With restart now offered on every send, TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession against stock mendelson 1.1b53 passed again unchanged (mendelson offers no restart, so its sessions are as before, including the cut-session step and NERP 31), in the same run as the restart journey (log sha256 7bc0b7b489bc110013a30cc4000f399e45939c4fa13d5b29989983e53f721145). Broad suites deferred to FINISH under S003."
   },
   "limits": "Proven freightctl to freightctl only: no stock OFTP2 station that resumes was available (stock mendelson resends only as a new transaction). Restart uses the octets the earlier attempt sent as an upper bound; the partner decides what it holds. No publication, deployment or inference."
 }
