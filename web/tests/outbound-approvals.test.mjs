@@ -954,6 +954,22 @@ test("OFTP2 review decodes one exact virtual file and refuses weaker responses",
   );
   assert.ok(!quietHTML.includes("described as"));
   assert.ok(quietHTML.includes("<code>06</code> (SHA-512)"));
+  // Signed, then compressed (RFC 5024 §6.1): both are shown.
+  const both = oftp2();
+  both.effect.oftp2.receiver_contract.payload =
+    "cms-zlib-decompressed-exact-octets";
+  both.effect.oftp2.receiver_contract.signed_by_certificate_sha256 = "d".repeat(
+    64,
+  );
+  assert.deepEqual(asDispatchDefinition(both), both);
+  const bothHTML = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: asDispatchDefinition(both) }),
+  );
+  assert.ok(bothHTML.includes("sent ZLIB-compressed in a CMS envelope"));
+  assert.ok(bothHTML.includes("each file signed (CMS) with the certificate"));
+  both.effect.oftp2.receiver_contract.signed_by_certificate_sha256 =
+    both.effect.oftp2.eerp_certificate_sha256;
+  assert.throws(() => asDispatchDefinition(both));
   const refused = [
     (d) => (d.schema_version = 12),
     (d) => (d.effect.final_path = "ORDERS.CSV|20261204|1530450043"),

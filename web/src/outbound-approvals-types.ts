@@ -1948,8 +1948,7 @@ function oftp2Effect(o: Record<string, unknown>): DispatchEffect {
   ]);
   if (
     signedBy !== undefined &&
-    (c.payload !== "unstructured-exact-octets" ||
-      signedBy === hash(m, "eerp_certificate_sha256") ||
+    (signedBy === hash(m, "eerp_certificate_sha256") ||
       signedBy === hash(m, "ca_sha256"))
   )
     bad();

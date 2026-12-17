@@ -78,9 +78,9 @@ type OFTP2Definition struct {
 func validOFTP2Contract(c store.OFTP2ReceiverContract) bool {
 	return c.Schema == 1 && dispatchHashPattern.MatchString(c.DocumentSHA256) && c.Response == "signed-eerp" &&
 		c.Duplicates == "virtual-file-identity" && (c.Payload == "unstructured-exact-octets" || c.Payload == oftp2CompressedPayload) &&
-		// A signed file is sent uncompressed (signing and compressing
-		// together is not offered yet).
-		(c.SignedBy == "" || dispatchHashPattern.MatchString(c.SignedBy) && c.Payload == "unstructured-exact-octets")
+		// A signed file may also be compressed: signed first, then the
+		// signed envelope compressed (RFC 5024 §6.1 order).
+		(c.SignedBy == "" || dispatchHashPattern.MatchString(c.SignedBy))
 }
 
 func validOFTP2Description(s string) bool {
@@ -198,7 +198,7 @@ func oftp2Receipt(spec *Definition, o oftp2Outcome, reconciled bool) json.RawMes
 	if d.compressed() {
 		value["compressed_size_bytes"], value["compressed_sha256"] = o.EnvelopeSize, o.EnvelopeSHA256
 	}
-	if d.signed() {
+	if d.signed() && !d.compressed() {
 		value["signed_size_bytes"], value["signed_sha256"] = o.SignedSize, o.SignedSHA256
 	}
 	result, _ := json.Marshal(value)
@@ -230,13 +230,14 @@ type oftp2Trust struct {
 	envelopeSize   int64
 	envelopeSHA256 string
 	signedFile     bool
+	compressedFile bool
 }
 
 // outcome is the receipt's view of what travelled.
 func (t *oftp2Trust) outcome(eerp []byte, resent bool) oftp2Outcome {
 	o := oftp2Outcome{FileHash: hex.EncodeToString(t.fileHash), EERP: secure.Digest(eerp), Resent: resent}
 	switch {
-	case t.envelope != nil && t.signedFile:
+	case t.envelope != nil && t.signedFile && !t.compressedFile:
 		o.SignedSize, o.SignedSHA256 = t.envelopeSize, t.envelopeSHA256
 	case t.envelope != nil:
 		o.EnvelopeSize, o.EnvelopeSHA256 = t.envelopeSize, t.envelopeSHA256
@@ -272,18 +273,11 @@ func loadOFTP2Trust(spec *Definition, source io.ReaderAt) (*oftp2Trust, error) {
 	trust := &oftp2Trust{password: password, eerp: eerp}
 	h := secure.OFTPFileHash(d.CipherSuite)
 	section := func() io.Reader { return io.NewSectionReader(source, 0, spec.Source.Size) }
-	switch {
-	case d.compressed():
-		layout, merr := secure.MeasureCMSCompressed(section())
-		if merr != nil {
-			password.Close()
-			return nil, merr
-		}
-		trust.envelope = func(r io.Reader) io.ReadCloser { return secure.CMSCompressedReader(r, layout) }
-		trust.envelopeSize = layout.Size
-	case d.signed():
-		// Sign with this station's key; the certificate must be the one
-		// the reviewed contract names.
+	// A signed file: sign with this station's key; the certificate must be
+	// the one the reviewed contract names. The signed envelope is
+	// deterministic, so it can be rebuilt for every use.
+	var signed *secure.CMSSignedLayout
+	if d.signed() {
 		certificate, cerr := secure.ReadOFTPCertificate(d.FileSigningCertificate, d.ReceiverContract.SignedBy)
 		if cerr != nil {
 			password.Close()
@@ -294,14 +288,36 @@ func loadOFTP2Trust(spec *Definition, source io.ReaderAt) (*oftp2Trust, error) {
 			password.Close()
 			return nil, secure.ErrOFTPTrust
 		}
-		layout, lerr := secure.PrepareCMSSigned(section(), spec.Source.Size, d.CipherSuite, certificate, key.Bytes, d.ReceiverContract.SignedBy, time.Now())
+		var lerr error
+		signed, lerr = secure.PrepareCMSSigned(section(), spec.Source.Size, d.CipherSuite, certificate, key.Bytes, d.ReceiverContract.SignedBy, time.Now())
 		key.Close()
 		if lerr != nil {
 			password.Close()
 			return nil, lerr
 		}
-		trust.envelope = func(r io.Reader) io.ReadCloser { return io.NopCloser(layout.Reader(r)) }
-		trust.envelopeSize, trust.signedFile = layout.Size, true
+	}
+	switch {
+	case d.compressed() && signed != nil:
+		// Signed, then compressed (RFC 5024 §6.1): CompressedData around
+		// the SignedData around the file.
+		layout, merr := secure.MeasureCMSCompressed(signed.Reader(section()))
+		if merr != nil {
+			password.Close()
+			return nil, merr
+		}
+		trust.envelope = func(r io.Reader) io.ReadCloser { return secure.CMSCompressedReader(signed.Reader(r), layout) }
+		trust.envelopeSize, trust.signedFile, trust.compressedFile = layout.Size, true, true
+	case d.compressed():
+		layout, merr := secure.MeasureCMSCompressed(section())
+		if merr != nil {
+			password.Close()
+			return nil, merr
+		}
+		trust.envelope = func(r io.Reader) io.ReadCloser { return secure.CMSCompressedReader(r, layout) }
+		trust.envelopeSize = layout.Size
+	case signed != nil:
+		trust.envelope = func(r io.Reader) io.ReadCloser { return io.NopCloser(signed.Reader(r)) }
+		trust.envelopeSize, trust.signedFile = signed.Size, true
 	}
 	if trust.envelope != nil {
 		envelope := trust.envelope(section())

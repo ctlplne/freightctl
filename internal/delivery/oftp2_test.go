@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -299,5 +300,60 @@ func TestOFTP2KeepsOnlyResponsesForThisStationFromThisPartner(t *testing.T) {
 		if r := oftp2Response(spec, raw); r != nil {
 			t.Errorf("%s: kept %+v", name, r)
 		}
+	}
+}
+
+// A signed and compressed send is CompressedData around SignedData around
+// the accepted octets (RFC 5024 §6.1: sign, then compress); the SFID says
+// both, the signed EERP hashes the outer envelope, and the receipt names
+// the compressed envelope only.
+func TestOFTP2SignedAndCompressedEnvelope(t *testing.T) {
+	content := bytes.Repeat([]byte("DESADV;9119;PALLET-42;600;PCS\r\n"), 4000)
+	source := store.File{ID: "4b0a8c55-0000-4000-8000-000000000002", Size: int64(len(content)), SHA256: secure.Digest(content)}
+	partner, signer := newEERPFixture(t), newEERPFixture(t)
+	spec := oftp2Spec(t, source)
+	dir := t.TempDir()
+	spec.OFTP2.CipherSuite, spec.OFTP2.EERPPin = secure.OFTPSuiteAESSHA256, partner.pin
+	spec.OFTP2.ReceiverContract.Payload, spec.OFTP2.ReceiverContract.SignedBy = oftp2CompressedPayload, signer.pin
+	spec.OFTP2.StationPassword, spec.OFTP2.EERPCertificate = filepath.Join(dir, "station.password"), filepath.Join(dir, "eerp.der")
+	spec.OFTP2.FileSigningCertificate, spec.OFTP2.FileSigningKey = filepath.Join(dir, "sign.der"), filepath.Join(dir, "sign.p8")
+	for path, data := range map[string][]byte{spec.OFTP2.StationPassword: []byte("STATION1\n"), spec.OFTP2.EERPCertificate: partner.cert,
+		spec.OFTP2.FileSigningCertificate: signer.cert, spec.OFTP2.FileSigningKey: signer.key} {
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !spec.OFTP2.Valid(source) {
+		t.Fatal("a signed and compressed request is refused")
+	}
+	trust, err := loadOFTP2Trust(spec, bytes.NewReader(content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer trust.close()
+	first, _ := io.ReadAll(trust.envelope(bytes.NewReader(content)))
+	again, _ := io.ReadAll(trust.envelope(bytes.NewReader(content)))
+	if !bytes.Equal(first, again) || int64(len(first)) != trust.envelopeSize || secure.Digest(first) != trust.envelopeSHA256 ||
+		hex.EncodeToString(trust.fileHash) != trust.envelopeSHA256 || len(first) >= len(content)/10 {
+		t.Fatalf("envelope %d octets (announced %d), repeatable %v", len(first), trust.envelopeSize, bytes.Equal(first, again))
+	}
+	inner, err := secure.OpenCMSCompressed(bytes.NewReader(first))
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := secure.OpenCMSSigned(inner, secure.OFTPSuiteAESSHA256, signer.cert, signer.pin, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(original); err != nil || !bytes.Equal(got, content) {
+		t.Fatalf("unpacked %d octets: %v", len(got), err)
+	}
+	if f := spec.OFTP2.sfid(source, trust.envelopeSize); f.Security != 2 || f.Compression != 1 || f.Envelope != 1 || f.FileSize != (trust.envelopeSize+1023)/1024 {
+		t.Fatalf("sfid %+v", f)
+	}
+	receipt := map[string]any{}
+	json.Unmarshal(oftp2Receipt(spec, trust.outcome([]byte("E"), false), false), &receipt)
+	if receipt["compressed_sha256"] != trust.envelopeSHA256 || receipt["signed_sha256"] != nil {
+		t.Fatalf("receipt %v", receipt)
 	}
 }

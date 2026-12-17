@@ -1317,7 +1317,8 @@
         "docs/qualification/evidence/F743-oftp2-receive-restart.json",
         "docs/qualification/evidence/F744-oftp2-send-restart.json",
         "docs/qualification/evidence/F745-oftp2-receive-records.json",
-        "docs/qualification/evidence/F746-oftp2-receive-layered.json"
+        "docs/qualification/evidence/F746-oftp2-receive-layered.json",
+        "docs/qualification/evidence/F747-oftp2-send-signed-compressed.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1559,7 +1560,8 @@
         "Restart with a stock sender (2026-12-16): stock mendelson 1.1b53, cut after 2 MiB by a TCP proxy while freightctl offered restart, did not reconnect within 6 minutes; its release notes describe only manual resend as a new transaction, so a stock station with automatic restart is needed to prove F743 against an independent sender.",
         "F744 adds OFTP2 send restart: freightctl offers SSIDREST, and reconciliation after a cut attempt resumes from the octets it sent where the partner agrees; freightctl to freightctl a cut 2 MB file resumed and was proven by the signed EERP. A stock station that resumes is still needed for an independent proof.",
         "F745 receives OFTP2 F and V record files without file services: records kept (F back to back, V in the RFC 5024 §6.5 length-prefixed form), exact record counts checked (migration 126). Stock mendelson's F file arrived exactly; its V file announced 0 records for one record and was refused with EFNA 10 (§5.3.8 requires the exact count). Enveloped F/V, F/V restart and sending F/V remain.",
-        "F746 receives OFTP2 files with layered file services (sign, compress, encrypt in RFC 5024 §6.1 order, opened outermost first; migration 128). Stock mendelson's signed+compressed, signed+encrypted, signed+compressed+encrypted and compressed+encrypted files all arrived exactly with verified signed EERPs. Sending layered or encrypted files remains."
+        "F746 receives OFTP2 files with layered file services (sign, compress, encrypt in RFC 5024 §6.1 order, opened outermost first; migration 128). Stock mendelson's signed+compressed, signed+encrypted, signed+compressed+encrypted and compressed+encrypted files all arrived exactly with verified signed EERPs. Sending layered or encrypted files remains.",
+        "F747 sends OFTP2 files both signed and compressed (signed first, RFC 5024 §6.1; migration 129); stock mendelson uncompressed, verified the signature and kept the exact octets once. Encrypted sending remains."
       ],
       "current_item": {
         "id": "F425",

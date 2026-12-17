@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F747](docs/qualification/evidence/F747-oftp2-send-signed-compressed.json)
+seals the letter, then vacuum-packs it: an OFTP2 file can now leave signed
+and compressed at once, and a stock receiver unpacked it and checked the
+seal.
+
 [F746](docs/qualification/evidence/F746-oftp2-receive-layered.json) opens
 boxes inside boxes: an OFTP2 file that is signed, compressed and encrypted
 at once is decrypted, unpacked and its signature checked, in that order,

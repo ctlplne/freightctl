@@ -76,8 +76,8 @@ Create it with `freightctl delivery-create --request-file <file>`.
 - `eerp_certificate_reference` is the partner's EERP signing certificate
   (DER), compared to `eerp_certificate_sha256` before anything is sent.
 - `cipher_suite` is 3 or 4 (SHA-256) or 5 or 6 (SHA-512): it names the hash
-  the signed EERP must carry. The file itself is sent unencrypted and
-  unsigned inside TLS 1.3 (see Limits).
+  the signed EERP must carry. The file itself is sent unencrypted inside
+  TLS 1.3 (see Limits), signed and/or compressed when the contract says so.
 - `receiver_contract.payload` is `unstructured-exact-octets` (the accepted
   octets as they are) or `cms-zlib-decompressed-exact-octets`: freightctl
   then sends them ZLIB-compressed in a DER CMS CompressedData envelope
@@ -90,8 +90,8 @@ Create it with `freightctl delivery-create --request-file <file>`.
   custody without keeping a packed copy, and every attempt offers the
   same octets. The signed EERP then hashes the envelope as it travelled
   (§5.3.13).
-- `receiver_contract.signed_by_certificate_sha256` (optional, with the
-  uncompressed payload only) makes freightctl sign each file: a DER CMS
+- `receiver_contract.signed_by_certificate_sha256` (optional) makes
+  freightctl sign each file: a DER CMS
   SignedData carrying the octets (SFIDSEC 02, SFIDENV 1, RFC 5024 §6.2),
   RSA PKCS#1 v1.5 with the suite's digest over signed attributes (content
   type and message digest, no signing time), the certificate included.
@@ -101,7 +101,11 @@ Create it with `freightctl delivery-create --request-file <file>`.
   signer, and must differ from every other reference. Like sealing each
   letter with the company stamp the partner already holds a copy of. The
   envelope is deterministic too, so it is built from custody for each
-  attempt, and the reviewer sees the signer pin in the contract.
+  attempt, and the reviewer sees the signer pin in the contract. With the
+  compressed payload as well (migration 129), the file is signed first and
+  the signed envelope then compressed, the order RFC 5024 §6.1 fixes: seal
+  the letter, then vacuum-pack it. The SFID says both (SFIDSEC 02,
+  SFIDCOMP 1) and the transmitted file is the compressed envelope.
 
 When the delivery is created, freightctl mints the virtual file's date
 (`CCYYMMDD`, UTC) and time stamp (`HHMMSS` plus a random 4-digit counter,
@@ -198,7 +202,9 @@ required, reviewed part of the receiver contract.
 Under the compressed contract the receipt adds `compressed_size_bytes` and
 `compressed_sha256` (the envelope that travelled), and for suites 03/04
 `file_hash` is that envelope's SHA-256; under the signed contract it adds
-`signed_size_bytes` and `signed_sha256` in the same way. `sha256` and
+`signed_size_bytes` and `signed_sha256` in the same way. A file both
+signed and compressed names only the compressed envelope (the outer one,
+what travelled and what the EERP hashes). `sha256` and
 `size_bytes` still name the accepted octets.
 
 The receipt means the partner's station received exactly these octets as

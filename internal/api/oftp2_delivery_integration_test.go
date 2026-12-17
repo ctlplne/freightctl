@@ -481,6 +481,35 @@ func TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession(t *t
 	}
 	t.Logf("signed: %d octets sent in a %v-octet CMS SignedData; mendelson verified it and holds the original once", len(sealed), r["signed_size_bytes"])
 
+	// 3c'. Signed and compressed (both in the contract): signed first, then
+	// the signed envelope compressed (RFC 5024 §6.1), sent as SFIDSEC 02,
+	// SFIDCOMP 1, SFIDENV 1. Mendelson unpacks, verifies the signature and
+	// keeps exactly the accepted octets; its signed EERP hashes the
+	// compressed envelope as it travelled.
+	bothContract := signedContract
+	bothContract.Payload = "cms-zlib-decompressed-exact-octets"
+	both := bytes.Repeat([]byte("DESADV;9119;2026-12-04;PALLET-42;PART-0815;600;PCS\r\n"), 50000)
+	d3cc := create(both, request(peer.address, func(r *delivery.OFTP2Request) {
+		r.Dataset, r.ReceiverContract = "SIGNPACK.CSV", bothContract
+		r.FileSigningCertificate, r.FileSigningKey = senderCertRef, senderKeyRef
+	}))
+	approve(d3cc)
+	if worked, err = engine.Work(t.Context(), scope, d3cc.ID); err != nil || worked.State != "ambiguous" || code(worked) != "oftp2_eerp_pending" {
+		t.Fatalf("signed and compressed send: %+v %v", worked, err)
+	}
+	settled, _ = settle(d3cc)
+	if r = receiptOf(settled); r["file_hash"] != r["compressed_sha256"] || r["compressed_size_bytes"].(float64) >= float64(len(both)/10) ||
+		r["sha256"] != secure.Digest(both) || r["signed_sha256"] != nil {
+		t.Fatalf("signed and compressed receipt: %s", settled.Observation)
+	}
+	exactlyOnce(both)
+	verified, _ = oftp2Docker("exec", peer.container, "sh", "-c", "grep -ih 'SIGNPACK.CSV' /opt/oftp2/log/*/oftp2.log | grep -i 'signature\\|compress'")
+	t.Logf("mendelson on SIGNPACK.CSV:\n%s", verified)
+	if !strings.Contains(strings.ToLower(string(verified)), "verif") {
+		t.Fatal("mendelson did not report verifying the signature of the signed and compressed file")
+	}
+	t.Logf("signed and compressed: %d octets sent in a %v-octet CMS envelope; mendelson verified it and holds the original once", len(both), r["compressed_size_bytes"])
+
 	// 3d. Signed with a key mendelson was never given: it cannot verify the
 	// signature and answers with a negative end-to-end response (NERP),
 	// which freightctl keeps and reports; nothing claims delivery.

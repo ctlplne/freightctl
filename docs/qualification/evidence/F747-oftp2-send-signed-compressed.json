@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F747",
+  "observed_at": "2026-12-17",
+  "base_candidate": "bc1afb0",
+  "qualification_claim": false,
+  "scope": "OFTP2 send of virtual files both signed and compressed (P-OFTP2-SEND). A reviewed receiver contract may name both signed_by_certificate_sha256 and the cms-zlib-decompressed-exact-octets payload; freightctl signs first and compresses the signed envelope (RFC 5024 §6.1 order), sending SFIDSEC 02, SFIDCOMP 1, SFIDENV 1. Both layers are deterministic, so every attempt and restart rebuilds the same octets. Migration 129 lifts the definition guard's uncompressed-only rule for signed files; the web approvals parser accepts and shows both.",
+  "first_failures": [
+    "None in the run: the stock mendelson journey passed on its first attempt with the new step."
+  ],
+  "contract": "Contract signed_by + compressed payload: transmitted file = CMS CompressedData(ZLIB) around CMS SignedData (signer certificate pinned by the contract, no signing time) around the accepted octets. SFIDFSIZ from the outer envelope. The signed EERP must carry the suite's hash of the outer envelope; the success receipt names compressed_size_bytes and compressed_sha256 (file_hash equals compressed_sha256 for suites 03/04) and no signed_* fields.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 129 migrations; real custody and delivery engine; stock mendelson opensource OFTP2 1.1b53 receive role in a task-owned container over TLS 1.3, suite 04. No inference.",
+    "journey": "TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession PASS in 60.1 s with new step 3c': a 2,600,000-octet DESADV file sent as a 9,472-octet CMS envelope; mendelson logged 'Signature (SHA-256), Compression (ZLIB)', uncompressed it, verified the signature with the certificate it was given, removed it and holds exactly the accepted octets once; its signed EERP verified and the receipt's file_hash equals the compressed envelope's SHA-256. All earlier steps (wrong pin, duplicate refusal, SHA-512, compressed, signed, unverifiable signer NERP, cut session, replaced certificate, database refusals) still pass.",
+    "log": {
+      "sha256": "fd2688221d31c0bddf3fe7905255a7e576c8c86f50c00255725cf4b4e5585cd5",
+      "bytes": 3703
+    },
+    "unit": "internal/delivery TestOFTP2SignedAndCompressedEnvelope: request valid, envelope repeatable and of the announced size, fileHash = envelope SHA-256, unpacks with OpenCMSCompressed then OpenCMSSigned to the exact octets, SFID says both services, receipt names only the compressed envelope. web outbound-approvals test: both services decoded and shown; a signer equal to the EERP certificate refused.",
+    "affected": "gofmt and go vet clean; internal/delivery unit tests pass; store migration tests pass with migration 129; web typecheck, 342 tests and build pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Encrypted sending (CMS EnvelopedData, needing a sealed ciphertext so every attempt sends the same octets) is still not implemented. No publication, deployment or inference."
+}
