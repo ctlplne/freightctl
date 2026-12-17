@@ -784,6 +784,15 @@ test("AS4 review decodes one exact signed message and refuses weaker receipts", 
   };
   const d = as4();
   assert.deepEqual(asDispatchDefinition(d), d);
+  // The receipt posted back later (callback): decoded and shown.
+  const later = as4();
+  later.effect.as4.receiver_contract.receipt = "signed-nrr-callback";
+  assert.deepEqual(asDispatchDefinition(later), later);
+  assert.ok(
+    renderToStaticMarkup(
+      createElement(DispatchDetails, { d: asDispatchDefinition(later) }),
+    ).includes("posts that signed receipt back later"),
+  );
   // Signed, then encrypted to the partner's certificate: decoded and
   // shown; the signer's pin, or a pulled offer, cannot be the recipient.
   const sealed = as4();

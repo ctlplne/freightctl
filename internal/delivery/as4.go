@@ -82,8 +82,16 @@ const (
 	AS4PayloadGzip  = "gzip-decompressed-exact-bytes"
 )
 
+// The receiver contract's receipt promise: the signed receipt in the HTTP
+// response, or posted back afterwards (callback) to this station's AS4
+// receipt counter.
+const (
+	AS4ReceiptResponse = "signed-nrr-response"
+	AS4ReceiptCallback = "signed-nrr-callback"
+)
+
 func validAS4Contract(c store.AS4ReceiverContract) bool {
-	return c.Schema == 1 && dispatchHashPattern.MatchString(c.DocumentSHA256) && c.Receipt == "signed-nrr-response" &&
+	return c.Schema == 1 && dispatchHashPattern.MatchString(c.DocumentSHA256) && (c.Receipt == AS4ReceiptResponse || c.Receipt == AS4ReceiptCallback) &&
 		c.Duplicates == "duplicate-elimination" && (c.Payload == AS4PayloadExact || c.Payload == AS4PayloadGzip)
 }
 
@@ -92,6 +100,9 @@ func validAS4Contract(c store.AS4ReceiverContract) bool {
 // from the TLS CA; pushed only (an offered pull is never encrypted), and
 // the payload fits the encrypted bound (AES-GCM is sealed whole).
 func validAS4Encryption(c store.AS4ReceiverContract, d secure.AS4Destination, p *AS4PullOffer, k secure.AS4Keys, size int64) bool {
+	if c.Receipt == AS4ReceiptCallback && p != nil {
+		return false // an offered pull answers with its own receipt
+	}
 	if c.EncryptedTo == "" {
 		return k.EncryptionPin == ""
 	}
@@ -270,6 +281,9 @@ func as4Send(spec *Definition, source *os.File, check func() error) (*secure.AS4
 		payload.Close()
 		return nil, nil, err
 	}
+	if spec.AS4.ReceiverContract.Receipt == AS4ReceiptCallback {
+		send.ExpectCallback()
+	}
 	return send, payload, nil
 }
 
@@ -328,6 +342,10 @@ func (s *Service) workAS4(ctx context.Context, scope store.Scope, d *store.Deliv
 	receipt, err := send.Post(ctx)
 	var signal *secure.AS4ErrorSignal
 	switch {
+	case errors.Is(err, secure.ErrAS4ReceiptPending):
+		// Taken; the signed receipt is posted back to the receipt counter,
+		// which completes the delivery (AcceptAS4CallbackReceipt).
+		return ambiguous(as4ReceiptPending)
 	case errors.As(err, &signal):
 		return ambiguous("as4_receiver_error_signal")
 	case errors.Is(err, secure.ErrAS4Receipt):

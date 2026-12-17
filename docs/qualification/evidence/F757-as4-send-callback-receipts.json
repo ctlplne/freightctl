@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "F757",
+  "observed_at": "2026-12-17",
+  "base_candidate": "ed3ecd1",
+  "qualification_claim": false,
+  "scope": "AS4 send with asynchronous (callback) receipts (P-AS4-SEND): a reviewed receiver contract may promise the signed receipt posted back later (signed-nrr-callback, migration 136, push only). An empty 200/202 answer leaves the delivery ambiguous as as4_receipt_pending; the AS4 receipt counter (as4offer, new callback_receipts option, channel optional) finds the delivery waiting for exactly that message id, verifies the receipt against its pinned receiver certificate and signed references, and completes it.",
+  "first_failures": [
+    "Stock Holodeck B2B 8.1.1 as the receiver, with a P-Mode receipt reply pattern CALLBACK and a To URL, created and signed the receipt and logged 'is being sent', but never opened a connection to the callback URL, over TLS or plain HTTP, though curl from its container reached the same URL; no error was logged and no thread was in network code. The stock-peer step was therefore replaced with freightctl's own AS4 receiver posting callback receipts (whose posts stock Holodeck accepted in F724); the Holodeck finding is recorded as a limit."
+  ],
+  "contract": "Contract receipt signed-nrr-response | signed-nrr-callback (callback only without pull). Under callback: Post returns ErrAS4ReceiptPending for an empty 200/202 (anything else ErrAS4Receipt). AcceptAS4CallbackReceipt: the actor's delivery in ambiguous/as4_receipt_pending whose message id is the receipt's RefToMessageId, receipt verified with VerifyAS4Receipt over the re-prepared signed references, then succeeded with the ordinary AS4 receipt record. Otherwise EBMS:0101 and nothing changes.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 136 migrations; real custody and delivery engine; freightctl's AS4 receiver (as4recv) with receipt_callback behind a path-mapping front over TLS 1.3, and freightctl's AS4 receipt counter over TLS 1.3, both pinned by a task-owned CA. No inference.",
+    "journey": "TestAS4DeliveryStockHolodeckSignedReceiptDuplicateEliminationAndLostAnswer PASS in 134.7 s with new step 1e: a 1,000,000-octet file pushed under the callback contract was taken with an empty 202 (as4_receipt_pending); the receiver posted its signed receipt to the counter, which verified it and completed the delivery with the three signed references; a second receipt for the completed delivery changes nothing. All Holodeck steps still pass.",
+    "log": {
+      "sha256": "5819543233bfe81ca2ca26a80a2c71e7e2e474458b708750928371bfd1392315",
+      "bytes": 2457
+    },
+    "affected": "gofmt and go vet clean; internal/crypto, internal/delivery unit tests pass; store migration tests pass with migration 136; web typecheck, 342 tests and build pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "The posted-back receipt is proven with freightctl's own AS4 receiver as the partner, not a stock one: stock Holodeck 8.1.1 as receiver did not send its callback receipt in this setup. Pushed messages only. No publication, deployment or inference."
+}

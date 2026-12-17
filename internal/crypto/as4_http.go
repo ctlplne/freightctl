@@ -19,6 +19,10 @@ var (
 	// ErrAS4HTTPS means the exchange failed at the transport: no usable
 	// answer was read. After a request was sent its outcome is unknown.
 	ErrAS4HTTPS = errors.New("AS4 HTTPS exchange failed")
+	// ErrAS4ReceiptPending is a message the receiver took with an empty
+	// answer under a callback receipt agreement: its signed receipt comes
+	// later, posted to this station.
+	ErrAS4ReceiptPending = errors.New("AS4 receipt will be posted back")
 )
 
 // AS4Destination is one pinned HTTPS AS4 endpoint: a numeric address, the
@@ -75,7 +79,12 @@ type AS4Send struct {
 	check       func() error
 	now         time.Time
 	attempted   atomic.Bool
+	callback    bool
 }
+
+// ExpectCallback makes an empty 200 or 202 answer mean that the signed
+// receipt will be posted back later (ErrAS4ReceiptPending).
+func (s *AS4Send) ExpectCallback() { s.callback = true }
 
 // NewAS4Send reads the pinned references and signs the message. A changed
 // reference is ErrAS4Trust; nothing is sent.
@@ -227,6 +236,15 @@ func (s *AS4Send) Post(ctx context.Context) (*AS4Receipt, error) {
 		return nil, ErrAS4HTTPS
 	}
 	defer response.Body.Close()
+	if s.callback && (response.StatusCode == http.StatusOK || response.StatusCode == http.StatusAccepted) && source.read.Load() == size {
+		if empty, err := io.ReadAll(io.LimitReader(response.Body, 1)); err == nil && len(empty) == 0 {
+			if err = s.check(); err != nil {
+				return nil, err
+			}
+			return nil, ErrAS4ReceiptPending
+		}
+		return nil, ErrAS4Receipt // only the receipt itself may follow, by callback
+	}
 	types := response.Header.Values("Content-Type")
 	if (response.StatusCode != http.StatusOK && response.StatusCode != http.StatusInternalServerError) || source.read.Load() != size ||
 		len(types) != 1 || len(types[0]) > 4<<10 || len(response.Header.Values("Content-Encoding")) != 0 || response.ContentLength > MaxAS4Response {

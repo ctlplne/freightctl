@@ -185,8 +185,11 @@ export function DispatchDetails({
           )}{" "}
           Signer certificate SHA-256{" "}
           <code>{e.as4.signer_certificate_sha256}</code>, receipt signer
-          certificate SHA-256 <code>{e.as4.receiver_certificate_sha256}</code>.
-          Receiver contract SHA-256{" "}
+          certificate SHA-256 <code>{e.as4.receiver_certificate_sha256}</code>
+          {e.as4.receiver_contract.receipt === "signed-nrr-callback"
+            ? "; the partner posts that signed receipt back later to this station's AS4 receipt counter, and the delivery waits until it arrives"
+            : ""}
+          . Receiver contract SHA-256{" "}
           <code>{e.as4.receiver_contract.document_sha256}</code>.
         </p>
       ) : null}

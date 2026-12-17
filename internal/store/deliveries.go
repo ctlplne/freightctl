@@ -175,6 +175,20 @@ func (t *Transaction) DeliveryReceipt(ctx context.Context, key, meaning string, 
 	return err
 }
 
+// AS4CallbackPending finds this actor's pushed AS4 delivery waiting for
+// the receipt of one message to be posted back (callback agreement).
+func (t *Transaction) AS4CallbackPending(ctx context.Context, messageID string) (string, error) {
+	var id string
+	err := t.Tx.QueryRow(ctx, `SELECT delivery_id::text FROM delivery_intents
+		WHERE actor_id=$1 AND state='ambiguous' AND observation->>'code'='as4_receipt_pending' AND definition->>'schema_version'='12'
+		  AND definition->'as4'->'receiver_contract'->>'receipt'='signed-nrr-callback' AND definition->'as4'->'message'->>'message_id'=$2`,
+		t.Actor, messageID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return id, err
+}
+
 // AS4PullOffers lists this actor's AS4 deliveries waiting on one channel for
 // one pinned puller, oldest message first, at most limit of them.
 func (t *Transaction) AS4PullOffers(ctx context.Context, mpc, pullerPin string, limit int) ([]string, error) {

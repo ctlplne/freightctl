@@ -34,12 +34,20 @@ const HoldOffer = 30 * time.Second
 var ErrConfiguration = errors.New("invalid protected AS4 pull responder configuration")
 
 // Config names one channel and the one certificate allowed to pull it.
+// With CallbackReceipts the counter also takes the signed receipts that
+// partners post back for pushed deliveries under a callback agreement
+// (each checked against that delivery's pinned receiver certificate); the
+// channel fields may then be empty, for a counter that takes receipts
+// only.
 type Config struct {
-	Schema     int    `json:"schema_version"`
-	MPC        string `json:"mpc"`
-	PullerCert string `json:"puller_certificate_reference"`
-	PullerPin  string `json:"puller_certificate_sha256"`
+	Schema           int    `json:"schema_version"`
+	MPC              string `json:"mpc,omitempty"`
+	PullerCert       string `json:"puller_certificate_reference,omitempty"`
+	PullerPin        string `json:"puller_certificate_sha256,omitempty"`
+	CallbackReceipts bool   `json:"callback_receipts,omitempty"`
 }
+
+func (c Config) pulls() bool { return c.MPC != "" || c.PullerCert != "" || c.PullerPin != "" }
 
 var pinPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
@@ -55,8 +63,8 @@ type Handler struct {
 }
 
 func New(engine *delivery.Service, scope store.Scope, cfg Config) (*Handler, error) {
-	if cfg.Schema != 1 || !secure.ValidAS4Token(cfg.MPC) || !secure.ValidAS2CertificateReference(cfg.PullerCert) || !pinPattern.MatchString(cfg.PullerPin) ||
-		engine == nil || engine.Custody == nil {
+	if cfg.Schema != 1 || engine == nil || engine.Custody == nil || !cfg.pulls() && !cfg.CallbackReceipts ||
+		cfg.pulls() && (!secure.ValidAS4Token(cfg.MPC) || !secure.ValidAS2CertificateReference(cfg.PullerCert) || !pinPattern.MatchString(cfg.PullerPin)) {
 		return nil, ErrConfiguration
 	}
 	return &Handler{engine: engine, scope: scope, cfg: cfg, slots: make(chan struct{}, 4), now: time.Now, offered: map[string]time.Time{}}, nil
@@ -156,6 +164,10 @@ func (h *Handler) readPuller() ([]byte, error) {
 }
 
 func (h *Handler) pull(ctx context.Context, w http.ResponseWriter, envelope []byte) {
+	if !h.cfg.pulls() {
+		h.signal(w, "", "EBMS:0006", "EmptyMessagePartitionChannel")
+		return
+	}
 	cert, err := h.readPuller()
 	if err != nil {
 		unavailable(w)
@@ -221,7 +233,15 @@ func (h *Handler) release(id string) {
 }
 
 func (h *Handler) receipt(ctx context.Context, w http.ResponseWriter, ref string, envelope []byte) {
-	id, err := h.engine.AcceptAS4PullReceipt(ctx, h.scope, h.cfg.MPC, h.cfg.PullerPin, ref, envelope)
+	id, err := "", delivery.ErrAS4PullReceipt
+	if h.cfg.pulls() {
+		id, err = h.engine.AcceptAS4PullReceipt(ctx, h.scope, h.cfg.MPC, h.cfg.PullerPin, ref, envelope)
+	}
+	if errors.Is(err, delivery.ErrAS4PullReceipt) && h.cfg.CallbackReceipts {
+		// Not an offered message: perhaps a pushed one whose receipt the
+		// partner posts back.
+		id, err = h.engine.AcceptAS4CallbackReceipt(ctx, h.scope, ref, envelope)
+	}
 	switch {
 	case errors.Is(err, delivery.ErrAS4PullReceipt):
 		h.signal(w, "", "EBMS:0101", "FailedAuthentication")

@@ -118,7 +118,7 @@ export interface AS4ReviewEffect {
   receiver_contract: {
     schema_version: 1;
     document_sha256: string;
-    receipt: "signed-nrr-response";
+    receipt: "signed-nrr-response" | "signed-nrr-callback";
     duplicates: "duplicate-elimination";
     // The attachment is the accepted octets, or one gzip member the
     // receiver decompresses to exactly them (AS4 compression).
@@ -1854,7 +1854,8 @@ function as4Effect(o: Record<string, unknown>): DispatchEffect {
     o.key_reference_sha256 !== "" ||
     o.recipient_fingerprint !== "" ||
     c.schema_version !== 1 ||
-    c.receipt !== "signed-nrr-response" ||
+    (c.receipt !== "signed-nrr-response" &&
+      (c.receipt !== "signed-nrr-callback" || pulled)) ||
     c.duplicates !== "duplicate-elimination" ||
     (c.payload !== "octet-stream-exact-bytes" &&
       c.payload !== "gzip-decompressed-exact-bytes")
@@ -1901,7 +1902,10 @@ function as4Effect(o: Record<string, unknown>): DispatchEffect {
       receiver_contract: {
         schema_version: 1,
         document_sha256: hash(c, "document_sha256"),
-        receipt: "signed-nrr-response",
+        receipt:
+          c.receipt === "signed-nrr-callback"
+            ? "signed-nrr-callback"
+            : "signed-nrr-response",
         duplicates: "duplicate-elimination",
         payload:
           c.payload === "gzip-decompressed-exact-bytes"

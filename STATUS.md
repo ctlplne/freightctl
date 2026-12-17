@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F757](docs/qualification/evidence/F757-as4-send-callback-receipts.json)
+lets an AS4 courier mail the signed slip back later: the delivery waits, and
+freightctl's receipt counter completes it when the slip arrives (shown with
+freightctl's own receiver; stock Holodeck did not post its slip).
+
 [F756](docs/qualification/evidence/F756-as4-pull-encrypted.json) unlocks
 AS4 parcels freightctl collects itself, not only those delivered to it.
 

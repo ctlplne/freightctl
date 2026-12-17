@@ -167,6 +167,30 @@ the company stamp and then locked in a box only the partner can open.
 - With compression too, the gzip member is signed and then encrypted; the
   `EncryptedData` names `application/gzip` as the type before encryption.
 
+## Receipts posted back later
+
+Set the receiver contract's `receipt` to `signed-nrr-callback` (migration
+136) when the partner answers a push with an empty 200 or 202 and posts
+its signed receipt afterwards (the AS4 callback reply pattern). Like a
+courier who takes the parcel at the door and mails the signed slip back.
+
+- `delivery-work` sends the message as usual. An empty answer leaves the
+  delivery ambiguous as `as4_receipt_pending`; anything else in the answer
+  under this contract is `as4_receipt_invalid`.
+- The partner posts the signed receipt to freightctl's AS4 receipt counter
+  (the pull responder's `/as4` endpoint over TLS 1.3) with
+  `"callback_receipts": true` in its configuration; the channel fields may
+  then be left out for a counter that only takes receipts. The counter
+  finds the delivery waiting for exactly that message id, checks the
+  receipt against that delivery's pinned receiver certificate and the
+  references freightctl signed, and completes the delivery with the same
+  receipt record as a push. A receipt for no waiting message, or one that
+  does not verify, is answered with `EBMS:0101` and changes nothing.
+- Reconciliation resends the identical message, which the receiver's
+  duplicate elimination takes again; only the posted-back receipt resolves
+  the delivery. Pushed messages only (an offered pull is answered with its
+  own receipt).
+
 ## Letting the partner pull
 
 Some partners cannot be reached: their access point only pulls. Then

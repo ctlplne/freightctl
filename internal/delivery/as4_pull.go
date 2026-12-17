@@ -23,6 +23,10 @@ var ErrAS4PullReceipt = errors.New("AS4 receipt does not match an offered messag
 
 const as4PullOffered = "as4_pull_offered"
 
+// as4ReceiptPending is a pushed message taken under a callback receipt
+// agreement, its signed receipt not yet posted back.
+const as4ReceiptPending = "as4_receipt_pending"
+
 // offerAS4 puts the message on its channel. Trust and the exact source are
 // checked and the message is signed first, so a changed key or certificate
 // reference blocks the delivery with nothing offered. After the committed
@@ -203,4 +207,65 @@ func (s *Service) completeAS4Pull(ctx context.Context, t *store.Transaction, d *
 		return err
 	}
 	return t.Tx.Commit(ctx)
+}
+
+// AcceptAS4CallbackReceipt completes a pushed delivery whose signed
+// receipt the partner posted back (callback agreement): the delivery
+// waiting for exactly this message id, and a receipt signed by its pinned
+// receiver certificate over exactly the references freightctl signed.
+// Anything else changes nothing (ErrAS4PullReceipt).
+func (s *Service) AcceptAS4CallbackReceipt(ctx context.Context, scope store.Scope, refTo string, envelope []byte) (string, error) {
+	t, err := s.Custody.DB.Begin(ctx, scope)
+	if err != nil {
+		return "", err
+	}
+	id, err := t.AS4CallbackPending(ctx, refTo)
+	t.Tx.Rollback(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", ErrAS4PullReceipt
+	} else if err != nil {
+		return "", err
+	}
+	t, d, spec, err := s.begin(ctx, scope, id, true)
+	if err != nil {
+		return "", err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = require(t, false); err != nil {
+		return "", err
+	}
+	var o struct {
+		Code string `json:"code"`
+	}
+	if spec.AS4 == nil || spec.AS4.Pull != nil || spec.AS4.Message.MessageID != refTo || spec.AS4.ReceiverContract.Receipt != AS4ReceiptCallback ||
+		d.State != "ambiguous" || json.Unmarshal(d.Observation, &o) != nil || o.Code != as4ReceiptPending {
+		return "", store.ErrState
+	}
+	_, source, err := s.Custody.Download(ctx, t.Scope, d.FileID)
+	if err != nil {
+		return "", err
+	}
+	defer source.Close()
+	m, payload, err := as4Message(spec, source)
+	if err != nil {
+		return "", err
+	}
+	defer payload.Close()
+	now := time.Now()
+	prepared, receiver, err := secure.PrepareAS4Offer(spec.AS4.Keys, m, now)
+	if err != nil {
+		return "", err
+	}
+	receipt, err := secure.VerifyAS4Receipt(envelope, m, prepared, receiver, spec.AS4.Keys.ReceiverPin, now)
+	if err != nil {
+		return "", ErrAS4PullReceipt
+	}
+	previous := d.Revision
+	d.Revision++
+	d.State = "succeeded"
+	d.Observation = as4Receipt(spec, payload.outcome(spec, receipt, prepared.References), false)
+	if err = t.SaveDelivery(ctx, d, previous); err != nil {
+		return "", err
+	}
+	return id, t.Tx.Commit(ctx)
 }

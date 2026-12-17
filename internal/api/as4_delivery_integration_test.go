@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/as4offer"
+	"github.com/ctlplne/freightctl/internal/as4recv"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/delivery"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
@@ -466,6 +469,98 @@ func TestAS4DeliveryStockHolodeckSignedReceiptDuplicateEliminationAndLostAnswer(
 		decrypted, _ := as4Docker("exec", peer.holodeck, "sh", "-c", `grep -i -E "decrypt" logs/holodeckb2b.log | tail -3`)
 		t.Logf("%s delivery: %d accepted bytes signed, encrypted to the partner's certificate and delivered exactly once; Holodeck log:\n%s", tc.name, len(tc.data), decrypted)
 	}
+
+	// 1e. The receipt posted back (receiver contract signed-nrr-callback).
+	// The partner here is freightctl's own AS4 receiver (serve-as4) behind a
+	// path-mapping front, with receipt_callback set: it takes the message
+	// with an empty 202, the delivery waits as as4_receipt_pending, and the
+	// receiver then posts its signed receipt over TLS 1.3 to freightctl's
+	// AS4 receipt counter, which checks it against the pinned receiver
+	// certificate and the signed references and completes the delivery.
+	// (Stock Holodeck 8.1.1 as receiver created its callback receipt but
+	// never opened a connection to send it in this setup; F724 already
+	// shows stock Holodeck accepting receipts this receiver posts.)
+	cbDir := filepath.Join(dir, "callback")
+	if err = os.MkdirAll(cbDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cbCA := s3CA(t, cbDir, "cb")
+	tlsFor := func(name string) {
+		s3OpenSSL(t, cbDir, "req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", name+".key", "-out", name+".csr", "-subj", "/CN="+name)
+		writeS3File(t, filepath.Join(cbDir, name+".ext"), "subjectAltName=DNS:"+name+"\nextendedKeyUsage=serverAuth\n")
+		s3OpenSSL(t, cbDir, "x509", "-req", "-in", name+".csr", "-CA", "cb-ca.pem", "-CAkey", "cb-ca.key", "-CAcreateserial", "-out", name+".pem", "-days", "2", "-extfile", name+".ext")
+	}
+	tlsFor("freightctl.test")
+	tlsFor(as4ServerName)
+	cbCARef := reference("cb-ca.pem", cbCA)
+	// The receipt counter.
+	counterLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	receiptCounter, err := as4offer.New(engine, scope, as4offer.Config{Schema: 1, CallbackReceipts: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	counterServer := &http.Server{Handler: receiptCounter, TLSConfig: secure.TLSConfig(), ReadHeaderTimeout: 5 * time.Second}
+	go counterServer.ServeTLS(counterLn, filepath.Join(cbDir, "freightctl.test.pem"), filepath.Join(cbDir, "freightctl.test.key"))
+	t.Cleanup(func() { counterServer.Close() })
+	// The partner: freightctl's AS4 receiver with its own receipt key.
+	cbReceiptDER, cbReceiptKey := as4Identity(t, keys, "callback-receipt")
+	if _, err = consumer.PathCommand(t.Context(), scope, "mkdir-as4-callback", store.PathCommand{Operation: "mkdir", Path: "/as4-callback"}); err != nil {
+		t.Fatal(err)
+	}
+	receiver, err := as4recv.New(t.Context(), consumer, scope, as4recv.Config{Schema: 1,
+		From: secure.AS4Party{ID: "urn:freightctl:acme", Role: "Sender"}, To: secure.AS4Party{ID: "urn:partner:receiver", Role: "Receiver"},
+		Agreement: "urn:agreement:invoices", Service: "Invoices", ServiceType: "urn:services", Action: "Later", Directory: "/as4-callback",
+		SenderCert: signerCertRef, SenderPin: secure.Digest(senderDER),
+		ReceiptCert: reference("callback-receipt.der", cbReceiptDER), ReceiptKey: reference("callback-receipt.p8", cbReceiptKey), ReceiptPin: secure.Digest(cbReceiptDER),
+		ReceiptCallback: &secure.AS4Destination{Address: counterLn.Addr().String(), ServerName: "freightctl.test", Path: as4offer.Path, CAFile: cbCARef, CASHA256: secure.Digest(cbCA)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	receiverLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	receiverServer := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == as4Path { // the front maps the partner's published path
+			r.URL.Path, r.URL.RawPath = as4recv.ReceivePath, ""
+		}
+		receiver.ServeHTTP(w, r)
+	}), TLSConfig: secure.TLSConfig(), ReadHeaderTimeout: 5 * time.Second}
+	go receiverServer.ServeTLS(receiverLn, filepath.Join(cbDir, as4ServerName+".pem"), filepath.Join(cbDir, as4ServerName+".key"))
+	t.Cleanup(func() { receiverServer.Close() })
+	laterData := bytes.Repeat([]byte("statement 8800;EUR 120.00;posted later\r\n"), 25000)
+	dl := create(laterData, request(receiverLn.Addr().String(), func(r *delivery.AS4Request) {
+		r.Destination.CAFile, r.Destination.CASHA256 = cbCARef, secure.Digest(cbCA)
+		r.Keys.ReceiverCertificate, r.Keys.ReceiverPin = reference("callback-receiver.der", cbReceiptDER), secure.Digest(cbReceiptDER)
+		r.Action, r.ReceiverContract.Receipt = "Later", delivery.AS4ReceiptCallback
+	}))
+	approve(dl, "Later")
+	worked, err = engine.Work(t.Context(), scope, dl.ID)
+	if err != nil || worked.State != "ambiguous" || code(worked) != "as4_receipt_pending" {
+		t.Fatalf("callback send: %+v %v", worked, err)
+	}
+	var completed *store.Delivery
+	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(250 * time.Millisecond) {
+		if d, gerr := engine.Status(t.Context(), scope, dl.ID); gerr == nil && d.State == "succeeded" {
+			completed = d
+			break
+		}
+	}
+	if completed == nil {
+		t.Fatal("the posted-back receipt did not complete the delivery")
+	}
+	rl := receiptOf(completed)
+	if rl["sha256"] != secure.Digest(laterData) || len(rl["non_repudiation_references"].([]any)) != 3 {
+		t.Fatalf("callback receipt: %s", completed.Observation)
+	}
+	// A receipt posted for a message nobody waits for changes nothing.
+	if _, err := engine.AcceptAS4CallbackReceipt(t.Context(), scope, messageOf(dl).MessageID, []byte("<x/>")); !errors.Is(err, delivery.ErrAS4PullReceipt) {
+		t.Fatalf("a second receipt for a completed delivery: %v", err)
+	}
+	t.Logf("callback receipt: %d bytes taken with an empty answer; the signed receipt posted back to the receipt counter completed the delivery", len(laterData))
 
 	// 2. A 20 MiB file. The receipt is lost after Holodeck delivered: the
 	// delivery is ambiguous and is never worked again. Reconciliation
