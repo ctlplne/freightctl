@@ -38,7 +38,8 @@ export interface DispatchEffect {
     | "gcs"
     | "smb"
     | "as4"
-    | "oftp2";
+    | "oftp2"
+    | "pesit";
   address: string;
   user: string;
   directory: string;
@@ -62,6 +63,31 @@ export interface DispatchEffect {
   smb?: SMBReviewEffect;
   as4?: AS4ReviewEffect;
   oftp2?: OFTP2ReviewEffect;
+  pesit?: PeSITReviewEffect;
+}
+// One PeSIT write transfer per delivery: its file name, transfer number
+// and creation stamp are the "final path", written from this requester to
+// one partner PeSIT server over pinned TLS 1.3, and confirmed by the
+// partner's end-of-transfer acknowledgement with the exact counts.
+export interface PeSITReviewEffect {
+  profile: "freightctl-pesit-send-tls-v1";
+  server_name: string;
+  ca_sha256: string;
+  requester_id: string;
+  server_id: string;
+  password_reference_sha256: string;
+  file_name: string;
+  file_type: number;
+  record_length: number;
+  transfer_id: number;
+  created: string;
+  receiver_contract: {
+    schema_version: 1;
+    document_sha256: string;
+    confirmation: "ack-trans-end-counts";
+    duplicates: "resend-same-name-same-bytes";
+    payload: "binary-exact-octets";
+  };
 }
 export interface OFTP2ReviewEffect {
   profile: "freightctl-oftp2-send-tls-v1";
@@ -339,7 +365,7 @@ export interface DispatchSelection {
   reviewer_id: string;
 }
 export interface DispatchDefinition {
-  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
   author_id: string;
   authority_revision: number;
   reviewer_id: string;
@@ -2148,8 +2174,130 @@ function oftp2Effect(o: Record<string, unknown>): DispatchEffect {
     },
   };
 }
+function pesitID(o: Record<string, unknown>, k: string): string {
+  const v = text(o, k, 24);
+  if (!/^[!-~]([ -~]{0,22}[!-~])?$/.test(v)) bad();
+  return v;
+}
+function wholeNumber(
+  o: Record<string, unknown>,
+  k: string,
+  min: number,
+  max: number,
+): number {
+  const v = o[k];
+  if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max)
+    bad();
+  return v as number;
+}
+function pesitEffect(o: Record<string, unknown>): DispatchEffect {
+  exact(o, [
+    "protocol",
+    "address",
+    "user",
+    "directory",
+    "filename",
+    "final_path",
+    "host_fingerprint",
+    "key_fingerprint",
+    "key_reference_sha256",
+    "recipient_fingerprint",
+    "pesit",
+  ]);
+  const m = object(o.pesit),
+    c = object(m.receiver_contract);
+  exact(m, [
+    "profile",
+    "server_name",
+    "ca_sha256",
+    "requester_id",
+    "server_id",
+    "password_reference_sha256",
+    "file_name",
+    "file_type",
+    "record_length",
+    "transfer_id",
+    "created",
+    "receiver_contract",
+  ]);
+  exact(c, [
+    "schema_version",
+    "document_sha256",
+    "confirmation",
+    "duplicates",
+    "payload",
+  ]);
+  const filename = text(o, "filename", 128),
+    address = text(o, "address", 128),
+    serverName = text(m, "server_name", 253),
+    requester = pesitID(m, "requester_id"),
+    server = pesitID(m, "server_id"),
+    fileName = text(m, "file_name", 76),
+    fileType = wholeNumber(m, "file_type", 0, 65535),
+    recordLength = wholeNumber(m, "record_length", 1, 65527),
+    transfer = wholeNumber(m, "transfer_id", 1, 16777215),
+    created = text(m, "created", 12);
+  if (
+    m.profile !== "freightctl-pesit-send-tls-v1" ||
+    !/^[a-z0-9.:\-]+$/.test(serverName) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/.test(
+      fileName,
+    ) ||
+    !/^[0-9]{6}([01][0-9]|2[0-3])[0-5][0-9][0-5][0-9]$/.test(created) ||
+    o.final_path !== `${fileName}|${transfer}|${created}` ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(filename) ||
+    filename.endsWith(".") ||
+    requester === server ||
+    o.user !== "" ||
+    o.directory !== "" ||
+    o.host_fingerprint !== "" ||
+    o.key_fingerprint !== "" ||
+    o.key_reference_sha256 !== "" ||
+    o.recipient_fingerprint !== "" ||
+    c.schema_version !== 1 ||
+    c.confirmation !== "ack-trans-end-counts" ||
+    c.duplicates !== "resend-same-name-same-bytes" ||
+    c.payload !== "binary-exact-octets"
+  )
+    bad();
+  validatePinnedHTTPSAddress(address);
+  return {
+    protocol: "pesit",
+    address,
+    user: "",
+    directory: "",
+    filename,
+    final_path: `${fileName}|${transfer}|${created}`,
+    host_fingerprint: "",
+    key_fingerprint: "",
+    key_reference_sha256: "",
+    recipient_fingerprint: "",
+    pesit: {
+      profile: "freightctl-pesit-send-tls-v1",
+      server_name: serverName,
+      ca_sha256: hash(m, "ca_sha256"),
+      requester_id: requester,
+      server_id: server,
+      password_reference_sha256: hash(m, "password_reference_sha256"),
+      file_name: fileName,
+      file_type: fileType,
+      record_length: recordLength,
+      transfer_id: transfer,
+      created,
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: hash(c, "document_sha256"),
+        confirmation: "ack-trans-end-counts",
+        duplicates: "resend-same-name-same-bytes",
+        payload: "binary-exact-octets",
+      },
+    },
+  };
+}
 function effect(v: unknown, deliveryID: string): DispatchEffect {
   const o = object(v);
+  if (o.protocol === "pesit") return pesitEffect(o);
+  if (o.pesit !== undefined) bad();
   if (o.protocol === "oftp2") return oftp2Effect(o);
   if (o.oftp2 !== undefined) bad();
   if (o.protocol === "as4") return as4Effect(o);
@@ -2258,7 +2406,9 @@ export function asDispatchDefinition(v: unknown): DispatchDefinition {
       schema !== 10 &&
       schema !== 11 &&
       schema !== 12 &&
-      schema !== 13) ||
+      schema !== 13 &&
+      schema !== 14) ||
+    (schema === 14) !== (fx.protocol === "pesit") ||
     (schema === 13) !== (fx.protocol === "oftp2") ||
     (schema === 12) !== (fx.protocol === "as4") ||
     (schema === 11) !== (fx.protocol === "smb") ||

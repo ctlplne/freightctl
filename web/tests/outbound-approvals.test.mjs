@@ -1652,3 +1652,82 @@ test("key-reference values, unsafe counts and unsupported protocols are refused 
     assert.throws(() => asDispatchDefinition(f.preview.definition));
   }
 });
+test("PeSIT review decodes one exact transfer and refuses weaker contracts", () => {
+  const pesit = () => {
+    const f = fresh("direct");
+    const d = f.preview.definition;
+    d.schema_version = 14;
+    const e = d.effect;
+    e.protocol = "pesit";
+    e.address = "192.0.2.20:6330";
+    e.user = "";
+    e.directory = "";
+    e.final_path = "in/ledger.bin|4711|261217140410";
+    e.host_fingerprint = "";
+    e.key_fingerprint = "";
+    e.key_reference_sha256 = "";
+    e.recipient_fingerprint = "";
+    delete e.encryption;
+    delete e.workflow_binding;
+    e.pesit = {
+      profile: "freightctl-pesit-send-tls-v1",
+      server_name: "waarp.test",
+      ca_sha256: "a".repeat(64),
+      requester_id: "FREIGHTC",
+      server_id: "WAARP",
+      password_reference_sha256: "f".repeat(64),
+      file_name: "in/ledger.bin",
+      file_type: 0,
+      record_length: 4096,
+      transfer_id: 4711,
+      created: "261217140410",
+      receiver_contract: {
+        schema_version: 1,
+        document_sha256: "d".repeat(64),
+        confirmation: "ack-trans-end-counts",
+        duplicates: "resend-same-name-same-bytes",
+        payload: "binary-exact-octets",
+      },
+    };
+    return d;
+  };
+  const d = pesit();
+  assert.deepEqual(asDispatchDefinition(d), d);
+  const html = renderToStaticMarkup(
+    createElement(DispatchDetails, { d: asDispatchDefinition(d) }),
+  );
+  for (const expected of [
+    "PeSIT version E (hors SIT) over TLS 1.3",
+    "Exact transfer (file name, transfer number, creation stamp)",
+    "in/ledger.bin|4711|261217140410",
+    "<code>FREIGHTC</code>",
+    "<code>WAARP</code>",
+    "binary records of at most 4096 bytes",
+    "one copy of the same bytes",
+  ])
+    assert.ok(html.includes(expected), expected);
+  const refused = [
+    (d) => (d.effect.pesit.receiver_contract.confirmation = "ack-trans-end"),
+    (d) =>
+      (d.effect.pesit.receiver_contract.duplicates = "receiver-deduplicates"),
+    (d) => (d.effect.pesit.receiver_contract.payload = "text"),
+    (d) => (d.effect.pesit.transfer_id = 0),
+    (d) => (d.effect.pesit.transfer_id = 16777216),
+    (d) => (d.effect.pesit.created = "261317140410"),
+    (d) => (d.effect.pesit.file_name = "../ledger.bin"),
+    (d) => (d.effect.pesit.server_id = "FREIGHTC"),
+    (d) => (d.effect.pesit.password = "secret"),
+    (d) => (d.effect.final_path = "in/other.bin|4711|261217140410"),
+    (d) => (d.effect.address = "waarp.test:6330"),
+    (d) => (d.effect.oftp2 = {}),
+    (d) => (d.effect.host_fingerprint = "SHA256:abc"),
+  ];
+  for (const change of refused) {
+    const bad = pesit();
+    change(bad);
+    assert.throws(() => asDispatchDefinition(bad), String(change));
+  }
+  const wrongSchema = pesit();
+  wrongSchema.schema_version = 13;
+  assert.throws(() => asDispatchDefinition(wrongSchema));
+});

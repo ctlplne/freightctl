@@ -94,7 +94,7 @@ func TestAS4DefinitionAndReceiptAreExactInTheDatabase(t *testing.T) {
 		"other size":          func(_, _, _, m, _ map[string]any) { m["payload_size"] = 21 },
 		"extra message field": func(_, _, _, m, _ map[string]any) { m["ref_to_message_id"] = "x" },
 		"no receipt":          func(_, _, _, _, c map[string]any) { c["receipt"] = "none" },
-		"async receipt":       func(_, _, _, _, c map[string]any) { c["receipt"] = "signed-nrr-callback" },
+		"unsigned callback":   func(_, _, _, _, c map[string]any) { c["receipt"] = "unsigned-nrr-callback" },
 		"no dedup":            func(_, _, _, _, c map[string]any) { c["duplicates"] = "none" },
 		"transformed payload": func(_, _, _, _, c map[string]any) { c["payload"] = "text-canonicalised" },
 		"contract 2":          func(_, _, _, _, c map[string]any) { c["schema_version"] = 2 },

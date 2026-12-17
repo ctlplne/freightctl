@@ -70,5 +70,55 @@ EOF
   bin/waarp-gatewayd import -c etc/gatewayd.ini -s /tmp/freightctl.yaml
   exec bin/waarp-gatewayd server -c etc/gatewayd.ini
 fi
+# With FREIGHTCTL_PEER_ROLE=receiver it is a PeSIT-TLS server that
+# freightctl writes files to:
+#
+#   - a local server named FREIGHTCTL_SERVER_ID on FREIGHTCTL_LISTEN_NAME
+#     (its network alias) port 6330 with the TLS
+#     identity FREIGHTCTL_SERVER_CERT_PEM / FREIGHTCTL_SERVER_KEY_PEM
+#     (TLS 1.3 at least);
+#   - the account FREIGHTCTL_LOGIN / FREIGHTCTL_PASSWORD freightctl calls
+#     with;
+#   - an "inbound" rule for file names under "in/", kept in data/in.
+if [ "${FREIGHTCTL_PEER_ROLE:-sender}" = receiver ]; then
+  : "${FREIGHTCTL_SERVER_ID:?}" "${FREIGHTCTL_LOGIN:?}" "${FREIGHTCTL_PASSWORD:?}" "${FREIGHTCTL_SERVER_CERT_PEM:?}" "${FREIGHTCTL_SERVER_KEY_PEM:?}"
+  # Waarp checks its certificate against the listen name: the container's
+  # network alias, which the certificate carries.
+  : "${FREIGHTCTL_LISTEN_NAME:?}"
+  case "$FREIGHTCTL_LISTEN_NAME" in ''|*[!a-z0-9.-]*) echo "invalid name" >&2; exit 64 ;; esac
+  check "$FREIGHTCTL_SERVER_ID" 24
+  check "$FREIGHTCTL_LOGIN" 24
+  check "$FREIGHTCTL_PASSWORD" 8
+  case "$FREIGHTCTL_SERVER_CERT_PEM" in -----BEGIN\ CERTIFICATE-----*) ;; *) echo "invalid certificate" >&2; exit 64 ;; esac
+  case "$FREIGHTCTL_SERVER_KEY_PEM" in -----BEGIN\ PRIVATE\ KEY-----*) ;; *) echo "invalid key" >&2; exit 64 ;; esac
+  cert=$(printf '%s\n' "$FREIGHTCTL_SERVER_CERT_PEM" | sed 's/^/          /')
+  key=$(printf '%s\n' "$FREIGHTCTL_SERVER_KEY_PEM" | sed 's/^/          /')
+  cat > /tmp/freightctl.yaml <<EOF
+locals:
+  - name: $FREIGHTCTL_SERVER_ID
+    protocol: pesit-tls
+    address: "$FREIGHTCTL_LISTEN_NAME:6330"
+    configuration:
+      minTLSVersion: v1.3
+    credentials:
+      - name: waarp-tls
+        type: tls_certificate
+        value: |
+$cert
+        value2: |
+$key
+    accounts:
+      - login: $FREIGHTCTL_LOGIN
+        password: $FREIGHTCTL_PASSWORD
+rules:
+  - name: inbound
+    isSend: false
+    path: in
+    localDir: in
+EOF
+  mkdir -p data/in
+  bin/waarp-gatewayd import -c etc/gatewayd.ini -s /tmp/freightctl.yaml
+  exec bin/waarp-gatewayd server -c etc/gatewayd.ini
+fi
 echo "unknown FREIGHTCTL_PEER_ROLE" >&2
 exit 64

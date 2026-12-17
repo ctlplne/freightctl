@@ -43,6 +43,7 @@ type Request struct {
 	SMB            *SMBDefinition       `json:"smb,omitempty"`
 	AS4            *AS4Request          `json:"as4,omitempty"`
 	OFTP2          *OFTP2Request        `json:"oftp2,omitempty"`
+	PeSIT          *PeSITRequest        `json:"pesit,omitempty"`
 }
 type Definition struct {
 	Schema         int                          `json:"schema_version"`
@@ -69,6 +70,7 @@ type Definition struct {
 	SMB            *SMBDefinition               `json:"smb,omitempty"`
 	AS4            *AS4Definition               `json:"as4,omitempty"`
 	OFTP2          *OFTP2Definition             `json:"oftp2,omitempty"`
+	PeSIT          *PeSITDefinition             `json:"pesit,omitempty"`
 }
 type Result struct {
 	Delivery *store.Delivery `json:"delivery"`
@@ -107,7 +109,7 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 	// AS4 message an endpoint and an OFTP2 virtual file a partner station,
 	// not a directory.
 	directory := ""
-	if r.JetStream == nil && r.AS1 == nil && r.AS3 == nil && r.S3 == nil && r.AzureBlob == nil && r.GCS == nil && r.SMB == nil && r.AS4 == nil && r.OFTP2 == nil {
+	if r.JetStream == nil && r.AS1 == nil && r.AS3 == nil && r.S3 == nil && r.AzureBlob == nil && r.GCS == nil && r.SMB == nil && r.AS4 == nil && r.OFTP2 == nil && r.PeSIT == nil {
 		canonical, err := vpath.Canonical(r.Directory)
 		if err != nil || canonical != r.Directory || vpath.ControlPath(canonical) {
 			return nil, ErrInput
@@ -193,6 +195,11 @@ func (s *Service) Create(ctx context.Context, scope store.Scope, key string, r R
 		definition.Schema, definition.AS4 = 12, &AS4Definition{Destination: r.AS4.Destination, Pull: r.AS4.Pull, Keys: r.AS4.Keys,
 			Message: r.AS4.message(*file, "", "", ""), ReceiverContract: r.AS4.ReceiverContract}
 	}
+	if r.PeSIT != nil {
+		// The transfer's number and stamp are minted in saveDraft, after
+		// the replay check.
+		definition.Schema, definition.PeSIT = 14, &PeSITDefinition{PeSITRequest: *r.PeSIT}
+	}
 	if r.OFTP2 != nil {
 		// The virtual file's date and time are minted in saveDraft, after
 		// the replay check.
@@ -222,6 +229,16 @@ func (s *Service) saveDraft(ctx context.Context, t *store.Transaction, key strin
 		}
 		mintAS4Identity(&definition, minted)
 		if !definition.AS4.Valid(definition.Source) {
+			return nil, ErrInput
+		}
+	}
+	if definition.PeSIT != nil {
+		minted, err := t.DatabaseTime(ctx)
+		if err != nil {
+			return nil, err
+		}
+		mintPeSITIdentity(&definition, minted)
+		if !definition.PeSIT.Valid(definition.Source) {
 			return nil, ErrInput
 		}
 	}
@@ -319,8 +336,14 @@ func scopedDelivery(ctx context.Context, t *store.Transaction, id string, lock b
 }
 
 func requestDestination(r Request) (secure.SSHDestination, *FTPSDefinition, error) {
+	if r.PeSIT != nil {
+		if r.FTPS != nil || r.DAV != nil || r.AS2 != nil || r.JetStream != nil || r.AS1 != nil || r.AS3 != nil || r.S3 != nil || r.AzureBlob != nil || r.GCS != nil || r.SMB != nil || r.AS4 != nil || r.OFTP2 != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !ValidFTPSFilename(r.Filename) || !r.PeSIT.Valid() {
+			return secure.SSHDestination{}, nil, ErrInput
+		}
+		return secure.SSHDestination{}, nil, nil
+	}
 	if r.OFTP2 != nil {
-		if r.FTPS != nil || r.DAV != nil || r.AS2 != nil || r.JetStream != nil || r.AS1 != nil || r.AS3 != nil || r.S3 != nil || r.AzureBlob != nil || r.GCS != nil || r.SMB != nil || r.AS4 != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !ValidFTPSFilename(r.Filename) || !r.OFTP2.Valid() {
+		if r.FTPS != nil || r.DAV != nil || r.AS2 != nil || r.JetStream != nil || r.AS1 != nil || r.AS3 != nil || r.S3 != nil || r.AzureBlob != nil || r.GCS != nil || r.SMB != nil || r.AS4 != nil || r.PeSIT != nil || r.Address != "" || r.User != "" || r.Directory != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !ValidFTPSFilename(r.Filename) || !r.OFTP2.Valid() {
 			return secure.SSHDestination{}, nil, ErrInput
 		}
 		return secure.SSHDestination{}, nil, nil

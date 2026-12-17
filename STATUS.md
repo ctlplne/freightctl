@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F763](docs/qualification/evidence/F763-pesit-send-stock-waarp.json)
+sends files over PeSIT too: a reviewed delivery writes a file to a partner's
+PeSIT server inside TLS 1.3 and counts as delivered only when the partner
+confirms exactly the bytes and records sent ([PeSIT delivery](docs/pesit-delivery.md)).
+
 [F762](docs/qualification/evidence/F762-pesit-receive-stock-waarp.json)
 starts PeSIT: a PeSIT E server inside TLS 1.3 that takes binary files from a
 partner's requester and says "received" only after they are kept, proven

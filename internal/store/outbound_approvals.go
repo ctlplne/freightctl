@@ -42,6 +42,7 @@ type OutboundDispatchEffect struct {
 	SMB                  *OutboundSMBEffect       `json:"smb,omitempty"`
 	AS4                  *OutboundAS4Effect       `json:"as4,omitempty"`
 	OFTP2                *OutboundOFTP2Effect     `json:"oftp2,omitempty"`
+	PeSIT                *OutboundPeSITEffect     `json:"pesit,omitempty"`
 }
 
 type AS2DispatchMessage struct {
@@ -360,6 +361,38 @@ type OutboundOFTP2Effect struct {
 	ReceiverContract  OFTP2ReceiverContract `json:"receiver_contract"`
 }
 
+// PeSITReceiverContract is what the partner's PeSIT server promises,
+// reviewed before anything is sent: its acknowledgement of the end of
+// transfer with diagnostic 0 confirms it holds exactly the bytes and
+// records announced; a resend of the same transfer under the same name
+// leaves one copy of the same bytes; binary data is kept as exact octets.
+type PeSITReceiverContract struct {
+	Schema         int    `json:"schema_version"`
+	DocumentSHA256 string `json:"document_sha256"`
+	Confirmation   string `json:"confirmation"`
+	Duplicates     string `json:"duplicates"`
+	Payload        string `json:"payload"`
+}
+
+// OutboundPeSITEffect is what a reviewer approves for a PeSIT send: the
+// partner's server and its pinned TLS CA, both PeSIT identities, the file
+// name, type, record length and the transfer's fixed number and stamp. The
+// password reference appears only as its SHA-256.
+type OutboundPeSITEffect struct {
+	Profile           string                `json:"profile"`
+	ServerName        string                `json:"server_name"`
+	CASHA256          string                `json:"ca_sha256"`
+	RequesterID       string                `json:"requester_id"`
+	ServerID          string                `json:"server_id"`
+	PasswordReference string                `json:"password_reference_sha256"`
+	FileName          string                `json:"file_name"`
+	FileType          int                   `json:"file_type"`
+	RecordLength      int                   `json:"record_length"`
+	TransferID        int                   `json:"transfer_id"`
+	Created           string                `json:"created"`
+	ReceiverContract  PeSITReceiverContract `json:"receiver_contract"`
+}
+
 // OutboundAS4Effect is what a reviewer approves for an AS4 send: the
 // endpoint and its pinned TLS CA, both parties, the business collaboration
 // and the two pinned certificates. Key references never appear.
@@ -532,6 +565,12 @@ func (t *Transaction) OutboundDispatchReview(ctx context.Context, id string, loc
 }
 
 func validOutboundDispatchProtocol(schema int, effect OutboundDispatchEffect) bool {
+	if schema == 14 {
+		return effect.Protocol == "pesit" && effect.PeSIT != nil && effect.OFTP2 == nil && effect.AS4 == nil && effect.SMB == nil && effect.GCS == nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+	}
+	if effect.PeSIT != nil {
+		return false
+	}
 	if schema == 13 {
 		return effect.Protocol == "oftp2" && effect.OFTP2 != nil && effect.AS4 == nil && effect.SMB == nil && effect.GCS == nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
 	}

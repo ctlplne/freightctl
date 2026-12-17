@@ -93,8 +93,9 @@ recorded with the file.
 Checkpoints (SYN) are acknowledged as they come, but this profile always
 restarts an interrupted transfer from the beginning: ACK(WRITE) names
 restart point 0, and resynchronisation (RESYN) is not offered (PI 23 = 0).
-Resuming from a checkpoint, text and EBCDIC files, sending files (PeSIT
-requester) and serving reads are not yet implemented.
+Resuming from a checkpoint, text and EBCDIC files and serving reads are not
+yet implemented. Sending files to a partner's PeSIT server is a delivery:
+see [PeSIT delivery](pesit-delivery.md).
 
 ## Interoperability
 

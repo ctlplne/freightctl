@@ -3,9 +3,9 @@ package store
 import "testing"
 
 func TestDispatchReviewSchemaCannotAcquireAnotherProtocolCapability(t *testing.T) {
-	profiles := map[int]OutboundDispatchEffect{1: {Protocol: "sftp"}, 2: {Protocol: "ftps", FTPS: &OutboundFTPSEffect{}}, 3: {Protocol: "webdav", DAV: &OutboundDAVEffect{}}, 4: {Protocol: "as2", AS2: &OutboundAS2Effect{}}, 5: {Protocol: "nats-jetstream", JetStream: &OutboundJetStreamEffect{}}, 6: {Protocol: "as1-smtps", AS1: &OutboundAS1Effect{}}, 7: {Protocol: "as3-ftps", AS3: &OutboundAS3Effect{}}, 8: {Protocol: "s3", S3: &OutboundS3Effect{}}, 9: {Protocol: "azure-blob", AzureBlob: &OutboundAzureBlobEffect{}}, 10: {Protocol: "gcs", GCS: &OutboundGCSEffect{}}, 11: {Protocol: "smb", SMB: &OutboundSMBEffect{}}, 12: {Protocol: "as4", AS4: &OutboundAS4Effect{}}, 13: {Protocol: "oftp2", OFTP2: &OutboundOFTP2Effect{}}}
+	profiles := map[int]OutboundDispatchEffect{1: {Protocol: "sftp"}, 2: {Protocol: "ftps", FTPS: &OutboundFTPSEffect{}}, 3: {Protocol: "webdav", DAV: &OutboundDAVEffect{}}, 4: {Protocol: "as2", AS2: &OutboundAS2Effect{}}, 5: {Protocol: "nats-jetstream", JetStream: &OutboundJetStreamEffect{}}, 6: {Protocol: "as1-smtps", AS1: &OutboundAS1Effect{}}, 7: {Protocol: "as3-ftps", AS3: &OutboundAS3Effect{}}, 8: {Protocol: "s3", S3: &OutboundS3Effect{}}, 9: {Protocol: "azure-blob", AzureBlob: &OutboundAzureBlobEffect{}}, 10: {Protocol: "gcs", GCS: &OutboundGCSEffect{}}, 11: {Protocol: "smb", SMB: &OutboundSMBEffect{}}, 12: {Protocol: "as4", AS4: &OutboundAS4Effect{}}, 13: {Protocol: "oftp2", OFTP2: &OutboundOFTP2Effect{}}, 14: {Protocol: "pesit", PeSIT: &OutboundPeSITEffect{}}}
 	for want, profile := range profiles {
-		for schema := 1; schema <= 13; schema++ {
+		for schema := 1; schema <= 14; schema++ {
 			if validOutboundDispatchProtocol(schema, profile) != (schema == want) {
 				t.Fatal("dispatch review schema and protocol capability diverged")
 			}
@@ -34,8 +34,10 @@ func TestDispatchReviewSchemaCannotAcquireAnotherProtocolCapability(t *testing.T
 		{Protocol: "as4", AS4: &OutboundAS4Effect{}, SMB: &OutboundSMBEffect{}}, {Protocol: "smb", SMB: &OutboundSMBEffect{}, AS4: &OutboundAS4Effect{}}, {Protocol: "as4", AS4: &OutboundAS4Effect{}, Encryption: &EncryptionPolicy{}},
 		{Protocol: "as4", AS4: &OutboundAS4Effect{}, Workflow: &ExecutionBinding{}}, {Protocol: "sftp", AS4: &OutboundAS4Effect{}}, {Protocol: "smb", AS4: &OutboundAS4Effect{}},
 		{Protocol: "oftp2"}, {Protocol: "oftp2", OFTP2: &OutboundOFTP2Effect{}, AS4: &OutboundAS4Effect{}}, {Protocol: "as4", AS4: &OutboundAS4Effect{}, OFTP2: &OutboundOFTP2Effect{}},
-		{Protocol: "oftp2", OFTP2: &OutboundOFTP2Effect{}, Encryption: &EncryptionPolicy{}}, {Protocol: "oftp2", OFTP2: &OutboundOFTP2Effect{}, Workflow: &ExecutionBinding{}}, {Protocol: "sftp", OFTP2: &OutboundOFTP2Effect{}}} {
-		for schema := 1; schema <= 13; schema++ {
+		{Protocol: "oftp2", OFTP2: &OutboundOFTP2Effect{}, Encryption: &EncryptionPolicy{}}, {Protocol: "oftp2", OFTP2: &OutboundOFTP2Effect{}, Workflow: &ExecutionBinding{}}, {Protocol: "sftp", OFTP2: &OutboundOFTP2Effect{}},
+		{Protocol: "pesit"}, {Protocol: "pesit", PeSIT: &OutboundPeSITEffect{}, OFTP2: &OutboundOFTP2Effect{}}, {Protocol: "oftp2", OFTP2: &OutboundOFTP2Effect{}, PeSIT: &OutboundPeSITEffect{}},
+		{Protocol: "pesit", PeSIT: &OutboundPeSITEffect{}, Encryption: &EncryptionPolicy{}}, {Protocol: "pesit", PeSIT: &OutboundPeSITEffect{}, Workflow: &ExecutionBinding{}}, {Protocol: "sftp", PeSIT: &OutboundPeSITEffect{}}} {
+		for schema := 1; schema <= 14; schema++ {
 			if validOutboundDispatchProtocol(schema, bad) {
 				t.Fatal("mixed or unknown capability acquired dispatch authority")
 			}

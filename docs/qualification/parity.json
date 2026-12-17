@@ -917,11 +917,14 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J02",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F763-pesit-send-stock-waarp.json"
+      ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
-        "PeSIT send (requester role) is not implemented; the profile (PeSIT E hors-SIT over TLS 1.3) and an independent peer (stock Waarp Gateway 0.18.0, server role) are pinned by F762"
+        "Send is implemented for binary write transfers over TLS 1.3 as schema 14 with dispatch review (F763, stock Waarp Gateway 0.18.0 as server); resume from a partner restart point is shown only against a scripted server, and compression, messages, read transfers (SELECT/READ as requester) and the secured hors-SIT profile are not; an observed Linux CI run of the pesitpeer step is owed",
+        "Owner-provided independent commercial PeSIT server (for example Axway Transfer CFT) for vendor interoperability; F763 covers open-source Waarp Gateway 0.18.0 (PeSIT beta) only"
       ],
       "protocol_profile": "PP-PESIT"
     },

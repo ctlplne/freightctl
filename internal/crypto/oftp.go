@@ -291,3 +291,15 @@ func boundedCMSBER(wire []byte, depth int, remaining *int) (int, bool) {
 	}
 	return header + length, true
 }
+
+// PeSITDestination is a partner's PeSIT-TLS server: its numeric address,
+// the name its certificate must carry and the pinned CA, exactly as for
+// OFTP2.
+type PeSITDestination = OFTPDestination
+
+// DialPeSIT opens a TLS 1.3 connection to a partner's PeSIT-TLS server,
+// trusting only the pinned CA for the configured name; the PeSIT password
+// travels only inside it.
+func DialPeSIT(ctx context.Context, d PeSITDestination) (net.Conn, error) {
+	return DialOFTP(ctx, d)
+}

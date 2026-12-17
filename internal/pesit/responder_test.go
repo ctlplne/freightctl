@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"io"
 	"net"
 	"testing"
 	"time"
@@ -111,19 +112,19 @@ func testConfig(r Receiver) ResponderConfig {
 	}
 }
 
-type requester struct {
+type scripted struct {
 	t    *testing.T
 	conn net.Conn
 }
 
-func (q *requester) send(f ...*FPDU) {
+func (q *scripted) send(f ...*FPDU) {
 	q.t.Helper()
 	if err := WriteNSDU(q.conn, f...); err != nil {
 		q.t.Fatal(err)
 	}
 }
 
-func (q *requester) expect(typ byte, diag Diagnostic) *FPDU {
+func (q *scripted) expect(typ byte, diag Diagnostic) *FPDU {
 	q.t.Helper()
 	q.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	unit, err := ReadNSDU(q.conn)
@@ -140,15 +141,15 @@ func (q *requester) expect(typ byte, diag Diagnostic) *FPDU {
 	return fs[0]
 }
 
-func start(t *testing.T, r Receiver) (*requester, chan error) {
+func start(t *testing.T, r Receiver) (*scripted, chan error) {
 	server, client := net.Pipe()
 	done := make(chan error, 1)
 	go func() { done <- Serve(context.Background(), server, testConfig(r)); server.Close() }()
 	t.Cleanup(func() { client.Close() })
-	return &requester{t: t, conn: client}, done
+	return &scripted{t: t, conn: client}, done
 }
 
-func connect(q *requester, password string) *FPDU {
+func connect(q *scripted, password string) *FPDU {
 	raw, _ := hex.DecodeString(waarpConnect)
 	f, _ := Decode(raw)
 	for i := range f.Params {
@@ -293,4 +294,190 @@ func TestPreconnectMessageIsEBCDIC(t *testing.T) {
 	if hex.EncodeToString(PreconnectAnswer(true)) != "c1c3d2f0" {
 		t.Fatal("ACK0")
 	}
+}
+
+func TestInitiatorWritesToResponder(t *testing.T) {
+	r := &memReceiver{}
+	server, client := tcpPair(t)
+	done := make(chan error, 1)
+	go func() { done <- Serve(context.Background(), server, testConfig(r)); server.Close() }()
+	defer client.Close()
+	data := bytes.Repeat([]byte("0123456789abcdef"), 300*1024/16+7)
+	cfg := InitiatorConfig{RequesterID: "FREIGHTC", ServerID: "srv", Password: []byte("sesame12"), SyncIntervalKB: 64, SyncWindow: 2, Preconnect: true, Timeout: 5 * time.Second}
+	res, err := Send(context.Background(), client, cfg, OutboundFile{FileName: "out.bin", TransferID: 42, Created: "261217120000",
+		ArticleLength: 4096, Size: int64(len(data)), Open: func(o int64) io.Reader { return bytes.NewReader(data[o:]) }})
+	if err != nil || res.Stage != StageConfirm || !res.Closed || res.Bytes != uint64(len(data)) || res.SyncPoints != 4 {
+		t.Fatalf("send: %+v %v", res, err)
+	}
+	if err = <-done; err != nil {
+		t.Fatal(err)
+	}
+	m := r.t[0]
+	if !m.ended || !bytes.Equal(m.data.Bytes(), data) || uint64(m.articles) != res.Articles || len(m.synced) != 4 ||
+		r.got[0].TransferID != 42 || r.got[0].FileName != "out.bin" || r.got[0].Created != "261217120000" {
+		t.Fatalf("received: ended %v articles %d synced %v %+v", m.ended, m.articles, m.synced, r.got[0])
+	}
+
+	// Refusals are reported with the stage and diagnostic, before data.
+	server, client = tcpPair(t)
+	go func() { done <- Serve(context.Background(), server, testConfig(r)); server.Close() }()
+	res, err = Send(context.Background(), client, cfg, OutboundFile{FileName: "refuse.bin", TransferID: 43, Created: "261217120000",
+		ArticleLength: 4096, Size: 10, Open: func(int64) io.Reader { return bytes.NewReader(make([]byte, 10)) }})
+	client.Close()
+	if !errors.Is(err, ErrRefused) || !res.Refused || res.Stage != StageCreate || res.Diagnostic != DiagFileExists || res.TransEndSent {
+		t.Fatalf("refused create: %+v %v", res, err)
+	}
+	<-done
+	server, client = tcpPair(t)
+	go func() { done <- Serve(context.Background(), server, testConfig(r)); server.Close() }()
+	bad := cfg
+	bad.Password = []byte("nope")
+	res, err = Send(context.Background(), client, bad, OutboundFile{FileName: "x.bin", TransferID: 44, Created: "261217120000",
+		ArticleLength: 4096, Size: 10, Open: func(int64) io.Reader { return bytes.NewReader(make([]byte, 10)) }})
+	client.Close()
+	if !res.Refused || res.Stage != StageConnect || res.Diagnostic != DiagUnauthorized {
+		t.Fatalf("wrong password: %+v %v", res, err)
+	}
+	<-done
+}
+
+// tcpPair is a loopback TCP connection: unlike net.Pipe it buffers, as a
+// real network does, so acknowledgements and data can cross.
+func tcpPair(t *testing.T) (net.Conn, net.Conn) {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	client, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return server, client
+}
+
+// A scripted server asks a restarted transfer to resume after checkpoint
+// 2: the requester continues from byte 2*64 KiB, numbers checkpoints from
+// 3 and announces the whole file's counts at TRANS.END.
+func TestInitiatorResumesAfterTheServersCheckpoint(t *testing.T) {
+	server, client := tcpPair(t)
+	defer client.Close()
+	data := bytes.Repeat([]byte("resume-me-please"), 260*1024/16)
+	type seen struct {
+		bytes    []byte
+		syns     []uint64
+		counts   [2]uint64
+		restarts []byte
+	}
+	got := make(chan seen, 1)
+	go func() {
+		defer server.Close()
+		var s seen
+		read := func() *FPDU {
+			unit, err := ReadNSDU(server)
+			if err != nil {
+				return nil
+			}
+			fs, err := SplitNSDU(unit)
+			if err != nil {
+				return nil
+			}
+			if len(fs) > 1 {
+				// Data elements and a SYN may share a unit: deliver in order.
+				for _, f := range fs[:len(fs)-1] {
+					s.bytes = append(s.bytes, articles(f)...)
+				}
+			}
+			return fs[len(fs)-1]
+		}
+		if f := read(); f == nil || f.Type != CONNECT {
+			got <- s
+			return
+		}
+		WriteNSDU(server, &FPDU{Phase: PhaseConnection, Type: ACONNECT, Dst: 1, Src: 9, Params: []Param{NumParam(PIVersion, 2), {Code: PISyncOptions, Value: []byte{0, 64, 2}}}})
+		f := read()
+		s.restarts, _ = f.Get(PIRestarted)
+		WriteNSDU(server, New(AckCreate, 1, 0, Success.Param()))
+		read()
+		WriteNSDU(server, New(AckORF, 1, 0, Success.Param()))
+		read()
+		WriteNSDU(server, New(AckWrite, 1, 0, Success.Param(), NumParam(PIRestartPoint, 2)))
+		for {
+			f := read()
+			if f == nil {
+				break
+			}
+			switch f.Type {
+			case DTF:
+				s.bytes = append(s.bytes, articles(f)...)
+			case SYN:
+				v, _ := f.Get(PISyncNumber)
+				n, _ := Num(v)
+				s.syns = append(s.syns, n)
+				WriteNSDU(server, New(AckSyn, 1, 0, NumParam(PISyncNumber, n)))
+			case TransEnd:
+				b, _ := f.Get(PIByteCount)
+				a, _ := f.Get(PIArticleCount)
+				s.counts[0], _ = Num(b)
+				s.counts[1], _ = Num(a)
+				WriteNSDU(server, New(AckTransEn, 1, 0, Success.Param(), NumParam(PIByteCount, s.counts[0]), NumParam(PIArticleCount, s.counts[1])))
+				got <- s
+				return
+			}
+		}
+		got <- s
+	}()
+	cfg := InitiatorConfig{RequesterID: "FREIGHTC", ServerID: "srv", Password: []byte("sesame12"), SyncIntervalKB: 64, SyncWindow: 2, Timeout: 5 * time.Second}
+	res, err := Send(context.Background(), client, cfg, OutboundFile{FileName: "resume.bin", TransferID: 9, Restarted: true, Created: "261217120000",
+		ArticleLength: 4096, Size: int64(len(data)), Open: func(o int64) io.Reader { return bytes.NewReader(data[o:]) }})
+	s := <-got
+	if err != nil || res.Stage != StageConfirm || res.ResumedAt != 2 || res.ResumedBytes != 2*64*1024 || res.Bytes != uint64(len(data)) {
+		t.Fatalf("resume: %+v %v", res, err)
+	}
+	// 260 KiB in 4 KiB records: 65 records; the server already held 32.
+	if !bytes.Equal(s.restarts, []byte{1}) || !bytes.Equal(s.bytes, data[2*64*1024:]) || len(s.syns) != 2 || s.syns[0] != 3 || s.syns[1] != 4 ||
+		s.counts != [2]uint64{uint64(len(data)), 65} {
+		t.Fatalf("server saw restarted %x, %d bytes from the offset, checkpoints %v, counts %v", s.restarts, len(s.bytes), s.syns, s.counts)
+	}
+
+	// A server asking a new (not restarted) transfer to resume is refused.
+	server, client = tcpPair(t)
+	go func() {
+		defer server.Close()
+		ReadNSDU(server)
+		WriteNSDU(server, &FPDU{Phase: PhaseConnection, Type: ACONNECT, Dst: 1, Src: 9, Params: []Param{NumParam(PIVersion, 2)}})
+		for _, ack := range []byte{AckCreate, AckORF} {
+			ReadNSDU(server)
+			WriteNSDU(server, New(ack, 1, 0, Success.Param()))
+		}
+		ReadNSDU(server)
+		WriteNSDU(server, New(AckWrite, 1, 0, Success.Param(), NumParam(PIRestartPoint, 1)))
+		ReadNSDU(server)
+	}()
+	res, err = Send(context.Background(), client, cfg, OutboundFile{FileName: "new.bin", TransferID: 10, Created: "261217120000",
+		ArticleLength: 4096, Size: int64(len(data)), Open: func(o int64) io.Reader { return bytes.NewReader(data[o:]) }})
+	client.Close()
+	if !errors.Is(err, ErrRefused) || res.Stage != StageWrite {
+		t.Fatalf("unexpected resume of a new transfer: %+v %v", res, err)
+	}
+}
+
+// articles returns a data element's records, concatenated.
+func articles(f *FPDU) []byte {
+	if f.Src <= 1 {
+		return f.Data
+	}
+	var out []byte
+	rest := f.Data
+	for i := 0; i < int(f.Src); i++ {
+		n := int(rest[0])<<8 | int(rest[1])
+		out = append(out, rest[2:2+n]...)
+		rest = rest[2+n:]
+	}
+	return out
 }

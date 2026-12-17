@@ -34,57 +34,78 @@ export function DispatchDetails({
         <code>{d.source.policy}</code>.
       </p>
       <p>
-        {e.protocol === "oftp2"
-          ? "OFTP2 (RFC 5024) over TLS 1.3, answered by a signed end-to-end response (EERP)"
-          : e.protocol === "as4"
-            ? "AS4 (ebMS 3.0 one-way push) over HTTPS with TLS 1.3, signed message and signed receipt"
-            : e.protocol === "smb"
-              ? "SMB 3.1.1 with signing and encryption required, NTLMv2 account"
-              : e.protocol === "gcs"
-                ? "Google Cloud Storage over HTTPS with TLS 1.3, service account"
-                : e.protocol === "azure-blob"
-                  ? "Azure Blob Storage over HTTPS with TLS 1.3, shared access signature"
-                  : e.protocol === "s3"
-                    ? "S3-compatible object storage over HTTPS with TLS 1.3, access key"
-                    : e.protocol === "as3-ftps"
-                      ? "AS3 over FTPS with TLS 1.3"
-                      : e.protocol === "as1-smtps"
-                        ? "AS1 email over SMTP with implicit TLS 1.3"
-                        : e.protocol === "nats-jetstream"
-                          ? "NATS JetStream over TLS 1.3"
-                          : e.protocol === "as2"
-                            ? "AS2 over HTTPS"
-                            : e.protocol === "webdav"
-                              ? "WebDAV"
-                              : e.protocol === "ftps"
-                                ? "FTPS"
-                                : "SFTP"}{" "}
+        {e.protocol === "pesit"
+          ? "PeSIT version E (hors SIT) over TLS 1.3, confirmed by the partner's end-of-transfer acknowledgement with the exact counts"
+          : e.protocol === "oftp2"
+            ? "OFTP2 (RFC 5024) over TLS 1.3, answered by a signed end-to-end response (EERP)"
+            : e.protocol === "as4"
+              ? "AS4 (ebMS 3.0 one-way push) over HTTPS with TLS 1.3, signed message and signed receipt"
+              : e.protocol === "smb"
+                ? "SMB 3.1.1 with signing and encryption required, NTLMv2 account"
+                : e.protocol === "gcs"
+                  ? "Google Cloud Storage over HTTPS with TLS 1.3, service account"
+                  : e.protocol === "azure-blob"
+                    ? "Azure Blob Storage over HTTPS with TLS 1.3, shared access signature"
+                    : e.protocol === "s3"
+                      ? "S3-compatible object storage over HTTPS with TLS 1.3, access key"
+                      : e.protocol === "as3-ftps"
+                        ? "AS3 over FTPS with TLS 1.3"
+                        : e.protocol === "as1-smtps"
+                          ? "AS1 email over SMTP with implicit TLS 1.3"
+                          : e.protocol === "nats-jetstream"
+                            ? "NATS JetStream over TLS 1.3"
+                            : e.protocol === "as2"
+                              ? "AS2 over HTTPS"
+                              : e.protocol === "webdav"
+                                ? "WebDAV"
+                                : e.protocol === "ftps"
+                                  ? "FTPS"
+                                  : "SFTP"}{" "}
         <code>{e.user ? `${e.user}@${e.address}` : e.address}</code>.{" "}
-        {e.oftp2
-          ? "Exact virtual file (dataset, date, time)"
-          : e.as4
-            ? "Exact AS4 message id"
-            : e.smb
-              ? `Exact file path on share ${e.smb.share}`
-              : e.gcs
-                ? `Exact object name in bucket ${e.gcs.bucket}`
-                : e.azure_blob
-                  ? `Exact blob name in container ${e.azure_blob.container}`
-                  : e.s3
-                    ? `Exact object key in bucket ${e.s3.bucket}`
-                    : e.as3
-                      ? "Exact upload path"
-                      : e.as1
-                        ? "Exact recipient mailbox"
-                        : e.jetstream
-                          ? "Exact subject"
-                          : e.as2
-                            ? "Exact POST path"
-                            : e.ftps || e.dav
-                              ? "Exact final path"
-                              : "Exact reserved final path"}{" "}
+        {e.pesit
+          ? "Exact transfer (file name, transfer number, creation stamp)"
+          : e.oftp2
+            ? "Exact virtual file (dataset, date, time)"
+            : e.as4
+              ? "Exact AS4 message id"
+              : e.smb
+                ? `Exact file path on share ${e.smb.share}`
+                : e.gcs
+                  ? `Exact object name in bucket ${e.gcs.bucket}`
+                  : e.azure_blob
+                    ? `Exact blob name in container ${e.azure_blob.container}`
+                    : e.s3
+                      ? `Exact object key in bucket ${e.s3.bucket}`
+                      : e.as3
+                        ? "Exact upload path"
+                        : e.as1
+                          ? "Exact recipient mailbox"
+                          : e.jetstream
+                            ? "Exact subject"
+                            : e.as2
+                              ? "Exact POST path"
+                              : e.ftps || e.dav
+                                ? "Exact final path"
+                                : "Exact reserved final path"}{" "}
         <code>{e.final_path}</code>.
       </p>
+      {e.pesit ? (
+        <p>
+          From requester <code>{e.pesit.requester_id}</code> to PeSIT server{" "}
+          <code>{e.pesit.server_id}</code>, file{" "}
+          <code>{e.pesit.file_name}</code> (type{" "}
+          <code>{e.pesit.file_type}</code>), transfer number{" "}
+          <code>{e.pesit.transfer_id}</code> created{" "}
+          <code>{e.pesit.created}</code>. Sent as binary records of at most{" "}
+          {e.pesit.record_length} bytes, exactly these octets. TLS 1.3 server
+          name <code>{e.pesit.server_name}</code>, CA SHA-256{" "}
+          <code>{e.pesit.ca_sha256}</code>. Password reference SHA-256{" "}
+          <code>{e.pesit.password_reference_sha256}</code>. Receiver contract
+          SHA-256 <code>{e.pesit.receiver_contract.document_sha256}</code>: the
+          partner confirms the byte and record counts, and a resend under the
+          same name leaves one copy of the same bytes.
+        </p>
+      ) : null}
       {e.oftp2 ? (
         <p>
           From station <code>{e.oftp2.station_code}</code> to partner station{" "}

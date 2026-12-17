@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "F763",
+  "observed_at": "2026-12-17",
+  "base_candidate": "5328e2d",
+  "qualification_claim": false,
+  "scope": "PeSIT send (P-PESIT-SEND): the PeSIT E hors-SIT requester and schema14 delivery, writing an accepted binary file to a partner's PeSIT server inside TLS 1.3 with independent dispatch review, success only on the partner's confirmed end of transfer, ambiguity and reconciliation.",
+  "first_failures": [
+    "net.Pipe has no buffering, so the requester's next data element and the server's ACK(SYN) blocked each other in the first unit test; the test now uses a loopback TCP connection, as real networks buffer.",
+    "Against stock Waarp Gateway 0.18.0 as server, a session cut mid-file left Waarp's transfer RUNNING indefinitely (its server failed to stop it: 'use of closed network connection'), and Waarp refused the same transfer again, restarted or whole ('cannot resume a currently running transfer'). freightctl keeps the delivery ambiguous and claims nothing; once Waarp's operator cancels the stuck transfer, reconciliation confirms on its first attempt.",
+    "The requester first refused any nonzero restart point. Restart point n is now honoured for a restarted transfer: freightctl places checkpoint n exactly n intervals into the file, resumes there and announces the whole file's counts (unit test with a scripted server).",
+    "The AS4 store integration test still expected signed-nrr-callback receipts to be refused after F757 made them valid; the case now checks an unknown unsigned callback mode."
+  ],
+  "contract": "Schema 14 (migration 140): definition with a numeric pinned TLS destination, requester and server identities, a password read by reference only (1-8 printable characters, otherwise blocked before connecting), a file name of /-separated safe segments up to 76, file type, record length 1-65,527, and a transfer number (1-16,777,215) and AAMMJJhhmmss stamp minted by freightctl after the replay check; reviewed effect equal in Go and PostgreSQL; receiver contract ack-trans-end-counts, resend-same-name-same-bytes, binary-exact-octets. Send: CONNECT version E, 64 KiB checkpoints with window 4 (server may lower), write access, no resync; CREATE/ORF/WRITE; records packed within the entity size, never straddling a checkpoint; DTF.END and TRANS.END with counts; succeeded only on ACK(TRANS.END) 0 echoing them; refusals (with stage and diagnostic), cuts and missing confirmations are ambiguous. Reconciliation resends the same transfer restarted (resuming at a server restart point) and, if the server refuses the restart at CREATE, whole.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 140 migrations; real custody and API with independent dispatch review; stock Waarp Gateway 0.18.0 (release archive SHA-256 6e0f52410d24cc5e96c32d48eba64c271eb398da24f61305b1b7806faef921a4, linux/amd64 under emulation) as PeSIT-TLS server in task-owned containers over TLS 1.3. No inference.",
+    "journey": "TestPeSITDeliveryStockWaarpConfirmedCountsRefusalAndCutSession PASS in 10.1 s: an approved 2,097,929-byte delivery was confirmed by Waarp's ACK(TRANS.END) 0 with 513 records and 32 checkpoints and Waarp kept identical bytes; a wrong password was refused at connection (ambiguous, pesit_refused, stage connect, 3 304) and reconciliation stayed unproven; a 9-character password file blocked before connecting; a session cut after 512 KiB stayed ambiguous (pesit_send_incomplete), reconciliation stayed ambiguous while Waarp held the transfer RUNNING, and after Waarp's operator cancelled it reconciliation was confirmed (resent, reconciled) with identical bytes kept. TestPeSITSendToStockWaarp PASS in 5.2 s: a 1,052,897-byte write confirmed with 258 records and 16 checkpoints; resends of the same transfer, plain and restarted, were confirmed and Waarp kept one copy of the same bytes (the receiver contract's duplicate rule). TestPeSITReceiveFromStockWaarp (F762) PASS again.",
+    "logs": {
+      "delivery": {
+        "sha256": "17ead1ea836997a07faa45fce8db2428aeb409daa071a08993f6c926f6bd788d",
+        "bytes": 1107
+      },
+      "requester": {
+        "sha256": "c3e2449d8587e2ed05de1e27723f6dd9317a7376756e06ea74a65869114d88a8",
+        "bytes": 363
+      },
+      "receive": {
+        "sha256": "e015c6d057e23ebcaf90e65585dddbe92babe5f4ba3ba47258f617af35a05c79",
+        "bytes": 1565
+      }
+    },
+    "unit": "internal/pesit: requester to freightctl responder (300 KB, 4 checkpoints), refusals at CREATE (2 204) and CONNECT (3 304) reported with stage and diagnostic, resume after a server checkpoint (offset, numbering, whole-file counts) and refusal of a resume for a new transfer. internal/delivery: request exactness and exclusivity, minted identity fixed, effect and receipt shape, password reference rules. cmd/freightctl: strict CLI decoding refuses inline passwords and caller-chosen transfer numbers. web: the review decodes one exact transfer and refuses weaker or mixed contracts (343 tests).",
+    "affected": "go vet and go test for internal/pesit, internal/pesitrecv, internal/delivery, internal/store, internal/custody, internal/crypto, internal/browser, cmd/freightctl; store integration TestCleanDatabaseMigrationsAndUnknownVersion, TestDelivery*, TestOFTP2*, TestAS4*, Dispatch*; web typecheck, prettier, npm test, build. CI: the x86_64 PeSIT step also runs the requester and delivery journeys."
+  },
+  "limits": "Binary files only; no compression, messages, read transfers or secured hors-SIT profile; no signed end-to-end proof exists in this profile, so the confirmation is the partner's protocol acknowledgement; Waarp 0.18.0 (PeSIT marked beta by its authors) needs its operator to end a transfer whose connection was cut before freightctl can reconcile; the resume path was exercised against a scripted server, not Waarp (Waarp started a new transfer after cancellation). Not an incumbent comparison. No publication, deployment or inference."
+}

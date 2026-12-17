@@ -203,3 +203,24 @@ func TestDeliveryCLISelectsAnExactOFTP2Station(t *testing.T) {
 		}
 	}
 }
+
+func TestDeliveryCLISelectsAnExactPeSITServer(t *testing.T) {
+	input := `{"file_id":"560c7064-e908-42b7-82a0-b45aa56c7828","filename":"ledger.bin","pesit":{"destination":{"address":"192.0.2.20:6330","server_name":"waarp.test","ca_reference":"/private/waarp-ca.pem","ca_sha256":"` + strings.Repeat("a", 64) + `"},` +
+		`"requester_id":"FREIGHTC","server_id":"WAARP","password_reference":"/private/pesit.password","file_name":"in/ledger.bin","file_type":0,"record_length":4096,` +
+		`"receiver_contract":{"schema_version":1,"document_sha256":"` + strings.Repeat("c", 64) + `","confirmation":"ack-trans-end-counts","duplicates":"resend-same-name-same-bytes","payload":"binary-exact-octets"}}}`
+	r, err := decodeDeliveryRequest(strings.NewReader(input))
+	if err != nil || r.PeSIT == nil || !r.PeSIT.Valid() || r.PeSIT.ServerID != "WAARP" || r.Directory != "" {
+		t.Fatal("delivery CLI did not decode the exact PeSIT profile", err)
+	}
+	for _, bad := range []string{
+		`{"pesit":{"file_name":"in/a.bin","file_name":"in/b.bin"}}`,
+		`{"pesit":{"password":"Pw.4711z"}}`,
+		`{"pesit":{"server_id":"WAARP","server_id":"OTHER"}}`,
+		`{"pesit":{"transfer_id":4711,"created":"261217140410"}}`,
+		`{"pesit":{"receiver_contract":{"duplicates":"resend-same-name-same-bytes","duplicates":"none"}}}`,
+	} {
+		if _, err := decodeDeliveryRequest(strings.NewReader(bad)); err == nil {
+			t.Error("delivery CLI admitted ambiguous, inline or caller-chosen PeSIT authority:", bad)
+		}
+	}
+}

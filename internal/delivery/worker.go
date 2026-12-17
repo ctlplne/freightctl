@@ -260,6 +260,9 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 	if spec.OFTP2 != nil {
 		return s.workOFTP2(ctx, scope, d, spec, owner, fence, check, source)
 	}
+	if spec.PeSIT != nil {
+		return s.workPeSIT(ctx, scope, d, spec, owner, fence, check, source)
+	}
 	if spec.S3 != nil {
 		return s.workS3(ctx, scope, d, spec, owner, fence, check, source)
 	}
@@ -471,6 +474,8 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 		receiptObserved, err = s.observeAS4(ctx, t.Scope, d, spec, check)
 	} else if spec.OFTP2 != nil {
 		receiptObserved, err = s.observeOFTP2(ctx, t.Scope, d, spec, check)
+	} else if spec.PeSIT != nil {
+		receiptObserved, err = s.observePeSIT(ctx, t.Scope, d, spec, check)
 	} else if spec.JetStream != nil {
 		sequence, err = observeJetStream(ctx, d, spec, check)
 	} else if spec.DAV != nil {
@@ -515,7 +520,7 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 	if spec.JetStream != nil {
 		d.Observation = jetstreamReceipt(d, spec, jetstreamOutcome{Sequence: sequence}, true)
 	}
-	if spec.AS1 != nil || spec.AS3 != nil || spec.AS4 != nil || spec.OFTP2 != nil {
+	if spec.AS1 != nil || spec.AS3 != nil || spec.AS4 != nil || spec.OFTP2 != nil || spec.PeSIT != nil {
 		d.Observation = receiptObserved
 	}
 	if spec.AzureBlob != nil {

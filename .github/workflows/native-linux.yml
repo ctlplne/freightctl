@@ -416,7 +416,7 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,oftppeer -count=1 -p 1 -race -v -timeout 70m \
             -run '^TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession$' ./internal/api
-      - name: PeSIT receive from stock Waarp Gateway over TLS 1.3
+      - name: PeSIT receive from and delivery to stock Waarp Gateway over TLS 1.3
         # Waarp publishes linux/amd64 binaries only: run where they are native.
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' && matrix.arch == 'x86_64' }}
         env:
@@ -434,6 +434,12 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,pesitpeer -count=1 -p 1 -race -v -timeout 30m \
             -run '^TestPeSITReceiveFromStockWaarp$' ./internal/pesitrecv
+          # The same image as a PeSIT-TLS server: freightctl's requester
+          # and an approved schema14 delivery write to it.
+          sh scripts/go.sh test -tags=integration,pesitpeer -count=1 -p 1 -race -v -timeout 30m \
+            -run '^TestPeSITSendToStockWaarp$' ./internal/pesit
+          sh scripts/go.sh test -tags=integration,pesitpeer -count=1 -p 1 -race -v -timeout 30m \
+            -run '^TestPeSITDeliveryStockWaarpConfirmedCountsRefusalAndCutSession$' ./internal/api
       - name: Accelerated upload over an emulated WAN with loss, latency, a CPU limit and a competing stock flow
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:
