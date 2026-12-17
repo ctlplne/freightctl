@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F754",
+  "observed_at": "2026-12-17",
+  "base_candidate": "56eea5c",
+  "qualification_claim": false,
+  "scope": "AS4 receive of several agreements on one listener (P-AS4-RECEIVE): serve-as4 config gains agreements (up to 32), each with its own parties, collaboration, folder and pinned sender certificate. The message's unverified routing only chooses which pinned certificate checks it (full route match, else the first agreement of that sender); after the signature verifies every field must match that agreement. Records name the agreement's sender pin and folder. The single-agreement fields stay valid.",
+  "first_failures": [
+    "None: the Holodeck journey passed on its first run with the listener switched to two agreements, so every earlier step (exact CSV, lost answer, unpinned signer, wrong action, unsignable receipt, gzip, encrypted, wrong decryption key) also ran against the multi-agreement path."
+  ],
+  "contract": "Routes (parties, agreement, service, type, action) and folders distinct; sender pins distinct from the receipt and decryption pins; agreements exclusive with the top-level agreement fields and with pull. Unknown claimed sender: EBMS:0101 without echoing the message id; verified but outside its agreement: EBMS:0010.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 133 migrations; real custody; stock Holodeck B2B 8.1.1 sender role with a second partner party (urn:partner:second) signing with its own RSA-3072 key, over TLS 1.3. No inference.",
+    "journey": "TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends PASS in 68.3 s with the listener configured as two agreements and new step 7b: Holodeck's second partner party sent a CSV signed with its own key; freightctl verified it against that agreement's pinned certificate, stored it in /second with that sender pin, and Holodeck accepted the receipt. TestAS4ReceiveFromStockHolodeckWithCallbackReceipts PASS (single agreement).",
+    "log": {
+      "sha256": "33325f7d7685ca6cb22a3b9757ead597cedca9afda502f82010fd3d794b960d7",
+      "bytes": 605
+    },
+    "unit": "internal/as4recv TestAS4ReceiveAgreementsConfiguration (two agreements accepted; same route, shared folder, mixed top-level fields, a sender pin equal to the receipt pin and pull refused).",
+    "affected": "gofmt and go vet clean; all internal/as4recv integration tests pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Several agreements cannot be combined with pulling; one receipt identity and one decryption identity per listener. No publication, deployment or inference."
+}

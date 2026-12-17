@@ -66,17 +66,77 @@ type Config struct {
 	DecryptionCert string `json:"payload_decryption_certificate_reference,omitempty"`
 	DecryptionKey  string `json:"payload_decryption_key_reference,omitempty"`
 	DecryptionPin  string `json:"payload_decryption_certificate_sha256,omitempty"`
+	// Agreements, instead of the single agreement above, serves several
+	// on this listener (at most 32), each with its own parties,
+	// collaboration, folder and pinned sender certificate. The message's
+	// claimed sender picks the agreement whose certificate checks it;
+	// then every field must match that agreement. The top-level
+	// agreement fields are then empty, and pull is not used.
+	Agreements []Agreement `json:"agreements,omitempty"`
+}
+
+// Agreement is one partner agreement of a listener that serves several.
+type Agreement struct {
+	From        secure.AS4Party `json:"from"`
+	To          secure.AS4Party `json:"to"`
+	Agreement   string          `json:"agreement"`
+	Service     string          `json:"service"`
+	ServiceType string          `json:"service_type"`
+	Action      string          `json:"action"`
+	Directory   string          `json:"directory"`
+	SenderCert  string          `json:"sender_certificate_reference"`
+	SenderPin   string          `json:"sender_certificate_sha256"`
+}
+
+// MaxAgreements bounds the agreements one listener serves.
+const MaxAgreements = 32
+
+func (c Config) agreements() []Agreement {
+	if len(c.Agreements) > 0 {
+		return c.Agreements
+	}
+	return []Agreement{{From: c.From, To: c.To, Agreement: c.Agreement, Service: c.Service, ServiceType: c.ServiceType, Action: c.Action,
+		Directory: c.Directory, SenderCert: c.SenderCert, SenderPin: c.SenderPin}}
+}
+
+// choose picks the agreement whose pinned certificate checks a message:
+// one that matches everything the message claims, else the first whose
+// sender matches (the message then fails as a mismatch once verified),
+// else none (it cannot be authenticated).
+func (h *Handler) choose(envelope []byte) *Agreement {
+	if len(h.agreements) == 1 {
+		return &h.agreements[0]
+	}
+	r, ok := secure.PeekAS4Routing(envelope)
+	if !ok {
+		return nil
+	}
+	var bySender *Agreement
+	for i := range h.agreements {
+		a := &h.agreements[i]
+		if a.From != r.From {
+			continue
+		}
+		if a.To == r.To && a.Agreement == r.Agreement && a.Service == r.Service && a.ServiceType == r.ServiceType && a.Action == r.Action {
+			return a
+		}
+		if bySender == nil {
+			bySender = a
+		}
+	}
+	return bySender
 }
 
 type Handler struct {
-	custody   *custody.Service
-	scope     store.Scope
-	actor     string
-	authority int64
-	cfg       Config
-	slots     chan struct{}
-	callbacks chan struct{}
-	now       func() time.Time
+	custody    *custody.Service
+	scope      store.Scope
+	actor      string
+	authority  int64
+	cfg        Config
+	agreements []Agreement
+	slots      chan struct{}
+	callbacks  chan struct{}
+	now        func() time.Time
 }
 
 var pinPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -86,11 +146,28 @@ func validPin(value string) bool { return pinPattern.MatchString(value) }
 func token(value string) bool { return secure.ValidAS4Token(value) }
 
 func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg Config) (*Handler, error) {
-	directory, err := vpath.Canonical(cfg.Directory)
-	if cfg.Schema != 1 || err != nil || directory != cfg.Directory || len(directory) > 768 || vpath.ControlPath(directory) ||
-		!token(cfg.From.ID) || !token(cfg.From.Role) || !token(cfg.To.ID) || !token(cfg.To.Role) || cfg.From.ID == cfg.To.ID ||
-		!token(cfg.Agreement) || !token(cfg.Service) || !token(cfg.ServiceType) || !token(cfg.Action) ||
-		!validPin(cfg.SenderPin) || !validPin(cfg.ReceiptPin) || cfg.SenderPin == cfg.ReceiptPin ||
+	if len(cfg.Agreements) > MaxAgreements || len(cfg.Agreements) > 0 && (cfg.From != (secure.AS4Party{}) || cfg.To != (secure.AS4Party{}) ||
+		cfg.Agreement != "" || cfg.Service != "" || cfg.ServiceType != "" || cfg.Action != "" || cfg.Directory != "" || cfg.SenderCert != "" ||
+		cfg.SenderPin != "" || cfg.Pull != nil) {
+		return nil, ErrConfiguration
+	}
+	senders := map[string]bool{}
+	routes, folders := map[Agreement]bool{}, map[string]bool{}
+	for _, a := range cfg.agreements() {
+		directory, err := vpath.Canonical(a.Directory)
+		route := a
+		route.Directory, route.SenderCert, route.SenderPin = "", "", ""
+		if err != nil || directory != a.Directory || len(directory) > 768 || vpath.ControlPath(directory) ||
+			!token(a.From.ID) || !token(a.From.Role) || !token(a.To.ID) || !token(a.To.Role) || a.From.ID == a.To.ID ||
+			!token(a.Agreement) || !token(a.Service) || !token(a.ServiceType) || !token(a.Action) ||
+			!validPin(a.SenderPin) || a.SenderPin == cfg.ReceiptPin || a.SenderPin == cfg.DecryptionPin || routes[route] ||
+			len(cfg.Agreements) > 0 && folders[directory] {
+			return nil, ErrConfiguration
+		}
+		routes[route], folders[directory] = true, true
+		senders[a.SenderCert] = true
+	}
+	if cfg.Schema != 1 || !validPin(cfg.ReceiptPin) ||
 		cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 8 || cfg.Pull != nil && !cfg.Pull.valid() ||
 		cfg.ReceiptCallback != nil && !cfg.ReceiptCallback.Valid() ||
 		(cfg.DecryptionCert == "") != (cfg.DecryptionPin == "") || (cfg.DecryptionCert == "") != (cfg.DecryptionKey == "") ||
@@ -98,7 +175,10 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 		service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 {
 		return nil, ErrConfiguration
 	}
-	refs := []string{cfg.SenderCert, cfg.ReceiptCert, cfg.ReceiptKey}
+	refs := []string{cfg.ReceiptCert, cfg.ReceiptKey}
+	for ref := range senders {
+		refs = append(refs, ref)
+	}
 	if cfg.Pull != nil {
 		refs = append(refs, cfg.Pull.Destination.CAFile)
 	}
@@ -133,7 +213,7 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 	if slots == 0 {
 		slots = 2
 	}
-	return &Handler{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg,
+	return &Handler{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg, agreements: cfg.agreements(),
 		slots: make(chan struct{}, slots), callbacks: make(chan struct{}, 16), now: time.Now}, nil
 }
 
@@ -253,7 +333,11 @@ func refused(refTo, code, description string) outcome {
 // wire is the message's length on the wire when known (otherwise -1) and
 // limit the most bytes it may take.
 func (h *Handler) processOpened(ctx context.Context, request *secure.AS4Request, wire, limit int64, mpc string) outcome {
-	cert, err := secure.ReadSecret(h.cfg.SenderCert, secure.MaxAS2Certificate)
+	agreement := h.choose(request.Envelope)
+	if agreement == nil {
+		return refused("", "EBMS:0101", "FailedAuthentication")
+	}
+	cert, err := secure.ReadSecret(agreement.SenderCert, secure.MaxAS2Certificate)
 	if err != nil {
 		return outcome{err: err}
 	}
@@ -264,18 +348,18 @@ func (h *Handler) processOpened(ctx context.Context, request *secure.AS4Request,
 		return refused("", "EBMS:0102", "FailedDecryption")
 	}
 	if encrypted {
-		m, err = secure.VerifyAS4EncryptedUserMessage(request.Envelope, request.AttachmentID, cert.Bytes, h.cfg.SenderPin, h.now())
+		m, err = secure.VerifyAS4EncryptedUserMessage(request.Envelope, request.AttachmentID, cert.Bytes, agreement.SenderPin, h.now())
 	} else if mpc == "" {
-		m, err = secure.VerifyAS4UserMessage(request.Envelope, request.AttachmentID, cert.Bytes, h.cfg.SenderPin, h.now())
+		m, err = secure.VerifyAS4UserMessage(request.Envelope, request.AttachmentID, cert.Bytes, agreement.SenderPin, h.now())
 	} else {
-		m, err = secure.VerifyAS4PulledUserMessage(request.Envelope, request.AttachmentID, cert.Bytes, h.cfg.SenderPin, mpc, h.now())
+		m, err = secure.VerifyAS4PulledUserMessage(request.Envelope, request.AttachmentID, cert.Bytes, agreement.SenderPin, mpc, h.now())
 	}
 	cert.Close()
 	if err != nil {
 		return refused("", "EBMS:0101", "FailedAuthentication")
 	}
-	if m.From != h.cfg.From || m.To != h.cfg.To || m.Agreement != h.cfg.Agreement || m.Service != h.cfg.Service ||
-		m.ServiceType != h.cfg.ServiceType || m.Action != h.cfg.Action {
+	if m.From != agreement.From || m.To != agreement.To || m.Agreement != agreement.Agreement || m.Service != agreement.Service ||
+		m.ServiceType != agreement.ServiceType || m.Action != agreement.Action {
 		return refused(m.MessageID, "EBMS:0010", "ProcessingModeMismatch")
 	}
 	// A compressed payload travels as one gzip member in an application/gzip
@@ -312,12 +396,12 @@ func (h *Handler) processOpened(ctx context.Context, request *secure.AS4Request,
 	}
 	b := store.AS4InboundBinding{Profile: profile, Compression: m.PayloadCompression, From: m.From.ID, FromRole: m.From.Role, To: m.To.ID, ToRole: m.To.Role,
 		Agreement: m.Agreement, Service: m.Service, ServiceType: m.ServiceType, Action: m.Action, ConversationID: m.ConversationID,
-		MessageID: m.MessageID, PayloadMIME: m.PayloadMIME, PayloadSHA256: m.PayloadSHA256, MPC: mpc, SenderPin: h.cfg.SenderPin,
+		MessageID: m.MessageID, PayloadMIME: m.PayloadMIME, PayloadSHA256: m.PayloadSHA256, MPC: mpc, SenderPin: agreement.SenderPin,
 		ReceiptPin: h.cfg.ReceiptPin, StorageID: h.custody.Disk.Identity(), Authority: h.authority}
 	if decrypted != nil {
 		b.Encryption, b.DecryptionPin = decrypted.Algorithm, h.cfg.DecryptionPin
 	}
-	if b.Target, err = vpath.Resolve(h.cfg.Directory, "/"+b.Key()+".bin"); err != nil {
+	if b.Target, err = vpath.Resolve(agreement.Directory, "/"+b.Key()+".bin"); err != nil {
 		return refused(m.MessageID, "EBMS:0004", "Other")
 	}
 	var receiptID string

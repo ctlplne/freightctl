@@ -192,11 +192,11 @@ func TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends(t *testing.T) {
 	if out, err := docker(ctx, nil, "run", "-d", "--name", container, "--network", network, "--add-host", addHost,
 		"--memory", "768m", "--cpus", "1", "--pids-limit", "512",
 		"-e", "FREIGHTCTL_PEER_ROLE=sender", "-e", "FREIGHTCTL_RECEIPT_PEM="+readText("receipt.pem"),
-		"-e", "FREIGHTCTL_TLS_CA_PEM="+readText("tls-ca.pem"), "-e", "FREIGHTCTL_ENCRYPT_PEM="+readText("decrypt.pem"),
+		"-e", "FREIGHTCTL_TLS_CA_PEM="+readText("tls-ca.pem"), "-e", "FREIGHTCTL_ENCRYPT_PEM="+readText("decrypt.pem"), "-e", "FREIGHTCTL_SECOND_PARTNER=1",
 		"-e", "FREIGHTCTL_RECEIVER_URL="+url, holodeckPeerImage); err != nil {
 		t.Fatal(out, err)
 	}
-	var partnerDER []byte
+	var partnerDER, secondDER []byte
 	deadline := time.Now().Add(90 * time.Second)
 	for {
 		logs, _ := docker(ctx, nil, "logs", container)
@@ -210,7 +210,14 @@ func TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends(t *testing.T) {
 		}
 		deployed, _ := docker(ctx, nil, "exec", container, "sh", "-c", `grep -c "Successfully deployed P-Mode \[freightctl-out" logs/holodeckb2b.log 2>/dev/null || true`)
 		refused, _ := docker(ctx, nil, "exec", container, "sh", "-c", `grep -c "Could not deploy" logs/holodeckb2b.log 2>/dev/null || true`)
-		if partnerDER != nil && strings.TrimSpace(deployed) == "6" {
+		if secondDER == nil {
+			if begin, end := strings.Index(logs, "freightctl-second-certificate-begin"), strings.Index(logs, "freightctl-second-certificate-end"); begin >= 0 && end > begin {
+				if block, _ := pem.Decode([]byte(logs[begin:end])); block != nil {
+					secondDER = block.Bytes
+				}
+			}
+		}
+		if partnerDER != nil && secondDER != nil && strings.TrimSpace(deployed) == "7" {
 			break
 		}
 		if r := strings.TrimSpace(refused); (r != "" && r != "0") || time.Now().After(deadline) {
@@ -230,6 +237,22 @@ func TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.DecryptionCert, cfg.DecryptionKey, cfg.DecryptionPin = filepath.Join(dir, "decrypt.der"), filepath.Join(dir, "decrypt.p8"), secure.Digest(decryptDER)
+	// Two agreements on this one listener: the partner's, and a second
+	// partner party signing with its own key into its own folder.
+	secondPath := filepath.Join(dir, "holodeck-second.der")
+	if err = os.WriteFile(secondPath, secondDER, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = fx.service.PathCommand(ctx, fx.writerScope, "mkdir-second", store.PathCommand{Operation: "mkdir", Path: "/second"}); err != nil {
+		t.Fatal(err)
+	}
+	first := as4recv.Agreement{From: cfg.From, To: cfg.To, Agreement: cfg.Agreement, Service: cfg.Service, ServiceType: cfg.ServiceType,
+		Action: cfg.Action, Directory: cfg.Directory, SenderCert: cfg.SenderCert, SenderPin: cfg.SenderPin}
+	second := first
+	second.From.ID, second.Directory, second.SenderCert, second.SenderPin = "urn:partner:second", "/second", secondPath, secure.Digest(secondDER)
+	cfg.Agreements = []as4recv.Agreement{first, second}
+	cfg.From, cfg.To, cfg.Agreement, cfg.Service, cfg.ServiceType, cfg.Action = secure.AS4Party{}, secure.AS4Party{}, "", "", "", ""
+	cfg.Directory, cfg.SenderCert, cfg.SenderPin = "", "", ""
 	handler, err := as4recv.New(ctx, fx.service, fx.writerScope, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -431,6 +454,26 @@ func TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends(t *testing.T) {
 		record.Binding.DecryptionPin != cfg.DecryptionPin || record.Binding.PayloadSHA256 != secure.Digest(sealed.Bytes()) || notified(m7, "Error") {
 		t.Fatalf("encrypted message record %+v %v", record, err)
 	}
+	// 7b. The second agreement: a second partner party, signed with its own
+	// key, is checked against its own pinned certificate and lands in its
+	// own folder; Holodeck accepts the receipt.
+	m9 := "freightctl-receive-9@partner.test"
+	secondCSV := []byte("second-partner,invoice,1\r\nsecond-partner,invoice,2\r\n")
+	submit(m9, "freightctl-out-second", secondCSV)
+	k9 := fx.key("urn:partner:second", to, m9)
+	waitFor("the second partner's message", 90*time.Second, func() bool { m, _ := fx.counts(t, k9); return m == 1 })
+	waitFor("Holodeck to accept the second partner's receipt", 60*time.Second, func() bool { return notified(m9, "Receipt") })
+	x, err = fx.db.Begin(ctx, fx.writerScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, err = x.AS4Inbound(ctx, k9)
+	x.Tx.Rollback(ctx)
+	if err != nil || record.Binding.From != "urn:partner:second" || record.Binding.SenderPin != second.SenderPin ||
+		!strings.HasPrefix(record.Binding.Target, "/second/") || !bytes.Equal(fx.stored(t, k9), secondCSV) {
+		t.Fatalf("second agreement record %+v %v", record, err)
+	}
+
 	// 8. The decryption key no longer belongs to the pinned certificate:
 	// nothing can be opened, Holodeck gets EBMS:0102 FailedDecryption and
 	// nothing is kept.

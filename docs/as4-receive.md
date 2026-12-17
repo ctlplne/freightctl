@@ -208,6 +208,17 @@ never key material.
 - The three `payload_decryption_*` fields are optional and come together:
   a DER certificate that allows key encipherment (pinned, distinct from the
   sender's) and its PKCS#8 key, read for every encrypted message.
+- Several agreements on one listener: instead of the top-level `from`,
+  `to`, `agreement`, `service`, `service_type`, `action`, `directory` and
+  `sender_certificate_*`, give `agreements`, up to 32 entries with those
+  same fields each (no `pull` then). Like one post room with a pigeonhole
+  per contract: the parties and collaboration a message claims pick the
+  agreement whose pinned sender certificate checks it, and only after
+  that signature verifies must every field match; the file goes to that
+  agreement's folder and the record names its sender pin. A message
+  claiming a sender no agreement has is `EBMS:0101`; a verified message
+  outside its agreement is `EBMS:0010`. Routes and folders differ between
+  agreements.
 - `max_concurrent` (1 to 8, default 2) bounds messages processed at once;
   more get a 503.
 
@@ -382,7 +393,7 @@ path.
   split/join, more than one attachment per
   message. (Compression is received; freightctl's own AS4 sender does not
   compress yet.)
-- More than one agreement per listener; listeners on non-loopback
-  addresses (the initial development profile).
+- Listeners on non-loopback addresses (the initial development profile);
+  several agreements combined with pulling.
 - A production-grade access point (Domibus, Axway, IBM Sterling) or a
   Peppol network; certificate rollover.

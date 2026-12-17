@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F754](docs/qualification/evidence/F754-as4-receive-several-agreements.json)
+does the same for AS4: one post room, a pigeonhole per contract, each
+message checked against its own partner's seal.
+
 [F753](docs/qualification/evidence/F753-oftp2-receive-several-partners.json)
 gives one OFTP2 loading dock a named bay per supplier: several partner
 stations call the same port, and each one's files and receipts stay its own.

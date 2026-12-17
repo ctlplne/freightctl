@@ -418,3 +418,34 @@ func AS4ErrorEnvelope(errorID, timestamp, refTo, code, shortDescription string) 
 		`<eb:Error errorCode="` + code + `" severity="` + severity + `" origin="ebMS" category="` + category + `" shortDescription="` + as4Escape(shortDescription) + `"` + inError + `/>` +
 		`</eb:SignalMessage></eb:Messaging></S12:Header><S12:Body/></S12:Envelope>`), nil
 }
+
+// AS4Routing is what a user message claims about itself before its
+// signature is checked: only good for choosing which pinned sender
+// certificate to check it with, never for a decision.
+type AS4Routing struct {
+	From, To                                AS4Party
+	Agreement, Service, ServiceType, Action string
+}
+
+// PeekAS4Routing reads the unverified routing of a user message.
+func PeekAS4Routing(envelope []byte) (AS4Routing, bool) {
+	doc, err := as4Parse(envelope)
+	if err != nil {
+		return AS4Routing{}, false
+	}
+	user := as4Only(as4Only(as4Only(doc.Root(), as4SOAP, "Header"), as4EB, "Messaging"), as4EB, "UserMessage")
+	party, collaboration := as4Only(user, as4EB, "PartyInfo"), as4Only(user, as4EB, "CollaborationInfo")
+	if party == nil || collaboration == nil {
+		return AS4Routing{}, false
+	}
+	var r AS4Routing
+	var ok1, ok2 bool
+	r.From, ok1 = as4Party(as4Only(party, as4EB, "From"))
+	r.To, ok2 = as4Party(as4Only(party, as4EB, "To"))
+	service := as4Only(collaboration, as4EB, "Service")
+	r.Agreement, r.Action = as4Leaf(collaboration, "AgreementRef"), as4Leaf(collaboration, "Action")
+	if service != nil {
+		r.Service, r.ServiceType = as4Text(service), service.SelectAttrValue("type", "")
+	}
+	return r, ok1 && ok2
+}

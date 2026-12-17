@@ -1325,7 +1325,8 @@
         "docs/qualification/evidence/F749-oftp2-secure-authentication.json",
         "docs/qualification/evidence/F750-as4-receive-encrypted.json",
         "docs/qualification/evidence/F751-as4-send-encrypted.json",
-        "docs/qualification/evidence/F753-oftp2-receive-several-partners.json"
+        "docs/qualification/evidence/F753-oftp2-receive-several-partners.json",
+        "docs/qualification/evidence/F754-as4-receive-several-agreements.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1573,7 +1574,8 @@
         "F749 adds OFTP2 secure authentication (SSIDAUTH, AUCH/AURP with CMS-sealed 20-octet challenges) in both roles; stock mendelson requiring it delivered to freightctl and received from freightctl, and one-sided requirements end with ESID 12. Plain TCP, more than one partner per listener, F/V/T sending and clearing-centre routing remain.",
         "F750 receives AS4 payloads encrypted the eDelivery way (AES-GCM, RSA-OAEP SHA-256/MGF1-SHA-256, issuer-serial; migration 132), decrypting after the signature verifies; stock Holodeck B2B 8.1.1's encrypted push was stored as exact plaintext and a wrong key gave EBMS:0102. Encrypted AS4 sending and encrypted pull remain.",
         "F751 sends AS4 payloads signed and then encrypted to the partner's pinned certificate (AES-128-GCM, RSA-OAEP; migration 133); stock Holodeck decrypted, verified and receipted plain and gzipped payloads, delivering the exact octets once.",
-        "F753 serves up to 32 OFTP2 partner stations on one listener, each with its own code, password, folder, signing certificate and authentication; two stock mendelson stations shared one port and each got its own folder and signed EERP."
+        "F753 serves up to 32 OFTP2 partner stations on one listener, each with its own code, password, folder, signing certificate and authentication; two stock mendelson stations shared one port and each got its own folder and signed EERP.",
+        "F754 serves up to 32 AS4 agreements on one listener, each verified against its own pinned sender certificate into its own folder; stock Holodeck's second partner party was received under its own agreement."
       ],
       "current_item": {
         "id": "F425",

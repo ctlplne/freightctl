@@ -274,6 +274,17 @@ PMODE
   sed -e 's|<id>freightctl-out</id>|<id>freightctl-out-callback</id>|' \
       -e 's|<Receipt><NotifyReceiptToBusinessApplication>|<Receipt><ReplyPattern>CALLBACK</ReplyPattern><NotifyReceiptToBusinessApplication>|' \
       repository/pmodes/freightctl-out.xml > repository/pmodes/freightctl-out-callback.xml
+  # With FREIGHTCTL_SECOND_PARTNER=1: a second partner party
+  # (urn:partner:second) that signs with the stranger key, whose
+  # certificate is then printed between markers so the test can pin it
+  # for a second agreement on the same listener.
+  if [ "${FREIGHTCTL_SECOND_PARTNER:-0}" = 1 ]; then
+    echo freightctl-second-certificate-begin
+    keytool -exportcert -rfc -alias freightctl-stranger -keystore repository/certs/privatekeys.jks -storepass secrets 2>/dev/null
+    echo freightctl-second-certificate-end
+    sed -e 's|<id>freightctl-out-stranger</id>|<id>freightctl-out-second</id>|' -e 's|<PartyId>urn:partner:sender</PartyId>|<PartyId>urn:partner:second</PartyId>|' \
+      repository/pmodes/freightctl-out-stranger.xml > repository/pmodes/freightctl-out-second.xml
+  fi
   # With FREIGHTCTL_ENCRYPT_PEM: the same push with the payload encrypted
   # to that certificate the eDelivery AS4 way (AES-128-GCM content key,
   # RSA-OAEP with MGF1-SHA256 key transport, issuer and serial reference),

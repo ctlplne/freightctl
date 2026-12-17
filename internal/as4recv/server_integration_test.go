@@ -523,3 +523,39 @@ func TestAS4ReceiveCustodyDuplicatesAndRefusals(t *testing.T) {
 		t.Fatalf("after revoked resend: %d receipts %v", receiptsAfter, err)
 	}
 }
+
+// Several agreements on one listener: each route and folder is one
+// agreement's, and the single-agreement fields and pull are not mixed in.
+func TestAS4ReceiveAgreementsConfiguration(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	fx := newReceiveFixture(t, ctx, 1<<20)
+	a, b := newIdentity(t, fx.dir, "sender-a"), newIdentity(t, fx.dir, "sender-b")
+	base := fx.cfg
+	base.From, base.To, base.Agreement, base.Service, base.ServiceType, base.Action, base.Directory = secure.AS4Party{}, secure.AS4Party{}, "", "", "", "", ""
+	first := as4recv.Agreement{From: fx.cfg.From, To: fx.cfg.To, Agreement: fx.cfg.Agreement, Service: fx.cfg.Service, ServiceType: fx.cfg.ServiceType,
+		Action: fx.cfg.Action, Directory: "/inbound", SenderCert: a.certPath, SenderPin: a.pin}
+	second := first
+	second.From.ID, second.Directory, second.SenderCert, second.SenderPin = "urn:partner:second", "/second", b.certPath, b.pin
+	good := base
+	good.Agreements = []as4recv.Agreement{first, second}
+	if _, err := as4recv.New(ctx, fx.service, fx.writerScope, good); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*as4recv.Config){
+		"same route":      func(c *as4recv.Config) { c.Agreements[1].From.ID = first.From.ID },
+		"shared folder":   func(c *as4recv.Config) { c.Agreements[1].Directory = "/inbound" },
+		"top-level mixed": func(c *as4recv.Config) { c.Action = "Deliver" },
+		"receipt key pin": func(c *as4recv.Config) { c.Agreements[1].SenderPin = c.ReceiptPin },
+		"with pull": func(c *as4recv.Config) {
+			c.Pull = &as4recv.PullConfig{}
+		},
+	} {
+		bad := good
+		bad.Agreements = append([]as4recv.Agreement(nil), good.Agreements...)
+		change(&bad)
+		if _, err := as4recv.New(ctx, fx.service, fx.writerScope, bad); err != as4recv.ErrConfiguration {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
