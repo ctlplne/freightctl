@@ -220,6 +220,10 @@ check failed (could not run) stays owed nothing until a retry decides it.
 PostgreSQL (migration 124) records an EERP only for a published or
 released file and a NERP only for a rejected one.
 
+A stock mendelson station received such a NERP (reason 34, with the
+reason text) in the session after the check rejected its file, and verified
+its signature against freightctl's EERP certificate (F759).
+
 ## Signed EERPs
 
 The signature is the one RFC 5024 §5.3.10 defines: CMS SignedData that

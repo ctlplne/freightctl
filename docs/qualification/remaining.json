@@ -1330,7 +1330,8 @@
         "docs/qualification/evidence/F755-oftp2-send-records.json",
         "docs/qualification/evidence/F756-as4-pull-encrypted.json",
         "docs/qualification/evidence/F757-as4-send-callback-receipts.json",
-        "docs/qualification/evidence/F758-oftp2-clearing-centre-routing.json"
+        "docs/qualification/evidence/F758-oftp2-clearing-centre-routing.json",
+        "docs/qualification/evidence/F759-oftp2-nerp-to-stock-sender.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1583,7 +1584,8 @@
         "F755 sends OFTP2 text and F/V record files record by record with exact record counts (migration 134); stock mendelson kept T and F exactly and V as its record data, each proven by a signed EERP; V EERP hashes now cover the record data on send and receipt.",
         "F756 receives encrypted payloads on pulled AS4 channels (migration 135); stock Holodeck's signed and encrypted pulled message was stored exactly.",
         "F757 sends AS4 under a callback receipt contract (migration 136): the delivery waits as as4_receipt_pending and the receipt counter completes it from the posted-back signed receipt; proven with freightctl's own receiver posting receipts. Stock Holodeck 8.1.1 as receiver never connected to send its callback receipt (no error logged), so a stock callback sender remains to be shown.",
-        "F758 routes OFTP2 through a clearing centre both ways: listed routed originators are received from a partner (migration 137) with EERPs back to the originator, and a delivery may address a final station behind the partner (migration 138); proven with stock mendelson local identities. CI triage: the x86_64 mendelson receive journey outgrew its 20-minute test budget (now 60 minutes, step 70)."
+        "F758 routes OFTP2 through a clearing centre both ways: listed routed originators are received from a partner (migration 137) with EERPs back to the originator, and a delivery may address a final station behind the partner (migration 138); proven with stock mendelson local identities. CI triage: the x86_64 mendelson receive journey outgrew its 20-minute test budget (now 60 minutes, step 70).",
+        "F759: stock mendelson received and verified freightctl's signed NERP 34 for a file its intake check rejected, and the EERP for the one released."
       ],
       "current_item": {
         "id": "F425",

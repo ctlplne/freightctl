@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F759",
+  "observed_at": "2026-12-17",
+  "base_candidate": "163ea79",
+  "qualification_claim": false,
+  "scope": "A stock OFTP2 station receiving freightctl's NERP (P-OFTP2-RECEIVE). F741 owes a signed NERP 34 for a held file whose intake check rejected it; this proves stock mendelson takes and verifies it.",
+  "first_failures": [
+    "The first harness gave mendelson six minutes in total but asked it to wait six minutes after starting, so its container was stopped; and a failure inside the helper goroutine left the test waiting until its own timeout. The wait is now four minutes and bounded.",
+    "Mendelson did not call back on its own within four minutes despite a one-minute connection poll, so the test drops one more file into its out-tray after the decisions; the listener hands over what it owes in that new session (the third file is itself held)."
+  ],
+  "contract": "Unchanged from F741: no response while held; EERP once released; NERP 34 ('rejected by the receiver's intake checks') once rejected, signed under the station certificate when the partner asked for signed responses, each recorded once after RTR.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 138 migrations; real custody and CSV intake checks; stock mendelson opensource OFTP2 1.1b53 send role in a task-owned container over TLS 1.3. No inference.",
+    "journey": "TestOFTPReceiveNERPToStockMendelson PASS in 266.9 s: mendelson sent GOOD.CSV and BAD.CSV; both were held with no response; the account released GOOD.CSV and the check rejected BAD.CSV; in mendelson's next session it logged 'Negative receipt acknowledgement (NERP) received [freightctl - partner], the reason code is [34] (\"File processing failed\")', 'NERP reason: \"rejected by the receiver's intake checks\"' and 'Acknowledgement signature (NERP) verified successfully', and verified the EERP for GOOD.CSV; freightctl recorded one EERP and one NERP as delivered.",
+    "log": {
+      "sha256": "3bf8a2951b2d1f5033866c7b7b41326f9a5ea73b5c97243ce1179d8ee8229ded",
+      "bytes": 10197
+    },
+    "affected": "go vet clean for the oftppeer tag; the CI mendelson receive step now also runs this test."
+  },
+  "limits": "Mendelson's own connection poll did not call back within four minutes; a further file triggered the session. No publication, deployment or inference."
+}

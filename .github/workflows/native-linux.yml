@@ -398,7 +398,7 @@ jobs:
             --tag freightctl-oftp2-peer:mendelson-1.1b53 scripts/peers/mendelson-oftp2
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,oftppeer -count=1 -p 1 -race -v -timeout 70m \
-            -run '^TestOFTPReceiveFromStockMendelsonWithSignedEERPs$' ./internal/oftprecv
+            -run '^TestOFTPReceive(FromStockMendelsonWithSignedEERPs|NERPToStockMendelson)$' ./internal/oftprecv
       - name: OFTP2 delivery to stock mendelson OFTP2 with signed EERPs, duplicate refusal and a cut session
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:

@@ -47,6 +47,10 @@ COMPRESS=${FREIGHTCTL_COMPRESS:-0}
 case $COMPRESS in 0|1) ;; *) echo "FREIGHTCTL_COMPRESS must be 0 or 1" >&2; exit 2 ;; esac
 SIGN=${FREIGHTCTL_SIGN:-0}
 case $SIGN in 0|1) ;; *) echo "FREIGHTCTL_SIGN must be 0 or 1" >&2; exit 2 ;; esac
+# FREIGHTCTL_POLL_MINUTES: how often the sender calls freightctl again on
+# its own to collect responses still owed (EERPs, NERPs); default 15.
+POLLMINUTES=${FREIGHTCTL_POLL_MINUTES:-15}
+case $POLLMINUTES in ''|*[!0-9]*) echo "FREIGHTCTL_POLL_MINUTES must be a number" >&2; exit 2 ;; esac
 SESSIONAUTH=${FREIGHTCTL_SESSION_AUTH:-0}
 case $SESSIONAUTH in 0|1) ;; *) echo "FREIGHTCTL_SESSION_AUTH must be 0 or 1" >&2; exit 2 ;; esac
 RECFMT=${FREIGHTCTL_RECORD_FORMAT:-U}
@@ -196,7 +200,7 @@ INSERT INTO outboundpoll(id,receiverid,subdir,virtualfilename,pollinterval,recor
 done
 sql config <<EOF
 UPDATE partner SET oftpid='$FREIGHTCTL_PARTNER',name='partner' WHERE id=1
-UPDATE partner SET oftpid='$FREIGHTCTL_STATION',name='freightctl',host='$FREIGHTCTL_ADDRESS',port=$FREIGHTCTL_PORT,enabledprotocols='TLSv1.3',signoutbound=$SIGN,compressoutbound=$COMPRESS,encryptoutbound=$ENCRYPT,requestsignedeerp=1,usepassword=1,password='$FREIGHTCTL_PASSWORD',sessionauth=$SESSIONAUTH,cipher='$CIPHER',signalg='$SIGNALG',connectionmode=1 WHERE id=0
+UPDATE partner SET oftpid='$FREIGHTCTL_STATION',name='freightctl',host='$FREIGHTCTL_ADDRESS',port=$FREIGHTCTL_PORT,enabledprotocols='TLSv1.3',signoutbound=$SIGN,compressoutbound=$COMPRESS,encryptoutbound=$ENCRYPT,requestsignedeerp=1,usepassword=1,password='$FREIGHTCTL_PASSWORD',sessionauth=$SESSIONAUTH,cipher='$CIPHER',signalg='$SIGNALG',connectionmode=1,connectionpollminutes=$POLLMINUTES WHERE id=0
 UPDATE certificates SET fingerprintsha1='$FREIGHTCTL_FP' WHERE partnerid=0
 UPDATE certificates SET fingerprintsha1='$LOCAL_FP' WHERE partnerid=1
 $IDENTITY_SQL
