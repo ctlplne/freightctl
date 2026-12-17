@@ -45,6 +45,11 @@ type Config struct {
 	PullerCert       string `json:"puller_certificate_reference,omitempty"`
 	PullerPin        string `json:"puller_certificate_sha256,omitempty"`
 	CallbackReceipts bool   `json:"callback_receipts,omitempty"`
+	// PullerUsername and PullerPassword, when set, also require a
+	// digest-form UsernameToken in the PullRequest's ebms-role header:
+	// the puller must know the shared password as well as hold the key.
+	PullerUsername string `json:"puller_username,omitempty"`
+	PullerPassword string `json:"puller_password_reference,omitempty"`
 	// Channels, instead of the single channel above, serves several (at
 	// most 32), each with the one certificate allowed to pull it. The
 	// channel a PullRequest names picks the certificate its signature is
@@ -54,9 +59,11 @@ type Config struct {
 
 // Channel is one channel of a responder that serves several.
 type Channel struct {
-	MPC        string `json:"mpc"`
-	PullerCert string `json:"puller_certificate_reference"`
-	PullerPin  string `json:"puller_certificate_sha256"`
+	MPC            string `json:"mpc"`
+	PullerCert     string `json:"puller_certificate_reference"`
+	PullerPin      string `json:"puller_certificate_sha256"`
+	PullerUsername string `json:"puller_username,omitempty"`
+	PullerPassword string `json:"puller_password_reference,omitempty"`
 }
 
 // MaxChannels bounds the channels one responder serves.
@@ -68,10 +75,10 @@ func (c Config) channels() []Channel {
 	if len(c.Channels) > 0 {
 		return c.Channels
 	}
-	if c.MPC == "" && c.PullerCert == "" && c.PullerPin == "" {
+	if c.MPC == "" && c.PullerCert == "" && c.PullerPin == "" && c.PullerUsername == "" && c.PullerPassword == "" {
 		return nil
 	}
-	return []Channel{{MPC: c.MPC, PullerCert: c.PullerCert, PullerPin: c.PullerPin}}
+	return []Channel{{MPC: c.MPC, PullerCert: c.PullerCert, PullerPin: c.PullerPin, PullerUsername: c.PullerUsername, PullerPassword: c.PullerPassword}}
 }
 
 var pinPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -85,21 +92,30 @@ type Handler struct {
 
 	mu      sync.Mutex
 	offered map[string]time.Time
+	// nonces holds UsernameToken nonces seen within their window, so a
+	// token is accepted once.
+	nonces map[string]time.Time
 }
+
+// MaxNonces bounds the UsernameToken nonces remembered at once; past it,
+// pulls with tokens are refused as unavailable until older ones expire.
+const MaxNonces = 65536
 
 func New(engine *delivery.Service, scope store.Scope, cfg Config) (*Handler, error) {
 	if cfg.Schema != 1 || engine == nil || engine.Custody == nil || !cfg.pulls() && !cfg.CallbackReceipts || len(cfg.Channels) > MaxChannels ||
-		len(cfg.Channels) > 0 && (cfg.MPC != "" || cfg.PullerCert != "" || cfg.PullerPin != "") {
+		len(cfg.Channels) > 0 && (cfg.MPC != "" || cfg.PullerCert != "" || cfg.PullerPin != "" || cfg.PullerUsername != "" || cfg.PullerPassword != "") {
 		return nil, ErrConfiguration
 	}
 	seen := map[string]bool{}
 	for _, c := range cfg.channels() {
-		if !secure.ValidAS4Token(c.MPC) || !secure.ValidAS2CertificateReference(c.PullerCert) || !pinPattern.MatchString(c.PullerPin) || seen[c.MPC] {
+		if !secure.ValidAS4Token(c.MPC) || !secure.ValidAS2CertificateReference(c.PullerCert) || !pinPattern.MatchString(c.PullerPin) || seen[c.MPC] ||
+			(c.PullerUsername == "") != (c.PullerPassword == "") || c.PullerUsername != "" && (!secure.ValidAS4Username(c.PullerUsername) ||
+			!secure.ValidAS2CertificateReference(c.PullerPassword) || c.PullerPassword == c.PullerCert) {
 			return nil, ErrConfiguration
 		}
 		seen[c.MPC] = true
 	}
-	return &Handler{engine: engine, scope: scope, cfg: cfg, slots: make(chan struct{}, 4), now: time.Now, offered: map[string]time.Time{}}, nil
+	return &Handler{engine: engine, scope: scope, cfg: cfg, slots: make(chan struct{}, 4), now: time.Now, offered: map[string]time.Time{}, nonces: map[string]time.Time{}}, nil
 }
 
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
@@ -227,6 +243,28 @@ func (h *Handler) pull(ctx context.Context, w http.ResponseWriter, envelope []by
 		h.signal(w, request.MessageID, "EBMS:0006", "EmptyMessagePartitionChannel")
 		return
 	}
+	if channel.PullerUsername != "" {
+		password, err := secure.ReadSecret(channel.PullerPassword, secure.MaxAS4Password)
+		if err != nil {
+			unavailable(w)
+			return
+		}
+		now := h.now()
+		nonce, err := secure.VerifyAS4PullUsernameToken(envelope, channel.PullerUsername, password.Bytes, now)
+		password.Close()
+		if err != nil {
+			h.signal(w, request.MessageID, "EBMS:0101", "FailedAuthentication")
+			return
+		}
+		switch h.rememberNonce(channel.MPC+" "+nonce, now) {
+		case nonceReplayed:
+			h.signal(w, request.MessageID, "EBMS:0101", "FailedAuthentication")
+			return
+		case nonceFull:
+			unavailable(w)
+			return
+		}
+	}
 	ids, err := h.engine.AS4PullOffers(ctx, h.scope, channel.MPC, channel.PullerPin, 100)
 	if err != nil {
 		h.transient(w, err)
@@ -258,6 +296,34 @@ func (h *Handler) pull(ctx context.Context, w http.ResponseWriter, envelope []by
 		return
 	}
 	h.signal(w, request.MessageID, "EBMS:0006", "EmptyMessagePartitionChannel")
+}
+
+const (
+	nonceNew = iota
+	nonceReplayed
+	nonceFull
+)
+
+// rememberNonce records a UsernameToken nonce for the token window plus
+// the allowed clock skew, refusing one already seen.
+func (h *Handler) rememberNonce(nonce string, now time.Time) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if until, ok := h.nonces[nonce]; ok && now.Before(until) {
+		return nonceReplayed
+	}
+	if len(h.nonces) >= MaxNonces {
+		for n, until := range h.nonces {
+			if !now.Before(until) {
+				delete(h.nonces, n)
+			}
+		}
+		if len(h.nonces) >= MaxNonces {
+			return nonceFull
+		}
+	}
+	h.nonces[nonce] = now.Add(secure.AS4UsernameTokenWindow + secure.AS4UsernameTokenSkew)
+	return nonceNew
 }
 
 // take reserves an offer for HoldOffer unless it is already held.

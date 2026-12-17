@@ -823,11 +823,12 @@
         "docs/qualification/evidence/F723-as4-pull-offer.json",
         "docs/qualification/evidence/F751-as4-send-encrypted.json",
         "docs/qualification/evidence/F757-as4-send-callback-receipts.json",
-        "docs/qualification/evidence/F760-as4-pull-several-channels.json"
+        "docs/qualification/evidence/F760-as4-pull-several-channels.json",
+        "docs/qualification/evidence/F761-as4-pull-username-token.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
-        "Pull response is implemented (F723: stock Holodeck B2B 8.1.1 pulls over TLS 1.3 with signed callback receipts; F760: one responder serves several channels); bundled receipts and username-token pull authorisation are not",
+        "Pull response is implemented (F723: stock Holodeck B2B 8.1.1 pulls over TLS 1.3 with signed callback receipts; F760: one responder serves several channels); username-token pull authorisation since F761; bundled receipts are not",
         "Owner-provided independent production-grade AS4 access point (for example Domibus, Axway or a Peppol test access point) and partner certificates for the receiver journey; F706 covers stock Holodeck B2B 8.1.1 behind nginx only",
         "Asynchronous (callback) receipts are implemented (F757) but proven only with freightctl's own receiver posting them; a stock receiver posting callback receipts is not shown (stock Holodeck 8.1.1 as receiver did not send its callback receipt); pushed payload encryption since F751, AES-128-GCM up to 64 MiB; F721 adds gzip compression proven against stock Holodeck B2B 8.1.1 only"
       ],
@@ -873,11 +874,12 @@
         "docs/qualification/evidence/F724-as4-callback-receipts.json",
         "docs/qualification/evidence/F750-as4-receive-encrypted.json",
         "docs/qualification/evidence/F754-as4-receive-several-agreements.json",
-        "docs/qualification/evidence/F756-as4-pull-encrypted.json"
+        "docs/qualification/evidence/F756-as4-pull-encrypted.json",
+        "docs/qualification/evidence/F761-as4-pull-username-token.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
-        "Pull initiation is implemented (F722, stock Holodeck B2B 8.1.1 behind nginx TLS 1.3, receipts by callback); bundled receipts and username-token pull authorisation are not",
+        "Pull initiation is implemented (F722, stock Holodeck B2B 8.1.1 behind nginx TLS 1.3, receipts by callback); username-token pull authorisation since F761; bundled receipts are not",
         "Owner-provided independent production-grade AS4 access point (for example Domibus, Axway or a Peppol test access point) and partner certificates; F707 covers stock Holodeck B2B 8.1.1 as the sender only",
         "Encrypted payloads over 64 MiB (pushed encrypted payloads are received since F750, pulled ones since F756), more than one attachment per message is not implemented (several agreements per listener since F754); F724 adds asynchronous (callback) receipts; F715 receives AS4 gzip compression from stock Holodeck"
       ],

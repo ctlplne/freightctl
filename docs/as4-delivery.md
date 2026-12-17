@@ -235,7 +235,16 @@ and the browser review says that nothing is sent until that partner pulls.
    under `channels` instead, each with the one certificate allowed to pull
    it; the channel a PullRequest names only picks which pinned certificate
    its signature must verify against, and an unlisted channel is refused
-   with `EBMS:0101`:
+   with `EBMS:0101`.
+
+   A channel can also require a username token (`puller_username` and
+   `puller_password_reference`, a mode-600 file holding exactly the shared
+   password): the PullRequest must then carry, in its `ebms`-role header, a
+   digest-form UsernameToken for that username whose nonce is new and whose
+   creation time is under 5 minutes old (1 minute of clock skew ahead). The
+   signature is still required; the token is a second lock. A replayed
+   nonce, wrong username or password, or a password sent in clear is
+   `EBMS:0101`:
 
    ```json
    {"schema_version": 1, "channels": [

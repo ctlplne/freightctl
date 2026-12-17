@@ -181,6 +181,9 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 	}
 	if cfg.Pull != nil {
 		refs = append(refs, cfg.Pull.Destination.CAFile)
+		if cfg.Pull.PasswordReference != "" {
+			refs = append(refs, cfg.Pull.PasswordReference)
+		}
 	}
 	if cfg.ReceiptCallback != nil {
 		refs = append(refs, cfg.ReceiptCallback.CAFile)

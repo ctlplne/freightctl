@@ -290,6 +290,14 @@ Add a `pull` block to the same agreement file:
 }
 ```
 
+If the partner also authorises pulls by a username and password (a
+WS-Security UsernameToken in the `ebms`-role header), add `"username"` and
+`"password_reference"` to the `pull` block. The reference is a mode-600 file
+holding exactly the password bytes (no trailing newline). The password never
+travels: each pull carries a fresh 16-byte nonce, the creation time and
+Base64(SHA-1(nonce + created + password)), which the partner recomputes. That
+is a second lock on the same door, not a replacement for the signature.
+
 Then run:
 
 ```sh

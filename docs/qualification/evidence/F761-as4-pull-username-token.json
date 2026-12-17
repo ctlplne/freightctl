@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F761",
+  "observed_at": "2026-12-17",
+  "base_candidate": "3cf4a60",
+  "qualification_claim": false,
+  "scope": "AS4 pull authorisation by WS-Security UsernameToken (ebMS 3.0 ebms-role header, UsernameToken Profile 1.1 digest form), both when freightctl pulls (P-AS4-RECEIVE) and when it answers pulls (P-AS4-SEND), in addition to the pinned pull signature.",
+  "first_failures": [
+    "Stock Holodeck B2B 8.1.1 signs the UsernameToken along with eb:Messaging and the Body, so freightctl's responder, which allowed exactly two signed references, refused its pull. A third reference is now accepted only when it is that ebms-role UsernameToken."
+  ],
+  "contract": "Puller: pull.username and pull.password_reference add an ebms-role UsernameToken with a fresh 16-byte nonce, a creation time and Base64(SHA-1(nonce||created||password)); the password stays in its protected file. Responder: a channel with puller_username and puller_password_reference requires that token after the pinned signature verifies: matching username (constant-time), digest form only, nonce 16-64 bytes not seen within the window (at most 65,536 remembered, else unavailable), creation time at most 5 minutes old and 1 minute ahead; any failure is EBMS:0101. A second default-role Security header is refused.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 138 migrations; real custody; stock Holodeck B2B 8.1.1 in task-owned containers over TLS 1.3. No inference.",
+    "journey": "TestAS4PullFromStockHolodeckWithCallbackReceiptsAndReofferedMessages PASS in 32.8 s with Holodeck's pull P-Modes requiring a username token: freightctl's signed pulls with the token were answered and every later step passed; the same signed pull with a wrong password, and with no token, was refused by Holodeck (EBMS:0010). TestAS4PullOfferCollectedByStockHolodeckWithSignedCallbackReceipts PASS in 66.9 s with freightctl's first channel requiring Holodeck's username token: Holodeck's signed pulls carrying its signed token collected both channels' offers with signed callback receipts.",
+    "log": {
+      "puller_sha256": "7a91d50f635f2f953b77f1584d10b9651da502ab6b88064ba63dd03cf18753d0",
+      "puller_bytes": 601,
+      "responder_sha256": "f422a7a920523d67aa9bb63428b37dcf6f7761c334713bf2c373ad9cc50e6047",
+      "responder_bytes": 224
+    },
+    "unit": "TestAS4PullUsernameTokenProvesTheSharedPasswordOnce: the password never appears; wrong password or username, a token too old or from the future, a clear-text password and a missing token are refused; two default Security headers are refused; markup in a username is refused.",
+    "affected": "go test ./internal/crypto AS4 cases; go vet for internal/as4offer, internal/as4recv and the as4peer tag of internal/api and internal/as4recv."
+  },
+  "limits": "The responder's refusal of a wrong or replayed token is shown by unit tests and code, not by a stock peer (Holodeck always sent the right token). Password-text tokens are refused by design. Bundled receipts remain unimplemented. No publication, deployment or inference."
+}

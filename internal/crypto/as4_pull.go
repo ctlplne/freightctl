@@ -20,8 +20,10 @@ const AS4DefaultMPC = as4DefaultMPC
 // SignAS4PullRequest signs a PullRequest signal for one message partition
 // channel with freightctl's own AS4 key. The partner's MSH authorises the
 // pull by this signature: only the holder of the pinned key can collect
-// what waits on the channel.
-func SignAS4PullRequest(messageID, timestamp, mpc string, certificate, pkcs8 []byte, pin string, now time.Time) ([]byte, error) {
+// what waits on the channel. With token, the pull also carries a
+// digest-form UsernameToken in the ebms-role header for partners that
+// authorise pulls by username and password as well.
+func SignAS4PullRequest(messageID, timestamp, mpc string, certificate, pkcs8 []byte, pin string, token *AS4UsernameToken, now time.Time) ([]byte, error) {
 	if !as4CID.MatchString(messageID) || !as4Time.MatchString(timestamp) || !as4Token.MatchString(mpc) {
 		return nil, ErrAS4Message
 	}
@@ -29,8 +31,14 @@ func SignAS4PullRequest(messageID, timestamp, mpc string, certificate, pkcs8 []b
 	if err != nil {
 		return nil, err
 	}
+	authorization := ""
+	if token != nil {
+		if authorization, err = as4UsernameHeader(token, now); err != nil {
+			return nil, err
+		}
+	}
 	unsigned := `<S12:Envelope xmlns:S12="` + as4SOAP + `" xmlns:eb="` + as4EB + `">` +
-		`<S12:Header>` + as4SecurityHeader(certificate) +
+		`<S12:Header>` + as4SecurityHeader(certificate) + authorization +
 		`<eb:Messaging xmlns:wsu="` + as4WSU + `" S12:mustUnderstand="true" wsu:Id="` + as4MessagingID + `">` +
 		`<eb:SignalMessage><eb:MessageInfo><eb:Timestamp>` + timestamp + `</eb:Timestamp><eb:MessageId>` + messageID + `</eb:MessageId></eb:MessageInfo>` +
 		`<eb:PullRequest mpc="` + as4Escape(mpc) + `"/></eb:SignalMessage></eb:Messaging></S12:Header>` +
@@ -251,10 +259,22 @@ func VerifyAS4PullRequest(envelope, pullerCertificate []byte, pullerPin string, 
 	header := as4Only(root, as4SOAP, "Header")
 	body := as4Only(root, as4SOAP, "Body")
 	messaging := as4Only(header, as4EB, "Messaging")
-	security := as4Only(header, as4WSSE, "Security")
-	if len(root.ChildElements()) != 2 || header == nil || len(header.ChildElements()) != 2 || messaging == nil || security == nil ||
+	security := as4SecurityFor(header, "")
+	// Besides eb:Messaging and the signed default header, only an
+	// ebms-role header (a UsernameToken, checked by its own verifier) may
+	// be present.
+	// The signature covers eb:Messaging and the Body, and may also cover
+	// that UsernameToken (stock Holodeck signs it), but nothing else.
+	headers, signed := 2, 2
+	if ebms := as4SecurityFor(header, as4EbmsRole); ebms != nil {
+		headers = 3
+		if token := as4Only(ebms, as4WSSE, "UsernameToken"); token != nil && as4SignedElement(token, refs) {
+			signed = 3
+		}
+	}
+	if len(root.ChildElements()) != 2 || header == nil || len(header.ChildElements()) != headers || messaging == nil || security == nil ||
 		body == nil || len(body.ChildElements()) != 0 || strings.TrimSpace(body.Text()) != "" ||
-		len(refs) != 2 || !as4SignedElement(messaging, refs) || !as4SignedElement(body, refs) {
+		len(refs) != signed || !as4SignedElement(messaging, refs) || !as4SignedElement(body, refs) {
 		return nil, ErrAS4Message
 	}
 	for _, c := range security.ChildElements() {

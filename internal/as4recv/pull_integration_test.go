@@ -28,6 +28,10 @@ const (
 	pullServerName = "as4.partner.test"
 	pullPath       = "/holodeckb2b/as4"
 	pullMPC        = "urn:freightctl:mpc:acme"
+	// pullUsername and pullPassword are the test-only username token the
+	// stock pull role requires on each pull.
+	pullUsername = "freightctl-puller"
+	pullPassword = "test-only.pull-password_1"
 )
 
 // connectionCutter is a TCP relay that can refuse one chosen connection
@@ -126,7 +130,8 @@ func TestAS4PullFromStockHolodeckWithCallbackReceiptsAndReofferedMessages(t *tes
 	if out, err := docker(ctx, nil, "run", "-d", "--name", holodeck, "--network", network, "--network-alias", "holodeck",
 		"--memory", "768m", "--cpus", "1", "--pids-limit", "512", "--label", "freightctl.purpose=as4-interoperability",
 		"-e", "FREIGHTCTL_PEER_ROLE=pull", "-e", "FREIGHTCTL_RECEIPT_PEM="+string(read("puller.pem")), "-e", "FREIGHTCTL_MPC="+pullMPC,
-		"-e", "FREIGHTCTL_ENCRYPT_PEM="+string(read("decrypt.pem")), holodeckPeerImage); err != nil {
+		"-e", "FREIGHTCTL_ENCRYPT_PEM="+string(read("decrypt.pem")),
+		"-e", "FREIGHTCTL_PULL_USERNAME="+pullUsername, "-e", "FREIGHTCTL_PULL_PASSWORD="+pullPassword, holodeckPeerImage); err != nil {
 		t.Fatal(out, err)
 	}
 	conf := `worker_processes 1;
@@ -195,8 +200,14 @@ http {
 	}
 	cfg := fx.cfg
 	cfg.SenderCert, cfg.SenderPin = partnerPath, secure.Digest(partnerDER)
+	// Holodeck also requires a username token on each pull: freightctl
+	// sends a one-time digest of the shared password kept in its file.
+	passwordPath := filepath.Join(dir, "pull-password")
+	if err = os.WriteFile(passwordPath, []byte(pullPassword), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	cfg.Pull = &as4recv.PullConfig{MPC: pullMPC, Destination: secure.AS4Destination{Address: relay.Addr().String(), ServerName: pullServerName,
-		Path: pullPath, CAFile: caPath, CASHA256: secure.Digest(read("pull-ca.pem"))}}
+		Path: pullPath, CAFile: caPath, CASHA256: secure.Digest(read("pull-ca.pem"))}, Username: pullUsername, PasswordReference: passwordPath}
 	cfg.DecryptionCert, cfg.DecryptionKey, cfg.DecryptionPin = filepath.Join(dir, "decrypt.der"), filepath.Join(dir, "decrypt.p8"), secure.Digest(read("decrypt.der"))
 	handler, err := as4recv.New(ctx, fx.service, fx.writerScope, cfg)
 	if err != nil {
@@ -284,6 +295,30 @@ http {
 	})
 	if first.State != "empty" {
 		t.Fatalf("empty channel: %+v", first)
+	}
+	// The same signed pull with a wrong password, and with no username
+	// token at all, is refused by Holodeck.
+	wrongPath := filepath.Join(dir, "pull-password-wrong")
+	if err = os.WriteFile(wrongPath, []byte(pullPassword+"x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*as4recv.PullConfig){
+		"wrong password":    func(p *as4recv.PullConfig) { p.PasswordReference = wrongPath },
+		"no username token": func(p *as4recv.PullConfig) { p.Username, p.PasswordReference = "", "" },
+	} {
+		c := cfg
+		p := *cfg.Pull
+		change(&p)
+		c.Pull = &p
+		h, err := as4recv.New(ctx, fx.service, fx.writerScope, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r, err := h.PullOnce(ctx); err != nil || r.State != "error_signal" || len(r.Codes) == 0 {
+			t.Fatalf("pull with %s: %+v %v", name, r, err)
+		} else {
+			t.Logf("pull with %s refused: %v", name, r.Codes)
+		}
 	}
 
 	// 1. A mixed CRLF/LF CSV waits for the pull: freightctl collects it,

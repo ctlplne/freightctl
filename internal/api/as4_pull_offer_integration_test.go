@@ -33,6 +33,13 @@ const pullOfferMPC = "urn:freightctl:mpc:outbox"
 // pullOfferMPC2 is a second channel the same responder serves.
 const pullOfferMPC2 = "urn:freightctl:mpc:outbox-2"
 
+// The test-only username token Holodeck adds to its pulls; the first
+// channel requires it, the second relies on the signature alone.
+const (
+	pullOfferUsername = "holodeck-puller"
+	pullOfferPassword = "test-only.offer-password_2"
+)
+
 func TestAS4PullOfferCollectedByStockHolodeckWithSignedCallbackReceipts(t *testing.T) {
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Fatal("docker is required for the Holodeck peer")
@@ -88,7 +95,8 @@ func TestAS4PullOfferCollectedByStockHolodeckWithSignedCallbackReceipts(t *testi
 	url := fmt.Sprintf("https://freightctl.test:%d%s", listener.Addr().(*net.TCPAddr).Port, as4offer.Path)
 	if _, err = as4Docker("run", "-d", "--name", holodeck, "--network", network, "--add-host", addHost, "--memory", "768m", "--cpus", "1", "--pids-limit", "512",
 		"--label", "freightctl.purpose=as4-interoperability", "-e", "FREIGHTCTL_PEER_ROLE=puller", "-e", "FREIGHTCTL_SENDER_PEM="+string(senderPEM),
-		"-e", "FREIGHTCTL_TLS_CA_PEM="+string(caPEM), "-e", "FREIGHTCTL_OFFER_URL="+url, "-e", "FREIGHTCTL_MPC="+pullOfferMPC, "-e", "FREIGHTCTL_MPC2="+pullOfferMPC2, as4PeerImage); err != nil {
+		"-e", "FREIGHTCTL_TLS_CA_PEM="+string(caPEM), "-e", "FREIGHTCTL_OFFER_URL="+url, "-e", "FREIGHTCTL_MPC="+pullOfferMPC, "-e", "FREIGHTCTL_MPC2="+pullOfferMPC2,
+		"-e", "FREIGHTCTL_PULL_USERNAME="+pullOfferUsername, "-e", "FREIGHTCTL_PULL_PASSWORD="+pullOfferPassword, as4PeerImage); err != nil {
 		t.Fatal(err)
 	}
 	var partnerDER []byte
@@ -127,8 +135,9 @@ func TestAS4PullOfferCollectedByStockHolodeckWithSignedCallbackReceipts(t *testi
 	engine := &delivery.Service{Custody: consumer}
 	// One responder, two channels, each pulled with the partner's pinned
 	// certificate.
+	passwordRef := reference("pull-password", []byte(pullOfferPassword))
 	handler, err := as4offer.New(engine, scope, as4offer.Config{Schema: 1, Channels: []as4offer.Channel{
-		{MPC: pullOfferMPC, PullerCert: partnerRef, PullerPin: secure.Digest(partnerDER)},
+		{MPC: pullOfferMPC, PullerCert: partnerRef, PullerPin: secure.Digest(partnerDER), PullerUsername: pullOfferUsername, PullerPassword: passwordRef},
 		{MPC: pullOfferMPC2, PullerCert: partnerRef, PullerPin: secure.Digest(partnerDER)}}})
 	if err != nil {
 		t.Fatal(err)
@@ -256,7 +265,7 @@ func TestAS4PullOfferCollectedByStockHolodeckWithSignedCallbackReceipts(t *testi
 	// 0. A PullRequest signed by a key freightctl does not pin for this
 	// channel is refused (EBMS:0101) before anything is looked up.
 	stamp := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
-	forged, err := secure.SignAS4PullRequest("pull-forged@freightctl.invalid", stamp, pullOfferMPC, strangerDER, strangerKey, secure.Digest(strangerDER), time.Now())
+	forged, err := secure.SignAS4PullRequest("pull-forged@freightctl.invalid", stamp, pullOfferMPC, strangerDER, strangerKey, secure.Digest(strangerDER), nil, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

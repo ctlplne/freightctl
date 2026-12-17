@@ -293,7 +293,7 @@ func as4SignEnvelope(unsigned string, private *rsa.PrivateKey, attachments []AS4
 	header := as4Only(doc.Root(), as4SOAP, "Header")
 	messaging := as4Only(header, as4EB, "Messaging")
 	body := as4Only(doc.Root(), as4SOAP, "Body")
-	if as4Only(header, as4WSSE, "Security") == nil || messaging == nil || body == nil {
+	if as4SecurityFor(header, "") == nil || messaging == nil || body == nil {
 		return nil, nil, ErrAS4Message
 	}
 	refs := make([]AS4Reference, 0, 2+len(attachments))
@@ -465,7 +465,9 @@ func verifyAS4Signature(raw []byte, key *rsa.PublicKey, attachments map[string]s
 	if !as4Is(root, as4SOAP, "Envelope") || header == nil || as4Only(root, as4SOAP, "Body") == nil {
 		return nil, nil, ErrAS4Message
 	}
-	security := as4Only(header, as4WSSE, "Security")
+	// The signature lives in the default (ultimate receiver) header; an
+	// ebms-role header may only carry a UsernameToken, checked separately.
+	security := as4SecurityFor(header, "")
 	signature := as4Only(security, as4DS, "Signature")
 	signedInfo := as4Only(signature, as4DS, "SignedInfo")
 	signatureValue := as4Only(signature, as4DS, "SignatureValue")

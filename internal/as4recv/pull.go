@@ -12,13 +12,21 @@ import (
 // (MPC) freightctl collects from. The PullRequest is signed with the
 // agreement's receipt key: the partner authorises the pull by that
 // signature, so only freightctl can empty its own channel.
+//
+// Username and PasswordReference, when set, add a digest-form
+// UsernameToken to each PullRequest (in the ebms-role header) for partners
+// that authorise pulls by a shared password as well; the password stays in
+// its protected file and only a one-time digest of it is sent.
 type PullConfig struct {
-	Destination secure.AS4Destination `json:"destination"`
-	MPC         string                `json:"mpc"`
+	Destination       secure.AS4Destination `json:"destination"`
+	MPC               string                `json:"mpc"`
+	Username          string                `json:"username,omitempty"`
+	PasswordReference string                `json:"password_reference,omitempty"`
 }
 
 func (p *PullConfig) valid() bool {
-	return p != nil && p.Destination.Valid() && secure.ValidAS4Token(p.MPC)
+	return p != nil && p.Destination.Valid() && secure.ValidAS4Token(p.MPC) && (p.Username == "") == (p.PasswordReference == "") &&
+		(p.Username == "" || secure.ValidAS4Username(p.Username) && secure.ValidAS2CertificateReference(p.PasswordReference))
 }
 
 // PullResult is what one PullRequest came to.
@@ -128,5 +136,14 @@ func (h *Handler) signPull(id, timestamp, mpc string, now time.Time) ([]byte, er
 		return nil, err
 	}
 	defer key.Close()
-	return secure.SignAS4PullRequest(id, timestamp, mpc, cert.Bytes, key.Bytes, h.cfg.ReceiptPin, now)
+	var token *secure.AS4UsernameToken
+	if p := h.cfg.Pull; p.Username != "" {
+		password, err := secure.ReadSecret(p.PasswordReference, secure.MaxAS4Password)
+		if err != nil {
+			return nil, err
+		}
+		defer password.Close()
+		token = &secure.AS4UsernameToken{Username: p.Username, Password: password.Bytes}
+	}
+	return secure.SignAS4PullRequest(id, timestamp, mpc, cert.Bytes, key.Bytes, h.cfg.ReceiptPin, token, now)
 }

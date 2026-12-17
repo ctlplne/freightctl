@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F761](docs/qualification/evidence/F761-as4-pull-username-token.json)
+adds a second lock to AS4 pulls: a username and a one-time digest of a
+shared password, sent when freightctl pulls and checked when it is pulled.
+
 [F760](docs/qualification/evidence/F760-as4-pull-several-channels.json)
 lets one AS4 pull responder serve several channels: the channel a partner
 asks for picks the one certificate allowed to pull it.

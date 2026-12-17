@@ -66,6 +66,14 @@
 # (.mmd) document in data/msg_out.
 set -eu
 cd /opt/holodeckb2b
+# Username token values go into P-Mode XML and sed: letters, digits, dot,
+# underscore and hyphen only, 1 to 64 characters.
+freightctl_check_token() {
+  for v in "${FREIGHTCTL_PULL_USERNAME:-}" "${FREIGHTCTL_PULL_PASSWORD:-}"; do
+    case "$v" in ''|*[!A-Za-z0-9._-]*) echo "invalid username token value" >&2; exit 64 ;; esac
+    [ "${#v}" -le 64 ] || { echo "username token value too long" >&2; exit 64; }
+  done
+}
 if [ "${FREIGHTCTL_PEER_ROLE:-receiver}" = puller ]; then
   : "${FREIGHTCTL_SENDER_PEM:?}" "${FREIGHTCTL_TLS_CA_PEM:?}" "${FREIGHTCTL_OFFER_URL:?}" "${FREIGHTCTL_MPC:?}"
   rm -f repository/certs/*.jks repository/pmodes/*.xml data/msg_out/* 2>/dev/null || true
@@ -128,6 +136,13 @@ if [ "${FREIGHTCTL_PEER_ROLE:-receiver}" = puller ]; then
     </Leg>
 </PMode>
 PMODE
+  # With FREIGHTCTL_PULL_USERNAME and FREIGHTCTL_PULL_PASSWORD: each pull
+  # also carries that username token in the ebms-role header.
+  if [ -n "${FREIGHTCTL_PULL_USERNAME:-}" ]; then
+    freightctl_check_token
+    sed -i "0,/<Signing>/s|<Signing>|<UsernameToken target=\"ebms\"><username>$FREIGHTCTL_PULL_USERNAME</username><password>$FREIGHTCTL_PULL_PASSWORD</password></UsernameToken>&|" \
+      repository/pmodes/freightctl-pull-in.xml
+  fi
   # With FREIGHTCTL_MPC2: the same partner pulls a second channel.
   if [ -n "${FREIGHTCTL_MPC2:-}" ]; then
     sed -e 's|<id>freightctl-pull-in</id>|<id>freightctl-pull-in-2</id>|' -e "s|<Mpc>$FREIGHTCTL_MPC</Mpc>|<Mpc>$FREIGHTCTL_MPC2</Mpc>|g" \
@@ -212,6 +227,13 @@ PMODE
     sed -e 's|<id>freightctl-pull</id>|<id>freightctl-pull-encrypted</id>|' \
         -e 's|<Role>Receiver</Role>|<Role>Receiver</Role><SecurityConfiguration><Encryption><KeystoreAlias>freightctl-decrypt</KeystoreAlias><Algorithm>http://www.w3.org/2009/xmlenc11#aes128-gcm</Algorithm><KeyTransport><Algorithm>http://www.w3.org/2009/xmlenc11#rsa-oaep</Algorithm><MGFAlgorithm>http://www.w3.org/2009/xmlenc11#mgf1sha256</MGFAlgorithm><DigestAlgorithm>http://www.w3.org/2001/04/xmlenc#sha256</DigestAlgorithm><KeyReferenceMethod>IssuerSerial</KeyReferenceMethod></KeyTransport></Encryption></SecurityConfiguration>|' \
         repository/pmodes/freightctl-pull.xml > repository/pmodes/freightctl-pull-encrypted.xml
+  fi
+  # With FREIGHTCTL_PULL_USERNAME and FREIGHTCTL_PULL_PASSWORD: every pull
+  # of the channel must also carry that username token (ebms role).
+  if [ -n "${FREIGHTCTL_PULL_USERNAME:-}" ]; then
+    freightctl_check_token
+    sed -i "s|<Signing><KeystoreAlias>freightctl-puller</KeystoreAlias></Signing>|<UsernameToken><username>$FREIGHTCTL_PULL_USERNAME</username><password>$FREIGHTCTL_PULL_PASSWORD</password></UsernameToken>&|" \
+      repository/pmodes/freightctl-pull*.xml
   fi
   mkdir -p data/payloads
   exec sh bin/startServer.sh

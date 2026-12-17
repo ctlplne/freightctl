@@ -3,6 +3,7 @@ package crypto
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // Holodeck B2B 8.1.1's answer to a PullRequest signed by a key it does not
@@ -29,7 +30,7 @@ func TestAS4ErrorSignalsWithSeveralErrorsAreErrors(t *testing.T) {
 func TestAS4PullRequestIsSignedOverItsSignalAndBody(t *testing.T) {
 	id := newAS4Identity(t, "puller")
 	cert, key, now := id.cert, id.pkcs8, as4TestNow
-	envelope, err := SignAS4PullRequest("pull-1@freightctl.invalid", now.UTC().Format("2006-01-02T15:04:05.000Z"), "urn:freightctl:mpc:acme", cert, key, id.pin, now)
+	envelope, err := SignAS4PullRequest("pull-1@freightctl.invalid", now.UTC().Format("2006-01-02T15:04:05.000Z"), "urn:freightctl:mpc:acme", cert, key, id.pin, nil, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +44,7 @@ func TestAS4PullRequestIsSignedOverItsSignalAndBody(t *testing.T) {
 		t.Fatal("the signed signal must name the channel")
 	}
 	for _, bad := range []string{"", "a b", "<x>"} {
-		if _, err := SignAS4PullRequest("pull-1@freightctl.invalid", now.UTC().Format("2006-01-02T15:04:05.000Z"), bad, cert, key, id.pin, now); err == nil {
+		if _, err := SignAS4PullRequest("pull-1@freightctl.invalid", now.UTC().Format("2006-01-02T15:04:05.000Z"), bad, cert, key, id.pin, nil, now); err == nil {
 			t.Fatalf("channel %q accepted", bad)
 		}
 	}
@@ -52,7 +53,7 @@ func TestAS4PullRequestIsSignedOverItsSignalAndBody(t *testing.T) {
 func TestAS4PullRequestVerifiesOnlyForThePinnedPullerAndItsChannel(t *testing.T) {
 	puller, stranger := newAS4Identity(t, "puller"), newAS4Identity(t, "stranger")
 	stamp := as4TestNow.Format("2006-01-02T15:04:05.000Z")
-	signed, err := SignAS4PullRequest("pull-2@freightctl.invalid", stamp, "urn:partner:mpc:out", puller.cert, puller.pkcs8, puller.pin, as4TestNow)
+	signed, err := SignAS4PullRequest("pull-2@freightctl.invalid", stamp, "urn:partner:mpc:out", puller.cert, puller.pkcs8, puller.pin, nil, as4TestNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,5 +71,70 @@ func TestAS4PullRequestVerifiesOnlyForThePinnedPullerAndItsChannel(t *testing.T)
 	empty, err := AS4ErrorEnvelope("e-1@freightctl.invalid", stamp, "pull-2@freightctl.invalid", "EBMS:0006", "EmptyMessagePartitionChannel")
 	if err != nil || !strings.Contains(string(empty), `severity="warning"`) {
 		t.Fatalf("empty channel warning: %v %s", err, empty)
+	}
+}
+
+func TestAS4PullUsernameTokenProvesTheSharedPasswordOnce(t *testing.T) {
+	puller := newAS4Identity(t, "puller")
+	stamp := as4TestNow.Format("2006-01-02T15:04:05.000Z")
+	password := []byte("correct horse battery staple")
+	token := &AS4UsernameToken{Username: "PartnerC", Password: password}
+	signed, err := SignAS4PullRequest("pull-3@freightctl.invalid", stamp, "urn:partner:mpc:out", puller.cert, puller.pkcs8, puller.pin, token, as4TestNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(signed), string(password)) || !strings.Contains(string(signed), `S12:role="ebms"`) {
+		t.Fatal("the password travelled in clear or the token is not in the ebms-role header")
+	}
+	// The signature still verifies with the token's header present.
+	if got, err := VerifyAS4PullRequest(signed, puller.cert, puller.pin, as4TestNow); err != nil || got.MPC != "urn:partner:mpc:out" {
+		t.Fatalf("verify signed pull with a token: %+v %v", got, err)
+	}
+	nonce, err := VerifyAS4PullUsernameToken(signed, "PartnerC", password, as4TestNow.Add(time.Minute))
+	if err != nil || nonce == "" {
+		t.Fatalf("token: %q %v", nonce, err)
+	}
+	refusals := map[string]func() error{
+		"wrong password": func() error {
+			_, err := VerifyAS4PullUsernameToken(signed, "PartnerC", []byte("wrong"), as4TestNow)
+			return err
+		},
+		"wrong username": func() error {
+			_, err := VerifyAS4PullUsernameToken(signed, "PartnerD", password, as4TestNow)
+			return err
+		},
+		"too old": func() error {
+			_, err := VerifyAS4PullUsernameToken(signed, "PartnerC", password, as4TestNow.Add(AS4UsernameTokenWindow+time.Second))
+			return err
+		},
+		"from the future": func() error {
+			_, err := VerifyAS4PullUsernameToken(signed, "PartnerC", password, as4TestNow.Add(-AS4UsernameTokenSkew-time.Second))
+			return err
+		},
+		"password in clear": func() error {
+			_, err := VerifyAS4PullUsernameToken([]byte(strings.Replace(string(signed), "#PasswordDigest", "#PasswordText", 1)), "PartnerC", password, as4TestNow)
+			return err
+		},
+		"no token": func() error {
+			plain, err := SignAS4PullRequest("pull-4@freightctl.invalid", stamp, "urn:partner:mpc:out", puller.cert, puller.pkcs8, puller.pin, nil, as4TestNow)
+			if err != nil {
+				return nil
+			}
+			_, err = VerifyAS4PullUsernameToken(plain, "PartnerC", password, as4TestNow)
+			return err
+		},
+	}
+	for name, check := range refusals {
+		if check() == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	// A second default-role Security header is never accepted.
+	doubled := strings.Replace(string(signed), `S12:role="ebms" `, ``, 1)
+	if _, err = VerifyAS4PullRequest([]byte(doubled), puller.cert, puller.pin, as4TestNow); err == nil {
+		t.Fatal("a pull with two default Security headers verified")
+	}
+	if _, err = SignAS4PullRequest("pull-5@freightctl.invalid", stamp, "urn:partner:mpc:out", puller.cert, puller.pkcs8, puller.pin, &AS4UsernameToken{Username: "a<b", Password: password}, as4TestNow); err == nil {
+		t.Fatal("a username with markup was accepted")
 	}
 }
