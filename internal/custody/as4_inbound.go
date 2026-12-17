@@ -52,6 +52,11 @@ func validAS4InboundBinding(b store.AS4InboundBinding, actor string) bool {
 	if b.Pulled() != (b.MPC != "") || b.MPC != "" && !secure.ValidAS4Token(b.MPC) {
 		return false
 	}
+	// An encrypted payload names its cipher and the decrypting certificate.
+	if (b.Encryption == "") != (b.DecryptionPin == "") || b.Encryption != "" && (b.Encryption != "aes128-gcm" && b.Encryption != "aes256-gcm" ||
+		!digestPattern.MatchString(b.DecryptionPin) || b.Pulled()) {
+		return false
+	}
 	return err == nil && target == b.Target && target != "/" && !vpath.ControlPath(target) && store.ValidID(actor) &&
 		profile && digestPattern.MatchString(b.PayloadSHA256) && b.Authority > 0
 }

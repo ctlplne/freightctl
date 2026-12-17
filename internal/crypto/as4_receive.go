@@ -192,7 +192,16 @@ func as4Party(el *etree.Element) (AS4Party, bool) {
 // attachment; the header must describe exactly one push user message with
 // that attachment. Nothing outside the signed elements is read.
 func VerifyAS4UserMessage(envelope []byte, attachmentID string, senderCertificate []byte, senderPin string, now time.Time) (*AS4Inbound, error) {
-	return verifyAS4UserMessage(envelope, attachmentID, senderCertificate, senderPin, as4DefaultMPC, now)
+	return verifyAS4UserMessage(envelope, attachmentID, senderCertificate, senderPin, as4DefaultMPC, false, now)
+}
+
+// VerifyAS4EncryptedUserMessage is VerifyAS4UserMessage for a pushed
+// message whose payload is encrypted: the security header must then hold
+// exactly one EncryptedKey and one EncryptedData besides the signature
+// (OpenAS4EncryptedAttachment checks them); the signature covers the
+// plaintext payload, signed before it was encrypted.
+func VerifyAS4EncryptedUserMessage(envelope []byte, attachmentID string, senderCertificate []byte, senderPin string, now time.Time) (*AS4Inbound, error) {
+	return verifyAS4UserMessage(envelope, attachmentID, senderCertificate, senderPin, as4DefaultMPC, true, now)
 }
 
 // VerifyAS4PulledUserMessage is VerifyAS4UserMessage for a message pulled
@@ -202,10 +211,10 @@ func VerifyAS4PulledUserMessage(envelope []byte, attachmentID string, senderCert
 	if !as4Token.MatchString(mpc) {
 		return nil, ErrAS4Message
 	}
-	return verifyAS4UserMessage(envelope, attachmentID, senderCertificate, senderPin, mpc, now)
+	return verifyAS4UserMessage(envelope, attachmentID, senderCertificate, senderPin, mpc, false, now)
 }
 
-func verifyAS4UserMessage(envelope []byte, attachmentID string, senderCertificate []byte, senderPin, mpc string, now time.Time) (*AS4Inbound, error) {
+func verifyAS4UserMessage(envelope []byte, attachmentID string, senderCertificate []byte, senderPin, mpc string, encrypted bool, now time.Time) (*AS4Inbound, error) {
 	_, key, err := as4SigningCertificate(senderCertificate, senderPin, now)
 	if err != nil || !as4Token.MatchString(attachmentID) {
 		return nil, ErrAS4Message
@@ -246,9 +255,14 @@ func verifyAS4UserMessage(envelope []byte, attachmentID string, senderCertificat
 	}
 	// A token in the header, if present, must be the pinned certificate: a
 	// second identity in the message is ambiguous even when unused.
+	keys, data := 0, 0
 	for _, c := range security.ChildElements() {
 		switch {
 		case as4Is(c, as4DS, "Signature"):
+		case encrypted && as4Is(c, as4XENC, "EncryptedKey"):
+			keys++
+		case encrypted && as4Is(c, as4XENC, "EncryptedData"):
+			data++
 		case as4Is(c, as4WSSE, "BinarySecurityToken"):
 			der, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(c.Text()), ""))
 			if err != nil || !bytes.Equal(der, senderCertificate) {
@@ -257,6 +271,9 @@ func verifyAS4UserMessage(envelope []byte, attachmentID string, senderCertificat
 		default:
 			return nil, ErrAS4Message
 		}
+	}
+	if encrypted && (keys != 1 || data != 1) {
+		return nil, ErrAS4Message
 	}
 	user := as4Only(messaging, as4EB, "UserMessage")
 	if user == nil || len(messaging.ChildElements()) != 1 {

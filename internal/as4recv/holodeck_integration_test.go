@@ -136,6 +136,11 @@ func TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends(t *testing.T) {
 	}
 	ssl("x509", "-req", "-in", "tls.csr", "-CA", "tls-ca.pem", "-CAkey", "tls-ca.key", "-CAcreateserial", "-days", "1", "-extfile", "tls.ext", "-out", "tls.pem")
 	ssl("x509", "-in", fx.receipt.certPath, "-inform", "DER", "-out", "receipt.pem")
+	// freightctl's payload decryption identity: Holodeck encrypts to it.
+	ssl("req", "-x509", "-newkey", "rsa:3072", "-noenc", "-days", "1", "-subj", "/CN=freightctl-as4-decrypt", "-addext", "keyUsage=critical,keyEncipherment",
+		"-addext", "basicConstraints=critical,CA:FALSE", "-keyout", "decrypt.key", "-out", "decrypt.pem")
+	ssl("x509", "-in", "decrypt.pem", "-outform", "DER", "-out", "decrypt.der")
+	ssl("pkcs8", "-topk8", "-nocrypt", "-in", "decrypt.key", "-outform", "DER", "-out", "decrypt.p8")
 	readText := func(name string) string {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
@@ -187,7 +192,8 @@ func TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends(t *testing.T) {
 	if out, err := docker(ctx, nil, "run", "-d", "--name", container, "--network", network, "--add-host", addHost,
 		"--memory", "768m", "--cpus", "1", "--pids-limit", "512",
 		"-e", "FREIGHTCTL_PEER_ROLE=sender", "-e", "FREIGHTCTL_RECEIPT_PEM="+readText("receipt.pem"),
-		"-e", "FREIGHTCTL_TLS_CA_PEM="+readText("tls-ca.pem"), "-e", "FREIGHTCTL_RECEIVER_URL="+url, holodeckPeerImage); err != nil {
+		"-e", "FREIGHTCTL_TLS_CA_PEM="+readText("tls-ca.pem"), "-e", "FREIGHTCTL_ENCRYPT_PEM="+readText("decrypt.pem"),
+		"-e", "FREIGHTCTL_RECEIVER_URL="+url, holodeckPeerImage); err != nil {
 		t.Fatal(out, err)
 	}
 	var partnerDER []byte
@@ -204,7 +210,7 @@ func TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends(t *testing.T) {
 		}
 		deployed, _ := docker(ctx, nil, "exec", container, "sh", "-c", `grep -c "Successfully deployed P-Mode \[freightctl-out" logs/holodeckb2b.log 2>/dev/null || true`)
 		refused, _ := docker(ctx, nil, "exec", container, "sh", "-c", `grep -c "Could not deploy" logs/holodeckb2b.log 2>/dev/null || true`)
-		if partnerDER != nil && strings.TrimSpace(deployed) == "5" {
+		if partnerDER != nil && strings.TrimSpace(deployed) == "6" {
 			break
 		}
 		if r := strings.TrimSpace(refused); (r != "" && r != "0") || time.Now().After(deadline) {
@@ -219,6 +225,11 @@ func TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends(t *testing.T) {
 	}
 	cfg := fx.cfg
 	cfg.SenderCert, cfg.SenderPin = partnerPath, secure.Digest(partnerDER)
+	decryptDER, err := os.ReadFile(filepath.Join(dir, "decrypt.der"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.DecryptionCert, cfg.DecryptionKey, cfg.DecryptionPin = filepath.Join(dir, "decrypt.der"), filepath.Join(dir, "decrypt.p8"), secure.Digest(decryptDER)
 	handler, err := as4recv.New(ctx, fx.service, fx.writerScope, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -393,5 +404,51 @@ func TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends(t *testing.T) {
 		record.Binding.PayloadSHA256 == record.Binding.StoredSHA256 || notified(m6, "Error") {
 		t.Fatalf("compressed message record %+v %v", record, err)
 	}
+
+	// 7. Holodeck encrypts the payload to freightctl's decryption
+	// certificate the eDelivery way (signed, then AES-128-GCM with the key
+	// under RSA-OAEP): freightctl checks the signature, decrypts, keeps the
+	// plaintext and returns a receipt Holodeck accepts.
+	var sealed bytes.Buffer
+	for i := 0; sealed.Len() < 2_000_000; i++ {
+		fmt.Fprintf(&sealed, "%08d,remittance,EUR,%d.%02d\r\n", i, i%7919, i%100)
+	}
+	m7 := "freightctl-receive-7@partner.test"
+	submit(m7, "freightctl-out-encrypted", sealed.Bytes())
+	k7 := fx.key(from, to, m7)
+	waitFor("the encrypted message", 90*time.Second, func() bool { m, _ := fx.counts(t, k7); return m == 1 })
+	waitFor("Holodeck to accept the encrypted message's receipt", 60*time.Second, func() bool { return notified(m7, "Receipt") })
+	if got := fx.stored(t, k7); !bytes.Equal(got, sealed.Bytes()) {
+		t.Fatalf("stored %d bytes, want the decrypted %d", len(got), sealed.Len())
+	}
+	x, err = fx.db.Begin(ctx, fx.writerScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, err = x.AS4Inbound(ctx, k7)
+	x.Tx.Rollback(ctx)
+	if err != nil || record.Binding.Profile != store.AS4ReceiveProfile || record.Binding.Encryption != "aes128-gcm" ||
+		record.Binding.DecryptionPin != cfg.DecryptionPin || record.Binding.PayloadSHA256 != secure.Digest(sealed.Bytes()) || notified(m7, "Error") {
+		t.Fatalf("encrypted message record %+v %v", record, err)
+	}
+	// 8. The decryption key no longer belongs to the pinned certificate:
+	// nothing can be opened, Holodeck gets EBMS:0102 FailedDecryption and
+	// nothing is kept.
+	decryptKey, err := os.ReadFile(cfg.DecryptionKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stray := newIdentity(t, dir, "stray-decrypt-key")
+	strayKey, _ := os.ReadFile(stray.keyPath)
+	if err = os.WriteFile(cfg.DecryptionKey, strayKey, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m8 := "freightctl-receive-8@partner.test"
+	submit(m8, "freightctl-out-encrypted", []byte("sealed,8\n"))
+	waitFor("Holodeck to report the failed decryption", 60*time.Second, func() bool { return notified(m8, "EBMS:0102") })
+	if n, _ := fx.counts(t, fx.key(from, to, m8)); n != 0 || fx.staged(fx.key(from, to, m8)) {
+		t.Fatal("a payload that could not be decrypted was kept")
+	}
+	os.WriteFile(cfg.DecryptionKey, decryptKey, 0o600)
 	t.Logf("answers by status: %v; cuts %d", counter.seen, proxy.cuts.Load())
 }

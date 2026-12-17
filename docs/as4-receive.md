@@ -81,6 +81,35 @@ is over the shrink-wrap, and what goes on the shelf is what is inside.
 - A resend of a compressed message is recognised by its tracking number and
   fingerprinted over the gzip bytes, as for plain messages.
 
+## Encrypted payloads
+
+With a decryption identity configured (below), a pushed payload may arrive
+encrypted the eDelivery AS4 way (WS-Security SwA 1.1, XML Encryption 1.1,
+migration 132): the sender signs the payload, then locks it with a fresh
+AES-GCM key (128 or 256 bits) and sends that key sealed under RSA-OAEP
+(SHA-256, MGF1-SHA-256) to freightctl's certificate. Like a parcel whose
+lock key travels in a small envelope only freightctl can open.
+
+- The security header must hold exactly one `EncryptedKey` naming
+  freightctl's decryption certificate by issuer and serial number and
+  listing exactly one `EncryptedData`, which must be
+  `Attachment-Content-Only`, keyed by that `EncryptedKey`, and point at
+  exactly this message's attachment through the
+  `Attachment-Ciphertext-Transform`. Anything else is refused.
+- The sender's signature is checked first; only then is the payload
+  opened. The ciphertext (12-octet IV, content, 16-octet tag) is read
+  whole, at most 64 MiB (AES-GCM authenticates only after the last
+  octet), and opened into protected memory; a wrong key, a changed octet
+  or a cut tag is `EBMS:0102` (FailedDecryption) and nothing is kept.
+- The plaintext is what the signature covers and what is stored, so the
+  signed digest, `payload_sha256` and the receipt work as for a plain
+  payload (an encrypted compressed payload is unwrapped after it is
+  opened). The record adds `payload_encryption` (`aes128-gcm` or
+  `aes256-gcm`) and `payload_decryption_certificate_sha256`.
+- Without a decryption identity, or on a pulled channel, an encrypted
+  payload is refused with `EBMS:0102`. Unencrypted payloads are accepted
+  either way.
+
 ## What the partner gets back
 
 | Situation | Answer | Partner's access point |
@@ -161,6 +190,9 @@ never key material.
   "receipt_certificate_reference": "/etc/freightctl/as4-receipt.der",
   "receipt_key_reference": "/etc/freightctl/as4-receipt.p8",
   "receipt_certificate_sha256": "<sha256 of that certificate file>",
+  "payload_decryption_certificate_reference": "/etc/freightctl/as4-decrypt.der",
+  "payload_decryption_key_reference": "/etc/freightctl/as4-decrypt.p8",
+  "payload_decryption_certificate_sha256": "<sha256 of that certificate file>",
   "max_concurrent": 2
 }
 ```
@@ -173,6 +205,9 @@ never key material.
   at its next use: a changed sender certificate fails the pin (EBMS:0101), a
   changed receipt key or certificate makes signing fail (503, nothing
   committed).
+- The three `payload_decryption_*` fields are optional and come together:
+  a DER certificate that allows key encipherment (pinned, distinct from the
+  sender's) and its PKCS#8 key, read for every encrypted message.
 - `max_concurrent` (1 to 8, default 2) bounds messages processed at once;
   more get a 503.
 
@@ -343,7 +378,8 @@ path.
   post relies on the partner's resend, and errors are never sent by
   callback.
 - Bundled receipts, two-way MEPs.
-- WS-Security payload encryption, split/join, more than one attachment per
+- Encrypted payloads on pulled channels, encrypted payloads over 64 MiB,
+  split/join, more than one attachment per
   message. (Compression is received; freightctl's own AS4 sender does not
   compress yet.)
 - More than one agreement per listener; listeners on non-loopback

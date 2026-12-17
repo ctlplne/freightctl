@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F750](docs/qualification/evidence/F750-as4-receive-encrypted.json) opens
+AS4 parcels locked for freightctl alone: the partner's seal is checked
+first, then the parcel is unlocked and its exact contents kept.
+
 [F749](docs/qualification/evidence/F749-oftp2-secure-authentication.json)
 makes both OFTP2 stations prove who they are before any file moves: each
 opens a note sealed to its own certificate and reads it back.

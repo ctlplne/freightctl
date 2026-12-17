@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F750",
+  "observed_at": "2026-12-17",
+  "base_candidate": "351a172",
+  "qualification_claim": false,
+  "scope": "AS4 receive of encrypted payloads (P-AS4-RECEIVE): pushed messages whose attachment is encrypted the eDelivery AS4 way (WS-Security SwA 1.1, XML Encryption 1.1: sign, then AES-GCM with the content key under RSA-OAEP SHA-256/MGF1-SHA-256 to the receiver's certificate by issuer and serial). serve-as4 gains an optional payload decryption identity; the sender's signature is verified first, the ciphertext (bounded to 64 MiB) is opened into protected memory, and the plaintext flows through the existing digest, custody and receipt path. Migration 132 records the cipher and decrypting certificate on the inbound binding. The exact wire shape was captured once from stock Holodeck B2B 8.1.1 before the parser was written; the signed attachment digest was confirmed to be over the plaintext.",
+  "first_failures": [
+    "A throwaway capture certificate generated with OpenSSL defaults was a CA certificate and the decryptor rightly refused it; the capture was repeated with an end-entity certificate (the parser was not relaxed)."
+  ],
+  "contract": "Security header: exactly one EncryptedKey (EncryptionMethod xmlenc11#rsa-oaep with DigestMethod sha256 and MGF mgf1sha256; KeyInfo/SecurityTokenReference/X509Data/X509IssuerSerial equal to the pinned decryption certificate; ReferenceList with exactly the EncryptedData) and exactly one EncryptedData (Type Attachment-Content-Only, xmlenc11#aes128-gcm or aes256-gcm, KeyInfo referencing the EncryptedKey, CipherReference cid: of exactly this attachment with exactly the Attachment-Ciphertext-Transform). Ciphertext = 12-octet IV || content || 16-octet tag. Any mismatch, wrong key or tag failure: EBMS:0102 FailedDecryption, nothing kept. Binding payload_encryption and payload_decryption_certificate_sha256 together (push only).",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 132 migrations; real custody; stock Holodeck B2B 8.1.1 sender role in a task-owned container over TLS 1.3 with a P-Mode encrypting to freightctl (aes128-gcm, rsa-oaep, mgf1sha256, sha256, IssuerSerial). No inference.",
+    "journey": "TestAS4ReceiveFromStockHolodeckWithSignedReceiptsAndResends PASS in 74.4 s with new steps: (7) Holodeck signed and encrypted a 2,000,000-octet CSV; freightctl verified the signature, decrypted, stored exactly the plaintext, recorded payload_encryption aes128-gcm with its decryption pin, and Holodeck accepted the signed receipt; (8) with the decryption key replaced by a stray key Holodeck received EBMS:0102 FailedDecryption and nothing was kept. All earlier steps (exact CSV, lost answer resend, unpinned signer and wrong action refusals, unsignable receipt 503 recovery, gzip) still pass; TestAS4ReceiveFromStockHolodeckWithCallbackReceipts PASS.",
+    "log": {
+      "sha256": "a09e5feea2612115a7bf39494b6bf49f577ea760b26ae239ac2c835ed3214271",
+      "bytes": 604
+    },
+    "unit": "internal/crypto TestOpenAS4EncryptedAttachmentOnlyTheAgreedWay: AES-128 and AES-256 open; a stranger, a flipped ciphertext octet and a cut tag fail; SHA-1 OAEP, missing MGF, AES-CBC, another attachment, Attachment-Complete, another serial, unlisted data, another key reference, a wrong transform and a second EncryptedData are refused.",
+    "affected": "gofmt and go vet clean; internal/crypto and internal/custody unit tests pass; internal/as4recv integration tests pass; store migration tests pass with migration 132. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Push only (encrypted payloads on pulled channels are refused); payloads over 64 MiB encrypted are refused because AES-GCM is opened whole; issuer-and-serial key reference only (no BinarySecurityToken or SKI reference); freightctl's own AS4 sender does not encrypt yet. No publication, deployment or inference."
+}

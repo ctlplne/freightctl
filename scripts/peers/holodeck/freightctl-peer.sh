@@ -274,6 +274,18 @@ PMODE
   sed -e 's|<id>freightctl-out</id>|<id>freightctl-out-callback</id>|' \
       -e 's|<Receipt><NotifyReceiptToBusinessApplication>|<Receipt><ReplyPattern>CALLBACK</ReplyPattern><NotifyReceiptToBusinessApplication>|' \
       repository/pmodes/freightctl-out.xml > repository/pmodes/freightctl-out-callback.xml
+  # With FREIGHTCTL_ENCRYPT_PEM: the same push with the payload encrypted
+  # to that certificate the eDelivery AS4 way (AES-128-GCM content key,
+  # RSA-OAEP with MGF1-SHA256 key transport, issuer and serial reference),
+  # signed first, then encrypted.
+  if [ -n "${FREIGHTCTL_ENCRYPT_PEM:-}" ]; then
+    printf '%s\n' "$FREIGHTCTL_ENCRYPT_PEM" > /tmp/encrypt.pem
+    keytool -importcert -noprompt -storetype JKS -alias freightctl-decrypt -file /tmp/encrypt.pem -keystore repository/certs/partnerkeys.jks -storepass nosecrets >/dev/null 2>&1
+    keytool -importcert -noprompt -storetype JKS -alias freightctl-decrypt -file /tmp/encrypt.pem -keystore repository/certs/trustedcerts.jks -storepass trusted >/dev/null 2>&1
+    sed -e 's|<id>freightctl-out</id>|<id>freightctl-out-encrypted</id>|' \
+        -e 's|<Role>Receiver</Role>|<Role>Receiver</Role><SecurityConfiguration><Encryption><KeystoreAlias>freightctl-decrypt</KeystoreAlias><Algorithm>http://www.w3.org/2009/xmlenc11#aes128-gcm</Algorithm><KeyTransport><Algorithm>http://www.w3.org/2009/xmlenc11#rsa-oaep</Algorithm><MGFAlgorithm>http://www.w3.org/2009/xmlenc11#mgf1sha256</MGFAlgorithm><DigestAlgorithm>http://www.w3.org/2001/04/xmlenc#sha256</DigestAlgorithm><KeyReferenceMethod>IssuerSerial</KeyReferenceMethod></KeyTransport></Encryption></SecurityConfiguration>|' \
+        repository/pmodes/freightctl-out.xml > repository/pmodes/freightctl-out-encrypted.xml
+  fi
   mkdir -p data/payloads
   exec sh bin/startServer.sh
 fi

@@ -56,12 +56,16 @@ type AS4InboundBinding struct {
 	Compression  string `json:"compression_type,omitempty"`
 	StoredSHA256 string `json:"stored_sha256,omitempty"`
 	// MPC is set only under the pull profiles.
-	MPC        string `json:"mpc,omitempty"`
-	SenderPin  string `json:"sender_certificate_sha256"`
-	ReceiptPin string `json:"receipt_certificate_sha256"`
-	Target     string `json:"virtual_path"`
-	StorageID  string `json:"storage_id"`
-	Authority  int64  `json:"authority_revision"`
+	MPC string `json:"mpc,omitempty"`
+	// Encrypted payload only: the content cipher (aes128-gcm or
+	// aes256-gcm) and this receiver's certificate it was decrypted with.
+	Encryption    string `json:"payload_encryption,omitempty"`
+	DecryptionPin string `json:"payload_decryption_certificate_sha256,omitempty"`
+	SenderPin     string `json:"sender_certificate_sha256"`
+	ReceiptPin    string `json:"receipt_certificate_sha256"`
+	Target        string `json:"virtual_path"`
+	StorageID     string `json:"storage_id"`
+	Authority     int64  `json:"authority_revision"`
 }
 
 // Gzip reports whether the binding is one of the compressed profiles.

@@ -13,6 +13,7 @@
 package as4recv
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -58,6 +59,13 @@ type Config struct {
 	// asynchronous receipts: a pushed message is answered with an empty
 	// 202 and the signed receipt is posted there afterwards.
 	ReceiptCallback *secure.AS4Destination `json:"receipt_callback,omitempty"`
+	// Payload decryption, when set: pushed payloads encrypted to this
+	// certificate (eDelivery AS4: AES-GCM, RSA-OAEP key transport) are
+	// accepted and decrypted with its key; without it they are refused
+	// (EBMS:0102). Unencrypted payloads are accepted either way.
+	DecryptionCert string `json:"payload_decryption_certificate_reference,omitempty"`
+	DecryptionKey  string `json:"payload_decryption_key_reference,omitempty"`
+	DecryptionPin  string `json:"payload_decryption_certificate_sha256,omitempty"`
 }
 
 type Handler struct {
@@ -85,6 +93,8 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 		!validPin(cfg.SenderPin) || !validPin(cfg.ReceiptPin) || cfg.SenderPin == cfg.ReceiptPin ||
 		cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 8 || cfg.Pull != nil && !cfg.Pull.valid() ||
 		cfg.ReceiptCallback != nil && !cfg.ReceiptCallback.Valid() ||
+		(cfg.DecryptionCert == "") != (cfg.DecryptionPin == "") || (cfg.DecryptionCert == "") != (cfg.DecryptionKey == "") ||
+		cfg.DecryptionPin != "" && (!validPin(cfg.DecryptionPin) || cfg.DecryptionPin == cfg.SenderPin) ||
 		service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 {
 		return nil, ErrConfiguration
 	}
@@ -94,6 +104,9 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 	}
 	if cfg.ReceiptCallback != nil {
 		refs = append(refs, cfg.ReceiptCallback.CAFile)
+	}
+	if cfg.DecryptionCert != "" {
+		refs = append(refs, cfg.DecryptionCert, cfg.DecryptionKey)
 	}
 	for i, ref := range refs {
 		if !secure.ValidAS2CertificateReference(ref) {
@@ -245,7 +258,14 @@ func (h *Handler) processOpened(ctx context.Context, request *secure.AS4Request,
 		return outcome{err: err}
 	}
 	var m *secure.AS4Inbound
-	if mpc == "" {
+	encrypted := secure.AS4PayloadEncrypted(request.Envelope)
+	if encrypted && (mpc != "" || h.cfg.DecryptionCert == "") {
+		cert.Close()
+		return refused("", "EBMS:0102", "FailedDecryption")
+	}
+	if encrypted {
+		m, err = secure.VerifyAS4EncryptedUserMessage(request.Envelope, request.AttachmentID, cert.Bytes, h.cfg.SenderPin, h.now())
+	} else if mpc == "" {
 		m, err = secure.VerifyAS4UserMessage(request.Envelope, request.AttachmentID, cert.Bytes, h.cfg.SenderPin, h.now())
 	} else {
 		m, err = secure.VerifyAS4PulledUserMessage(request.Envelope, request.AttachmentID, cert.Bytes, h.cfg.SenderPin, mpc, h.now())
@@ -268,6 +288,23 @@ func (h *Handler) processOpened(ctx context.Context, request *secure.AS4Request,
 	if wire > 0 {
 		bound = min(wire, h.custody.MaxFile)
 	}
+	// An encrypted payload is opened now, after the sender's signature
+	// verified and before anything reaches custody: the plaintext is what
+	// the signature covers.
+	var decrypted *secure.AS4Decrypted
+	if encrypted {
+		if decrypted, err = h.decrypt(request); err != nil {
+			if errors.Is(err, secure.ErrAS4Decryption) {
+				return refused(m.MessageID, "EBMS:0102", "FailedDecryption")
+			}
+			return outcome{err: err, messageID: m.MessageID}
+		}
+		defer decrypted.Plain.Close()
+		request.Attachment, request.AttachmentType = bytes.NewReader(decrypted.Plain.Bytes), decrypted.MimeType
+		if wire > 0 {
+			wire = int64(len(decrypted.Plain.Bytes))
+		}
+	}
 	if compressed := m.PayloadCompression == secure.AS4Gzip; compressed != (request.AttachmentType == secure.AS4Gzip) {
 		return refused(m.MessageID, "EBMS:0303", "DecompressionFailure")
 	} else if compressed {
@@ -277,6 +314,9 @@ func (h *Handler) processOpened(ctx context.Context, request *secure.AS4Request,
 		Agreement: m.Agreement, Service: m.Service, ServiceType: m.ServiceType, Action: m.Action, ConversationID: m.ConversationID,
 		MessageID: m.MessageID, PayloadMIME: m.PayloadMIME, PayloadSHA256: m.PayloadSHA256, MPC: mpc, SenderPin: h.cfg.SenderPin,
 		ReceiptPin: h.cfg.ReceiptPin, StorageID: h.custody.Disk.Identity(), Authority: h.authority}
+	if decrypted != nil {
+		b.Encryption, b.DecryptionPin = decrypted.Algorithm, h.cfg.DecryptionPin
+	}
 	if b.Target, err = vpath.Resolve(h.cfg.Directory, "/"+b.Key()+".bin"); err != nil {
 		return refused(m.MessageID, "EBMS:0004", "Other")
 	}
@@ -322,6 +362,32 @@ func (h *Handler) processOpened(ctx context.Context, request *secure.AS4Request,
 		return outcome{err: err, messageID: m.MessageID}
 	}
 	return outcome{receipt: reply.Receipt, receiptID: receiptID, messageID: m.MessageID, duplicate: reply.Duplicate}
+}
+
+// decrypt reads the encrypted payload part (bounded) and opens it with this
+// receiver's decryption key, read for every message.
+func (h *Handler) decrypt(request *secure.AS4Request) (*secure.AS4Decrypted, error) {
+	// The ciphertext is not secret; the plaintext is opened into protected
+	// memory of exactly its size.
+	limit := min(h.custody.MaxFile, secure.MaxAS4EncryptedPayload) + 28
+	sealed, err := io.ReadAll(io.LimitReader(request.Attachment, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(sealed)) > limit {
+		return nil, secure.ErrAS4Decryption
+	}
+	cert, err := secure.ReadSecret(h.cfg.DecryptionCert, secure.MaxAS2Certificate)
+	if err != nil {
+		return nil, err
+	}
+	defer cert.Close()
+	key, err := secure.ReadSecret(h.cfg.DecryptionKey, secure.MaxAS2PrivateKey)
+	if err != nil {
+		return nil, err
+	}
+	defer key.Close()
+	return secure.OpenAS4EncryptedAttachment(request.Envelope, request.AttachmentID, sealed, cert.Bytes, key.Bytes, h.cfg.DecryptionPin, h.now())
 }
 
 // CallbackDelay is how long after acknowledging a pushed message the
