@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F768",
+  "observed_at": "2026-12-17",
+  "base_candidate": "163ea79",
+  "qualification_claim": false,
+  "scope": "Observed native Linux CI runs (GitHub-hosted ubuntu-24.04 x86_64 and ubuntu-24.04-arm arm64) of the stock-peer OFTP2 and AS4 journeys at 163ea79: receive from and delivery to stock mendelson opensource OFTP2 1.1b53, receive from and delivery to stock Holodeck B2B 8.1.1.",
+  "first_failures": [
+    "The x86_64 OFTP2 receive step exceeded its 20-minute budget at 35cee20; 163ea79 raised the journey's context to 60 minutes and the step timeout to 70 minutes, and both architectures then passed."
+  ],
+  "contract": "Workflow 'Native Linux Go, PostgreSQL and fuzz' run 50052184628 (https://github.com/ctlplne/freightctl/actions/runs/50052184628) for commit 163ea7997055b1dbc0eab18078b7ef0fb196e487: each listed step built the digest-pinned peer image on the runner, migrated real PostgreSQL and ran the named stock-peer journey with -race.",
+  "focused_green": {
+    "environment": "GitHub-hosted runners, native x86_64 and arm64 Linux, Docker, real PostgreSQL; stock mendelson opensource OFTP2 1.1b53 and Holodeck B2B 8.1.1 built from SHA-256-checked release archives. No inference.",
+    "journey": "Native Go and PostgreSQL (arm64): AS4 delivery against stock Holodeck B2B with signed receipt, duplicate elimination and lost answer success, AS4 receive from stock Holodeck B2B with signed receipts, lost answer, refusals, try-later and AS4 compression success, OFTP2 receive from stock mendelson OFTP2 with signed EERPs over TLS 1.3 success, OFTP2 delivery to stock mendelson OFTP2 with signed EERPs, duplicate refusal and a cut session success; Native Go and PostgreSQL (x86_64): AS4 delivery against stock Holodeck B2B with signed receipt, duplicate elimination and lost answer success, AS4 receive from stock Holodeck B2B with signed receipts, lost answer, refusals, try-later and AS4 compression success, OFTP2 receive from stock mendelson OFTP2 with signed EERPs over TLS 1.3 success, OFTP2 delivery to stock mendelson OFTP2 with signed EERPs, duplicate refusal and a cut session success",
+    "log": {
+      "sha256": "ef76a362c07da27db12999a563e802d0087b6211437cf4e20ef23f24208d906a",
+      "bytes": 1795,
+      "note": "job and step outcomes exported from the GitHub Actions API"
+    },
+    "affected": "Records only."
+  },
+  "limits": "The same run's other steps were not all green (for example the PostgreSQL integration suite, AS2/AS1/AS3, NFS-Ganesha, FTPS producer and systemd agent steps failed; nonsecurity, deferred to FINISH under S003), so this is evidence for the named protocol steps only. The PeSIT, secure mail and WAN benchmark journeys were not in this run. No publication, deployment or inference."
+}

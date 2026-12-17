@@ -824,7 +824,8 @@
         "docs/qualification/evidence/F751-as4-send-encrypted.json",
         "docs/qualification/evidence/F757-as4-send-callback-receipts.json",
         "docs/qualification/evidence/F760-as4-pull-several-channels.json",
-        "docs/qualification/evidence/F761-as4-pull-username-token.json"
+        "docs/qualification/evidence/F761-as4-pull-username-token.json",
+        "docs/qualification/evidence/F768-ci-oftp2-as4-peer-runs.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
@@ -875,7 +876,8 @@
         "docs/qualification/evidence/F750-as4-receive-encrypted.json",
         "docs/qualification/evidence/F754-as4-receive-several-agreements.json",
         "docs/qualification/evidence/F756-as4-pull-encrypted.json",
-        "docs/qualification/evidence/F761-as4-pull-username-token.json"
+        "docs/qualification/evidence/F761-as4-pull-username-token.json",
+        "docs/qualification/evidence/F768-ci-oftp2-as4-peer-runs.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
@@ -2856,13 +2858,14 @@
         "docs/qualification/evidence/F748-oftp2-send-encrypted.json",
         "docs/qualification/evidence/F749-oftp2-secure-authentication.json",
         "docs/qualification/evidence/F755-oftp2-send-records.json",
-        "docs/qualification/evidence/F758-oftp2-clearing-centre-routing.json"
+        "docs/qualification/evidence/F758-oftp2-clearing-centre-routing.json",
+        "docs/qualification/evidence/F768-ci-oftp2-as4-peer-runs.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison",
         "restart from an offset with a stock receiver (offered since F744) is not shown and clearing-centre routing is proven only with stock mendelson local identities (F758); compressed (F736), signed (F737), signed and compressed (F747) and encrypted files in any combination (F748), and text and F/V record files (F755) are sent; F717 covers unencrypted, unsigned, uncompressed U files proven by signed EERPs",
         "Owner-provided independent commercial or Odette-certified OFTP2 station and partner certificates; F717 covers stock mendelson opensource OFTP2 1.1b53 as the receiving station only",
-        "Plain TCP is not implemented (SSIDAUTH secure authentication works with stock mendelson since F749); an observed Linux CI run of the oftppeer delivery step is owed"
+        "Plain TCP is not implemented (SSIDAUTH secure authentication works with stock mendelson since F749); the oftppeer delivery step passed in native Linux CI on x86_64 and arm64 (F768)"
       ],
       "protocol_profile": "PP-OFTP2"
     },
@@ -2912,7 +2915,8 @@
         "docs/qualification/evidence/F753-oftp2-receive-several-partners.json",
         "docs/qualification/evidence/F755-oftp2-send-records.json",
         "docs/qualification/evidence/F758-oftp2-clearing-centre-routing.json",
-        "docs/qualification/evidence/F759-oftp2-nerp-to-stock-sender.json"
+        "docs/qualification/evidence/F759-oftp2-nerp-to-stock-sender.json",
+        "docs/qualification/evidence/F768-ci-oftp2-as4-peer-runs.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison",

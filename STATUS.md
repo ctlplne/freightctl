@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F768](docs/qualification/evidence/F768-ci-oftp2-as4-peer-runs.json)
+records native Linux CI, on both x86 and ARM, running the stock OFTP2 and AS4
+peer journeys green.
+
 [F767](docs/qualification/evidence/F767-nfsv3-custody-refused.json)
 tried custody on NFSv3: a replaced storage folder went unnoticed for reads,
 so freightctl now refuses NFSv3 storage and asks for NFSv4.
