@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "F767",
+  "observed_at": "2026-12-17",
+  "base_candidate": "1a97025",
+  "qualification_claim": false,
+  "scope": "Custody on NFSv3 (C-NETWORK): the stock NFS-Ganesha 6.5 custody journey run over NFSv3 with the stock Linux kernel client, and the resulting decision to refuse custody storage on NFSv3 mounts.",
+  "first_failures": [
+    "Over a hard, lockless NFSv3 mount (nolock: custody takes no file locks, it coordinates through PostgreSQL) the journey's first steps passed: soft mounts refused, a 3 MiB upload and download exact, an upload waiting through a 25-second server outage and completing once with an idempotent retry. Replacing the storage directory under the running daemon then went unnoticed for reads: freightctl kept answering 200 through its old directory handle, which the server kept alive, where NFSv4 reports a stale handle and freightctl reopens. Mounting with noac and lookupcache=none changed nothing. A probe upload right after the replacement was refused (503 storage_reopened_retry) and wrote nothing, so writes were safe, but freightctl could not tell that its storage had been replaced or emptied until it next wrote."
+  ],
+  "contract": "checkMount refuses custody on an NFS mount of version 3 (vers=3 or nfsvers=3) before the daemon listens, with the reason and the remedy (mount with NFSv4), after the soft-mount check. NFS-Ganesha's export now offers protocol 3 alongside 4 so the refusal is exercised against a real NFSv3 mount.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64, Docker Desktop Linux VM kernel NFS client); stock NFS-Ganesha 6.5-5 (Debian trixie, digest-pinned base) in task-owned containers; real PostgreSQL 16.15; the real Linux freightctl serve as uid 10001 inside the client container. No inference.",
+    "journey": "TestCustodyOnStockNFSGanesha with FREIGHTCTL_NFS_VERSION=3 PASS in 5.7 s: a hard NFSv3 mount (vers=3, nolock) was established and freightctl serve refused custody on it before listening ('custody storage is on an NFSv3 mount, where a replaced storage directory can go unnoticed; mount it with NFSv4'), writing nothing. The default NFSv4 journey PASS in 191.5 s unchanged (outage, stale handles, replaced and emptied directory, soft-mount refusal).",
+    "logs": {
+      "nfsv3_before_refusal": {
+        "sha256": "d0aa8752e649ce33cb23a23d674f48f83264937dd590c6b634b00e098147cf22",
+        "bytes": 12052
+      },
+      "nfsv3_refusal": {
+        "sha256": "9f4418a490ccf163247652856ef8ed07825348b6c7a528db236e4be0d4a8ac17",
+        "bytes": 953
+      },
+      "nfsv4_regression": {
+        "sha256": "70211cef26217da3a7e3b6d2c43c954c84fbbade4334a1d6e81dd01fa091f2f4",
+        "bytes": 1705
+      }
+    },
+    "unit": "internal/custody TestCustodyRefusesNFSSoftAndVersion3Mounts (Linux): soft and softerr refused first, NFSv3 hard mounts refused, NFSv4 hard mounts and local filesystems accepted (compiled for linux here; it runs in Linux CI).",
+    "affected": "GOOS=linux go vet for internal/custody and cmd/freightctl (nfspeer); CI: the NFS step also runs the NFSv3 refusal."
+  },
+  "limits": "NFSv3 is refused rather than supported: an operator must mount custody with NFSv4. The finding is from NFS-Ganesha 6.5; other NFSv3 servers may behave differently but are not exercised. SMB/CIFS, cloud file shares, NFS appliances and Kerberos NFS remain unexercised. No publication, deployment or inference."
+}

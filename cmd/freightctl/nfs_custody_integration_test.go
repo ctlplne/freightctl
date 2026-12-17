@@ -113,11 +113,12 @@ func TestCustodyOnStockNFSGanesha(t *testing.T) {
 	if _, err := netip.ParseAddr(pgAddress); err != nil {
 		t.Fatal("PostgreSQL container is not on the default bridge", database, pgAddress)
 	}
+	fstype, export, lockless := "nfs4", "/share", ""
 	mount := func(target, options string) {
 		t.Helper()
 		deadline := time.Now().Add(60 * time.Second)
 		for {
-			out, err := docker("exec", client, "sh", "-c", "mkdir -p "+target+" && mount -t nfs4 -o "+options+" "+address.String()+":/share "+target)
+			out, err := docker("exec", client, "sh", "-c", "mkdir -p "+target+" && mount -t "+fstype+" -o "+options+" "+address.String()+":"+export+" "+target)
 			if err == nil {
 				return
 			}
@@ -138,9 +139,14 @@ func TestCustodyOnStockNFSGanesha(t *testing.T) {
 		version = "4.0"
 		t.Log("client kernel requests directory delegations, which NFS-Ganesha 6.5 rejects as an illegal operation; using NFSv4.0")
 	}
-	mount("/mnt/nfs", "vers="+version+",hard,proto=tcp,timeo=50,retrans=2")
+	if os.Getenv("FREIGHTCTL_NFS_VERSION") == "3" {
+		// NFSv3: the export path itself, the mount service found through
+		// rpcbind, and no lock manager (custody takes no file locks).
+		version, fstype, export, lockless = "3", "nfs", "/export/share", ",nolock,mountproto=tcp"
+	}
+	mount("/mnt/nfs", "vers="+version+",hard,proto=tcp,timeo=50,retrans=2"+lockless)
 	mountInfo := must("exec", client, "grep", " /mnt/nfs ", "/proc/self/mountinfo")
-	if !strings.Contains(mountInfo, " nfs4 ") || !strings.Contains(mountInfo, "vers="+version) || !strings.Contains(mountInfo, "hard") {
+	if !strings.Contains(mountInfo, " "+fstype+" ") || !strings.Contains(mountInfo, "vers="+version) || !strings.Contains(mountInfo, "hard") {
 		t.Fatal("custody is not on a hard NFSv"+version+" mount", mountInfo)
 	}
 	t.Log("custody mount:", mountInfo)
@@ -343,7 +349,25 @@ func TestCustodyOnStockNFSGanesha(t *testing.T) {
 	}
 
 	// 0. A soft mount is refused before the daemon listens or writes.
-	mount("/mnt/soft", "vers="+version+",soft,proto=tcp,timeo=50,retrans=2")
+	if version == "3" {
+		// Over NFSv3 the server answered reads from a replaced storage
+		// directory through the old handle (F767), so freightctl refuses
+		// custody there before listening, as on a soft mount.
+		if !strings.Contains(mountInfo, " nfs ") || !strings.Contains(mountInfo, "vers=3") || !strings.Contains(mountInfo, "hard") {
+			t.Fatal("custody is not on a hard NFSv3 mount", mountInfo)
+		}
+		refused, err := docker("exec", "-u", "10001:10001", client, "sh", "-c", "timeout 30 "+serveArgs("/mnt/nfs/custody", "127.0.0.1:8443"))
+		if err == nil || !strings.Contains(refused, "NFSv3 mount") {
+			t.Fatal("serve accepted custody on an NFSv3 mount", err, refused)
+		}
+		if listing := onServer("ls -A custody"); listing != "" {
+			t.Fatal("the refused daemon wrote into custody", listing)
+		}
+		t.Log("NFSv3 mount refused before listening:", refused)
+		failed = false
+		return
+	}
+	mount("/mnt/soft", "vers="+version+",soft,proto=tcp,timeo=50,retrans=2"+lockless)
 	soft, err := docker("exec", "-u", "10001:10001", client, "sh", "-c", "timeout 30 "+serveArgs("/mnt/soft/custody", "127.0.0.1:8444"))
 	if err == nil || !strings.Contains(soft, "NFS soft mount") {
 		t.Fatal("serve accepted custody on a soft NFS mount", err, soft)

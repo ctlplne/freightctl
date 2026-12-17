@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F767](docs/qualification/evidence/F767-nfsv3-custody-refused.json)
+tried custody on NFSv3: a replaced storage folder went unnoticed for reads,
+so freightctl now refuses NFSv3 storage and asks for NFSv4.
+
 [F766](docs/qualification/evidence/F766-pesit-serve-reads-stock-waarp.json)
 lets partners collect files from freightctl's PeSIT server: each partner reads
 from its own outbox, and each collection is signed for only when the counts

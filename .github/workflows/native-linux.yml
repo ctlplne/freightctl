@@ -471,6 +471,9 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,nfspeer -count=1 -p 1 -v \
             -run '^TestCustodyOnStockNFSGanesha$' ./cmd/freightctl
+          # The same export over NFSv3: custody is refused before listening.
+          FREIGHTCTL_NFS_VERSION=3 sh scripts/go.sh test -tags=integration,nfspeer -count=1 -p 1 -v \
+            -run '^TestCustodyOnStockNFSGanesha$' ./cmd/freightctl
       - name: Remote agent under stock systemd restarts into a signed release on exit 75 and stays stopped when revoked
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:

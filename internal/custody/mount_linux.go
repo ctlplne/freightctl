@@ -16,6 +16,13 @@ import (
 // bytes it has synced, so the storage must be mounted hard (the default).
 var ErrSoftMount = errors.New("custody storage is on an NFS soft mount; remount it hard (the default) so a slow server delays writes instead of losing them")
 
+// ErrNFSv3Mount refuses custody storage on NFSv3. Over NFSv3 a server can
+// keep a replaced or emptied directory alive behind the handle freightctl
+// holds and go on answering reads from it (observed with NFS-Ganesha 6.5,
+// F767): freightctl would not notice that its storage was replaced until it
+// next writes. NFSv4 reports the stale handle.
+var ErrNFSv3Mount = errors.New("custody storage is on an NFSv3 mount, where a replaced storage directory can go unnoticed; mount it with NFSv4 (vers=4.0 or later)")
+
 const mountInfo = "/proc/self/mountinfo"
 
 func checkMount(path string) error {
@@ -34,7 +41,8 @@ func checkMount(path string) error {
 }
 
 // checkMountInfo finds the mount that holds path (the longest mount point
-// that contains it) and refuses an NFS mount with soft or softerr.
+// that contains it) and refuses an NFS mount with soft or softerr, or of
+// NFS version 3.
 func checkMountInfo(table, path string) error {
 	best, fstype, options := -1, "", ""
 	lines := bufio.NewScanner(strings.NewReader(table))
@@ -57,10 +65,17 @@ func checkMountInfo(table, path string) error {
 	if fstype != "nfs" && fstype != "nfs4" {
 		return nil
 	}
+	v3 := false
 	for _, option := range strings.Split(options, ",") {
 		if option == "soft" || option == "softerr" {
 			return ErrSoftMount
 		}
+		if option == "vers=3" || option == "nfsvers=3" {
+			v3 = true
+		}
+	}
+	if v3 && fstype == "nfs" {
+		return ErrNFSv3Mount
 	}
 	return nil
 }

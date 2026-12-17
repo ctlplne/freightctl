@@ -37,6 +37,20 @@ NFS mount with `soft` or `softerr`:
 custody storage is on an NFS soft mount; remount it hard (the default) so a slow server delays writes instead of losing them
 ```
 
+It also refuses NFS version 3. Over NFSv3, a server can keep a replaced
+storage directory alive behind the handle freightctl holds and go on
+answering reads from the old one: with stock NFS-Ganesha 6.5, freightctl
+kept serving files after its storage directory had been replaced, and
+noticed only when it next wrote (even mounted with `noac` and
+`lookupcache=none`). Writes were refused safely, but freightctl must know
+when its storage is no longer its own, so NFSv3 is refused before anything
+is served
+([F767](qualification/evidence/F767-nfsv3-custody-refused.json)):
+
+```text
+custody storage is on an NFSv3 mount, where a replaced storage directory can go unnoticed; mount it with NFSv4 (vers=4.0 or later)
+```
+
 Other requirements, the same as on a local disk:
 
 - The custody directory is owned by the account that runs freightctl and

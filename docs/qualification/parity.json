@@ -1133,11 +1133,12 @@
       "acceptance_journey": "J02",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F708-nfs-custody-ganesha.json"
+        "docs/qualification/evidence/F708-nfs-custody-ganesha.json",
+        "docs/qualification/evidence/F767-nfsv3-custody-refused.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
-        "SMB/CIFS, cloud file shares and NFS appliances, NFSv3 and Kerberos NFS not exercised",
+        "SMB/CIFS, cloud file shares, NFS appliances and Kerberos NFS not exercised; NFSv3 was exercised with stock NFS-Ganesha 6.5 and is refused for custody because a replaced storage directory went unnoticed for reads (F767)",
         "Native Linux CI replay of the NFS custody journey on NFSv4.2"
       ]
     },
