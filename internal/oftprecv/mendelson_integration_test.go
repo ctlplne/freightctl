@@ -294,6 +294,54 @@ func TestOFTPReceiveFromStockMendelsonWithSignedEERPs(t *testing.T) {
 		}
 	}
 
+	// Record files from stock mendelson: F with 40-octet records and V.
+	fixedFile := bytes.Repeat([]byte("ORDER;4711;PART-0815;12;PCS;2026-12-04\r\n"), 2000) // 40-octet records
+	variableFile := []byte("UNA:+.? '\nUNB+UNOC:3+PARTNER+FREIGHTCTL+261204:1530+1'\nUNH+1+DELFOR:D:96A:UN'\nBGM+241+4711+9'\nUNT+3+1'\nUNZ+1+1'\n")
+	for _, rf := range []struct {
+		format, length, name string
+		data                 []byte
+	}{{"F", "40", "FIXED.DAT", fixedFile}, {"V", "200", "VARIABLE.EDI", variableFile}} {
+		if only := os.Getenv("FREIGHTCTL_OFTP2_RECORDS"); only != "" && only != rf.format {
+			continue
+		}
+		before := len(records())
+		r := runMendelson(t, ctx, network, addHost, port, map[string]string{"FREIGHTCTL_PASSWORD": password, "FREIGHTCTL_CIPHER": "aes256-cbc",
+			"FREIGHTCTL_SIGNALG": "sha-256", "FREIGHTCTL_RECORD_FORMAT": rf.format, "FREIGHTCTL_RECORD_LENGTH": rf.length}, inputs, map[string][]byte{rf.name: rf.data})
+		got := records()
+		if rf.format == "V" {
+			// Stock mendelson 1.1b53 frames a V file as one record and
+			// announces 0 records in EFID; RFC 5024 §5.3.8 requires the
+			// exact record count, so freightctl refuses it (EFNA 10).
+			if len(got) != before || !strings.Contains(r.transfers, `[EFNA "Invalid record count"]`) {
+				t.Fatalf("V run: %d files accepted\n%s", len(got)-before, tail(r.transfers, 30))
+			}
+			continue
+		}
+		if len(got)-before != 1 {
+			t.Fatalf("%s run: %d files accepted\n%s", rf.format, len(got)-before, tail(r.transfers, 30))
+		}
+		for _, rec := range got {
+			if rec.Binding.Dataset != rf.name {
+				continue
+			}
+			stored := fx.stored(t, rec.Binding.Key())
+			t.Logf("%s file from mendelson: binding format %s record length %d; stored %d octets (sent %d); first octets %q", rf.format, rec.Binding.Format,
+				rec.Binding.RecordLength, len(stored), len(rf.data), stored[:min(len(stored), 80)])
+			if rec.Binding.Format != rf.format {
+				t.Fatalf("%s binding %+v", rf.format, rec.Binding)
+			}
+			if rf.format == "F" && !bytes.Equal(stored, rf.data) {
+				t.Fatal("the fixed records differ")
+			}
+		}
+		for _, verdict := range []string{"Acknowledgement signature (EERP) verified successfully", "Outbound transfer file deleted"} {
+			if !strings.Contains(r.transfers, verdict) {
+				t.Fatalf("%s run: mendelson did not log %q\n%s", rf.format, verdict, tail(r.transfers, 30))
+			}
+		}
+	}
+	accepted = len(records())
+
 	// Signed files (SFIDSEC 02): a second listener whose agreement pins the
 	// station's new signing certificate. freightctl verifies the signature
 	// after the last octet, before publishing, and keeps the signed content.

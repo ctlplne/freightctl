@@ -38,6 +38,18 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
   partner's code, SFIDDEST is this station's code), format `U`
   (unstructured) or `T` (text), not encrypted and not signed. Text files
   are kept as the exact octets sent.
+- Record files `F` (fixed) and `V` (variable), without file services, with
+  records of 1 to 65535 octets (SFIDLRECL): RFC 5024 leaves the local
+  form open (§1.5), so freightctl keeps the records. Fixed records are
+  stored back to back and must all have the first record's length; variable
+  records are each stored behind a 2-octet big-endian length, the form
+  §6.5 defines for keeping records. Like copying a ledger line by line: the
+  line breaks survive. A record ends with the end-of-record flag of its last
+  subrecord; EFIDRCNT must be the exact number of records and EFIDUCNT the
+  record data octets (lengths not counted). Unequal fixed records, a record
+  over the announced length, an unfinished last record or a wrong count are
+  refused after the last octet (EFNA 99 or 10, the text saying which).
+  Restart is offered for U and T files only.
 - Compressed files (SFIDCOMP `1` with SFIDENV `1`, profile
   `freightctl-oftp2-receive-tls-cms-zlib-v1`): the virtual file is a CMS
   CompressedData envelope with ZLIB (RFC 5024 §6.4, RFC 3274), in DER or
@@ -107,7 +119,7 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
 | Wrong code, wrong password | ESID 03 or 04, session ends | Records a failed connection |
 | Partner wants to receive only, OFTP 1.x, secure authentication | ESID 10 or 12 | Records a failed connection |
 | File for another station, from another originator | SFNA 02 or 03 | Records a refused file |
-| Records (F, V), encrypted, signed without a pinned partner certificate (or signed and compressed), enveloped otherwise, or compressed without a CMS envelope | SFNA 04, 16, 19 or 18 | Records a refused file |
+| F or V with file services or records over 65535 octets; encrypted, signed without a pinned partner certificate (or signed and compressed), enveloped otherwise, or compressed without a CMS envelope | SFNA 04, 05, 16, 19 or 18 | Records a refused file |
 | Signed file whose signature does not verify with the pinned certificate | EFNA 99 after the last octet | Records a failed file |
 | Encrypted file this station cannot decrypt (another certificate or cipher, damaged) | EFNA 99 after the last octet | Records a failed file |
 | Compressed file whose CMS envelope or ZLIB stream is damaged | EFNA 99 after the last octet | Records a failed file |

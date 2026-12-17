@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -371,13 +372,14 @@ func TestOFTPReceiveCustodyEERPsAndRefusals(t *testing.T) {
 		edit   func(*oftp.SFID)
 		reason int
 	}{
-		"encrypted":         {func(f *oftp.SFID) { f.Security, f.CipherSuite = 1, 4 }, oftp.FileEncryptedRefused},
-		"compressed":        {func(f *oftp.SFID) { f.Compression = 1 }, oftp.FileCompressionRefused},
-		"SHA-1 signed EERP": {func(f *oftp.SFID) { f.SignedEERP, f.CipherSuite = true, 2 }, oftp.FileCipherSuite},
-		"someone else's":    {func(f *oftp.SFID) { f.Originator = "O0013STRANGER" }, oftp.FileInvalidOrigin},
-		"not for us":        {func(f *oftp.SFID) { f.Destination = "O0013ELSEWHERE" }, oftp.FileInvalidDestination},
-		"fixed records":     {func(f *oftp.SFID) { f.Format, f.RecordLength = 'F', 80 }, oftp.FileFormat},
-		"too big":           {func(f *oftp.SFID) { f.FileSize = limit/1024 + 2 }, oftp.FileTooBig},
+		"encrypted":                {func(f *oftp.SFID) { f.Security, f.CipherSuite = 1, 4 }, oftp.FileEncryptedRefused},
+		"compressed":               {func(f *oftp.SFID) { f.Compression = 1 }, oftp.FileCompressionRefused},
+		"SHA-1 signed EERP":        {func(f *oftp.SFID) { f.SignedEERP, f.CipherSuite = true, 2 }, oftp.FileCipherSuite},
+		"someone else's":           {func(f *oftp.SFID) { f.Originator = "O0013STRANGER" }, oftp.FileInvalidOrigin},
+		"not for us":               {func(f *oftp.SFID) { f.Destination = "O0013ELSEWHERE" }, oftp.FileInvalidDestination},
+		"compressed fixed records": {func(f *oftp.SFID) { f.Format, f.RecordLength, f.Compression, f.Envelope = 'F', 80, 1, 1 }, oftp.FileFormat},
+		"records over 65535":       {func(f *oftp.SFID) { f.Format, f.RecordLength = 'V', 70000 }, oftp.FileRecordLength},
+		"too big":                  {func(f *oftp.SFID) { f.FileSize = limit/1024 + 2 }, oftp.FileTooBig},
 	} {
 		f := virtualFile("REFUSED", "1530450003", false, 0, 10)
 		tc.edit(f)
@@ -824,5 +826,112 @@ func TestOFTPReceiveRestartsAnInterruptedFile(t *testing.T) {
 	p.send(sfid)
 	if answer := p.expect(oftp.CmdSFPA); string(answer[1:18]) != "00000000000000000" {
 		t.Fatalf("restart without agreement answered %q", answer[1:18])
+	}
+}
+
+// recordBuffers splits records into data buffers of at most size octets,
+// each record's last subrecord carrying the end-of-record flag.
+func recordBuffers(rs [][]byte, size int) [][]byte {
+	var out [][]byte
+	b := []byte{oftp.CmdDATA}
+	for _, r := range rs {
+		for {
+			n := min(63, len(r), size-len(b)-1)
+			if n < 0 || (n == 0 && len(r) > 0) {
+				out = append(out, b)
+				b = []byte{oftp.CmdDATA}
+				continue
+			}
+			h := byte(n)
+			if n == len(r) {
+				h |= 0x80
+			}
+			b = append(append(b, h), r[:n]...)
+			r = r[n:]
+			if h&0x80 != 0 {
+				break
+			}
+		}
+	}
+	return append(out, b)
+}
+
+// TestOFTPReceiveKeepsFixedAndVariableRecords: F files are stored as their
+// records back to back, V files with each record behind its 2-octet length;
+// unequal fixed records and a wrong record count are refused after the
+// last octet.
+func TestOFTPReceiveKeepsFixedAndVariableRecords(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	fx := newFixture(t, ctx, 1<<20)
+	srv, err := oftprecv.New(ctx, fx.service, fx.writerScope, fx.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(p *initiator, name, clock string, format byte, lrecl int64, rs [][]byte, recordCount int64) []byte {
+		units := 0
+		for _, r := range rs {
+			units += len(r)
+		}
+		f := virtualFile(name, clock, false, secure.OFTPSuiteAESSHA256, units)
+		f.Format, f.RecordLength = format, lrecl
+		sfid, _ := f.Marshal()
+		p.send(sfid)
+		p.expect(oftp.CmdSFPA)
+		sent := 0
+		for _, b := range recordBuffers(rs, p.buffer) {
+			p.send(b)
+			if sent++; sent == p.credit {
+				p.expect(oftp.CmdCDT)
+				sent = 0
+			}
+		}
+		p.send(oftp.EFID{Records: recordCount, Units: int64(units)}.Marshal())
+		p.conn.SetReadDeadline(time.Now().Add(30 * time.Second))
+		b, err := oftp.ReadBuffer(p.r, oftp.MaxExchangeBuffer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	var fixed, variable [][]byte
+	for i := 0; i < 300; i++ {
+		fixed = append(fixed, []byte(fmt.Sprintf("ORDER%06d;PART-0815;12;PCS;2026-12-04  ", i))[:40])
+		variable = append(variable, bytes.Repeat([]byte{byte('A' + i%26)}, i%97))
+	}
+	p := fx.connect(t, srv)
+	p.login(password)
+	if a := send(p, "FIXED.DAT", "1530450011", 'F', 40, fixed, 300); a[0] != oftp.CmdEFPA {
+		t.Fatalf("F file: %q", a)
+	}
+	if a := send(p, "VARIABLE.DAT", "1530450012", 'V', 200, variable, 300); a[0] != oftp.CmdEFPA {
+		t.Fatalf("V file: %q", a)
+	}
+	if a := send(p, "UNEVEN.DAT", "1530450013", 'F', 40, [][]byte{fixed[0], fixed[1][:30]}, 2); a[0] != oftp.CmdEFNA {
+		t.Fatalf("unequal fixed records accepted: %q", a)
+	}
+	if a := send(p, "MISCOUNT.DAT", "1530450014", 'V', 200, variable[:10], 11); a[0] != oftp.CmdEFNA {
+		t.Fatalf("a wrong record count was accepted: %q", a)
+	} else if n, _ := oftp.ParseEFNA(a); n == nil || n.Reason != oftp.FileInvalidRecordCount {
+		t.Fatalf("record count refusal %+v", n)
+	}
+	p.collect()
+	p.release()
+	stored := func(name, clock string) []byte {
+		b := store.OFTPInboundBinding{Originator: partner, Destination: station, Dataset: name, Date: "20261204", Time: clock}
+		return fx.stored(t, b.Key())
+	}
+	if got := stored("FIXED.DAT", "1530450011"); !bytes.Equal(got, bytes.Join(fixed, nil)) {
+		t.Fatalf("F stored %d octets", len(got))
+	}
+	var want []byte
+	for _, r := range variable {
+		want = append(append(want, byte(len(r)>>8), byte(len(r))), r...)
+	}
+	if got := stored("VARIABLE.DAT", "1530450012"); !bytes.Equal(got, want) {
+		t.Fatalf("V stored %d octets, want %d", len(got), len(want))
+	}
+	if n := fx.count(t, "oftp_inbound_files"); n != 2 {
+		t.Fatalf("%d files recorded, want 2", n)
 	}
 }

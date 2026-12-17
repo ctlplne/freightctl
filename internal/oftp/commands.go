@@ -670,7 +670,29 @@ func ParseEERP(b []byte) (*EERP, error) {
 type DataDecoder struct {
 	Compression bool
 	Records     int64 // records ended (end-of-record flags seen)
-	Units       int64 // file octets produced
+	Units       int64 // file octets produced (record data only)
+	// Format 'F' or 'V' keeps record boundaries in the output: fixed
+	// records back to back (each the first record's length), variable
+	// records each behind a 2-octet big-endian length, the RFC 5024 §6.5
+	// form. MaxRecord bounds a record (SFIDLRECL). Anything else is a
+	// stream of octets.
+	Format    byte
+	MaxRecord int
+	// Violation is set when a record breaks the format; the file is then
+	// refused at its end.
+	Violation string
+	record    []byte
+	fixed     int
+	current   int
+}
+
+// RecordOpen reports a record whose end-of-record flag has not arrived.
+func (d *DataDecoder) RecordOpen() bool { return d.current > 0 || len(d.record) > 0 }
+
+func (d *DataDecoder) violate(reason string) {
+	if d.Violation == "" {
+		d.Violation = reason
+	}
 }
 
 // Decode writes one buffer's octets to w.
@@ -700,12 +722,49 @@ func (d *DataDecoder) Decode(w io.Writer, b []byte) error {
 			chunk = b[i : i+count]
 			i += count
 		}
-		if len(chunk) > 0 {
-			if _, err := w.Write(chunk); err != nil {
-				return err
+		d.Units += int64(len(chunk))
+		switch d.Format {
+		case 'V':
+			if len(d.record)+len(chunk) > min(d.MaxRecord, 65535) {
+				d.violate("a variable record is longer than the announced maximum or 65535 octets")
+				d.record = d.record[:0]
+				chunk = nil
+			}
+			d.record = append(d.record, chunk...)
+			if h&0x80 != 0 {
+				if d.Violation == "" {
+					n := len(d.record)
+					if _, err := w.Write(append([]byte{byte(n >> 8), byte(n)}, d.record...)); err != nil {
+						return err
+					}
+				}
+				d.record = d.record[:0]
+			}
+		case 'F':
+			d.current += len(chunk)
+			if d.current > d.MaxRecord {
+				d.violate("a fixed record is longer than the announced record length")
+			}
+			if len(chunk) > 0 && d.Violation == "" {
+				if _, err := w.Write(chunk); err != nil {
+					return err
+				}
+			}
+			if h&0x80 != 0 {
+				if d.Records == 0 {
+					d.fixed = d.current
+				} else if d.current != d.fixed {
+					d.violate("fixed records differ in length")
+				}
+				d.current = 0
+			}
+		default:
+			if len(chunk) > 0 {
+				if _, err := w.Write(chunk); err != nil {
+					return err
+				}
 			}
 		}
-		d.Units += int64(len(chunk))
 		if h&0x80 != 0 {
 			d.Records++
 		}

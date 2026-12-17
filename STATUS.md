@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F745](docs/qualification/evidence/F745-oftp2-receive-records.json) keeps
+the lines of a ledger: OFTP2 fixed and variable record files arrive with their
+record breaks intact, and a file whose record count does not add up is turned
+away.
+
 [F744](docs/qualification/evidence/F744-oftp2-send-restart.json) does the same
 from the sending side: a cut OFTP2 send picks up where the receiver's back
 room left off instead of starting the parcel again.

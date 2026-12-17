@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "F745",
+  "observed_at": "2026-12-17",
+  "base_candidate": "c8e078e",
+  "qualification_claim": false,
+  "scope": "OFTP2 receive of record files (P-OFTP2-RECEIVE): F and V virtual files without file services, records of 1 to 65535 octets. The data decoder keeps record boundaries from end-of-record flags; fixed records are stored back to back and must share the first record's length, variable records each behind a 2-octet big-endian length (RFC 5024 §6.5 form); EFIDRCNT must be the exact record count (§5.3.8). Migration 126 admits the formats with the announced longest record; the receiver now logs each EFNA with its reason.",
+  "first_failures": [
+    "The existing refusal test expected plain F files to be refused (SFNA 04); it now expects compressed fixed records (SFNA 04) and V records over 65535 octets (SFNA 05).",
+    "Stock mendelson 1.1b53 framed a V file as one record and announced 0 records in EFID; freightctl refused it with EFNA 10. RFC 5024 §5.3.8 requires the exact record count for F and V, so the check was kept, the refusal text now gives both counts, and the journey asserts the refusal."
+  ],
+  "contract": "Accepted: SFIDFMT F or V, SFIDLRECL 1..65535, no compression, security or envelope. Decoding: a record ends at the end-of-record flag of its last subrecord; V records over min(SFIDLRECL, 65535) and F records over SFIDLRECL or differing from the first record's length are violations; at EFID a violation gives EFNA 99 with the reason, an unfinished last record or EFIDRCNT different from the records received gives EFNA 10, and EFIDUCNT is the record data octets. Stored form: F records concatenated; V records as [2-octet big-endian length][data]. Restart is offered for U and T only (F and V answer 0). Binding record_length = SFIDLRECL, present exactly for F and V (migration 126).",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 126 migrations; real custody; stock mendelson opensource OFTP2 1.1b53 send role (outbound poll record format F 40 and V 200) in task-owned containers over TLS 1.3; serve-oftp2's responder also driven by a raw initiator. No inference.",
+    "journey": "TestOFTPReceiveFromStockMendelsonWithSignedEERPs (record, signed, encrypted-misaddressed, unpinned-signer and wrong-password steps; table runs skipped) PASS in 650.2 s: mendelson sent FIXED.DAT as format F with 40-octet records; freightctl stored all 80,000 octets exactly under format F, record length 40, and mendelson verified its signed EERP and deleted its copy; mendelson's V file (one record, EFIDRCNT 0) was refused after its last octet with EFNA 10 ('record count 0 differs from the 1 records received'), which mendelson logged as 'Invalid record count'. TestOFTPReceiveKeepsFixedAndVariableRecords (raw initiator) PASS: 300 fixed 40-octet records stored back to back, 300 variable records of 0 to 96 octets stored with their 2-octet lengths, unequal fixed records refused (EFNA), a wrong record count refused with EFNA 10; the other receive tests still pass.",
+    "log": {
+      "sha256": "64c5e618560a4faa3e3b390499a53ff756b9497abfd5db70c7c98efff917cda7",
+      "bytes": 24732
+    },
+    "raw_initiator_log": {
+      "sha256": "21e918d86540c7bf5872dfad145c36cb940633b0e7048c53ab0ae5f962eaa768",
+      "bytes": 997
+    },
+    "unit": "internal/oftp TestDataDecoderKeepsFixedAndVariableRecords (V form with zero-length and 100-octet records split across subrecords; F back to back; unequal, overlong and over-maximum records flagged; an unfinished record noticed).",
+    "affected": "gofmt and go vet clean; internal/oftp, internal/custody and internal/store unit tests pass; store migration tests pass with migration 126. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "No enveloped F or V files (the §6.5 headers inside envelopes); restart for F and V (record numbers) is not offered; V receipt from a conforming stock sender is not yet shown (stock mendelson 1.1b53 announces V files with a zero record count); sending F or V is not implemented. No publication, deployment or inference."
+}

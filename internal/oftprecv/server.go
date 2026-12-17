@@ -231,8 +231,12 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 		return nil, refuse(oftp.FileInvalidDestination, "this station is "+s.cfg.StationCode)
 	case f.Originator != s.cfg.PartnerCode:
 		return nil, refuse(oftp.FileInvalidOrigin, "only files originated by "+s.cfg.PartnerCode+" are accepted")
-	case f.Format != 'U' && f.Format != 'T':
-		return nil, refuse(oftp.FileFormat, "only unstructured (U) and text (T) files are accepted")
+	case f.Format != 'U' && f.Format != 'T' && f.Format != 'F' && f.Format != 'V':
+		return nil, refuse(oftp.FileFormat, "the file format is not one of U, T, F and V")
+	case (f.Format == 'F' || f.Format == 'V') && (f.Security != 0 || f.Compression != 0 || f.Envelope != 0):
+		return nil, refuse(oftp.FileFormat, "F and V files are accepted without file services only")
+	case (f.Format == 'F' || f.Format == 'V') && (f.RecordLength < 1 || f.RecordLength > 65535):
+		return nil, refuse(oftp.FileRecordLength, "records of 1 to 65535 octets are accepted")
 	case f.Security&1 != 0 && !encrypted || (f.Envelope != 0 && !compressed && !signed && !encrypted && f.Security == 0):
 		return nil, refuse(oftp.FileEncryptedRefused, "only uncompressed files encrypted to this station are accepted, when the agreement allows them")
 	case f.Security&2 != 0 && !signed:
@@ -250,7 +254,7 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 	}
 	b := store.OFTPInboundBinding{Profile: store.OFTPReceiveProfile, StationCode: s.cfg.StationCode, PartnerCode: s.cfg.PartnerCode,
 		Originator: f.Originator, Destination: f.Destination, Dataset: f.Dataset, Date: f.Date, Time: f.Time, UserData: f.User,
-		Format: string(f.Format), Description: f.Description, CipherSuite: f.CipherSuite, SignedEERP: f.SignedEERP,
+		Format: string(f.Format), Description: f.Description, CipherSuite: f.CipherSuite, SignedEERP: f.SignedEERP, RecordLength: f.RecordLength,
 		StorageID: s.custody.Disk.Identity(), Authority: s.authority}
 	if f.SignedEERP {
 		b.EERPPin = s.cfg.EERPPin
@@ -297,7 +301,7 @@ type transfer struct {
 // arrives and cannot resume mid-stream.
 func (t *transfer) RestartAt(ctx context.Context, requested int64) (int64, error) {
 	s := t.r.s
-	if !s.cfg.Restart || t.b.Compression != "" || t.b.Security != "" {
+	if !s.cfg.Restart || t.b.Compression != "" || t.b.Security != "" || (t.b.Format != "U" && t.b.Format != "T") {
 		return 0, nil
 	}
 	blocks, err := s.custody.OFTPRestartPoint(ctx, s.scope, t.b, requested)
@@ -345,6 +349,7 @@ func (t *transfer) Receive(ctx context.Context, data io.Reader, finish func() er
 	var answer *oftp.Answer
 	switch {
 	case errors.As(err, &answer):
+		log.Printf("OFTP2 receive refused virtual file %s from %s after its last octet: %d %s", t.b.Dataset, t.b.PartnerCode, answer.Reason, answer.Text)
 		return answer
 	case errors.Is(err, custody.ErrCapacity):
 		return refuse(oftp.FileTooBig, "the file is larger than this station accepts")

@@ -21,7 +21,8 @@
 # files; the station then publishes /out/partner-sign.der and
 # /out/signing-ready and waits for /work/go), FREIGHTCTL_ENCRYPT (0|1:
 # encrypt files to the certificate in eerp.der with FREIGHTCTL_CIPHER),
-# FREIGHTCTL_WAIT seconds.
+# FREIGHTCTL_RECORD_FORMAT (U|T|F|V) and FREIGHTCTL_RECORD_LENGTH (the
+# record length for F, the longest record for V), FREIGHTCTL_WAIT seconds.
 # Receive role: optional /work/sender-sign.der (freightctl's file-signing
 # certificate, trusted for signed files), FREIGHTCTL_ROLE=receive, FREIGHTCTL_STATION,
 # FREIGHTCTL_PARTNER, FREIGHTCTL_PASSWORD, FREIGHTCTL_TLS_NAME (the DNS
@@ -45,6 +46,10 @@ COMPRESS=${FREIGHTCTL_COMPRESS:-0}
 case $COMPRESS in 0|1) ;; *) echo "FREIGHTCTL_COMPRESS must be 0 or 1" >&2; exit 2 ;; esac
 SIGN=${FREIGHTCTL_SIGN:-0}
 case $SIGN in 0|1) ;; *) echo "FREIGHTCTL_SIGN must be 0 or 1" >&2; exit 2 ;; esac
+RECFMT=${FREIGHTCTL_RECORD_FORMAT:-U}
+RECLEN=${FREIGHTCTL_RECORD_LENGTH:-0}
+case $RECFMT in U|T|F|V) ;; *) echo "FREIGHTCTL_RECORD_FORMAT must be U, T, F or V" >&2; exit 2 ;; esac
+case $RECLEN in ''|*[!0-9]*) echo "FREIGHTCTL_RECORD_LENGTH must be a number" >&2; exit 2 ;; esac
 ENCRYPT=${FREIGHTCTL_ENCRYPT:-0}
 case $ENCRYPT in 0|1) ;; *) echo "FREIGHTCTL_ENCRYPT must be 0 or 1" >&2; exit 2 ;; esac
 WAIT=${FREIGHTCTL_WAIT:-240}
@@ -155,7 +160,7 @@ n=1
 for f in /work/files/*; do
   name=$(basename "$f")
   polls="$polls
-INSERT INTO outboundpoll(id,receiverid,subdir,virtualfilename,pollinterval,recordformat,recordformatlength) VALUES($n,0,'$name','$name',5,'U',0)"
+INSERT INTO outboundpoll(id,receiverid,subdir,virtualfilename,pollinterval,recordformat,recordformatlength) VALUES($n,0,'$name','$name',5,'$RECFMT',$RECLEN)"
   n=$((n + 1))
 done
 sql config <<EOF

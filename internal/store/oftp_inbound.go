@@ -76,6 +76,10 @@ type OFTPInboundBinding struct {
 	Authority     int64  `json:"authority_revision"`
 	// Compressed profile only: the file service and the transmitted
 	// envelope (learned while the octets arrive).
+	// F and V files: SFIDLRECL, the longest record announced. Fixed
+	// records are stored back to back; variable records each behind a
+	// 2-octet big-endian length (RFC 5024 §6.5).
+	RecordLength      int64  `json:"record_length,omitempty"`
 	Compression       string `json:"file_compression,omitempty"`
 	Security          string `json:"file_security,omitempty"`
 	SignerPin         string `json:"file_signer_certificate_sha256,omitempty"`

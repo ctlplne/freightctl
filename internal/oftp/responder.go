@@ -33,6 +33,7 @@ const (
 	FileInvalidOrigin      = 3
 	FileFormat             = 4
 	FileTooBig             = 6
+	FileRecordLength       = 5
 	FileInvalidRecordCount = 10
 	FileInvalidByteCount   = 11
 	FileAccessFailure      = 12
@@ -310,6 +311,10 @@ func (s *responder) file(ctx context.Context, b []byte) (bool, error) {
 	}
 	// EFIDUCNT is always the whole file's count, even after a restart.
 	data := &dataReader{s: s, decoder: DataDecoder{Compression: s.compress}, credit: s.credit, base: restart * 1024}
+	// F and V files without file services keep their records.
+	if (f.Format == 'F' || f.Format == 'V') && f.Compression == 0 && f.Security == 0 && f.Envelope == 0 {
+		data.decoder.Format, data.decoder.MaxRecord = f.Format, int(f.RecordLength)
+	}
 	err = transfer.Receive(ctx, data, data.finish)
 	var answer *Answer
 	switch {
@@ -405,6 +410,17 @@ func (d *dataReader) finish() error {
 	}
 	if d.end.Units != d.base+d.decoder.Units {
 		return &Answer{Reason: FileInvalidByteCount, Text: "unit count differs from the octets received"}
+	}
+	if d.decoder.Format == 'F' || d.decoder.Format == 'V' {
+		switch {
+		case d.decoder.Violation != "":
+			return &Answer{Reason: FileUnspecified, Text: d.decoder.Violation}
+		case d.decoder.RecordOpen():
+			return &Answer{Reason: FileInvalidRecordCount, Text: "the last record has no end-of-record flag"}
+		case d.end.Records != d.decoder.Records:
+			return &Answer{Reason: FileInvalidRecordCount, Text: fmt.Sprintf("record count %d differs from the %d records received", d.end.Records, d.decoder.Records)}
+		}
+		return nil
 	}
 	if d.end.Records != 0 {
 		return &Answer{Reason: FileInvalidRecordCount, Text: "unstructured files carry no record count"}

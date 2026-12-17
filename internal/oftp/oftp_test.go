@@ -489,3 +489,60 @@ func TestResponderFileRefusals(t *testing.T) {
 		}
 	})
 }
+
+// records builds one data buffer from records, splitting each into
+// subrecords of at most 63 octets with the end-of-record flag on the last.
+func records(rs ...string) []byte {
+	b := []byte{CmdDATA}
+	for _, r := range rs {
+		data := []byte(r)
+		for {
+			n := min(63, len(data))
+			h := byte(n)
+			if n == len(data) {
+				h |= 0x80
+			}
+			b = append(append(b, h), data[:n]...)
+			data = data[n:]
+			if len(data) == 0 {
+				break
+			}
+		}
+	}
+	return b
+}
+
+func TestDataDecoderKeepsFixedAndVariableRecords(t *testing.T) {
+	long := strings.Repeat("x", 100)
+	var out bytes.Buffer
+	v := &DataDecoder{Format: 'V', MaxRecord: 200}
+	if err := v.Decode(&out, records("ab", "", long)); err != nil || v.Violation != "" || v.Records != 3 || v.Units != 102 || v.RecordOpen() {
+		t.Fatalf("V: %+v %v", v, err)
+	}
+	want := append(append([]byte{0, 2, 'a', 'b', 0, 0}, 0, 100), long...)
+	if !bytes.Equal(out.Bytes(), want) {
+		t.Fatalf("V form %q", out.Bytes())
+	}
+	out.Reset()
+	f := &DataDecoder{Format: 'F', MaxRecord: 4}
+	if err := f.Decode(&out, records("ABCD", "EFGH")); err != nil || f.Violation != "" || f.Records != 2 || out.String() != "ABCDEFGH" {
+		t.Fatalf("F: %+v %q %v", f, out.String(), err)
+	}
+	for name, d := range map[string]struct {
+		dec *DataDecoder
+		buf []byte
+	}{
+		"fixed records of two lengths": {&DataDecoder{Format: 'F', MaxRecord: 10}, records("ABCD", "EF")},
+		"fixed record over the length": {&DataDecoder{Format: 'F', MaxRecord: 3}, records("ABCD")},
+		"variable record over maximum": {&DataDecoder{Format: 'V', MaxRecord: 50}, records(long)},
+	} {
+		if err := d.dec.Decode(io.Discard, d.buf); err != nil || d.dec.Violation == "" {
+			t.Fatalf("%s: %+v %v", name, d.dec, err)
+		}
+	}
+	open := &DataDecoder{Format: 'V', MaxRecord: 10}
+	open.Decode(io.Discard, []byte{CmdDATA, 2, 'a', 'b'}) // no end-of-record flag
+	if !open.RecordOpen() || open.Records != 0 {
+		t.Fatal("an unfinished record was not noticed")
+	}
+}
