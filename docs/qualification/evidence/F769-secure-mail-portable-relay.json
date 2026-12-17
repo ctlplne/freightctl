@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F769",
+  "observed_at": "2026-12-17",
+  "base_candidate": "013dfac",
+  "qualification_claim": false,
+  "scope": "Making the secure mail and mail notification stock-relay journeys (H-OUTLOOK, notifications) runnable on native Linux CI, and adding that CI step.",
+  "first_failures": [
+    "The journeys required /opt/homebrew/bin/nginx and Python's smtpd module, which Python 3.12 (Ubuntu 24.04) removed, so no CI run was possible. The relay's sink is now written on Python's standard socketserver, nginx and python3 are found on PATH, and nginx's dynamic mail and stream modules are loaded when the installed build ships them that way.",
+    "The first portable sink kept CRLF line ends while smtpd had stored LF, and the receipt's passcode pattern then found none; the sink now stores LF line ends as smtpd did."
+  ],
+  "contract": "No product change. The relay remains stock nginx (TLS 1.3 stream and SMTP submission with STARTTLS and AUTH PLAIN) in front of a sink that accepts SMTP (EHLO with 8BITMIME and SIZE, MAIL, RCPT, DATA with dot-unstuffing, 1 MiB limit, RSET, NOOP, QUIT) and refuses a message for a nobody@ mailbox at the end of data with 550.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15; stock Homebrew nginx with mail and stream; system python3. No inference.",
+    "journey": "TestSecureMailStockClientsSendLinksThroughAStockRelayAndWithdrawThemOnFailure PASS (26.2 s) and TestFileNotificationsByMailThroughAStockRelay PASS (7.5 s) on the portable sink.",
+    "log": {
+      "sha256": "969fd00f0a9a966e9e54b661c73077bb38e041aae640bb64951d35169e73d46a",
+      "bytes": 1447
+    },
+    "affected": "go vet with the securemailpeer tag; CI: a new step installs Ubuntu nginx with libnginx-mod-mail and libnginx-mod-stream and runs both journeys on x86_64 and arm64."
+  },
+  "limits": "The observed Linux CI run is owed until the step runs; a native Microsoft Outlook run and a production MTA remain unqualified. No publication, deployment or inference."
+}

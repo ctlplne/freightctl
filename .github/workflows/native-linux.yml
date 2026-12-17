@@ -416,6 +416,22 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,oftppeer -count=1 -p 1 -race -v -timeout 70m \
             -run '^TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession$' ./internal/api
+      - name: Secure mail and mail notifications through a stock nginx TLS 1.3 relay
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          # Stock Ubuntu nginx with its mail and stream modules terminates
+          # TLS 1.3 and proxies SMTP submission; a Python standard-library
+          # sink keeps what the relay accepts.
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends nginx libnginx-mod-mail libnginx-mod-stream
+          sudo systemctl stop nginx || true
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,securemailpeer -count=1 -p 1 -race -v -timeout 30m \
+            -run '^(TestSecureMailStockClientsSendLinksThroughAStockRelayAndWithdrawThemOnFailure|TestFileNotificationsByMailThroughAStockRelay)$' ./internal/api
       - name: PeSIT receive from and delivery to stock Waarp Gateway over TLS 1.3
         # Waarp publishes linux/amd64 binaries only: run where they are native.
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' && matrix.arch == 'x86_64' }}

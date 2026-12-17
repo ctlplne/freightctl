@@ -19,7 +19,7 @@ import (
 
 // TestFileNotificationsByMailThroughAStockRelay: three mail subscriptions
 // on one folder go through the operator's stock relay (nginx TLS 1.3 and
-// Python's standard smtpd): one over implicit TLS, one over STARTTLS on
+// a Python standard-library SMTP sink): one over implicit TLS, one over STARTTLS on
 // submission with AUTH PLAIN, and one to a mailbox the relay refuses (550,
 // recorded as failed after one try). The messages carry metadata only.
 func TestFileNotificationsByMailThroughAStockRelay(t *testing.T) {

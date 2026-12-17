@@ -33,30 +33,94 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// The operator's relay is stock: nginx terminates TLS 1.3 and Python's
-// standard smtpd module keeps every message it accepts, refusing any
-// recipient whose mailbox is "nobody". Between them a plain-text proxy can
-// be armed to swallow the relay's reply to the next end of data, so the
-// relay keeps the message and freightctl never hears that it did.
+// The operator's relay is stock: nginx terminates TLS 1.3 and a small SMTP
+// sink written on Python's standard library (socketserver; the old smtpd
+// module is gone from Python 3.12) keeps every message it accepts,
+// refusing any message for a "nobody" mailbox at the end of its data.
+// Between them a plain-text proxy can be armed to swallow the relay's
+// reply to the next end of data, so the relay keeps the message and
+// freightctl never hears that it did.
 const secureRelaySink = `
-import asyncore, json, os, smtpd, sys
+import json, os, socketserver, sys, threading
 port_file, out = sys.argv[1:3]
-class Sink(smtpd.SMTPServer):
-    def process_message(self, peer, mailfrom, rcpttos, data, **kw):
-        if any(r.startswith("nobody@") for r in rcpttos):
-            return "550 5.1.1 mailbox unavailable"
-        n = len([f for f in os.listdir(out) if f.endswith(".eml")])
-        path = os.path.join(out, "%04d" % n)
-        with open(path + ".json", "w") as f:
-            json.dump({"from": mailfrom, "to": rcpttos}, f)
-        with open(path + ".tmp", "wb") as f:
-            f.write(data)
-        os.rename(path + ".tmp", path + ".eml")
-s = Sink(("127.0.0.1", 0), None, decode_data=False, data_size_limit=1 << 20)
+lock = threading.Lock()
+LIMIT = 1 << 20
+class SMTP(socketserver.StreamRequestHandler):
+    def reply(self, line):
+        self.wfile.write((line + "\r\n").encode())
+        self.wfile.flush()
+    def handle(self):
+        self.reply("220 sink ESMTP")
+        mailfrom, rcpts = None, []
+        while True:
+            raw = self.rfile.readline(4096)
+            if not raw:
+                return
+            line = raw.decode("utf-8", "replace").rstrip("\r\n")
+            verb = line[:4].upper()
+            if verb == "EHLO":
+                self.wfile.write(b"250-sink\r\n250-8BITMIME\r\n250 SIZE %d\r\n" % LIMIT)
+                self.wfile.flush()
+            elif verb == "HELO" or verb == "NOOP":
+                self.reply("250 OK")
+            elif verb == "RSET":
+                mailfrom, rcpts = None, []
+                self.reply("250 OK")
+            elif line[:10].upper() == "MAIL FROM:":
+                mailfrom, rcpts = line[10:].split()[0].strip("<>"), []
+                self.reply("250 OK")
+            elif line[:8].upper() == "RCPT TO:":
+                if mailfrom is None:
+                    self.reply("503 need MAIL")
+                    continue
+                rcpts.append(line[8:].split()[0].strip("<>"))
+                self.reply("250 OK")
+            elif verb == "DATA":
+                if mailfrom is None or not rcpts:
+                    self.reply("503 need RCPT")
+                    continue
+                self.reply("354 end with .")
+                data, size = [], 0
+                while True:
+                    chunk = self.rfile.readline(1 << 16)
+                    if not chunk:
+                        return
+                    if chunk in (b".\r\n", b".\n"):
+                        break
+                    if chunk.startswith(b"."):
+                        chunk = chunk[1:]
+                    # Stored with LF line ends, as smtpd kept them.
+                    if chunk.endswith(b"\r\n"):
+                        chunk = chunk[:-2] + b"\n"
+                    size += len(chunk)
+                    data.append(chunk)
+                if size > LIMIT:
+                    self.reply("552 too big")
+                elif any(r.startswith("nobody@") for r in rcpts):
+                    self.reply("550 5.1.1 mailbox unavailable")
+                else:
+                    with lock:
+                        n = len([f for f in os.listdir(out) if f.endswith(".eml")])
+                        path = os.path.join(out, "%04d" % n)
+                        with open(path + ".json", "w") as f:
+                            json.dump({"from": mailfrom, "to": rcpts}, f)
+                        with open(path + ".tmp", "wb") as f:
+                            f.write(b"".join(data))
+                        os.rename(path + ".tmp", path + ".eml")
+                    self.reply("250 OK queued")
+                mailfrom, rcpts = None, []
+            elif verb == "QUIT":
+                self.reply("221 bye")
+                return
+            else:
+                self.reply("502 not implemented")
+class Server(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+s = Server(("127.0.0.1", 0), SMTP)
 with open(port_file + ".tmp", "w") as f:
-    f.write(str(s.socket.getsockname()[1]))
+    f.write(str(s.server_address[1]))
 os.rename(port_file + ".tmp", port_file)
-asyncore.loop()
+s.serve_forever()
 `
 
 // The sender's mail clients are stock Python: email composes the message
@@ -199,12 +263,26 @@ func (r *secureRelay) loseReplyProxy(t *testing.T, target string) string {
 
 func startSecureRelay(t *testing.T, dir string) *secureRelay {
 	t.Helper()
-	python, nginx := "/usr/bin/python3", "/opt/homebrew/bin/nginx"
-	if out, err := exec.Command(python, "-c", "import smtpd").CombinedOutput(); err != nil {
-		t.Fatalf("stock Python with smtpd required: %s", out)
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Fatal("stock Python 3 required")
 	}
-	if _, err := exec.LookPath(nginx); err != nil {
-		t.Fatal("stock nginx with stream TLS required")
+	nginx, err := exec.LookPath("nginx")
+	if err != nil {
+		t.Fatal("stock nginx with the mail and stream modules required")
+	}
+	// Distribution builds (Debian, Ubuntu) ship the mail and stream modules
+	// as dynamic modules the test's own configuration must load.
+	var modules string
+	if v, _ := exec.Command(nginx, "-V").CombinedOutput(); bytes.Contains(v, []byte("--with-mail=dynamic")) || bytes.Contains(v, []byte("--with-stream=dynamic")) {
+		for _, m := range []string{"ngx_stream_module.so", "ngx_mail_module.so"} {
+			for _, dir := range []string{"/usr/lib/nginx/modules", "/usr/share/nginx/modules"} {
+				if _, err := os.Stat(filepath.Join(dir, m)); err == nil {
+					modules += "load_module " + filepath.Join(dir, m) + ";\n"
+					break
+				}
+			}
+		}
 	}
 	r := &secureRelay{spool: filepath.Join(dir, "spool")}
 	if err := os.Mkdir(r.spool, 0o700); err != nil {
@@ -263,7 +341,7 @@ func startSecureRelay(t *testing.T, dir string) *secureRelay {
 	})}
 	go auth.Serve(authLn)
 	t.Cleanup(func() { auth.Close() })
-	conf := fmt.Sprintf(`daemon off; worker_processes 1; pid %[1]s/nginx.pid; error_log %[1]s/nginx-error.log;
+	conf := modules + fmt.Sprintf(`daemon off; worker_processes 1; pid %[1]s/nginx.pid; error_log %[1]s/nginx-error.log;
 events { worker_connections 64; }
 stream { server { listen 127.0.0.1:%[2]d ssl; ssl_protocols TLSv1.3; ssl_certificate %[1]s/relay.pem; ssl_certificate_key %[1]s/relay.key; proxy_pass %[3]s; } }
 mail { auth_http %[5]s; xclient off; server { listen 127.0.0.1:%[4]d; protocol smtp; server_name relay.corp.example; smtp_auth plain; starttls only;
