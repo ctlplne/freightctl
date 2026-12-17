@@ -42,7 +42,7 @@ func validOFTPInboundBinding(b store.OFTPInboundBinding, actor string) bool {
 			b.Profile == store.OFTPReceiveEncryptedProfile && b.Compression == "" && b.Security == store.OFTPSecurityCMSEncrypted && b.SignerPin == "" && digestPattern.MatchString(b.DecryptionPin) ||
 			b.Profile == store.OFTPReceiveLayeredProfile && validOFTPLayers(b)) &&
 		code(b.StationCode) && code(b.PartnerCode) && b.StationCode != b.PartnerCode &&
-		b.Originator == b.PartnerCode && b.Destination == b.StationCode && oftpString.MatchString(b.Dataset) &&
+		(b.Originator == b.PartnerCode) != b.Routed && code(b.Originator) && b.Originator != b.StationCode && b.Destination == b.StationCode && oftpString.MatchString(b.Dataset) &&
 		len(b.Date) == 8 && len(b.Time) == 10 && (b.Format == "U" || b.Format == "T") == (b.RecordLength == 0) &&
 		(b.Format == "U" || b.Format == "T" || (b.Format == "F" || b.Format == "V") && b.RecordLength >= 1 && b.RecordLength <= 65535) && len(b.Description) <= 999 &&
 		(b.UserData == "" || len(b.UserData) <= 8 && oftpString.MatchString(b.UserData)) &&

@@ -26,6 +26,7 @@ import (
 	"log"
 	"net"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -73,6 +74,10 @@ type Config struct {
 	// allow key encipherment), and challenges the partner with its pinned
 	// signing certificate, which is then required.
 	SecureAuthentication bool `json:"secure_authentication,omitempty"`
+	// RoutedOriginators lists the stations whose files the partner may
+	// route to this station as a clearing centre (SFIDORIG differs from
+	// the partner's SSID code); their EERPs go back through the partner.
+	RoutedOriginators []string `json:"routed_originators,omitempty"`
 	// Partners, instead of the single partner above, serves several partner
 	// stations on this listener (at most 32), each with its own code,
 	// password, folder, signing certificate and authentication: the SSID
@@ -89,6 +94,9 @@ type Partner struct {
 	SigningCert          string `json:"partner_signing_certificate_reference,omitempty"`
 	SigningPin           string `json:"partner_signing_certificate_sha256,omitempty"`
 	SecureAuthentication bool   `json:"secure_authentication,omitempty"`
+	// RoutedOriginators: stations this partner routes files from (clearing
+	// centre); at most 64.
+	RoutedOriginators []string `json:"routed_originators,omitempty"`
 }
 
 // MaxPartners bounds the partners one listener serves.
@@ -101,7 +109,7 @@ func (c Config) partners() []Partner {
 		return c.Partners
 	}
 	return []Partner{{Code: c.PartnerCode, Password: c.PartnerPassword, Directory: c.Directory, SigningCert: c.PartnerSigningCert,
-		SigningPin: c.PartnerSigningPin, SecureAuthentication: c.SecureAuthentication}}
+		SigningPin: c.PartnerSigningPin, SecureAuthentication: c.SecureAuthentication, RoutedOriginators: c.RoutedOriginators}}
 }
 
 type Server struct {
@@ -129,7 +137,7 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 		cfg.Credit < 0 || cfg.Credit > 999 || cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 8 ||
 		service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 || len(cfg.Partners) > MaxPartners ||
 		len(cfg.Partners) > 0 && (cfg.PartnerCode != "" || cfg.PartnerPassword != "" || cfg.Directory != "" || cfg.PartnerSigningCert != "" ||
-			cfg.PartnerSigningPin != "" || cfg.SecureAuthentication) {
+			cfg.PartnerSigningPin != "" || cfg.SecureAuthentication || len(cfg.RoutedOriginators) > 0) {
 		return nil, ErrConfiguration
 	}
 	refs := []string{cfg.StationPassword, cfg.EERPCert, cfg.EERPKey}
@@ -150,8 +158,22 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 			}
 		}
 		codes[p.Code], folders[directory] = true, true
+		if len(p.RoutedOriginators) > 64 {
+			return nil, ErrConfiguration
+		}
 		if p.SigningCert != "" {
 			refs = append(refs, p.SigningCert)
+		}
+	}
+	// Each routed originator belongs to one partner and is not itself a
+	// configured partner or this station.
+	routed := map[string]bool{}
+	for _, p := range cfg.partners() {
+		for _, o := range p.RoutedOriginators {
+			if !codePattern.MatchString(o) || o == cfg.StationCode || codes[o] || routed[o] {
+				return nil, ErrConfiguration
+			}
+			routed[o] = true
 		}
 	}
 	for i, ref := range refs {
@@ -363,8 +385,8 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 	switch {
 	case f.Destination != s.cfg.StationCode:
 		return nil, refuse(oftp.FileInvalidDestination, "this station is "+s.cfg.StationCode)
-	case f.Originator != r.p.Code:
-		return nil, refuse(oftp.FileInvalidOrigin, "only files originated by "+r.p.Code+" are accepted")
+	case f.Originator != r.p.Code && !slices.Contains(r.p.RoutedOriginators, f.Originator):
+		return nil, refuse(oftp.FileInvalidOrigin, "only files originated by "+r.p.Code+" or the stations it routes are accepted")
 	case f.Format != 'U' && f.Format != 'T' && f.Format != 'F' && f.Format != 'V':
 		return nil, refuse(oftp.FileFormat, "the file format is not one of U, T, F and V")
 	case (f.Format == 'F' || f.Format == 'V') && (f.RecordLength < 1 || f.RecordLength > 65535):
@@ -387,7 +409,7 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 	b := store.OFTPInboundBinding{Profile: store.OFTPReceiveProfile, StationCode: s.cfg.StationCode, PartnerCode: r.p.Code,
 		Originator: f.Originator, Destination: f.Destination, Dataset: f.Dataset, Date: f.Date, Time: f.Time, UserData: f.User,
 		Format: string(f.Format), Description: f.Description, CipherSuite: f.CipherSuite, SignedEERP: f.SignedEERP, RecordLength: f.RecordLength,
-		StorageID: s.custody.Disk.Identity(), Authority: s.authority}
+		StorageID: s.custody.Disk.Identity(), Authority: s.authority, Routed: f.Originator != r.p.Code}
 	if f.SignedEERP {
 		b.EERPPin = s.cfg.EERPPin
 	}

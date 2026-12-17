@@ -171,7 +171,7 @@ func TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	peer := startOFTP2Peer(t, dir, senderDER)
+	peer := startOFTP2Peer(t, dir, senderDER, "FREIGHTCTL_LOCAL_IDENTITY=O0013FINAL")
 	proxy := startFaultProxy(t, peer.address)
 
 	consumer, scope, token, server := browserAPI(t, 10*time.Minute)
@@ -661,6 +661,27 @@ func TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession(t *t
 		logged, _ := oftp2Docker("exec", peer.container, "sh", "-c", "grep -ih '"+tc.name+"' /opt/oftp2/log/*/oftp2.log | grep -i 'format\\|record\\|hash' | head -6")
 		t.Logf("%s file %s: receipt %s\nmendelson holds:\n%s\nmendelson log:\n%s", tc.format, tc.name, settled.Observation, held, logged)
 	}
+
+	// 3h. Routed through a clearing centre (receiver contract names
+	// routed_destination_code): the file is addressed to the final station
+	// O0013FINAL (a local identity of the stock station), which the partner
+	// session carries; that station's signed EERP comes back through the
+	// partner and proves the delivery.
+	routedContract := contract
+	routedContract.RoutedDestination = "O0013FINAL"
+	routedData := bytes.Repeat([]byte("INVOIC;ROUTED;O0013FINAL;EUR 77.00\r\n"), 30000)
+	drt := create(routedData, request(peer.address, func(r *delivery.OFTP2Request) { r.Dataset, r.ReceiverContract = "ROUTED.CSV", routedContract }))
+	approve(drt)
+	if worked, err = engine.Work(t.Context(), scope, drt.ID); err != nil || worked.State != "ambiguous" || code(worked) != "oftp2_eerp_pending" {
+		t.Fatalf("routed send: %+v %v", worked, err)
+	}
+	settled, _ = settle(drt)
+	if settled.State != "succeeded" {
+		t.Fatalf("routed: %s %s", settled.State, settled.Observation)
+	}
+	exactlyOnce(routedData)
+	routedLog, _ := oftp2Docker("exec", peer.container, "sh", "-c", "grep -ih 'ROUTED.CSV' /opt/oftp2/log/*/oftp2.log | grep -i 'detected\\|EERP\\|partner' | head -6 | cut -c1-300")
+	t.Logf("routed: %d octets addressed to O0013FINAL through the partner, proven by its signed EERP; mendelson:\n%s", len(routedData), routedLog)
 
 	// 3d. Signed with a key mendelson was never given: it cannot verify the
 	// signature and answers with a negative end-to-end response (NERP),

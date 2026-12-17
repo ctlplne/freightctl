@@ -77,6 +77,23 @@ BC=jlib/bcprov-jdk18on-1.83.jar:jlib/bcpkix-jdk18on-1.83.jar:jlib/bcutil-jdk18on
 keystore() { java -cp "/opt/freightctl-peer:$BC" FreightctlPeerKeystore "$@"; }
 rm -f certificates.p12 certificates_ssl.p12
 SENDER_SQL=
+# With FREIGHTCTL_LOCAL_IDENTITY (receive role): this station also accepts
+# files addressed to that code (SFIDDEST differs from its SSID code), as
+# the final station behind a clearing centre, and answers with an EERP
+# from it.
+LOCAL_IDENTITY_SQL=
+if [ -n "${FREIGHTCTL_LOCAL_IDENTITY:-}" ]; then
+  case $FREIGHTCTL_LOCAL_IDENTITY in *[!A-Z0-9]*) echo "FREIGHTCTL_LOCAL_IDENTITY must be an Odette code" >&2; exit 2 ;; esac
+  LOCAL_IDENTITY_SQL="INSERT INTO partner(oftpid,name,islocal,islocalidentity) VALUES('$FREIGHTCTL_LOCAL_IDENTITY','final station',0,1)"
+fi
+# The identity signs with the station's own key (every certificate
+# category), set once LOCAL_FP is known below.
+identity_certificates() {
+  [ -n "${FREIGHTCTL_LOCAL_IDENTITY:-}" ] || return 0
+  for category in 1 2 3 4; do
+    printf "INSERT INTO certificates(partnerid,fingerprintsha1,category,prio) VALUES((SELECT id FROM partner WHERE oftpid='%s'),'%s',%s,1)\n" "$FREIGHTCTL_LOCAL_IDENTITY" "$LOCAL_FP" "$category"
+  done
+}
 if [ "$ROLE" = receive ]; then
   if [ -f /work/sender-sign.der ]; then
     # freightctl signs its files: trust its file-signing certificate.
@@ -130,6 +147,8 @@ UPDATE partner SET oftpid='$FREIGHTCTL_PARTNER',name='partner' WHERE id=1
 UPDATE partner SET oftpid='$FREIGHTCTL_STATION',name='freightctl',host='freightctl.invalid',port=1,enabledprotocols='TLSv1.3',signoutbound=0,compressoutbound=0,encryptoutbound=0,requestsignedeerp=0,usepassword=1,password='$FREIGHTCTL_PASSWORD',sessionauth=$SESSIONAUTH,connectionmode=1,connectionpollminutes=10000 WHERE id=0
 UPDATE certificates SET fingerprintsha1='$LOCAL_FP' WHERE partnerid=1
 $SENDER_SQL
+$LOCAL_IDENTITY_SQL
+$(identity_certificates)
 UPDATE portlistener SET enabledprotocols='TLSv1.3' WHERE id=3
 DELETE FROM outboundpoll
 SELECT id,oftpid,name,host,port,enabledprotocols,usepassword FROM partner ORDER BY id
@@ -158,12 +177,21 @@ fi
 # requested with the chosen suite, freightctl's certificate to verify them.
 # Each file gets its own out-tray folder, polled every 5 seconds, whose
 # name becomes the virtual file (dataset) name.
+# With FREIGHTCTL_SENDER_IDENTITY: the files go out under that local
+# identity of this station (SFIDORIG differs from its SSID code), as a
+# clearing centre routes another station's files.
+IDENTITY_SQL= SENDERCOL= SENDERVAL=
+if [ -n "${FREIGHTCTL_SENDER_IDENTITY:-}" ]; then
+  case $FREIGHTCTL_SENDER_IDENTITY in *[!A-Z0-9]*) echo "FREIGHTCTL_SENDER_IDENTITY must be an Odette code" >&2; exit 2 ;; esac
+  IDENTITY_SQL="INSERT INTO partner(oftpid,name,islocal,islocalidentity) VALUES('$FREIGHTCTL_SENDER_IDENTITY','routed origin',0,1)"
+  SENDERCOL=,senderid SENDERVAL=",(SELECT id FROM partner WHERE oftpid='$FREIGHTCTL_SENDER_IDENTITY')"
+fi
 polls=
 n=1
 for f in /work/files/*; do
   name=$(basename "$f")
   polls="$polls
-INSERT INTO outboundpoll(id,receiverid,subdir,virtualfilename,pollinterval,recordformat,recordformatlength) VALUES($n,0,'$name','$name',5,'$RECFMT',$RECLEN)"
+INSERT INTO outboundpoll(id,receiverid,subdir,virtualfilename,pollinterval,recordformat,recordformatlength$SENDERCOL) VALUES($n,0,'$name','$name',5,'$RECFMT',$RECLEN$SENDERVAL)"
   n=$((n + 1))
 done
 sql config <<EOF
@@ -171,6 +199,7 @@ UPDATE partner SET oftpid='$FREIGHTCTL_PARTNER',name='partner' WHERE id=1
 UPDATE partner SET oftpid='$FREIGHTCTL_STATION',name='freightctl',host='$FREIGHTCTL_ADDRESS',port=$FREIGHTCTL_PORT,enabledprotocols='TLSv1.3',signoutbound=$SIGN,compressoutbound=$COMPRESS,encryptoutbound=$ENCRYPT,requestsignedeerp=1,usepassword=1,password='$FREIGHTCTL_PASSWORD',sessionauth=$SESSIONAUTH,cipher='$CIPHER',signalg='$SIGNALG',connectionmode=1 WHERE id=0
 UPDATE certificates SET fingerprintsha1='$FREIGHTCTL_FP' WHERE partnerid=0
 UPDATE certificates SET fingerprintsha1='$LOCAL_FP' WHERE partnerid=1
+$IDENTITY_SQL
 DELETE FROM outboundpoll$polls
 SELECT id,subdir,virtualfilename,pollinterval FROM outboundpoll ORDER BY id
 SELECT id,oftpid,name,host,port,enabledprotocols,requestsignedeerp,cipher,signalg FROM partner ORDER BY id

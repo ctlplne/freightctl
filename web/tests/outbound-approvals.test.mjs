@@ -993,6 +993,19 @@ test("OFTP2 review decodes one exact virtual file and refuses weaker responses",
   both.effect.oftp2.receiver_contract.signed_by_certificate_sha256 =
     both.effect.oftp2.eerp_certificate_sha256;
   assert.throws(() => asDispatchDefinition(both));
+  // Routed through a clearing centre: the final station, shown; the
+  // partner's own code refused as the routed destination.
+  const routed = oftp2();
+  routed.effect.oftp2.receiver_contract.routed_destination_code = "O0013FINAL";
+  assert.deepEqual(asDispatchDefinition(routed), routed);
+  assert.ok(
+    renderToStaticMarkup(
+      createElement(DispatchDetails, { d: asDispatchDefinition(routed) }),
+    ).includes("routes it to as a clearing centre"),
+  );
+  routed.effect.oftp2.receiver_contract.routed_destination_code =
+    routed.effect.oftp2.partner_code;
+  assert.throws(() => asDispatchDefinition(routed));
   // Records: F with its length, shown; no length, or with signing, refused.
   const ledger = oftp2();
   ledger.effect.oftp2.receiver_contract.record_format = "F";

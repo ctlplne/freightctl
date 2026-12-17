@@ -90,7 +90,11 @@ type OFTPInboundBinding struct {
 	// F and V files: SFIDLRECL, the longest record announced. Fixed
 	// records are stored back to back; variable records each behind a
 	// 2-octet big-endian length (RFC 5024 §6.5).
-	RecordLength      int64  `json:"record_length,omitempty"`
+	RecordLength int64 `json:"record_length,omitempty"`
+	// Routed: the session partner routed this file from another
+	// originating station (clearing centre); its EERP goes back through
+	// the partner to that originator.
+	Routed            bool   `json:"routed,omitempty"`
 	Compression       string `json:"file_compression,omitempty"`
 	Security          string `json:"file_security,omitempty"`
 	SignerPin         string `json:"file_signer_certificate_sha256,omitempty"`

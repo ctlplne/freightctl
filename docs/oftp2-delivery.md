@@ -121,6 +121,12 @@ Create it with `freightctl delivery-create --request-file <file>`.
   the lengths. Like reading a ledger out line by line, saying "next line"
   after each. Text and record files travel without file services, and
   restart is offered for `U` and `T` only.
+- `receiver_contract.routed_destination_code` (optional, migration 138)
+  addresses the virtual file to a final station that the partner routes it
+  to as a clearing centre (SFIDDEST is that code, the session is still with
+  the partner). Only that station's signed EERP, handed back through the
+  partner, proves the delivery. It is neither this station nor the
+  partner.
 - `receiver_contract.authenticated_by_certificate_sha256` (optional) makes
   every session use OFTP2 secure authentication (SSIDAUTH `Y`, RFC 5024
   §4.2.4, migration 131): after the SSIDs freightctl sends SECD, opens the
@@ -330,8 +336,8 @@ trust refusals, and the Go, PostgreSQL, browser and CLI definitions.
 
 ## Limits
 
-- Sending only through a direct partner: no clearing centre or routing
-  (EERPs whose originator is not the called partner are not acknowledged).
+- Routing through a clearing centre names one final station per delivery;
+  EERPs from other stations in the same session are left owed.
 - File services and record formats combine only as described above:
   compression, signing and encryption in any combination (F736, F737, F747,
   F748), or a text or record file (F755) without them.

@@ -119,6 +119,14 @@ export function DispatchDetails({
               that the receiver verifies
             </>
           ) : null}
+          {e.oftp2.receiver_contract.routed_destination_code ? (
+            <>
+              , addressed to the final station{" "}
+              <code>{e.oftp2.receiver_contract.routed_destination_code}</code>,
+              which the partner routes it to as a clearing centre and whose
+              signed EERP comes back through the partner
+            </>
+          ) : null}
           {e.oftp2.receiver_contract.record_format === "T"
             ? ", sent as a text file (T)"
             : e.oftp2.receiver_contract.record_format

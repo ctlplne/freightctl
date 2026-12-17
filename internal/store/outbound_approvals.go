@@ -334,6 +334,10 @@ type OFTP2ReceiverContract struct {
 	// which the receiver keeps as records. Absent means unstructured (U).
 	RecordFormat string `json:"record_format,omitempty"`
 	RecordLength int64  `json:"record_length,omitempty"`
+	// RoutedDestination, when present, is the final station the partner
+	// routes the file to as a clearing centre (SFIDDEST); that station's
+	// signed EERP comes back through the partner.
+	RoutedDestination string `json:"routed_destination_code,omitempty"`
 }
 
 // OutboundOFTP2Effect is what a reviewer approves for an OFTP2 send: the

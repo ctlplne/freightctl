@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "F758",
+  "observed_at": "2026-12-17",
+  "base_candidate": "0e7c6db",
+  "qualification_claim": false,
+  "scope": "OFTP2 clearing-centre routing in both roles (P-OFTP2-RECEIVE, P-OFTP2-SEND). Receive: serve-oftp2 may list routed_originators per partner; a file whose SFIDORIG is one of them is accepted from that partner's session, recorded as routed with both codes (migration 137), and its EERP is addressed to the originator and handed to the partner. Send: a reviewed receiver contract may name routed_destination_code (migration 138); the virtual file is addressed to that final station through the partner session and only its signed EERP proves delivery. Stock mendelson's local identities stand in for the clearing centre's other stations.",
+  "first_failures": [
+    "The send step's first EERP was refused: stock mendelson logged 'There is no key/cert assigned to the partner final station for the category EERP Sign' and sent it unsigned; the peer fixture now assigns the station's own certificate to the identity for every category (mendelson configuration, not a freightctl change). The test then sends its routed file to the identity and accepts the signed EERP.",
+    "CI triage: on 35cee20 the x86_64 mendelson receive journey hit its own 20-minute context (the journey had grown with record, layered and authentication steps); the test budget is now 60 minutes and the CI step timeout 70 minutes. Not a security failure."
+  ],
+  "contract": "Receive: routed_originators (at most 64 per partner; codes; not a configured partner or this station; each listed for one partner); binding routed true exactly when originator differs from the session partner; other originators SFNA invalid origin. Send: routed_destination_code an OFTP code, neither the station nor the partner; SFID destination and the expected EERP/NERP originator are that code; responses are kept under the session partner.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 138 migrations; real custody and delivery engine; stock mendelson opensource OFTP2 1.1b53 in task-owned containers over TLS 1.3, using its local identities (SFIDORIG/SFIDDEST differing from its SSID code). No inference.",
+    "journey": "Receive (TestOFTPReceiveFromStockMendelsonWithSignedEERPs routed step, PASS in 357.6 s): mendelson logged 'Outbound transmission started [ partner - freightctl | routed origin(O0013ORIGIN) - freightctl(O0013FREIGHTCTL) ]'; freightctl kept ROUTED.CSV as routed from O0013ORIGIN through O0013PARTNER, and mendelson received the EERP for the routed origin and verified its signature. Send (TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession step 3h, PASS in 106.7 s): mendelson logged 'Inbound data transmission detected (freightctl -> final station)', kept the 1,080,000 octets once and signed the EERP as O0013FINAL; freightctl accepted it through the partner session and the delivery succeeded.",
+    "log": {
+      "sha256": "de944b3e9c14cc11ecbd7debf593ce2735740bd14f0809f2bcda9e485ef4190c",
+      "bytes": 27002
+    },
+    "send_log": {
+      "sha256": "d9c3a447802ddb82254ed8609cea68c8731d5f9bba7e29550d96c002caa71460",
+      "bytes": 16992
+    },
+    "unit": "internal/oftprecv TestOFTPReceiveRoutedThroughAClearingCentre (routed file accepted and recorded, EERP to the originator, unlisted originator refused, partner/station/duplicate/malformed originators refused in configuration); web approvals test.",
+    "affected": "gofmt and go vet clean; internal/delivery unit tests and all in-process OFTP2 receive integration tests pass; store migration tests pass with migration 138; web typecheck, 342 tests and build pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Proven with stock mendelson's local identities standing in for the clearing centre's other stations, not with a commercial VAN or clearing centre; one routed destination per delivery. No publication, deployment or inference."
+}

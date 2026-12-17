@@ -91,6 +91,8 @@ export interface OFTP2ReviewEffect {
     // Text (T) or records (F fixed, V variable, with the record length).
     record_format?: "T" | "F" | "V";
     record_length?: number;
+    // The final station a clearing-centre partner routes the file to.
+    routed_destination_code?: string;
   };
 }
 export interface AS4ReviewEffect {
@@ -1995,7 +1997,19 @@ function oftp2Effect(o: Record<string, unknown>): DispatchEffect {
       : ["authenticated_by_certificate_sha256"]),
     ...(c.record_format === undefined ? [] : ["record_format"]),
     ...(c.record_length === undefined ? [] : ["record_length"]),
+    ...(c.routed_destination_code === undefined
+      ? []
+      : ["routed_destination_code"]),
   ]);
+  const routedTo =
+    c.routed_destination_code === undefined
+      ? undefined
+      : oftpCode(c, "routed_destination_code", 25);
+  if (
+    routedTo !== undefined &&
+    (routedTo === m.station_code || routedTo === m.partner_code)
+  )
+    bad();
   const recordFormat = c.record_format;
   const recordLength = c.record_length;
   if (
@@ -2121,6 +2135,9 @@ function oftp2Effect(o: Record<string, unknown>): DispatchEffect {
         ...(recordLength === undefined
           ? {}
           : { record_length: recordLength as number }),
+        ...(routedTo === undefined
+          ? {}
+          : { routed_destination_code: routedTo }),
         ...(encryptedTo === undefined
           ? {}
           : { encrypted_to_certificate_sha256: encryptedTo }),

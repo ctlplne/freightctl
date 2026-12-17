@@ -40,6 +40,16 @@ func (d *OFTP2Definition) signed() bool { return d.ReceiverContract.SignedBy != 
 // EnvelopedData, RFC 5024 §6.3), the outermost layer.
 func (d *OFTP2Definition) encrypted() bool { return d.ReceiverContract.EncryptedTo != "" }
 
+// destination is the station the virtual file is addressed to (SFIDDEST)
+// and whose EERP proves it: the partner, or the station the partner
+// routes it to as a clearing centre.
+func (d *OFTP2Definition) destination() string {
+	if d.ReceiverContract.RoutedDestination != "" {
+		return d.ReceiverContract.RoutedDestination
+	}
+	return d.PartnerCode
+}
+
 // OFTP2Request is what an operator asks for: the partner station's pinned
 // TLS endpoint and EERP certificate, both OFTP codes, this station's
 // password by reference, the virtual file name and the cipher suite whose
@@ -120,7 +130,9 @@ func (r *OFTP2Request) Valid() bool {
 		secure.ValidAS2CertificateReference(r.EERPCertificate) && dispatchHashPattern.MatchString(r.EERPPin) &&
 		r.StationPassword != r.EERPCertificate && r.StationPassword != r.Destination.CAFile && r.EERPCertificate != r.Destination.CAFile &&
 		r.EERPPin != r.Destination.CASHA256 && oftp.ValidString(r.Dataset, 26) && validOFTP2Description(r.Description) &&
-		secure.OFTPFileHash(r.CipherSuite) != nil && validOFTP2Contract(r.ReceiverContract) && r.validSigning() && r.validEncryption() && r.validAuthentication()
+		secure.OFTPFileHash(r.CipherSuite) != nil && validOFTP2Contract(r.ReceiverContract) && r.validSigning() && r.validEncryption() && r.validAuthentication() &&
+		(r.ReceiverContract.RoutedDestination == "" || oftp.ValidString(r.ReceiverContract.RoutedDestination, 25) &&
+			r.ReceiverContract.RoutedDestination != r.StationCode && r.ReceiverContract.RoutedDestination != r.PartnerCode)
 }
 
 // validAuthentication: both references exactly when the contract names
@@ -201,7 +213,7 @@ var (
 // announces its envelope's size and the original's (SFIDOSIZ).
 func (d *OFTP2Definition) sfid(source store.File, envelope int64) *oftp.SFID {
 	blocks := (source.Size + 1023) / 1024
-	f := &oftp.SFID{Dataset: d.Dataset, Date: d.Date, Time: d.Time, Destination: d.PartnerCode, Originator: d.StationCode,
+	f := &oftp.SFID{Dataset: d.Dataset, Date: d.Date, Time: d.Time, Destination: d.destination(), Originator: d.StationCode,
 		Format: 'U', FileSize: blocks, OriginalSize: blocks, CipherSuite: d.CipherSuite, SignedEERP: true, Description: d.Description}
 	if c := d.ReceiverContract; c.RecordFormat != "" {
 		f.Format, f.RecordLength = c.RecordFormat[0], c.RecordLength
@@ -482,7 +494,7 @@ const (
 func verifyOFTP2Response(spec *Definition, trust *oftp2Trust, raw []byte, now time.Time) eerpVerdict {
 	d := spec.OFTP2
 	ours := func(dataset, date, clock, dest, orig string) bool {
-		return dataset == d.Dataset && date == d.Date && clock == d.Time && dest == d.StationCode && orig == d.PartnerCode
+		return dataset == d.Dataset && date == d.Date && clock == d.Time && dest == d.StationCode && orig == d.destination()
 	}
 	if raw[0] == oftp.CmdNERP {
 		n, err := oftp.ParseNERP(raw)
@@ -631,7 +643,7 @@ func oftp2Response(spec *Definition, raw []byte) *store.OFTPOutboundResponse {
 	default:
 		return nil
 	}
-	if dest != d.StationCode || orig != d.PartnerCode || !oftp2DatePattern.MatchString(r.Date) || !oftp.ValidString(r.Dataset, 26) {
+	if dest != d.StationCode || orig != d.destination() || !oftp2DatePattern.MatchString(r.Date) || !oftp.ValidString(r.Dataset, 26) {
 		return nil
 	}
 	return r

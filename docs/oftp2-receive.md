@@ -272,6 +272,16 @@ secret values.
   the key PKCS#8 DER. The partner signing certificate (owner-only, like the
   others) is optional; without it signed files are refused (SFNA 19). It is
   read and checked against its pin for every signed file.
+- Files routed through a clearing centre (migration 137): with
+  `routed_originators` (top level, or per partner), the partner may also
+  deliver files whose originator (SFIDORIG) is one of those stations, as
+  a clearing centre or VAN routes them. The record keeps both codes and
+  says `routed`; the EERP is addressed to the originator and handed to the
+  partner, which routes it back. Like a post office forwarding a letter
+  from someone else: the sender's name stays on it, the reply goes back
+  through the same office. Originators are listed for one partner only and
+  are never a configured partner or this station; any other originator is
+  refused (SFNA invalid origin).
 - Several partner stations on one listener: instead of the top-level
   `partner_code`, `partner_password_sha256`, `directory`,
   `partner_signing_certificate_*` and `secure_authentication`, give

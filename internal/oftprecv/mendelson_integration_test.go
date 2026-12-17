@@ -123,7 +123,7 @@ func runMendelsonSigned(t *testing.T, ctx context.Context, network, addHost stri
 // Run once with suite 04 (AES-256, SHA-256) and once with suite 06
 // (AES-256, SHA-512); then a wrong password gets nothing in.
 func TestOFTPReceiveFromStockMendelsonWithSignedEERPs(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Minute)
 	defer cancel()
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Fatal("docker is required for the mendelson peer")
@@ -480,6 +480,39 @@ func TestOFTPReceiveFromStockMendelsonWithSignedEERPs(t *testing.T) {
 				t.Fatalf("%s run: mendelson did not log %q\n%s", layered.name, verdict, tail(r.transfers, 30))
 			}
 		}
+	}
+	accepted = len(records())
+
+	// Routed through a clearing centre: mendelson sends a file under a
+	// local identity (SFIDORIG O0013ORIGIN) over its own session; the
+	// listener lists that originator for the partner, records the file as
+	// routed and addresses the EERP to the originator through the partner.
+	if os.Getenv("FREIGHTCTL_OFTP2_ROUTED") != "skip" {
+		const origin = "O0013ORIGIN"
+		routedCfg := fx.cfg
+		routedCfg.RoutedOriginators = []string{origin}
+		routedPort, serveRouted := signedListener()
+		serveRouted(routedCfg)
+		seen := map[string]bool{}
+		for _, rec := range records() {
+			seen[rec.Binding.Key()] = true
+		}
+		r = runMendelson(t, ctx, network, addHost, routedPort, map[string]string{"FREIGHTCTL_PASSWORD": password, "FREIGHTCTL_CIPHER": "aes256-cbc",
+			"FREIGHTCTL_SIGNALG": "sha-256", "FREIGHTCTL_SENDER_IDENTITY": origin}, inputs, map[string][]byte{"ROUTED.CSV": edi})
+		var routed *store.OFTPInboundBinding
+		for _, rec := range records() {
+			if !seen[rec.Binding.Key()] {
+				b := rec.Binding
+				routed = &b
+			}
+		}
+		if routed == nil || !routed.Routed || routed.Originator != origin || routed.PartnerCode != partner || routed.Dataset != "ROUTED.CSV" {
+			t.Fatalf("routed record %+v\n%s\n%s", routed, tail(r.transfers, 30), tail(r.console, 30))
+		}
+		if !strings.Contains(r.transfers, "Acknowledgement signature (EERP) verified successfully") || !strings.Contains(r.transfers, "Outbound transfer file deleted") {
+			t.Fatalf("routed run: mendelson did not complete:\n%s", tail(r.transfers, 30))
+		}
+		t.Logf("routed file from %s through %s: kept as routed; mendelson log:\n%s", routed.Originator, routed.PartnerCode, tail(r.transfers, 12))
 	}
 	accepted = len(records())
 

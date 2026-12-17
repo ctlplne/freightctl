@@ -1118,3 +1118,62 @@ func TestOFTPReceiveServesSeveralPartnersApart(t *testing.T) {
 		}
 	}
 }
+
+// A partner acting as a clearing centre routes a file from another
+// originating station: it is accepted when that originator is listed for
+// the partner, recorded as routed, and its EERP is addressed to the
+// originator and handed to the partner; other originators are refused.
+func TestOFTPReceiveRoutedThroughAClearingCentre(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	fx := newFixture(t, ctx, 1<<20)
+	const origin = "O0013ORIGIN"
+	cfg := fx.cfg
+	cfg.RoutedOriginators = []string{origin}
+	srv, err := oftprecv.New(ctx, fx.service, fx.writerScope, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := fx.connect(t, srv)
+	p.login(password)
+	content := bytes.Repeat([]byte("DESADV;ROUTED;4711\r\n"), 50)
+	f := virtualFile("ROUTED.DAT", "1530450201", false, secure.OFTPSuiteAESSHA256, len(content))
+	f.Originator = origin
+	if a := p.transmit(f, content, int64(len(content))); a[0] != oftp.CmdEFPA {
+		t.Fatalf("routed file: %q", a)
+	}
+	stranger := virtualFile("STRANGER.DAT", "1530450202", false, secure.OFTPSuiteAESSHA256, 10)
+	stranger.Originator = "O0013STRANGER"
+	sfid, _ := stranger.Marshal()
+	p.send(sfid)
+	if refusal, err := oftp.ParseSFNA(p.expect(oftp.CmdSFNA)); err != nil || refusal.Reason != oftp.FileInvalidOrigin {
+		t.Fatalf("unlisted originator: %+v %v", refusal, err)
+	}
+	eerps := p.collect()
+	p.release()
+	if len(eerps) != 1 || eerps[0].Destination != origin || eerps[0].Originator != station || eerps[0].Dataset != "ROUTED.DAT" {
+		t.Fatalf("EERPs: %+v", eerps)
+	}
+	b := store.OFTPInboundBinding{Originator: origin, Destination: station, Dataset: "ROUTED.DAT", Date: "20261204", Time: "1530450201"}
+	x, err := fx.db.Begin(ctx, fx.writerScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := x.OFTPInbound(ctx, b.Key())
+	x.Tx.Rollback(ctx)
+	if err != nil || !rec.Binding.Routed || rec.Binding.PartnerCode != partner || rec.Binding.Originator != origin || !bytes.Equal(fx.stored(t, b.Key()), content) {
+		t.Fatalf("routed record %+v %v", rec, err)
+	}
+	for name, change := range map[string]func(*oftprecv.Config){
+		"the partner itself": func(c *oftprecv.Config) { c.RoutedOriginators = []string{partner} },
+		"this station":       func(c *oftprecv.Config) { c.RoutedOriginators = []string{station} },
+		"twice":              func(c *oftprecv.Config) { c.RoutedOriginators = []string{origin, origin} },
+		"not a code":         func(c *oftprecv.Config) { c.RoutedOriginators = []string{"bad code"} },
+	} {
+		bad := cfg
+		change(&bad)
+		if _, err := oftprecv.New(ctx, fx.service, fx.writerScope, bad); err != oftprecv.ErrConfiguration {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
