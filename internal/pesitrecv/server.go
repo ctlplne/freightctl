@@ -19,10 +19,12 @@
 package pesitrecv
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
 	"log"
+	"math/rand/v2"
 	"net"
 	"regexp"
 	"strings"
@@ -61,6 +63,9 @@ type Partner struct {
 	RequesterID string `json:"requester_id"`
 	Password    string `json:"password_sha256"`
 	Directory   string `json:"directory"`
+	// Outbox, when set, is the folder whose files this partner may read by
+	// name (SELECT/READ); without it the partner's reads are refused.
+	Outbox string `json:"outbox,omitempty"`
 }
 
 // MaxPartners bounds the partners one listener serves.
@@ -110,6 +115,13 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 			}
 		}
 		ids[p.RequesterID], folders[directory] = true, true
+		if p.Outbox != "" {
+			outbox, err := vpath.Canonical(p.Outbox)
+			if err != nil || outbox != p.Outbox || outbox == "/" || len(outbox) > 768 || vpath.ControlPath(outbox) ||
+				strings.HasPrefix(outbox+"/", directory+"/") || strings.HasPrefix(directory+"/", outbox+"/") {
+				return nil, ErrConfiguration
+			}
+		}
 	}
 	t, err := service.DB.Begin(ctx, scope)
 	if err != nil {
@@ -179,12 +191,16 @@ func (s *Server) Session(ctx context.Context, conn net.Conn) error {
 			for i := range s.cfg.Partners {
 				p := &s.cfg.Partners[i]
 				if p.RequesterID == requester {
-					return &pesit.ResponderPartner{
+					rp := &pesit.ResponderPartner{
 						Password: func(offered []byte) bool {
 							return len(offered) >= 1 && secure.EqualDigest(secure.Digest(offered), p.Password)
 						},
 						Receiver: &receiver{s: s, p: p},
-					}, true
+					}
+					if p.Outbox != "" {
+						rp.Sender = &outbox{s: s, p: p}
+					}
+					return rp, true
 				}
 			}
 			return nil, false
@@ -391,4 +407,50 @@ func (t *partialTransfer) Abort() {
 		t.done = true
 		t.p.Close()
 	}
+}
+
+// outbox serves a partner's reads from its outbox folder: a flat file name
+// selects <outbox>/<name>, read through custody with the server's read
+// authority rechecked as it goes; the collection is recorded once the
+// partner's counts match.
+type outbox struct {
+	s *Server
+	p *Partner
+}
+
+func (o *outbox) Select(ctx context.Context, a pesit.Announcement) (*pesit.Outgoing, error) {
+	if !namePatten.MatchString(a.FileName) {
+		return nil, refuse(pesit.Diagnostic{Type: 2, Reason: 205})
+	}
+	path := o.p.Outbox + "/" + a.FileName
+	file, reader, err := o.s.custody.OpenPathReader(ctx, o.s.scope, path)
+	if err != nil {
+		log.Printf("PeSIT read of %q by %s refused: %v", path, a.Requester, err)
+		if errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrUnauthorized) {
+			return nil, refuse(pesit.DiagRefused)
+		}
+		return nil, refuse(pesit.Diagnostic{Type: 2, Reason: 205})
+	}
+	transfer := uint32(1 + rand.IntN(1<<24-1))
+	created := time.Now().UTC().Format("060102150405")
+	return &pesit.Outgoing{TransferID: transfer, Size: file.Size, Created: created, ArticleLength: 4096,
+		Open: func(offset int64) io.Reader {
+			return bufio.NewReaderSize(io.NewSectionReader(reader, offset, file.Size-offset), 256<<10)
+		},
+		Collected: func(ctx context.Context, bytes, articles uint64) error {
+			if bytes != uint64(file.Size) {
+				return pesit.ErrProtocol
+			}
+			err := o.s.custody.RecordPeSITCollection(ctx, o.s.scope, store.PeSITCollection{Profile: store.PeSITServeReadProfile,
+				ServerID: o.s.cfg.ServerID, RequesterID: a.Requester, FileName: a.FileName, FileType: int(a.FileType),
+				TransferID: int64(transfer), Created: created, Path: path, FileID: file.ID, SizeBytes: file.Size, SHA256: file.SHA256,
+				Records: int64(articles), Authority: o.s.authority})
+			if err != nil {
+				log.Printf("PeSIT read of %q by %s could not be recorded: %v", path, a.Requester, err)
+				return err
+			}
+			log.Printf("PeSIT read of %q by %s collected (%d bytes, %d records)", path, a.Requester, bytes, articles)
+			return nil
+		},
+		Close: func() { reader.Close() }}, nil
 }

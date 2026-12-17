@@ -216,7 +216,9 @@ func Send(ctx context.Context, conn net.Conn, cfg InitiatorConfig, file Outbound
 	switch {
 	case f.Type == RCONNECT || f.Type == ABORT:
 		return refused(d, errors.New("connection refused"))
-	case f.Type != ACONNECT || f.Dst != q.mine || f.Src == 0:
+	case f.Type != ACONNECT || f.Dst != q.mine:
+		// The server's own id (f.Src) should be nonzero (PeSIT E 4.7.1), but
+		// stock Waarp Gateway sometimes answers 0; it is only echoed back.
 		return r, fmt.Errorf("%w: answer to CONNECT is %02X for connection %d from %d", ErrProtocol, f.Type, f.Dst, f.Src)
 	}
 	q.theirs = f.Src

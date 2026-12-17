@@ -137,3 +137,49 @@ func (t *Transaction) SavePeSITInbound(ctx context.Context, record *PeSITInbound
 		VALUES($1,$2,$3,$4,$5,$6,$7)`, t.Scope.Tenant, t.Scope.Partner, t.Actor, record.Binding.Key(), record.File.ID, evidence, event)
 	return err
 }
+
+// PeSITServeReadProfile is a file a partner read from freightctl's PeSIT
+// server (SELECT/READ, the partner the requester): recorded once the
+// partner's end-of-transfer counts matched what was sent.
+const PeSITServeReadProfile = "freightctl-pesit-serve-read-tls-v1"
+
+// PeSITCollection is one completed read: who read which file revision
+// under which transfer, and the counts it confirmed.
+type PeSITCollection struct {
+	Profile     string `json:"profile"`
+	ServerID    string `json:"server_id"`
+	RequesterID string `json:"requester_id"`
+	FileName    string `json:"file_name"`
+	FileType    int    `json:"file_type"`
+	TransferID  int64  `json:"transfer_id"`
+	Created     string `json:"created"`
+	Path        string `json:"virtual_path"`
+	FileID      string `json:"file_id"`
+	SizeBytes   int64  `json:"size_bytes"`
+	SHA256      string `json:"sha256"`
+	Records     int64  `json:"records"`
+	Authority   int64  `json:"authority_revision"`
+}
+
+func (c PeSITCollection) Key() string {
+	return "pesit-out-" + secure.Digest([]byte(c.RequesterID+"\x00"+c.ServerID+"\x00"+c.FileName+"\x00"+
+		strconv.FormatInt(c.TransferID, 10)+"\x00"+c.Created))
+}
+
+// SavePeSITCollection records a completed read with its event.
+func (t *Transaction) SavePeSITCollection(ctx context.Context, c *PeSITCollection) error {
+	if c.Authority != t.AuthorityRevision || t.Root != "/" {
+		return ErrState
+	}
+	evidence, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	event, err := t.Append(ctx, "PeSITFileCollected", c.FileID, c)
+	if err != nil {
+		return err
+	}
+	_, err = t.Tx.Exec(ctx, `INSERT INTO pesit_outbound_collections(tenant_id,partner_id,actor_id,request_key,file_id,evidence,event_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7)`, t.Scope.Tenant, t.Scope.Partner, t.Actor, c.Key(), c.FileID, evidence, event)
+	return err
+}

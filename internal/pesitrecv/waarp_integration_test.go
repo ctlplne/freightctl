@@ -665,3 +665,194 @@ func TestPeSITPullFromStockWaarp(t *testing.T) {
 		t.Fatalf("refused reads were recorded: %d", n)
 	}
 }
+
+// TestPeSITServeReadsToStockWaarp: stock Waarp Gateway 0.18.0, as a
+// PeSIT-TLS requester, reads a file from its outbox folder on freightctl's
+// server; freightctl sends it with checkpoints and records the collection
+// once Waarp's counts match, before ACK(TRANS.END) 0. A file that is not in
+// the outbox and a file of another folder are refused.
+func TestPeSITServeReadsToStockWaarp(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Minute)
+	defer cancel()
+	fx := newFixture(t, ctx, 64<<20)
+	dir := fx.dir
+	ssl := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("openssl", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("openssl %v: %v %s", args, err, out)
+		}
+	}
+	ssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-noenc", "-days", "1", "-subj", "/CN=freightctl.test",
+		"-addext", "subjectAltName=DNS:freightctl.test", "-addext", "extendedKeyUsage=serverAuth", "-keyout", "tls.key", "-out", "tls.pem")
+	if err := os.Chmod(filepath.Join(dir, "tls.key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	certPEM, err := os.ReadFile(filepath.Join(dir, "tls.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The partner's outbox holds one report; another folder holds a file
+	// the partner must not read.
+	report := make([]byte, 1<<20+333)
+	rand.NewChaCha8([32]byte{6, 6}).Read(report)
+	for _, p := range []string{"/outbox", "/outbox/waarp", "/private"} {
+		if _, err = fx.service.PathCommand(ctx, fx.writerScope, "mkdir"+strings.ReplaceAll(p, "/", "-"), store.PathCommand{Operation: "mkdir", Path: p}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put := func(path string, data []byte) {
+		t.Helper()
+		w, err := fx.service.OpenRevisionWriter(ctx, fx.writerScope, path, custody.WriteOptions{Create: true, Exclusive: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// At most 256 KiB per write; the writer is always closed, so a
+		// failure never leaves a database connection held.
+		for off := 0; off < len(data) && err == nil; off += 256 << 10 {
+			_, err = w.WriteAt(data[off:min(off+256<<10, len(data))], int64(off))
+		}
+		if err != nil {
+			w.TransferError(err)
+			w.Close()
+			t.Fatal(err)
+		}
+		if err = w.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("/outbox/waarp/report.bin", report)
+	put("/private/secret.bin", []byte("not for the partner"))
+
+	id := secure.NewID()[:8]
+	network := "freightctl-pesit-" + id
+	if out, err := docker(ctx, nil, "network", "create", network); err != nil {
+		t.Fatal(out, err)
+	}
+	t.Cleanup(func() { docker(context.Background(), nil, "network", "rm", network) })
+	host, addHost := "127.0.0.1", "freightctl.test:host-gateway"
+	if runtime.GOOS == "linux" {
+		gw, err := docker(ctx, nil, "network", "inspect", "-f", "{{(index .IPAM.Config 0).Gateway}}", network)
+		if err != nil {
+			t.Fatal(gw, err)
+		}
+		host = strings.TrimSpace(gw)
+		addHost = "freightctl.test:" + host
+	}
+	tcp, err := net.Listen("tcp", host+":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := secure.NewPeSITListener(tcp, filepath.Join(dir, "tls.pem"), filepath.Join(dir, "tls.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const login, password = "WAARPC", "Pw.4711x"
+	srv, err := pesitrecv.New(ctx, fx.service, fx.writerScope, pesitrecv.Config{Schema: 1, ServerID: "FREIGHTCTL",
+		Partners: []pesitrecv.Partner{{RequesterID: login, Password: secure.Digest([]byte(password)), Directory: "/inbound/waarp", Outbox: "/outbox/waarp"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	serving, stop := context.WithCancel(ctx)
+	defer stop()
+	go srv.Serve(serving, listener)
+	port := tcp.Addr().(*net.TCPAddr).Port
+	container := "freightctl-pesit-waarp-" + id
+	if out, err := docker(ctx, nil, "run", "-d", "--name", container, "--network", network, "--add-host", addHost,
+		"--memory", "512m", "--cpus", "1", "--pids-limit", "256", "--label", "freightctl.purpose=pesit-interoperability",
+		"-e", "FREIGHTCTL_SERVER_ADDRESS=freightctl.test:"+strconv.Itoa(port), "-e", "FREIGHTCTL_SERVER_ID=FREIGHTCTL",
+		"-e", "FREIGHTCTL_LOGIN="+login, "-e", "FREIGHTCTL_PASSWORD="+password,
+		"-e", "FREIGHTCTL_TLS_CA_PEM="+string(certPEM), waarpPeerImage); err != nil {
+		t.Fatal(out, err)
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			logs, _ := docker(context.Background(), nil, "exec", container, "sh", "-c", "tail -40 log/gatewayd.log")
+			t.Log("Waarp log:\n" + logs)
+		}
+		docker(context.Background(), nil, "rm", "-f", container)
+	})
+	cli := func(args ...string) string {
+		t.Helper()
+		out, err := docker(ctx, nil, append([]string{"exec", container, "bin/waarp-gateway", "-a", "http://admin:admin_password@127.0.0.1:8080"}, args...)...)
+		if err != nil {
+			t.Fatalf("waarp-gateway %v: %v %s", args, err, out)
+		}
+		return out
+	}
+	deadline := time.Now().Add(3 * time.Minute)
+	for {
+		out, _ := docker(ctx, nil, "exec", container, "sh", "-c", "grep -c 'has started' log/gatewayd.log")
+		if strings.TrimSpace(out) == "1" {
+			break
+		}
+		if time.Now().After(deadline) {
+			logs, _ := docker(ctx, nil, "logs", "--tail", "40", container)
+			t.Fatalf("Waarp did not start:\n%s", logs)
+		}
+		time.Sleep(time.Second)
+	}
+	read := func(file string) (string, string) {
+		t.Helper()
+		out := cli("transfer", "add", "-f", file, "-w", "receive", "-p", "FREIGHTCTL", "-l", login, "-r", "default")
+		tid := strings.TrimSpace(out[strings.LastIndex(out, "ID: ")+4:])
+		end := time.Now().Add(5 * time.Minute)
+		for {
+			got := cli("transfer", "get", tid)
+			for _, state := range []string{"[DONE]", "[ERROR]"} {
+				if strings.Contains(got, state) {
+					return state, got
+				}
+			}
+			if time.Now().After(end) {
+				t.Fatalf("transfer %s did not finish:\n%s", tid, got)
+			}
+			time.Sleep(time.Second)
+		}
+	}
+	if state, got := read("report.bin"); state != "[DONE]" {
+		t.Fatalf("read: %s", got)
+	}
+	kept, err := exec.CommandContext(ctx, "docker", "exec", container, "cat", "data/in/report.bin").Output()
+	if err != nil || !bytes.Equal(kept, report) {
+		t.Fatalf("Waarp kept %d bytes, want the %d served (%v)", len(kept), len(report), err)
+	}
+	collections := func() []store.PeSITCollection {
+		x, err := fx.db.Begin(ctx, fx.writerScope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer x.Tx.Rollback(ctx)
+		rows, err := x.Tx.Query(ctx, `SELECT evidence FROM pesit_outbound_collections`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []store.PeSITCollection
+		for rows.Next() {
+			var raw []byte
+			var c store.PeSITCollection
+			if err = rows.Scan(&raw); err != nil || json.Unmarshal(raw, &c) != nil {
+				t.Fatal(err)
+			}
+			out = append(out, c)
+		}
+		return out
+	}
+	c := collections()
+	if len(c) != 1 || c[0].Path != "/outbox/waarp/report.bin" || c[0].SizeBytes != int64(len(report)) || c[0].RequesterID != login || c[0].Records < 1 {
+		t.Fatalf("collections: %+v", c)
+	}
+	t.Logf("collected: %+v", c[0])
+	for _, file := range []string{"missing.bin", "secret.bin"} {
+		if state, got := read(file); state != "[ERROR]" {
+			t.Fatalf("%s: %s", file, got)
+		} else {
+			t.Logf("%s refused:\n%s", file, lines(got, "Error"))
+		}
+	}
+	if n := len(collections()); n != 1 {
+		t.Fatalf("refused reads were recorded: %d", n)
+	}
+}

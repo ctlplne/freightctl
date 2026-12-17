@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "F766",
+  "observed_at": "2026-12-17",
+  "base_candidate": "24d696f",
+  "qualification_claim": false,
+  "scope": "PeSIT reads served by freightctl's server (P-PESIT-SEND, server role): a partner reads files by name from its outbox folder; each completed collection is recorded durably once the partner's counts match (migration 143).",
+  "first_failures": [
+    "The test helper wrote the outbox file in one call; custody writes take at most 256 KiB, and the open writer then held a database connection so cleanup hung. The helper writes in chunks and always closes the writer.",
+    "The intermittent connect-time error recorded in F764 was stock Waarp Gateway answering CONNECT with its own connection id 0 (PeSIT E 4.7.1 says nonzero); freightctl's requester now tolerates a server id of 0, which it only echoes back."
+  ],
+  "contract": "Partner.outbox (optional, never overlapping its inbound folder); read-only access accepted only for a partner with an outbox; SELECT of a flat name resolves only <outbox>/<name> through custody with read authority (2 205 otherwise, 2 226 when forbidden); a restarted SELECT or a READ from a nonzero point is refused (2 214); ACK(SELECT) describes the file (server transfer number, binary, variable records of at most 4,096 bytes, size in KB, stamp); records are sent within the negotiated entity size with checkpoints; TRANS.END counts must equal what was sent exactly, then pesit_outbound_collections records the partner, file revision (id, size, SHA-256, published path), records and transfer with a PeSITFileCollected event in one transaction before ACK(TRANS.END) 0 (guard: exact file, availability, publication, current read authority, key).",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 143 migrations; real custody; stock Waarp Gateway 0.18.0 (release archive SHA-256 6e0f52410d24cc5e96c32d48eba64c271eb398da24f61305b1b7806faef921a4, linux/amd64 under emulation) as PeSIT-TLS requester in a task-owned container over TLS 1.3. No inference.",
+    "journey": "TestPeSITServeReadsToStockWaarp PASS in 18.3 s: Waarp read report.bin from /outbox/waarp (1,048,909 bytes, 257 records), Waarp kept identical bytes and reported DONE, and freightctl recorded one collection naming the file revision and counts; reading a missing file and a file of another folder were refused (Waarp: TeFileNotFound) and recorded nothing. In the same run the other PeSIT journeys passed: receive, resume after a cut, pull from Waarp, requester and delivery to Waarp.",
+    "logs": {
+      "suite": {
+        "sha256": "52b26b73442b265aab2bb48b1d7182998edaa4f9bfab3f9da055247497da8327",
+        "bytes": 11000
+      },
+      "serve": {
+        "sha256": "aa044583c77a40e86d0ed5c3ffa5cd45b98edf8dd7389427b85ce50530198842",
+        "bytes": 1432
+      }
+    },
+    "unit": "internal/pesit: freightctl's own requester reads from freightctl's server serving an outbox (300 KB, 4 checkpoints, collection recorded with the counts), and a missing file is refused with 2 205 before any data.",
+    "affected": "go vet for internal/pesit, internal/pesitrecv (with and without pesitpeer), internal/custody, internal/store; go test ./internal/pesit; migration 143 applied. CI: the x86_64 PeSIT step also runs the serving journey."
+  },
+  "limits": "Flat names within one outbox folder; no listing; reads always start from the beginning; binary files only; a collection is recorded per completed read (a partner may read the same file again, recorded again under a new transfer number). TestPeSITSendToStockWaarp failed once more in the suite run before the connection-id fix (Waarp answered id 0); after it, three reruns passed. No publication, deployment or inference."
+}

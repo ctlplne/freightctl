@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"strings"
@@ -96,6 +97,31 @@ type ResponderPartner struct {
 	// Password checks PI 5's first 8 bytes (trailing spaces removed).
 	Password func(offered []byte) bool
 	Receiver Receiver
+	// Sender serves the partner's reads (SELECT/READ); nil refuses them.
+	Sender Sender
+}
+
+// Outgoing is a file this server lets a partner read.
+type Outgoing struct {
+	// TransferID is this server's number for the read (PI 13, nonzero).
+	TransferID uint32
+	Size       int64
+	// Created is PI 51 (AAMMJJhhmmss).
+	Created       string
+	ArticleLength int
+	// Open returns the file's bytes from the beginning.
+	Open func(offset int64) io.Reader
+	// Collected records, durably, that the partner received exactly bytes
+	// in articles records (its TRANS.END counts matched); only then is it
+	// told the read is complete.
+	Collected func(ctx context.Context, bytes, articles uint64) error
+	Close     func()
+}
+
+// Sender decides on a partner's read before any data: a *Refusal refuses
+// it with its diagnostic (for example 2 205, no such file).
+type Sender interface {
+	Select(ctx context.Context, a Announcement) (*Outgoing, error)
 }
 
 // ResponderConfig configures one connection.
@@ -260,9 +286,15 @@ func Serve(ctx context.Context, conn net.Conn, cfg ResponderConfig) error {
 				return err
 			}
 		case SELECT:
-			// Read transfers are not served: refuse the file, keep the
-			// connection.
-			if err = s.send(AckSelect, DiagRefused.Param()); err != nil {
+			if partner.Sender == nil {
+				// Reads are not served to this partner: refuse the file, keep
+				// the connection.
+				if err = s.send(AckSelect, DiagRefused.Param()); err != nil {
+					return err
+				}
+				continue
+			}
+			if err = s.serveRead(ctx, f, partner, requester, sync); err != nil {
 				return err
 			}
 		case MSG, MSGDM:
@@ -299,16 +331,16 @@ func (s *session) connect(f *FPDU) (*ResponderPartner, [2]int, string, *Diagnost
 	if server != s.cfg.ServerID {
 		return refuse(DiagUnknownServer)
 	}
-	if v, ok := f.Get(PIAccessType); ok && (len(v) != 1 || v[0] == 1 || v[0] > 2) {
-		// Only writing (0) or mixed (2): this server does not serve reads.
-		return refuse(DiagNegotiation)
-	}
 	partner, known := s.cfg.Partners(requester)
 	access, hasAccess := f.Get(PIAccessControl)
 	// Bytes 9-16 would change the password: not accepted.
 	if !known || !hasAccess || len(access) > 8 || partner.Password == nil ||
 		!partner.Password([]byte(strings.TrimRight(string(access), " "))) {
 		return refuse(DiagUnauthorized)
+	}
+	if v, ok := f.Get(PIAccessType); ok && (len(v) != 1 || v[0] > 2 || v[0] == 1 && partner.Sender == nil) {
+		// Read-only access only for a partner this server serves reads to.
+		return refuse(DiagNegotiation)
 	}
 	interval, window := s.cfg.SyncIntervalKB, s.cfg.SyncWindow
 	if v, ok := f.Get(PISyncOptions); ok {
@@ -777,4 +809,165 @@ func (s *session) announcement(f *FPDU, requester string) (Announcement, *Diagno
 		return bad(DiagBadParameter)
 	}
 	return a, nil
+}
+
+// serveRead serves one read: SELECT, ORF, READ from the beginning, the
+// file's records with checkpoints, DTF.END, then the requester's
+// TRANS.END. Its counts must equal what was sent exactly; the collection
+// is recorded durably before ACK(TRANS.END) 0.
+func (s *session) serveRead(ctx context.Context, f *FPDU, partner *ResponderPartner, caller string, sync [2]int) error {
+	if f.Dst != s.mine {
+		return s.abort(DiagProtocol, errors.New("SELECT for another connection"))
+	}
+	a := Announcement{Requester: caller, Server: s.cfg.ServerID, SyncIntervalKB: sync[0], SyncWindow: sync[1], MaxEntity: s.cfg.MaxEntity}
+	id, err := f.Group(PGIFileID)
+	if err != nil || id == nil {
+		return s.send(AckSelect, DiagBadParameter.Param())
+	}
+	if v, has := Lookup(id, PIRequester); has {
+		if r, ok := text(v, 24); !ok || r != caller {
+			return s.send(AckSelect, DiagBadParameter.Param())
+		}
+	}
+	if v, has := Lookup(id, PIServer); has {
+		if r, ok := text(v, 24); !ok || r != s.cfg.ServerID {
+			return s.send(AckSelect, DiagBadParameter.Param())
+		}
+	}
+	if v, has := Lookup(id, PIFileType); has {
+		n, ok := Num(v)
+		if !ok || len(v) > 2 {
+			return s.send(AckSelect, DiagBadParameter.Param())
+		}
+		a.FileType = uint16(n)
+	}
+	var ok bool
+	if a.FileName, ok = text(must(Lookup(id, PIFileName)), 76); !ok || a.FileName == "" {
+		return s.send(AckSelect, DiagBadParameter.Param())
+	}
+	if v, has := f.Get(PIRestarted); has && (len(v) != 1 || v[0] != 0) {
+		// Reads start from the beginning.
+		return s.send(AckSelect, Diagnostic{2, 214}.Param())
+	}
+	if v, has := f.Get(PIMaxEntity); has {
+		n, ok := Num(v)
+		if !ok || len(v) > 2 || n < 64 {
+			return s.send(AckSelect, DiagBadParameter.Param())
+		}
+		if int(n) < a.MaxEntity {
+			a.MaxEntity = int(n)
+		}
+	}
+	out, err := partner.Sender.Select(ctx, a)
+	if err != nil {
+		var r *Refusal
+		if !errors.As(err, &r) {
+			r = &Refusal{Diagnostic: DiagSystem}
+		}
+		return s.send(AckSelect, r.Diagnostic.Param())
+	}
+	defer out.Close()
+	if out.TransferID == 0 || out.TransferID > 1<<24-1 || out.Size < 1 || len(out.Created) != 12 || out.ArticleLength < 1 || out.ArticleLength > a.MaxEntity-8 {
+		return s.send(AckSelect, DiagSystem.Param())
+	}
+	ident, _ := EncodeParams([]Param{
+		{Code: PIRequester, Value: []byte(caller)}, {Code: PIServer, Value: []byte(s.cfg.ServerID)},
+		NumParam(PIFileType, uint64(a.FileType)), {Code: PIFileName, Value: []byte(a.FileName)},
+	})
+	logical, _ := EncodeParams([]Param{{Code: PIArticleFormat, Value: []byte{0x80}}, NumParam(PIArticleLength, uint64(out.ArticleLength))})
+	physical, _ := EncodeParams([]Param{NumParam(PIReservationUnit, 0), NumParam(PIReservationMax, uint64((out.Size+1023)/1024))})
+	history, _ := EncodeParams([]Param{{Code: PICreated, Value: []byte(out.Created)}})
+	if err = s.send(AckSelect, Success.Param(), Param{Code: PGIFileID, Value: ident}, NumParam(PITransferID, uint64(out.TransferID)),
+		NumParam(PIDataCode, 2), FixedParam(PIMaxEntity, uint64(a.MaxEntity), 2),
+		Param{Code: PGILogical, Value: logical}, Param{Code: PGIPhysical, Value: physical}, Param{Code: PGIHistory, Value: history}); err != nil {
+		return err
+	}
+	g, err := s.read(s.cfg.Timeout)
+	if err != nil {
+		return err
+	}
+	switch g.Type {
+	case ORF:
+		if v, ok := g.Get(PICompression); ok && (len(v) < 1 || v[0] != 0) {
+			if err = s.send(AckORF, Diagnostic{2, 210}.Param()); err != nil {
+				return err
+			}
+			return s.closeOut(nil)
+		}
+		if err = s.send(AckORF, Success.Param()); err != nil {
+			return err
+		}
+	case DESELECT:
+		return s.send(AckDeselct, Success.Param())
+	default:
+		return s.abort(DiagProtocol, fmt.Errorf("expected ORF, got %02X", g.Type))
+	}
+	if g, err = s.read(s.cfg.Timeout); err != nil {
+		return err
+	}
+	switch g.Type {
+	case READ:
+	case CRF:
+		if err = s.send(AckCRF, Success.Param()); err != nil {
+			return err
+		}
+		return s.closeOut(nil)
+	default:
+		return s.abort(DiagProtocol, fmt.Errorf("expected READ, got %02X", g.Type))
+	}
+	if v, ok := g.Get(PIRestartPoint); ok {
+		if n, ok := Num(v); !ok || n != 0 {
+			if err = s.send(AckRead, Diagnostic{2, 214}.Param()); err != nil {
+				return err
+			}
+			return s.closeOut(nil)
+		}
+	}
+	if err = s.send(AckRead, Success.Param()); err != nil {
+		return err
+	}
+	// The data phase is the requester's sending loop with the roles of the
+	// connection ids as they are here.
+	q := &requester{cfg: InitiatorConfig{Timeout: s.cfg.Timeout}, conn: s.conn, pending: s.pending, mine: s.mine, theirs: s.theirs}
+	sent := &SendResult{}
+	err = q.data(OutboundFile{ArticleLength: out.ArticleLength, Size: out.Size, Open: out.Open}, a.MaxEntity, sync[0], max(sync[1], 1), sent, 0)
+	s.pending = q.pending
+	if err != nil {
+		return s.abort(DiagSystem, err)
+	}
+	if err = s.send(DTFEnd, Success.Param()); err != nil {
+		return err
+	}
+	e, err := s.read(s.cfg.Timeout)
+	if err != nil {
+		return err
+	}
+	if e.Type != TransEnd {
+		return s.abort(DiagProtocol, fmt.Errorf("expected TRANS.END, got %02X", e.Type))
+	}
+	counts := []Param{NumParam(PIByteCount, sent.Bytes), NumParam(PIArticleCount, sent.Articles)}
+	for _, c := range []struct {
+		code byte
+		n    uint64
+	}{{PIByteCount, sent.Bytes}, {PIArticleCount, sent.Articles}} {
+		v, ok := e.Get(c.code)
+		n, ok2 := Num(v)
+		if !ok || !ok2 || n != c.n {
+			// Without matching counts the read is not recorded as collected.
+			if err = s.send(AckTransEn, append([]Param{DiagCounts.Param()}, counts...)...); err != nil {
+				return err
+			}
+			return s.closeOut(nil)
+		}
+	}
+	if err = out.Collected(ctx, sent.Bytes, sent.Articles); err != nil {
+		if err = s.send(AckTransEn, append([]Param{DiagSystem.Param()}, counts...)...); err != nil {
+			return err
+		}
+		return s.closeOut(nil)
+	}
+	if err = s.send(AckTransEn, append([]Param{Success.Param()}, counts...)...); err != nil {
+		return err
+	}
+	return s.closeOut(nil)
 }

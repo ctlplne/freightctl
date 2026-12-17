@@ -207,3 +207,32 @@ func (s *Service) AcceptPeSIT(ctx context.Context, scope store.Scope, actor stri
 	}
 	return file.ID, false, err
 }
+
+// RecordPeSITCollection records, with its event, that a partner read
+// exactly this published file revision (its end-of-transfer counts
+// matched), before it is told the read is complete.
+func (s *Service) RecordPeSITCollection(ctx context.Context, scope store.Scope, c store.PeSITCollection) error {
+	path, err := vpath.Canonical(c.Path)
+	if err != nil || path != c.Path || c.Profile != store.PeSITServeReadProfile || !pesitName.MatchString(c.FileName) ||
+		!store.ValidID(c.FileID) || c.SizeBytes < 1 || c.Records < 1 || c.Records > c.SizeBytes || !digestPattern.MatchString(c.SHA256) {
+		return ErrInput
+	}
+	t, err := s.DB.Begin(ctx, scope)
+	if err != nil {
+		return err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = t.ConnectionAuthorityFence(ctx); err != nil {
+		return err
+	}
+	if err = t.Reauthorize(ctx); err != nil {
+		return err
+	}
+	if err = t.Require("read"); err != nil {
+		return err
+	}
+	if err = t.SavePeSITCollection(ctx, &c); err != nil {
+		return err
+	}
+	return t.Tx.Commit(ctx)
+}

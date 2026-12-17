@@ -54,7 +54,8 @@ call, PI 4) and each partner (identifier PI 3, password SHA-256, folder):
 }
 ```
 
-Up to 32 partners per listener; their folders may not overlap. The
+Up to 32 partners per listener; their folders may not overlap. A partner
+may also have an `"outbox"` folder: see [Serve reads](#serve-reads). The
 checkpoint interval and window are the largest accepted: a partner asking
 for smaller values gets them.
 
@@ -129,6 +130,22 @@ refused before any byte travels
 restart on, a 3 MiB transfer aborted at checkpoint 15 was resumed by
 Waarp's operator, continued after the 983,040 bytes held and accepted once,
 byte for byte ([F764](qualification/evidence/F764-pesit-restart-stock-waarp.json)).
+
+## Serve reads
+
+A partner with an `"outbox"` folder may read its files by name: SELECT
+names a flat file, which is `<outbox>/<name>` and nothing else (a name never
+reaches another folder; anything not there is 2 205). freightctl describes
+the file (ACK(SELECT): transfer number, binary, variable records of at most
+4,096 bytes, size, stamp), opens it (ORF), and on READ from the beginning
+sends its records with checkpoints the partner acknowledges, reading
+custody with its own read authority rechecked as it goes. A read restarted
+from a checkpoint is refused (2 214): it starts again whole. When the
+partner states its counts (TRANS.END) and they equal what was sent exactly,
+the collection (partner, file revision, bytes, records, transfer number) is
+recorded with its event (migration 143) before ACK(TRANS.END) 0; otherwise
+nothing is recorded and the answer is 3 319. Like a counter's collection
+book: the partner signs for exactly this parcel, once.
 
 ## Read files from a partner's PeSIT server
 

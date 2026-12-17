@@ -99,7 +99,8 @@ func Read(ctx context.Context, conn net.Conn, cfg InitiatorConfig, req ReadReque
 	switch {
 	case f.Type == RCONNECT || f.Type == ABORT:
 		return refused(d, errors.New("connection refused"))
-	case f.Type != ACONNECT || f.Dst != q.mine || f.Src == 0:
+	case f.Type != ACONNECT || f.Dst != q.mine:
+		// A server id of 0 is tolerated, as in Send.
 		return r, fmt.Errorf("%w: answer to CONNECT is %02X", ErrProtocol, f.Type)
 	}
 	q.theirs = f.Src

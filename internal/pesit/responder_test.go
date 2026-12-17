@@ -575,3 +575,62 @@ func TestResponderResumesARestartedTransferAndResynchronises(t *testing.T) {
 	q.expect(ABORT, Diagnostic{2, 218})
 	<-done
 }
+
+type memSender struct {
+	data      []byte
+	collected [2]uint64
+}
+
+func (m *memSender) Select(_ context.Context, a Announcement) (*Outgoing, error) {
+	if a.FileName != "report.bin" {
+		return nil, &Refusal{Diagnostic: Diagnostic{2, 205}}
+	}
+	return &Outgoing{TransferID: 77, Size: int64(len(m.data)), Created: "261217180000", ArticleLength: 4096,
+		Open: func(o int64) io.Reader { return bytes.NewReader(m.data[o:]) },
+		Collected: func(_ context.Context, b, n uint64) error {
+			m.collected = [2]uint64{b, n}
+			return nil
+		}, Close: func() {}}, nil
+}
+
+type memSink struct{ t *memTransfer }
+
+func (m *memSink) Begin(context.Context, Announcement) (Transfer, error) {
+	m.t = &memTransfer{}
+	return m.t, nil
+}
+
+func TestReadFromResponderServingAnOutbox(t *testing.T) {
+	sender := &memSender{data: bytes.Repeat([]byte("statement line\n"), 20000)}
+	cfg := testConfig(&memReceiver{})
+	partners := cfg.Partners
+	cfg.Partners = func(r string) (*ResponderPartner, bool) {
+		p, ok := partners(r)
+		if ok {
+			p.Sender = sender
+		}
+		return p, ok
+	}
+	read := func(name string) (*ReadResult, *memSink, error) {
+		server, client := tcpPair(t)
+		done := make(chan error, 1)
+		go func() { done <- Serve(context.Background(), server, cfg); server.Close() }()
+		defer client.Close()
+		sink := &memSink{}
+		r, err := Read(context.Background(), client, InitiatorConfig{RequesterID: "FREIGHTC", ServerID: "srv", Password: []byte("sesame12"),
+			SyncIntervalKB: 64, SyncWindow: 2, Preconnect: true, Timeout: 5 * time.Second}, ReadRequest{FileName: name}, sink)
+		<-done
+		return r, sink, err
+	}
+	r, sink, err := read("report.bin")
+	if err != nil || !r.Accepted || !r.Confirmed || !r.Closed || r.Bytes != uint64(len(sender.data)) || r.Announced.TransferID != 77 {
+		t.Fatalf("read: %+v %v", r, err)
+	}
+	if !bytes.Equal(sink.t.data.Bytes(), sender.data) || !sink.t.ended || sender.collected != [2]uint64{r.Bytes, r.Articles} || len(sink.t.synced) != 4 {
+		t.Fatalf("received %d bytes, ended %v, collected %v, checkpoints %v", sink.t.data.Len(), sink.t.ended, sender.collected, sink.t.synced)
+	}
+	r, sink, err = read("missing.bin")
+	if !errors.Is(err, ErrRefused) || !r.Refused || r.Diagnostic != (Diagnostic{2, 205}) || sink.t != nil {
+		t.Fatalf("missing file: %+v %v", r, err)
+	}
+}
