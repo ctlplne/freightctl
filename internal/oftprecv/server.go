@@ -233,8 +233,6 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 		return nil, refuse(oftp.FileInvalidOrigin, "only files originated by "+s.cfg.PartnerCode+" are accepted")
 	case f.Format != 'U' && f.Format != 'T' && f.Format != 'F' && f.Format != 'V':
 		return nil, refuse(oftp.FileFormat, "the file format is not one of U, T, F and V")
-	case (f.Format == 'F' || f.Format == 'V') && (f.Security != 0 || f.Compression != 0 || f.Envelope != 0):
-		return nil, refuse(oftp.FileFormat, "F and V files are accepted without file services only")
 	case (f.Format == 'F' || f.Format == 'V') && (f.RecordLength < 1 || f.RecordLength > 65535):
 		return nil, refuse(oftp.FileRecordLength, "records of 1 to 65535 octets are accepted")
 	case f.Security&1 != 0 && !encrypted || (f.Envelope != 0 && !compressed && !signed && !encrypted && f.Security == 0):
@@ -355,6 +353,8 @@ func (t *transfer) Receive(ctx context.Context, data io.Reader, finish func() er
 		return refuse(oftp.FileTooBig, "the file is larger than this station accepts")
 	case errors.Is(err, custody.ErrInput):
 		return refuse(oftp.FileUnspecified, "empty files are not accepted")
+	case errors.Is(err, custody.ErrOFTPRecords):
+		return refuse(oftp.FileUnspecified, "the unpacked records do not match the announced F or V format")
 	case errors.Is(err, custody.ErrOFTPDecryption):
 		return refuse(oftp.FileUnspecified, "the file cannot be decrypted with this station's certificate and the agreed cipher")
 	case errors.Is(err, custody.ErrOFTPSignature):

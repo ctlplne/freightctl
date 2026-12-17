@@ -300,15 +300,17 @@ func TestOFTPReceiveFromStockMendelsonWithSignedEERPs(t *testing.T) {
 	for _, rf := range []struct {
 		format, length, name string
 		data                 []byte
-	}{{"F", "40", "FIXED.DAT", fixedFile}, {"V", "200", "VARIABLE.EDI", variableFile}} {
+		compress             string
+	}{{"F", "40", "FIXED.DAT", fixedFile, "0"}, {"V", "200", "VARIABLE.EDI", variableFile, "0"},
+		{"F", "40", "PACKFIX.DAT", fixedFile, "1"}, {"V", "200", "PACKVAR.EDI", variableFile, "1"}} {
 		if only := os.Getenv("FREIGHTCTL_OFTP2_RECORDS"); only != "" && only != rf.format {
 			continue
 		}
 		before := len(records())
 		r := runMendelson(t, ctx, network, addHost, port, map[string]string{"FREIGHTCTL_PASSWORD": password, "FREIGHTCTL_CIPHER": "aes256-cbc",
-			"FREIGHTCTL_SIGNALG": "sha-256", "FREIGHTCTL_RECORD_FORMAT": rf.format, "FREIGHTCTL_RECORD_LENGTH": rf.length}, inputs, map[string][]byte{rf.name: rf.data})
+			"FREIGHTCTL_SIGNALG": "sha-256", "FREIGHTCTL_RECORD_FORMAT": rf.format, "FREIGHTCTL_RECORD_LENGTH": rf.length, "FREIGHTCTL_COMPRESS": rf.compress}, inputs, map[string][]byte{rf.name: rf.data})
 		got := records()
-		if rf.format == "V" {
+		if rf.format == "V" && rf.compress == "0" {
 			// Stock mendelson 1.1b53 frames a V file as one record and
 			// announces 0 records in EFID; RFC 5024 §5.3.8 requires the
 			// exact record count, so freightctl refuses it (EFNA 10).
@@ -325,13 +327,19 @@ func TestOFTPReceiveFromStockMendelsonWithSignedEERPs(t *testing.T) {
 				continue
 			}
 			stored := fx.stored(t, rec.Binding.Key())
-			t.Logf("%s file from mendelson: binding format %s record length %d; stored %d octets (sent %d); first octets %q", rf.format, rec.Binding.Format,
+			t.Logf("%s file (compressed %s) from mendelson: binding format %s record length %d; stored %d octets (sent %d); first octets %q", rf.format, rf.compress, rec.Binding.Format,
 				rec.Binding.RecordLength, len(stored), len(rf.data), stored[:min(len(stored), 80)])
-			if rec.Binding.Format != rf.format {
+			// Mendelson announces a compressed record file as format U
+			// (the transmitted file is treated as U, RFC 5024 §6.1).
+			want := rf.format
+			if rf.compress == "1" {
+				want = "U"
+			}
+			if rec.Binding.Format != want {
 				t.Fatalf("%s binding %+v", rf.format, rec.Binding)
 			}
-			if rf.format == "F" && !bytes.Equal(stored, rf.data) {
-				t.Fatal("the fixed records differ")
+			if (rf.format == "F" || rf.compress == "1") && !bytes.Equal(stored, rf.data) {
+				t.Fatalf("%s (compressed %s) stored octets differ", rf.format, rf.compress)
 			}
 		}
 		for _, verdict := range []string{"Acknowledgement signature (EERP) verified successfully", "Outbound transfer file deleted"} {

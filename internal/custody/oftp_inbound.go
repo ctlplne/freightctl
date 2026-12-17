@@ -43,7 +43,7 @@ func validOFTPInboundBinding(b store.OFTPInboundBinding, actor string) bool {
 		code(b.StationCode) && code(b.PartnerCode) && b.StationCode != b.PartnerCode &&
 		b.Originator == b.PartnerCode && b.Destination == b.StationCode && oftpString.MatchString(b.Dataset) &&
 		len(b.Date) == 8 && len(b.Time) == 10 && (b.Format == "U" || b.Format == "T") == (b.RecordLength == 0) &&
-		(b.Format == "U" || b.Format == "T" || (b.Format == "F" || b.Format == "V") && b.RecordLength >= 1 && b.RecordLength <= 65535 && b.Compression == "" && b.Security == "") && len(b.Description) <= 999 &&
+		(b.Format == "U" || b.Format == "T" || (b.Format == "F" || b.Format == "V") && b.RecordLength >= 1 && b.RecordLength <= 65535) && len(b.Description) <= 999 &&
 		(b.UserData == "" || len(b.UserData) <= 8 && oftpString.MatchString(b.UserData)) &&
 		b.CipherSuite >= 0 && b.CipherSuite <= 99 && signed && b.Authority > 0
 }
@@ -113,6 +113,52 @@ var ErrOFTPSignature = errors.New("the OFTP virtual file's signature does not ve
 // finished sending it.
 var ErrOFTPDecryption = errors.New("the OFTP virtual file cannot be decrypted with this station's key")
 
+// ErrOFTPRecords reports an enveloped F or V file whose unpacked content
+// does not hold whole records of the announced format.
+var ErrOFTPRecords = errors.New("the OFTP virtual file's records do not match its announced format")
+
+// recordShape checks, as the unpacked octets pass, that an F file is whole
+// records of the announced length and a V file a sequence of 2-octet
+// big-endian lengths each followed by that many octets, none longer than
+// the announced maximum.
+type recordShape struct {
+	format    byte
+	max       int64
+	total     int64
+	need      int64 // V: octets left in the current record
+	header    []byte
+	violation bool
+}
+
+func (r *recordShape) Write(p []byte) (int, error) {
+	r.total += int64(len(p))
+	if r.format == 'F' {
+		return len(p), nil
+	}
+	for _, c := range p {
+		if r.need > 0 {
+			r.need--
+			continue
+		}
+		r.header = append(r.header, c)
+		if len(r.header) == 2 {
+			r.need = int64(r.header[0])<<8 | int64(r.header[1])
+			if r.need > r.max {
+				r.violation = true
+			}
+			r.header = r.header[:0]
+		}
+	}
+	return len(p), nil
+}
+
+func (r *recordShape) complete() bool {
+	if r.format == 'F' {
+		return r.max > 0 && r.total%r.max == 0
+	}
+	return !r.violation && r.need == 0 && len(r.header) == 0
+}
+
 type countingReader struct {
 	r io.Reader
 	n int64
@@ -178,11 +224,28 @@ func (s *Service) StageOFTPEnvelopedFile(ctx context.Context, scope store.Scope,
 			} else {
 				original, err = secure.OpenCMSCompressed(tee)
 			}
+			var shape *recordShape
 			if err == nil {
-				n, err = io.Copy(io.MultiWriter(w, digest), io.LimitReader(original, bound+1))
+				// An enveloped F or V file keeps its records inside the
+				// envelope (V with its 2-octet lengths, RFC 5024 §6.5).
+				if b.Format == "F" || b.Format == "V" {
+					shape = &recordShape{format: b.Format[0], max: b.RecordLength}
+				}
+				out := io.MultiWriter(w, digest)
+				if shape != nil {
+					out = io.MultiWriter(w, digest, shape)
+				}
+				n, err = io.Copy(out, io.LimitReader(original, bound+1))
 			}
 			if err == nil && n > bound {
 				err = ErrCapacity
+			}
+			if err == nil && shape != nil && !shape.complete() {
+				// The envelope verified; the records inside it do not fit
+				// the announced format. The partner has finished sending.
+				if err = finish(); err == nil {
+					return nil, ErrOFTPRecords
+				}
 			}
 			if (errors.Is(err, secure.ErrCMSSigned) || errors.Is(err, secure.ErrCMSEnveloped)) && wire.n <= bound {
 				if _, drain := io.Copy(io.Discard, tee); drain == nil && wire.n <= bound && finish() == nil {

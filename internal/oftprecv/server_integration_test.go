@@ -372,14 +372,13 @@ func TestOFTPReceiveCustodyEERPsAndRefusals(t *testing.T) {
 		edit   func(*oftp.SFID)
 		reason int
 	}{
-		"encrypted":                {func(f *oftp.SFID) { f.Security, f.CipherSuite = 1, 4 }, oftp.FileEncryptedRefused},
-		"compressed":               {func(f *oftp.SFID) { f.Compression = 1 }, oftp.FileCompressionRefused},
-		"SHA-1 signed EERP":        {func(f *oftp.SFID) { f.SignedEERP, f.CipherSuite = true, 2 }, oftp.FileCipherSuite},
-		"someone else's":           {func(f *oftp.SFID) { f.Originator = "O0013STRANGER" }, oftp.FileInvalidOrigin},
-		"not for us":               {func(f *oftp.SFID) { f.Destination = "O0013ELSEWHERE" }, oftp.FileInvalidDestination},
-		"compressed fixed records": {func(f *oftp.SFID) { f.Format, f.RecordLength, f.Compression, f.Envelope = 'F', 80, 1, 1 }, oftp.FileFormat},
-		"records over 65535":       {func(f *oftp.SFID) { f.Format, f.RecordLength = 'V', 70000 }, oftp.FileRecordLength},
-		"too big":                  {func(f *oftp.SFID) { f.FileSize = limit/1024 + 2 }, oftp.FileTooBig},
+		"encrypted":          {func(f *oftp.SFID) { f.Security, f.CipherSuite = 1, 4 }, oftp.FileEncryptedRefused},
+		"compressed":         {func(f *oftp.SFID) { f.Compression = 1 }, oftp.FileCompressionRefused},
+		"SHA-1 signed EERP":  {func(f *oftp.SFID) { f.SignedEERP, f.CipherSuite = true, 2 }, oftp.FileCipherSuite},
+		"someone else's":     {func(f *oftp.SFID) { f.Originator = "O0013STRANGER" }, oftp.FileInvalidOrigin},
+		"not for us":         {func(f *oftp.SFID) { f.Destination = "O0013ELSEWHERE" }, oftp.FileInvalidDestination},
+		"records over 65535": {func(f *oftp.SFID) { f.Format, f.RecordLength = 'V', 70000 }, oftp.FileRecordLength},
+		"too big":            {func(f *oftp.SFID) { f.FileSize = limit/1024 + 2 }, oftp.FileTooBig},
 	} {
 		f := virtualFile("REFUSED", "1530450003", false, 0, 10)
 		tc.edit(f)
@@ -915,6 +914,36 @@ func TestOFTPReceiveKeepsFixedAndVariableRecords(t *testing.T) {
 	} else if n, _ := oftp.ParseEFNA(a); n == nil || n.Reason != oftp.FileInvalidRecordCount {
 		t.Fatalf("record count refusal %+v", n)
 	}
+	// A compressed V file: its records travel inside the CMS envelope with
+	// their 2-octet lengths (RFC 5024 §6.5); a broken record structure
+	// inside a valid envelope is refused.
+	envelope := func(content []byte) []byte {
+		layout, err := secure.MeasureCMSCompressed(bytes.NewReader(content))
+		if err != nil {
+			t.Fatal(err)
+		}
+		e, err := io.ReadAll(secure.CMSCompressedReader(bytes.NewReader(content), layout))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	var vform []byte
+	for _, r := range variable[:50] {
+		vform = append(append(vform, byte(len(r)>>8), byte(len(r))), r...)
+	}
+	for _, c := range []struct {
+		name, clock string
+		content     []byte
+		want        byte
+	}{{"PACKEDV.DAT", "1530450015", vform, oftp.CmdEFPA}, {"BROKENV.DAT", "1530450016", vform[:len(vform)-3], oftp.CmdEFNA}} {
+		e := envelope(c.content)
+		f := virtualFile(c.name, c.clock, false, secure.OFTPSuiteAESSHA256, len(e))
+		f.Format, f.RecordLength, f.Compression, f.Envelope = 'V', 200, 1, 1
+		if a := p.transmit(f, e, int64(len(e))); a[0] != c.want {
+			t.Fatalf("%s: %q", c.name, a)
+		}
+	}
 	p.collect()
 	p.release()
 	stored := func(name, clock string) []byte {
@@ -931,7 +960,10 @@ func TestOFTPReceiveKeepsFixedAndVariableRecords(t *testing.T) {
 	if got := stored("VARIABLE.DAT", "1530450012"); !bytes.Equal(got, want) {
 		t.Fatalf("V stored %d octets, want %d", len(got), len(want))
 	}
-	if n := fx.count(t, "oftp_inbound_files"); n != 2 {
-		t.Fatalf("%d files recorded, want 2", n)
+	if got := stored("PACKEDV.DAT", "1530450015"); !bytes.Equal(got, vform) {
+		t.Fatalf("enveloped V stored %d octets, want %d", len(got), len(vform))
+	}
+	if n := fx.count(t, "oftp_inbound_files"); n != 3 {
+		t.Fatalf("%d files recorded, want 3", n)
 	}
 }

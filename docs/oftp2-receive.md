@@ -49,7 +49,12 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
   record data octets (lengths not counted). Unequal fixed records, a record
   over the announced length, an unfinished last record or a wrong count are
   refused after the last octet (EFNA 99 or 10, the text saying which).
-  Restart is offered for U and T files only.
+  Restart is offered for U and T files only. F and V files may also come
+  inside an envelope (compressed, signed or encrypted; migration 127): the
+  unpacked content must already be whole fixed records, or the §6.5
+  sequence of lengths and records, and is kept as it is; EFID then carries
+  no record count, the transmitted file being treated as U. (Stock
+  mendelson announces such files as U anyway.)
 - Compressed files (SFIDCOMP `1` with SFIDENV `1`, profile
   `freightctl-oftp2-receive-tls-cms-zlib-v1`): the virtual file is a CMS
   CompressedData envelope with ZLIB (RFC 5024 §6.4, RFC 3274), in DER or
