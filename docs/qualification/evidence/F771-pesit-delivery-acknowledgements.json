@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F771",
+  "observed_at": "2026-12-17",
+  "base_candidate": "1ed6723",
+  "qualification_claim": false,
+  "scope": "P-PESIT-SEND receipt semantics: a PeSIT delivery's end-to-end acknowledgements from the partner are found by the delivery's transfer number and file name.",
+  "first_failures": [
+    "F770 recorded acknowledgements but nothing connected them to the delivery they were about."
+  ],
+  "contract": "delivery.Service.PeSITAcknowledgements (CLI delivery-acknowledgements) opens the delivery under the caller's read authority, requires a schema-14 definition, and lists pesit_messages in the same tenant and partner scope whose transfer_id equals the definition's transfer number and whose file_name equals the last path segment of its file_name, at most 32, oldest first. The delivery's state and receipt are unchanged.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with 144 migrations; real custody and delivery engine; stock Waarp Gateway 0.18.0 as PeSIT-TLS server with a SENDMESSAGE post-task calling a freightctl PeSIT server in the same tenant. No inference.",
+    "journey": "TestPeSITDeliveryStockWaarpConfirmedCountsRefusalAndCutSession PASS in 10.5 s: the confirmed 2 MiB delivery of in/ledger.bin (transfer 14433877) then had exactly one acknowledgement from WAARPACK, file ledger.bin, type 0, text 'ACK 1 ledger.bin'; the wrong-password refusal, the cut session and its reconciled resume (checkpoint 7) behaved as before.",
+    "log": {
+      "sha256": "b6904d3f2b184a9a16fc7ced5677d0e87b0f29a7eae0082ed3b07203c82ceca6",
+      "bytes": 2154
+    },
+    "unit": "go test ./cmd/freightctl ./internal/delivery",
+    "affected": "go vet ./cmd/freightctl ./internal/delivery ./internal/store; gofmt clean."
+  },
+  "limits": "Matching is by transfer number and file name within the tenant and partner scope; two deliveries reusing one random 24-bit number and file name would list each other's acknowledgements (the requester identity is shown). No delivery state or web view yet; acknowledgements do not change business_acceptance."
+}

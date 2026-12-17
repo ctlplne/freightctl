@@ -4,19 +4,23 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/delivery"
+	"github.com/ctlplne/freightctl/internal/pesitrecv"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 	"github.com/ctlplne/freightctl/internal/store"
 )
@@ -46,7 +50,7 @@ type pesitPeer struct {
 // startPeSITReceiver runs stock Waarp Gateway 0.18.0 as a PeSIT-TLS
 // server (TLS 1.3, its own certificate for waarp.test) with an "inbound"
 // rule for names under in/.
-func startPeSITReceiver(t *testing.T, dir string) *pesitPeer {
+func startPeSITReceiver(t *testing.T, dir string, extra ...func(network string) []string) *pesitPeer {
 	t.Helper()
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Fatal("docker is required for the Waarp peer")
@@ -75,6 +79,9 @@ func startPeSITReceiver(t *testing.T, dir string) *pesitPeer {
 		"-e", "FREIGHTCTL_SERVER_CERT_PEM=" + string(cert), "-e", "FREIGHTCTL_SERVER_KEY_PEM=" + string(key)}
 	if runtime.GOOS != "linux" {
 		args = append(args, "-p", "127.0.0.1::6330")
+	}
+	for _, f := range extra {
+		args = append(args, f(network)...)
 	}
 	if _, err = pesitDocker(append(args, pesitPeerImage)...); err != nil {
 		t.Fatal(err)
@@ -154,10 +161,50 @@ func TestPeSITDeliveryStockWaarpConfirmedCountsRefusalAndCutSession(t *testing.T
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	peer := startPeSITReceiver(t, dir)
+	consumer, scope, token, server := browserAPI(t, 10*time.Minute)
+	// freightctl's own PeSIT server takes Waarp's end-to-end
+	// acknowledgements (its SENDMESSAGE task after each received file).
+	peer := startPeSITReceiver(t, dir, func(network string) []string {
+		host, addHost := "127.0.0.1", "freightctl.test:host-gateway"
+		if runtime.GOOS == "linux" {
+			gw, err := pesitDocker("network", "inspect", "-f", "{{(index .IPAM.Config 0).Gateway}}", network)
+			if err != nil {
+				t.Fatal(err)
+			}
+			host = strings.TrimSpace(string(gw))
+			addHost = "freightctl.test:" + host
+		}
+		s3OpenSSL(t, dir, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-noenc", "-days", "1", "-subj", "/CN=freightctl.test",
+			"-addext", "subjectAltName=DNS:freightctl.test", "-addext", "extendedKeyUsage=serverAuth", "-keyout", "ack.key", "-out", "ack.pem")
+		if err := os.Chmod(filepath.Join(dir, "ack.key"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		tcp, err := net.Listen("tcp", host+":0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		listener, err := secure.NewPeSITListener(tcp, filepath.Join(dir, "ack.pem"), filepath.Join(dir, "ack.key"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv, err := pesitrecv.New(t.Context(), consumer, scope, pesitrecv.Config{Schema: 1, ServerID: "FREIGHTCTL",
+			Partners: []pesitrecv.Partner{{RequesterID: "WAARPACK", Password: secure.Digest([]byte("Ack.4711")), Directory: "/inbound-acks", Messages: true}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		serving, stop := context.WithCancel(context.Background())
+		t.Cleanup(stop)
+		go srv.Serve(serving, listener)
+		ca, err := os.ReadFile(filepath.Join(dir, "ack.pem"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return []string{"--add-host", addHost, "-e", "FREIGHTCTL_ACK_ADDRESS=freightctl.test:" + strconv.Itoa(tcp.Addr().(*net.TCPAddr).Port),
+			"-e", "FREIGHTCTL_ACK_SERVER_ID=FREIGHTCTL", "-e", "FREIGHTCTL_ACK_LOGIN=WAARPACK", "-e", "FREIGHTCTL_ACK_PASSWORD=Ack.4711",
+			"-e", "FREIGHTCTL_ACK_CA_PEM=" + string(ca)}
+	})
 	proxy := startFaultProxy(t, peer.address)
 
-	consumer, scope, token, server := browserAPI(t, 10*time.Minute)
 	consumer.MaxFile, consumer.MaxStored = 32<<20, 256<<20
 	private := t.TempDir()
 	reference := func(name string, value []byte) string {
@@ -300,6 +347,19 @@ func TestPeSITDeliveryStockWaarpConfirmedCountsRefusalAndCutSession(t *testing.T
 		t.Fatalf("Waarp kept %d bytes, want the %d accepted", len(got), len(first))
 	}
 	t.Logf("confirmed: %v", r)
+	// Waarp then acknowledges the file end to end; the acknowledgement is
+	// found by the delivery's transfer number and file name.
+	var acks []store.PeSITMessage
+	for i := 0; i < 60 && len(acks) == 0; i++ {
+		if acks, err = engine.PeSITAcknowledgements(t.Context(), scope, d1.ID); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Second)
+	}
+	if len(acks) != 1 || acks[0].RequesterID != "WAARPACK" || acks[0].TransferID != int64(transferOf(d1).TransferID) || acks[0].FileName != "ledger.bin" || acks[0].FileType != 0 {
+		t.Fatalf("acknowledgements for the delivery: %+v", acks)
+	}
+	t.Logf("acknowledged end to end: %+v", acks[0])
 
 	// 2. A wrong password: refused at connection, nothing sent, ambiguous
 	// with the partner's diagnostic; reconciliation is refused the same way.

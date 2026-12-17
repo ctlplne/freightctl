@@ -89,6 +89,8 @@ func runDelivery(ctx context.Context, command, dsn, token, tenant, partner, stor
 		result, err = service.Create(ctx, scope, key, request)
 	case "delivery-status":
 		result, err = service.Status(ctx, scope, id)
+	case "delivery-acknowledgements":
+		result, err = service.PeSITAcknowledgements(ctx, scope, id)
 	case "delivery-receipt-export":
 		ref := delivery.ReceiptReference{ID: id, Revision: revision, Hash: hash}
 		return writePortableArtifact(ctx, output, "delivery-receipt", func(staged io.Writer) (*delivery.PortableExportReceipt, error) {

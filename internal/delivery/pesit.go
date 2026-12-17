@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"regexp"
+	"strings"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -273,4 +274,29 @@ func (s *Service) observePeSIT(ctx context.Context, scope store.Scope, d *store.
 		return nil, a.err
 	}
 	return pesitReceipt(spec, pesitOutcome{Records: a.result.Articles, SyncPoints: a.result.SyncPoints, Resent: true, ResumedAt: a.result.ResumedAt}, true), nil
+}
+
+// PeSITAcknowledgements lists the messages a partner sent freightctl's
+// PeSIT server about this delivery's transfer: its transfer number and the
+// file's name as the partner files it (the last segment of file_name).
+// They say what the partner's side did with the file; the delivery's own
+// state and receipt are unchanged by them.
+func (s *Service) PeSITAcknowledgements(ctx context.Context, scope store.Scope, id string) ([]store.PeSITMessage, error) {
+	t, _, spec, err := s.begin(ctx, scope, id, false)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if spec.PeSIT == nil {
+		return nil, ErrInput
+	}
+	name := spec.PeSIT.FileName
+	if i := strings.LastIndexByte(name, '/'); i >= 0 {
+		name = name[i+1:]
+	}
+	out, err := t.PeSITMessagesFor(ctx, int64(spec.PeSIT.TransferID), name)
+	if err != nil {
+		return nil, err
+	}
+	return out, t.Tx.Commit(ctx)
 }

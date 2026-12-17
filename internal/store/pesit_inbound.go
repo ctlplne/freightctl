@@ -232,3 +232,28 @@ func (t *Transaction) SavePeSITMessage(ctx context.Context, m *PeSITMessage) (bo
 		t.Scope.Tenant, t.Scope.Partner, t.Actor, m.Key(), evidence, event)
 	return false, err
 }
+
+// PeSITMessagesFor lists recorded messages about one transfer: its
+// number and file name (at most 32, oldest first).
+func (t *Transaction) PeSITMessagesFor(ctx context.Context, transferID int64, fileName string) ([]PeSITMessage, error) {
+	rows, err := t.Tx.Query(ctx, `SELECT m.evidence FROM pesit_messages m JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(m.tenant_id,m.partner_id,m.event_id)
+		WHERE m.evidence->>'transfer_id'=$1 AND m.evidence->>'file_name'=$2 ORDER BY e.happened_at, m.request_key LIMIT 32`,
+		strconv.FormatInt(transferID, 10), fileName)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PeSITMessage
+	for rows.Next() {
+		var raw []byte
+		var m PeSITMessage
+		if err = rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		if json.Unmarshal(raw, &m) != nil {
+			return nil, ErrState
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}

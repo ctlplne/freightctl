@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F771](docs/qualification/evidence/F771-pesit-delivery-acknowledgements.json)
+lists those acknowledgements on the PeSIT delivery they confirm.
+
 [F770](docs/qualification/evidence/F770-pesit-acknowledgement-stock-waarp.json)
 records PeSIT partners' messages, so a partner's "we processed your file"
 note arrives with the transfer it is about and is kept.
