@@ -55,7 +55,7 @@ func oftp2Docker(args ...string) ([]byte, error) {
 	return stdout.Bytes(), nil
 }
 
-func startOFTP2Peer(t *testing.T, dir string, senderSign []byte) *oftp2Peer {
+func startOFTP2Peer(t *testing.T, dir string, senderSign []byte, env ...string) *oftp2Peer {
 	t.Helper()
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Fatal("docker is required for the mendelson peer")
@@ -64,10 +64,14 @@ func startOFTP2Peer(t *testing.T, dir string, senderSign []byte) *oftp2Peer {
 		t.Fatalf("build the stock mendelson peer first: docker build --tag %s scripts/peers/mendelson-oftp2 (%v)", oftp2PeerImage, err)
 	}
 	p := &oftp2Peer{t: t, container: "freightctl-oftp2-recv-" + secure.NewID()[:8]}
-	if _, err := oftp2Docker("run", "-d", "--name", p.container, "--memory", "1g", "--cpus", "1", "--pids-limit", "512",
+	args := []string{"run", "-d", "--name", p.container, "--memory", "1g", "--cpus", "1", "--pids-limit", "512",
 		"--label", "freightctl.purpose=oftp2-interoperability", "-p", "127.0.0.1::6619",
-		"-e", "FREIGHTCTL_ROLE=receive", "-e", "FREIGHTCTL_STATION="+oftp2StationCode, "-e", "FREIGHTCTL_PARTNER="+oftp2PartnerCode,
-		"-e", "FREIGHTCTL_PASSWORD=PARTNER1", "-e", "FREIGHTCTL_TLS_NAME="+oftp2ServerName, "-e", "FREIGHTCTL_WAIT=1800", oftp2PeerImage); err != nil {
+		"-e", "FREIGHTCTL_ROLE=receive", "-e", "FREIGHTCTL_STATION=" + oftp2StationCode, "-e", "FREIGHTCTL_PARTNER=" + oftp2PartnerCode,
+		"-e", "FREIGHTCTL_PASSWORD=PARTNER1", "-e", "FREIGHTCTL_TLS_NAME=" + oftp2ServerName, "-e", "FREIGHTCTL_WAIT=1800"}
+	for _, e := range env {
+		args = append(args, "-e", e)
+	}
+	if _, err := oftp2Docker(append(args, oftp2PeerImage)...); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -154,8 +158,10 @@ func TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession(t *t
 		t.Fatal(err)
 	}
 	// freightctl's own file-signing identity for signed sends.
+	// It also allows key encipherment: it is this station's secure
+	// authentication identity too.
 	s3OpenSSL(t, keys, "req", "-x509", "-newkey", "rsa:3072", "-sha256", "-nodes", "-days", "2", "-subj", "/CN=freightctl-file-signing",
-		"-addext", "keyUsage=critical,digitalSignature", "-addext", "basicConstraints=critical,CA:FALSE", "-keyout", "sender.key", "-outform", "DER", "-out", "sender.der")
+		"-addext", "keyUsage=critical,digitalSignature,keyEncipherment", "-addext", "basicConstraints=critical,CA:FALSE", "-keyout", "sender.key", "-outform", "DER", "-out", "sender.der")
 	s3OpenSSL(t, keys, "pkcs8", "-topk8", "-nocrypt", "-in", "sender.key", "-outform", "DER", "-out", "sender.p8")
 	senderDER, err := os.ReadFile(filepath.Join(keys, "sender.der"))
 	if err != nil {
@@ -569,6 +575,51 @@ func TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession(t *t
 		}
 		t.Logf("%s: %d octets sent in a %v-octet sealed CMS EnvelopedData; mendelson decrypted it and holds the original once", tc.name, len(tc.data), r["encrypted_size_bytes"])
 	}
+
+	// 3f. Secure authentication (SSIDAUTH Y, RFC 5024 §4.2.4) with a second
+	// stock mendelson station that requires it: each side opens a random
+	// challenge sealed to its own certificate (freightctl's authentication
+	// certificate, mendelson's station certificate) before any file.
+	authPeer := startOFTP2Peer(t, dir, senderDER, "FREIGHTCTL_SESSION_AUTH=1")
+	authCARef, authEERPRef := reference("oftp-auth-ca.pem", authPeer.caPEM), reference("oftp-auth-eerp.der", authPeer.signDER)
+	provingContract := contract
+	provingContract.AuthenticatedBy = secure.Digest(senderDER)
+	proven := bytes.Repeat([]byte("INVRPT;5005;2026-12-04;WAREHOUSE-7;PART-0815;1200;PCS\r\n"), 20000)
+	authRequest := func(c store.OFTP2ReceiverContract, dataset string) *delivery.OFTP2Request {
+		return request(authPeer.address, func(r *delivery.OFTP2Request) {
+			r.Destination.CAFile, r.Destination.CASHA256 = authCARef, secure.Digest(authPeer.caPEM)
+			r.EERPCertificate, r.EERPPin, r.Dataset, r.ReceiverContract = authEERPRef, secure.Digest(authPeer.signDER), dataset, c
+			if c.AuthenticatedBy != "" {
+				r.AuthenticationCertificate, r.AuthenticationKey = senderCertRef, senderKeyRef
+			}
+		})
+	}
+	d3f := create(proven, authRequest(provingContract, "PROVEN.CSV"))
+	approve(d3f)
+	if worked, err = engine.Work(t.Context(), scope, d3f.ID); err != nil || worked.State != "ambiguous" || code(worked) != "oftp2_eerp_pending" {
+		t.Fatalf("authenticated send: %+v %v", worked, err)
+	}
+	settled, _ = settle(d3f)
+	if r = receiptOf(settled); r["sha256"] != secure.Digest(proven) || r["file_hash"] != secure.Digest(proven) {
+		t.Fatalf("authenticated receipt: %s", settled.Observation)
+	}
+	if copies, _ := authPeer.held(proven); copies != 1 {
+		t.Fatalf("the authenticating mendelson holds %d copies", copies)
+	}
+	authLog, _ := oftp2Docker("exec", authPeer.container, "sh", "-c", "grep -ih 'authentic\\|challenge\\|AUCH\\|AURP' /opt/oftp2/log/*/oftp2.log | head -20")
+	t.Logf("mendelson on secure authentication:\n%s", authLog)
+	// The same station without secure authentication is turned away
+	// (ESID 12) before any file: nothing is held and nothing succeeds.
+	unproven := []byte("INVRPT;5006;2026-12-04;WAREHOUSE-7;PART-4711;10;PCS\r\n")
+	d3g := create(unproven, authRequest(contract, "UNPROVEN.CSV"))
+	approve(d3g)
+	if worked, err = engine.Work(t.Context(), scope, d3g.ID); err != nil || worked.State == "succeeded" {
+		t.Fatalf("unauthenticated send: %+v %v", worked, err)
+	}
+	if copies, _ := authPeer.held(unproven); copies != 0 {
+		t.Fatalf("the authenticating mendelson holds %d copies of an unauthenticated file", copies)
+	}
+	t.Logf("secure authentication: %d octets delivered after both stations proved their keys; without it: %s %s", len(proven), worked.State, worked.Observation)
 
 	// 3d. Signed with a key mendelson was never given: it cannot verify the
 	// signature and answers with a negative end-to-end response (NERP),

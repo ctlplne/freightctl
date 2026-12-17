@@ -67,6 +67,12 @@ type Config struct {
 	// Restart offers to continue an interrupted unstructured or text file
 	// from the whole 1K blocks already held (SSIDREST Y).
 	Restart bool `json:"restart,omitempty"`
+	// SecureAuthentication requires OFTP2 secure authentication (SSIDAUTH
+	// Y, RFC 5024 §4.2.4) on every session: this station answers the
+	// partner's challenge with its EERP key (the EERP certificate must
+	// allow key encipherment), and challenges the partner with its pinned
+	// signing certificate, which is then required.
+	SecureAuthentication bool `json:"secure_authentication,omitempty"`
 }
 
 type Server struct {
@@ -95,7 +101,8 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 		cfg.BufferSize != 0 && (cfg.BufferSize < oftp.MinExchangeBuffer || cfg.BufferSize > oftp.MaxExchangeBuffer) ||
 		cfg.Credit < 0 || cfg.Credit > 999 || cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 8 ||
 		service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 ||
-		(cfg.PartnerSigningCert == "") != (cfg.PartnerSigningPin == "") || cfg.PartnerSigningPin != "" && !pinPattern.MatchString(cfg.PartnerSigningPin) {
+		(cfg.PartnerSigningCert == "") != (cfg.PartnerSigningPin == "") || cfg.PartnerSigningPin != "" && !pinPattern.MatchString(cfg.PartnerSigningPin) ||
+		cfg.SecureAuthentication && cfg.PartnerSigningPin == "" {
 		return nil, ErrConfiguration
 	}
 	refs := []string{cfg.StationPassword, cfg.EERPCert, cfg.EERPKey}
@@ -194,8 +201,55 @@ func (s *Server) Session(ctx context.Context, conn net.Conn) error {
 		PartnerPassword: func(offered []byte) bool { return secure.EqualDigest(secure.Digest(offered), s.cfg.PartnerPassword) },
 		BufferSize:      s.cfg.BufferSize, Credit: s.cfg.Credit, Timeout: s.Timeout, Restart: s.cfg.Restart,
 	}
+	if s.cfg.SecureAuthentication {
+		// Both certificates and the key are read for every session, so a
+		// changed file is caught before anyone is authenticated.
+		ownCert, err := secure.ReadOFTPCertificate(s.cfg.EERPCert, s.cfg.EERPPin)
+		if err != nil {
+			return err
+		}
+		partnerCert, err := secure.ReadOFTPCertificate(s.cfg.PartnerSigningCert, s.cfg.PartnerSigningPin)
+		if err != nil {
+			return err
+		}
+		key, err := secure.ReadSecret(s.cfg.EERPKey, secure.MaxAS2PrivateKey)
+		if err != nil {
+			return err
+		}
+		defer key.Close()
+		auth, err := secure.NewOFTPSessionAuth(ownCert, key, s.cfg.EERPPin, partnerCert, s.cfg.PartnerSigningPin, s.now())
+		if err != nil {
+			return err
+		}
+		cfg.Auth = loggedAuth{auth: auth, partner: s.cfg.PartnerCode}
+	}
 	defer clear(cfg.OwnPassword)
 	return oftp.Serve(ctx, conn, cfg, &receiver{s: s})
+}
+
+// loggedAuth records each step of secure authentication in the server log:
+// the partner proving its key, and this station answering its challenge.
+type loggedAuth struct {
+	auth    *secure.OFTPSessionAuth
+	partner string
+}
+
+func (l loggedAuth) Challenge() ([]byte, func([]byte) bool, error) {
+	challenge, check, err := l.auth.Challenge()
+	if err != nil {
+		return nil, nil, err
+	}
+	return challenge, func(response []byte) bool {
+		ok := check(response)
+		log.Printf("OFTP2 secure authentication: %s answered this station's %d-octet challenge correctly: %v", l.partner, len(challenge), ok)
+		return ok
+	}, nil
+}
+
+func (l loggedAuth) Answer(challenge []byte) ([]byte, error) {
+	plain, err := l.auth.Answer(challenge)
+	log.Printf("OFTP2 secure authentication: opened %s's %d-octet challenge with this station's key: %v", l.partner, len(challenge), err == nil)
+	return plain, err
 }
 
 type receiver struct{ s *Server }

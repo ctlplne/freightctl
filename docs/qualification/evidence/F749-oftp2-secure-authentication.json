@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "F749",
+  "observed_at": "2026-12-17",
+  "base_candidate": "35cee20",
+  "qualification_claim": false,
+  "scope": "OFTP2 secure authentication (SSIDAUTH Y, RFC 5024 §4.2.4, §5.3.17-18, read verbatim) in both roles (P-OFTP2-SEND, P-OFTP2-RECEIVE). internal/oftp gains SECD/AUCH/AURP encodings, the initiator and responder exchanges and an Authenticator seam; internal/crypto OFTPSessionAuth seals 20 fresh random octets to the partner's pinned certificate (CMS EnvelopedData, AES-256-CBC), opens 3DES or AES challenges with this station's key and compares answers in constant time. Receive: serve-oftp2 config secure_authentication (own EERP identity, partner signing certificate). Send: receiver contract authenticated_by_certificate_sha256 with authentication certificate and key references (migration 131), the partner challenged with its pinned EERP certificate; web approvals show it.",
+  "first_failures": [
+    "The responder's read does not turn a partner ESID into an error, so an initiator's ESID 12 during authentication was misread as a malformed AURP (ESID 02); authentication now reads through a helper that ends with the partner's ESID reason (unit test).",
+    "Mendelson does not log the challenge exchange at its default level; freightctl's receiver now logs each step, and the run was repeated to capture it."
+  ],
+  "contract": "Both SSIDs must say SSIDAUTH Y (otherwise ESID 12 before any file). Initiator: SECD; responder: AUCH (2-octet length + CMS EnvelopedData of 20 random octets to the initiator's certificate); initiator: AURP (the 20 octets); responder: SECD; initiator: AUCH; responder: AURP. A wrong answer ends the session with ESID 11; a challenge that cannot be opened with ESID 12. Certificates must be current, pinned and allow key encipherment; keys are read per session into protected buffers and closed after it.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 131 migrations; stock mendelson opensource OFTP2 1.1b53 (partner.sessionauth=1) in task-owned containers over TLS 1.3. No inference.",
+    "journey": "Receive (mendelson calls freightctl): TestOFTPReceiveFromStockMendelsonWithSignedEERPs PASS in 525.5 s; freightctl logged 'O0013PARTNER answered this station's 570-octet challenge correctly: true' and 'opened O0013PARTNER's 565-octet challenge with this station's key: true', then accepted AUTHENTICATED.CSV and mendelson verified the signed EERP; a mendelson without session authentication was ended with ESID 12 on every attempt and nothing was accepted. Send (freightctl calls mendelson): TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession PASS in 104.2 s with step 3f: a second stock mendelson requiring session authentication received 1,100,000 octets after the exchange (its signed EERP proved the delivery); the same station without authentication in the contract got nothing (delivery ambiguous, 0 octets sent).",
+    "log": {
+      "sha256": "6d5eb9522a0b3ce2031a8a8a90e18ec2645267fb72e62c8cbab53faf9c0b6981",
+      "bytes": 35472
+    },
+    "send_log": {
+      "sha256": "1683d6369434ccbca5101de0f82a205798de1e389e9ed5e99dd93af845a86fa8",
+      "bytes": 7178
+    },
+    "unit": "internal/oftp TestSecureAuthenticationBothWays (both ways passing; lying initiator or responder ESID 11 on both sides; wrong key or one-sided requirement ESID 12; exact AUCH/AURP lengths). internal/crypto TestOFTPSessionAuthProvesKeyPossession (fresh challenges, partner answers, stranger cannot, wrong or short answers fail, 3DES challenge opened, signing-only partner certificate and mismatched key refused). internal/delivery TestOFTP2AuthenticationRequest. web approvals test.",
+    "affected": "gofmt and go vet clean; internal/oftp, internal/crypto, internal/delivery unit tests and the in-process OFTP2 receive tests pass; store migration tests pass with migration 131; web typecheck, 342 tests and build pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "The partner's authentication certificate is its EERP certificate on send and its signing certificate on receive (mendelson uses one station key for all); a separate partner authentication certificate is not configurable. Mendelson's own log does not show the exchange; the proof is freightctl's log, the byte counts and ESID 12 refusals. No publication, deployment or inference."
+}

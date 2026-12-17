@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F749](docs/qualification/evidence/F749-oftp2-secure-authentication.json)
+makes both OFTP2 stations prove who they are before any file moves: each
+opens a note sealed to its own certificate and reads it back.
+
 [F748](docs/qualification/evidence/F748-oftp2-send-encrypted.json) locks
 the parcel in a box only the partner can open, once, and keeps that box: an
 OFTP2 file can now leave encrypted (and signed and compressed inside), and a

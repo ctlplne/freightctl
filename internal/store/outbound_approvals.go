@@ -320,6 +320,10 @@ type OFTP2ReceiverContract struct {
 	// each file is encrypted to (CMS EnvelopedData, RFC 5024 §6.3); the
 	// receiver decrypts it with that certificate's key.
 	EncryptedTo string `json:"encrypted_to_certificate_sha256,omitempty"`
+	// AuthenticatedBy, when present, is the SHA-256 of the certificate
+	// this station proves it holds in OFTP2 secure authentication
+	// (SSIDAUTH Y); the partner is challenged with its EERP certificate.
+	AuthenticatedBy string `json:"authenticated_by_certificate_sha256,omitempty"`
 }
 
 // OutboundOFTP2Effect is what a reviewer approves for an OFTP2 send: the

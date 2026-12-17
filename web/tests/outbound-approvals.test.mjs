@@ -970,6 +970,20 @@ test("OFTP2 review decodes one exact virtual file and refuses weaker responses",
   both.effect.oftp2.receiver_contract.signed_by_certificate_sha256 =
     both.effect.oftp2.eerp_certificate_sha256;
   assert.throws(() => asDispatchDefinition(both));
+  // Secure authentication: this station's certificate pin, shown; the
+  // partner's EERP pin is refused as this station's.
+  const proving = oftp2();
+  proving.effect.oftp2.receiver_contract.authenticated_by_certificate_sha256 =
+    "c".repeat(63) + "d";
+  assert.deepEqual(asDispatchDefinition(proving), proving);
+  assert.ok(
+    renderToStaticMarkup(
+      createElement(DispatchDetails, { d: asDispatchDefinition(proving) }),
+    ).includes("OFTP2 secure"),
+  );
+  proving.effect.oftp2.receiver_contract.authenticated_by_certificate_sha256 =
+    proving.effect.oftp2.eerp_certificate_sha256;
+  assert.throws(() => asDispatchDefinition(proving));
   // Encrypted to the partner's certificate (AES suites only), shown with
   // its pin; a CA pin or a 3DES suite is refused.
   const sealed = oftp2();

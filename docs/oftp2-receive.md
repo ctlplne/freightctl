@@ -29,8 +29,18 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
   (SSID mode `R`); a partner that only wants to receive is refused.
 - One partner per listener: its SSID code must be the configured one and
   its password's SHA-256 must equal the configured pin (compared in
-  constant time). Secure authentication (SSIDAUTH, the challenge exchange
-  with certificates) is refused with ESID 12; TLS protects the session.
+  constant time). TLS protects the session.
+- Secure authentication (SSIDAUTH `Y`, RFC 5024 §4.2.4) with
+  `"secure_authentication": true`: both stations must require it (a
+  partner that does not is ended with ESID 12 before any file). After the
+  SSIDs the partner sends SECD; freightctl challenges it with 20 random
+  octets sealed (CMS EnvelopedData, AES-256) to the pinned partner signing
+  certificate, which is then required, and the partner must read them back
+  in its AURP (ESID 11 otherwise). Then freightctl sends SECD and opens the
+  partner's challenge with its EERP key (the EERP certificate must allow
+  key encipherment; 3DES or AES-256 challenges). Like each side posting the
+  other a note in a box only the real addressee can open, and asking for it
+  to be read back. Each step is written to the server log.
 - Buffer size and credit are the smaller of what each side offers
   (defaults 4096 octets and 64 buffers). OFTP buffer compression
   (repeated-octet runs) is decoded when the partner asks for it.
@@ -133,7 +143,8 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
 | Situation | Answer | Partner's station |
 | --- | --- | --- |
 | Wrong code, wrong password | ESID 03 or 04, session ends | Records a failed connection |
-| Partner wants to receive only, OFTP 1.x, secure authentication | ESID 10 or 12 | Records a failed connection |
+| Partner wants to receive only, OFTP 1.x, or secure authentication on one side only | ESID 10 or 12 | Records a failed connection |
+| Wrong answer to this station's authentication challenge | ESID 11 | Records a failed connection |
 | File for another station, from another originator | SFNA 02 or 03 | Records a refused file |
 | Records over 65535 octets; encrypted without `accept_encrypted_files`, signed without a pinned partner certificate, enveloped without a file service, or a file service without a CMS envelope | SFNA 04, 05, 16, 19 or 18 | Records a refused file |
 | Signed file whose signature does not verify with the pinned certificate | EFNA 99 after the last octet | Records a failed file |
@@ -243,7 +254,8 @@ secret values.
   "max_concurrent": 2,
   "partner_signing_certificate_reference": "/etc/freightctl/oftp-partner-sign.der",
   "partner_signing_certificate_sha256": "<sha256 of that certificate file>",
-  "accept_encrypted_files": true
+  "accept_encrypted_files": true,
+  "secure_authentication": true
 }
 ```
 
@@ -303,11 +315,11 @@ path.
 ## Not yet
 
 - Receiving through a clearing centre (files whose originator is not the
-  calling station), NERPs, and acting as speaker in a responder session.
+  calling station), and sending files back while the partner is connected.
   Sending is [OFTP2 delivery](oftp2-delivery.md).
-- File services: CMS encryption, signed files, zlib file compression,
-  record formats F and V, restart from an offset.
-- Secure authentication (SSIDAUTH), OFTP over plain TCP or X.25/ISDN, more
+- Restart for compressed, signed, encrypted or F and V files (plain U and T
+  files restart).
+- OFTP over plain TCP or X.25/ISDN, more
   than one partner per listener, listeners on non-loopback addresses.
 - A commercial or Odette-certified OFTP2 station as the partner, and an
   observed Linux CI run of the mendelson journey.

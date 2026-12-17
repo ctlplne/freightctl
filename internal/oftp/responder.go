@@ -62,6 +62,9 @@ type ResponderConfig struct {
 	// partner offers it too; transfers that implement Restartable decide
 	// where (RFC 5024 §1.5.4, §4.3.3).
 	Restart bool
+	// Auth, when set, requires secure authentication (SSIDAUTH Y); the
+	// partner must require it too.
+	Auth Authenticator
 }
 
 // Restartable is a Transfer that can continue an interrupted virtual
@@ -182,20 +185,24 @@ func (s *responder) startSession() error {
 	if peer.Mode == 'R' {
 		return s.abort(ReasonModeIncompatible, "this station only receives files")
 	}
-	if peer.Auth {
-		return s.abort(ReasonAuthIncompatible, "secure authentication is not offered")
+	if peer.Auth != (s.cfg.Auth != nil) {
+		return s.abort(ReasonAuthIncompatible, "secure authentication requirements differ")
 	}
 	s.buffer = min(peer.BufferSize, s.cfg.BufferSize)
 	s.credit = min(peer.Credit, s.cfg.Credit)
 	s.compress = peer.Compression
 	s.restart = s.cfg.Restart && peer.Restart
 	own, err := (&SSID{Level: 5, Code: s.cfg.OwnCode, Password: s.cfg.OwnPassword, BufferSize: s.buffer, Mode: 'R',
-		Compression: s.compress, Restart: s.restart, Credit: s.credit}).Marshal()
+		Compression: s.compress, Restart: s.restart, Credit: s.credit, Auth: s.cfg.Auth != nil}).Marshal()
 	if err != nil {
 		return err
 	}
-	defer clear(own)
-	return s.send(own)
+	err = s.send(own)
+	clear(own)
+	if err != nil || s.cfg.Auth == nil {
+		return err
+	}
+	return responderAuthenticate(authSide{auth: s.cfg.Auth, send: s.send, read: s.read, abort: s.abort})
 }
 
 // listen is the listener role. solicited reports that this side asked

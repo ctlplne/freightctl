@@ -87,6 +87,7 @@ export interface OFTP2ReviewEffect {
     // freightctl signs each file with this certificate (CMS SignedData).
     signed_by_certificate_sha256?: string;
     encrypted_to_certificate_sha256?: string;
+    authenticated_by_certificate_sha256?: string;
   };
 }
 export interface AS4ReviewEffect {
@@ -1939,6 +1940,18 @@ function oftp2Effect(o: Record<string, unknown>): DispatchEffect {
     c.signed_by_certificate_sha256 === undefined
       ? undefined
       : hash(c, "signed_by_certificate_sha256");
+  // Secure authentication names the certificate this station proves.
+  const authenticatedBy =
+    c.authenticated_by_certificate_sha256 === undefined
+      ? undefined
+      : hash(c, "authenticated_by_certificate_sha256");
+  if (
+    authenticatedBy !== undefined &&
+    (authenticatedBy === hash(m, "eerp_certificate_sha256") ||
+      authenticatedBy === hash(m, "ca_sha256") ||
+      authenticatedBy === c.encrypted_to_certificate_sha256)
+  )
+    bad();
   // An encrypted send names the partner certificate files are sealed to.
   const encryptedTo =
     c.encrypted_to_certificate_sha256 === undefined
@@ -1952,6 +1965,9 @@ function oftp2Effect(o: Record<string, unknown>): DispatchEffect {
     "payload",
     ...(signedBy === undefined ? [] : ["signed_by_certificate_sha256"]),
     ...(encryptedTo === undefined ? [] : ["encrypted_to_certificate_sha256"]),
+    ...(authenticatedBy === undefined
+      ? []
+      : ["authenticated_by_certificate_sha256"]),
   ]);
   if (
     signedBy !== undefined &&
@@ -2049,6 +2065,9 @@ function oftp2Effect(o: Record<string, unknown>): DispatchEffect {
           c.payload === "cms-zlib-decompressed-exact-octets"
             ? "cms-zlib-decompressed-exact-octets"
             : "unstructured-exact-octets",
+        ...(authenticatedBy === undefined
+          ? {}
+          : { authenticated_by_certificate_sha256: authenticatedBy }),
         ...(encryptedTo === undefined
           ? {}
           : { encrypted_to_certificate_sha256: encryptedTo }),

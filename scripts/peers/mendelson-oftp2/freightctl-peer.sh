@@ -21,7 +21,8 @@
 # files; the station then publishes /out/partner-sign.der and
 # /out/signing-ready and waits for /work/go), FREIGHTCTL_ENCRYPT (0|1:
 # encrypt files to the certificate in eerp.der with FREIGHTCTL_CIPHER),
-# FREIGHTCTL_RECORD_FORMAT (U|T|F|V) and FREIGHTCTL_RECORD_LENGTH (the
+# FREIGHTCTL_SESSION_AUTH (0|1: require OFTP2 secure authentication with
+# freightctl, partner.sessionauth), FREIGHTCTL_RECORD_FORMAT (U|T|F|V) and FREIGHTCTL_RECORD_LENGTH (the
 # record length for F, the longest record for V), FREIGHTCTL_WAIT seconds.
 # Receive role: optional /work/sender-sign.der (freightctl's file-signing
 # certificate, trusted for signed files), FREIGHTCTL_ROLE=receive, FREIGHTCTL_STATION,
@@ -46,6 +47,8 @@ COMPRESS=${FREIGHTCTL_COMPRESS:-0}
 case $COMPRESS in 0|1) ;; *) echo "FREIGHTCTL_COMPRESS must be 0 or 1" >&2; exit 2 ;; esac
 SIGN=${FREIGHTCTL_SIGN:-0}
 case $SIGN in 0|1) ;; *) echo "FREIGHTCTL_SIGN must be 0 or 1" >&2; exit 2 ;; esac
+SESSIONAUTH=${FREIGHTCTL_SESSION_AUTH:-0}
+case $SESSIONAUTH in 0|1) ;; *) echo "FREIGHTCTL_SESSION_AUTH must be 0 or 1" >&2; exit 2 ;; esac
 RECFMT=${FREIGHTCTL_RECORD_FORMAT:-U}
 RECLEN=${FREIGHTCTL_RECORD_LENGTH:-0}
 case $RECFMT in U|T|F|V) ;; *) echo "FREIGHTCTL_RECORD_FORMAT must be U, T, F or V" >&2; exit 2 ;; esac
@@ -124,7 +127,7 @@ if [ "$ROLE" = receive ]; then
   # key. Its TLS listener speaks TLS 1.3 only.
   sql config <<EOF
 UPDATE partner SET oftpid='$FREIGHTCTL_PARTNER',name='partner' WHERE id=1
-UPDATE partner SET oftpid='$FREIGHTCTL_STATION',name='freightctl',host='freightctl.invalid',port=1,enabledprotocols='TLSv1.3',signoutbound=0,compressoutbound=0,encryptoutbound=0,requestsignedeerp=0,usepassword=1,password='$FREIGHTCTL_PASSWORD',connectionmode=1,connectionpollminutes=10000 WHERE id=0
+UPDATE partner SET oftpid='$FREIGHTCTL_STATION',name='freightctl',host='freightctl.invalid',port=1,enabledprotocols='TLSv1.3',signoutbound=0,compressoutbound=0,encryptoutbound=0,requestsignedeerp=0,usepassword=1,password='$FREIGHTCTL_PASSWORD',sessionauth=$SESSIONAUTH,connectionmode=1,connectionpollminutes=10000 WHERE id=0
 UPDATE certificates SET fingerprintsha1='$LOCAL_FP' WHERE partnerid=1
 $SENDER_SQL
 UPDATE portlistener SET enabledprotocols='TLSv1.3' WHERE id=3
@@ -165,7 +168,7 @@ INSERT INTO outboundpoll(id,receiverid,subdir,virtualfilename,pollinterval,recor
 done
 sql config <<EOF
 UPDATE partner SET oftpid='$FREIGHTCTL_PARTNER',name='partner' WHERE id=1
-UPDATE partner SET oftpid='$FREIGHTCTL_STATION',name='freightctl',host='$FREIGHTCTL_ADDRESS',port=$FREIGHTCTL_PORT,enabledprotocols='TLSv1.3',signoutbound=$SIGN,compressoutbound=$COMPRESS,encryptoutbound=$ENCRYPT,requestsignedeerp=1,usepassword=1,password='$FREIGHTCTL_PASSWORD',cipher='$CIPHER',signalg='$SIGNALG',connectionmode=1 WHERE id=0
+UPDATE partner SET oftpid='$FREIGHTCTL_STATION',name='freightctl',host='$FREIGHTCTL_ADDRESS',port=$FREIGHTCTL_PORT,enabledprotocols='TLSv1.3',signoutbound=$SIGN,compressoutbound=$COMPRESS,encryptoutbound=$ENCRYPT,requestsignedeerp=1,usepassword=1,password='$FREIGHTCTL_PASSWORD',sessionauth=$SESSIONAUTH,cipher='$CIPHER',signalg='$SIGNALG',connectionmode=1 WHERE id=0
 UPDATE certificates SET fingerprintsha1='$FREIGHTCTL_FP' WHERE partnerid=0
 UPDATE certificates SET fingerprintsha1='$LOCAL_FP' WHERE partnerid=1
 DELETE FROM outboundpoll$polls

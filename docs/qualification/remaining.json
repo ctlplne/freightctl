@@ -1319,7 +1319,8 @@
         "docs/qualification/evidence/F745-oftp2-receive-records.json",
         "docs/qualification/evidence/F746-oftp2-receive-layered.json",
         "docs/qualification/evidence/F747-oftp2-send-signed-compressed.json",
-        "docs/qualification/evidence/F748-oftp2-send-encrypted.json"
+        "docs/qualification/evidence/F748-oftp2-send-encrypted.json",
+        "docs/qualification/evidence/F749-oftp2-secure-authentication.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1563,7 +1564,8 @@
         "F745 receives OFTP2 F and V record files without file services: records kept (F back to back, V in the RFC 5024 §6.5 length-prefixed form), exact record counts checked (migration 126). Stock mendelson's F file arrived exactly; its V file announced 0 records for one record and was refused with EFNA 10 (§5.3.8 requires the exact count). Enveloped F/V, F/V restart and sending F/V remain.",
         "F746 receives OFTP2 files with layered file services (sign, compress, encrypt in RFC 5024 §6.1 order, opened outermost first; migration 128). Stock mendelson's signed+compressed, signed+encrypted, signed+compressed+encrypted and compressed+encrypted files all arrived exactly with verified signed EERPs. Sending layered or encrypted files remains.",
         "F747 sends OFTP2 files both signed and compressed (signed first, RFC 5024 §6.1; migration 129); stock mendelson uncompressed, verified the signature and kept the exact octets once. Encrypted sending remains.",
-        "F748 sends OFTP2 files encrypted to the partner's pinned certificate (CMS EnvelopedData, AES-256-CBC, RSA PKCS#1 v1.5), alone or around signing and compression, sealed once per delivery as a custody object (migration 130) so every attempt sends the same octets; stock mendelson decrypted both, verifying the inner signature for the three-layer file. OFTP2 record formats T/F/V and SSIDAUTH on send remain."
+        "F748 sends OFTP2 files encrypted to the partner's pinned certificate (CMS EnvelopedData, AES-256-CBC, RSA PKCS#1 v1.5), alone or around signing and compression, sealed once per delivery as a custody object (migration 130) so every attempt sends the same octets; stock mendelson decrypted both, verifying the inner signature for the three-layer file. OFTP2 record formats T/F/V and SSIDAUTH on send remain.",
+        "F749 adds OFTP2 secure authentication (SSIDAUTH, AUCH/AURP with CMS-sealed 20-octet challenges) in both roles; stock mendelson requiring it delivered to freightctl and received from freightctl, and one-sided requirements end with ESID 12. Plain TCP, more than one partner per listener, F/V/T sending and clearing-centre routing remain."
       ],
       "current_item": {
         "id": "F425",

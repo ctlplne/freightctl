@@ -483,6 +483,38 @@ func TestOFTPReceiveFromStockMendelsonWithSignedEERPs(t *testing.T) {
 	}
 	accepted = len(records())
 
+	// Secure authentication (SSIDAUTH Y, RFC 5024 §4.2.4): mendelson and
+	// freightctl each open a random challenge sealed to their own
+	// certificate. Then a mendelson that does not require it is turned
+	// away (ESID 12) before any file.
+	if os.Getenv("FREIGHTCTL_OFTP2_AUTH") != "skip" {
+		before := len(records())
+		authPort, serveAuth := signedListener()
+		var authCfg oftprecv.Config
+		r = runMendelsonSigned(t, ctx, network, addHost, authPort, map[string]string{"FREIGHTCTL_PASSWORD": password, "FREIGHTCTL_CIPHER": "aes256-cbc",
+			"FREIGHTCTL_SIGNALG": "sha-256", "FREIGHTCTL_SESSION_AUTH": "1"}, inputs, map[string][]byte{"AUTHENTICATED.CSV": edi}, func(certificate []byte) {
+			authCfg = pinned(certificate)
+			authCfg.SecureAuthentication = true
+			serveAuth(authCfg)
+		})
+		t.Logf("secure authentication run, mendelson transfer log:\n%s", tail(r.transfers, 30))
+		if len(records())-before != 1 || !strings.Contains(r.transfers, "Outbound transfer file deleted") {
+			t.Fatalf("secure authentication run: %d files accepted\n%s\n%s", len(records())-before, tail(r.transfers, 40), tail(r.console, 40))
+		}
+		plainPort, servePlain := signedListener()
+		r = runMendelsonSigned(t, ctx, network, addHost, plainPort, map[string]string{"FREIGHTCTL_PASSWORD": password, "FREIGHTCTL_CIPHER": "aes256-cbc",
+			"FREIGHTCTL_SIGNALG": "sha-256", "FREIGHTCTL_WAIT": "60"}, inputs, map[string][]byte{"UNAUTHENTICATED.CSV": edi}, func(certificate []byte) {
+			cfg := pinned(certificate)
+			cfg.SecureAuthentication = true
+			servePlain(cfg)
+		})
+		t.Logf("without secure authentication, mendelson transfer log:\n%s", tail(r.transfers, 20))
+		if len(records())-before != 1 || strings.Contains(r.transfers, "Outbound transfer file deleted") {
+			t.Fatalf("a session without secure authentication got a file in:\n%s", r.transfers)
+		}
+	}
+	accepted = len(records())
+
 	// A file encrypted to another certificate cannot be decrypted: refused
 	// after full receipt, nothing published.
 	stranger := newIdentity(t, dir, "stranger-station")

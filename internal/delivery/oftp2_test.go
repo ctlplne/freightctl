@@ -405,3 +405,39 @@ func TestOFTP2EncryptedRequestAndReceipt(t *testing.T) {
 		t.Fatalf("receipt %v", receipt)
 	}
 }
+
+// Secure authentication names this station's certificate pin with its
+// certificate and key references, distinct from the partner's.
+func TestOFTP2AuthenticationRequest(t *testing.T) {
+	source := store.File{ID: "4b0a8c55-0000-4000-8000-000000000004", Size: 10, SHA256: strings.Repeat("e", 64)}
+	proving := func() *Definition {
+		spec := oftp2Spec(t, source)
+		spec.OFTP2.ReceiverContract.AuthenticatedBy = strings.Repeat("d", 64)
+		spec.OFTP2.AuthenticationCertificate, spec.OFTP2.AuthenticationKey = "/private/auth.der", "/private/auth.p8"
+		return spec
+	}
+	if !proving().OFTP2.Valid(source) {
+		t.Fatal("an authenticating request is refused")
+	}
+	shared := proving()
+	shared.OFTP2.ReceiverContract.SignedBy = shared.OFTP2.ReceiverContract.AuthenticatedBy
+	shared.OFTP2.FileSigningCertificate, shared.OFTP2.FileSigningKey = shared.OFTP2.AuthenticationCertificate, shared.OFTP2.AuthenticationKey
+	if !shared.OFTP2.Valid(source) {
+		t.Fatal("the signing identity cannot also authenticate")
+	}
+	for name, change := range map[string]func(*OFTP2Definition){
+		"no key":          func(d *OFTP2Definition) { d.AuthenticationKey = "" },
+		"no pin":          func(d *OFTP2Definition) { d.ReceiverContract.AuthenticatedBy = "" },
+		"partner's pin":   func(d *OFTP2Definition) { d.ReceiverContract.AuthenticatedBy = d.EERPPin },
+		"CA pin":          func(d *OFTP2Definition) { d.ReceiverContract.AuthenticatedBy = d.Destination.CASHA256 },
+		"EERP reference":  func(d *OFTP2Definition) { d.AuthenticationCertificate = d.EERPCertificate },
+		"same reference":  func(d *OFTP2Definition) { d.AuthenticationKey = d.AuthenticationCertificate },
+		"password as key": func(d *OFTP2Definition) { d.AuthenticationKey = d.StationPassword },
+	} {
+		spec := proving()
+		change(spec.OFTP2)
+		if spec.OFTP2.Valid(source) {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

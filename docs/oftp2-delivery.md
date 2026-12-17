@@ -106,6 +106,17 @@ Create it with `freightctl delivery-create --request-file <file>`.
   the signed envelope then compressed, the order RFC 5024 §6.1 fixes: seal
   the letter, then vacuum-pack it. The SFID says both (SFIDSEC 02,
   SFIDCOMP 1) and the transmitted file is the compressed envelope.
+- `receiver_contract.authenticated_by_certificate_sha256` (optional) makes
+  every session use OFTP2 secure authentication (SSIDAUTH `Y`, RFC 5024
+  §4.2.4, migration 131): after the SSIDs freightctl sends SECD, opens the
+  partner's challenge (20 random octets sealed to this certificate) with
+  `authentication_key_reference` (PKCS#8 DER) and reads it back, then
+  challenges the partner with 20 octets sealed to its pinned EERP
+  certificate (which must allow key encipherment) and checks the answer.
+  `authentication_certificate_reference` (DER, its SHA-256 is the pin) may
+  be the file-signing identity. A partner that does not require secure
+  authentication too, or answers wrongly, ends the session before any
+  file is offered; the delivery stays ambiguous with nothing sent.
 - `receiver_contract.encrypted_to_certificate_sha256` (optional, suites 04
   and 06 only) makes freightctl encrypt each file to the partner's
   certificate, named by `file_encryption_certificate_reference` (DER, its
@@ -146,7 +157,7 @@ any receiver promise other than those above.
 |---|---|---|
 | 1. Trust | Read the station password and the EERP certificate; compare the certificate to its pin; hash the accepted octets with the suite's hash. | Blocked: `oftp2_trust_reference_changed` |
 | 2. Promise | Commit `publishing` in PostgreSQL **before** connecting. | — |
-| 3. Call | TLS 1.3 to the pinned address, trusting only the pinned CA for `server_name`. Wait for the partner's ready message (SSRM), send this station's SSID (OFTP 2.0, sender only, no compression, no secure authentication), and check the partner's SSID: its code, OFTP 2.0, that it receives files, and that it did not raise the buffer size or credit. | Ambiguous: `oftp2_partner_identity_unverified` or `oftp2_response_missing` |
+| 3. Call | TLS 1.3 to the pinned address, trusting only the pinned CA for `server_name`. Wait for the partner's ready message (SSRM), send this station's SSID (OFTP 2.0, sender only, no compression, secure authentication exactly when the contract names it), and check the partner's SSID: its code, OFTP 2.0, that it receives files, that it did not raise the buffer size or credit, and that it requires secure authentication exactly when this station does. Then, with secure authentication, prove keys both ways (SECD, AUCH, AURP). | Ambiguous: `oftp2_partner_identity_unverified` or `oftp2_response_missing` |
 | 4. Offer | Send the start-file command (SFID): unstructured format, restart from octet 0, signed EERP requested, size in 1K blocks. | Ambiguous: `oftp2_file_refused` (SFNA), `oftp2_duplicate_virtual_file` (SFNA 13) |
 | 5. Data | Send exactly the accepted octets in DATA buffers under the agreed credit, rechecking delivery authority every MiB, then the end-of-file command (EFID) with the octet count. | Ambiguous: `oftp2_file_failed` (EFNA) or `oftp2_response_missing` |
 | 6. Turn | Hand the turn to the partner (CD) and take the end-to-end responses it owes. | — |
@@ -318,7 +329,7 @@ trust refusals, and the Go, PostgreSQL, browser and CLI definitions.
   toolchain change could pack differently; the EERP hash check then keeps
   the delivery ambiguous rather than claim it. The file travels inside TLS 1.3
   only. A session cut mid-file can need a new virtual file, as above.
-- No secure authentication (SSIDAUTH), OFTP over plain TCP, X.25 or ISDN.
+- OFTP over plain TCP, X.25 or ISDN is not offered.
 - The partner's SSID password is not checked; the partner is authenticated
   by its pinned TLS certificate chain, server name and code.
 - In reconciliation the RTR for our own EERP goes out after the response is

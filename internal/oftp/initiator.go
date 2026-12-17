@@ -30,6 +30,9 @@ type InitiatorConfig struct {
 	// Restart offers restarting (SSIDREST Y); an Offer's ResumeFrom is
 	// used only when the partner offers it too.
 	Restart bool
+	// Auth, when set, requires secure authentication (SSIDAUTH Y); the
+	// partner must require it too.
+	Auth Authenticator
 }
 
 // Offer is one virtual file to send: its start-file command and exactly
@@ -63,6 +66,8 @@ type Outcome struct {
 	Restarted int64
 	// Released reports a normal end of session.
 	Released bool
+	// Authenticated reports that both sides passed secure authentication.
+	Authenticated bool
 }
 
 // ResponseHandler decides on one EERP or NERP the partner sends while it
@@ -160,7 +165,7 @@ func (s *caller) startSession() error {
 		return s.abort(ReasonProtocol, "expected the ready message")
 	}
 	own, err := (&SSID{Level: 5, Code: s.cfg.OwnCode, Password: s.cfg.OwnPassword, BufferSize: s.cfg.BufferSize, Mode: 'S',
-		Credit: s.cfg.Credit, Restart: s.cfg.Restart}).Marshal()
+		Credit: s.cfg.Credit, Restart: s.cfg.Restart, Auth: s.cfg.Auth != nil}).Marshal()
 	if err != nil {
 		return err
 	}
@@ -186,8 +191,8 @@ func (s *caller) startSession() error {
 		return s.abort(ReasonModeIncompatible, "OFTP 2.0 is required")
 	case peer.Mode == 'S':
 		return s.abort(ReasonModeIncompatible, "the partner does not receive files")
-	case peer.Auth:
-		return s.abort(ReasonAuthIncompatible, "secure authentication is not offered")
+	case peer.Auth != (s.cfg.Auth != nil):
+		return s.abort(ReasonAuthIncompatible, "secure authentication requirements differ")
 	case peer.Compression:
 		// The responder may only agree to what was offered.
 		return s.abort(ReasonInvalidData, "buffer compression was not offered")
@@ -196,6 +201,12 @@ func (s *caller) startSession() error {
 	}
 	s.buffer, s.credit = peer.BufferSize, peer.Credit
 	s.restart = s.cfg.Restart && peer.Restart
+	if s.cfg.Auth != nil {
+		if err := initiatorAuthenticate(authSide{auth: s.cfg.Auth, send: s.send, read: s.read, abort: s.abort}); err != nil {
+			return err
+		}
+		s.outcome.Authenticated = true
+	}
 	s.speaking = true
 	return nil
 }

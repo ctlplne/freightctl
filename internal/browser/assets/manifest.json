@@ -303,11 +303,11 @@
     },
     {
       "path": "web/src/outbound-approvals-types.ts",
-      "sha256": "583450efca8b8abdf3caa89631942c1c95f25c193ac3e7d1c3e8ce73225a019a"
+      "sha256": "bb197ff09cf5e0ab3b1fa01208dc6aba9d8044da0628ff586b84ea8347a20dc4"
     },
     {
       "path": "web/src/outbound-approvals.tsx",
-      "sha256": "e3a777f6f755982d845d69b92c3952afc6edcf812184e135541439a6279f7c92"
+      "sha256": "867af3d1d59b97e256f5462bd4ee0fb06a2f2b8034999596b6055a976be81bd4"
     },
     {
       "path": "web/src/output-policies.tsx",
@@ -454,8 +454,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "10318f0fecfc33a2679025d5eb6cf79c6dc0d456a41677bdc51c5be52f6c119f",
-      "size": 1177145
+      "sha256": "d48d0540e99dc14d5207dc2d713d8d9190510307f89ae294f0a25fb3af83a5be",
+      "size": 1177833
     },
     {
       "name": "app.js.LEGAL.txt",

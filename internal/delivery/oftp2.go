@@ -70,6 +70,12 @@ type OFTP2Request struct {
 	// encrypted to, by reference; its SHA-256 is the contract's
 	// encrypted_to_certificate_sha256.
 	FileEncryptionCertificate string `json:"file_encryption_certificate_reference,omitempty"`
+	// Secure authentication only: this station's authentication
+	// certificate (DER, its SHA-256 is the contract's
+	// authenticated_by_certificate_sha256) and PKCS#8 key, by reference.
+	// They may be the file-signing identity.
+	AuthenticationCertificate string `json:"authentication_certificate_reference,omitempty"`
+	AuthenticationKey         string `json:"authentication_key_reference,omitempty"`
 }
 
 // OFTP2Definition is the distinct schema13 profile: one accepted file sent
@@ -110,7 +116,26 @@ func (r *OFTP2Request) Valid() bool {
 		secure.ValidAS2CertificateReference(r.EERPCertificate) && dispatchHashPattern.MatchString(r.EERPPin) &&
 		r.StationPassword != r.EERPCertificate && r.StationPassword != r.Destination.CAFile && r.EERPCertificate != r.Destination.CAFile &&
 		r.EERPPin != r.Destination.CASHA256 && oftp.ValidString(r.Dataset, 26) && validOFTP2Description(r.Description) &&
-		secure.OFTPFileHash(r.CipherSuite) != nil && validOFTP2Contract(r.ReceiverContract) && r.validSigning() && r.validEncryption()
+		secure.OFTPFileHash(r.CipherSuite) != nil && validOFTP2Contract(r.ReceiverContract) && r.validSigning() && r.validEncryption() && r.validAuthentication()
+}
+
+// validAuthentication: both references exactly when the contract names
+// this station's authentication certificate, distinct from the password,
+// CA, EERP and encryption references (equal to the signing identity is
+// allowed), and a pin that is not the partner's or the CA's.
+func (r *OFTP2Request) validAuthentication() bool {
+	c := r.ReceiverContract
+	if c.AuthenticatedBy == "" {
+		return r.AuthenticationCertificate == "" && r.AuthenticationKey == ""
+	}
+	for _, ref := range []string{r.AuthenticationCertificate, r.AuthenticationKey} {
+		if !secure.ValidAS2CertificateReference(ref) || ref == r.StationPassword || ref == r.Destination.CAFile || ref == r.EERPCertificate ||
+			ref == r.FileEncryptionCertificate {
+			return false
+		}
+	}
+	return r.AuthenticationCertificate != r.AuthenticationKey && dispatchHashPattern.MatchString(c.AuthenticatedBy) &&
+		c.AuthenticatedBy != r.EERPPin && c.AuthenticatedBy != r.Destination.CASHA256 && c.AuthenticatedBy != c.EncryptedTo
 }
 
 // validEncryption: the partner certificate reference exactly when the
@@ -260,6 +285,11 @@ type oftp2Trust struct {
 	password *secure.Secret
 	eerp     []byte
 	fileHash []byte
+	// Secure authentication: this station's key (closed with the trust)
+	// and the authenticator built from it and the partner's EERP
+	// certificate.
+	authKey *secure.Secret
+	auth    *secure.OFTPSessionAuth
 	// Compressed or signed contract: the envelope as it travels, rebuilt
 	// from custody for each use (both are deterministic), its size and
 	// its SHA-256.
@@ -289,6 +319,9 @@ func (t *oftp2Trust) close() {
 	if t.password != nil {
 		t.password.Close()
 	}
+	if t.authKey != nil {
+		t.authKey.Close()
+	}
 }
 
 func loadOFTP2Trust(spec *Definition, source io.ReaderAt) (*oftp2Trust, error) {
@@ -311,6 +344,22 @@ func loadOFTP2Trust(spec *Definition, source io.ReaderAt) (*oftp2Trust, error) {
 	// transmitted virtual file (RFC 5024 §5.3.13), read from custody before
 	// the session: the accepted octets, or their compressed envelope.
 	trust := &oftp2Trust{password: password, eerp: eerp}
+	if d.ReceiverContract.AuthenticatedBy != "" {
+		// Read now, so a changed file blocks before anything leaves.
+		own, aerr := secure.ReadOFTPCertificate(d.AuthenticationCertificate, d.ReceiverContract.AuthenticatedBy)
+		if aerr != nil {
+			trust.close()
+			return nil, aerr
+		}
+		if trust.authKey, aerr = secure.ReadSecret(d.AuthenticationKey, secure.MaxAS2PrivateKey); aerr != nil {
+			trust.close()
+			return nil, secure.ErrOFTPTrust
+		}
+		if trust.auth, aerr = secure.NewOFTPSessionAuth(own, trust.authKey, d.ReceiverContract.AuthenticatedBy, eerp, d.EERPPin, time.Now()); aerr != nil {
+			trust.close()
+			return nil, secure.ErrOFTPTrust
+		}
+	}
 	h := secure.OFTPFileHash(d.CipherSuite)
 	section := func() io.Reader { return io.NewSectionReader(source, 0, spec.Source.Size) }
 	// A signed file: sign with this station's key; the certificate must be
@@ -320,19 +369,19 @@ func loadOFTP2Trust(spec *Definition, source io.ReaderAt) (*oftp2Trust, error) {
 	if d.signed() {
 		certificate, cerr := secure.ReadOFTPCertificate(d.FileSigningCertificate, d.ReceiverContract.SignedBy)
 		if cerr != nil {
-			password.Close()
+			trust.close()
 			return nil, cerr
 		}
 		key, kerr := secure.ReadSecret(d.FileSigningKey, secure.MaxAS2PrivateKey)
 		if kerr != nil {
-			password.Close()
+			trust.close()
 			return nil, secure.ErrOFTPTrust
 		}
 		var lerr error
 		signed, lerr = secure.PrepareCMSSigned(section(), spec.Source.Size, d.CipherSuite, certificate, key.Bytes, d.ReceiverContract.SignedBy, time.Now())
 		key.Close()
 		if lerr != nil {
-			password.Close()
+			trust.close()
 			return nil, lerr
 		}
 	}
@@ -342,7 +391,7 @@ func loadOFTP2Trust(spec *Definition, source io.ReaderAt) (*oftp2Trust, error) {
 		// the SignedData around the file.
 		layout, merr := secure.MeasureCMSCompressed(signed.Reader(section()))
 		if merr != nil {
-			password.Close()
+			trust.close()
 			return nil, merr
 		}
 		trust.envelope = func(r io.Reader) io.ReadCloser { return secure.CMSCompressedReader(signed.Reader(r), layout) }
@@ -350,7 +399,7 @@ func loadOFTP2Trust(spec *Definition, source io.ReaderAt) (*oftp2Trust, error) {
 	case d.compressed():
 		layout, merr := secure.MeasureCMSCompressed(section())
 		if merr != nil {
-			password.Close()
+			trust.close()
 			return nil, merr
 		}
 		trust.envelope = func(r io.Reader) io.ReadCloser { return secure.CMSCompressedReader(r, layout) }
@@ -373,7 +422,7 @@ func loadOFTP2Trust(spec *Definition, source io.ReaderAt) (*oftp2Trust, error) {
 		_, err = io.Copy(h, io.NewSectionReader(source, 0, spec.Source.Size))
 	}
 	if err != nil {
-		password.Close()
+		trust.close()
 		return nil, err
 	}
 	trust.fileHash = h.Sum(nil)
@@ -477,6 +526,9 @@ func runOFTP2Session(ctx context.Context, spec *Definition, trust *oftp2Trust, s
 		// Offer restart: a partner that agrees can continue a cut file
 		// from the whole blocks it holds instead of receiving it again.
 		Restart: true}
+	if trust.auth != nil {
+		cfg.Auth = trust.auth
+	}
 	var o *oftp.Offer
 	if offer {
 		var data io.Reader = io.NewSectionReader(source, 0, spec.Source.Size)
