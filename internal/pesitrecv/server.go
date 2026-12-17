@@ -66,6 +66,10 @@ type Partner struct {
 	// Outbox, when set, is the folder whose files this partner may read by
 	// name (SELECT/READ); without it the partner's reads are refused.
 	Outbox string `json:"outbox,omitempty"`
+	// Messages accepts this partner's messages (MSG), such as end-to-end
+	// acknowledgements of files freightctl sent it, recording each; without
+	// it they are refused.
+	Messages bool `json:"messages,omitempty"`
 }
 
 // MaxPartners bounds the partners one listener serves.
@@ -199,6 +203,9 @@ func (s *Server) Session(ctx context.Context, conn net.Conn) error {
 					}
 					if p.Outbox != "" {
 						rp.Sender = &outbox{s: s, p: p}
+					}
+					if p.Messages {
+						rp.Messages = &messages{s: s}
 					}
 					return rp, true
 				}
@@ -453,4 +460,39 @@ func (o *outbox) Select(ctx context.Context, a pesit.Announcement) (*pesit.Outgo
 			return nil
 		},
 		Close: func() { reader.Close() }}, nil
+}
+
+// messages records a partner's messages. The text is untrusted partner
+// data: its SHA-256, length and at most 2,048 printable characters are
+// kept (anything else shown as '?').
+type messages struct{ s *Server }
+
+func (m *messages) Message(ctx context.Context, in pesit.InboundMessage) error {
+	if len(in.FileName) > 76 {
+		return refuse(pesit.DiagBadParameter)
+	}
+	shown := make([]byte, 0, min(len(in.Text), 2048))
+	for _, c := range in.Text[:min(len(in.Text), 2048)] {
+		if c < 0x20 || c > 0x7e {
+			c = '?'
+		}
+		shown = append(shown, c)
+	}
+	name := []byte(in.FileName)
+	for i, c := range name {
+		if c < 0x20 || c > 0x7e {
+			name[i] = '?'
+		}
+	}
+	record := store.PeSITMessage{Profile: store.PeSITMessageProfile, RequesterID: in.Requester, ServerID: in.Server,
+		FileName: string(name), FileType: int(in.FileType), TransferID: int64(in.TransferID), Created: in.Created,
+		TextSHA256: secure.Digest(in.Text), TextBytes: len(in.Text), Text: string(shown), Truncated: len(in.Text) > 2048,
+		Authority: m.s.authority}
+	seen, err := m.s.custody.RecordPeSITMessage(ctx, m.s.scope, record)
+	if err != nil {
+		log.Printf("PeSIT message from %s could not be recorded: %v", in.Requester, err)
+		return refuse(pesit.DiagSystem)
+	}
+	log.Printf("PeSIT message from %s about %q (transfer %d, type %d) recorded (already %v)", in.Requester, record.FileName, in.TransferID, in.FileType, seen)
+	return nil
 }

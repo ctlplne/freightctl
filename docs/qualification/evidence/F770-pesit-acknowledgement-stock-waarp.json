@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "F770",
+  "observed_at": "2026-12-17",
+  "base_candidate": "3c7b117",
+  "qualification_claim": false,
+  "scope": "PeSIT messages (P-PESIT-SEND receipt semantics, P-PESIT-RECEIVE): freightctl's PeSIT server accepts and durably records partners' messages, including the end-to-end acknowledgement stock Waarp Gateway's SENDMESSAGE task sends for a file freightctl delivered.",
+  "first_failures": [
+    "Before implementing, Waarp's SENDMESSAGE was captured against freightctl's server (task-owned containers, removed): a single MSG with PGI 9 naming the acknowledging account, freightctl's server identity, file type 0 and the file name without the receiving rule's folder, PI 13 = freightctl's own transfer number, PI 51 and PI 91 with the configured text. freightctl answered 2 226 (messages not served) at that point."
+  ],
+  "contract": "Partner.messages enables MSG, or MSGDM/MSGMM/MSGFM segments joined up to 64 KiB (more aborts the connection, 3 318); PGI 9 identities must match the connection; pesit_messages (migration 144: forced RLS, guard binding the event payload, field shapes and key) records requester, server, file name, file type, transfer number, stamp, text SHA-256 and length and at most 2,048 printable characters of the untrusted text, with a PeSITMessageReceived event, before ACK(MSG) 0; the same message again is not recorded twice; partners without the setting get 2 226.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 144 migrations; real custody; stock Waarp Gateway 0.18.0 (release archive SHA-256 6e0f52410d24cc5e96c32d48eba64c271eb398da24f61305b1b7806faef921a4, linux/amd64 under emulation) as PeSIT-TLS server with a SENDMESSAGE post-task, in a task-owned container over TLS 1.3. No inference.",
+    "journey": "TestPeSITAcknowledgementFromStockWaarp PASS in 5.5 s: freightctl's requester wrote in/acked.csv to Waarp under transfer number 4242 (confirmed); Waarp's SENDMESSAGE called freightctl's server as WAARPACK and freightctl recorded one message: file acked.csv, file type 0, transfer 4242, text 'ACK 1 acked.csv'; Waarp logged its SENDMESSAGE once.",
+    "logs": {
+      "journey": {
+        "sha256": "a56c1c1588287a810c068e07698aed024b40b5b3e35861b12110df817a2e20a6",
+        "bytes": 637
+      },
+      "capture": {
+        "sha256": "33c8ab2ba7e23c280c2d6362b179a1db6b7e9e19444684f43d86b9c3fcd89482",
+        "bytes": 1867
+      }
+    },
+    "unit": "internal/pesit TestResponderTakesMessagesWholeOrInSegments: a single MSG and a MSGDM/MSGMM/MSGFM message are recorded with their texts joined; a partner without messages is refused (2 226); segments past 64 KiB abort the connection and record nothing.",
+    "affected": "go vet for internal/pesit, internal/pesitrecv (with pesitpeer), internal/custody, internal/store; go test ./internal/pesit; migration 144 applied. CI: the x86_64 PeSIT step also runs the acknowledgement journey."
+  },
+  "limits": "Acknowledgements are recorded, not yet linked into a delivery's status or receipt (they carry the transfer number and file name to do so); no reply message is sent in ACK(MSG) when a partner asks for one; freightctl does not send messages itself. No publication, deployment or inference. One non-verbose run of the five pesitrecv stock journeys reported a failure without naming it; the verbose rerun passed all five (receive, resume, pull, serve reads, acknowledgement); the cause is not known."
+}

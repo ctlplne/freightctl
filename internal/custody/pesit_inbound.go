@@ -236,3 +236,31 @@ func (s *Service) RecordPeSITCollection(ctx context.Context, scope store.Scope, 
 	}
 	return t.Tx.Commit(ctx)
 }
+
+// RecordPeSITMessage records a partner's message with its event before
+// the partner hears ACK(MSG) 0. A message recorded before (the same key)
+// is not recorded twice.
+func (s *Service) RecordPeSITMessage(ctx context.Context, scope store.Scope, m store.PeSITMessage) (bool, error) {
+	if m.Profile != store.PeSITMessageProfile || !digestPattern.MatchString(m.TextSHA256) || len(m.Text) > 2048 || m.TextBytes < 0 {
+		return false, ErrInput
+	}
+	t, err := s.DB.Begin(ctx, scope)
+	if err != nil {
+		return false, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = t.ConnectionAuthorityFence(ctx); err != nil {
+		return false, err
+	}
+	if err = t.Reauthorize(ctx); err != nil {
+		return false, err
+	}
+	if err = t.Require("write"); err != nil {
+		return false, err
+	}
+	seen, err := t.SavePeSITMessage(ctx, &m)
+	if err != nil {
+		return false, err
+	}
+	return seen, t.Tx.Commit(ctx)
+}

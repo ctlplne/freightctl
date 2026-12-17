@@ -183,3 +183,52 @@ func (t *Transaction) SavePeSITCollection(ctx context.Context, c *PeSITCollectio
 		VALUES($1,$2,$3,$4,$5,$6,$7)`, t.Scope.Tenant, t.Scope.Partner, t.Actor, c.Key(), c.FileID, evidence, event)
 	return err
 }
+
+// PeSITMessageProfile is a message a partner sent to freightctl's PeSIT
+// server, such as an end-to-end acknowledgement of a file freightctl sent.
+const PeSITMessageProfile = "freightctl-pesit-message-tls-v1"
+
+// PeSITMessage is one received message. Its text is untrusted partner
+// data: kept as its SHA-256 and at most 2,048 printable characters.
+type PeSITMessage struct {
+	Profile     string `json:"profile"`
+	RequesterID string `json:"requester_id"`
+	ServerID    string `json:"server_id"`
+	FileName    string `json:"file_name"`
+	FileType    int    `json:"file_type"`
+	TransferID  int64  `json:"transfer_id"`
+	Created     string `json:"created"`
+	TextSHA256  string `json:"text_sha256"`
+	TextBytes   int    `json:"text_bytes"`
+	Text        string `json:"text"`
+	Truncated   bool   `json:"text_truncated"`
+	Authority   int64  `json:"authority_revision"`
+}
+
+func (m PeSITMessage) Key() string {
+	return "pesit-msg-" + secure.Digest([]byte(m.RequesterID+"\x00"+m.ServerID+"\x00"+m.FileName+"\x00"+
+		strconv.FormatInt(m.TransferID, 10)+"\x00"+m.Created+"\x00"+m.TextSHA256))
+}
+
+// SavePeSITMessage records a message with its event. The same message sent
+// again (same key) is already recorded: it reports true and adds nothing.
+func (t *Transaction) SavePeSITMessage(ctx context.Context, m *PeSITMessage) (bool, error) {
+	if m.Authority != t.AuthorityRevision || t.Root != "/" {
+		return false, ErrState
+	}
+	var exists bool
+	if err := t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pesit_messages WHERE request_key=$1)`, m.Key()).Scan(&exists); err != nil || exists {
+		return exists, err
+	}
+	evidence, err := json.Marshal(m)
+	if err != nil {
+		return false, err
+	}
+	event, err := t.Append(ctx, "PeSITMessageReceived", t.Actor, m)
+	if err != nil {
+		return false, err
+	}
+	_, err = t.Tx.Exec(ctx, `INSERT INTO pesit_messages(tenant_id,partner_id,actor_id,request_key,evidence,event_id) VALUES($1,$2,$3,$4,$5,$6)`,
+		t.Scope.Tenant, t.Scope.Partner, t.Actor, m.Key(), evidence, event)
+	return false, err
+}

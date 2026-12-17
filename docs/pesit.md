@@ -131,6 +131,20 @@ restart on, a 3 MiB transfer aborted at checkpoint 15 was resumed by
 Waarp's operator, continued after the 983,040 bytes held and accepted once,
 byte for byte ([F764](qualification/evidence/F764-pesit-restart-stock-waarp.json)).
 
+## Messages and acknowledgements
+
+A partner with `"messages": true` may send freightctl's server messages
+(MSG, or MSGDM, MSGMM and MSGFM segments of at most 64 KiB in all), such as
+the end-to-end acknowledgement stock Waarp Gateway's SENDMESSAGE task sends
+after it has processed a file: file type 0 ("acknowledgement of a file's
+reception"), the file name and the transfer number freightctl sent it
+under. Like a letter tray at the counter: each note is logged once, as it
+came, with its event (migration 144) before the partner hears ACK(MSG) 0.
+The text is the partner's own words, untrusted: freightctl keeps its SHA-256,
+length and at most 2,048 printable characters. A partner without the
+setting is refused (2 226). The acknowledgement says what the partner's
+side did with the file; freightctl does not turn it into a delivery state.
+
 ## Serve reads
 
 A partner with an `"outbox"` folder may read its files by name: SELECT

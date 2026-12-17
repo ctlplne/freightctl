@@ -725,7 +725,7 @@
         }
       ],
       "remaining_profile_details": [
-        "F762-F766 pin PeSIT E hors-SIT over TLS 1.3 and implement both roles for binary write and read transfers (server: receive with restart, serve reads from an outbox with recorded collections; requester: send as a reviewed delivery with resume, read with pesit-pull), all proven with stock Waarp Gateway 0.18.0. The 1989 specification predates TCP: the TCP framing (2-byte unit length, optional 24-byte EBCDIC pre-connection), the end-of-transfer count convention after a restart and tolerance of a server connection id of 0 follow the independent peer and are recorded as such. Text/EBCDIC records, compression, messages and the secured hors-SIT profile remain."
+        "F762-F766 pin PeSIT E hors-SIT over TLS 1.3 and implement both roles for binary write and read transfers (server: receive with restart, serve reads from an outbox with recorded collections; requester: send as a reviewed delivery with resume, read with pesit-pull), all proven with stock Waarp Gateway 0.18.0. The 1989 specification predates TCP: the TCP framing (2-byte unit length, optional 24-byte EBCDIC pre-connection), the end-of-transfer count convention after a restart and tolerance of a server connection id of 0 follow the independent peer and are recorded as such. Partners' messages, including end-to-end acknowledgements, are recorded (F770). Text/EBCDIC records, compression, sending messages and the secured hors-SIT profile remain."
       ],
       "qualification": {}
     }

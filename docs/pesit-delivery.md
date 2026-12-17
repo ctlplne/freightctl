@@ -102,6 +102,17 @@ that refuses the restart gets the transfer again whole, under the same
 number and name. Either way only ACK(TRANS.END) 0 with the exact counts
 resolves the delivery (`reconciled: true`, `resent: true`).
 
+## End-to-end acknowledgements
+
+A partner's PeSIT system may confirm later that it processed the file, by
+calling freightctl's PeSIT server with a message naming the file and the
+transfer number (stock Waarp Gateway's SENDMESSAGE task does). With
+`serve-pesit` running and that partner configured with `"messages": true`,
+the acknowledgement is recorded with the delivery's transfer number and file
+name ([PeSIT receive](pesit.md#messages-and-acknowledgements),
+[F770](qualification/evidence/F770-pesit-acknowledgement-stock-waarp.json)).
+The delivery's receipt still claims only the protocol confirmation.
+
 ## What the receipt claims
 
 `pesit_trans_end_confirmed` with the server name, both identities, the file

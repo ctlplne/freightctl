@@ -99,6 +99,34 @@ type ResponderPartner struct {
 	Receiver Receiver
 	// Sender serves the partner's reads (SELECT/READ); nil refuses them.
 	Sender Sender
+	// Messages takes the partner's messages (MSG, or MSGDM/MSGMM/MSGFM
+	// segments), such as end-to-end acknowledgements; nil refuses them.
+	Messages MessageSink
+}
+
+// InboundMessage is one message a partner sent (PeSIT E 4.4.31): the file
+// it is about (PGI 9), the transfer number (PI 13), the stamp (PI 51) and
+// the text (PI 91, segments joined).
+type InboundMessage struct {
+	Requester, Server string
+	FileName          string
+	// FileType is PI 11: FFFF a message, FFFE a reply, any other value an
+	// acknowledgement of a file's reception.
+	FileType   uint16
+	TransferID uint32
+	Created    string
+	Text       []byte
+	// WantsReply is PI 14 = 1: the sender expects a message in ACK(MSG).
+	WantsReply bool
+}
+
+// MaxMessage bounds a message's text, segments joined.
+const MaxMessage = 64 << 10
+
+// MessageSink records a message durably before ACK(MSG) 0; a *Refusal
+// answers with its diagnostic.
+type MessageSink interface {
+	Message(ctx context.Context, m InboundMessage) error
 }
 
 // Outgoing is a file this server lets a partner read.
@@ -298,7 +326,7 @@ func Serve(ctx context.Context, conn net.Conn, cfg ResponderConfig) error {
 				return err
 			}
 		case MSG, MSGDM:
-			if err = s.send(AckMsg, DiagRefused.Param()); err != nil {
+			if err = s.message(ctx, f, partner, requester); err != nil {
 				return err
 			}
 		default:
@@ -970,4 +998,90 @@ func (s *session) serveRead(ctx context.Context, f *FPDU, partner *ResponderPart
 		return err
 	}
 	return s.closeOut(nil)
+}
+
+// message takes one message: a single MSG, or MSGDM, MSGMM... and MSGFM
+// whose PI 91 segments are joined (at most MaxMessage bytes in all). It is
+// recorded by the partner's sink before ACK(MSG) 0.
+func (s *session) message(ctx context.Context, f *FPDU, partner *ResponderPartner, caller string) error {
+	if f.Dst != s.mine {
+		return s.abort(DiagProtocol, errors.New("MSG for another connection"))
+	}
+	m := InboundMessage{Requester: caller, Server: s.cfg.ServerID}
+	bad := func() error { return s.send(AckMsg, DiagBadParameter.Param()) }
+	id, err := f.Group(PGIFileID)
+	if err != nil {
+		return bad()
+	}
+	if v, has := Lookup(id, PIRequester); has {
+		if r, ok := text(v, 24); !ok || r != caller {
+			return bad()
+		}
+	}
+	if v, has := Lookup(id, PIServer); has {
+		if r, ok := text(v, 24); !ok || r != s.cfg.ServerID {
+			return bad()
+		}
+	}
+	if v, has := Lookup(id, PIFileType); has {
+		n, ok := Num(v)
+		if !ok || len(v) > 2 {
+			return bad()
+		}
+		m.FileType = uint16(n)
+	}
+	var ok bool
+	if m.FileName, ok = text(must(Lookup(id, PIFileName)), 76); !ok {
+		return bad()
+	}
+	if v, has := f.Get(PITransferID); has {
+		n, ok := Num(v)
+		if !ok || len(v) > 3 {
+			return bad()
+		}
+		m.TransferID = uint32(n)
+	}
+	if v, has := f.Get(PIRequestedAttrs); has {
+		if len(v) != 1 || v[0] > 1 {
+			return bad()
+		}
+		m.WantsReply = v[0] == 1
+	}
+	history, err := f.Group(PGIHistory)
+	if err != nil {
+		return bad()
+	}
+	if v, has := Lookup(history, PICreated); has {
+		if len(v) != 12 || strings.Trim(string(v), "0123456789") != "" {
+			return bad()
+		}
+		m.Created = string(v)
+	}
+	part, _ := f.Get(PIMessage)
+	m.Text = append(m.Text, part...)
+	// Segments: MSGMM ... MSGFM carry only PI 91.
+	for f.Type == MSGDM || f.Type == MSGMM {
+		if f, err = s.read(s.cfg.Timeout); err != nil {
+			return err
+		}
+		if f.Type != MSGMM && f.Type != MSGFM || f.Dst != s.mine {
+			return s.abort(DiagProtocol, fmt.Errorf("expected a message segment, got %02X", f.Type))
+		}
+		part, _ = f.Get(PIMessage)
+		if len(m.Text)+len(part) > MaxMessage {
+			return s.abort(DiagBadParameter, errors.New("message too long"))
+		}
+		m.Text = append(m.Text, part...)
+	}
+	if partner.Messages == nil {
+		return s.send(AckMsg, DiagRefused.Param())
+	}
+	if err = partner.Messages.Message(ctx, m); err != nil {
+		var r *Refusal
+		if !errors.As(err, &r) {
+			r = &Refusal{Diagnostic: DiagSystem}
+		}
+		return s.send(AckMsg, r.Diagnostic.Param())
+	}
+	return s.send(AckMsg, Success.Param())
 }

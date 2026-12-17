@@ -92,6 +92,45 @@ if [ "${FREIGHTCTL_PEER_ROLE:-sender}" = receiver ]; then
   check "$FREIGHTCTL_PASSWORD" 8
   case "$FREIGHTCTL_SERVER_CERT_PEM" in -----BEGIN\ CERTIFICATE-----*) ;; *) echo "invalid certificate" >&2; exit 64 ;; esac
   case "$FREIGHTCTL_SERVER_KEY_PEM" in -----BEGIN\ PRIVATE\ KEY-----*) ;; *) echo "invalid key" >&2; exit 64 ;; esac
+  # With FREIGHTCTL_ACK_ADDRESS (host:port of freightctl's PeSIT server),
+  # FREIGHTCTL_ACK_SERVER_ID, FREIGHTCTL_ACK_LOGIN, FREIGHTCTL_ACK_PASSWORD
+  # and FREIGHTCTL_ACK_CA_PEM: after each received file Waarp's SENDMESSAGE
+  # task calls freightctl's server and sends an acknowledgement message.
+  ack_partner="" ack_task=""
+  if [ -n "${FREIGHTCTL_ACK_ADDRESS:-}" ]; then
+    check "${FREIGHTCTL_ACK_SERVER_ID:-}" 24
+    check "${FREIGHTCTL_ACK_LOGIN:-}" 24
+    check "${FREIGHTCTL_ACK_PASSWORD:-}" 8
+    case "$FREIGHTCTL_ACK_ADDRESS" in *[!A-Za-z0-9.:-]*) echo "invalid address" >&2; exit 64 ;; esac
+    case "${FREIGHTCTL_ACK_CA_PEM:-}" in -----BEGIN\ CERTIFICATE-----*) ;; *) echo "invalid certificate" >&2; exit 64 ;; esac
+    ackca=$(printf '%s\n' "$FREIGHTCTL_ACK_CA_PEM" | sed 's/^/          /')
+    ack_partner="clients:
+  - name: pesit-tls-client
+    protocol: pesit-tls
+    protoConfig:
+      minTLSVersion: v1.3
+remotes:
+  - name: $FREIGHTCTL_ACK_SERVER_ID
+    protocol: pesit-tls
+    address: \"$FREIGHTCTL_ACK_ADDRESS\"
+    configuration:
+      minTLSVersion: v1.3
+    credentials:
+      - name: freightctl-tls
+        type: trusted_tls_certificate
+        value: |
+$ackca
+    accounts:
+      - login: $FREIGHTCTL_ACK_LOGIN
+        password: $FREIGHTCTL_ACK_PASSWORD"
+    ack_task="    post:
+      - type: SENDMESSAGE
+        args:
+          partner: \"$FREIGHTCTL_ACK_SERVER_ID\"
+          account: \"$FREIGHTCTL_ACK_LOGIN\"
+          client: \"pesit-tls-client\"
+          message: \"ACK #TRANSFERID# #TRUEFILENAME#\""
+  fi
   cert=$(printf '%s\n' "$FREIGHTCTL_SERVER_CERT_PEM" | sed 's/^/          /')
   key=$(printf '%s\n' "$FREIGHTCTL_SERVER_KEY_PEM" | sed 's/^/          /')
   cat > /tmp/freightctl.yaml <<EOF
@@ -111,11 +150,13 @@ $key
     accounts:
       - login: $FREIGHTCTL_LOGIN
         password: $FREIGHTCTL_PASSWORD
+$ack_partner
 rules:
   - name: inbound
     isSend: false
     path: in
     localDir: in
+$ack_task
   - name: outbound
     isSend: true
     path: out

@@ -449,7 +449,7 @@ jobs:
             --tag freightctl-pesit-peer:waarp-0.18.0 scripts/peers/waarp-pesit
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,pesitpeer -count=1 -p 1 -race -v -timeout 30m \
-            -run '^TestPeSIT(ReceiveFromStockWaarp|ReceiveResumesAStockWaarpTransferAfterACut|PullFromStockWaarp|ServeReadsToStockWaarp)$' ./internal/pesitrecv
+            -run '^TestPeSIT(ReceiveFromStockWaarp|ReceiveResumesAStockWaarpTransferAfterACut|PullFromStockWaarp|ServeReadsToStockWaarp|AcknowledgementFromStockWaarp)$' ./internal/pesitrecv
           # The same image as a PeSIT-TLS server: freightctl's requester
           # and an approved schema14 delivery write to it.
           sh scripts/go.sh test -tags=integration,pesitpeer -count=1 -p 1 -race -v -timeout 30m \

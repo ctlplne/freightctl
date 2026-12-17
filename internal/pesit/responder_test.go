@@ -634,3 +634,66 @@ func TestReadFromResponderServingAnOutbox(t *testing.T) {
 		t.Fatalf("missing file: %+v %v", r, err)
 	}
 }
+
+type memMessages struct{ got []InboundMessage }
+
+func (m *memMessages) Message(_ context.Context, in InboundMessage) error {
+	m.got = append(m.got, in)
+	return nil
+}
+
+func TestResponderTakesMessagesWholeOrInSegments(t *testing.T) {
+	sink := &memMessages{}
+	cfg := testConfig(&memReceiver{})
+	partners := cfg.Partners
+	allow := true
+	cfg.Partners = func(r string) (*ResponderPartner, bool) {
+		p, ok := partners(r)
+		if ok && allow {
+			p.Messages = sink
+		}
+		return p, ok
+	}
+	ident, _ := EncodeParams([]Param{{Code: PIFileType, Value: []byte{0}}, {Code: PIFileName, Value: []byte("acked.csv")}})
+	run := func(steps func(q *scripted)) {
+		server, client := tcpPair(t)
+		done := make(chan error, 1)
+		go func() { done <- Serve(context.Background(), server, cfg); server.Close() }()
+		q := &scripted{t: t, conn: client}
+		connect(q, "sesame12")
+		q.expect(ACONNECT, Success)
+		steps(q)
+		client.Close()
+		<-done
+	}
+	run(func(q *scripted) {
+		q.send(New(MSG, 1, 0, Param{Code: PGIFileID, Value: ident}, NumParam(PITransferID, 4242), Param{Code: PIMessage, Value: []byte("ACK whole")}))
+		q.expect(AckMsg, Success)
+		q.send(New(MSGDM, 1, 0, Param{Code: PGIFileID, Value: ident}, NumParam(PITransferID, 7), Param{Code: PIMessage, Value: []byte("part one, ")}))
+		q.send(New(MSGMM, 1, 0, Param{Code: PIMessage, Value: []byte("part two, ")}))
+		q.send(New(MSGFM, 1, 0, Param{Code: PIMessage, Value: []byte("part three")}))
+		q.expect(AckMsg, Success)
+	})
+	if len(sink.got) != 2 || sink.got[0].TransferID != 4242 || string(sink.got[0].Text) != "ACK whole" || sink.got[0].FileName != "acked.csv" ||
+		string(sink.got[1].Text) != "part one, part two, part three" {
+		t.Fatalf("messages: %+v", sink.got)
+	}
+	// A partner not allowed to send messages is refused (2 226).
+	allow = false
+	run(func(q *scripted) {
+		q.send(New(MSG, 1, 0, Param{Code: PGIFileID, Value: ident}, Param{Code: PIMessage, Value: []byte("ACK")}))
+		q.expect(AckMsg, DiagRefused)
+	})
+	// Segments past MaxMessage abort the connection.
+	allow = true
+	run(func(q *scripted) {
+		q.send(New(MSGDM, 1, 0, Param{Code: PGIFileID, Value: ident}, Param{Code: PIMessage, Value: bytes.Repeat([]byte("x"), 4000)}))
+		for i := 0; i < 16; i++ {
+			q.send(New(MSGMM, 1, 0, Param{Code: PIMessage, Value: bytes.Repeat([]byte("x"), 4000)}))
+		}
+		q.expect(ABORT, DiagBadParameter)
+	})
+	if len(sink.got) != 2 {
+		t.Fatalf("an over-long or refused message was taken: %d", len(sink.got))
+	}
+}
