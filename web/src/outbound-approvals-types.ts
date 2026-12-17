@@ -88,6 +88,9 @@ export interface OFTP2ReviewEffect {
     signed_by_certificate_sha256?: string;
     encrypted_to_certificate_sha256?: string;
     authenticated_by_certificate_sha256?: string;
+    // Text (T) or records (F fixed, V variable, with the record length).
+    record_format?: "T" | "F" | "V";
+    record_length?: number;
   };
 }
 export interface AS4ReviewEffect {
@@ -1986,7 +1989,29 @@ function oftp2Effect(o: Record<string, unknown>): DispatchEffect {
     ...(authenticatedBy === undefined
       ? []
       : ["authenticated_by_certificate_sha256"]),
+    ...(c.record_format === undefined ? [] : ["record_format"]),
+    ...(c.record_length === undefined ? [] : ["record_length"]),
   ]);
+  const recordFormat = c.record_format;
+  const recordLength = c.record_length;
+  if (
+    recordFormat !== undefined &&
+    (!(recordFormat === "T" || recordFormat === "F" || recordFormat === "V") ||
+      c.payload !== "unstructured-exact-octets" ||
+      c.signed_by_certificate_sha256 !== undefined ||
+      c.encrypted_to_certificate_sha256 !== undefined)
+  )
+    bad();
+  if (
+    (recordFormat === "F" || recordFormat === "V") !==
+      (recordLength !== undefined) ||
+    (recordLength !== undefined &&
+      (typeof recordLength !== "number" ||
+        !Number.isInteger(recordLength) ||
+        recordLength < 1 ||
+        recordLength > 65535))
+  )
+    bad();
   if (
     signedBy !== undefined &&
     (signedBy === hash(m, "eerp_certificate_sha256") ||
@@ -2086,6 +2111,12 @@ function oftp2Effect(o: Record<string, unknown>): DispatchEffect {
         ...(authenticatedBy === undefined
           ? {}
           : { authenticated_by_certificate_sha256: authenticatedBy }),
+        ...(recordFormat === undefined
+          ? {}
+          : { record_format: recordFormat as "T" | "F" | "V" }),
+        ...(recordLength === undefined
+          ? {}
+          : { record_length: recordLength as number }),
         ...(encryptedTo === undefined
           ? {}
           : { encrypted_to_certificate_sha256: encryptedTo }),

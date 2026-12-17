@@ -95,7 +95,11 @@ func validOFTP2Contract(c store.OFTP2ReceiverContract) bool {
 		c.Duplicates == "virtual-file-identity" && (c.Payload == "unstructured-exact-octets" || c.Payload == oftp2CompressedPayload) &&
 		// A signed file may also be compressed: signed first, then the
 		// signed envelope compressed (RFC 5024 §6.1 order).
-		(c.SignedBy == "" || dispatchHashPattern.MatchString(c.SignedBy))
+		(c.SignedBy == "" || dispatchHashPattern.MatchString(c.SignedBy)) &&
+		// Text and record files travel without file services.
+		(c.RecordFormat == "" && c.RecordLength == 0 || c.RecordFormat == "T" && c.RecordLength == 0 ||
+			(c.RecordFormat == "F" || c.RecordFormat == "V") && c.RecordLength >= 1 && c.RecordLength <= 65535) &&
+		(c.RecordFormat == "" || c.Payload == "unstructured-exact-octets" && c.SignedBy == "" && c.EncryptedTo == "")
 }
 
 func validOFTP2Description(s string) bool {
@@ -179,6 +183,10 @@ func (d *OFTP2Definition) Valid(source store.File) bool {
 	if d == nil || !d.OFTP2Request.Valid() || source.Size < 0 {
 		return false
 	}
+	// Fixed records: the accepted file is whole records.
+	if c := d.ReceiverContract; c.RecordFormat == "F" && source.Size%c.RecordLength != 0 {
+		return false
+	}
 	sfid := d.sfid(source, 0)
 	_, err := sfid.Marshal()
 	return err == nil && oftp2DatePattern.MatchString(d.Date) && oftp2TimePattern.MatchString(d.Time)
@@ -195,6 +203,13 @@ func (d *OFTP2Definition) sfid(source store.File, envelope int64) *oftp.SFID {
 	blocks := (source.Size + 1023) / 1024
 	f := &oftp.SFID{Dataset: d.Dataset, Date: d.Date, Time: d.Time, Destination: d.PartnerCode, Originator: d.StationCode,
 		Format: 'U', FileSize: blocks, OriginalSize: blocks, CipherSuite: d.CipherSuite, SignedEERP: true, Description: d.Description}
+	if c := d.ReceiverContract; c.RecordFormat != "" {
+		f.Format, f.RecordLength = c.RecordFormat[0], c.RecordLength
+		if c.RecordFormat == "V" {
+			// The record data octets, without their 2-octet lengths.
+			f.FileSize, f.OriginalSize = (envelope+1023)/1024, (envelope+1023)/1024
+		}
+	}
 	if d.compressed() {
 		f.FileSize, f.Compression, f.Envelope = (envelope+1023)/1024, 1, 1
 	}
@@ -278,6 +293,10 @@ func historicalOFTP2Outcome(raw json.RawMessage) (oftp2Outcome, bool, error) {
 	return h.oftp2Outcome, *h.Reconciled, nil
 }
 
+// ErrOFTP2Records means the accepted file is not records of the format
+// the contract names, so nothing is sent.
+var ErrOFTP2Records = errors.New("the accepted file is not records of the agreed OFTP2 format")
+
 // oftp2Trust is what an attempt needs before anything leaves: this
 // station's password and the partner's pinned EERP certificate. The TLS CA
 // is checked when connecting.
@@ -290,6 +309,9 @@ type oftp2Trust struct {
 	// certificate.
 	authKey *secure.Secret
 	auth    *secure.OFTPSessionAuth
+	// Record files: the record data octets the file carries (measured
+	// from custody before anything leaves).
+	recordUnits int64
 	// Compressed or signed contract: the envelope as it travels, rebuilt
 	// from custody for each use (both are deterministic), its size and
 	// its SHA-256.
@@ -362,6 +384,20 @@ func loadOFTP2Trust(spec *Definition, source io.ReaderAt) (*oftp2Trust, error) {
 	}
 	h := secure.OFTPFileHash(d.CipherSuite)
 	section := func() io.Reader { return io.NewSectionReader(source, 0, spec.Source.Size) }
+	if c := d.ReceiverContract; c.RecordFormat == "F" || c.RecordFormat == "V" {
+		// The EERP hashes the transmitted virtual file: for V the record
+		// data alone, without the 2-octet lengths freightctl keeps.
+		var data io.Writer
+		if c.RecordFormat == "V" {
+			data = h
+		}
+		_, units, rerr := oftp.MeasureRecords(section(), c.RecordFormat[0], c.RecordLength, data)
+		if rerr != nil {
+			trust.close()
+			return nil, ErrOFTP2Records
+		}
+		trust.recordUnits = units
+	}
 	// A signed file: sign with this station's key; the certificate must be
 	// the one the reviewed contract names. The signed envelope is
 	// deterministic, so it can be rebuilt for every use.
@@ -418,7 +454,7 @@ func loadOFTP2Trust(spec *Definition, source io.ReaderAt) (*oftp2Trust, error) {
 			err = secure.ErrOFTPTrust
 		}
 		trust.envelopeSHA256 = hex.EncodeToString(sum.Sum(nil))
-	} else {
+	} else if d.ReceiverContract.RecordFormat != "V" {
 		_, err = io.Copy(h, io.NewSectionReader(source, 0, spec.Source.Size))
 	}
 	if err != nil {
@@ -532,13 +568,17 @@ func runOFTP2Session(ctx context.Context, spec *Definition, trust *oftp2Trust, s
 	var o *oftp.Offer
 	if offer {
 		var data io.Reader = io.NewSectionReader(source, 0, spec.Source.Size)
-		units := spec.Source.Size
+		units, announced := spec.Source.Size, trust.envelopeSize
 		if trust.envelope != nil {
 			envelope := trust.envelope(data)
 			defer envelope.Close()
 			data, units = envelope, trust.envelopeSize
 		}
-		o = &oftp.Offer{SFID: d.sfid(spec.Source, trust.envelopeSize), Units: units, Data: &guardedOFTP2Source{r: data, check: check},
+		if d.ReceiverContract.RecordFormat == "V" {
+			// Variable records: the record data octets, measured from custody.
+			units, announced = trust.recordUnits, trust.recordUnits
+		}
+		o = &oftp.Offer{SFID: d.sfid(spec.Source, announced), Units: units, Data: &guardedOFTP2Source{r: data, check: check},
 			ResumeFrom: min(max(resumeFrom, 0), units)}
 	}
 	kept := 0
@@ -692,6 +732,8 @@ func (s *Service) workOFTP2(ctx context.Context, scope store.Scope, d *store.Del
 	trust, err := loadOFTP2Trust(spec, source)
 	if errors.Is(err, secure.ErrOFTPTrust) {
 		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("oftp2_trust_reference_changed"))
+	} else if errors.Is(err, ErrOFTP2Records) {
+		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("oftp2_records_invalid"))
 	} else if err != nil {
 		return nil, err
 	}

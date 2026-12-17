@@ -873,7 +873,9 @@ func TestOFTPReceiveKeepsFixedAndVariableRecords(t *testing.T) {
 		for _, r := range rs {
 			units += len(r)
 		}
-		f := virtualFile(name, clock, false, secure.OFTPSuiteAESSHA256, units)
+		// VARIABLE.DAT asks for a signed EERP: its hash covers the record
+		// data alone, as transmitted.
+		f := virtualFile(name, clock, name == "VARIABLE.DAT", secure.OFTPSuiteAESSHA256, units)
 		f.Format, f.RecordLength = format, lrecl
 		sfid, _ := f.Marshal()
 		p.send(sfid)
@@ -945,7 +947,19 @@ func TestOFTPReceiveKeepsFixedAndVariableRecords(t *testing.T) {
 			t.Fatalf("%s: %q", c.name, a)
 		}
 	}
-	p.collect()
+	var recordData []byte
+	for _, r := range variable {
+		recordData = append(recordData, r...)
+	}
+	signedV := false
+	for _, e := range p.collect() {
+		if e.Dataset == "VARIABLE.DAT" {
+			signedV = hexString(e.Hash) == secure.Digest(recordData) && len(e.Signature) > 0
+		}
+	}
+	if !signedV {
+		t.Fatal("the V file's signed EERP does not carry the hash of its record data")
+	}
 	p.release()
 	stored := func(name, clock string) []byte {
 		b := store.OFTPInboundBinding{Originator: partner, Destination: station, Dataset: name, Date: "20261204", Time: clock}

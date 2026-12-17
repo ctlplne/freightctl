@@ -119,6 +119,11 @@ export function DispatchDetails({
               that the receiver verifies
             </>
           ) : null}
+          {e.oftp2.receiver_contract.record_format === "T"
+            ? ", sent as a text file (T)"
+            : e.oftp2.receiver_contract.record_format
+              ? `, sent record by record as ${e.oftp2.receiver_contract.record_format === "F" ? "fixed" : "variable"} records (${e.oftp2.receiver_contract.record_format}) of ${e.oftp2.receiver_contract.record_format === "F" ? "exactly" : "at most"} ${e.oftp2.receiver_contract.record_length} octets that the receiver keeps as records`
+              : ""}
           {e.oftp2.receiver_contract.authenticated_by_certificate_sha256 ? (
             <>
               , both stations proving their keys first (OFTP2 secure

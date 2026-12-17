@@ -106,6 +106,21 @@ Create it with `freightctl delivery-create --request-file <file>`.
   the signed envelope then compressed, the order RFC 5024 §6.1 fixes: seal
   the letter, then vacuum-pack it. The SFID says both (SFIDSEC 02,
   SFIDCOMP 1) and the transmitted file is the compressed envelope.
+- `receiver_contract.record_format` (optional, migration 134) sends the
+  accepted file as text (`T`: the octets as they are, announced as text)
+  or as records with `record_length`: `F`, fixed records of exactly that
+  length stored back to back (the file must be whole records), or `V`,
+  variable records of at most that length, each stored behind a 2-octet
+  big-endian length (RFC 5024 §6.5, the form freightctl keeps them in on
+  receipt). freightctl measures the records from custody before anything
+  leaves (a file that does not match is blocked as
+  `oftp2_records_invalid`), sends them record by record with the
+  end-of-record flag on each record's last subrecord, and gives the exact
+  record count in EFID. For `V` the transmitted file is the record data
+  alone, so the signed EERP carries the hash of the record data without
+  the lengths. Like reading a ledger out line by line, saying "next line"
+  after each. Text and record files travel without file services, and
+  restart is offered for `U` and `T` only.
 - `receiver_contract.authenticated_by_certificate_sha256` (optional) makes
   every session use OFTP2 secure authentication (SSIDAUTH `Y`, RFC 5024
   §4.2.4, migration 131): after the SSIDs freightctl sends SECD, opens the
@@ -317,8 +332,9 @@ trust refusals, and the Go, PostgreSQL, browser and CLI definitions.
 
 - Sending only through a direct partner: no clearing centre or routing
   (EERPs whose originator is not the called partner are not acknowledged).
-- File services: compression (F736) or signing (F737), not both together.
-  No CMS file encryption or record formats F, V and T.
+- File services and record formats combine only as described above:
+  compression, signing and encryption in any combination (F736, F737, F747,
+  F748), or a text or record file (F755) without them.
 - Restart (F744): freightctl offers restart in its SSID. When the partner
   offers it too and an earlier attempt was cut (`oftp2_response_missing`),
   reconciliation asks to restart at the whole 1K blocks that attempt sent;

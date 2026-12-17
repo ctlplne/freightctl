@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F755",
+  "observed_at": "2026-12-17",
+  "base_candidate": "f3d0cc8",
+  "qualification_claim": false,
+  "scope": "OFTP2 send of text and record files (P-OFTP2-SEND): a reviewed receiver contract may name record_format T, or F/V with record_length (migration 134). The initiator sends T like U, and F/V record by record from custody's stored form (F back to back, V each behind a 2-octet length, RFC 5024 §6.5) with the end-of-record flag on each record's last subrecord and the exact EFIDRCNT; restart only for U/T. For V the transmitted virtual file is the record data alone, so the signed EERP hash covers the record data without lengths — on send and, corrected here, on freightctl's own receipt of V files (custody hashes the record data, not its stored form).",
+  "first_failures": [
+    "The first guard rejected every contract without record_format (NULL IN (...) IS DISTINCT FROM false is true); the uncommitted migration was corrected with coalesce and re-applied to the task-owned development database.",
+    "Stock mendelson accepted the first V file and kept 44,890 octets (the record data without lengths), and its signed EERP hashed exactly that, while freightctl expected the hash of its stored form with lengths; the EERP was rightly not accepted. The V hash is now over the record data on both sides; the inbound guard and the send receipt guard check a V file's hash by shape (the stored file differs by its lengths) while Go checks its value."
+  ],
+  "contract": "Contract record_format T (record_length absent) or F/V (record_length 1..65535), payload unstructured, no signer or encryption pin. F: the accepted size is a multiple of record_length. Records measured before sending (blocked oftp2_records_invalid otherwise). SFID SFIDFMT/SFIDLRECL from the contract; for V SFIDFSIZ in 1K blocks of record data. EFID: EFIDRCNT exact, EFIDUCNT record data octets.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 134 migrations; real custody and delivery engine; stock mendelson opensource OFTP2 1.1b53 receive role in a task-owned container over TLS 1.3, suite 04. No inference.",
+    "journey": "TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession PASS in 132.7 s with new step 3g: mendelson logged 'Format T', 'Format F (40)' and 'Format V (200)'; it held the 162,000-octet text file and the 80,000-octet fixed-record file exactly, and the variable file as its 44,890 octets of record data, each exactly once; each delivery succeeded on mendelson's verified signed EERP. All earlier steps still pass.",
+    "log": {
+      "sha256": "50c5c4f406784b968de28f08daf6fc9d3d314ff03e0f01525eb4958e4f601aeb",
+      "bytes": 13094
+    },
+    "unit": "internal/oftp TestInitiatorSendsFixedAndVariableRecords (F and V through freightctl's own responder at mismatched buffer sizes, zero-length and 63/64-octet records, stored form round-trips; partial F record, overlong V record, cut length and cut V record refused); internal/oftprecv TestOFTPReceiveKeepsFixedAndVariableRecords now asks a signed EERP for the V file and checks its hash is the record data's; web approvals test.",
+    "affected": "gofmt and go vet clean; internal/oftp, internal/delivery and internal/custody unit tests and all in-process OFTP2 receive integration tests pass; store migration tests pass with migration 134; web typecheck, 342 tests and build pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Text and record files are sent without file services; restart for F/V is not offered; the V EERP hash is checked by shape in PostgreSQL and by value in Go. No publication, deployment or inference."
+}

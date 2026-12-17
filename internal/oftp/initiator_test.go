@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"strings"
@@ -240,6 +241,56 @@ func TestInitiatorResumesWhereTheResponderHoldsTheFile(t *testing.T) {
 		}
 		if !bytes.Equal(recv.files["INVOICES.CSV"], content) || eerps != 1 {
 			t.Fatalf("%s: stored %d of %d octets", tc.name, len(recv.files["INVOICES.CSV"]), len(content))
+		}
+	}
+}
+
+// F and V files go out record by record and come back in the same stored
+// form through this package's own responder; EFIDRCNT is the exact count.
+func TestInitiatorSendsFixedAndVariableRecords(t *testing.T) {
+	var fixed, variable []byte
+	var vRecords, vUnits int64
+	for i := 0; i < 400; i++ {
+		fixed = append(fixed, []byte(fmt.Sprintf("ORDER%06d;PART-0815;12;PCS;2026-12-04  ", i))[:40]...)
+		n := []int{0, 1, 62, 63, 64, 126, 127, 200}[i%8]
+		variable = append(variable, byte(n>>8), byte(n))
+		variable = append(variable, bytes.Repeat([]byte{byte('A' + i%26)}, n)...)
+		vRecords, vUnits = vRecords+1, vUnits+int64(n)
+	}
+	for _, tc := range []struct {
+		format         byte
+		length         int64
+		data           []byte
+		records, units int64
+	}{{'F', 40, fixed, 400, int64(len(fixed))}, {'V', 200, variable, vRecords, vUnits}} {
+		records, units, err := MeasureRecords(bytes.NewReader(tc.data), tc.format, tc.length, nil)
+		if err != nil || records != tc.records || units != tc.units {
+			t.Fatalf("%c measure: %d %d %v", tc.format, records, units, err)
+		}
+		recv := &fakeReceiver{files: map[string][]byte{}}
+		f := testSFID()
+		f.Format, f.RecordLength = tc.format, tc.length
+		var eerps int
+		out, err, served := call(t, recv, ResponderConfig{}, callerConfig(), &Offer{SFID: f, Data: bytes.NewReader(tc.data), Units: tc.units}, acceptAll(&eerps))
+		if err != nil || served != nil || !out.Accepted || out.Sent != tc.units {
+			t.Fatalf("%c: %+v %v %v", tc.format, out, err, served)
+		}
+		if !bytes.Equal(recv.files["INVOICES.CSV"], tc.data) {
+			t.Fatalf("%c: received %d octets, sent %d in stored form", tc.format, len(recv.files["INVOICES.CSV"]), len(tc.data))
+		}
+	}
+	for name, tc := range map[string]struct {
+		format byte
+		length int64
+		data   []byte
+	}{
+		"partial fixed record": {'F', 40, fixed[:79]},
+		"overlong variable":    {'V', 100, variable},
+		"cut length":           {'V', 200, append(bytes.Clone(variable), 0)},
+		"cut variable record":  {'V', 200, variable[:len(variable)-1]},
+	} {
+		if _, _, err := MeasureRecords(bytes.NewReader(tc.data), tc.format, tc.length, nil); err == nil {
+			t.Errorf("%s: measured", name)
 		}
 	}
 }

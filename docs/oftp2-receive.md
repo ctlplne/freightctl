@@ -58,7 +58,9 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
   §6.5 defines for keeping records. Like copying a ledger line by line: the
   line breaks survive. A record ends with the end-of-record flag of its last
   subrecord; EFIDRCNT must be the exact number of records and EFIDUCNT the
-  record data octets (lengths not counted). Unequal fixed records, a record
+  record data octets (lengths not counted). A signed EERP for a V file
+  hashes the record data alone, as transmitted (not the lengths custody
+  adds). Unequal fixed records, a record
   over the announced length, an unfinished last record or a wrong count are
   refused after the last octet (EFNA 99 or 10, the text saying which).
   Restart is offered for U and T files only. F and V files may also come

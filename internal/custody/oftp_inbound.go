@@ -160,6 +160,35 @@ func (r *recordShape) complete() bool {
 	return !r.violation && r.need == 0 && len(r.header) == 0
 }
 
+// recordData passes on the record data of a V file in custody's form
+// (each record behind a 2-octet big-endian length), dropping the lengths.
+type recordData struct {
+	w      io.Writer
+	need   int
+	header []byte
+}
+
+func (r *recordData) Write(p []byte) (int, error) {
+	for i := 0; i < len(p); {
+		if r.need > 0 {
+			n := min(r.need, len(p)-i)
+			if _, err := r.w.Write(p[i : i+n]); err != nil {
+				return i, err
+			}
+			r.need -= n
+			i += n
+			continue
+		}
+		r.header = append(r.header, p[i])
+		i++
+		if len(r.header) == 2 {
+			r.need = int(r.header[0])<<8 | int(r.header[1])
+			r.header = r.header[:0]
+		}
+	}
+	return len(p), nil
+}
+
 type countingReader struct {
 	r io.Reader
 	n int64
@@ -286,7 +315,11 @@ func (s *Service) StageOFTPEnvelopedFile(ctx context.Context, scope store.Scope,
 			staged.TransmittedSize, staged.TransmittedSHA256 = wire.n, hex.EncodeToString(transmitted.Sum(nil))
 		} else {
 			writers := []io.Writer{w, digest}
-			if suite != nil {
+			if suite != nil && b.Format == "V" {
+				// The EERP hashes the transmitted virtual file: the record
+				// data alone, not the 2-octet lengths custody keeps.
+				writers = append(writers, &recordData{w: suite})
+			} else if suite != nil {
 				writers = append(writers, suite)
 			}
 			n, err = io.Copy(io.MultiWriter(writers...), io.LimitReader(data, bound+1))

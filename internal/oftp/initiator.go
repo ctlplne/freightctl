@@ -213,11 +213,14 @@ func (s *caller) startSession() error {
 
 // file offers one virtual file and sends its octets under credit.
 func (s *caller) file(offer *Offer) error {
-	if offer.SFID.Format != 'U' || offer.SFID.Restart != 0 || offer.ResumeFrom < 0 || offer.ResumeFrom > offer.Units {
-		return s.abort(ReasonUnspecified, "only unstructured files are sent, restarting only where agreed")
+	records := offer.SFID.Format == 'F' || offer.SFID.Format == 'V'
+	if offer.SFID.Format != 'U' && offer.SFID.Format != 'T' && !records || offer.SFID.Restart != 0 || offer.ResumeFrom < 0 || offer.ResumeFrom > offer.Units ||
+		records && (offer.SFID.RecordLength < 1 || offer.SFID.RecordLength > 65535) {
+		return s.abort(ReasonUnspecified, "only U, T, F and V files are sent, restarting only where agreed")
 	}
 	f := *offer.SFID
-	if s.restart {
+	// Restart is offered for U and T files only.
+	if s.restart && !records {
 		f.Restart = offer.ResumeFrom / 1024
 	}
 	sfid, err := f.Marshal()
@@ -255,6 +258,9 @@ func (s *caller) file(offer *Offer) error {
 		}
 	default:
 		return s.abort(ReasonProtocol, "expected SFPA or SFNA")
+	}
+	if records {
+		return s.recordFile(offer)
 	}
 	// Fill one buffer's worth of octets, send it as one DATA buffer, and
 	// after every credit-th buffer wait for the partner's CDT (it sends
@@ -300,10 +306,49 @@ func (s *caller) file(offer *Offer) error {
 	if s.outcome.Restarted+s.outcome.Sent != offer.Units {
 		return s.abort(ReasonResources, "file size differs from what was announced")
 	}
-	if err = s.send(EFID{Units: offer.Units}.Marshal()); err != nil {
+	return s.endFile(EFID{Units: offer.Units})
+}
+
+// recordFile sends an F or V file record by record (see recordStream)
+// under credit, then EFID with the exact record count.
+func (s *caller) recordFile(offer *Offer) error {
+	rs := newRecordStream(offer.Data, offer.SFID.Format, offer.SFID.RecordLength, offer.Units)
+	window := 0
+	for {
+		b, err := rs.buffer(s.buffer)
+		if err != nil {
+			return s.abort(ReasonResources, "the record file does not match its format")
+		}
+		if len(b) == 1 {
+			break
+		}
+		if err = s.send(b); err != nil {
+			return err
+		}
+		s.outcome.Sent = rs.units
+		if window++; window == s.credit {
+			if b, err = s.read(s.buffer); err != nil {
+				return err
+			}
+			if ParseCDT(b) != nil {
+				return s.abort(ReasonProtocol, "expected CDT")
+			}
+			window = 0
+		}
+	}
+	if rs.units != offer.Units {
+		return s.abort(ReasonResources, "record octets differ from what was announced")
+	}
+	return s.endFile(EFID{Records: rs.records, Units: offer.Units})
+}
+
+// endFile sends EFID and reads the partner's EFPA or EFNA.
+func (s *caller) endFile(end EFID) error {
+	if err := s.send(end.Marshal()); err != nil {
 		return err
 	}
-	if b, err = s.read(s.buffer); err != nil {
+	b, err := s.read(s.buffer)
+	if err != nil {
 		return err
 	}
 	switch b[0] {

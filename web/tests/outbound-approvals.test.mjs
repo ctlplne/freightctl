@@ -984,6 +984,18 @@ test("OFTP2 review decodes one exact virtual file and refuses weaker responses",
   both.effect.oftp2.receiver_contract.signed_by_certificate_sha256 =
     both.effect.oftp2.eerp_certificate_sha256;
   assert.throws(() => asDispatchDefinition(both));
+  // Records: F with its length, shown; no length, or with signing, refused.
+  const ledger = oftp2();
+  ledger.effect.oftp2.receiver_contract.record_format = "F";
+  ledger.effect.oftp2.receiver_contract.record_length = 40;
+  assert.deepEqual(asDispatchDefinition(ledger), ledger);
+  assert.ok(
+    renderToStaticMarkup(
+      createElement(DispatchDetails, { d: asDispatchDefinition(ledger) }),
+    ).includes("fixed records (F) of exactly 40 octets"),
+  );
+  delete ledger.effect.oftp2.receiver_contract.record_length;
+  assert.throws(() => asDispatchDefinition(ledger));
   // Secure authentication: this station's certificate pin, shown; the
   // partner's EERP pin is refused as this station's.
   const proving = oftp2();

@@ -328,6 +328,12 @@ type OFTP2ReceiverContract struct {
 	// this station proves it holds in OFTP2 secure authentication
 	// (SSIDAUTH Y); the partner is challenged with its EERP certificate.
 	AuthenticatedBy string `json:"authenticated_by_certificate_sha256,omitempty"`
+	// RecordFormat, when present, sends the file as text (T) or as records
+	// (F fixed of RecordLength octets, stored back to back; V variable of
+	// at most RecordLength octets, stored each behind a 2-octet length),
+	// which the receiver keeps as records. Absent means unstructured (U).
+	RecordFormat string `json:"record_format,omitempty"`
+	RecordLength int64  `json:"record_length,omitempty"`
 }
 
 // OutboundOFTP2Effect is what a reviewer approves for an OFTP2 send: the

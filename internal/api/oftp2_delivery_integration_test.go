@@ -621,6 +621,47 @@ func TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession(t *t
 	}
 	t.Logf("secure authentication: %d octets delivered after both stations proved their keys; without it: %s %s", len(proven), worked.State, worked.Observation)
 
+	// 3g. Text and record files: freightctl sends a text file (T), fixed
+	// records (F, 40 octets each, stored back to back) and variable
+	// records (V, each stored behind a 2-octet length) record by record
+	// with the end-of-record flag; mendelson's signed EERP proves each.
+	var fixedRecords, variableStored, variableLines []byte
+	for i := 0; i < 2000; i++ {
+		fixedRecords = append(fixedRecords, []byte(fmt.Sprintf("ORDER%06d;PART-0815;12;PCS;2026-12-04  ", i))[:40]...)
+		line := []byte(fmt.Sprintf("LIN+%d++PART-%04d:BP'", i, i%997))
+		variableStored = append(append(variableStored, byte(len(line)>>8), byte(len(line))), line...)
+		variableLines = append(variableLines, line...)
+	}
+	textFile := bytes.Repeat([]byte("Lieferschein 4711, Palette 42, Teil 0815, 600 Stück\r\n"), 3000)
+	for _, tc := range []struct {
+		format string
+		length int64
+		name   string
+		data   []byte
+	}{{"T", 0, "TEXT.TXT", textFile}, {"F", 40, "FIXED.DAT", fixedRecords}, {"V", 200, "VARIABLE.EDI", variableStored}} {
+		rc := contract
+		rc.RecordFormat, rc.RecordLength = tc.format, tc.length
+		dr := create(tc.data, request(peer.address, func(r *delivery.OFTP2Request) { r.Dataset, r.ReceiverContract = tc.name, rc }))
+		approve(dr)
+		if worked, err = engine.Work(t.Context(), scope, dr.ID); err != nil || worked.State != "ambiguous" || code(worked) != "oftp2_eerp_pending" {
+			t.Fatalf("%s send: %+v %v", tc.format, worked, err)
+		}
+		settled, _ = settle(dr)
+		if settled.State != "succeeded" {
+			t.Fatalf("%s: %+v %s", tc.format, settled.State, settled.Observation)
+		}
+		// Mendelson keeps F and T as the octets sent and V as the record
+		// data alone; its signed EERP hashed exactly that.
+		kept := tc.data
+		if tc.format == "V" {
+			kept = variableLines
+		}
+		exactlyOnce(kept)
+		held, _ := oftp2Docker("exec", peer.container, "sh", "-c", "cd /opt/oftp2 && for f in $(grep -rl '' messages/*/inbox 2>/dev/null | grep '"+tc.name+"'); do wc -c < $f; head -c 120 $f | od -c | head -3; done")
+		logged, _ := oftp2Docker("exec", peer.container, "sh", "-c", "grep -ih '"+tc.name+"' /opt/oftp2/log/*/oftp2.log | grep -i 'format\\|record\\|hash' | head -6")
+		t.Logf("%s file %s: receipt %s\nmendelson holds:\n%s\nmendelson log:\n%s", tc.format, tc.name, settled.Observation, held, logged)
+	}
+
 	// 3d. Signed with a key mendelson was never given: it cannot verify the
 	// signature and answers with a negative end-to-end response (NERP),
 	// which freightctl keeps and reports; nothing claims delivery.
