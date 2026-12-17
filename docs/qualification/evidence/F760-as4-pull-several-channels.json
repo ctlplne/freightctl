@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "F760",
+  "observed_at": "2026-12-17",
+  "base_candidate": "bedc2db",
+  "qualification_claim": false,
+  "scope": "One AS4 pull responder serving several channels (P-AS4-SEND), each with its own pinned puller certificate.",
+  "first_failures": [
+    "None in the focused run: the responder previously accepted exactly one channel, so a partner pulling two channels needed two listeners."
+  ],
+  "contract": "serve-as4-pull's configuration takes 'channels' (at most 32, distinct mpc) instead of the single mpc/puller fields. The MPC a PullRequest names, read before verification, only chooses which pinned certificate the signature must verify against; the verified request's MPC must then equal that channel, offers are selected for exactly that channel and puller, and callback receipts are matched against each channel's offers.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 138 migrations; real custody; stock Holodeck B2B 8.1.1 puller in a task-owned container over TLS 1.3. No inference.",
+    "journey": "TestAS4PullOfferCollectedByStockHolodeckWithSignedCallbackReceipts PASS in 67.9 s with the responder configured for two channels: Holodeck pulled the first channel's offer and, with its second P-Mode, the second channel's offer; each delivered exactly the accepted bytes once and each signed callback receipt completed its delivery naming its own channel; the compressed, lost-receipt and remaining steps passed unchanged.",
+    "log": {
+      "sha256": "74028d530d6b905092c7905e600f376fba695772b3550c8e69d2f56451021d2c",
+      "bytes": 224
+    },
+    "affected": "go vet clean for internal/as4offer, internal/crypto and the as4peer tag of internal/api."
+  },
+  "limits": "Both channels were pulled by one partner certificate; distinct partners per channel use the same selection path but were not shown with a second stock puller. No publication, deployment or inference."
+}

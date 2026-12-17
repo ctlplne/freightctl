@@ -45,9 +45,34 @@ type Config struct {
 	PullerCert       string `json:"puller_certificate_reference,omitempty"`
 	PullerPin        string `json:"puller_certificate_sha256,omitempty"`
 	CallbackReceipts bool   `json:"callback_receipts,omitempty"`
+	// Channels, instead of the single channel above, serves several (at
+	// most 32), each with the one certificate allowed to pull it. The
+	// channel a PullRequest names picks the certificate its signature is
+	// checked with; the top-level channel fields are then empty.
+	Channels []Channel `json:"channels,omitempty"`
 }
 
-func (c Config) pulls() bool { return c.MPC != "" || c.PullerCert != "" || c.PullerPin != "" }
+// Channel is one channel of a responder that serves several.
+type Channel struct {
+	MPC        string `json:"mpc"`
+	PullerCert string `json:"puller_certificate_reference"`
+	PullerPin  string `json:"puller_certificate_sha256"`
+}
+
+// MaxChannels bounds the channels one responder serves.
+const MaxChannels = 32
+
+func (c Config) pulls() bool { return len(c.channels()) > 0 }
+
+func (c Config) channels() []Channel {
+	if len(c.Channels) > 0 {
+		return c.Channels
+	}
+	if c.MPC == "" && c.PullerCert == "" && c.PullerPin == "" {
+		return nil
+	}
+	return []Channel{{MPC: c.MPC, PullerCert: c.PullerCert, PullerPin: c.PullerPin}}
+}
 
 var pinPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
@@ -63,9 +88,16 @@ type Handler struct {
 }
 
 func New(engine *delivery.Service, scope store.Scope, cfg Config) (*Handler, error) {
-	if cfg.Schema != 1 || engine == nil || engine.Custody == nil || !cfg.pulls() && !cfg.CallbackReceipts ||
-		cfg.pulls() && (!secure.ValidAS4Token(cfg.MPC) || !secure.ValidAS2CertificateReference(cfg.PullerCert) || !pinPattern.MatchString(cfg.PullerPin)) {
+	if cfg.Schema != 1 || engine == nil || engine.Custody == nil || !cfg.pulls() && !cfg.CallbackReceipts || len(cfg.Channels) > MaxChannels ||
+		len(cfg.Channels) > 0 && (cfg.MPC != "" || cfg.PullerCert != "" || cfg.PullerPin != "") {
 		return nil, ErrConfiguration
+	}
+	seen := map[string]bool{}
+	for _, c := range cfg.channels() {
+		if !secure.ValidAS4Token(c.MPC) || !secure.ValidAS2CertificateReference(c.PullerCert) || !pinPattern.MatchString(c.PullerPin) || seen[c.MPC] {
+			return nil, ErrConfiguration
+		}
+		seen[c.MPC] = true
 	}
 	return &Handler{engine: engine, scope: scope, cfg: cfg, slots: make(chan struct{}, 4), now: time.Now, offered: map[string]time.Time{}}, nil
 }
@@ -151,38 +183,51 @@ func signalEnvelope(contentType string, body []byte) ([]byte, error) {
 	return secure.AS4ResponseEnvelope(contentType, body)
 }
 
-func (h *Handler) readPuller() ([]byte, error) {
-	cert, err := secure.ReadSecret(h.cfg.PullerCert, secure.MaxAS2Certificate)
+func (h *Handler) readPuller(c Channel) ([]byte, error) {
+	cert, err := secure.ReadSecret(c.PullerCert, secure.MaxAS2Certificate)
 	if err != nil {
 		return nil, err
 	}
 	defer cert.Close()
-	if secure.Digest(cert.Bytes) != h.cfg.PullerPin {
+	if secure.Digest(cert.Bytes) != c.PullerPin {
 		return nil, secure.ErrAS4Trust
 	}
 	return append([]byte(nil), cert.Bytes...), nil
 }
 
 func (h *Handler) pull(ctx context.Context, w http.ResponseWriter, envelope []byte) {
-	if !h.cfg.pulls() {
-		h.signal(w, "", "EBMS:0006", "EmptyMessagePartitionChannel")
+	// The claimed channel only picks the certificate the request must be
+	// signed with; with one channel that is always its certificate.
+	channels := h.cfg.channels()
+	var channel *Channel
+	if len(channels) == 1 {
+		channel = &channels[0]
+	} else if mpc := secure.PeekAS4PullMPC(envelope); mpc != "" {
+		for i := range channels {
+			if channels[i].MPC == mpc {
+				channel = &channels[i]
+			}
+		}
+	}
+	if channel == nil {
+		h.signal(w, "", "EBMS:0101", "FailedAuthentication")
 		return
 	}
-	cert, err := h.readPuller()
+	cert, err := h.readPuller(*channel)
 	if err != nil {
 		unavailable(w)
 		return
 	}
-	request, err := secure.VerifyAS4PullRequest(envelope, cert, h.cfg.PullerPin, h.now())
+	request, err := secure.VerifyAS4PullRequest(envelope, cert, channel.PullerPin, h.now())
 	if err != nil {
 		h.signal(w, "", "EBMS:0101", "FailedAuthentication")
 		return
 	}
-	if request.MPC != h.cfg.MPC {
+	if request.MPC != channel.MPC {
 		h.signal(w, request.MessageID, "EBMS:0006", "EmptyMessagePartitionChannel")
 		return
 	}
-	ids, err := h.engine.AS4PullOffers(ctx, h.scope, h.cfg.MPC, h.cfg.PullerPin, 100)
+	ids, err := h.engine.AS4PullOffers(ctx, h.scope, channel.MPC, channel.PullerPin, 100)
 	if err != nil {
 		h.transient(w, err)
 		return
@@ -192,7 +237,7 @@ func (h *Handler) pull(ctx context.Context, w http.ResponseWriter, envelope []by
 		if !h.take(id, now) {
 			continue
 		}
-		offer, err := h.engine.OpenAS4Offer(ctx, h.scope, id, h.cfg.MPC, h.cfg.PullerPin)
+		offer, err := h.engine.OpenAS4Offer(ctx, h.scope, id, channel.MPC, channel.PullerPin)
 		if errors.Is(err, store.ErrState) || errors.Is(err, store.ErrNotFound) {
 			continue
 		}
@@ -234,8 +279,10 @@ func (h *Handler) release(id string) {
 
 func (h *Handler) receipt(ctx context.Context, w http.ResponseWriter, ref string, envelope []byte) {
 	id, err := "", delivery.ErrAS4PullReceipt
-	if h.cfg.pulls() {
-		id, err = h.engine.AcceptAS4PullReceipt(ctx, h.scope, h.cfg.MPC, h.cfg.PullerPin, ref, envelope)
+	for _, c := range h.cfg.channels() {
+		if id, err = h.engine.AcceptAS4PullReceipt(ctx, h.scope, c.MPC, c.PullerPin, ref, envelope); !errors.Is(err, delivery.ErrAS4PullReceipt) {
+			break
+		}
 	}
 	if errors.Is(err, delivery.ErrAS4PullReceipt) && h.cfg.CallbackReceipts {
 		// Not an offered message: perhaps a pushed one whose receipt the

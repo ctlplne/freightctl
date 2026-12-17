@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F760](docs/qualification/evidence/F760-as4-pull-several-channels.json)
+lets one AS4 pull responder serve several channels: the channel a partner
+asks for picks the one certificate allowed to pull it.
+
 [F759](docs/qualification/evidence/F759-oftp2-nerp-to-stock-sender.json)
 shows a stock OFTP2 station taking freightctl's signed "no" for a file its
 checks rejected, alongside the "yes" for the file they released.

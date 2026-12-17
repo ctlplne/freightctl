@@ -30,6 +30,9 @@ import (
 
 const pullOfferMPC = "urn:freightctl:mpc:outbox"
 
+// pullOfferMPC2 is a second channel the same responder serves.
+const pullOfferMPC2 = "urn:freightctl:mpc:outbox-2"
+
 func TestAS4PullOfferCollectedByStockHolodeckWithSignedCallbackReceipts(t *testing.T) {
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Fatal("docker is required for the Holodeck peer")
@@ -85,7 +88,7 @@ func TestAS4PullOfferCollectedByStockHolodeckWithSignedCallbackReceipts(t *testi
 	url := fmt.Sprintf("https://freightctl.test:%d%s", listener.Addr().(*net.TCPAddr).Port, as4offer.Path)
 	if _, err = as4Docker("run", "-d", "--name", holodeck, "--network", network, "--add-host", addHost, "--memory", "768m", "--cpus", "1", "--pids-limit", "512",
 		"--label", "freightctl.purpose=as4-interoperability", "-e", "FREIGHTCTL_PEER_ROLE=puller", "-e", "FREIGHTCTL_SENDER_PEM="+string(senderPEM),
-		"-e", "FREIGHTCTL_TLS_CA_PEM="+string(caPEM), "-e", "FREIGHTCTL_OFFER_URL="+url, "-e", "FREIGHTCTL_MPC="+pullOfferMPC, as4PeerImage); err != nil {
+		"-e", "FREIGHTCTL_TLS_CA_PEM="+string(caPEM), "-e", "FREIGHTCTL_OFFER_URL="+url, "-e", "FREIGHTCTL_MPC="+pullOfferMPC, "-e", "FREIGHTCTL_MPC2="+pullOfferMPC2, as4PeerImage); err != nil {
 		t.Fatal(err)
 	}
 	var partnerDER []byte
@@ -122,7 +125,11 @@ func TestAS4PullOfferCollectedByStockHolodeckWithSignedCallbackReceipts(t *testi
 	partnerRef := reference("partner.der", partnerDER)
 	signerKeyRef, signerCertRef := reference("sender.p8", senderKey), reference("sender.der", senderDER)
 	engine := &delivery.Service{Custody: consumer}
-	handler, err := as4offer.New(engine, scope, as4offer.Config{Schema: 1, MPC: pullOfferMPC, PullerCert: partnerRef, PullerPin: secure.Digest(partnerDER)})
+	// One responder, two channels, each pulled with the partner's pinned
+	// certificate.
+	handler, err := as4offer.New(engine, scope, as4offer.Config{Schema: 1, Channels: []as4offer.Channel{
+		{MPC: pullOfferMPC, PullerCert: partnerRef, PullerPin: secure.Digest(partnerDER)},
+		{MPC: pullOfferMPC2, PullerCert: partnerRef, PullerPin: secure.Digest(partnerDER)}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,6 +323,23 @@ func TestAS4PullOfferCollectedByStockHolodeckWithSignedCallbackReceipts(t *testi
 	if r["code"] != "as4_receipt_verified" || r["mpc"] != pullOfferMPC || r["reconciled"] != false || r["server_name"] != nil || len(refs) != 3 ||
 		refs[2].(map[string]any)["digest"] != base64.StdEncoding.EncodeToString(sum) {
 		t.Fatalf("receipt: %v", r)
+	}
+
+	// 1b. The second channel on the same responder: Holodeck pulls it with
+	// its second P-Mode, and the receipt names that channel.
+	other := bytes.Repeat([]byte("invoice 1901;net 30;EUR 77.00\r\n"), 30000)
+	second2 := request(delivery.AS4PayloadExact)
+	second2.Pull.MPC = pullOfferMPC2
+	d1b := create(other, second2)
+	if worked, err = engine.Work(t.Context(), scope, d1b.ID); err != nil || worked.State != "ambiguous" {
+		t.Fatalf("second channel offer: %+v %v", worked, err)
+	}
+	waitFor("Holodeck to pull and receipt the second channel's offer", 120*time.Second, func() bool { return load(d1b.ID).State == "succeeded" })
+	if got = delivered(messageID(d1b)); len(got) != 1 || !bytes.Equal(got[0], other) {
+		t.Fatalf("second channel: Holodeck delivered %d copies", len(got))
+	}
+	if r = observed(load(d1b.ID)); r["mpc"] != pullOfferMPC2 || r["code"] != "as4_receipt_verified" {
+		t.Fatalf("second channel receipt: %v", r)
 	}
 
 	// 2. A compressed offer: Holodeck pulls one gzip member, unwraps it

@@ -128,6 +128,11 @@ if [ "${FREIGHTCTL_PEER_ROLE:-receiver}" = puller ]; then
     </Leg>
 </PMode>
 PMODE
+  # With FREIGHTCTL_MPC2: the same partner pulls a second channel.
+  if [ -n "${FREIGHTCTL_MPC2:-}" ]; then
+    sed -e 's|<id>freightctl-pull-in</id>|<id>freightctl-pull-in-2</id>|' -e "s|<Mpc>$FREIGHTCTL_MPC</Mpc>|<Mpc>$FREIGHTCTL_MPC2</Mpc>|g" \
+      repository/pmodes/freightctl-pull-in.xml > repository/pmodes/freightctl-pull-in-2.xml
+  fi
   exec sh bin/startServer.sh
 fi
 if [ "${FREIGHTCTL_PEER_ROLE:-receiver}" = pull ]; then

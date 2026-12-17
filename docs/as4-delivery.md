@@ -231,6 +231,18 @@ and the browser review says that nothing is sent until that partner pulls.
     "puller_certificate_sha256": "<sha256>"}
    ```
 
+   To serve several channels (at most 32) from one responder, list them
+   under `channels` instead, each with the one certificate allowed to pull
+   it; the channel a PullRequest names only picks which pinned certificate
+   its signature must verify against, and an unlisted channel is refused
+   with `EBMS:0101`:
+
+   ```json
+   {"schema_version": 1, "channels": [
+     {"mpc": "urn:freightctl:mpc:outbox", "puller_certificate_reference": "...", "puller_certificate_sha256": "<sha256>"},
+     {"mpc": "urn:freightctl:mpc:outbox-2", "puller_certificate_reference": "...", "puller_certificate_sha256": "<sha256>"}]}
+   ```
+
    It runs with the delivery owner's credential (`read` and `deliver`). A
    PullRequest must be signed by the pinned certificate over exactly its
    `eb:Messaging` and empty Body (`EBMS:0101` otherwise). The answer is the

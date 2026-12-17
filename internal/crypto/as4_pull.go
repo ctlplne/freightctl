@@ -362,3 +362,23 @@ func AS4SignalKind(envelope []byte) (kind, ref string) {
 	}
 	return "", ""
 }
+
+// PeekAS4PullMPC reads the channel a PullRequest claims before its
+// signature is checked: only good for choosing which pinned puller
+// certificate to check it with.
+func PeekAS4PullMPC(envelope []byte) string {
+	doc, err := as4Parse(envelope)
+	if err != nil {
+		return ""
+	}
+	signal := as4Only(as4Only(as4Only(doc.Root(), as4SOAP, "Header"), as4EB, "Messaging"), as4EB, "SignalMessage")
+	pull := as4Only(signal, as4EB, "PullRequest")
+	if pull == nil {
+		return ""
+	}
+	mpc := pull.SelectAttrValue("mpc", as4DefaultMPC)
+	if !as4Token.MatchString(mpc) {
+		return ""
+	}
+	return mpc
+}
