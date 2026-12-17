@@ -29,3 +29,10 @@ func NewSMTPSListener(inner net.Listener, certFile, keyFile string) (net.Listene
 func NewOFTPListener(inner net.Listener, certFile, keyFile string) (net.Listener, error) {
 	return NewSMTPSListener(inner, certFile, keyFile)
 }
+
+// NewPeSITListener wraps a TCP listener in TLS 1.3 for PeSIT-TLS: the
+// PeSIT connection, its pre-connection message and password travel inside
+// TLS from the first byte.
+func NewPeSITListener(inner net.Listener, certFile, keyFile string) (net.Listener, error) {
+	return NewSMTPSListener(inner, certFile, keyFile)
+}

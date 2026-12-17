@@ -40,6 +40,7 @@ on:
       - 'scripts/peers/stock-ftps-producer/**'
       - 'scripts/peers/holodeck/**'
       - 'scripts/peers/mendelson-oftp2/**'
+      - 'scripts/peers/waarp-pesit/**'
       - 'scripts/peers/nfs/**'
       - 'scripts/qualify-stock-ftps-producer.py'
       - 'scripts/scan-peer-image.py'
@@ -90,6 +91,7 @@ on:
       - 'scripts/peers/stock-ftps-producer/**'
       - 'scripts/peers/holodeck/**'
       - 'scripts/peers/mendelson-oftp2/**'
+      - 'scripts/peers/waarp-pesit/**'
       - 'scripts/peers/nfs/**'
       - 'scripts/qualify-stock-ftps-producer.py'
       - 'scripts/scan-peer-image.py'
@@ -414,6 +416,24 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,oftppeer -count=1 -p 1 -race -v -timeout 70m \
             -run '^TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession$' ./internal/api
+      - name: PeSIT receive from stock Waarp Gateway over TLS 1.3
+        # Waarp publishes linux/amd64 binaries only: run where they are native.
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' && matrix.arch == 'x86_64' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          # Stock Waarp Gateway 0.18.0 (static linux/amd64 release archive
+          # checked by SHA-256) writes files to serve-pesit as a PeSIT-TLS
+          # requester; on Linux the receiver listens only on the task-owned
+          # network's gateway.
+          docker build --quiet --label "freightctl.workspace=$PWD" \
+            --label freightctl.purpose=pesit-interoperability \
+            --tag freightctl-pesit-peer:waarp-0.18.0 scripts/peers/waarp-pesit
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,pesitpeer -count=1 -p 1 -race -v -timeout 30m \
+            -run '^TestPeSITReceiveFromStockWaarp$' ./internal/pesitrecv
       - name: Accelerated upload over an emulated WAN with loss, latency, a CPU limit and a competing stock flow
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:

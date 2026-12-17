@@ -48,6 +48,7 @@ type acceptanceOptions struct {
 	as2        *as2Acceptance
 	as4        *as4Acceptance
 	oftp       *oftpAcceptance
+	pesit      *pesitAcceptance
 }
 
 func (s *Service) accept(ctx context.Context, scope store.Scope, key string, size int64, digest string, body io.Reader, options acceptanceOptions) (*store.File, bool, error) {
@@ -82,6 +83,11 @@ func (s *Service) accept(ctx context.Context, scope store.Scope, key string, siz
 			return nil, false, err
 		}
 	}
+	if options.pesit != nil {
+		if err = options.pesit.authorize(ctx, t, s); err != nil {
+			return nil, false, err
+		}
+	}
 	meaning := store.Meaning(size, digest)
 	if target != nil {
 		actual, err := vpath.Resolve(t.Root, target.Path)
@@ -107,6 +113,9 @@ func (s *Service) accept(ctx context.Context, scope store.Scope, key string, siz
 	}
 	if options.oftp != nil {
 		meaning = options.oftp.binding.BindMeaning(meaning)
+	}
+	if options.pesit != nil {
+		meaning = options.pesit.binding.BindMeaning(meaning)
 	}
 	prior, err := t.Replay(ctx, key, meaning)
 	if err != nil {
@@ -216,6 +225,8 @@ func (s *Service) accept(ctx context.Context, scope store.Scope, key string, siz
 		err = t.AcceptAS4File(ctx, key, meaning, f, options.as4.binding)
 	} else if options.oftp != nil {
 		err = t.AcceptOFTPFile(ctx, key, meaning, f, options.oftp.binding)
+	} else if options.pesit != nil {
+		err = t.AcceptPeSITFile(ctx, key, meaning, f, options.pesit.binding)
 	} else {
 		err = t.Accept(ctx, key, meaning, f)
 	}

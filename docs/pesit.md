@@ -1,0 +1,106 @@
+# Receive files over PeSIT
+
+PeSIT is the file transfer protocol French banks and their customers have
+used since the 1980s (version E, 14 July 1989, "hors SIT" profile for
+exchanges outside the interbank network). `freightctl serve-pesit` is a
+PeSIT server: a partner's PeSIT requester calls it and writes files to it.
+
+Think of a registered-mail counter. The partner introduces itself
+(CONNECT: its identifier and password), announces one file (CREATE: name,
+transfer number, record format), opens it and says it will write (ORF,
+WRITE), then hands the file over in records ("articles") with a numbered
+slip every so often (SYN: "you have everything up to slip n"). When it is
+done it states how many bytes and records it sent (TRANS.END). Every step
+is answered with an acknowledgement carrying a diagnostic; 0 means yes.
+
+freightctl answers "received" (ACK(TRANS.END) with diagnostic 0) only after
+it has:
+
+1. counted the bytes and records that arrived and compared them with the
+   partner's counts (a mismatch is diagnostic 3 319, nothing is kept);
+2. stored the exact bytes in custody, sealed under the transfer's own name;
+3. committed the file, its publication (or its hold for intake checks) and
+   the PeSIT record in one PostgreSQL transaction.
+
+So "received" means durably accepted. If the answer is lost, the partner
+sends the transfer again: the same requester, server, file name, transfer
+number and creation stamp name the same file, so a resend stages into the
+same sealed object (it must be byte-identical) and is answered "received"
+without a second copy.
+
+## Security
+
+PeSIT carries the partner's password (at most 8 characters) in the CONNECT
+element. freightctl therefore speaks PeSIT only inside TLS 1.3 (PeSIT-TLS),
+from the first byte, with its own certificate; plain TCP is not offered.
+The partner's password is configured as its SHA-256, never stored. An
+optional pre-connection message (24 EBCDIC bytes: "PESIT", an identifier,
+a password) is answered ACK0 and otherwise ignored: CONNECT authenticates.
+
+## Configure
+
+The protected configuration names this server's identity (what partners
+call, PI 4) and each partner (identifier PI 3, password SHA-256, folder):
+
+```json
+{
+  "schema_version": 1,
+  "server_id": "FREIGHTCTL",
+  "partners": [
+    {"requester_id": "WAARPC", "password_sha256": "<sha256 of the password>", "directory": "/inbound/waarp"}
+  ],
+  "sync_interval_kb": 64,
+  "sync_window": 4
+}
+```
+
+Up to 32 partners per listener; their folders may not overlap. The
+checkpoint interval and window are the largest accepted: a partner asking
+for smaller values gets them.
+
+```sh
+freightctl serve-pesit --tenant "$tenant_id" --partner "$partner_id" \
+  --dsn-file .private/pg-runtime.dsn --token-file .private/pesit-writer.token \
+  --storage .private/custody --request-file .private/pesit-receive.json \
+  --cert .private/pesit-tls.pem --key .private/pesit-tls.key \
+  --listen 127.0.0.1:28459
+```
+
+The credential needs `write` at the partner root. A received file is
+published at `<directory>/<file name>`; with an intake policy it is held
+for checks instead, exactly like any other upload.
+
+## What this first profile takes and refuses
+
+| Partner asks for | Answer |
+| --- | --- |
+| Unknown identifier, wrong password, a password change (PI 5 bytes 9-16) | RCONNECT 3 304 |
+| Another server identity | RCONNECT 3 301 |
+| Version other than E (PI 6 = 2) | RCONNECT 3 308 |
+| CRC (PI 1), read-only access (PI 22 = 1) | RCONNECT 3 305 |
+| A file that is not binary (PI 16 = 2), a name with characters other than letters, digits, `.` `_` `-` (at most 76), a non-sequential organisation | ACK(CREATE) 2 200 |
+| A name already published, or a different file under the same delivery note | ACK(CREATE) 2 204 (checked again at acceptance) |
+| Compression (PI 21) | ACK(ORF) 2 210 |
+| Reading a file (SELECT), messages (MSG) | refused (2 226), the connection stays |
+| A record longer than announced (PI 32) | ABORT 2 220 |
+| More data than the checkpoint interval without a SYN | ABORT 2 222 |
+| Counts that disagree at TRANS.END | ACK(TRANS.END) 3 319 |
+
+Records of a binary file are stored back to back (their boundaries carry
+no meaning for binary data); the record count, format and length are
+recorded with the file.
+
+Checkpoints (SYN) are acknowledged as they come, but this profile always
+restarts an interrupted transfer from the beginning: ACK(WRITE) names
+restart point 0, and resynchronisation (RESYN) is not offered (PI 23 = 0).
+Resuming from a checkpoint, text and EBCDIC files, sending files (PeSIT
+requester) and serving reads are not yet implemented.
+
+## Interoperability
+
+Proven with stock Waarp Gateway 0.18.0 (an independent open-source
+implementation) as the requester over TLS 1.3: binary files of 60 bytes
+and 3 MB arrive byte-identical with their record counts, a wrong password
+is refused at connection, and a second file under a name already taken is
+refused before any byte travels
+([F762](qualification/evidence/F762-pesit-receive-stock-waarp.json)).

@@ -19,7 +19,8 @@
       "remaining_details": [
         "Q001 pins six acceptance contracts and five official protocol specifications for 13 existing rows, clarifying exact AS2 retry recovery and the AS4 ebHandler target. All 83 row IDs/states/incumbent observations are preserved. Exact competitor editions, gateway/native-client versions, PeSIT specification, numeric/security/independent-peer profiles and complete conformance coverage remain open. Record-checker tests are bookkeeping only.",
         "F428 prepares pinned unmodified rclone1.76.0 with native ARM/x86 acquisition,complete default-source/binary enforcing vulnerability gates and real PostgreSQL/HTTPS application discovery,exact reads,conditional create,refused overwrite/cleanup,path privacy and revocation. Dependency inventory refusal observed red then green;light local static/compile only. Original native application execution and final-source outcomes remain owed;no desktop mount,locks,outbound or whole-row qualification.",
-        "F432:8823d7d original DAV ARM run42429563711/job128575226068 acquisition/native stock binary/default source+binary enforcing security gates pass. First actual application attempt fails discovery exit1 at dav_application_integration_test.go:198;original log/private stderr hash preserved. No actionable security assertion identified and no application security pass inferred. Cause/nonsecurity repair deferred to FINISH;runtime remains unqualified and original x86 outcome owed."
+        "F432:8823d7d original DAV ARM run42429563711/job128575226068 acquisition/native stock binary/default source+binary enforcing security gates pass. First actual application attempt fails discovery exit1 at dav_application_integration_test.go:198;original log/private stderr hash preserved. No actionable security assertion identified and no application security pass inferred. Cause/nonsecurity repair deferred to FINISH;runtime remains unqualified and original x86 outcome owed.",
+        "F762 pins the PeSIT specification (version E, 14 July 1989, hors-SIT profile) as source PESIT-E and the independent peer (Waarp Gateway 0.18.0 release archive by SHA-256)."
       ]
     },
     {
@@ -1333,7 +1334,8 @@
         "docs/qualification/evidence/F758-oftp2-clearing-centre-routing.json",
         "docs/qualification/evidence/F759-oftp2-nerp-to-stock-sender.json",
         "docs/qualification/evidence/F760-as4-pull-several-channels.json",
-        "docs/qualification/evidence/F761-as4-pull-username-token.json"
+        "docs/qualification/evidence/F761-as4-pull-username-token.json",
+        "docs/qualification/evidence/F762-pesit-receive-stock-waarp.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1589,7 +1591,8 @@
         "F758 routes OFTP2 through a clearing centre both ways: listed routed originators are received from a partner (migration 137) with EERPs back to the originator, and a delivery may address a final station behind the partner (migration 138); proven with stock mendelson local identities. CI triage: the x86_64 mendelson receive journey outgrew its 20-minute test budget (now 60 minutes, step 70).",
         "F759: stock mendelson received and verified freightctl's signed NERP 34 for a file its intake check rejected, and the EERP for the one released.",
         "F760: one AS4 pull responder serves several channels, each with its own pinned puller certificate; stock Holodeck pulled two channels from one responder.",
-        "F761: AS4 pulls carry and check a digest-form UsernameToken (ebms role) in addition to the pinned signature, proven both ways with stock Holodeck B2B 8.1.1."
+        "F761: AS4 pulls carry and check a digest-form UsernameToken (ebms role) in addition to the pinned signature, proven both ways with stock Holodeck B2B 8.1.1.",
+        "F762: first PeSIT implementation: PeSIT E hors-SIT server over TLS 1.3 receives binary write transfers into custody with counts and durable acceptance before ACK(TRANS.END), proven with stock Waarp Gateway 0.18.0; send, restart, read, text records and messages remain."
       ],
       "current_item": {
         "id": "F425",

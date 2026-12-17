@@ -652,9 +652,11 @@
       "id": "PP-PESIT",
       "protocol": "PESIT",
       "specification": {
-        "selection": "open",
-        "source_ids": [],
-        "target": "Exact permitted PeSIT specification/version and interoperability profile remain unselected."
+        "selection": "pinned",
+        "source_ids": [
+          "PESIT-E"
+        ],
+        "target": "PeSIT version E, hors-SIT profile, over TCP with each element in a 2-byte-length network unit (the framing stock Waarp Gateway uses), inside TLS 1.3 from the first byte; write transfers with checkpoints, counts and durable acceptance before ACK(TRANS.END)."
       },
       "required_roles": [
         "client",
@@ -723,7 +725,7 @@
         }
       ],
       "remaining_profile_details": [
-        "No missing specification or unavailable peer excludes the committed send/receive rows. Resolve the actual permitted profile and exact peer; do not infer that a public specification is unavailable."
+        "F762 pins PeSIT E hors-SIT over TLS 1.3 and implements the server (receive) role for binary write transfers, proven with stock Waarp Gateway 0.18.0. The 1989 specification predates TCP: the TCP framing (2-byte unit length, optional 24-byte EBCDIC pre-connection) follows the independent peer and is recorded as such. Requester (send) role, read transfers, restart from a checkpoint, text/EBCDIC records, compression, messages and the secured hors-SIT profile remain."
       ],
       "qualification": {}
     }

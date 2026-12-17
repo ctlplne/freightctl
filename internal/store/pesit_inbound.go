@@ -1,0 +1,125 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"strings"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/jackc/pgx/v5"
+)
+
+// PeSITReceiveProfile is the first inbound PeSIT profile: a partner's
+// requester connects over TLS 1.3 ("hors SIT" profile, PeSIT version E),
+// writes binary files to this server, and hears "received" (ACK(TRANS.END)
+// with diagnostic 0) only once the file is accepted durably.
+const PeSITReceiveProfile = "freightctl-pesit-receive-tls-v1"
+
+// PeSITInboundBinding is what one received file means: who sent it to
+// whom, under which transfer id and file name, and how its records
+// travelled. A resend of the same transfer has the same key.
+type PeSITInboundBinding struct {
+	Profile     string `json:"profile"`
+	ServerID    string `json:"server_id"`
+	RequesterID string `json:"requester_id"`
+	FileName    string `json:"file_name"`
+	FileType    int    `json:"file_type"`
+	// TransferID is the requester's PI 13; Created its PI 51
+	// (AAMMJJhhmmss), empty when it sent none.
+	TransferID int64  `json:"transfer_id"`
+	Created    string `json:"created"`
+	// DataCode is PI 16 (2: binary). ArticleFormat is "fixed" or
+	// "variable" (PI 31) and ArticleLength the announced (maximum) record
+	// length (PI 32). Binary records are stored back to back.
+	DataCode      int    `json:"data_code"`
+	ArticleFormat string `json:"article_format"`
+	ArticleLength int    `json:"article_length"`
+	// Articles and PayloadSHA256 are learned while the data arrives.
+	Articles      int64  `json:"articles"`
+	PayloadSHA256 string `json:"payload_sha256"`
+	Target        string `json:"virtual_path"`
+	StorageID     string `json:"storage_id"`
+	Authority     int64  `json:"authority_revision"`
+}
+
+// Key names the transfer: the requester, the server, the file name, the
+// requester's transfer id and its creation stamp.
+func (b PeSITInboundBinding) Key() string {
+	return "pesit-in-" + secure.Digest([]byte(b.RequesterID+"\x00"+b.ServerID+"\x00"+b.FileName+"\x00"+
+		strconv.FormatInt(b.TransferID, 10)+"\x00"+b.Created))
+}
+
+// SameFile reports whether two bindings announce the same transfer.
+func (b PeSITInboundBinding) SameFile(o PeSITInboundBinding) bool {
+	b.Authority, o.Authority, b.StorageID, o.StorageID = 0, 0, "", ""
+	b.PayloadSHA256, o.PayloadSHA256, b.Articles, o.Articles = "", "", 0, 0
+	return b == o
+}
+
+func (b PeSITInboundBinding) BindMeaning(fileMeaning string) string {
+	wire, _ := json.Marshal(b)
+	return secure.Digest([]byte("pesit-inbound-v1\x00" + fileMeaning + "\x00" + string(wire)))
+}
+
+// PeSITInboundFileID derives the file id from the transfer key, so a
+// resent transfer stages into the same object.
+func PeSITInboundFileID(scope Scope, key string) string {
+	h := secure.Digest([]byte("freightctl-pesit-inbound-file\x00" + scope.Tenant + "\x00" + scope.Partner + "\x00" + key))
+	b := []byte(h[:32])
+	b[12] = '8'
+	b[16] = "89ab"[strings.IndexByte("0123456789abcdef", b[16])%4]
+	s := string(b)
+	return s[:8] + "-" + s[8:12] + "-" + s[12:16] + "-" + s[16:20] + "-" + s[20:]
+}
+
+type PeSITInbound struct {
+	Binding PeSITInboundBinding `json:"binding"`
+	File    File                `json:"file"`
+	Held    bool                `json:"held"`
+}
+
+// LockPeSITInbound serialises everything that happens to one transfer.
+func (t *Transaction) LockPeSITInbound(ctx context.Context, key string) error {
+	_, err := t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, t.Scope.Tenant+":"+t.Scope.Partner+":pesit-inbound:"+key)
+	return err
+}
+
+func (t *Transaction) PeSITInbound(ctx context.Context, key string) (*PeSITInbound, error) {
+	var evidence []byte
+	err := t.Tx.QueryRow(ctx, `SELECT evidence FROM pesit_inbound_files WHERE request_key=$1 AND actor_id=$2`, key, t.Actor).Scan(&evidence)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	var record PeSITInbound
+	if json.Unmarshal(evidence, &record) != nil || record.Binding.Key() != key {
+		return nil, ErrState
+	}
+	return &record, nil
+}
+
+func (t *Transaction) AcceptPeSITFile(ctx context.Context, key, meaning string, f *File, binding PeSITInboundBinding) error {
+	if key != binding.Key() || !ValidID(binding.StorageID) || binding.Authority != t.AuthorityRevision || t.Root != "/" ||
+		f.ID != PeSITInboundFileID(t.Scope, key) {
+		return ErrState
+	}
+	return t.accept(ctx, key, meaning, f, "", binding.StorageID, nil, &binding)
+}
+
+func (t *Transaction) SavePeSITInbound(ctx context.Context, record *PeSITInbound) error {
+	evidence, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	event, err := t.Append(ctx, "PeSITInboundAccepted", record.File.ID, record)
+	if err != nil {
+		return err
+	}
+	_, err = t.Tx.Exec(ctx, `INSERT INTO pesit_inbound_files(tenant_id,partner_id,actor_id,request_key,file_id,evidence,event_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7)`, t.Scope.Tenant, t.Scope.Partner, t.Actor, record.Binding.Key(), record.File.ID, evidence, event)
+	return err
+}

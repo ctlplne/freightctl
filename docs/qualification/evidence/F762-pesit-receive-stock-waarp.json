@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F762",
+  "observed_at": "2026-12-17",
+  "base_candidate": "e29f2f0",
+  "qualification_claim": false,
+  "scope": "PeSIT receive (P-PESIT-RECEIVE): the first PeSIT implementation. PeSIT version E (14 July 1989), hors-SIT profile, server role for write transfers of binary files, inside TLS 1.3, into custody and PostgreSQL.",
+  "first_failures": [
+    "Before writing code, stock Waarp Gateway 0.18.0 was run as both requester and server over plain PeSIT on loopback through a recording relay (task-owned containers, removed) to learn what the 1989 specification does not say about TCP: each element travels in a network unit with a 2-byte length; a 24-byte EBCDIC pre-connection message is answered by ACK0; diagnostics are coded as the error type and the full three-digit code (3 318 = 03 01 3E); a multi-article DTF carries 2-byte record lengths, a single-article one does not.",
+    "The first stock run refused a second file under a taken name only after its data had arrived (ACK(TRANS.END) 2 204). The name is now checked at CREATE (refused before any byte travels, 2 204) and again under the transfer lock at acceptance."
+  ],
+  "contract": "Connection: TLS 1.3 from the first byte; optional pre-connection answered ACK0; CONNECT must name this server (PI 4), a configured requester (PI 3) and its password (PI 5, pinned by SHA-256; a password change is refused), version E (PI 6 = 2), no CRC; read-only access is refused; the smaller checkpoint interval and window win; resynchronisation is not offered. File: CREATE must carry a flat name, a nonzero transfer id, data code binary and a record length; it is refused before data (2 200 characteristics, 2 204 taken name or different file under the same delivery note, 2 201 temporary). Data: single, multi-article and segmented DTFs; records longer than announced, data beyond the checkpoint interval and out-of-order SYNs abort the connection; ACK(WRITE) always names restart point 0. End: byte and record counts are compared (3 319 on mismatch, nothing kept); the exact bytes are sealed under the delivery-note key (requester, server, file name, transfer id, creation stamp), and file, publication or hold, and the pesit_inbound_files record (migration 139, forced RLS, guard trigger binding exact custody, journal, authority and publication) commit together before ACK(TRANS.END) 0. A resend of an accepted transfer must be byte-identical and is answered without a second copy.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 139 migrations; real custody; stock Waarp Gateway 0.18.0 (static linux/amd64 release archive, SHA-256 6e0f52410d24cc5e96c32d48eba64c271eb398da24f61305b1b7806faef921a4, run under amd64 emulation) in a task-owned container over TLS 1.3. No inference.",
+    "journey": "TestPeSITReceiveFromStockWaarp PASS in 24.3 s: Waarp, trusting exactly freightctl's certificate, wrote a 3,158,073-byte binary file (772 variable records of up to 4,096 bytes) and a 60-byte EDIFACT file; Waarp reported both DONE; freightctl kept byte-identical copies published at /inbound/waarp/, one record each with the counts; a wrong password was refused at connection (RCONNECT 3 304, Waarp: CodeUnauthorizedCaller); a second file under a published name was refused in ACK(CREATE) (Waarp: failed to make transfer request); nothing was recorded for the refusals.",
+    "log": {
+      "sha256": "2ae6a82fddb08ac01bf64f19ec61ce9790cf3dc68c009e293e1ecec98c0f19c9",
+      "bytes": 1565
+    },
+    "unit": "internal/pesit: Waarp's captured CONNECT and CREATE decode and re-encode exactly; repeated, zero-length and truncated parameters are refused; a scripted session with pre-connection, multi-article, segmented and single DTFs, a SYN and matching counts is accepted with ACK(SYN) and ACK(TRANS.END) 0; a wrong password (3 304), wrong counts (3 319), a refused CREATE (2 204) and an over-long record (ABORT 2 220) are refused and the transfers discarded.",
+    "affected": "go test ./internal/pesit ./internal/custody ./internal/store; integration TestCleanDatabaseMigrationsAndUnknownVersion and account tests; go vet for internal/pesit, internal/pesitrecv (with and without the pesitpeer tag) and cmd/freightctl. CI: a native x86_64 step runs the stock journey (Waarp publishes amd64 binaries only)."
+  },
+  "limits": "Server role only; binary files only; every interrupted transfer restarts from the beginning (checkpoints are acknowledged as flow control, not resumed from); no read transfers, messages, compression, text or EBCDIC records, or secured hors-SIT profile; the TCP framing follows the independent peer because the 1989 specification predates TCP. Waarp Gateway's PeSIT is marked beta by its authors. Not an incumbent (GoAnywhere) comparison. No publication, deployment or inference."
+}

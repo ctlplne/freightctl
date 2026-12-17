@@ -157,6 +157,17 @@
       "observed_on": "2026-10-29",
       "observation_kind": "Specification only; no runtime or vendor interoperability",
       "installation_observed": false
+    },
+    {
+      "id": "PESIT-E",
+      "title": "PeSIT protocol specification (Protocole d'Echanges pour un Systeme Interbancaire de Telecompensation)",
+      "product": "Protocol specification",
+      "edition": "Not an incumbent edition",
+      "version": "Version E, 14 July 1989 (published September 1989, ISBN 2-906820-11-3); replaces version D of 15 November 1987",
+      "url": "https://support.axway.com/en/articles/download-attachment/hash/41cb932f438d35ab2b1158cc67a172d4-1/kb/179991",
+      "observed_on": "2026-12-17",
+      "observation_kind": "Specification only; no runtime or vendor interoperability",
+      "installation_observed": false
     }
   ],
   "protocol_reviewed_on": "2026-10-29"

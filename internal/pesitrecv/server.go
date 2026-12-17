@@ -1,0 +1,298 @@
+// Package pesitrecv receives files from trading partners' PeSIT requesters
+// (P-PESIT-RECEIVE): PeSIT version E, "hors SIT" profile, inside TLS 1.3.
+//
+// It is the goods-in counter for PeSIT partners. A partner's requester
+// calls in over TLS, names itself and its password (CONNECT), announces a
+// file (CREATE) and writes it in records with numbered checkpoints. The
+// records stream into custody; when the partner says it is done with its
+// byte and record counts (TRANS.END), the counts are checked and the file
+// is accepted durably (file, publication or hold, and the PeSIT record in
+// one PostgreSQL transaction) before the partner hears diagnostic 0.
+//
+// Refusals use the protocol's own diagnostics: an unknown requester or a
+// wrong password at connection (3 304), a file this server will not take
+// before any byte travels (2 200 for its characteristics, 2 201 for a
+// temporary shortage), wrong counts at the end (3 319). A problem that
+// leaves the outcome unknown ends the connection (ABORT) without
+// "received", so the partner sends the file again and the delivery note
+// makes that safe.
+package pesitrecv
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log"
+	"net"
+	"regexp"
+	"strings"
+	"time"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/pesit"
+	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/vpath"
+)
+
+var ErrConfiguration = errors.New("invalid protected PeSIT receive configuration")
+
+// Config is this server's identity and the partners allowed to call it.
+// Passwords are pinned by SHA-256, never stored.
+type Config struct {
+	Schema   int       `json:"schema_version"`
+	ServerID string    `json:"server_id"`
+	Partners []Partner `json:"partners"`
+	// SyncIntervalKB (4..65534, default 64) and SyncWindow (1..16, default
+	// 4) are the largest checkpoint interval and window accepted.
+	SyncIntervalKB int `json:"sync_interval_kb,omitempty"`
+	SyncWindow     int `json:"sync_window,omitempty"`
+	MaxConcurrent  int `json:"max_concurrent,omitempty"`
+}
+
+// Partner is one requester: its identifier (PI 3), the SHA-256 of its
+// password (1 to 8 characters, PI 5) and the folder its files go to.
+type Partner struct {
+	RequesterID string `json:"requester_id"`
+	Password    string `json:"password_sha256"`
+	Directory   string `json:"directory"`
+}
+
+// MaxPartners bounds the partners one listener serves.
+const MaxPartners = 32
+
+var (
+	pinPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	idPattern  = regexp.MustCompile(`^[!-~]([ -~]{0,22}[!-~])?$`)
+	namePatten = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,75}$`)
+)
+
+type Server struct {
+	custody   *custody.Service
+	scope     store.Scope
+	actor     string
+	authority int64
+	cfg       Config
+	slots     chan struct{}
+	// Timeout bounds each wait inside a transfer; Idle the wait between
+	// transfers.
+	Timeout, Idle time.Duration
+}
+
+func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg Config) (*Server, error) {
+	if cfg.SyncIntervalKB == 0 {
+		cfg.SyncIntervalKB = 64
+	}
+	if cfg.SyncWindow == 0 {
+		cfg.SyncWindow = 4
+	}
+	if cfg.Schema != 1 || !idPattern.MatchString(cfg.ServerID) || len(cfg.Partners) < 1 || len(cfg.Partners) > MaxPartners ||
+		cfg.SyncIntervalKB < 4 || cfg.SyncIntervalKB > 65534 || cfg.SyncWindow < 1 || cfg.SyncWindow > 16 ||
+		cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 8 || service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 {
+		return nil, ErrConfiguration
+	}
+	ids, folders := map[string]bool{}, map[string]bool{}
+	for _, p := range cfg.Partners {
+		directory, err := vpath.Canonical(p.Directory)
+		if err != nil || directory != p.Directory || directory == "/" || len(directory) > 768 || vpath.ControlPath(directory) ||
+			!idPattern.MatchString(p.RequesterID) || p.RequesterID == cfg.ServerID || ids[p.RequesterID] || folders[directory] ||
+			!pinPattern.MatchString(p.Password) {
+			return nil, ErrConfiguration
+		}
+		for other := range folders {
+			if strings.HasPrefix(directory+"/", other+"/") || strings.HasPrefix(other+"/", directory+"/") {
+				return nil, ErrConfiguration
+			}
+		}
+		ids[p.RequesterID], folders[directory] = true, true
+	}
+	t, err := service.DB.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if t.Root != "/" || !t.Has("write") {
+		return nil, store.ErrForbidden
+	}
+	if err = t.Tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	slots := cfg.MaxConcurrent
+	if slots == 0 {
+		slots = 2
+	}
+	return &Server{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg,
+		slots: make(chan struct{}, slots), Timeout: 2 * time.Minute, Idle: 5 * time.Minute}, nil
+}
+
+// Serve accepts connections until ctx ends. A connection beyond the
+// concurrency limit is closed at once, so the partner retries later.
+func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
+	stop := context.AfterFunc(ctx, func() { listener.Close() })
+	defer stop()
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			var ne net.Error
+			if errors.As(err, &ne) && ne.Timeout() {
+				continue
+			}
+			return err
+		}
+		select {
+		case s.slots <- struct{}{}:
+		default:
+			conn.Close()
+			continue
+		}
+		go func() {
+			defer func() { <-s.slots }()
+			defer conn.Close()
+			if err := s.Session(ctx, conn); err != nil {
+				log.Printf("PeSIT connection from %s ended: %v", conn.RemoteAddr(), err)
+			}
+		}()
+	}
+}
+
+// Session runs one server connection.
+func (s *Server) Session(ctx context.Context, conn net.Conn) error {
+	cfg := pesit.ResponderConfig{
+		ServerID: s.cfg.ServerID, MaxEntity: pesit.MaxFPDU, SyncIntervalKB: s.cfg.SyncIntervalKB, SyncWindow: s.cfg.SyncWindow,
+		Timeout: s.Timeout, Idle: s.Idle, MaxArticles: uint64(s.custody.MaxFile),
+		Partners: func(requester string) (*pesit.ResponderPartner, bool) {
+			for i := range s.cfg.Partners {
+				p := &s.cfg.Partners[i]
+				if p.RequesterID == requester {
+					return &pesit.ResponderPartner{
+						Password: func(offered []byte) bool {
+							return len(offered) >= 1 && secure.EqualDigest(secure.Digest(offered), p.Password)
+						},
+						Receiver: &receiver{s: s, p: p},
+					}, true
+				}
+			}
+			return nil, false
+		},
+	}
+	return pesit.Serve(ctx, conn, cfg)
+}
+
+type receiver struct {
+	s *Server
+	p *Partner
+}
+
+func refuse(d pesit.Diagnostic) error { return &pesit.Refusal{Diagnostic: d} }
+
+// Create decides on an announced file before any byte travels.
+func (r *receiver) Create(ctx context.Context, a pesit.Announcement) (pesit.Transfer, error) {
+	// First profile: binary sequential files with a flat name.
+	if a.DataCode != 2 || !namePatten.MatchString(a.FileName) {
+		log.Printf("PeSIT receive refused file %q from %s: data code %d", a.FileName, a.Requester, a.DataCode)
+		return nil, refuse(pesit.DiagFileCharacteristics)
+	}
+	format := "variable"
+	if a.ArticleFormat == 0 {
+		format = "fixed"
+	}
+	b := store.PeSITInboundBinding{
+		Profile: store.PeSITReceiveProfile, ServerID: r.s.cfg.ServerID, RequesterID: a.Requester, FileName: a.FileName,
+		FileType: int(a.FileType), TransferID: int64(a.TransferID), Created: a.Created, DataCode: int(a.DataCode),
+		ArticleFormat: format, ArticleLength: a.ArticleLength,
+		Target: r.p.Directory + "/" + a.FileName, StorageID: r.s.custody.Disk.Identity(), Authority: r.s.authority,
+	}
+	if _, err := r.s.custody.PeSITInboundSeen(ctx, r.s.scope, r.s.actor, b); err != nil {
+		log.Printf("PeSIT receive refused file %q from %s: %v", a.FileName, a.Requester, err)
+		if errors.Is(err, store.ErrConflict) {
+			return nil, refuse(pesit.DiagFileExists)
+		}
+		if errors.Is(err, store.ErrUnauthorized) || errors.Is(err, store.ErrForbidden) {
+			return nil, refuse(pesit.DiagRefused)
+		}
+		return nil, refuse(pesit.DiagNoResources)
+	}
+	pr, pw := io.Pipe()
+	t := &transfer{r: r, b: b, pw: pw, done: make(chan staged, 1)}
+	go func() {
+		st, err := r.s.custody.StagePeSITFile(ctx, r.s.scope, r.s.actor, b, r.s.custody.MaxFile, pr)
+		pr.CloseWithError(err)
+		t.done <- staged{st, err}
+	}()
+	return t, nil
+}
+
+type staged struct {
+	st  *custody.PeSITStaged
+	err error
+}
+
+type transfer struct {
+	r    *receiver
+	b    store.PeSITInboundBinding
+	pw   *io.PipeWriter
+	done chan staged
+	once bool
+}
+
+var errAbandoned = errors.New("PeSIT transfer abandoned")
+
+func diagnostic(err error) error {
+	switch {
+	case errors.Is(err, custody.ErrCapacity):
+		return refuse(pesit.DiagQuota)
+	case errors.Is(err, custody.ErrIntegrity):
+		// A resend that differs from the file already sealed.
+		return refuse(pesit.DiagFileExists)
+	}
+	return refuse(pesit.DiagSystem)
+}
+
+func (t *transfer) Write(article []byte) error {
+	if _, err := t.pw.Write(article); err != nil {
+		return diagnostic(err)
+	}
+	return nil
+}
+
+// Sync acknowledges a checkpoint. This profile always restarts transfers
+// from the beginning (restart point 0), so a checkpoint is a flow-control
+// acknowledgement only: nothing is resumed from it.
+func (t *transfer) Sync(uint32) error { return nil }
+
+func (t *transfer) End(ctx context.Context, bytes, articles uint64) error {
+	t.pw.Close()
+	res := <-t.done
+	t.once = true
+	if res.err != nil {
+		log.Printf("PeSIT receive could not stage %q from %s: %v", t.b.FileName, t.b.RequesterID, res.err)
+		return diagnostic(res.err)
+	}
+	if uint64(res.st.Size) != bytes {
+		return refuse(pesit.DiagCounts)
+	}
+	b := t.b
+	b.PayloadSHA256, b.Articles = res.st.SHA256, int64(articles)
+	id, replayed, err := t.r.s.custody.AcceptPeSIT(ctx, t.r.s.scope, t.r.s.actor, b, res.st.Size)
+	if err != nil {
+		log.Printf("PeSIT receive could not accept %q from %s: %v", b.FileName, b.RequesterID, err)
+		if errors.Is(err, store.ErrConflict) {
+			return refuse(pesit.DiagFileExists)
+		}
+		return refuse(pesit.DiagSystem)
+	}
+	log.Printf("PeSIT receive accepted %q from %s as file %s (%d bytes, %d records, replayed %v)", b.FileName, b.RequesterID, id, res.st.Size, articles, replayed)
+	return nil
+}
+
+func (t *transfer) Abort() {
+	if t.once {
+		return
+	}
+	t.once = true
+	t.pw.CloseWithError(errAbandoned)
+	<-t.done
+}
