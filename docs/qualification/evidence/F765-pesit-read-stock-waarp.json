@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "F765",
+  "observed_at": "2026-12-17",
+  "base_candidate": "6586677",
+  "qualification_claim": false,
+  "scope": "PeSIT read transfers as requester (P-PESIT-RECEIVE, collection side): freightctl reads a file from a partner's PeSIT server (SELECT/ORF/READ inside TLS 1.3), keeps it in custody before TRANS.END, and records the server's confirmation; pesit-pull command; migration 142 (pull profile).",
+  "first_failures": [
+    "Stock Waarp Gateway's ACK(SELECT) states record length 0 and no record format for a file it serves from disk; freightctl refused the description (3 318). For reads only, a stated length of 0 now means records bounded by the element size; a write's CREATE must still state one."
+  ],
+  "contract": "CONNECT with read access; SELECT names the file (PGI 9) with a new transfer number 0; ACK(SELECT) is parsed exactly as a CREATE (identities must match, binary data code); the file is refused before data when its name is taken in the folder (DESELECT 2 204); ORF, READ from 0; the server's records and checkpoints are received by the same data loop as writes; after DTF.END 0 the exact bytes are sealed under the delivery-note key (requester, server, file name, server transfer number, creation stamp) and accepted with publication or hold and the pesit_inbound_files record (profile freightctl-pesit-pull-tls-v1) before TRANS.END; ACK(TRANS.END) 0 with the same counts makes the result received, anything else kept_unconfirmed.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 142 migrations; real custody; stock Waarp Gateway 0.18.0 (release archive SHA-256 6e0f52410d24cc5e96c32d48eba64c271eb398da24f61305b1b7806faef921a4, linux/amd64 under emulation) as PeSIT-TLS server in a task-owned container over TLS 1.3. No inference.",
+    "journey": "TestPeSITPullFromStockWaarp PASS in 5.2 s: freightctl read out/statement.bin (2,098,151 bytes, 513 records) from Waarp, kept it at /inbound/waarp/statement.bin byte for byte under the pull profile, and Waarp confirmed the counts (received); a second read of the same name was refused by freightctl before any data (2 204), a file Waarp does not have was refused by Waarp (2 215), a wrong password was refused at connection (3 304); nothing was recorded for the refusals.",
+    "log": {
+      "sha256": "424ac6d221882b32df45a7fc33542046abc3268cd68c2565d92b3ee0b68d4d68",
+      "bytes": 833
+    },
+    "affected": "go vet for internal/pesit, internal/pesitrecv (with and without pesitpeer), internal/custody, internal/store, cmd/freightctl; go test ./internal/pesit; migration 142 applied to the development database. CI: the x86_64 PeSIT step also runs the read journey."
+  },
+  "limits": "Requester-side reads only (serving reads to partners is not implemented); binary files only; a broken read restarts from the beginning; no listing of a server's files (a file is read by its known name); the server's own 'missing file' diagnostic varies (Waarp 2 215). No publication, deployment or inference."
+}

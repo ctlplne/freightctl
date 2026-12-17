@@ -28,14 +28,16 @@ type pesitAcceptance struct {
 var (
 	pesitText = regexp.MustCompile(`^[!-~]([ -~]*[!-~])?$`)
 	pesitName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,75}$`)
+	pesitPath = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$`)
 )
 
 func validPeSITInboundBinding(b store.PeSITInboundBinding, actor string) bool {
 	target, err := vpath.Canonical(b.Target)
 	id := func(s string) bool { return len(s) <= 24 && pesitText.MatchString(s) }
 	return err == nil && target == b.Target && target != "/" && !vpath.ControlPath(target) && store.ValidID(actor) &&
-		b.Profile == store.PeSITReceiveProfile && id(b.ServerID) && id(b.RequesterID) && b.ServerID != b.RequesterID &&
-		pesitName.MatchString(b.FileName) && b.FileType >= 0 && b.FileType <= 65535 &&
+		(b.Profile == store.PeSITReceiveProfile && pesitName.MatchString(b.FileName) ||
+			b.Profile == store.PeSITPullProfile && len(b.FileName) <= 76 && pesitPath.MatchString(b.FileName)) &&
+		id(b.ServerID) && id(b.RequesterID) && b.ServerID != b.RequesterID && b.FileType >= 0 && b.FileType <= 65535 &&
 		b.TransferID >= 1 && b.TransferID <= 1<<24-1 && (b.Created == "" || len(b.Created) == 12 && digitsOnly(b.Created)) &&
 		b.DataCode == 2 && (b.ArticleFormat == "fixed" || b.ArticleFormat == "variable") &&
 		b.ArticleLength >= 1 && b.ArticleLength <= 65535 && b.Authority > 0

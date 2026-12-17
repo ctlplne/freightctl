@@ -17,6 +17,13 @@ import (
 // with diagnostic 0) only once the file is accepted durably.
 const PeSITReceiveProfile = "freightctl-pesit-receive-tls-v1"
 
+// PeSITPullProfile is a file freightctl read from a partner's PeSIT server
+// (SELECT/READ, freightctl the requester), kept before it told the server
+// the transfer was complete. RequesterID is then freightctl's identity and
+// ServerID the partner's; FileName is the partner's name for the file
+// (/-separated segments) and the published name its last segment.
+const PeSITPullProfile = "freightctl-pesit-pull-tls-v1"
+
 // PeSITInboundBinding is what one received file means: who sent it to
 // whom, under which transfer id and file name, and how its records
 // travelled. A resend of the same transfer has the same key.

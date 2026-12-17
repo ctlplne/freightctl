@@ -539,3 +539,129 @@ func TestPeSITReceiveResumesAStockWaarpTransferAfterACut(t *testing.T) {
 	}
 	t.Logf("accepted %s: %d bytes in %d records after a resumed transfer", r.Binding.FileName, r.File.Size, r.Binding.Articles)
 }
+
+// TestPeSITPullFromStockWaarp: freightctl reads files from stock Waarp
+// Gateway 0.18.0 acting as a PeSIT-TLS server (SELECT/READ over TLS 1.3),
+// keeps each in custody before telling Waarp the transfer is complete,
+// and Waarp confirms the counts. A missing file, a name already taken here
+// and a wrong password are refused and keep nothing.
+func TestPeSITPullFromStockWaarp(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Minute)
+	defer cancel()
+	fx := newFixture(t, ctx, 64<<20)
+	dir := fx.dir
+	ssl := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("openssl", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("openssl %v: %v %s", args, err, out)
+		}
+	}
+	ssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-noenc", "-days", "1", "-subj", "/CN=waarp.test",
+		"-addext", "subjectAltName=DNS:waarp.test", "-addext", "extendedKeyUsage=serverAuth", "-keyout", "waarp.key", "-out", "waarp.pem")
+	read := func(name string) []byte {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	id := secure.NewID()[:8]
+	network := "freightctl-pesit-" + id
+	if out, err := docker(ctx, nil, "network", "create", network); err != nil {
+		t.Fatal(out, err)
+	}
+	t.Cleanup(func() { docker(context.Background(), nil, "network", "rm", network) })
+	const login, password = "FREIGHTC", "Pw.4711r"
+	container := "freightctl-pesit-waarp-rx-" + id
+	args := []string{"run", "-d", "--name", container, "--network", network, "--network-alias", "waarp.test", "-e", "FREIGHTCTL_LISTEN_NAME=waarp.test",
+		"--memory", "512m", "--cpus", "1", "--pids-limit", "256", "--label", "freightctl.purpose=pesit-interoperability",
+		"-e", "FREIGHTCTL_PEER_ROLE=receiver", "-e", "FREIGHTCTL_SERVER_ID=WAARP", "-e", "FREIGHTCTL_LOGIN=" + login, "-e", "FREIGHTCTL_PASSWORD=" + password,
+		"-e", "FREIGHTCTL_SERVER_CERT_PEM=" + string(read("waarp.pem")), "-e", "FREIGHTCTL_SERVER_KEY_PEM=" + string(read("waarp.key"))}
+	if runtime.GOOS != "linux" {
+		args = append(args, "-p", "127.0.0.1::6330")
+	}
+	if out, err := docker(ctx, nil, append(args, waarpPeerImage)...); err != nil {
+		t.Fatal(out, err)
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			logs, _ := docker(context.Background(), nil, "exec", container, "sh", "-c", "tail -40 log/gatewayd.log")
+			t.Log("Waarp log:\n" + logs)
+		}
+		docker(context.Background(), nil, "rm", "-f", container)
+	})
+	deadline := time.Now().Add(3 * time.Minute)
+	for {
+		out, _ := docker(ctx, nil, "exec", container, "sh", "-c", "grep -c 'has started' log/gatewayd.log")
+		if strings.TrimSpace(out) == "1" {
+			break
+		}
+		running, _ := docker(ctx, nil, "inspect", "-f", "{{.State.Running}}", container)
+		if time.Now().After(deadline) || strings.TrimSpace(running) == "false" {
+			logs, _ := docker(ctx, nil, "logs", "--tail", "40", container)
+			t.Fatalf("Waarp did not start:\n%s", logs)
+		}
+		time.Sleep(time.Second)
+	}
+	address := ""
+	if runtime.GOOS == "linux" {
+		ip, err := docker(ctx, nil, "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", container)
+		if err != nil {
+			t.Fatal(ip, err)
+		}
+		address = strings.TrimSpace(ip) + ":6330"
+	} else {
+		port, err := docker(ctx, nil, "port", container, "6330/tcp")
+		if err != nil {
+			t.Fatal(port, err)
+		}
+		address = strings.TrimSpace(strings.Split(port, "\n")[0])
+	}
+	caRef, passwordRef, wrongRef := filepath.Join(dir, "waarp-ca.pem"), filepath.Join(dir, "pull.password"), filepath.Join(dir, "wrong.password")
+	protectedFile(t, caRef, read("waarp.pem"))
+	protectedFile(t, passwordRef, []byte(password+"\n"))
+	protectedFile(t, wrongRef, []byte("Nope1234"))
+	statement := make([]byte, 2<<20+999)
+	rand.NewChaCha8([32]byte{5, 5}).Read(statement)
+	if out, err := docker(ctx, statement, "exec", "-i", container, "sh", "-c", "cat > data/out/statement.bin"); err != nil {
+		t.Fatal(out, err)
+	}
+	puller := func(file, pw string) *pesitrecv.Puller {
+		t.Helper()
+		p, err := pesitrecv.NewPuller(ctx, fx.service, fx.writerScope, pesitrecv.PullConfig{Schema: 1,
+			Destination: secure.PeSITDestination{Address: address, ServerName: "waarp.test", CAFile: caRef, CASHA256: secure.Digest(read("waarp.pem"))},
+			RequesterID: login, ServerID: "WAARP", PasswordReference: pw, FileName: file, Directory: "/inbound/waarp"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	r, err := puller("out/statement.bin", passwordRef).PullOnce(ctx)
+	if err != nil || r.State != "received" || r.SizeBytes != uint64(len(statement)) {
+		t.Fatalf("pull: %+v %v", r, err)
+	}
+	records := fx.records(t, ctx)
+	if len(records) != 1 || records[0].Binding.Profile != store.PeSITPullProfile || records[0].Binding.Target != "/inbound/waarp/statement.bin" {
+		t.Fatalf("records: %+v", records)
+	}
+	if got := fx.stored(t, ctx, records[0].File.ID); !bytes.Equal(got, statement) {
+		t.Fatalf("kept %d bytes, Waarp served %d", len(got), len(statement))
+	}
+	t.Logf("pulled: %+v", r)
+	for name, c := range map[string][2]string{
+		"a second read of a name already taken here": {"out/statement.bin", passwordRef},
+		"a file Waarp does not have":                 {"out/missing.bin", passwordRef},
+		"a wrong password":                           {"out/statement.bin", wrongRef},
+	} {
+		r, err := puller(c[0], c[1]).PullOnce(ctx)
+		if err != nil || r.State != "refused" || r.FileID != "" {
+			t.Fatalf("%s: %+v %v", name, r, err)
+		}
+		t.Logf("%s refused: %s", name, r.Diagnostic)
+	}
+	if n := len(fx.records(t, ctx)); n != 1 {
+		t.Fatalf("refused reads were recorded: %d", n)
+	}
+}

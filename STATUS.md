@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F765](docs/qualification/evidence/F765-pesit-read-stock-waarp.json)
+collects files from a partner's PeSIT server: freightctl asks for a file by
+name, keeps it, and only then signs for it.
+
 [F764](docs/qualification/evidence/F764-pesit-restart-stock-waarp.json)
 lets a broken PeSIT transfer continue where it stopped, both ways: each
 signed checkpoint is on disk before it is acknowledged, and a resumed

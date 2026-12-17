@@ -129,3 +129,46 @@ refused before any byte travels
 restart on, a 3 MiB transfer aborted at checkpoint 15 was resumed by
 Waarp's operator, continued after the 983,040 bytes held and accepted once,
 byte for byte ([F764](qualification/evidence/F764-pesit-restart-stock-waarp.json)).
+
+## Read files from a partner's PeSIT server
+
+`freightctl pesit-pull` is the other direction of collection: freightctl
+calls a partner's PeSIT server as requester inside TLS 1.3 and reads one
+file by name (SELECT, ORF, READ), like collecting a registered parcel at
+the partner's counter. The records arrive with checkpoints freightctl
+acknowledges; when the server says it has sent everything (DTF.END),
+freightctl keeps the file (exact bytes sealed, file, publication or hold
+and the PeSIT record in one transaction) and only then tells the server how
+many bytes and records it received (TRANS.END). The server's confirmation
+(ACK(TRANS.END) 0 with the same counts) makes the result `received`; a file
+kept but not confirmed is `kept_unconfirmed`.
+
+```json
+{
+  "schema_version": 1,
+  "destination": {"address": "192.0.2.20:6330", "server_name": "pesit.partner.example",
+    "ca_reference": "/etc/freightctl/partner-pesit-ca.pem", "ca_sha256": "<sha256>"},
+  "requester_id": "FREIGHTC",
+  "server_id": "PARTNER",
+  "password_reference": "/etc/freightctl/pesit.password",
+  "file_name": "out/statement.bin",
+  "file_type": 0,
+  "directory": "/inbound/partner"
+}
+```
+
+```sh
+freightctl pesit-pull --tenant "$tenant_id" --partner "$partner_id" \
+  --dsn-file .private/pg-runtime.dsn --token-file .private/pesit-writer.token \
+  --storage .private/custody --request-file .private/pesit-pull.json
+```
+
+The file is published as `<directory>/<last segment of file_name>`.
+Binary files only. A server that states no record length (stock Waarp
+Gateway says 0 for a file it serves from disk) is read with records bounded
+by the element size. A name already taken in the folder is refused before
+any data (2 204), as is anything the server refuses (for example a missing
+file, which stock Waarp answers 2 215). A broken read starts again from the
+beginning. Proven with stock Waarp Gateway 0.18.0 as the server
+([F765](qualification/evidence/F765-pesit-read-stock-waarp.json)).
+

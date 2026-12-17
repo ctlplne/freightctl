@@ -130,6 +130,11 @@ type session struct {
 	pending []*FPDU
 	mine    byte // Y: this server's connection id
 	theirs  byte // X: the requester's
+	// reading: this side is the requester of a read transfer, receiving the
+	// server's records; the data phase ends at DTF.END with what arrived,
+	// and TRANS.END is this side's to send.
+	reading               bool
+	endBytes, endArticles uint64
 }
 
 func (s *session) read(limit time.Duration) (*FPDU, error) {
@@ -538,7 +543,14 @@ func (s *session) receive(ctx context.Context, a Announcement, t Transfer, resum
 			if d, ok := DiagnosticOf(f); !ok || d != Success {
 				// The sender gave up: nothing is kept.
 				t.Abort()
+				if s.reading {
+					return false, fmt.Errorf("%w: the server ended the data with %s", ErrRefused, d)
+				}
 				return false, s.finishFailed()
+			}
+			if s.reading {
+				s.endBytes, s.endArticles = bytes, articles
+				return true, nil
 			}
 			return s.transEnd(ctx, t, bytes, articles, [2]uint64{resume[1], resume[2]})
 		case RESYN:
@@ -707,10 +719,16 @@ func (s *session) announcement(f *FPDU, requester string) (Announcement, *Diagno
 		a.ArticleFormat = v[0]
 	}
 	v, has = Lookup(logical, PIArticleLength)
-	if n, ok = Num(v); !has || !ok || len(v) > 2 || n == 0 {
+	if n, ok = Num(v); !has || !ok || len(v) > 2 || n == 0 && !s.reading {
 		return bad(DiagBadParameter)
 	}
 	a.ArticleLength = int(n)
+	if n == 0 {
+		// A server describing a file it reads from disk may state no record
+		// length (stock Waarp Gateway says 0): records are then bounded by
+		// the element size.
+		a.ArticleLength = MaxFPDU - 8
+	}
 	if v, has := Lookup(logical, PIOrganisation); has {
 		if len(v) != 1 || v[0] != 0 {
 			// Only sequential files.

@@ -79,7 +79,8 @@ fi
 #     (TLS 1.3 at least);
 #   - the account FREIGHTCTL_LOGIN / FREIGHTCTL_PASSWORD freightctl calls
 #     with;
-#   - an "inbound" rule for file names under "in/", kept in data/in.
+#   - an "inbound" rule for file names under "in/", kept in data/in, and an
+#     "outbound" rule serving data/out to reads of names under "out/".
 if [ "${FREIGHTCTL_PEER_ROLE:-sender}" = receiver ]; then
   : "${FREIGHTCTL_SERVER_ID:?}" "${FREIGHTCTL_LOGIN:?}" "${FREIGHTCTL_PASSWORD:?}" "${FREIGHTCTL_SERVER_CERT_PEM:?}" "${FREIGHTCTL_SERVER_KEY_PEM:?}"
   # Waarp checks its certificate against the listen name: the container's
@@ -115,8 +116,12 @@ rules:
     isSend: false
     path: in
     localDir: in
+  - name: outbound
+    isSend: true
+    path: out
+    localDir: out
 EOF
-  mkdir -p data/in
+  mkdir -p data/in data/out
   bin/waarp-gatewayd import -c etc/gatewayd.ini -s /tmp/freightctl.yaml
   exec bin/waarp-gatewayd server -c etc/gatewayd.ini
 fi
