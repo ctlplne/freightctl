@@ -19,6 +19,7 @@ const {
   asDispatchReview,
   asDispatchDefinition,
   asDispatchPage,
+  asPeSITAcknowledgements,
   asDispatchResult,
   dispatchHash,
 } = await import(
@@ -33,7 +34,7 @@ const ui = await build({
   format: "esm",
   target: "es2022",
 });
-const { DispatchDetails } = await import(
+const { DispatchDetails, PeSITAcknowledgements } = await import(
   "data:text/javascript;base64," +
     Buffer.from(ui.outputFiles[0].contents).toString("base64")
 );
@@ -1809,4 +1810,52 @@ test("Microsoft Graph drive review decodes one exact item and refuses weaker con
   const wrongSchema = graph();
   wrongSchema.schema_version = 14;
   assert.throws(() => asDispatchDefinition(wrongSchema));
+});
+test("PeSIT acknowledgements are shown as the partner's words and refuse unsafe shapes", () => {
+  const ack = () => ({
+    profile: "freightctl-pesit-message-tls-v1",
+    requester_id: "WAARPACK",
+    server_id: "FREIGHTCTL",
+    file_name: "ledger.bin",
+    file_type: 0,
+    transfer_id: 14433877,
+    created: "261217155814",
+    text_sha256: "a".repeat(64),
+    text_bytes: 16,
+    text: "ACK 1 ledger.bin",
+    text_truncated: false,
+    authority_revision: 1,
+  });
+  const got = asPeSITAcknowledgements({ acknowledgements: [ack()] });
+  assert.equal(got[0].text, "ACK 1 ledger.bin");
+  const html = renderToStaticMarkup(
+    createElement(PeSITAcknowledgements, { acks: got }),
+  );
+  for (const expected of [
+    "<code>WAARPACK</code>",
+    "transfer 14433877, acknowledgement of reception",
+    "ACK 1 ledger.bin",
+    "do not change the delivery",
+  ])
+    assert.ok(html.includes(expected), expected);
+  assert.ok(
+    renderToStaticMarkup(
+      createElement(PeSITAcknowledgements, { acks: [] }),
+    ).includes("No end-to-end acknowledgement"),
+  );
+  for (const mutate of [
+    (a) => (a.text = "<script>x</script>\n"),
+    (a) => (a.text = "x".repeat(2049)),
+    (a) => (a.transfer_id = 16777216),
+    (a) => (a.profile = "other"),
+    (a) => (a.state = "delivered"),
+    (a) => (a.text_sha256 = "not-a-hash"),
+  ]) {
+    const a = ack();
+    mutate(a);
+    assert.throws(
+      () => asPeSITAcknowledgements({ acknowledgements: [a] }),
+      String(mutate),
+    );
+  }
 });

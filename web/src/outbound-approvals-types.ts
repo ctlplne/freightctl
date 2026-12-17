@@ -2788,3 +2788,76 @@ export function asDispatchPolicyResult(
     bad();
   return p;
 }
+
+// A message a PeSIT partner sent about a delivered file, such as its
+// end-to-end acknowledgement. The text is the partner's own words:
+// untrusted, shown as plain text and never acted on.
+export interface PeSITAcknowledgement {
+  requester_id: string;
+  server_id: string;
+  file_name: string;
+  file_type: number;
+  transfer_id: number;
+  created: string;
+  text_sha256: string;
+  text_bytes: number;
+  text: string;
+  text_truncated: boolean;
+}
+export function asPeSITAcknowledgements(v: unknown): PeSITAcknowledgement[] {
+  const o = object(v);
+  exact(o, ["acknowledgements"]);
+  if (!Array.isArray(o.acknowledgements) || o.acknowledgements.length > 32)
+    bad();
+  return (o.acknowledgements as unknown[]).map((x) => {
+    const a = object(x);
+    exact(a, [
+      "profile",
+      "requester_id",
+      "server_id",
+      "file_name",
+      "file_type",
+      "transfer_id",
+      "created",
+      "text_sha256",
+      "text_bytes",
+      "text",
+      "text_truncated",
+      "authority_revision",
+    ]);
+    const shown = a.text;
+    if (
+      a.profile !== "freightctl-pesit-message-tls-v1" ||
+      typeof shown !== "string" ||
+      shown.length > 2048 ||
+      /[^ -~]/.test(shown) ||
+      typeof a.text_truncated !== "boolean" ||
+      (a.created !== "" && !/^[0-9]{12}$/.test(String(a.created)))
+    )
+      bad();
+    const fileType = num(a, "file_type", 0),
+      transfer = num(a, "transfer_id", 0),
+      bytes = num(a, "text_bytes", 0);
+    if (fileType > 65535 || transfer > 16777215 || bytes > 65536) bad();
+    num(a, "authority_revision", 1);
+    const name = String(a.file_name);
+    if (
+      typeof a.file_name !== "string" ||
+      name.length > 76 ||
+      /[^ -~]/.test(name)
+    )
+      bad();
+    return {
+      requester_id: text(a, "requester_id", 24),
+      server_id: text(a, "server_id", 24),
+      file_name: name,
+      file_type: fileType,
+      transfer_id: transfer,
+      created: String(a.created),
+      text_sha256: hash(a, "text_sha256"),
+      text_bytes: bytes,
+      text: shown,
+      text_truncated: a.text_truncated,
+    };
+  });
+}

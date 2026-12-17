@@ -18,7 +18,41 @@ import {
   type DispatchSummary,
   type DispatchReview,
   type DispatchDefinition,
+  asPeSITAcknowledgements,
+  type PeSITAcknowledgement,
 } from "./outbound-approvals-types";
+export function PeSITAcknowledgements({
+  acks,
+}: {
+  acks: PeSITAcknowledgement[];
+}) {
+  if (!acks.length)
+    return (
+      <p>
+        No end-to-end acknowledgement from the partner yet. The delivery counts
+        only the partner&apos;s confirmed end of transfer.
+      </p>
+    );
+  return (
+    <>
+      <p>
+        Partner messages about this transfer (their own words, shown as text;
+        they do not change the delivery):
+      </p>
+      <ul>
+        {acks.map((a) => (
+          <li key={a.text_sha256 + a.created}>
+            From <code>{a.requester_id}</code> about <code>{a.file_name}</code>{" "}
+            (transfer {a.transfer_id}
+            {a.file_type === 0 ? ", acknowledgement of reception" : ""}
+            {a.created ? `, stamped ${a.created}` : ""}): <q>{a.text}</q>
+            {a.text_truncated ? " (truncated)" : ""}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
 export function DispatchDetails({
   d,
 }: {
@@ -675,6 +709,7 @@ export function OutboundDispatchApprovals({
     [reload, setReload] = useState(0),
     [deliveryID, setDeliveryID] = useState(""),
     [view, setView] = useState<DispatchView | null>(null),
+    [acks, setAcks] = useState<PeSITAcknowledgement[] | null>(null),
     [reviewer, setReviewer] = useState(""),
     [selected, setSelected] = useState<DispatchReview | null>(null),
     [pending, setPending] = useState<
@@ -754,6 +789,17 @@ export function OutboundDispatchApprovals({
         (v) => asDispatchView(v, deliveryID),
       );
       if (alive.current) setView(d);
+      // A PeSIT partner may acknowledge the file end to end later; show
+      // what it said, without letting it change the delivery.
+      const a =
+        d.effect.protocol === "pesit"
+          ? await api.request(
+              `${api.prefix}/outbound-deliveries/${deliveryID}/acknowledgements`,
+              {},
+              asPeSITAcknowledgements,
+            )
+          : null;
+      if (alive.current) setAcks(a);
     } catch (e) {
       onError(e);
     } finally {
@@ -982,6 +1028,7 @@ export function OutboundDispatchApprovals({
                   effect: view.effect,
                 }}
               />
+              {acks ? <PeSITAcknowledgements acks={acks} /> : null}
               <p>
                 Revision {view.revision}, attempts {view.attempts}; definition
                 SHA-256 <code>{view.definition_hash}</code>. Frozen policy{" "}

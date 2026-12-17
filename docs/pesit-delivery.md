@@ -111,6 +111,9 @@ transfer number (stock Waarp Gateway's SENDMESSAGE task does). With
 the acknowledgement is recorded with the delivery's transfer number and file
 name ([PeSIT receive](pesit.md#messages-and-acknowledgements),
 [F770](qualification/evidence/F770-pesit-acknowledgement-stock-waarp.json)).
+The browser's outbound delivery view and
+`GET .../outbound-deliveries/{delivery}/acknowledgements` show the same list
+([F775](qualification/evidence/F775-pesit-acknowledgements-browser.json)).
 `freightctl delivery-acknowledgements --delivery-id ID` lists the messages
 recorded for the delivery: those carrying its transfer number and its file
 name (the last part of `file_name`, as the partner files it), at most 32,

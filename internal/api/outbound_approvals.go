@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/ctlplne/freightctl/internal/delivery"
+	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
@@ -28,6 +29,16 @@ func (s *Server) outboundApproval(action string) http.HandlerFunc {
 			}
 		case "delivery":
 			out, err = service.DispatchDelivery(r.Context(), identity, r.PathValue("delivery"))
+		case "acknowledgements":
+			// A PeSIT delivery's end-to-end acknowledgements: what the
+			// partner said about the file, never a change to its state.
+			var acks []store.PeSITMessage
+			if acks, err = service.PeSITAcknowledgements(r.Context(), identity, r.PathValue("delivery")); err == nil {
+				if acks == nil {
+					acks = []store.PeSITMessage{}
+				}
+				out = map[string]any{"acknowledgements": acks}
+			}
 		case "preview":
 			var x delivery.DispatchSelection
 			if err = workflowInput(w, r, &x); err == nil {

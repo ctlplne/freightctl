@@ -360,6 +360,15 @@ func TestPeSITDeliveryStockWaarpConfirmedCountsRefusalAndCutSession(t *testing.T
 		t.Fatalf("acknowledgements for the delivery: %+v", acks)
 	}
 	t.Logf("acknowledged end to end: %+v", acks[0])
+	// The same acknowledgement over HTTP, as the browser review reads it.
+	_, ackRaw := exchangeAPIRequest(t, server, "GET", prefix+"/outbound-deliveries/"+d1.ID+"/acknowledgements", nil,
+		map[string]string{"Authorization": "Bearer " + string(token.Bytes)}, nil, 200)
+	var listed struct {
+		Acknowledgements []store.PeSITMessage `json:"acknowledgements"`
+	}
+	if json.Unmarshal(ackRaw, &listed) != nil || len(listed.Acknowledgements) != 1 || listed.Acknowledgements[0] != acks[0] {
+		t.Fatalf("HTTP acknowledgements: %s", ackRaw)
+	}
 
 	// 2. A wrong password: refused at connection, nothing sent, ambiguous
 	// with the partner's diagnostic; reconciliation is refused the same way.

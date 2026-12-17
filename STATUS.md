@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F775](docs/qualification/evidence/F775-pesit-acknowledgements-browser.json)
+shows PeSIT partners' acknowledgements in the browser and API.
+
 [F774](docs/qualification/evidence/F774-msgraph-drive-collection-contract.json)
 lets workflows collect manifest-named files from a OneDrive or SharePoint
 folder, read-only, into custody.

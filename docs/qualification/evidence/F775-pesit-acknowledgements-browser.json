@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F775",
+  "observed_at": "2026-12-17",
+  "base_candidate": "f0a461f",
+  "qualification_claim": false,
+  "scope": "P-PESIT-SEND: a PeSIT delivery's end-to-end acknowledgements are served over the API and shown in the browser's outbound delivery view.",
+  "first_failures": [
+    "After F771 acknowledgements were listed only by the CLI; the browser review showed none."
+  ],
+  "contract": "GET /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/acknowledgements returns {\"acknowledgements\":[...]} from delivery.PeSITAcknowledgements under the caller's read and deliver authority (route index regenerated). The browser's outbound delivery inspection fetches them for PeSIT deliveries only and shows each as the partner's own words in plain text, stating that they do not change the delivery; the parser refuses unknown fields, non-printable or over-long text, bad hashes and out-of-range numbers.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with 146 migrations; stock Waarp Gateway 0.18.0 in a task-owned container (rebuilt, then removed). No inference.",
+    "journey": "TestPeSITDeliveryStockWaarpConfirmedCountsRefusalAndCutSession PASS (13.1 s): the delivered file's acknowledgement from WAARPACK is listed by the engine and, identically, by the HTTP route the browser uses; refusal, cut and reconciled resume behave as before.",
+    "log": {
+      "sha256": "f8a0bb858991a3181ecd03e3590b7b43add5faf8333b9129c45ef2bc9062dba6",
+      "bytes": 2158
+    },
+    "unit": "web 347 tests including PeSIT acknowledgement decoding, rendering and refusals; internal/api route index test.",
+    "affected": "go vet internal/api (pesitpeer); web prettier, typecheck, test and build."
+  },
+  "limits": "Acknowledgements are shown, not interpreted: business_acceptance stays unknown. Matching remains by transfer number and file name (F771)."
+}
