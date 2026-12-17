@@ -2934,17 +2934,19 @@
     {
       "id": "D180",
       "severity": "stock peer source security gate blocker",
-      "state": "open; patched upstream stock peer and native replay owed",
+      "state": "open; rclone v1.76.1 pinned, patched upstream x/net and native replay owed",
       "observed_on": "2026-12-01",
       "candidate": "772d207211cdcb9ce3ca575fb510afd2e7427ff9",
       "journey": "Native independent DAV application workflow run 46631187791, amd64 job 142585845143 and arm64 job 142585845703",
-      "title": "Pinned stock rclone source reports new OpenTelemetry findings",
+      "title": "Pinned stock rclone source reports dependency findings",
       "first_failure": "The default-source scan of unmodified stock rclone v1.76.0 reported symbol-level GO-2026-6974 and package-level GO-2026-6975 on both native architectures. The enforcing source-findings-gate returned 3 before binary scan or DAV protocol execution. GO-2026-5932 was module-only.",
       "cause": "The pinned stock peer includes OpenTelemetry dependencies affected by the newly published findings; freightctl does not control the upstream stock peer source.",
       "resolution": "Await a patched upstream stock rclone release, update the exact pinned peer and inventory after review, then rerun complete native source and binary security gates and the original DAV application journey without suppressing findings or editing stock peer source.",
       "regression_evidence": [
-        "docs/qualification/evidence/F605-native-terminal-security-triage.json"
-      ]
+        "docs/qualification/evidence/F605-native-terminal-security-triage.json",
+        "docs/qualification/evidence/F772-rclone-peer-security-triage.json"
+      ],
+      "update_2026_12_17": "CI at 4471f24 (run 50081134525, both architectures) and every run since ad6dddb reported symbol GO-2026-6974, GO-2026-7051 (golang.org/x/net IDNA CPU) and GO-2026-7077 (github.com/pkg/sftp request race), package GO-2026-6975 and GO-2026-7052 (golang.org/x/net ReverseProxy trailers), module GO-2026-5932 in stock rclone v1.76.0's dependencies; the gate held. Upstream rclone v1.76.1 (2026-12-09, revision 90b51bb9bccc1df9ab0edb9524b30345315ab00b) moves pkg/sftp to v1.13.13 and OpenTelemetry trace to v1.47.0, fixing GO-2026-7077 and GO-2026-6974, but keeps golang.org/x/net v0.62.0 (GO-2026-7051/7052 are fixed in v0.64.0). The pin is now v1.76.1 (F772); the gate is expected to stay red on the x/net findings until upstream rclone updates it. No suppression and no source edit."
     },
     {
       "id": "D181",

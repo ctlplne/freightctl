@@ -2,10 +2,10 @@
 import re
 
 MODULE = 'github.com/rclone/rclone'
-VERSION = 'v1.76.0'
-REVISION = 'e982ff36668f5130d94b4f70409babb3d964df42'
-SUM = 'h1:Gabl7KmhxyOXyMtFNA/s6wZ3LZ/2x0NP7xZLNEW3Guo='
-MOD_SUM = 'h1:PoNZIA6Rv+01jY+WxLTz08i/QBEPz/6L5s1aD24Z5tc='
+VERSION = 'v1.76.1'
+REVISION = '90b51bb9bccc1df9ab0edb9524b30345315ab00b'
+SUM = 'h1:YreBBzOylSemPwtocvA9+Y1L3W6NbUrLoqqYk4MH2GY='
+MOD_SUM = 'h1:GbtP+qvCYwfEvv+qAfLGqbsy3+rZpeFN6QHScEByfHc='
 GO_VERSION = 'go1.27.5'
 
 

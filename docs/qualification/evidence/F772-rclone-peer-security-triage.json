@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "F772",
+  "observed_at": "2026-12-17",
+  "base_candidate": "062ddaa",
+  "qualification_claim": false,
+  "scope": "Security triage of CI at 4471f24 (S003): the stock rclone DAV peer's enforcing source-findings gate (D180).",
+  "first_failures": [
+    "Native independent DAV application run 50081134525 at 4471f24: source-findings-gate exit 3 on amd64 and arm64 with symbol GO-2026-6974, GO-2026-7051, GO-2026-7077; package GO-2026-6975, GO-2026-7052; module GO-2026-5932. The same set appears at ad6dddb, 35cee20 and 163ea79; D180 recorded only 6974/6975/5932."
+  ],
+  "contract": "The stock peer stays exact and unmodified with enforcing source and binary gates and no suppression. The pin moves to upstream rclone v1.76.1 (module sum h1:YreBBzOylSemPwtocvA9+Y1L3W6NbUrLoqqYk4MH2GY=, go.mod sum h1:GbtP+qvCYwfEvv+qAfLGqbsy3+rZpeFN6QHScEByfHc=, tag revision 90b51bb9bccc1df9ab0edb9524b30345315ab00b, sums from proxy.golang.org checked against sum.golang.org), which updates pkg/sftp to v1.13.13 and OpenTelemetry trace to v1.47.0. golang.org/x/net stays v0.62.0 upstream, so GO-2026-7051/7052 (fixed in x/net v0.64.0) are expected to keep the gate red.",
+  "focused_green": {
+    "environment": "Shared development Mac; vuln.go.dev advisory records; upstream rclone go.mod at v1.76.0 and v1.76.1.",
+    "journey": "Triage only: no DAV protocol execution is claimed; the replay is the next native DAV workflow run.",
+    "unit": "python3 scripts/test-rclone-peer.py OK",
+    "affected": "go vet -tags 'integration davpeer' ./internal/api"
+  },
+  "limits": "The other failures at 4471f24 (record refusal contracts, FTPS journeys, Prometheus, browser receive, Windows/macOS unit, JSON custody setup budget) showed no security finding and stay deferred to FINISH under S003."
+}

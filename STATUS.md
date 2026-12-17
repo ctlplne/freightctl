@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F772](docs/qualification/evidence/F772-rclone-peer-security-triage.json)
+moves the stock rclone DAV peer to v1.76.1, which fixes two of its
+dependency advisories; two x/net advisories still hold its security gate
+red until upstream updates (D180).
+
 [F771](docs/qualification/evidence/F771-pesit-delivery-acknowledgements.json)
 lists those acknowledgements on the PeSIT delivery they confirm.
 

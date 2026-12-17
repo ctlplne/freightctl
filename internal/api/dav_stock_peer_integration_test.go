@@ -44,7 +44,7 @@ func loadNativeDAVStockPeer(t *testing.T) nativeDAVStockPeer {
 		t.Fatal("native repository root unavailable")
 	}
 	root := strings.TrimSpace(string(rootRaw))
-	manifestPath := filepath.Join(root, ".private", "freightctl-rclone-v1.76.0-"+runtime.GOARCH, "manifest.json")
+	manifestPath := filepath.Join(root, ".private", "freightctl-rclone-v1.76.1-"+runtime.GOARCH, "manifest.json")
 	manifestRaw, err := secure.ReadSecret(manifestPath, 1<<20)
 	if err != nil {
 		t.Fatal("exact private stock peer acquisition manifest required")
@@ -69,7 +69,7 @@ func loadNativeDAVStockPeer(t *testing.T) nativeDAVStockPeer {
 			Exit int    `json:"exit_code"`
 		} `json:"steps"`
 	}
-	if json.Unmarshal(manifestRaw.Bytes, &manifest) != nil || manifest.Profile != "stock-rclone-webdav-v1" || manifest.State != "accepted-for-protocol-proof" || manifest.ProtocolQualified || manifest.Candidate != commit || manifest.Architecture != runtime.GOARCH || manifest.Module != "github.com/rclone/rclone" || manifest.Version != "v1.76.0" || manifest.Revision != "e982ff36668f5130d94b4f70409babb3d964df42" || manifest.ModuleSum != "h1:Gabl7KmhxyOXyMtFNA/s6wZ3LZ/2x0NP7xZLNEW3Guo=" || manifest.GoModSum != "h1:PoNZIA6Rv+01jY+WxLTz08i/QBEPz/6L5s1aD24Z5tc=" || manifest.GoVersion != "go1.27.5" {
+	if json.Unmarshal(manifestRaw.Bytes, &manifest) != nil || manifest.Profile != "stock-rclone-webdav-v1" || manifest.State != "accepted-for-protocol-proof" || manifest.ProtocolQualified || manifest.Candidate != commit || manifest.Architecture != runtime.GOARCH || manifest.Module != "github.com/rclone/rclone" || manifest.Version != "v1.76.1" || manifest.Revision != "90b51bb9bccc1df9ab0edb9524b30345315ab00b" || manifest.ModuleSum != "h1:YreBBzOylSemPwtocvA9+Y1L3W6NbUrLoqqYk4MH2GY=" || manifest.GoModSum != "h1:GbtP+qvCYwfEvv+qAfLGqbsy3+rZpeFN6QHScEByfHc=" || manifest.GoVersion != "go1.27.5" {
 		t.Fatal("stock application identity or evidence scope differs")
 	}
 	expectedSteps := []string{"native-toolchain", "verified-module", "stock-build", "binary-inventory", "complete-module-inventory", "verified-module-cache", "scanner-install", "scanner-converter-contract", "source-scan", "source-findings-gate", "binary-scan", "binary-findings-gate", "stock-version"}
@@ -81,7 +81,7 @@ func loadNativeDAVStockPeer(t *testing.T) nativeDAVStockPeer {
 			t.Fatal("stock peer original security gate did not pass")
 		}
 	}
-	expectedBinary := ".cache/freightctl-rclone-v1.76.0-" + runtime.GOARCH + "/bin/rclone"
+	expectedBinary := ".cache/freightctl-rclone-v1.76.1-" + runtime.GOARCH + "/bin/rclone"
 	if filepath.ToSlash(manifest.Binary) != expectedBinary {
 		t.Fatal("stock peer executable escaped its task-owned native cache")
 	}

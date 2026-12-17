@@ -58,7 +58,7 @@ password digest or local reference path. Incoming freightctl DAV remains the
 separate bearer profile.
 
 The prepared native independent-server proof uses the unmodified pinned
-rclone1.76.0 binary after its full source/binary security gates. It serves two
+rclone 1.76.1 binary after its full source/binary security gates. It serves two
 synced immutable fixture files on task-owned loopback TLS1.3 with an explicit
 protected bcrypt htpasswd file,empty rclone config and read-only filesystem
 service. No credential value enters argv. The ordinary product source then
