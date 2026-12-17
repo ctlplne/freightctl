@@ -54,7 +54,7 @@ func validAS4InboundBinding(b store.AS4InboundBinding, actor string) bool {
 	}
 	// An encrypted payload names its cipher and the decrypting certificate.
 	if (b.Encryption == "") != (b.DecryptionPin == "") || b.Encryption != "" && (b.Encryption != "aes128-gcm" && b.Encryption != "aes256-gcm" ||
-		!digestPattern.MatchString(b.DecryptionPin) || b.Pulled()) {
+		!digestPattern.MatchString(b.DecryptionPin)) {
 		return false
 	}
 	return err == nil && target == b.Target && target != "/" && !vpath.ControlPath(target) && store.ValidID(actor) &&

@@ -198,6 +198,16 @@ PMODE
   pmode freightctl-pull-stranger freightctl-stranger strangerpw
   pmode freightctl-pull-gzip freightctl-partner partnerpw \
     '<PayloadProfile><UseAS4Compression>true</UseAS4Compression></PayloadProfile>'
+  # With FREIGHTCTL_ENCRYPT_PEM: a pull whose payload is signed and then
+  # encrypted to that certificate (freightctl, the initiator, decrypts).
+  if [ -n "${FREIGHTCTL_ENCRYPT_PEM:-}" ]; then
+    printf '%s\n' "$FREIGHTCTL_ENCRYPT_PEM" > /tmp/encrypt.pem
+    keytool -importcert -noprompt -storetype JKS -alias freightctl-decrypt -file /tmp/encrypt.pem -keystore repository/certs/partnerkeys.jks -storepass nosecrets >/dev/null 2>&1
+    keytool -importcert -noprompt -storetype JKS -alias freightctl-decrypt -file /tmp/encrypt.pem -keystore repository/certs/trustedcerts.jks -storepass trusted >/dev/null 2>&1
+    sed -e 's|<id>freightctl-pull</id>|<id>freightctl-pull-encrypted</id>|' \
+        -e 's|<Role>Receiver</Role>|<Role>Receiver</Role><SecurityConfiguration><Encryption><KeystoreAlias>freightctl-decrypt</KeystoreAlias><Algorithm>http://www.w3.org/2009/xmlenc11#aes128-gcm</Algorithm><KeyTransport><Algorithm>http://www.w3.org/2009/xmlenc11#rsa-oaep</Algorithm><MGFAlgorithm>http://www.w3.org/2009/xmlenc11#mgf1sha256</MGFAlgorithm><DigestAlgorithm>http://www.w3.org/2001/04/xmlenc#sha256</DigestAlgorithm><KeyReferenceMethod>IssuerSerial</KeyReferenceMethod></KeyTransport></Encryption></SecurityConfiguration>|' \
+        repository/pmodes/freightctl-pull.xml > repository/pmodes/freightctl-pull-encrypted.xml
+  fi
   mkdir -p data/payloads
   exec sh bin/startServer.sh
 fi

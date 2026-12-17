@@ -97,6 +97,11 @@ func TestAS4PullFromStockHolodeckWithCallbackReceiptsAndReofferedMessages(t *tes
 	}
 	ssl("x509", "-req", "-in", "pull-tls.csr", "-CA", "pull-ca.pem", "-CAkey", "pull-ca.key", "-CAcreateserial", "-days", "1", "-extfile", "pull-tls.ext", "-out", "pull-tls.pem")
 	ssl("x509", "-in", fx.receipt.certPath, "-inform", "DER", "-out", "puller.pem")
+	// freightctl's payload decryption identity: Holodeck encrypts to it.
+	ssl("req", "-x509", "-newkey", "rsa:3072", "-nodes", "-days", "1", "-subj", "/CN=freightctl-as4-pull-decrypt", "-addext", "keyUsage=critical,keyEncipherment",
+		"-addext", "basicConstraints=critical,CA:FALSE", "-keyout", "decrypt.key", "-out", "decrypt.pem")
+	ssl("x509", "-in", "decrypt.pem", "-outform", "DER", "-out", "decrypt.der")
+	ssl("pkcs8", "-topk8", "-nocrypt", "-in", "decrypt.key", "-outform", "DER", "-out", "decrypt.p8")
 	read := func(name string) []byte {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
@@ -120,7 +125,8 @@ func TestAS4PullFromStockHolodeckWithCallbackReceiptsAndReofferedMessages(t *tes
 	})
 	if out, err := docker(ctx, nil, "run", "-d", "--name", holodeck, "--network", network, "--network-alias", "holodeck",
 		"--memory", "768m", "--cpus", "1", "--pids-limit", "512", "--label", "freightctl.purpose=as4-interoperability",
-		"-e", "FREIGHTCTL_PEER_ROLE=pull", "-e", "FREIGHTCTL_RECEIPT_PEM="+string(read("puller.pem")), "-e", "FREIGHTCTL_MPC="+pullMPC, holodeckPeerImage); err != nil {
+		"-e", "FREIGHTCTL_PEER_ROLE=pull", "-e", "FREIGHTCTL_RECEIPT_PEM="+string(read("puller.pem")), "-e", "FREIGHTCTL_MPC="+pullMPC,
+		"-e", "FREIGHTCTL_ENCRYPT_PEM="+string(read("decrypt.pem")), holodeckPeerImage); err != nil {
 		t.Fatal(out, err)
 	}
 	conf := `worker_processes 1;
@@ -158,7 +164,7 @@ http {
 		}
 		deployed, _ := docker(ctx, nil, "exec", holodeck, "sh", "-c", `grep -c "Successfully deployed P-Mode \[freightctl-pull" logs/holodeckb2b.log 2>/dev/null || true`)
 		refused, _ := docker(ctx, nil, "exec", holodeck, "sh", "-c", `grep -c "Could not deploy" logs/holodeckb2b.log 2>/dev/null || true`)
-		if partnerDER != nil && strings.TrimSpace(deployed) == "3" {
+		if partnerDER != nil && strings.TrimSpace(deployed) == "4" {
 			break
 		}
 		if r := strings.TrimSpace(refused); (r != "" && r != "0") || time.Now().After(deadline) {
@@ -191,6 +197,7 @@ http {
 	cfg.SenderCert, cfg.SenderPin = partnerPath, secure.Digest(partnerDER)
 	cfg.Pull = &as4recv.PullConfig{MPC: pullMPC, Destination: secure.AS4Destination{Address: relay.Addr().String(), ServerName: pullServerName,
 		Path: pullPath, CAFile: caPath, CASHA256: secure.Digest(read("pull-ca.pem"))}}
+	cfg.DecryptionCert, cfg.DecryptionKey, cfg.DecryptionPin = filepath.Join(dir, "decrypt.der"), filepath.Join(dir, "decrypt.p8"), secure.Digest(read("decrypt.der"))
 	handler, err := as4recv.New(ctx, fx.service, fx.writerScope, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -357,6 +364,27 @@ http {
 	if p, mpc := profile(k3); p != store.AS4PullGzipProfile || mpc != pullMPC || !bytes.Equal(fx.stored(t, k3), one) {
 		t.Fatalf("compressed record: profile %q channel %q", p, mpc)
 	}
+
+	// 3b. Signed, then encrypted to freightctl's decryption certificate on
+	// the pulled channel: freightctl verifies, decrypts and stores the
+	// plaintext under the pull profile with its channel and cipher.
+	m3b := "freightctl-pull-3b@partner.test"
+	submit(m3b, "freightctl-pull-encrypted", one)
+	k3b := fx.key(from, to, m3b)
+	if r := pull(handler, 60*time.Second); r.State != "received" || r.MessageID != m3b || !r.AnswerDelivered {
+		t.Fatalf("encrypted pull: %+v", r)
+	}
+	x, err := fx.db.Begin(ctx, fx.writerScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealedRecord, err := x.AS4Inbound(ctx, k3b)
+	x.Tx.Rollback(ctx)
+	if err != nil || sealedRecord.Binding.Profile != store.AS4PullProfile || sealedRecord.Binding.MPC != pullMPC ||
+		sealedRecord.Binding.Encryption != "aes128-gcm" || sealedRecord.Binding.DecryptionPin != cfg.DecryptionPin || !bytes.Equal(fx.stored(t, k3b), one) {
+		t.Fatalf("encrypted pulled record %+v %v", sealedRecord, err)
+	}
+	waitFor("Holodeck to accept the encrypted message's receipt", 60*time.Second, func() bool { return notified(m3b, "Receipt") })
 
 	// 4. A message on the channel signed by a key freightctl does not pin
 	// is refused (EBMS:0101): nothing is kept and the error goes back.

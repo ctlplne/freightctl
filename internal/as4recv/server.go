@@ -343,11 +343,13 @@ func (h *Handler) processOpened(ctx context.Context, request *secure.AS4Request,
 	}
 	var m *secure.AS4Inbound
 	encrypted := secure.AS4PayloadEncrypted(request.Envelope)
-	if encrypted && (mpc != "" || h.cfg.DecryptionCert == "") {
+	if encrypted && h.cfg.DecryptionCert == "" {
 		cert.Close()
 		return refused("", "EBMS:0102", "FailedDecryption")
 	}
-	if encrypted {
+	if encrypted && mpc != "" {
+		m, err = secure.VerifyAS4PulledEncryptedUserMessage(request.Envelope, request.AttachmentID, cert.Bytes, agreement.SenderPin, mpc, h.now())
+	} else if encrypted {
 		m, err = secure.VerifyAS4EncryptedUserMessage(request.Envelope, request.AttachmentID, cert.Bytes, agreement.SenderPin, h.now())
 	} else if mpc == "" {
 		m, err = secure.VerifyAS4UserMessage(request.Envelope, request.AttachmentID, cert.Bytes, agreement.SenderPin, h.now())

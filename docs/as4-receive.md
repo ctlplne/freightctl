@@ -106,9 +106,11 @@ lock key travels in a small envelope only freightctl can open.
   payload (an encrypted compressed payload is unwrapped after it is
   opened). The record adds `payload_encryption` (`aes128-gcm` or
   `aes256-gcm`) and `payload_decryption_certificate_sha256`.
-- Without a decryption identity, or on a pulled channel, an encrypted
-  payload is refused with `EBMS:0102`. Unencrypted payloads are accepted
-  either way.
+- Without a decryption identity an encrypted payload is refused with
+  `EBMS:0102`. Unencrypted payloads are accepted either way. A message
+  pulled from a partner's channel may be encrypted too (migration 135); its
+  record names the channel as well as the cipher and decrypting
+  certificate.
 
 ## What the partner gets back
 
@@ -389,7 +391,7 @@ path.
   post relies on the partner's resend, and errors are never sent by
   callback.
 - Bundled receipts, two-way MEPs.
-- Encrypted payloads on pulled channels, encrypted payloads over 64 MiB,
+- Encrypted payloads over 64 MiB,
   split/join, more than one attachment per
   message. (Compression is received; freightctl's own AS4 sender does not
   compress yet.)

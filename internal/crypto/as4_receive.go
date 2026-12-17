@@ -214,6 +214,16 @@ func VerifyAS4PulledUserMessage(envelope []byte, attachmentID string, senderCert
 	return verifyAS4UserMessage(envelope, attachmentID, senderCertificate, senderPin, mpc, false, now)
 }
 
+// VerifyAS4PulledEncryptedUserMessage is VerifyAS4PulledUserMessage for a
+// pulled message whose payload is encrypted to this receiver (see
+// VerifyAS4EncryptedUserMessage).
+func VerifyAS4PulledEncryptedUserMessage(envelope []byte, attachmentID string, senderCertificate []byte, senderPin, mpc string, now time.Time) (*AS4Inbound, error) {
+	if !as4Token.MatchString(mpc) {
+		return nil, ErrAS4Message
+	}
+	return verifyAS4UserMessage(envelope, attachmentID, senderCertificate, senderPin, mpc, true, now)
+}
+
 func verifyAS4UserMessage(envelope []byte, attachmentID string, senderCertificate []byte, senderPin, mpc string, encrypted bool, now time.Time) (*AS4Inbound, error) {
 	_, key, err := as4SigningCertificate(senderCertificate, senderPin, now)
 	if err != nil || !as4Token.MatchString(attachmentID) {

@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "F756",
+  "observed_at": "2026-12-17",
+  "base_candidate": "3328dad",
+  "qualification_claim": false,
+  "scope": "AS4 receive of encrypted payloads on pulled channels (P-AS4-RECEIVE): a message freightctl pulls may carry its payload signed and then encrypted to freightctl's decryption certificate (eDelivery AS4), verified with the pulled-channel rules and decrypted exactly as a pushed one. Migration 135 lets the inbound binding name both the channel and the cipher.",
+  "first_failures": [
+    "None: the Holodeck pull journey passed on its first run with the encrypted step."
+  ],
+  "contract": "VerifyAS4PulledEncryptedUserMessage: the pulled channel must match and the security header must hold exactly one EncryptedKey and one EncryptedData besides the signature; decryption as in F750. Binding: pull profile, mpc, payload_encryption and payload_decryption_certificate_sha256.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 135 migrations; real custody; stock Holodeck B2B 8.1.1 pull role behind TLS 1.3 with a pull P-Mode whose initiator (freightctl) is the encryption recipient. No inference.",
+    "journey": "TestAS4PullFromStockHolodeckWithCallbackReceiptsAndReofferedMessages PASS in 61.4 s with new step 3b: Holodeck signed and encrypted a CSV on the channel; freightctl pulled it, verified, decrypted and stored the exact plaintext under the pull profile with its channel, aes128-gcm and its decryption pin, and Holodeck accepted the receipt. All earlier pull steps still pass.",
+    "log": {
+      "sha256": "0d84b789fa0ab4197c83e939d303008691cf17bed3bc32f9dbd226021d888e84",
+      "bytes": 438
+    },
+    "affected": "gofmt and go vet clean; internal/as4recv and internal/custody integration tests pass; store migration tests pass with migration 135. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Encrypted payloads are opened whole (at most 64 MiB). No publication, deployment or inference."
+}

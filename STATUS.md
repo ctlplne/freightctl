@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F756](docs/qualification/evidence/F756-as4-pull-encrypted.json) unlocks
+AS4 parcels freightctl collects itself, not only those delivered to it.
+
 [F755](docs/qualification/evidence/F755-oftp2-send-records.json) reads a
 ledger out line by line: OFTP2 text, fixed and variable record files now
 leave with their record breaks, and a stock receiver confirmed each.
