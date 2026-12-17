@@ -217,15 +217,18 @@ func printable(s string) bool {
 
 func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, *oftp.Answer) {
 	s := r.s
-	// A compressed file (SFIDCOMP 1) travels as a CMS CompressedData
-	// envelope (SFIDENV 1); nothing else may be enveloped here.
-	compressed := f.Compression == 1 && f.Envelope == 1 && f.Security == 0
-	// A signed file (SFIDSEC 02) travels as CMS SignedData (SFIDENV 1) and
-	// is accepted only when the agreement pins the partner's certificate.
-	signed := f.Security == 2 && f.Envelope == 1 && f.Compression == 0 && s.cfg.PartnerSigningPin != ""
-	// An encrypted file (SFIDSEC 01) travels as CMS EnvelopedData to this
-	// station's certificate, accepted when the agreement allows it.
-	encrypted := f.Security == 1 && f.Envelope == 1 && f.Compression == 0 && s.cfg.AcceptEncrypted
+	// File services travel inside CMS (SFIDENV 1), applied by the sender in
+	// the order sign, compress, encrypt (RFC 5024 §6.1):
+	// - compressed (SFIDCOMP 1): CMS CompressedData with ZLIB;
+	// - signed (SFIDSEC 02 or 03): CMS SignedData, accepted only when the
+	//   agreement pins the partner's signing certificate;
+	// - encrypted (SFIDSEC 01 or 03): CMS EnvelopedData to this station's
+	//   certificate, accepted when the agreement allows it.
+	// Any combination is accepted when each service is.
+	known := f.Security <= 3 && f.Compression <= 1
+	compressed := known && f.Compression == 1 && f.Envelope == 1
+	signed := known && f.Security&2 != 0 && f.Envelope == 1 && s.cfg.PartnerSigningPin != ""
+	encrypted := known && f.Security&1 != 0 && f.Envelope == 1 && s.cfg.AcceptEncrypted
 	switch {
 	case f.Destination != s.cfg.StationCode:
 		return nil, refuse(oftp.FileInvalidDestination, "this station is "+s.cfg.StationCode)
@@ -236,9 +239,9 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 	case (f.Format == 'F' || f.Format == 'V') && (f.RecordLength < 1 || f.RecordLength > 65535):
 		return nil, refuse(oftp.FileRecordLength, "records of 1 to 65535 octets are accepted")
 	case f.Security&1 != 0 && !encrypted || (f.Envelope != 0 && !compressed && !signed && !encrypted && f.Security == 0):
-		return nil, refuse(oftp.FileEncryptedRefused, "only uncompressed files encrypted to this station are accepted, when the agreement allows them")
+		return nil, refuse(oftp.FileEncryptedRefused, "encrypted files are accepted only in a CMS envelope to this station's certificate, when the agreement allows them")
 	case f.Security&2 != 0 && !signed:
-		return nil, refuse(oftp.FileSignedRefused, "signed files are accepted only uncompressed and when the agreement pins the partner's signing certificate")
+		return nil, refuse(oftp.FileSignedRefused, "signed files are accepted only in a CMS envelope and when the agreement pins the partner's signing certificate")
 	case signed && secure.OFTPFileHash(f.CipherSuite) == nil:
 		return nil, refuse(oftp.FileCipherSuite, "signed files use cipher suites 03 to 06 (SHA-256 or SHA-512)")
 	case f.Compression != 0 && !compressed:
@@ -265,6 +268,12 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 	}
 	if encrypted {
 		b.Profile, b.Security, b.DecryptionPin = store.OFTPReceiveEncryptedProfile, store.OFTPSecurityCMSEncrypted, s.cfg.EERPPin
+	}
+	if signed && encrypted {
+		b.Security = store.OFTPSecurityCMSSignedEncrypted
+	}
+	if (compressed && (signed || encrypted)) || (signed && encrypted) {
+		b.Profile = store.OFTPReceiveLayeredProfile
 	}
 	var err error
 	if b.Target, err = vpath.Resolve(s.cfg.Directory, "/"+b.Key()+".bin"); err != nil {
@@ -313,17 +322,10 @@ func (t *transfer) RestartAt(ctx context.Context, requested int64) (int64, error
 func (t *transfer) Receive(ctx context.Context, data io.Reader, finish func() error) error {
 	s := t.r.s
 	// Certificates and keys are read now, so a changed file is caught here.
-	var open custody.OFTPOpener
-	switch t.b.Security {
-	case store.OFTPSecurityCMSSigned:
-		certificate, err := secure.ReadOFTPCertificate(s.cfg.PartnerSigningCert, s.cfg.PartnerSigningPin)
-		if err != nil {
-			return err
-		}
-		open = func(r io.Reader) (io.Reader, error) {
-			return secure.OpenCMSSigned(r, t.b.CipherSuite, certificate, t.b.SignerPin, s.now())
-		}
-	case store.OFTPSecurityCMSEncrypted:
+	// The layers are opened outermost first: decrypt, then decompress,
+	// then verify the signature around the original (RFC 5024 §6.1).
+	var layers []custody.OFTPOpener
+	if t.b.DecryptionPin != "" {
 		certificate, err := secure.ReadOFTPCertificate(s.cfg.EERPCert, t.b.DecryptionPin)
 		if err != nil {
 			return err
@@ -333,8 +335,32 @@ func (t *transfer) Receive(ctx context.Context, data io.Reader, finish func() er
 			return err
 		}
 		defer key.Close()
-		open = func(r io.Reader) (io.Reader, error) {
+		layers = append(layers, func(r io.Reader) (io.Reader, error) {
 			return secure.OpenCMSEnveloped(r, t.b.CipherSuite, certificate, key.Bytes, t.b.DecryptionPin, s.now())
+		})
+	}
+	if t.b.Compression != "" && t.b.Security != "" {
+		layers = append(layers, func(r io.Reader) (io.Reader, error) { return secure.OpenCMSCompressed(r) })
+	}
+	if t.b.SignerPin != "" {
+		certificate, err := secure.ReadOFTPCertificate(s.cfg.PartnerSigningCert, s.cfg.PartnerSigningPin)
+		if err != nil {
+			return err
+		}
+		layers = append(layers, func(r io.Reader) (io.Reader, error) {
+			return secure.OpenCMSSigned(r, t.b.CipherSuite, certificate, t.b.SignerPin, s.now())
+		})
+	}
+	var open custody.OFTPOpener
+	if len(layers) > 0 {
+		open = func(r io.Reader) (io.Reader, error) {
+			for _, layer := range layers {
+				var err error
+				if r, err = layer(r); err != nil {
+					return nil, err
+				}
+			}
+			return r, nil
 		}
 	}
 	var staged *custody.OFTPStaged

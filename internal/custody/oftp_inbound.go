@@ -39,7 +39,8 @@ func validOFTPInboundBinding(b store.OFTPInboundBinding, actor string) bool {
 		(b.Profile == store.OFTPReceiveProfile && b.Compression == "" && b.Security == "" && b.SignerPin == "" && b.DecryptionPin == "" && b.TransmittedSize == 0 && b.TransmittedSHA256 == "" ||
 			b.Profile == store.OFTPReceiveCompressedProfile && b.Compression == store.OFTPCompressionCMSZlib && b.Security == "" && b.SignerPin == "" && b.DecryptionPin == "" ||
 			b.Profile == store.OFTPReceiveSignedProfile && b.Compression == "" && b.Security == store.OFTPSecurityCMSSigned && digestPattern.MatchString(b.SignerPin) && b.DecryptionPin == "" ||
-			b.Profile == store.OFTPReceiveEncryptedProfile && b.Compression == "" && b.Security == store.OFTPSecurityCMSEncrypted && b.SignerPin == "" && digestPattern.MatchString(b.DecryptionPin)) &&
+			b.Profile == store.OFTPReceiveEncryptedProfile && b.Compression == "" && b.Security == store.OFTPSecurityCMSEncrypted && b.SignerPin == "" && digestPattern.MatchString(b.DecryptionPin) ||
+			b.Profile == store.OFTPReceiveLayeredProfile && validOFTPLayers(b)) &&
 		code(b.StationCode) && code(b.PartnerCode) && b.StationCode != b.PartnerCode &&
 		b.Originator == b.PartnerCode && b.Destination == b.StationCode && oftpString.MatchString(b.Dataset) &&
 		len(b.Date) == 8 && len(b.Time) == 10 && (b.Format == "U" || b.Format == "T") == (b.RecordLength == 0) &&
@@ -184,6 +185,23 @@ func (s *Service) StageOFTPFile(ctx context.Context, scope store.Scope, actor st
 // verified (signed), decrypted (encrypted) or decompressed cleanly.
 type OFTPOpener func(envelope io.Reader) (io.Reader, error)
 
+// validOFTPLayers checks a layered binding: two or three file services,
+// each with the certificate pin that opened it.
+func validOFTPLayers(b store.OFTPInboundBinding) bool {
+	signs := b.Security == store.OFTPSecurityCMSSigned || b.Security == store.OFTPSecurityCMSSignedEncrypted
+	encrypts := b.Security == store.OFTPSecurityCMSEncrypted || b.Security == store.OFTPSecurityCMSSignedEncrypted
+	compresses := b.Compression == store.OFTPCompressionCMSZlib
+	services := 0
+	for _, on := range []bool{signs, encrypts, compresses} {
+		if on {
+			services++
+		}
+	}
+	return services >= 2 && (b.Compression == "" || compresses) &&
+		signs == digestPattern.MatchString(b.SignerPin) && (signs || b.SignerPin == "") &&
+		encrypts == digestPattern.MatchString(b.DecryptionPin) && (encrypts || b.DecryptionPin == "")
+}
+
 // StageOFTPEnvelopedFile is StageOFTPFile for the signed and encrypted
 // profiles: open unwraps the envelope with the partner's pinned
 // certificate (signed) or this station's key (encrypted). Compressed files
@@ -249,7 +267,7 @@ func (s *Service) StageOFTPEnvelopedFile(ctx context.Context, scope store.Scope,
 			}
 			if (errors.Is(err, secure.ErrCMSSigned) || errors.Is(err, secure.ErrCMSEnveloped)) && wire.n <= bound {
 				if _, drain := io.Copy(io.Discard, tee); drain == nil && wire.n <= bound && finish() == nil {
-					if b.Security == store.OFTPSecurityCMSEncrypted {
+					if errors.Is(err, secure.ErrCMSEnveloped) {
 						return nil, ErrOFTPDecryption
 					}
 					return nil, ErrOFTPSignature

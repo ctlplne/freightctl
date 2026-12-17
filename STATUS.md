@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F746](docs/qualification/evidence/F746-oftp2-receive-layered.json) opens
+boxes inside boxes: an OFTP2 file that is signed, compressed and encrypted
+at once is decrypted, unpacked and its signature checked, in that order,
+before the original is kept.
+
 [F745](docs/qualification/evidence/F745-oftp2-receive-records.json) keeps
 the lines of a ledger: OFTP2 fixed and variable record files arrive with their
 record breaks intact, and a file whose record count does not add up is turned

@@ -2879,11 +2879,12 @@
         "docs/qualification/evidence/F738-oftp2-receive-encrypted.json",
         "docs/qualification/evidence/F741-oftp2-responses-follow-checks.json",
         "docs/qualification/evidence/F743-oftp2-receive-restart.json",
-        "docs/qualification/evidence/F745-oftp2-receive-records.json"
+        "docs/qualification/evidence/F745-oftp2-receive-records.json",
+        "docs/qualification/evidence/F746-oftp2-receive-layered.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison",
-        "virtual files combining signing, compression and encryption (compressed ones are received since F734, signed ones since F735, encrypted ones since F738), record formats F and V from a conforming stock V sender (F and V, plain or enveloped, are received since F745), restart from an offset with a stock sender (offered for plain files since F743), NERPs and receiving through a clearing centre are not implemented; F716 covers unencrypted, unsigned, uncompressed U and T files with signed EERPs",
+        "a damaged layered file from a stock sender (signed, compressed and encrypted files and every combination of them are received since F734-F738 and F746), record format V from a conforming stock V sender (F and V, plain or enveloped, are received since F745), restart from an offset with a stock sender (offered for plain files since F743), a stock peer receiving freightctl NERPs (sent since F741) and receiving through a clearing centre are not shown; F716 covers unencrypted, unsigned, uncompressed U and T files with signed EERPs",
         "Owner-provided independent commercial or Odette-certified OFTP2 station and partner certificates; F716 covers stock mendelson opensource OFTP2 1.1b53 as the sending station only",
         "SSIDAUTH secure authentication, plain TCP and more than one partner per listener are not implemented"
       ],

@@ -47,6 +47,17 @@ const OFTPReceiveEncryptedProfile = "freightctl-oftp2-receive-tls-cms-enveloped-
 // OFTPSecurityCMSEncrypted names the encrypted profile's file service.
 const OFTPSecurityCMSEncrypted = "cms-encrypted"
 
+// OFTPReceiveLayeredProfile is the exchange for a virtual file with two or
+// three file services at once. RFC 5024 §6.1 fixes their order: sign, then
+// compress, then encrypt; so the outermost envelope is EnvelopedData, then
+// CompressedData, then SignedData around the original. freightctl opens
+// them in reverse, like unpacking nested boxes, and keeps the original.
+const OFTPReceiveLayeredProfile = "freightctl-oftp2-receive-tls-cms-layered-v1"
+
+// OFTPSecurityCMSSignedEncrypted names a file both signed and encrypted
+// (SFIDSEC 03).
+const OFTPSecurityCMSSignedEncrypted = "cms-signed-encrypted"
+
 // OFTPInboundBinding is what one received virtual file means: the
 // delivery note (originator, destination, dataset name, the sender's date
 // and time stamp), how it travelled and where it is published. A resend of

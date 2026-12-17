@@ -422,6 +422,67 @@ func TestOFTPReceiveFromStockMendelsonWithSignedEERPs(t *testing.T) {
 	}
 	t.Logf("unpinned signer run, mendelson transfer log:\n%s", tail(r.transfers, 30))
 
+	// Layered file services (RFC 5024 §6.1: sign, compress, encrypt):
+	// mendelson nests the CMS envelopes; freightctl opens them outermost
+	// first and keeps the original octets.
+	layeredFiles := map[string][]byte{"LAYERED.CSV": csv}
+	for _, layered := range []struct {
+		name, compress, encrypt string
+		sign                    bool
+		security                string
+	}{{"signed+compressed", "1", "0", true, store.OFTPSecurityCMSSigned},
+		{"signed+encrypted", "0", "1", true, store.OFTPSecurityCMSSignedEncrypted},
+		{"signed+compressed+encrypted", "1", "1", true, store.OFTPSecurityCMSSignedEncrypted},
+		{"compressed+encrypted", "1", "1", false, store.OFTPSecurityCMSEncrypted}} {
+		if only := os.Getenv("FREIGHTCTL_OFTP2_LAYERS"); only != "" && only != layered.name {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, rec := range records() {
+			seen[rec.Binding.Key()] = true
+		}
+		env := map[string]string{"FREIGHTCTL_PASSWORD": password, "FREIGHTCTL_CIPHER": "aes256-cbc", "FREIGHTCTL_SIGNALG": "sha-256",
+			"FREIGHTCTL_COMPRESS": layered.compress, "FREIGHTCTL_ENCRYPT": layered.encrypt}
+		if layered.sign {
+			layeredPort, serveLayered := signedListener()
+			r = runMendelsonSigned(t, ctx, network, addHost, layeredPort, env, inputs, layeredFiles, func(certificate []byte) {
+				cfg := pinned(certificate)
+				cfg.AcceptEncrypted = true
+				serveLayered(cfg)
+			})
+		} else {
+			r = runMendelson(t, ctx, network, addHost, port, env, inputs, layeredFiles)
+		}
+		var fresh []store.OFTPInbound
+		for _, rec := range records() {
+			if !seen[rec.Binding.Key()] {
+				fresh = append(fresh, rec)
+			}
+		}
+		if len(fresh) != 1 {
+			t.Fatalf("%s run: freightctl accepted %d files\n%s\n%s", layered.name, len(fresh), tail(r.transfers, 30), tail(r.console, 40))
+		}
+		for _, rec := range fresh {
+			b := rec.Binding
+			if b.Dataset != "LAYERED.CSV" || b.Security != layered.security || (b.Compression != "") != (layered.compress == "1") ||
+				b.Profile != store.OFTPReceiveLayeredProfile || (b.SignerPin != "") != layered.sign || (b.DecryptionPin != "") != (layered.encrypt == "1") ||
+				b.FileHash != b.TransmittedSHA256 || b.PayloadSHA256 != secure.Digest(csv) {
+				t.Fatalf("%s binding %+v", layered.name, b)
+			}
+			if stored := fx.stored(t, b.Key()); !bytes.Equal(stored, csv) {
+				t.Fatalf("%s: stored %d octets, want %d", layered.name, len(stored), len(csv))
+			}
+			t.Logf("%s file from mendelson: profile %s security %q compression %q; %d octets transmitted, %d kept", layered.name, b.Profile, b.Security,
+				b.Compression, b.TransmittedSize, len(csv))
+		}
+		for _, verdict := range []string{"Acknowledgement signature (EERP) verified successfully", "Outbound transfer file deleted"} {
+			if !strings.Contains(r.transfers, verdict) {
+				t.Fatalf("%s run: mendelson did not log %q\n%s", layered.name, verdict, tail(r.transfers, 30))
+			}
+		}
+	}
+	accepted = len(records())
+
 	// A file encrypted to another certificate cannot be decrypted: refused
 	// after full receipt, nothing published.
 	stranger := newIdentity(t, dir, "stranger-station")

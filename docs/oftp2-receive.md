@@ -95,8 +95,19 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
   before anything is sealed, and every failure (another recipient,
   another cipher, damage) gets the same EFNA 99. The record keeps the
   envelope's size and SHA-256 and the certificate pin. Like a locked
-  courier bag opened with the station's own key. Files that combine
-  signing, compression and encryption are still refused.
+  courier bag opened with the station's own key.
+- Files with two or three file services (SFIDSEC `01`–`03`, SFIDCOMP `1`,
+  SFIDENV `1`, profile `freightctl-oftp2-receive-tls-cms-layered-v1`,
+  migration 128), when each service on its own would be accepted. RFC 5024
+  §6.1 fixes the sender's order (sign, then compress, then encrypt), so the
+  envelopes nest like boxes in boxes: EnvelopedData outermost, then
+  CompressedData, then SignedData around the original. freightctl opens
+  them in reverse as the octets stream in (decrypt, unpack, verify) and
+  keeps the original. The record names the services (`file_security`
+  `cms-signed`, `cms-encrypted` or `cms-signed-encrypted`, and
+  `file_compression`), both certificate pins and the outer envelope's size
+  and SHA-256. A failure in any layer refuses the file after its last
+  octet (EFNA 99).
 - A signed EERP (SFIDSIGN `Y`) is answered with cipher suites 03 to 06:
   SHA-256 for 03 and 04, SHA-512 for 05 and 06. Suites 01 and 02 (SHA-1)
   and 07 (SHA3) are refused before any octet travels.
@@ -124,7 +135,7 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
 | Wrong code, wrong password | ESID 03 or 04, session ends | Records a failed connection |
 | Partner wants to receive only, OFTP 1.x, secure authentication | ESID 10 or 12 | Records a failed connection |
 | File for another station, from another originator | SFNA 02 or 03 | Records a refused file |
-| F or V with file services or records over 65535 octets; encrypted, signed without a pinned partner certificate (or signed and compressed), enveloped otherwise, or compressed without a CMS envelope | SFNA 04, 05, 16, 19 or 18 | Records a refused file |
+| Records over 65535 octets; encrypted without `accept_encrypted_files`, signed without a pinned partner certificate, enveloped without a file service, or a file service without a CMS envelope | SFNA 04, 05, 16, 19 or 18 | Records a refused file |
 | Signed file whose signature does not verify with the pinned certificate | EFNA 99 after the last octet | Records a failed file |
 | Encrypted file this station cannot decrypt (another certificate or cipher, damaged) | EFNA 99 after the last octet | Records a failed file |
 | Compressed file whose CMS envelope or ZLIB stream is damaged | EFNA 99 after the last octet | Records a failed file |

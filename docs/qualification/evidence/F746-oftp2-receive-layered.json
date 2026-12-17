@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "F746",
+  "observed_at": "2026-12-17",
+  "base_candidate": "fa2d789",
+  "qualification_claim": false,
+  "scope": "OFTP2 receive of virtual files with two or three file services at once (P-OFTP2-RECEIVE): SFIDSEC 01-03 with SFIDCOMP 0/1 and SFIDENV 1, accepted when each service alone would be (encryption allowed by the agreement, signing pinned to the partner certificate). RFC 5024 §6.1 (read verbatim) fixes the sender's order sign, compress, encrypt; freightctl streams the nested CMS layers open outermost first (EnvelopedData, CompressedData, SignedData) and keeps the original. New profile freightctl-oftp2-receive-tls-cms-layered-v1 and security value cms-signed-encrypted; migration 128 binds each named service to its certificate pin.",
+  "first_failures": [
+    "None in the layered runs: all four combinations from stock mendelson were accepted on the first run. The custody refusal mapping previously chose decryption-versus-signature by the profile's single security value; it now maps by which CMS layer failed, since a layered file can fail in either."
+  ],
+  "contract": "Accepted: any combination of compression (CMS CompressedData, ZLIB), signing (CMS SignedData verified against the pinned partner certificate, suites 03-06) and encryption (CMS EnvelopedData to this station's certificate) inside SFIDENV 1. Binding: profile layered when two or more services; file_security cms-signed | cms-encrypted | cms-signed-encrypted; file_compression cms-zlib when compressed; file_signer_certificate_sha256 exactly when signed; file_decryption_certificate_sha256 exactly when encrypted; transmitted size and SHA-256 of the outer envelope (what a signed EERP hashes for suites 03/04). Any layer failing gives EFNA 99 after the last octet; nothing is published.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 128 migrations; real custody; stock mendelson opensource OFTP2 1.1b53 send role in task-owned containers over TLS 1.3 with AES-256-CBC and SHA-256 (cipher suite 04). No inference.",
+    "journey": "TestOFTPReceiveFromStockMendelsonWithSignedEERPs (layered step plus the signed, unpinned-signer, misaddressed-encrypted and wrong-password steps; table and record runs skipped) PASS in 482.1 s. Mendelson sent a 4,000,000-octet CSV as: signed+compressed (18,458 octets transmitted), signed+encrypted (4,033,303), signed+compressed+encrypted (19,087) and compressed+encrypted (12,387). Each was recorded under the layered profile with the expected services and pins, the stored original matched exactly, the signed EERP hash equalled the transmitted envelope's SHA-256, and mendelson verified each signed EERP and deleted its copy.",
+    "log": {
+      "sha256": "d28e6ebed34d0603345f4c2731d80b752ffe298c94028e47cb285e7f65890e91",
+      "bytes": 25282
+    },
+    "affected": "gofmt and go vet clean; internal/custody, internal/oftp unit tests and the in-process OFTP2 receive integration tests pass; store migration tests pass with migration 128. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "Layer failures inside a layered file were exercised only through the single-service refusal runs (unpinned signer, misaddressed encryption) and unit tests, not with a damaged layered file from a stock sender. Sending layered files (signed and compressed, or encrypted) is not implemented. No publication, deployment or inference."
+}
