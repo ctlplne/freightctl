@@ -27,9 +27,11 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
 - OFTP 2.0 (SSID level 5) over TLS 1.3, as a responder (the partner calls
   freightctl). freightctl identifies itself as a receive-only station
   (SSID mode `R`); a partner that only wants to receive is refused.
-- One partner per listener: its SSID code must be the configured one and
-  its password's SHA-256 must equal the configured pin (compared in
-  constant time). TLS protects the session.
+- One partner per listener, or several with `partners` (below): the
+  calling station's SSID code must be a configured one and its password's
+  SHA-256 must equal that partner's pin (compared in constant time); an
+  unknown code is ESID 03, a wrong password ESID 04. TLS protects the
+  session.
 - Secure authentication (SSIDAUTH `Y`, RFC 5024 §4.2.4) with
   `"secure_authentication": true`: both stations must require it (a
   partner that does not is ended with ESID 12 before any file). After the
@@ -268,6 +270,16 @@ secret values.
   the key PKCS#8 DER. The partner signing certificate (owner-only, like the
   others) is optional; without it signed files are refused (SFNA 19). It is
   read and checked against its pin for every signed file.
+- Several partner stations on one listener: instead of the top-level
+  `partner_code`, `partner_password_sha256`, `directory`,
+  `partner_signing_certificate_*` and `secure_authentication`, give
+  `partners`, a list of up to 32 entries with those same five settings
+  each. Like one loading dock with a named bay per supplier: the code
+  each caller gives picks its bay, and everything after (password,
+  authentication, folder, files, EERPs and NERPs) is that partner's alone.
+  Codes differ, and no partner's folder lies inside another's; a file
+  whose originator is not the calling partner is refused (SFNA invalid
+  origin) as before.
 - `buffer_size` (128 to 99999), `credit` (1 to 999) and `max_concurrent` (1
   to 8, default 2) bound one session's memory and the number of sessions;
   a call beyond `max_concurrent` is closed before the greeting.
@@ -319,7 +331,6 @@ path.
   Sending is [OFTP2 delivery](oftp2-delivery.md).
 - Restart for compressed, signed, encrypted or F and V files (plain U and T
   files restart).
-- OFTP over plain TCP or X.25/ISDN, more
-  than one partner per listener, listeners on non-loopback addresses.
+- OFTP over plain TCP or X.25/ISDN, listeners on non-loopback addresses.
 - A commercial or Odette-certified OFTP2 station as the partner, and an
   observed Linux CI run of the mendelson journey.

@@ -483,6 +483,49 @@ func TestOFTPReceiveFromStockMendelsonWithSignedEERPs(t *testing.T) {
 	}
 	accepted = len(records())
 
+	// Two partner stations on one listener: two stock mendelson stations,
+	// each with its own code and password, call the same port; each file
+	// lands in its own partner's folder under its own code, and each
+	// station gets its own signed EERP.
+	if os.Getenv("FREIGHTCTL_OFTP2_PARTNERS") != "skip" {
+		if _, err := fx.service.PathCommand(ctx, fx.writerScope, "mkdir-second-partner", store.PathCommand{Operation: "mkdir", Path: "/second-partner"}); err != nil {
+			t.Fatal(err)
+		}
+		const second, secondPW = "O0013SECOND", "SECOND1"
+		shared := fx.cfg
+		shared.PartnerCode, shared.PartnerPassword, shared.Directory = "", "", ""
+		shared.Partners = []oftprecv.Partner{
+			{Code: partner, Password: secure.Digest([]byte(password)), Directory: fx.cfg.Directory},
+			{Code: second, Password: secure.Digest([]byte(secondPW)), Directory: "/second-partner"},
+		}
+		sharedPort, serveShared := signedListener()
+		serveShared(shared)
+		seen := map[string]bool{}
+		for _, rec := range records() {
+			seen[rec.Binding.Key()] = true
+		}
+		for _, station := range []struct{ code, pw, file string }{{partner, password, "FIRSTPARTNER.CSV"}, {second, secondPW, "SECONDPARTNER.CSV"}} {
+			r = runMendelson(t, ctx, network, addHost, sharedPort, map[string]string{"FREIGHTCTL_PARTNER": station.code, "FREIGHTCTL_PASSWORD": station.pw,
+				"FREIGHTCTL_CIPHER": "aes256-cbc", "FREIGHTCTL_SIGNALG": "sha-256"}, inputs, map[string][]byte{station.file: edi})
+			if !strings.Contains(r.transfers, "Acknowledgement signature (EERP) verified successfully") || !strings.Contains(r.transfers, "Outbound transfer file deleted") {
+				t.Fatalf("%s through the shared listener:\n%s", station.code, tail(r.transfers, 30))
+			}
+		}
+		fresh := map[string]store.OFTPInboundBinding{}
+		for _, rec := range records() {
+			if !seen[rec.Binding.Key()] {
+				fresh[rec.Binding.PartnerCode] = rec.Binding
+			}
+		}
+		a, b := fresh[partner], fresh[second]
+		if len(fresh) != 2 || a.Dataset != "FIRSTPARTNER.CSV" || !strings.HasPrefix(a.Target, fx.cfg.Directory+"/") ||
+			b.Dataset != "SECONDPARTNER.CSV" || b.Originator != second || !strings.HasPrefix(b.Target, "/second-partner/") {
+			t.Fatalf("shared listener records: %+v", fresh)
+		}
+		t.Logf("shared listener: %s -> %s, %s -> %s", a.PartnerCode, a.Target, b.PartnerCode, b.Target)
+	}
+	accepted = len(records())
+
 	// Secure authentication (SSIDAUTH Y, RFC 5024 §4.2.4): mendelson and
 	// freightctl each open a random challenge sealed to their own
 	// certificate. Then a mendelson that does not require it is turned

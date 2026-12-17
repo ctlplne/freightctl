@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F753",
+  "observed_at": "2026-12-17",
+  "base_candidate": "df32ff0",
+  "qualification_claim": false,
+  "scope": "OFTP2 receive of several partner stations on one listener (P-OFTP2-RECEIVE). serve-oftp2 config gains partners (up to 32), each with its own code, password pin, folder, signing certificate and secure-authentication setting; the oftp responder looks the partner up by the SSID code and takes that partner's password check, authenticator and receiver for the session, so files, refusals, EERPs and NERPs are the partner's alone. The single-partner top-level fields stay valid.",
+  "first_failures": [
+    "The first two-partner test expected to release the session after a refused file; with nothing owed the listener itself ends the session normally (ESID 00) once it has the turn, which is correct, so the test now waits for that end."
+  ],
+  "contract": "Codes distinct and not the station code; folders canonical, distinct and not nested in each other; the top-level partner fields are empty when partners is given. Unknown code ESID 03; another partner's password ESID 04; a file whose originator is not the calling partner SFNA invalid origin; responses owed are selected by the calling partner's code.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with all 133 migrations; real custody; two stock mendelson opensource OFTP2 1.1b53 stations (O0013PARTNER and O0013SECOND, distinct passwords) in task-owned containers over TLS 1.3 to one listener. No inference.",
+    "journey": "TestOFTPReceiveFromStockMendelsonWithSignedEERPs (shared-listener, signed, unpinned signer, misaddressed encryption and wrong password steps) PASS in 501.4 s: each mendelson station sent its file to the same port; O0013PARTNER's landed in /inbound and O0013SECOND's in /second-partner under their own codes, and each station verified its own signed EERP and deleted its copy.",
+    "log": {
+      "sha256": "b00fd2151a742859efa35155355f07128df6f5be78516fdc0d0cda98d120ff71",
+      "bytes": 24722
+    },
+    "unit": "internal/oftprecv TestOFTPReceiveServesSeveralPartnersApart (raw initiators: own folders, codes and EERPs; unknown code ESID 03; borrowed password ESID 04; forged originator SFNA; duplicate code, shared or nested folder, mixed top-level fields and the station's own code refused).",
+    "affected": "gofmt and go vet clean; internal/oftp unit tests and all in-process OFTP2 receive integration tests pass. Broad suites deferred to FINISH under S003."
+  },
+  "limits": "One station identity (code, password, EERP key) per listener; accept_encrypted_files and restart apply to all partners. No publication, deployment or inference."
+}

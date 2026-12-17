@@ -65,6 +65,19 @@ type ResponderConfig struct {
 	// Auth, when set, requires secure authentication (SSIDAUTH Y); the
 	// partner must require it too.
 	Auth Authenticator
+	// Partners, when set, serves several partners on one listener: it is
+	// asked for the partner whose SSID code arrived, and that partner's
+	// password check, authentication and receiver replace PartnerCode,
+	// PartnerPassword, Auth and the Serve receiver for the session. An
+	// unknown code ends the session (ESID 03) before anything else.
+	Partners func(code string) (*ResponderPartner, bool)
+}
+
+// ResponderPartner is one partner of a listener that serves several.
+type ResponderPartner struct {
+	Password func(offered []byte) bool
+	Auth     Authenticator
+	Receiver Receiver
 }
 
 // Restartable is a Transfer that can continue an interrupted virtual
@@ -173,6 +186,13 @@ func (s *responder) startSession() error {
 		return s.abort(ReasonInvalidData, "invalid SSID")
 	}
 	defer clear(peer.Password)
+	if s.cfg.Partners != nil {
+		p, ok := s.cfg.Partners(peer.Code)
+		if !ok || p == nil || p.Receiver == nil {
+			return s.abort(ReasonUnknownUser, "unknown identification code")
+		}
+		s.cfg.PartnerCode, s.cfg.PartnerPassword, s.cfg.Auth, s.recv = peer.Code, p.Password, p.Auth, p.Receiver
+	}
 	if peer.Code != s.cfg.PartnerCode {
 		return s.abort(ReasonUnknownUser, "unknown identification code")
 	}

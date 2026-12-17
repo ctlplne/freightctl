@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -965,5 +966,141 @@ func TestOFTPReceiveKeepsFixedAndVariableRecords(t *testing.T) {
 	}
 	if n := fx.count(t, "oftp_inbound_files"); n != 3 {
 		t.Fatalf("%d files recorded, want 3", n)
+	}
+}
+
+// loginAs is login for any partner code.
+func (p *initiator) loginAs(code, pw string) []byte {
+	p.t.Helper()
+	ssid, _ := (&oftp.SSID{Level: 5, Code: code, Password: []byte(pw), BufferSize: 8192, Mode: 'S', Credit: 16}).Marshal()
+	p.send(ssid)
+	p.conn.SetReadDeadline(time.Now().Add(30 * time.Second))
+	b, err := oftp.ReadBuffer(p.r, oftp.MaxExchangeBuffer)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	if b[0] == oftp.CmdSSID {
+		own, err := oftp.ParseSSID(b)
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		p.buffer, p.credit = own.BufferSize, own.Credit
+	}
+	return b
+}
+
+// One listener, two partner stations: each logs in with its own code and
+// password, its files land in its own folder under its own code, its
+// EERPs go to it alone, and neither can pass as the other.
+func TestOFTPReceiveServesSeveralPartnersApart(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+	fx := newFixture(t, ctx, 1<<20)
+	if _, err := fx.service.PathCommand(ctx, fx.writerScope, "mkdir-second", store.PathCommand{Operation: "mkdir", Path: "/second"}); err != nil {
+		t.Fatal(err)
+	}
+	const second, secondPW = "O0013SECOND", "SECOND1"
+	cfg := fx.cfg
+	cfg.PartnerCode, cfg.PartnerPassword, cfg.Directory = "", "", ""
+	cfg.Partners = []oftprecv.Partner{
+		{Code: partner, Password: secure.Digest([]byte(password)), Directory: "/inbound"},
+		{Code: second, Password: secure.Digest([]byte(secondPW)), Directory: "/second"},
+	}
+	srv, err := oftprecv.New(ctx, fx.service, fx.writerScope, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(code, pw, name, clock string, content []byte) []*oftp.EERP {
+		p := fx.connect(t, srv)
+		if b := p.loginAs(code, pw); b[0] != oftp.CmdSSID {
+			t.Fatalf("%s login: %q", code, b)
+		}
+		f := virtualFile(name, clock, false, secure.OFTPSuiteAESSHA256, len(content))
+		f.Originator = code
+		if a := p.transmit(f, content, int64(len(content))); a[0] != oftp.CmdEFPA {
+			t.Fatalf("%s %s: %q", code, name, a)
+		}
+		eerps := p.collect()
+		p.release()
+		return eerps
+	}
+	first := bytes.Repeat([]byte("DELFOR;4711;A\r\n"), 100)
+	other := bytes.Repeat([]byte("DELFOR;9119;B\r\n"), 120)
+	if e := send(partner, password, "ORDERS.A", "1530450101", first); len(e) != 1 || e[0].Destination != partner || e[0].Dataset != "ORDERS.A" {
+		t.Fatalf("first partner's EERPs: %+v", e)
+	}
+	if e := send(second, secondPW, "ORDERS.B", "1530450102", other); len(e) != 1 || e[0].Destination != second || e[0].Dataset != "ORDERS.B" {
+		t.Fatalf("second partner's EERPs: %+v", e)
+	}
+	x, err := fx.db.Begin(ctx, fx.writerScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := x.Tx.Query(ctx, `SELECT m.evidence->'binding' FROM oftp_inbound_files m ORDER BY m.request_key`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]store.OFTPInboundBinding{}
+	for rows.Next() {
+		var raw []byte
+		var b store.OFTPInboundBinding
+		if err = rows.Scan(&raw); err != nil || json.Unmarshal(raw, &b) != nil {
+			t.Fatal(err)
+		}
+		seen[b.PartnerCode] = b
+	}
+	rows.Close()
+	x.Tx.Rollback(ctx)
+	a, b := seen[partner], seen[second]
+	if len(seen) != 2 || a.Originator != partner || !strings.HasPrefix(a.Target, "/inbound/") || b.Originator != second || !strings.HasPrefix(b.Target, "/second/") {
+		t.Fatalf("records: %+v", seen)
+	}
+	if !bytes.Equal(fx.stored(t, a.Key()), first) || !bytes.Equal(fx.stored(t, b.Key()), other) {
+		t.Fatal("stored octets differ")
+	}
+	// Refusals: an unknown code (ESID 03), the second code with the first
+	// password (ESID 04), and the second partner sending a file it claims
+	// the first originated (SFNA invalid origin).
+	for name, tc := range map[string]struct{ code, pw string }{"unknown": {"O0013NOBODY", "NOBODY1"}, "borrowed password": {second, password}} {
+		p := fx.connect(t, srv)
+		reply := p.loginAs(tc.code, tc.pw)
+		esid, err := oftp.ParseESID(reply)
+		want := map[string]int{"unknown": oftp.ReasonUnknownUser, "borrowed password": oftp.ReasonPassword}[name]
+		if err != nil || esid.Reason != want {
+			t.Fatalf("%s: %q", name, reply)
+		}
+		<-p.done
+	}
+	p := fx.connect(t, srv)
+	p.loginAs(second, secondPW)
+	f := virtualFile("FORGED.A", "1530450103", false, secure.OFTPSuiteAESSHA256, 10)
+	f.Originator = partner
+	sfid, _ := f.Marshal()
+	p.send(sfid)
+	if refusal, err := oftp.ParseSFNA(p.expect(oftp.CmdSFNA)); err != nil || refusal.Reason != oftp.FileInvalidOrigin {
+		t.Fatalf("forged origin: %+v %v", refusal, err)
+	}
+	// Nothing is owed to the second partner, so the listener ends the
+	// session normally (ESID 00) once it has the turn.
+	if e := p.collect(); len(e) != 0 {
+		t.Fatalf("EERPs after a refused file: %+v", e)
+	}
+	if err := <-p.done; err != nil {
+		t.Fatal(err)
+	}
+	// Configuration: codes and folders are each one partner's.
+	for name, change := range map[string]func(*oftprecv.Config){
+		"duplicate code":   func(c *oftprecv.Config) { c.Partners[1].Code = partner },
+		"shared folder":    func(c *oftprecv.Config) { c.Partners[1].Directory = "/inbound" },
+		"nested folder":    func(c *oftprecv.Config) { c.Partners[1].Directory = "/inbound/b" },
+		"top-level mixed":  func(c *oftprecv.Config) { c.PartnerCode = partner },
+		"the station code": func(c *oftprecv.Config) { c.Partners[1].Code = station },
+	} {
+		bad := cfg
+		bad.Partners = append([]oftprecv.Partner(nil), cfg.Partners...)
+		change(&bad)
+		if _, err := oftprecv.New(ctx, fx.service, fx.writerScope, bad); err != oftprecv.ErrConfiguration {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

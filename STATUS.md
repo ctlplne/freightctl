@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F753](docs/qualification/evidence/F753-oftp2-receive-several-partners.json)
+gives one OFTP2 loading dock a named bay per supplier: several partner
+stations call the same port, and each one's files and receipts stay its own.
+
 [F752](docs/qualification/evidence/F752-secure-mail-html-bodies.json) reads
 a rich-text covering note aloud: secure mail now quotes the words of an
 HTML-only message and drops its markup, links and tracking images.

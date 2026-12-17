@@ -73,6 +73,35 @@ type Config struct {
 	// allow key encipherment), and challenges the partner with its pinned
 	// signing certificate, which is then required.
 	SecureAuthentication bool `json:"secure_authentication,omitempty"`
+	// Partners, instead of the single partner above, serves several partner
+	// stations on this listener (at most 32), each with its own code,
+	// password, folder, signing certificate and authentication: the SSID
+	// code picks the partner, and its files and responses stay its own.
+	// The top-level partner fields are then empty.
+	Partners []Partner `json:"partners,omitempty"`
+}
+
+// Partner is one partner station of a listener that serves several.
+type Partner struct {
+	Code                 string `json:"partner_code"`
+	Password             string `json:"partner_password_sha256"`
+	Directory            string `json:"directory"`
+	SigningCert          string `json:"partner_signing_certificate_reference,omitempty"`
+	SigningPin           string `json:"partner_signing_certificate_sha256,omitempty"`
+	SecureAuthentication bool   `json:"secure_authentication,omitempty"`
+}
+
+// MaxPartners bounds the partners one listener serves.
+const MaxPartners = 32
+
+// partners returns the configured partners: the list, or the single
+// partner of the top-level fields.
+func (c Config) partners() []Partner {
+	if len(c.Partners) > 0 {
+		return c.Partners
+	}
+	return []Partner{{Code: c.PartnerCode, Password: c.PartnerPassword, Directory: c.Directory, SigningCert: c.PartnerSigningCert,
+		SigningPin: c.PartnerSigningPin, SecureAuthentication: c.SecureAuthentication}}
 }
 
 type Server struct {
@@ -81,6 +110,7 @@ type Server struct {
 	actor     string
 	authority int64
 	cfg       Config
+	partners  []Partner
 	slots     chan struct{}
 	now       func() time.Time
 	// Timeout bounds each wait for the partner (RFC 5024 suggests minutes
@@ -94,20 +124,35 @@ var (
 )
 
 func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg Config) (*Server, error) {
-	directory, err := vpath.Canonical(cfg.Directory)
-	if cfg.Schema != 1 || err != nil || directory != cfg.Directory || directory == "/" || len(directory) > 768 || vpath.ControlPath(directory) ||
-		!codePattern.MatchString(cfg.StationCode) || !codePattern.MatchString(cfg.PartnerCode) || cfg.StationCode == cfg.PartnerCode ||
-		!pinPattern.MatchString(cfg.PartnerPassword) || !pinPattern.MatchString(cfg.EERPPin) ||
+	if cfg.Schema != 1 || !codePattern.MatchString(cfg.StationCode) || !pinPattern.MatchString(cfg.EERPPin) ||
 		cfg.BufferSize != 0 && (cfg.BufferSize < oftp.MinExchangeBuffer || cfg.BufferSize > oftp.MaxExchangeBuffer) ||
 		cfg.Credit < 0 || cfg.Credit > 999 || cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 8 ||
-		service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 ||
-		(cfg.PartnerSigningCert == "") != (cfg.PartnerSigningPin == "") || cfg.PartnerSigningPin != "" && !pinPattern.MatchString(cfg.PartnerSigningPin) ||
-		cfg.SecureAuthentication && cfg.PartnerSigningPin == "" {
+		service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 || len(cfg.Partners) > MaxPartners ||
+		len(cfg.Partners) > 0 && (cfg.PartnerCode != "" || cfg.PartnerPassword != "" || cfg.Directory != "" || cfg.PartnerSigningCert != "" ||
+			cfg.PartnerSigningPin != "" || cfg.SecureAuthentication) {
 		return nil, ErrConfiguration
 	}
 	refs := []string{cfg.StationPassword, cfg.EERPCert, cfg.EERPKey}
-	if cfg.PartnerSigningCert != "" {
-		refs = append(refs, cfg.PartnerSigningCert)
+	codes, folders := map[string]bool{}, map[string]bool{}
+	for _, p := range cfg.partners() {
+		directory, err := vpath.Canonical(p.Directory)
+		if err != nil || directory != p.Directory || directory == "/" || len(directory) > 768 || vpath.ControlPath(directory) ||
+			!codePattern.MatchString(p.Code) || p.Code == cfg.StationCode || codes[p.Code] || folders[directory] ||
+			!pinPattern.MatchString(p.Password) || (p.SigningCert == "") != (p.SigningPin == "") ||
+			p.SigningPin != "" && !pinPattern.MatchString(p.SigningPin) || p.SecureAuthentication && p.SigningPin == "" {
+			return nil, ErrConfiguration
+		}
+		// One partner's folder never holds another's: no folder lies inside
+		// another.
+		for other := range folders {
+			if strings.HasPrefix(directory+"/", other+"/") || strings.HasPrefix(other+"/", directory+"/") {
+				return nil, ErrConfiguration
+			}
+		}
+		codes[p.Code], folders[directory] = true, true
+		if p.SigningCert != "" {
+			refs = append(refs, p.SigningCert)
+		}
 	}
 	for i, ref := range refs {
 		if !secure.ValidAS2CertificateReference(ref) {
@@ -148,7 +193,7 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 	if slots == 0 {
 		slots = 2
 	}
-	return &Server{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg,
+	return &Server{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg, partners: cfg.partners(),
 		slots: make(chan struct{}, slots), now: time.Now, Timeout: 2 * time.Minute}, nil
 }
 
@@ -197,34 +242,63 @@ func (s *Server) Session(ctx context.Context, conn net.Conn) error {
 		return ErrConfiguration
 	}
 	cfg := oftp.ResponderConfig{
-		OwnCode: s.cfg.StationCode, OwnPassword: []byte(own), PartnerCode: s.cfg.PartnerCode,
-		PartnerPassword: func(offered []byte) bool { return secure.EqualDigest(secure.Digest(offered), s.cfg.PartnerPassword) },
-		BufferSize:      s.cfg.BufferSize, Credit: s.cfg.Credit, Timeout: s.Timeout, Restart: s.cfg.Restart,
+		OwnCode: s.cfg.StationCode, OwnPassword: []byte(own),
+		BufferSize: s.cfg.BufferSize, Credit: s.cfg.Credit, Timeout: s.Timeout, Restart: s.cfg.Restart,
 	}
-	if s.cfg.SecureAuthentication {
-		// Both certificates and the key are read for every session, so a
-		// changed file is caught before anyone is authenticated.
-		ownCert, err := secure.ReadOFTPCertificate(s.cfg.EERPCert, s.cfg.EERPPin)
-		if err != nil {
-			return err
+	// The calling station's SSID code picks its partner; everything after
+	// (password, authentication, folder, files, responses) is that
+	// partner's alone.
+	var key *secure.Secret
+	defer func() {
+		if key != nil {
+			key.Close()
 		}
-		partnerCert, err := secure.ReadOFTPCertificate(s.cfg.PartnerSigningCert, s.cfg.PartnerSigningPin)
-		if err != nil {
-			return err
+	}()
+	var lookupErr error
+	cfg.Partners = func(code string) (*oftp.ResponderPartner, bool) {
+		for i := range s.partners {
+			p := &s.partners[i]
+			if p.Code != code {
+				continue
+			}
+			rp := &oftp.ResponderPartner{
+				Password: func(offered []byte) bool { return secure.EqualDigest(secure.Digest(offered), p.Password) },
+				Receiver: &receiver{s: s, p: p},
+			}
+			if p.SecureAuthentication {
+				// Both certificates and the key are read for every session,
+				// so a changed file is caught before anyone is authenticated.
+				ownCert, err := secure.ReadOFTPCertificate(s.cfg.EERPCert, s.cfg.EERPPin)
+				if err != nil {
+					lookupErr = err
+					return nil, false
+				}
+				partnerCert, err := secure.ReadOFTPCertificate(p.SigningCert, p.SigningPin)
+				if err != nil {
+					lookupErr = err
+					return nil, false
+				}
+				if key, err = secure.ReadSecret(s.cfg.EERPKey, secure.MaxAS2PrivateKey); err != nil {
+					lookupErr = err
+					return nil, false
+				}
+				auth, err := secure.NewOFTPSessionAuth(ownCert, key, s.cfg.EERPPin, partnerCert, p.SigningPin, s.now())
+				if err != nil {
+					lookupErr = err
+					return nil, false
+				}
+				rp.Auth = loggedAuth{auth: auth, partner: p.Code}
+			}
+			return rp, true
 		}
-		key, err := secure.ReadSecret(s.cfg.EERPKey, secure.MaxAS2PrivateKey)
-		if err != nil {
-			return err
-		}
-		defer key.Close()
-		auth, err := secure.NewOFTPSessionAuth(ownCert, key, s.cfg.EERPPin, partnerCert, s.cfg.PartnerSigningPin, s.now())
-		if err != nil {
-			return err
-		}
-		cfg.Auth = loggedAuth{auth: auth, partner: s.cfg.PartnerCode}
+		return nil, false
 	}
 	defer clear(cfg.OwnPassword)
-	return oftp.Serve(ctx, conn, cfg, &receiver{s: s})
+	err = oftp.Serve(ctx, conn, cfg, nil)
+	if lookupErr != nil {
+		return lookupErr
+	}
+	return err
 }
 
 // loggedAuth records each step of secure authentication in the server log:
@@ -252,7 +326,10 @@ func (l loggedAuth) Answer(challenge []byte) ([]byte, error) {
 	return plain, err
 }
 
-type receiver struct{ s *Server }
+type receiver struct {
+	s *Server
+	p *Partner
+}
 
 func refuse(reason int, text string) *oftp.Answer { return &oftp.Answer{Reason: reason, Text: text} }
 
@@ -281,13 +358,13 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 	// Any combination is accepted when each service is.
 	known := f.Security <= 3 && f.Compression <= 1
 	compressed := known && f.Compression == 1 && f.Envelope == 1
-	signed := known && f.Security&2 != 0 && f.Envelope == 1 && s.cfg.PartnerSigningPin != ""
+	signed := known && f.Security&2 != 0 && f.Envelope == 1 && r.p.SigningPin != ""
 	encrypted := known && f.Security&1 != 0 && f.Envelope == 1 && s.cfg.AcceptEncrypted
 	switch {
 	case f.Destination != s.cfg.StationCode:
 		return nil, refuse(oftp.FileInvalidDestination, "this station is "+s.cfg.StationCode)
-	case f.Originator != s.cfg.PartnerCode:
-		return nil, refuse(oftp.FileInvalidOrigin, "only files originated by "+s.cfg.PartnerCode+" are accepted")
+	case f.Originator != r.p.Code:
+		return nil, refuse(oftp.FileInvalidOrigin, "only files originated by "+r.p.Code+" are accepted")
 	case f.Format != 'U' && f.Format != 'T' && f.Format != 'F' && f.Format != 'V':
 		return nil, refuse(oftp.FileFormat, "the file format is not one of U, T, F and V")
 	case (f.Format == 'F' || f.Format == 'V') && (f.RecordLength < 1 || f.RecordLength > 65535):
@@ -307,7 +384,7 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 	case f.FileSize > s.custody.MaxFile/1024+1 || f.OriginalSize > s.custody.MaxFile/1024+1:
 		return nil, refuse(oftp.FileTooBig, "the file is larger than this station accepts")
 	}
-	b := store.OFTPInboundBinding{Profile: store.OFTPReceiveProfile, StationCode: s.cfg.StationCode, PartnerCode: s.cfg.PartnerCode,
+	b := store.OFTPInboundBinding{Profile: store.OFTPReceiveProfile, StationCode: s.cfg.StationCode, PartnerCode: r.p.Code,
 		Originator: f.Originator, Destination: f.Destination, Dataset: f.Dataset, Date: f.Date, Time: f.Time, UserData: f.User,
 		Format: string(f.Format), Description: f.Description, CipherSuite: f.CipherSuite, SignedEERP: f.SignedEERP, RecordLength: f.RecordLength,
 		StorageID: s.custody.Disk.Identity(), Authority: s.authority}
@@ -318,7 +395,7 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 		b.Profile, b.Compression = store.OFTPReceiveCompressedProfile, store.OFTPCompressionCMSZlib
 	}
 	if signed {
-		b.Profile, b.Security, b.SignerPin = store.OFTPReceiveSignedProfile, store.OFTPSecurityCMSSigned, s.cfg.PartnerSigningPin
+		b.Profile, b.Security, b.SignerPin = store.OFTPReceiveSignedProfile, store.OFTPSecurityCMSSigned, r.p.SigningPin
 	}
 	if encrypted {
 		b.Profile, b.Security, b.DecryptionPin = store.OFTPReceiveEncryptedProfile, store.OFTPSecurityCMSEncrypted, s.cfg.EERPPin
@@ -330,7 +407,7 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 		b.Profile = store.OFTPReceiveLayeredProfile
 	}
 	var err error
-	if b.Target, err = vpath.Resolve(s.cfg.Directory, "/"+b.Key()+".bin"); err != nil {
+	if b.Target, err = vpath.Resolve(r.p.Directory, "/"+b.Key()+".bin"); err != nil {
 		return nil, refuse(oftp.FileInvalidName, "the file cannot be named")
 	}
 	seen, err := s.custody.OFTPInboundSeen(ctx, s.scope, s.actor, b)
@@ -397,7 +474,7 @@ func (t *transfer) Receive(ctx context.Context, data io.Reader, finish func() er
 		layers = append(layers, func(r io.Reader) (io.Reader, error) { return secure.OpenCMSCompressed(r) })
 	}
 	if t.b.SignerPin != "" {
-		certificate, err := secure.ReadOFTPCertificate(s.cfg.PartnerSigningCert, s.cfg.PartnerSigningPin)
+		certificate, err := secure.ReadOFTPCertificate(t.r.p.SigningCert, t.r.p.SigningPin)
 		if err != nil {
 			return err
 		}
@@ -474,7 +551,7 @@ func transient(err error) {
 // file is caught here.
 func (r *receiver) Responses(ctx context.Context, limit int) ([]oftp.Response, error) {
 	s := r.s
-	owed, err := s.custody.OFTPResponsesOwed(ctx, s.scope, s.actor, s.cfg.StationCode, s.cfg.PartnerCode, limit)
+	owed, err := s.custody.OFTPResponsesOwed(ctx, s.scope, s.actor, s.cfg.StationCode, r.p.Code, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -492,7 +569,7 @@ func (r *receiver) Responses(ctx context.Context, limit int) ([]oftp.Response, e
 			return nil, err
 		}
 		response := &store.OFTPResponseRecord{Command: kind, ResponseSHA256: secure.Digest(command), Signed: signed,
-			EERPPin: record.Binding.EERPPin, SessionPartner: s.cfg.PartnerCode, Authority: s.authority}
+			EERPPin: record.Binding.EERPPin, SessionPartner: r.p.Code, Authority: s.authority}
 		out = append(out, oftp.Response{Command: command, Delivered: func(ctx context.Context) error {
 			err := s.custody.RecordOFTPResponse(ctx, s.scope, s.actor, &record, response)
 			if errors.Is(err, store.ErrExists) {
