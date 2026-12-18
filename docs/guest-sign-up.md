@@ -93,7 +93,9 @@ guest row to send an ordinary invitation.
 **Browser.** The **Guests** tab has a **Sign-up forms** section: publish a
 form (its link is shown once), see each form's status and requests, and
 close it. **Sign-up requests** lists the people who asked, undecided first,
-with **Approve** (the form's inviter) and **Decline**. After approving, the
+with **Approve** (the form's inviter) and **Decline**; the **Attention** tab
+lists the same waiting requests as `guest_registration_requests`, soonest to
+expire first. After approving, the
 passcode is shown once with the address to reach the person. The sign-up
 link opens a page with no sign-in that asks for the details and shows the
 request link once. The request link opens a page with no sign-in that says
@@ -201,8 +203,7 @@ be deleted.
 Not yet done:
 
 - freightctl sending the passcode or telling the inviter about a new
-  request by email (the inviter checks the Guests tab);
-- an Attention item for requests waiting for a decision;
+  request by email (the inviter checks the Guests tab or Attention);
 - anti-automation for public forms beyond the link secret, the request cap
   and the shared request slots (for example a proof-of-work or CAPTCHA);
 - runs on native Linux and Windows browsers, owed by CI;

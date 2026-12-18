@@ -260,6 +260,32 @@ func TestGuestRegistrationSignUpApproveRedeemDeclineAndDatabaseRefusals(t *testi
 	if o := overview(f.scope); !o.Manager || len(o.Forms) != 1 || len(o.Requests) != 3 {
 		t.Fatalf("manager overview: %+v", o)
 	}
+	// Attention lists the requests waiting for a decision, soonest to expire
+	// first: the inviter's own, or all for an account manager.
+	attention := func(s Scope) AttentionSection {
+		t.Helper()
+		a, err := f.db.Attention(ctx, s, 24*time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range a.Sections {
+			if x.Kind == "guest_registration_requests" {
+				return x
+			}
+		}
+		t.Fatal("no guest_registration_requests section")
+		return AttentionSection{}
+	}
+	if w := attention(inviter); !w.Visible || len(w.Items) != 3 || w.Items[0].ResourceID != first.RequestID || w.Items[0].Label != ask.Name ||
+		w.Items[0].Detail != "waiting_for_decision" || !w.Items[0].At.Equal(first.ExpiresAt) {
+		t.Fatalf("inviter attention: %+v", w)
+	}
+	if w := attention(other); w.Visible || len(w.Items) != 0 {
+		t.Fatalf("an unrelated account's attention: %+v", w)
+	}
+	if w := attention(f.scope); !w.Visible || len(w.Items) != 3 {
+		t.Fatalf("manager attention: %+v", w)
+	}
 
 	// Only the inviter approves, inviting exactly the person who asked.
 	if _, err = f.db.ApproveGuestRegistration(ctx, f.scope, secure.NewID(), first.RequestID, GuestRegistrationApproveInput{InvitationSeconds: 3600}); !errors.Is(err, ErrRegistrationNotInviter) {
@@ -355,6 +381,9 @@ func TestGuestRegistrationSignUpApproveRedeemDeclineAndDatabaseRefusals(t *testi
 	}
 	if d, err := f.db.DeclineGuestRegistration(ctx, inviter, secure.NewID(), third.RequestID); err != nil || d.Request.Status != "declined" {
 		t.Fatal("declining an expired request", d, err)
+	}
+	if w := attention(inviter); !w.Visible || len(w.Items) != 0 {
+		t.Fatalf("decided or expired requests still wait in attention: %+v", w)
 	}
 
 	// Closing stops new requests but leaves taken ones decidable.

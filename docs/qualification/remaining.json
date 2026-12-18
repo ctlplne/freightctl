@@ -807,7 +807,8 @@
         "docs/qualification/evidence/F769-secure-mail-portable-relay.json",
         "docs/qualification/evidence/F783-j04-browser-walk.json",
         "docs/qualification/evidence/F784-share-from-file-row.json",
-        "docs/qualification/evidence/F795-guest-sign-up.json"
+        "docs/qualification/evidence/F795-guest-sign-up.json",
+        "docs/qualification/evidence/F796-signup-attention.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -896,7 +897,8 @@
         "F769: the secure mail and mail notification relay journeys no longer need Homebrew nginx or Python's removed smtpd module, and native Linux CI now runs them; the observed run is owed.",
         "F783: J04 walked in one native browser run, from invitation through an oversized-file refusal, a cut and resumed 24 MiB guest upload, a staff share with expiry, limit and passcode, an outside download with its retrieval recorded, recall and guest revocation (D184 fixed: the browser names both sizes for an oversized file). Owed: native Linux CI, a crash during the guest's upload, sharing from a file row, ranged share downloads and incumbent comparison.",
         "F784: Files offers Share link on each file row (read and deliver), opening Share links with that exact file chosen; J04 uses it. Packages and guest invitations still take typed IDs.",
-        "F795: self-service guest sign-up with inviter approval or decline (GOAL section 9) works end to end on real PostgreSQL, stock curl, the CLI and sandboxed Brave. Owed: email notice to the inviter, an Attention item for waiting requests, anti-automation for public forms, native Linux/Windows browser runs in CI, licensed comparison."
+        "F795: self-service guest sign-up with inviter approval or decline (GOAL section 9) works end to end on real PostgreSQL, stock curl, the CLI and sandboxed Brave. Owed: email notice to the inviter, an Attention item for waiting requests, anti-automation for public forms, native Linux/Windows browser runs in CI, licensed comparison.",
+        "F796: waiting sign-up requests are listed in Attention (guest_registration_requests) for their inviter and account managers. Still owed from F795: email notice, anti-automation, native Linux/Windows browser runs, licensed comparison."
       ]
     },
     {

@@ -10,6 +10,7 @@ export const attentionKinds = [
   "collection_missing",
   "arrival_missing",
   "partner_certificate_expiry",
+  "guest_registration_requests",
 ] as const;
 export type AttentionKind = (typeof attentionKinds)[number];
 export interface AttentionItem {

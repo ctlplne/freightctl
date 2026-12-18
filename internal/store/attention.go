@@ -185,6 +185,23 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 		 ORDER BY not_after,delivery_id LIMIT $4`, t.Actor, now, int64(horizon/time.Second)); err != nil {
 		return nil, err
 	}
+	// Guest sign-up requests waiting for a decision: those to the caller's
+	// own forms, or every one for an account manager. A request left
+	// undecided for seven days expires, so the soonest to expire come first.
+	// Visible to anyone who holds or held a guest delegation (they may still
+	// decline) and to account managers. Listed last, so earlier sections
+	// keep their positions.
+	var delegated bool
+	if err = t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM guest_delegations WHERE inviter_id=$1)`, t.Actor).Scan(&delegated); err != nil {
+		return nil, err
+	}
+	manager := t.accountManager()
+	if err = read("guest_registration_requests", delegated || manager,
+		`SELECT request_id::text,name,expires_at,'waiting_for_decision' FROM guest_registration_requests
+		 WHERE state='pending' AND expires_at>$1::timestamptz AND (inviter_id=$2 OR $3)
+		 ORDER BY expires_at,request_id LIMIT $4`, now, t.Actor, manager); err != nil {
+		return nil, err
+	}
 	if err = t.Reauthorize(ctx); err != nil {
 		return nil, err
 	}

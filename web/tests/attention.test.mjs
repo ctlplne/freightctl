@@ -24,6 +24,7 @@ const kinds = [
   "collection_missing",
   "arrival_missing",
   "partner_certificate_expiry",
+  "guest_registration_requests",
 ];
 function response() {
   return {
@@ -72,6 +73,7 @@ test("attention reads the exact horizon and keeps hidden sections distinct from 
   ];
   body.sections[4] = { kind: "held_files", visible: false, items: [], truncated: false };
   body.sections[7].items = [{ resource_id: id(13), label: "127.0.0.1:2990", at: "2026-12-06T10:00:00Z", detail: "expires_soon" }];
+  body.sections[8].items = [{ resource_id: id(14), label: "Dana Supplier", at: "2026-12-11T10:00:00Z", detail: "waiting_for_decision" }];
   t.set(body);
   const got = await t.api.attention(86400);
   assert.equal(t.calls[0].path, `/v1/tenants/${id(1)}/partners/${id(2)}/attention?horizon_seconds=86400`);
@@ -81,6 +83,8 @@ test("attention reads the exact horizon and keeps hidden sections distinct from 
   assert.equal(got.sections[4].visible, false);
   assert.equal(got.sections[7].kind, "partner_certificate_expiry");
   assert.equal(got.sections[7].items[0].label, "127.0.0.1:2990");
+  assert.equal(got.sections[8].kind, "guest_registration_requests");
+  assert.equal(got.sections[8].items[0].detail, "waiting_for_decision");
   assert.equal(got.sections[5].kind, "collection_missing");
   assert.equal(got.sections[5].items[0].detail, "missed_deadline after 0 attempt(s)");
   assert.equal(got.sections[1].items[0].detail, "no_worker_claimed");

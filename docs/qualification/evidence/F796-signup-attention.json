@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F796",
+  "observed_at": "2026-12-18",
+  "base_candidate": "1e1b8e1",
+  "qualification_claim": false,
+  "scope": "O-MONITOR and H-TEMP: guest sign-up requests waiting for a decision appear in Attention, so inviters and account managers do not have to poll the Guests tab (an F795 limit).",
+  "first_failures": [
+    "F795 limit: nothing listed waiting sign-up requests outside the Guests tab, and an undecided request silently expires after seven days.",
+    "scripts/attention-browser.mjs, the in-memory rendering proof of the Attention view, still mocked seven sections since F792 added an eighth, so the exact decoder refused its response. No test or CI job runs it; it now mocks all nine and passes."
+  ],
+  "contract": "Attention appends a ninth section, guest_registration_requests, so earlier sections keep their positions. It lists pending, unexpired sign-up requests to the caller's own forms, or every one for an account manager, soonest to expire first, labelled with the person's name and detailed waiting_for_decision at the request's expiry. It is visible to anyone who holds or held a guest delegation (they may still decline) and to account managers, and hidden otherwise. Attention metrics carry only the section kind and the detail's leading word, never the name.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16; sandboxed Brave 159 through Playwright. No inference.",
+    "store": "TestGuestRegistrationSignUpApproveRedeemDeclineAndDatabaseRefusals PASS with new Attention checks: the inviter sees three waiting requests with the first (soonest to expire) labelled by the person's name, an unrelated account's section is hidden and empty, an account manager sees all three, and once they are approved, declined or expired the inviter's section is empty.",
+    "affected": "The Attention store and HTTPS tests (nine sections, eighteen zero gauges for a caller who can read none) pass; the sign-up native browser walk passes on the rebuilt bundle; the Attention rendering proof renders the new section; all 358 frontend tests pass and the bundle verifies.",
+    "log": {
+      "sha256": "9f6fb22c4a8c6fb5e8a658c342f95b5b453f976ca4b20720a85eef4bb2c8aebf",
+      "bytes": 1280
+    }
+  },
+  "limits": "No Prometheus alert rule for waiting requests (they are a business decision, not an operational fault); no email to the inviter."
+}
