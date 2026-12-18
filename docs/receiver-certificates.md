@@ -82,9 +82,12 @@ from the partner's side reaches the record.
   records the exact expiry, and Attention lists that receiver for a seven-day
   horizon but not a one-day one. Portable receipt export rebuilds a receipt
   carrying the expiry exactly.
-- **WebDAV delivery.** It maps the same errors. The loopback WebDAV delivery
-  tests pass unchanged, but an end-to-end WebDAV run against an expired
-  certificate is still owed.
+- **WebDAV delivery.** It maps the same errors.
+  `TestDAVDeliveryFreightctlCustodyOnLoopback` serves the receiving freightctl
+  behind a listener whose certificate expired an hour ago. The delivery ends in
+  `retry` with `receiver_certificate_expired`, and the receiver has no file.
+  Its successful delivery's receipt records the receiver certificate's exact
+  expiry.
 
 Not covered yet:
 - AS2, AS4, OFTP2, PeSIT, S3, Azure, GCS and Microsoft Graph deliveries, which

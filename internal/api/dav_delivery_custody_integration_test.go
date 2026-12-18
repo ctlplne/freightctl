@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,6 +124,49 @@ func proveDAVDeliveryFreightctlCustodyPeer(t *testing.T) string {
 	// expires, so Attention can warn before it does.
 	if want := server.Certificate().NotAfter.UTC().Format(time.RFC3339); receipt["receiver_certificate_not_after"] != want {
 		t.Fatalf("receiver certificate expiry %v, want %s", receipt["receiver_certificate_not_after"], want)
+	}
+	// The same receiver behind a listener whose certificate expired an hour
+	// ago: the delivery is refused before any request reaches it, says why,
+	// and waits to retry.
+	expiredDir := t.TempDir()
+	expiredCert, expiredKey := filepath.Join(expiredDir, "expired.pem"), filepath.Join(expiredDir, "expired.key")
+	if err = secure.DevCertificateValid(expiredCert, expiredKey, time.Now().Add(-48*time.Hour), time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	_, expiredTLS, err := secure.NativeProofTLS(expiredCert, expiredKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expiredServer := httptest.NewUnstartedServer(server.Config.Handler)
+	expiredServer.TLS = expiredTLS
+	expiredServer.StartTLS()
+	defer expiredServer.Close()
+	expiredCA, err := os.ReadFile(expiredCert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expiredRef := filepath.Join(dir, "expired-ca.pem")
+	if err = os.WriteFile(expiredRef, expiredCA, 0600); err != nil {
+		t.Fatal(err)
+	}
+	stale := definition
+	stale.Destination.Address, stale.Destination.ServerName = strings.TrimPrefix(expiredServer.URL, "https://"), "localhost"
+	stale.Destination.CAFile, stale.Destination.CASHA256 = expiredRef, secure.Digest(expiredCA)
+	created, err := sender.Create(t.Context(), sourceScope, "expired-receiver-create", delivery.Request{FileID: file.ID, Directory: davRoot + "/inbox", Filename: "expired.dat", DAV: &stale})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusedQueue, err := sender.Command(t.Context(), sourceScope, created.Delivery.ID, "expired-receiver-approve", "approve", created.Delivery.DefinitionHash, created.Delivery.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused, err := sender.Work(t.Context(), sourceScope, refusedQueue.Delivery.ID)
+	var refusal map[string]any
+	if err != nil || refused.State != "retry" || json.Unmarshal(refused.Observation, &refusal) != nil || refusal["code"] != "receiver_certificate_expired" {
+		t.Fatalf("an expired receiver certificate: %v, state %v, code %v", err, refused.State, refusal["code"])
+	}
+	if _, err = receiver.StatPath(t.Context(), writerScope, "/inbox/"+refused.ID+"-expired.dat"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal("the receiver holds a file after an expired certificate", err)
 	}
 	response, got := exchangeAPIRequest(t, server, http.MethodGet, davRoot+"/"+complete.ID+"-input.dat", nil, auth, nil, 200)
 	if !bytes.Equal(got, data) || response.Header.Get("X-File-Revision-ID") == "" {

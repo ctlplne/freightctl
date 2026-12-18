@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F794",
+  "observed_at": "2026-12-18",
+  "base_candidate": "ae9c3ef",
+  "qualification_claim": false,
+  "scope": "C-WEBDAV: F788 named an expired partner certificate for FTPS end to end, but WebDAV's mapping was covered only by unit tests. This record shows it against a real WebDAV receiver.",
+  "first_failures": [
+    "F788 limit: no end-to-end WebDAV delivery ran against a receiver presenting an expired certificate."
+  ],
+  "contract": "When a WebDAV receiver presents an expired certificate, the delivery is refused during the first request's TLS handshake, before any request reaches the receiver. It moves to retry with observation code receiver_certificate_expired, not dav_stage_absence_unconfirmed, and the receiver holds no file.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16; two separate loopback freightctl custody instances with real HTTPS. No inference.",
+    "journey": "TestDAVDeliveryFreightctlCustodyOnLoopback PASS. After the ordinary delivery, the same receiving freightctl handler is served behind a second listener whose certificate expired an hour ago, with the sender trusting exactly that certificate. The delivery ends in retry with code receiver_certificate_expired, and the receiver's inbox has no file for it.",
+    "red": "With the WebDAV PeerRefusal mapping removed, the same test fails with 'state retry, code dav_stage_absence_unconfirmed'. The mapping was restored byte-for-byte and the test passes.",
+    "log": {
+      "sha256": "59b8f7ebec10f3943f0482ce3fd19fed33e4e99f11200edd5f0c41981c03cbc5",
+      "bytes": 619
+    },
+    "affected": "TestDAVDeliveryLostMoveReplyOnLoopback and TestDAVDeliveryWorkerSlotSerializesConcurrentLivenessChecks pass unchanged."
+  },
+  "limits": "The receiver is freightctl's own WebDAV service, not a stock third-party WebDAV server. Untrusted and wrong-name certificates over WebDAV are covered by the shared HTTPS client's unit tests, not by this journey."
+}

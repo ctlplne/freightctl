@@ -1249,7 +1249,8 @@
         "docs/qualification/evidence/F423-mcp-namespace-receipts.json",
         "docs/qualification/evidence/F425-collection-overwrite-identities.json",
         "docs/qualification/evidence/F670-collection-overwrite-postgresql-runs.json",
-        "docs/qualification/evidence/F776-remote-collection-calendars.json"
+        "docs/qualification/evidence/F776-remote-collection-calendars.json",
+        "docs/qualification/evidence/F794-dav-expired-certificate.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
