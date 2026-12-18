@@ -5,11 +5,13 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +19,19 @@ import (
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/store"
 )
+
+// httpFailurePath is a request path with tenant, partner and resource IDs
+// cut to their first eight characters, enough to tell routes apart in a
+// failure without copying identifiers into logs.
+func httpFailurePath(path string) string {
+	parts := strings.Split(path, "/")
+	for i, part := range parts {
+		if len(part) == 36 && strings.Count(part, "-") == 4 {
+			parts[i] = part[:8] + "…"
+		}
+	}
+	return strings.Join(parts, "/")
+}
 
 func exchangeAPIRequest(t *testing.T, server *httptest.Server, method, path string, cookie *http.Cookie, headers map[string]string, body []byte, expected int) (*http.Response, []byte) {
 	t.Helper()
@@ -32,7 +47,11 @@ func exchangeAPIRequest(t *testing.T, server *httptest.Server, method, path stri
 	}
 	response, err := server.Client().Do(r)
 	if err != nil {
-		t.Fatal("bounded HTTPS request failed")
+		// Say what kind of failure it was, not the URL: a timeout is the
+		// test client's own 10-second bound, anything else is the
+		// connection or TLS.
+		var timeout interface{ Timeout() bool }
+		t.Fatalf("bounded HTTPS request failed (%s %s; timed out: %t)", method, httpFailurePath(path), errors.As(err, &timeout) && timeout.Timeout())
 	}
 	defer response.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(response.Body, (2<<20)+1))
