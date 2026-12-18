@@ -25,6 +25,22 @@ clock or a restored network lets the next attempt through. A delivery never
 switches to another authority or name by itself: that change needs a new,
 reviewed destination version.
 
+## Warning before a certificate expires
+
+- **Partners over FTPS.** Each successful FTPS delivery records when the
+  receiver's certificate expires (`receiver_certificate_not_after`). The
+  Attention list's `partner_certificate_expiry` section shows, for each
+  receiver address, the certificate from your newest successful delivery that
+  expires inside the horizon or already has. The shipped Prometheus rules
+  (`deploy/prometheus/freightctl-attention.rules.yml`) raise
+  `FreightctlPartnerCertificateExpiring` and `FreightctlPartnerCertificateExpired`
+  from it.
+- **freightctl itself.** `/metrics` reports
+  `freightctl_tls_certificate_expiry_timestamp_seconds` for the certificate
+  `serve` presents. An alert such as
+  `freightctl_tls_certificate_expiry_timestamp_seconds - time() < 14 * 86400`
+  warns two weeks ahead.
+
 ## How it works
 
 The TLS verifier reports why a chain failed:
@@ -61,6 +77,11 @@ from the partner's side reaches the record.
   pinned one gives `receiver_host_key_changed`. No session authenticates and
   nothing is written. `scripts/qualify-deliveries.py` expects the same code
   against its stock OpenSSH daemon.
+- **The expiry warning.** `TestGovernedFTPSWarnsBeforeTheReceiverCertificateExpires`
+  delivers to a receiver whose certificate expires in three days. The receipt
+  records the exact expiry, and Attention lists that receiver for a seven-day
+  horizon but not a one-day one. Portable receipt export rebuilds a receipt
+  carrying the expiry exactly.
 - **WebDAV delivery.** It maps the same errors. The loopback WebDAV delivery
   tests pass unchanged, but an end-to-end WebDAV run against an expired
   certificate is still owed.
@@ -68,8 +89,4 @@ from the partner's side reaches the record.
 Not covered yet:
 - AS2, AS4, OFTP2, PeSIT, S3, Azure, GCS and Microsoft Graph deliveries, which
   keep their own failure codes.
-- A warning before a partner's certificate expires. freightctl's own HTTPS
-  certificate is covered: `/metrics` reports
-  `freightctl_tls_certificate_expiry_timestamp_seconds`, so an alert such as
-  `freightctl_tls_certificate_expiry_timestamp_seconds - time() < 14 * 86400`
-  warns two weeks ahead.
+- An expiry warning for WebDAV and the other protocols' partner certificates.

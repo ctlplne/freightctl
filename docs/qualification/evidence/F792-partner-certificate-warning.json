@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F792",
+  "observed_at": "2026-12-18",
+  "base_candidate": "e68bb63",
+  "qualification_claim": false,
+  "scope": "O-MONITOR 'expiring identities' for partners: an operator is warned before an FTPS partner's certificate expires, instead of learning from refused deliveries (F788 names the refusal once it happens).",
+  "first_failures": [
+    "Nothing recorded or watched a partner's certificate expiry; the first sign was a delivery failing with receiver_certificate_expired (F788).",
+    "The first version of the Attention section was inserted in the middle of the server order and broke the frontend test, which places sections by position. Appending the section last keeps every existing position stable."
+  ],
+  "contract": "The FTPS transport keeps the presented certificate's expiry from the secured control channel. Successful FTPS delivery receipts record receiver_certificate_not_after (RFC 3339, seconds); reconciled receipts omit it. Portable receipt export rebuilds the field exactly from the stored record and stays exact for receipts made before it existed. Attention adds partner_certificate_expiry last, with the same root read and deliver authority as delivery attention. For each receiver address it takes the newest successful delivery by event time and lists it when the recorded expiry falls within the horizon (expires_soon) or has passed (expired), labelled with the caller's own destination address. The browser names the section, and the shipped Prometheus rules raise FreightctlPartnerCertificateExpiring and FreightctlPartnerCertificateExpired from the Attention metrics.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16; a real freightctl FTPS receiver (implicit) on loopback. No inference.",
+    "journey": "TestGovernedFTPSWarnsBeforeTheReceiverCertificateExpires PASS. The receiver's certificate expires in three days. The delivery succeeds, and its receipt records exactly that expiry. Attention for a seven-day horizon lists the receiver under partner_certificate_expiry (expires_soon, the delivery ID, the destination address and the exact expiry). For a one-day horizon the section is visible and empty.",
+    "log": {
+      "sha256": "ae00a551b1df19e33b48001ee9fefdb5cf778d2eced3500b41cc1aef2fb4042f",
+      "bytes": 3720
+    },
+    "unit": "TestPortableReceiptUsesOnlyTheOriginalProtocolObservation now also rebuilds an FTPS receipt that carries the expiry. The Attention store and HTTPS tests cover eight sections, including hidden-section metrics for a reader without authority (16 zero gauges). All 353 frontend tests pass, including the decoded new section, and the rebuilt bundle verifies.",
+    "affected": "TestGovernedFTPSNamesAnExpiredOrUntrustedReceiverCertificate, TestGovernedFTPSActualServiceStandInRequiresIndependentApprovalAndExactReadback and TestGovernedFTPSLostActualCompletionNeverResendsAndReconcilesReadOnly pass unchanged. The rules file parses and the rule-file test passes."
+  },
+  "limits": "FTPS partners only: WebDAV, AS2, AS4, OFTP2, PeSIT and object-store deliveries do not record the presented certificate's expiry yet. The warning reflects the newest successful delivery, so a receiver that rotated its certificate shows the new one only after the next delivery. No stock Prometheus rule evaluation in this record."
+}

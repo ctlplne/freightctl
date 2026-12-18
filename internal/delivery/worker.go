@@ -542,7 +542,7 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 		d.Observation = davReceipt(d, spec, true)
 	}
 	if spec.FTPS != nil {
-		d.Observation = ftpsReceipt(d, spec, true)
+		d.Observation = ftpsReceipt(d, spec, true, time.Time{})
 	}
 	if spec.JetStream != nil {
 		d.Observation = jetstreamReceipt(d, spec, jetstreamOutcome{Sequence: sequence}, true)

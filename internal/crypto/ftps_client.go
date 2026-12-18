@@ -192,6 +192,7 @@ type FTPSClientTransport struct {
 	peer        string
 	port        int
 	leaf        string
+	leafExpiry  time.Time
 	deadline    time.Time
 }
 
@@ -264,6 +265,7 @@ func (t *FTPSClientTransport) SecureControl() error {
 	}
 	t.control = client
 	t.leaf = Digest(s.PeerCertificates[0].Raw)
+	t.leafExpiry = s.PeerCertificates[0].NotAfter.UTC()
 	return nil
 }
 func (t *FTPSClientTransport) Read(p []byte) (int, error) {
@@ -396,3 +398,13 @@ func (d *FTPSClientData) Close() error { return d.finish(true) }
 
 // Abort deliberately omits TLS close_notify after a failed/incomplete stream.
 func (d *FTPSClientData) Abort() error { _ = d.raw.Close(); return d.finish(false) }
+
+// PeerCertificateNotAfter is when the certificate the receiver presented on
+// the secured control channel stops being valid; zero before it is secured.
+// A delivery receipt records it so an operator is warned before the
+// partner's certificate expires, not after deliveries start failing.
+func (t *FTPSClientTransport) PeerCertificateNotAfter() time.Time {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.leafExpiry
+}

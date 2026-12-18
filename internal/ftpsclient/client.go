@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/vpath"
@@ -598,4 +599,10 @@ func (c *Client) Rename(from, to string) error {
 		return ErrPublicationUnknown
 	}
 	return nil
+}
+
+// PeerCertificateNotAfter is when the receiver's presented certificate
+// stops being valid (zero if the control channel was never secured).
+func (c *Client) PeerCertificateNotAfter() time.Time {
+	return c.transport.PeerCertificateNotAfter()
 }

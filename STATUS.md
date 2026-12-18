@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F792](docs/qualification/evidence/F792-partner-certificate-warning.json)
+warns before an FTPS partner's certificate expires: deliveries record its
+expiry, and Attention plus the shipped alert rules list it ahead of time.
+
 [F791](docs/qualification/evidence/F791-server-certificate-expiry.json)
 reports when the HTTPS certificate serve presents expires, so an alarm warns
 before partners' clients start refusing it.

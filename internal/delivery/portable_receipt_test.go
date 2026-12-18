@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/ctlplne/freightctl/internal/store"
 )
@@ -17,7 +18,14 @@ func TestPortableReceiptUsesOnlyTheOriginalProtocolObservation(t *testing.T) {
 		build    func(*store.Delivery, *Definition, bool) json.RawMessage
 	}{
 		{"sftp", nil, nil, receipt},
-		{"ftps", &FTPSDefinition{}, nil, ftpsReceipt},
+		{"ftps", &FTPSDefinition{}, nil, func(d *store.Delivery, spec *Definition, reconciled bool) json.RawMessage {
+			return ftpsReceipt(d, spec, reconciled, time.Time{})
+		}},
+		// A receipt that recorded the receiver certificate's expiry is
+		// rebuilt exactly, expiry included.
+		{"ftps", &FTPSDefinition{}, nil, func(d *store.Delivery, spec *Definition, reconciled bool) json.RawMessage {
+			return ftpsReceipt(d, spec, reconciled, time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC))
+		}},
 		{"webdav", nil, &DAVDefinition{}, davReceipt},
 	} {
 		t.Run(test.protocol, func(t *testing.T) {

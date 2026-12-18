@@ -77,3 +77,47 @@ func TestGovernedFTPSNamesAnExpiredOrUntrustedReceiverCertificate(t *testing.T) 
 		}
 	}
 }
+
+// TestGovernedFTPSWarnsBeforeTheReceiverCertificateExpires delivers to a
+// real freightctl FTPS receiver whose certificate is valid for three more
+// days. The delivery succeeds and its receipt records when that certificate
+// expires; Attention then lists the receiver under
+// partner_certificate_expiry for a seven-day horizon (expires_soon, at the
+// exact expiry) and not for a one-day horizon.
+func TestGovernedFTPSWarnsBeforeTheReceiverCertificateExpires(t *testing.T) {
+	f, s, reviewer, account := outboundFixture(t)
+	notAfter := time.Now().Add(72 * time.Hour).UTC().Truncate(time.Second)
+	_, spec, _ := governedFTPSReceiverValid(t, true, time.Now().Add(-time.Minute), notAfter)
+	d, _ := queueFTPS(t, f, s, spec)
+	approveFTPS(t, f, s, d, reviewer, account)
+	done, err := s.Work(f.ctx, f.scope, d.ID)
+	if err != nil || done.State != "succeeded" {
+		t.Fatal("delivery to a receiver with a valid certificate", err)
+	}
+	var receipt map[string]any
+	if json.Unmarshal(done.Observation, &receipt) != nil || receipt["receiver_certificate_not_after"] != notAfter.Format(time.RFC3339) {
+		t.Fatalf("the receipt did not record the receiver certificate's expiry: %v", receipt["receiver_certificate_not_after"])
+	}
+	section := func(horizon time.Duration) store.AttentionSection {
+		t.Helper()
+		a, err := f.s.Custody.DB.Attention(f.ctx, f.scope, horizon)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range a.Sections {
+			if x.Kind == "partner_certificate_expiry" {
+				return x
+			}
+		}
+		t.Fatal("no partner_certificate_expiry section")
+		return store.AttentionSection{}
+	}
+	week := section(7 * 24 * time.Hour)
+	if !week.Visible || len(week.Items) != 1 || week.Items[0].ResourceID != d.ID || week.Items[0].Label != spec.Destination.Address ||
+		week.Items[0].Detail != "expires_soon" || !week.Items[0].At.Equal(notAfter) {
+		t.Fatalf("seven-day attention: %+v", week)
+	}
+	if day := section(24 * time.Hour); !day.Visible || len(day.Items) != 0 {
+		t.Fatalf("one-day attention listed a certificate valid for three days: %+v", day)
+	}
+}

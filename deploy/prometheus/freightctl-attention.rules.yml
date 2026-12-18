@@ -74,6 +74,26 @@
           }
         },
         {
+          "alert": "FreightctlPartnerCertificateExpired",
+          "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"partner_certificate_expiry\",state=\"expired\"}) > 0",
+          "for": "1m",
+          "labels": {"severity": "critical"},
+          "annotations": {
+            "summary": "{{ $value }} partner certificate(s) have expired",
+            "description": "Deliveries to these receivers now fail with receiver_certificate_expired. Ask the partner to renew the certificate; check this host's clock too."
+          }
+        },
+        {
+          "alert": "FreightctlPartnerCertificateExpiring",
+          "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"partner_certificate_expiry\",state=\"expires_soon\"}) > 0",
+          "for": "5m",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "{{ $value }} partner certificate(s) expire inside the look-ahead window",
+            "description": "Ask the partner to renew before freightctl_attention_horizon_seconds runs out, or deliveries will start failing."
+          }
+        },
+        {
           "alert": "FreightctlFilesHeld",
           "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"held_files\"}) > 0",
           "for": "5m",

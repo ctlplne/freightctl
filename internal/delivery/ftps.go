@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/ftpsclient"
@@ -172,8 +173,14 @@ func ftpsEffect(d *store.Delivery, spec *Definition) *store.OutboundDispatchEffe
 	return &store.OutboundDispatchEffect{Protocol: "ftps", Address: dest.Address, User: dest.User, Directory: spec.Directory, Filename: spec.Filename, FinalPath: finalPath(d, spec), Encryption: spec.Encryption, Workflow: spec.Binding, FTPS: &store.OutboundFTPSEffect{Mode: dest.Mode, ServerName: dest.ServerName, CASHA256: dest.CASHA256, CAReferenceHash: secure.Digest([]byte(dest.CAFile)), PasswordReferenceHash: secure.Digest([]byte(dest.PasswordFile)), StagingPath: ftpsStagingPath(d, spec), ReceiverContract: f.ReceiverContract}}
 }
 
-func ftpsReceipt(d *store.Delivery, spec *Definition, reconciled bool) json.RawMessage {
+// ftpsReceipt records what the receiver showed. certificateNotAfter, when
+// known, is when the certificate the receiver presented expires: Attention
+// warns from it before the partner's certificate stops deliveries.
+func ftpsReceipt(d *store.Delivery, spec *Definition, reconciled bool, certificateNotAfter time.Time) json.RawMessage {
 	value := map[string]any{"code": "remote_file_integrity_observed", "protocol": "ftps", "path": finalPath(d, spec), "size_bytes": spec.Source.Size, "sha256": spec.Source.SHA256, "ca_sha256": spec.FTPS.Destination.CASHA256, "receiver_contract_sha256": spec.FTPS.ReceiverContract.DocumentSHA256, "upload_completion_acknowledged": !reconciled, "readback_completion_acknowledged": true, "rename_acknowledged": !reconciled, "file_fsync_acknowledged": false, "reconciled": reconciled, "business_acceptance": "unknown", "directory_power_loss_durability": "not established"}
+	if !certificateNotAfter.IsZero() {
+		value["receiver_certificate_not_after"] = certificateNotAfter.UTC().Format(time.RFC3339)
+	}
 	addEncryptionReceipt(value, spec.Transfer)
 	result, _ := json.Marshal(value)
 	return result
@@ -210,7 +217,7 @@ func (s *Service) workFTPS(ctx context.Context, scope store.Scope, d *store.Deli
 	if err = client.RetrieveToStage(finalPath(d, spec), io.Discard, spec.Source.Size, spec.Source.SHA256); err != nil {
 		return ambiguous("ftps_final_integrity_uncertain")
 	}
-	return s.transition(ctx, scope, d.ID, owner, fence, "succeeded", ftpsReceipt(d, spec, false))
+	return s.transition(ctx, scope, d.ID, owner, fence, "succeeded", ftpsReceipt(d, spec, false, client.PeerCertificateNotAfter()))
 }
 
 func observeFTPS(ctx context.Context, d *store.Delivery, spec *Definition, check func() error) error {
@@ -239,4 +246,19 @@ func receiverRefusal(err error) string {
 		return "receiver_certificate_name_mismatch"
 	}
 	return "receiver_connection_failed"
+}
+
+// historicalFTPSCertificate reads the receiver certificate expiry a stored
+// FTPS receipt recorded, or zero for receipts made before it was recorded.
+func historicalFTPSCertificate(observation json.RawMessage) (time.Time, error) {
+	var o struct {
+		NotAfter *string `json:"receiver_certificate_not_after"`
+	}
+	if err := json.Unmarshal(observation, &o); err != nil {
+		return time.Time{}, err
+	}
+	if o.NotAfter == nil {
+		return time.Time{}, nil
+	}
+	return time.Parse(time.RFC3339, *o.NotAfter)
 }

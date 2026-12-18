@@ -3148,7 +3148,8 @@
         "docs/qualification/evidence/F739-notifications-browser.json",
         "docs/qualification/evidence/F742-notifications-by-mail.json",
         "docs/qualification/evidence/F790-custody-free-space-gauges.json",
-        "docs/qualification/evidence/F791-server-certificate-expiry.json"
+        "docs/qualification/evidence/F791-server-certificate-expiry.json",
+        "docs/qualification/evidence/F792-partner-certificate-warning.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison"
@@ -3526,7 +3527,8 @@
       "state": "implementing",
       "evidence": [
         "docs/qualification/evidence/F696-remote-ftps-pureftpd.json",
-        "docs/qualification/evidence/F788-receiver-certificate-refusals.json"
+        "docs/qualification/evidence/F788-receiver-certificate-refusals.json",
+        "docs/qualification/evidence/F792-partner-certificate-warning.json"
       ],
       "qualification_blockers": [
         "Authorized SFTPGo installation and exact edition/version for observed comparison"

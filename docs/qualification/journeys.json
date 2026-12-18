@@ -209,7 +209,8 @@
         "docs/qualification/evidence/F786-restored-schedule-no-duplicate.json",
         "docs/qualification/evidence/F787-full-custody-disk.json",
         "docs/qualification/evidence/F788-receiver-certificate-refusals.json",
-        "docs/qualification/evidence/F789-changed-host-key.json"
+        "docs/qualification/evidence/F789-changed-host-key.json",
+        "docs/qualification/evidence/F792-partner-certificate-warning.json"
       ],
       "failures": [],
       "limits": [
@@ -235,7 +236,8 @@
         "F786: recovery from a restored backup causes no duplicate business action for scheduled SFTP deliveries: identity is derived from what the run is, and an exact copy at the reserved name is recorded as reconciled (D185 fixed).",
         "F787 (D186 fixed): a full custody disk is diagnosed rather than reported as a generic outage. Over HTTPS (and the browser, tus and WebDAV) it is 507 storage_full, over FTP 452, and over SFTP a fixed failure message. A real full HFS+ filesystem refuses a chunk and a whole file, keeps the confirmed position, and resumes to exact bytes once space returns. Owed: Linux, FTPS and SFTP clients on a full disk, early free-space warning, and a full database volume.",
         "F788 (D187 fixed): an expired (or not yet valid), untrusted or wrong-name partner certificate is named in FTPS and WebDAV deliveries (receiver_certificate_expired, _untrusted, _name_mismatch) instead of a connection failure. FTPS is shown end to end in explicit and implicit modes. Owed: WebDAV end to end, other protocols, and expiry warnings for freightctl's own and pinned certificates.",
-        "F789 (D188 fixed): a changed SFTP host key is named receiver_host_key_changed in the delivery record instead of a connection failure, against stock OpenSSH in the shared peer test and scripts/qualify-deliveries.py. Owed: SFTP collection sources, remote SFTP storage reads, and Linux CI."
+        "F789 (D188 fixed): a changed SFTP host key is named receiver_host_key_changed in the delivery record instead of a connection failure, against stock OpenSSH in the shared peer test and scripts/qualify-deliveries.py. Owed: SFTP collection sources, remote SFTP storage reads, and Linux CI.",
+        "F792: an expiring FTPS partner certificate is warned about in Attention (partner_certificate_expiry) and by the shipped Prometheus rules before deliveries fail. Owed: the other delivery protocols."
       ]
     },
     {

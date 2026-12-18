@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -83,7 +84,7 @@ func TestFTPSEffectRedactsLocalReferencesAndPasswordDigest(t *testing.T) {
 	}
 	for _, reconciled := range []bool{false, true} {
 		var receipt map[string]any
-		if json.Unmarshal(ftpsReceipt(d, &spec, reconciled), &receipt) != nil || receipt["file_fsync_acknowledged"] != false || receipt["business_acceptance"] != "unknown" || receipt["rename_acknowledged"] != !reconciled {
+		if json.Unmarshal(ftpsReceipt(d, &spec, reconciled, time.Time{}), &receipt) != nil || receipt["file_fsync_acknowledged"] != false || receipt["business_acceptance"] != "unknown" || receipt["rename_acknowledged"] != !reconciled {
 			t.Fatal("receipt invents receiver guarantee", receipt)
 		}
 	}
@@ -147,7 +148,7 @@ func TestFTPSRecipientPolicyAndReceiptKeepExactArtifactWithoutInventingFsync(t *
 			}
 			for _, reconciled := range []bool{false, true} {
 				var receipt map[string]any
-				intent.Observation = ftpsReceipt(&intent, wire, reconciled)
+				intent.Observation = ftpsReceipt(&intent, wire, reconciled, time.Time{})
 				if json.Unmarshal(intent.Observation, &receipt) != nil || receipt["sha256"] != a.SHA256 || receipt["size_bytes"] != float64(a.Size) || receipt["file_fsync_acknowledged"] != false || receipt["rename_acknowledged"] != !reconciled || receipt["business_acceptance"] != "unknown" {
 					t.Fatal("encrypted FTPS receipt inflated transport promise")
 				}
