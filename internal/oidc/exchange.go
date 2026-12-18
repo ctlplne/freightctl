@@ -266,7 +266,7 @@ func NewExchanger(cfg *ExchangeConfig, db *store.Store) (*Exchanger, error) {
 		return nil, ErrExchangeConfiguration
 	}
 	return &Exchanger{cfg: cfg, idp: idp, now: time.Now,
-		accts: &delegation.Provisioner{DB: db, Manager: manager, Lifetime: time.Duration(cfg.CredentialLifetime) * time.Second, Kind: "oidc-agent", Source: cfg.Issuer}}, nil
+		accts: &delegation.Provisioner{DB: db, Manager: manager, Lifetime: time.Duration(cfg.CredentialLifetime) * time.Second, Kind: "oidc-agent", Source: cfg.Issuer, Renewable: true}}, nil
 }
 
 func (e *Exchanger) Tenant() string  { return e.cfg.Tenant }
@@ -285,10 +285,11 @@ type AgentSignIn struct {
 }
 
 // Exchange verifies the provider token and provisions the agent's account.
-// Each exchange rotates the agent's one credential, which ends the previous
-// one at once. The account and its files stay the same, but like every
-// rotation it raises the authority revision, so records frozen to the old
-// authority (endpoint registrations, offered views, approvals) stop applying.
+// Each exchange renews the agent's one credential, which ends the previous
+// one at once. While the operator's approval of the client is unchanged,
+// renewal keeps the account's authority revision, so endpoint registrations,
+// offers waiting for the agent and approvals it gave carry over; a changed
+// approval updates and rotates instead, which ends them.
 func (e *Exchanger) Exchange(ctx context.Context, token string) (*AgentSignIn, error) {
 	if token == "" || len(token) > MaxSubjectToken {
 		return nil, ErrToken

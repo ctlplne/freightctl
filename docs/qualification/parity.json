@@ -2788,7 +2788,8 @@
       "state": "implementing",
       "evidence": [
         "docs/qualification/evidence/F687-oidc-directory-sign-in.json",
-        "docs/qualification/evidence/F779-agent-token-exchange.json"
+        "docs/qualification/evidence/F779-agent-token-exchange.json",
+        "docs/qualification/evidence/F780-agent-renewal.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Automation installation and exact edition/version for observed comparison"

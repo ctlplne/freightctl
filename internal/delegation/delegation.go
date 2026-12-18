@@ -97,6 +97,13 @@ type Provisioner struct {
 	// maps to one account.
 	Kind, Source string
 	Now          func() time.Time
+	// Renewable accounts (token exchange agents) are created renewable and,
+	// while their label, permissions and root stay the same, get a renewal
+	// instead of an update and rotation: a new credential and expiry under
+	// the same authority revision, so endpoint registrations, offers waiting
+	// for them and approvals they gave carry over. A changed delegation still
+	// updates and rotates, which ends records bound to the old authority.
+	Renewable bool
 }
 
 func (p *Provisioner) now() time.Time {
@@ -151,13 +158,17 @@ func (p *Provisioner) ProvisionUntil(ctx context.Context, subject, label string,
 	account, err := p.DB.Account(ctx, p.Manager, id)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		if _, err = p.DB.ChangeAccount(ctx, p.Manager, key+":create", store.AccountCommand{Operation: "create", ID: id, CredentialHash: hash, Policy: policy}); err != nil {
+		if _, err = p.DB.ChangeAccount(ctx, p.Manager, key+":create", store.AccountCommand{Operation: "create", ID: id, CredentialHash: hash, Policy: policy, Renewable: p.Renewable}); err != nil {
 			return fail(err)
 		}
 	case err != nil:
 		return fail(err)
 	case account.State == "revoked":
 		return fail(ErrRevoked)
+	case p.Renewable && account.Renewable && account.Label == label && slices.Equal(account.Permissions, perms) && account.Root == root:
+		if _, err = p.DB.ChangeAccount(ctx, p.Manager, key+":renew", store.AccountCommand{Operation: "renew", ID: id, ExpectedRevision: account.Revision, CredentialHash: hash, Policy: policy}); err != nil {
+			return fail(err)
+		}
 	default:
 		updated, err := p.DB.ChangeAccount(ctx, p.Manager, key+":update", store.AccountCommand{Operation: "update", ID: id, ExpectedRevision: account.Revision, Policy: policy})
 		if err != nil {

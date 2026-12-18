@@ -78,11 +78,12 @@ grants forwarding or execution rights.
      always maps to the same account, and never to a person's account from
      the same IdP.
    - **Label.** The label is `oidc-agent <client_id>`.
-   - **First exchange** creates the account.
-   - **Later exchanges** update its policy and rotate its credential. Rotation
-     ends the previous credential at once. The account and the files it owns
-     stay the same, but its *authority revision* rises, as it does after any
-     credential rotation (see the limits below).
+   - **First exchange** creates the account as *renewable*. That property is
+     fixed at creation and shown as `"renewable": true` in account listings.
+   - **Later exchanges** *renew* the credential when the approval is
+     unchanged (see [Renewal keeps the agent's authority](#renewal-keeps-the-agents-authority)).
+     If the operator changed the agent's permissions or root, the exchange
+     updates and rotates instead.
    - **Expiry.** The credential expires at `credential_lifetime_seconds` from
      now, or at the token's `exp`, whichever comes first. A token with less
      than 5 seconds left is refused.
@@ -133,7 +134,43 @@ what the agent may do there:
 | **The IdP withdraws the required scope** | The next exchange is refused (`oidc_token_exchange_not_delegated`), and that refusal ends the agent's current credential at once. |
 | **The operator removes the client from `agents`** | Same as above: the next exchange is refused and ends the current credential. A restored approval brings back the same account. |
 | **The operator revokes the account in freightctl** | The credential stops at once, and every later exchange is refused (`account_revoked`). The account stays revoked. |
-| **The agent exchanges again** | The new credential replaces the old one immediately. An upload still streaming under the old credential is refused at its commit check (401) and leaves nothing behind; the agent retries it with the new credential. |
+| **The agent exchanges again** | The new credential replaces the old one immediately, under the same authority revision. An upload still streaming under the old credential is refused at its commit check (401) and leaves nothing behind; the agent retries it with the new credential. Endpoint registrations, offers waiting for the agent and approvals it gave carry over. |
+
+## Renewal keeps the agent's authority
+
+freightctl stamps every account with an *authority revision*, a number that
+changes whenever what the account may do, or the secret that proves it is
+that account, changes. Some records copy the stamp and stop applying when it
+moves on:
+- exchange endpoint registrations that name the account;
+- exchange offers waiting for it;
+- approvals it gave.
+
+That is the right reaction when an operator rotates a credential, perhaps
+because it leaked. An agent, though, gets a fresh credential every few
+minutes with exactly the same approval. Think of a building pass reprinted
+every morning with the same doors on it: the visitor book should not forget
+the visitor each time.
+
+So a token exchange *renews* a renewable account instead of rotating it:
+- **What may change.** Only the credential proof, and an expiry at most a day
+  ahead (in practice, no later than the token).
+- **What must stay.** The label, permissions and root stay exactly as they
+  were, and the account must not be revoked.
+- **The stamp.** It stays the same, so the records above carry over.
+- **The old credential** still stops at once, because authentication matches
+  the exact credential proof.
+
+Renewal ends where the delegation changes:
+- **The operator changes the agent's permissions or root.** The next exchange
+  updates and rotates. The stamp moves, and records made under the old
+  approval stop applying.
+- **Withdrawal or revocation.** A withdrawn approval or scope rotates the
+  account to a credential nobody holds, and an operator's revocation ends it
+  for good. Both move the stamp.
+- **The database checks it too.** A forged `renew` written past the
+  application, one that changes permissions or targets an account not created
+  renewable, is refused. Renewability cannot be switched on after creation.
 
 ## Provider key rotation and outages
 
@@ -243,17 +280,14 @@ One configuration serves one tenant and partner.
 
 ## Limits
 
-- **Authority-bound records do not survive a re-exchange.** freightctl
-  freezes some records to the exact authority an account had when they were
-  made. Exchange endpoint registrations that name the agent, exchange offers
-  waiting for it, and approvals it gave all work this way. Every credential
-  rotation raises the authority revision, and every exchange is a rotation.
-  So these records stop applying at the agent's next exchange, typically
-  within the provider's token lifetime, just as they do after any rotation or
-  a person's next directory sign-in. Files the agent owns are not affected.
-  Until a renewal that keeps an unchanged delegation's authority exists, an
-  exchange through an endpoint must finish within one credential's lifetime,
-  or the endpoint must be registered again.
+- **People still rotate.** Renewal is only for token exchange agents. A
+  person's directory sign-in (OIDC, SAML, LDAP or RADIUS) still rotates their
+  credential and moves their authority revision, so records bound to it,
+  such as approvals they gave, stop applying at their next sign-in.
+- **Agent accounts made before renewal.** An agent account created by a
+  freightctl build without renewal (F779) is not renewable and cannot become
+  so. It keeps rotating; revoke it and use a new client to get a renewable
+  account.
 - **One credential per agent.** Each exchange replaces the agent's previous
   credential. Replicas that share one client end each other's credential, so
   give each replica its own client.
@@ -274,7 +308,8 @@ One configuration serves one tenant and partner.
 
 ## Proof
 
-[F779](qualification/evidence/F779-agent-token-exchange.json) runs stock
+[F779](qualification/evidence/F779-agent-token-exchange.json) and
+[F780](qualification/evidence/F780-agent-renewal.json) run stock
 Keycloak 26.8.2 (pinned by digest) on real PostgreSQL:
 `TestAgentTokenExchangeThroughStockKeycloak` in `internal/api`, with tags
 `integration,keycloakpeer`.
@@ -293,8 +328,15 @@ Keycloak 26.8.2 (pinned by digest) on real PostgreSQL:
   - a token of the wrong profile.
 - **RFC 9068 profile.** An at+jwt token with `client_id` is accepted under the
   `rfc9068` profile.
-- **Rotation.** An upload in progress during re-exchange is refused and leaves
-  nothing behind.
+- **Agent-to-agent exchange.** Two provider-signed-in agents exchange an
+  artifact and a separately authorized reply through operator-registered
+  endpoints:
+  - the sender renews before offering, and the recipient renews before
+    retrieving;
+  - both keep their authority revision, and the exact bytes arrive;
+  - the recipient cannot forward the sender's artifact.
+- **Renewal during an upload.** An upload in progress during re-exchange is
+  refused and leaves nothing behind.
 - **Key rotation.** A provider key rotation keeps both new and queued tokens
   working.
 - **Expiry.** A 20-second token gives a credential that stops when the token

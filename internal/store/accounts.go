@@ -33,10 +33,16 @@ type AccountCommand struct {
 	ExpectedRevision int64          `json:"expected_revision"`
 	CredentialHash   string         `json:"credential_sha256,omitempty"`
 	Policy           *AccountPolicy `json:"policy,omitempty"`
+	// Renewable, only on create, makes the account renewable: a later
+	// "renew" replaces its credential and expiry without moving its
+	// authority revision, so records bound to that authority carry over.
+	// Token exchange agents use it; it cannot be changed afterwards.
+	Renewable bool `json:"renewable,omitempty"`
 }
 type Account struct {
 	ID string `json:"id"`
 	AccountPolicy
+	Renewable         bool      `json:"renewable,omitempty"`
 	Revision          int64     `json:"revision"`
 	AuthorityRevision int64     `json:"authority_revision"`
 	State             string    `json:"state"`
@@ -55,10 +61,11 @@ type accountDefinition struct {
 	AccountPolicy
 	CredentialHash string `json:"credential_sha256"`
 	Revoked        bool   `json:"revoked"`
+	Renewable      bool   `json:"renewable,omitempty"`
 }
 
 func normalizeAccount(c AccountCommand) (AccountCommand, error) {
-	if !ValidID(c.ID) || c.ExpectedRevision < 0 {
+	if !ValidID(c.ID) || c.ExpectedRevision < 0 || (c.Renewable && c.Operation != "create") {
 		return c, ErrAccountInput
 	}
 	switch c.Operation {
@@ -76,6 +83,10 @@ func normalizeAccount(c AccountCommand) (AccountCommand, error) {
 		}
 	case "revoke":
 		if c.ExpectedRevision < 1 || c.Policy != nil || c.CredentialHash != "" {
+			return c, ErrAccountInput
+		}
+	case "renew":
+		if c.ExpectedRevision < 1 || c.Policy == nil || c.Policy.ExpiresAt == nil || !browserSecretHash.MatchString(c.CredentialHash) {
 			return c, ErrAccountInput
 		}
 	default:
@@ -120,12 +131,13 @@ func (t *Transaction) requireAccountManager() error {
 func (t *Transaction) account(ctx context.Context, id string, now time.Time) (Account, accountDefinition, error) {
 	a := Account{ObservedAt: now}
 	d := accountDefinition{}
-	err := t.Tx.QueryRow(ctx, `SELECT actor_id::text,account_label,permissions,namespace_root,expires_at,account_revision,authority_revision,revoked_at IS NOT NULL,token_hash,account_event_id::text FROM credentials WHERE actor_id=$1`, id).Scan(&a.ID, &a.Label, &a.Permissions, &a.Root, &a.ExpiresAt, &a.Revision, &a.AuthorityRevision, &d.Revoked, &d.CredentialHash, &a.EventID)
+	err := t.Tx.QueryRow(ctx, `SELECT actor_id::text,account_label,permissions,namespace_root,expires_at,account_revision,authority_revision,revoked_at IS NOT NULL,token_hash,account_event_id::text,renewable FROM credentials WHERE actor_id=$1`, id).Scan(&a.ID, &a.Label, &a.Permissions, &a.Root, &a.ExpiresAt, &a.Revision, &a.AuthorityRevision, &d.Revoked, &d.CredentialHash, &a.EventID, &a.Renewable)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, d, ErrNotFound
 	}
 	slices.Sort(a.Permissions)
 	d.AccountPolicy = a.AccountPolicy
+	d.Renewable = a.Renewable
 	a.State = "active"
 	if d.Revoked {
 		a.State = "revoked"
@@ -277,8 +289,8 @@ func (t *Transaction) changeAccount(ctx context.Context, key string, c AccountCo
 		if count >= 10000 {
 			return nil, ErrLimit
 		}
-		a = Account{ID: c.ID, AccountPolicy: *c.Policy, Revision: 1, AuthorityRevision: 1, State: "active", ObservedAt: now}
-		d = accountDefinition{AccountPolicy: *c.Policy, CredentialHash: c.CredentialHash}
+		a = Account{ID: c.ID, AccountPolicy: *c.Policy, Renewable: c.Renewable, Revision: 1, AuthorityRevision: 1, State: "active", ObservedAt: now}
+		d = accountDefinition{AccountPolicy: *c.Policy, CredentialHash: c.CredentialHash, Renewable: c.Renewable}
 	} else {
 		if err != nil {
 			return nil, err
@@ -308,6 +320,24 @@ func (t *Transaction) changeAccount(ctx context.Context, key string, c AccountCo
 			}
 			d.CredentialHash = c.CredentialHash
 			a.AuthorityRevision++
+		case "renew":
+			// A renewable account gets a new credential and a near expiry
+			// with exactly its current label, permissions and root. Its
+			// authority revision stays, so records bound to it carry over;
+			// the old credential still stops at once.
+			if !d.Renewable {
+				return nil, ErrForbidden
+			}
+			if d.CredentialHash == c.CredentialHash {
+				return nil, ErrState
+			}
+			if a.Label != c.Policy.Label || !slices.Equal(a.Permissions, c.Policy.Permissions) || a.Root != c.Policy.Root ||
+				!c.Policy.ExpiresAt.After(now) || c.Policy.ExpiresAt.After(now.Add(24*time.Hour)) {
+				return nil, ErrAccountInput
+			}
+			d.CredentialHash = c.CredentialHash
+			a.ExpiresAt, d.ExpiresAt = c.Policy.ExpiresAt, c.Policy.ExpiresAt
+			a.State = "active"
 		case "revoke":
 			d.Revoked = true
 			a.State = "revoked"

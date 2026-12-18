@@ -151,7 +151,8 @@
         "docs/qualification/evidence/F510-supervised-stock-ftps-producer.json",
         "docs/qualification/evidence/F534-native-recovery-and-policy-grammar.json",
         "docs/qualification/evidence/F566-opaque-revoked-receive-discovery.json",
-        "docs/qualification/evidence/F570-native-recipient-revocation-replay.json"
+        "docs/qualification/evidence/F570-native-recipient-revocation-replay.json",
+        "docs/qualification/evidence/F780-agent-renewal.json"
       ]
     },
     {
@@ -219,7 +220,8 @@
         "docs/qualification/evidence/F503-ftps-agent-stock-sftp.json",
         "docs/qualification/evidence/F505-operator-connection-provisioning.json",
         "docs/qualification/evidence/F509-stock-ftps-producer-exchange.json",
-        "docs/qualification/evidence/F510-supervised-stock-ftps-producer.json"
+        "docs/qualification/evidence/F510-supervised-stock-ftps-producer.json",
+        "docs/qualification/evidence/F780-agent-renewal.json"
       ]
     },
     {
@@ -432,7 +434,8 @@
         "docs/qualification/evidence/F185-producer-projection-outputs.json",
         "docs/qualification/evidence/F187-producer-output-selection-surfaces.json",
         "docs/qualification/evidence/F189-output-policy-browser-administration.json",
-        "docs/qualification/evidence/F779-agent-token-exchange.json"
+        "docs/qualification/evidence/F779-agent-token-exchange.json",
+        "docs/qualification/evidence/F780-agent-renewal.json"
       ]
     }
   ],

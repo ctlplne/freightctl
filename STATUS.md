@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F780](docs/qualification/evidence/F780-agent-renewal.json)
+renews an agent's credential without moving its authority while its approval
+is unchanged, so two provider-signed-in agents can trade an artifact and a
+reply through endpoints that survive their routine re-exchanges.
+
 [F779](docs/qualification/evidence/F779-agent-token-exchange.json)
 lets agents, applications and systems sign in with an access token from the
 customer's own identity provider (RFC 8693 token exchange): the delegated

@@ -1738,7 +1738,8 @@
         "docs/qualification/evidence/F688-ldap-directory-sign-in.json",
         "docs/qualification/evidence/F699-radius-radsec-totp.json",
         "docs/qualification/evidence/F703-saml-keycloak-sign-in.json",
-        "docs/qualification/evidence/F779-agent-token-exchange.json"
+        "docs/qualification/evidence/F779-agent-token-exchange.json",
+        "docs/qualification/evidence/F780-agent-renewal.json"
       ],
       "remaining_details": [
         "O-NETWORK links existing evidence as implementing: the onboarding connectivity test (F022) contacts only an explicitly registered SFTP receiver under a durable intent, checks pinned host identity, key, negotiation and each directory component without listing, writing or scanning, and gives an actionable failure; the transfer canary (F661) proves the real HTTPS listener can complete a verified round trip, with alert rules. Owed: periodic monitoring of each partner endpoint (not only one-off onboarding tests), FTPS/HTTPS/AS2 endpoint tests, alerts on partner reachability, and a licensed Cerberus comparison.",
@@ -1816,7 +1817,8 @@
         "F699 starts I-RADIUS with serve --radius-config: password then the server's Access-Challenge code over RadSec (TLS 1.3, pinned CA, client certificate), both reply authenticators required, single-use challenge tokens, enumeration-neutral refusals, a per-username guessing limit, at most four reused connections, and the shared delegation, expiry, removal and revocation rules; proven against stock FreeRADIUS with rlm_totp and real PostgreSQL. Vendor RADIUS/MFA servers hands-on, UDP/DTLS and EAP, failover, shared challenge state across replicas, protocol logins, a browser form and the comparison remain open.",
         "F703 starts I-SAML with serve --saml-config: the Web Browser SSO profile as a service provider, a Redirect AuthnRequest whose ID is sealed in a __Host- SameSite=None attempt cookie, a POST ACS that accepts only an assertion signed by an IdP certificate pinned by file and SHA-256, answering exactly that attempt, for this SP and ACS, read only from the signed bytes, with SHA-2 algorithms and no DTDs, comments or encrypted assertions, and the shared delegation, expiry, removal and revocation rules; proven against stock Keycloak with real PostgreSQL; 22/22 non-equivalent mutants killed. Commercial IdPs hands-on, encrypted assertions, signed requests, single logout, metadata import and key rollover, a server-side consumed-assertion store, protocol logins, a browser IdP button and the GoAnywhere MFT comparison remain open.",
         "Design input for AX08 agent identity (2026-12-16): the pinned stock Dex v2.45.1 (the browser OIDC peer) answers unsupported_grant_type to an OAuth 2.0 client_credentials token request, so it cannot issue agent access tokens. An agent token exchange (a provider-issued client-credentials JWT exchanged for a short-lived derived freightctl agent credential, reusing the OIDC sign-in account derivation and manager delegation bound) needs a provider that supports that grant and the owner's choice of the approved provider.",
-        "F779 adds the ordinary-provider agent sign-in for AX08: POST /v1/oidc/token-exchange (RFC 8693) exchanges an access token the customer's identity provider issued to an approved client (client credentials; token profiles rfc9068 and keycloak) for that agent's delegated account credential, expiring no later than the token; proven with stock Keycloak 26.8.2 and stock curl on real PostgreSQL, including refusals, key rotation, rotation during an active upload, operator revocation, withdrawn approval, a disabled client and a provider outage. The owner's choice of approved provider, Entra ID/Okta profiles and live qualification, and the Trust Control adapter (X07) remain owed."
+        "F779 adds the ordinary-provider agent sign-in for AX08: POST /v1/oidc/token-exchange (RFC 8693) exchanges an access token the customer's identity provider issued to an approved client (client credentials; token profiles rfc9068 and keycloak) for that agent's delegated account credential, expiring no later than the token; proven with stock Keycloak 26.8.2 and stock curl on real PostgreSQL, including refusals, key rotation, rotation during an active upload, operator revocation, withdrawn approval, a disabled client and a provider outage. The owner's choice of approved provider, Entra ID/Okta profiles and live qualification, and the Trust Control adapter (X07) remain owed.",
+        "F780 (migration 148): token exchange agents are created renewable and renewed under the same authority revision while their approval is unchanged, so endpoint registrations, waiting offers and approvals survive routine re-exchange; a changed approval still rotates. Person sign-ins still rotate."
       ]
     },
     {
@@ -2505,7 +2507,8 @@
         "docs/qualification/evidence/F733-notification-https-mcp.json",
         "docs/qualification/evidence/F739-notifications-browser.json",
         "docs/qualification/evidence/F742-notifications-by-mail.json",
-        "docs/qualification/evidence/F779-agent-token-exchange.json"
+        "docs/qualification/evidence/F779-agent-token-exchange.json",
+        "docs/qualification/evidence/F780-agent-renewal.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -2728,7 +2731,8 @@
         "F739 adds the File notifications browser view and its list route: a real headless Chromium listed a subscription, showed one delivered and one refused note without overclaiming, and revoked it after confirming, with WCAG 2.2 AA checks passing and the database agreeing. Adding destinations stays an operator action.",
         "F742 adds notification by mail (migration 125): one recipient through a pinned relay with implicit TLS or STARTTLS and AUTH PLAIN, metadata-only plain text with the notification id as Message-ID; a stock nginx/Python relay delivered two and refused one (550, failed). SFTPGo email actions translate into mail drafts.",
         "F779 lets agents, applications and systems sign in with their own identity provider's access token (RFC 8693 token exchange) instead of an operator-copied credential, with Trust Control absent; proven with stock Keycloak 26.8.2. AX08 moves to implementing; AX-J03 (real Trust Control) is unchanged.",
-        "F779 limit: each agent token exchange rotates the agent's credential and raises its authority revision, so exchange endpoint registrations, waiting offers and approvals frozen to the agent's previous authority stop applying at its next exchange (typically within the provider's token lifetime). AX08's ordinary-provider exchange needs a renewal that preserves authority when the delegation is unchanged, or a governed rebind."
+        "F779 limit: each agent token exchange rotates the agent's credential and raises its authority revision, so exchange endpoint registrations, waiting offers and approvals frozen to the agent's previous authority stop applying at its next exchange (typically within the provider's token lifetime). AX08's ordinary-provider exchange needs a renewal that preserves authority when the delegation is unchanged, or a governed rebind.",
+        "F780 resolves the F779 limit for agents: two Keycloak-signed-in agents exchange an artifact and a separately authorized reply through endpoints registered before both renew, with exact bytes and onward forwarding refused (AX08 ordinary-provider exchange, Trust Control absent). Process kills, response loss and revocation between notification and retrieval are not yet repeated for provider-identity agents."
       ],
       "current_item": {
         "id": "F425",
