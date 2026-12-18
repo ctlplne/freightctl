@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -115,5 +116,33 @@ func TestJetStreamReceiptNeverClaimsAcceptanceAndRoundTripsForPortableExport(t *
 	}
 	if _, _, err := historicalJetStreamOutcome(json.RawMessage(`{"code":"jetstream_publish_intent_committed"}`)); err == nil {
 		t.Fatal("an intent observation was treated as a receipt")
+	}
+}
+
+// The expiry of the server certificate the publishing connection saw rides
+// in the receipt only when there was one, as a UTC time to the second, and
+// survives the rebuild the portable receipt compares exactly. A malformed
+// one in a stored record is refused rather than carried.
+func TestJetStreamReceiptCarriesTheServerCertificateExpiryThePublishSaw(t *testing.T) {
+	spec := &Definition{Schema: 5, Filename: "invoices.csv", JetStream: jetstreamContract(), Source: store.File{ID: secure.NewID(), Size: 12, SHA256: strings.Repeat("d", 64)}}
+	d := &store.Delivery{ID: secure.NewID()}
+	var o map[string]any
+	if _ = json.Unmarshal(jetstreamReceipt(d, spec, jetstreamOutcome{Sequence: 7, Published: true}, false), &o); o["receiver_certificate_not_after"] != nil {
+		t.Fatal("a receipt without a seen certificate named an expiry:", o)
+	}
+	notAfter := time.Date(2027, 3, 1, 13, 0, 0, 500, time.FixedZone("CET", 3600))
+	stored := jetstreamReceipt(d, spec, jetstreamOutcome{Sequence: 7, Published: true, NotAfter: notAfter}, false)
+	o = nil
+	if _ = json.Unmarshal(stored, &o); o["receiver_certificate_not_after"] != "2027-03-01T12:00:00Z" {
+		t.Fatal("receipt expiry:", o)
+	}
+	outcome, reconciled, err := historicalJetStreamOutcome(stored)
+	if err != nil || reconciled || string(jetstreamReceipt(d, spec, outcome, reconciled)) != string(stored) {
+		t.Fatalf("rebuilt receipt differs: %s %v", jetstreamReceipt(d, spec, outcome, reconciled), err)
+	}
+	for _, bad := range []string{"soon", "2027-03-01T12:00:00.5Z", "2027-03-01T13:00:00+01:00"} {
+		if _, _, err = historicalJetStreamOutcome([]byte(strings.Replace(string(stored), "2027-03-01T12:00:00Z", bad, 1))); err == nil {
+			t.Fatal("a malformed stored expiry was carried:", bad)
+		}
 	}
 }

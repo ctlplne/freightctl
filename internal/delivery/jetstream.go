@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -87,10 +88,17 @@ type jetstreamOutcome struct {
 	Sequence  uint64
 	Published bool
 	Duplicate bool
+	// NotAfter is when the server certificate the publishing connection saw
+	// stops being valid: the warning Attention gives before deliveries fail
+	// on it. Zero after a read-only reconciliation.
+	NotAfter time.Time
 }
 
 func jetstreamReceipt(d *store.Delivery, spec *Definition, o jetstreamOutcome, reconciled bool) json.RawMessage {
 	value := map[string]any{"code": "jetstream_stream_receipt_observed", "protocol": "nats-jetstream", "stream": spec.JetStream.Stream, "subject": jetstreamSubjectFor(d, spec), "message_id": d.ID, "sequence": o.Sequence, "size_bytes": spec.Source.Size, "sha256": spec.Source.SHA256, "publish_acknowledged": o.Published && !reconciled, "duplicate_acknowledged": o.Duplicate && !reconciled, "readback_matched": true, "reconciled": reconciled, "business_acceptance": "unknown", "consumer_processing": "unknown"}
+	if !o.NotAfter.IsZero() {
+		value["receiver_certificate_not_after"] = o.NotAfter.UTC().Format(time.RFC3339)
+	}
 	result, _ := json.Marshal(value)
 	return result
 }
@@ -103,11 +111,20 @@ func historicalJetStreamOutcome(raw json.RawMessage) (jetstreamOutcome, bool, er
 		Published *bool   `json:"publish_acknowledged"`
 		Duplicate *bool   `json:"duplicate_acknowledged"`
 		Reconcile *bool   `json:"reconciled"`
+		NotAfter  *string `json:"receiver_certificate_not_after"`
 	}
 	if json.Unmarshal(raw, &h) != nil || h.Sequence == nil || h.Published == nil || h.Duplicate == nil || h.Reconcile == nil {
 		return jetstreamOutcome{}, false, store.ErrState
 	}
-	return jetstreamOutcome{Sequence: *h.Sequence, Published: *h.Published, Duplicate: *h.Duplicate}, *h.Reconcile, nil
+	o := jetstreamOutcome{Sequence: *h.Sequence, Published: *h.Published, Duplicate: *h.Duplicate}
+	if h.NotAfter != nil {
+		notAfter, err := time.Parse(time.RFC3339, *h.NotAfter)
+		if err != nil || !receiverNotAfterShape.MatchString(*h.NotAfter) {
+			return jetstreamOutcome{}, false, store.ErrState
+		}
+		o.NotAfter = notAfter
+	}
+	return o, *h.Reconcile, nil
 }
 
 var (
@@ -211,7 +228,7 @@ func (s *Service) workJetStream(ctx context.Context, scope store.Scope, d *store
 	if err != nil || stored.Sequence != ack.Sequence || matchStored(d, spec, stored, data) != nil {
 		return ambiguous("jetstream_readback_uncertain")
 	}
-	return s.transition(ctx, scope, id, owner, fence, "succeeded", jetstreamReceipt(d, spec, jetstreamOutcome{Sequence: ack.Sequence, Published: true, Duplicate: ack.Duplicate}, false))
+	return s.transition(ctx, scope, id, owner, fence, "succeeded", jetstreamReceipt(d, spec, jetstreamOutcome{Sequence: ack.Sequence, Published: true, Duplicate: ack.Duplicate, NotAfter: conn.PeerCertificateNotAfter()}, false))
 }
 
 // observeJetStream performs only the read-back query. No publish is

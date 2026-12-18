@@ -96,8 +96,14 @@ stored, even with different bytes. The journey shows this on the stock server.
  "sequence": 1, "size_bytes": 48000, "sha256": "<accepted sha256>",
  "publish_acknowledged": true, "duplicate_acknowledged": false,
  "readback_matched": true, "reconciled": false,
- "business_acceptance": "unknown", "consumer_processing": "unknown"}
+ "business_acceptance": "unknown", "consumer_processing": "unknown",
+ "receiver_certificate_not_after": "2027-03-01T12:00:00Z"}
 ```
+
+`receiver_certificate_not_after` is when the TLS certificate the NATS server
+presented to the publishing connection stops being valid. It feeds the
+[partner certificate warning](receiver-certificates.md#warning-before-a-certificate-expires).
+A read-only reconciliation published nothing, so its receipt has none.
 
 The receipt means the stream stored exactly these bytes. It does not mean a
 consumer read them or the business accepted them. PostgreSQL refuses a
@@ -106,7 +112,8 @@ success receipt that:
 - names another stream, subject, message id or set of bytes;
 - has no read-back;
 - claims business acceptance or consumer processing;
-- claims an acknowledgement on a reconciled result.
+- claims an acknowledgement on a reconciled result;
+- gives the certificate expiry in any shape but a UTC time to the second.
 
 ## Review
 

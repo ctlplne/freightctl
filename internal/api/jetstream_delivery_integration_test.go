@@ -35,6 +35,9 @@ type jetstreamPeer struct {
 	caPEM    []byte
 	password []byte
 	operator []byte
+	// notAfter is when nats-server's TLS certificate expires, as OpenSSL
+	// reads it (RFC 3339, UTC): a week out.
+	notAfter string
 }
 
 func startJetStreamPeer(t *testing.T) *jetstreamPeer {
@@ -44,6 +47,15 @@ func startJetStreamPeer(t *testing.T) *jetstreamPeer {
 		t.Fatal(err)
 	}
 	p := &jetstreamPeer{password: []byte(secure.NewID()), operator: []byte(secure.NewID())}
+	enddate, err := exec.Command("openssl", "x509", "-in", filepath.Join(dir, "tls.crt"), "-noout", "-enddate").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	notAfter, err := time.Parse("Jan _2 15:04:05 2006 MST", strings.TrimSpace(strings.TrimPrefix(string(enddate), "notAfter=")))
+	if err != nil {
+		t.Fatalf("server certificate end date %q: %v", enddate, err)
+	}
+	p.notAfter = notAfter.UTC().Format(time.RFC3339)
 	conf := fmt.Sprintf(`listen: 0.0.0.0:4222
 max_payload: 131072
 jetstream { store_dir: "/data", max_memory_store: 8MB, max_file_store: 32MB }
@@ -330,6 +342,25 @@ func TestJetStreamDeliveryIndependentApprovalLostAcknowledgementAndReadOnlyRecon
 		receipt["reconciled"] != false || receipt["business_acceptance"] != "unknown" || receipt["consumer_processing"] != "unknown" || receipt["subject"] != "files.acme.invoices."+d1.ID {
 		t.Fatalf("receipt: %s", worked.Observation)
 	}
+	// The receipt records when the certificate nats-server presented to the
+	// publishing connection expires (a week out), and Attention warns about
+	// that server before deliveries fail on it.
+	if receipt["receiver_certificate_not_after"] != peer.notAfter {
+		t.Fatalf("server certificate expiry %v, want %s", receipt["receiver_certificate_not_after"], peer.notAfter)
+	}
+	attention, err := consumer.DB.Attention(t.Context(), scope, 8*24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	warned := false
+	for _, section := range attention.Sections {
+		for _, item := range section.Items {
+			warned = warned || section.Kind == "partner_certificate_expiry" && item.Label == peer.address && item.Detail == "expires_soon"
+		}
+	}
+	if !warned {
+		t.Fatalf("Attention did not warn about the NATS server's certificate: %+v", attention.Sections)
+	}
 	stored, err := peer.stored(t, "files.acme.invoices."+d1.ID)
 	if err != nil || !bytes.Equal(stored.Data, first) || stored.Headers["Nats-Msg-Id"] != d1.ID || stored.Headers["Freightctl-Sha256"] != secure.Digest(first) || stored.Headers["Freightctl-Filename"] != "invoices-1.csv" {
 		t.Fatalf("receiver operator read-back differs: %v", err)
@@ -361,6 +392,12 @@ func TestJetStreamDeliveryIndependentApprovalLostAcknowledgementAndReadOnlyRecon
 	}
 	if json.Unmarshal(reconciled.Observation, &receipt) != nil || receipt["reconciled"] != true || receipt["publish_acknowledged"] != false || receipt["duplicate_acknowledged"] != false || receipt["sequence"] != float64(stored.Sequence) {
 		t.Fatalf("reconciliation invented an acknowledgement: %s", reconciled.Observation)
+	}
+	// A read-only reconciliation published nothing, so it records no
+	// certificate expiry either.
+	var readOnly map[string]any
+	if json.Unmarshal(reconciled.Observation, &readOnly) != nil || readOnly["receiver_certificate_not_after"] != nil {
+		t.Fatalf("read-only reconciliation recorded a certificate expiry: %s", reconciled.Observation)
 	}
 	if after := peer.streamMessages(t); after != before || after != 2 {
 		t.Fatalf("reconciliation published: %d -> %d messages", before, after)

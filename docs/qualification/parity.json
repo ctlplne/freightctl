@@ -3201,7 +3201,8 @@
         "docs/qualification/evidence/F826-digest-surfaces.json",
         "docs/qualification/evidence/F827-as2-receiver-certificate.json",
         "docs/qualification/evidence/F828-attention-rules-unit-test.json",
-        "docs/qualification/evidence/F829-as4-receiver-certificate.json"
+        "docs/qualification/evidence/F829-as4-receiver-certificate.json",
+        "docs/qualification/evidence/F830-jetstream-receiver-certificate.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison"

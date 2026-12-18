@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F830](docs/qualification/evidence/F830-jetstream-receiver-certificate.json)
+warns before a NATS server's TLS certificate expires.
+
 [F829](docs/qualification/evidence/F829-as4-receiver-certificate.json)
 warns before an AS4 partner's TLS certificate expires.
 

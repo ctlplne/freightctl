@@ -46,6 +46,18 @@ func UpgradeClientTLS(ctx context.Context, conn net.Conn, serverName string, caP
 	return client, nil
 }
 
+// PeerCertificateNotAfter is when the certificate the server presented on
+// a verified TLS connection stops being valid; zero for any other
+// connection.
+func PeerCertificateNotAfter(conn net.Conn) time.Time {
+	if c, ok := conn.(*tls.Conn); ok {
+		if state := c.ConnectionState(); len(state.PeerCertificates) > 0 {
+			return state.PeerCertificates[0].NotAfter
+		}
+	}
+	return time.Time{}
+}
+
 // ReadPinnedCA reads a public CA bundle reference and returns its bytes only
 // when they hash to the pinned SHA-256. A replaced file is refused rather
 // than silently trusted.

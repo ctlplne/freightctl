@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F830",
+  "observed_at": "2026-12-18",
+  "base_candidate": "528824b",
+  "qualification_claim": false,
+  "scope": "J06's owed certificate warning for JetStream (O-MONITOR): a JetStream delivery records when the NATS server's TLS certificate expires, and Attention and the shipped alerts warn before deliveries fail on it.",
+  "first_failures": [
+    "Only FTPS, WebDAV, synchronous AS2 and pushed AS4 deliveries recorded the receiver's certificate expiry, so a NATS server whose TLS certificate was about to lapse gave no warning until publishing failed."
+  ],
+  "contract": "secure.PeerCertificateNotAfter reads the leaf certificate a verified TLS session presented, and the JetStream connection exposes it. A successful publish records it in the stream receipt as receiver_certificate_not_after (RFC 3339, UTC, whole seconds). A read-only reconciliation published nothing and records none. Migration 161 redefines freightctl_jetstream_receipt to admit that one optional key in that exact shape and keeps every other rule of migration 093. The portable receipt rebuilds the observation with the field and still compares it exactly, and a malformed stored value is refused. Attention's partner_certificate_expiry section reads JetStream destinations beside FTPS, WebDAV, AS2 and AS4 ones, so the shipped alerts cover NATS servers, and the browser names JetStream in the section's explanation.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16; digest-pinned stock nats-server (128 MiB, half a CPU, read-only) with TLS 1.3, per-user subject permissions and JetStream file storage, presenting a seven-day certificate. No inference.",
+    "jetstream": "TestJetStreamDeliveryIndependentApprovalLostAcknowledgementAndReadOnlyReconcile: the first publish's receipt records exactly the server certificate's end date as OpenSSL reads it, and Attention, over an eight-day horizon, lists that server as expires_soon. The read-only reconciliation records none. Lost acknowledgements, the occupied subject and the changed CA behave as before. The internal/jetstream stock peer test passes.",
+    "store": "TestJetStreamReceiptMayRecordTheServerCertificateExpiry admits an exact receipt with and without the field. It refuses malformed, fractional, offset and numeric values, another unknown field, and business acceptance. TestAttentionWarnsOfAnAS2ReceiverCertificate lists the NATS server expiring in five days after the AS4 and AS2 endpoints.",
+    "unit": "TestJetStreamReceiptCarriesTheServerCertificateExpiryThePublishSaw: the field appears only when a certificate was seen, normalized to UTC whole seconds, and survives the portable receipt's rebuild byte for byte. Malformed stored values are refused.",
+    "affected": "Full store (363 s), API (482 s), CLI (388 s), delivery and crypto suites pass on schema 161; the dev database is at 161. 387 frontend tests pass, the bundle verifies, and the in-memory Attention rendering proof passes.",
+    "red": "Without the publish recording the expiry, the stock test finds none. With migration 161 checking the keys of the whole receipt, a receipt carrying the field is refused. With Attention not reading JetStream destinations, the NATS server is not listed. All restored.",
+    "log": {
+      "sha256": "6558042f76478631860ed2d142cfa54c2a073852d1b4682f84b8f82b07141a2e",
+      "bytes": 1608
+    }
+  },
+  "limits": "OFTP2, PeSIT and the object stores still record no receiver certificate expiry. Native Linux CI is owed."
+}

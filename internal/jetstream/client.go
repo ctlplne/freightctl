@@ -186,6 +186,10 @@ func (c *Conn) deadline(ctx context.Context) {
 
 func (c *Conn) Close() error { return c.c.Close() }
 
+// PeerCertificateNotAfter is when the certificate the NATS server presented
+// on this connection's TLS session stops being valid.
+func (c *Conn) PeerCertificateNotAfter() time.Time { return secure.PeerCertificateNotAfter(c.c) }
+
 // message is one delivery to the reply inbox.
 type message struct {
 	subject string
