@@ -1,0 +1,96 @@
+# Operating freightctl: runbooks, backups and uninstall
+
+This page is the index an operator keeps open. Think of it as the note on
+the fuse box: which switch does what, what each warning light means, and
+which manual to open next. Each runbook links to the page that explains the
+mechanism; the commands named here are real `freightctl` commands, and a
+test checks that every one exists.
+
+## First look when something is wrong
+
+1. **Is the process alive, and can it do its job?** `GET /healthz` only
+   says the process runs. `GET /readyz` reruns the startup gate within two
+   seconds and names the first failing check: `database`, `runtime_role`,
+   `row_security`, `schema`, `writer_isolation` or the custody storage
+   identity (see [liveness and readiness](development.md#liveness-and-readiness)).
+2. **Does a whole transfer work end to end?** Run
+   `freightctl transfer-canary` against the real listener: it uploads fresh
+   bytes, downloads them, checks size and SHA-256 and deletes them, and
+   names the stage that failed ([transfer canary](transfer-canary.md)).
+3. **What needs a person?** `freightctl attention` (or the **Attention**
+   tab) lists expiring credentials and certificates, stuck deliveries, held
+   files, missing scheduled files and waiting sign-up requests, computed
+   from current records.
+4. **Asking for help?** `freightctl support-bundle` writes installation
+   facts and the end of your logs, with secrets and email addresses taken
+   out, into one owner-only zip ([support bundle](support-bundle.md)).
+
+## Runbooks
+
+| You see | It means | Do this |
+| --- | --- | --- |
+| `/readyz` says `database` | PostgreSQL does not answer the runtime reference | Check the database service, network and the protected `-dsn-file` reference. For a primary that failed, follow [PostgreSQL failover](postgresql-failover.md). |
+| `/readyz` says `schema` | this binary expects a different schema than the database holds | Run the matching `freightctl init` from the release you are starting; see [upgrading with work in flight](upgrades.md). Never start an older binary on a newer schema. |
+| `/readyz` says `runtime_role` | `serve` was given a privileged role (superuser, bypass row security, owner or a member of another role) | Point `-dsn-file` at the non-owner runtime role; keep the administrator reference for `init` only. |
+| `/readyz` names the custody storage | the custody directory was replaced or unmounted under the running process | Remount the original volume; never point a running server at a different directory. See [custody on network storage](network-storage.md). |
+| Uploads answer `507 storage_full` (FTP `452`) | the custody disk is full; confirmed upload positions are kept | Free or add space, then resume; see [when custody storage is full](storage-full.md). Alert on `freightctl_custody_filesystem_free_bytes` before it happens. |
+| Deliveries in `ambiguous`, `blocked` or `retry` | the receiver may or may not hold a file, or refused it | Read the delivery's receipt before acting; reconcile instead of resending. See [recovering queued work](prepublication-recovery.md) and [receipt observations](receipt-observations.md). |
+| `receiver_certificate_expired`, `_untrusted`, `_name_mismatch` or `receiver_host_key_changed` | the partner's certificate or SSH host key is not the trusted one | Confirm with the partner by another route before changing trust; see [when a partner's certificate or host key is refused](receiver-certificates.md). |
+| Attention lists `partner_certificate_expiry` or the `freightctl_tls_certificate_expiry_timestamp_seconds` alert fires | a partner's or freightctl's own certificate expires soon | Ask the partner to renew, or replace `-cert`/`-key` and restart `serve`. |
+| Attention lists `credential_expiry` | an account's credential stops working soon | `freightctl account-rotate` it, or let the person renew by signing in ([sign-in renewal](sign-in-renewal.md)). |
+| Attention lists `arrival_missing` or `collection_missing` | an expected file did not arrive or was not collected by its deadline | Check the partner and the connection; see [scheduled collections](scheduled-collections.md). |
+| An agent stops checking in | the remote agent's host, network or service stopped | `freightctl agent-status`; on the host, check its service manager. See [remote agents](agents.md). |
+| The canary fails | the whole path is broken even if readiness is green | Read its `failed_stage` and `refusal`; see [transfer canary](transfer-canary.md). |
+| Attention lists `guest_registration_requests` | people asked for guest access and are waiting | Approve or decline them under **Guests** ([guest sign-up](guest-sign-up.md)). |
+
+## Backups and restore
+
+- **Metadata and custody together.** Stop the writers, take a stock
+  `pg_dump` and a copy of the custody directory that keeps modes and
+  ownership, then start again; see [upgrading with work in flight](upgrades.md)
+  for the exact order and the restore drill.
+- **Exact file revisions out and back.** `freightctl bundle-export` and
+  `freightctl bundle-restore` move chosen revisions with their digests
+  ([file bundles](file-bundle.md)).
+- **Database high availability.** [PostgreSQL failover](postgresql-failover.md)
+  documents the declared failure model and the promotion drill.
+
+## Capacity
+
+- [Transfer load measurement](transfer-load.md) (`freightctl transfer-load`)
+  measures what one node sustains on your hardware with your settings.
+- `/metrics` reports custody free bytes, request rates and durations, and
+  certificate expiry for alerts.
+- `serve` bounds every file (`-max-file-bytes`), the stored total
+  (`-max-stored-bytes`) and each namespace; refusals name the bound that was
+  reached.
+
+## Uninstall
+
+Uninstalling removes the programs and leaves your data. Deleting data is a
+separate, explicit step, because nobody can undo it. Think of moving out:
+you take the furniture first and only then decide whether to empty the
+storage unit.
+
+**Remove the programs (keeps all data):**
+
+1. Revoke what could still act: `freightctl agent-revoke` each remote agent
+   before removing it, so a copied state directory cannot be used.
+2. On each agent host, stop and disable its unit, for example
+   `sudo systemctl disable --now freightctl-agent`, then remove the unit file
+   and the agent's state directory (its credential is already revoked).
+3. Stop and disable the server's units (`serve`, `serve-sftp`, `serve-ftps`,
+   workers, `transfer-canary` timers) and remove the `freightctl` binary.
+
+**Delete the data (destructive, only on purpose):**
+
+1. Export what you must keep: `freightctl bundle-export` for file revisions,
+   `freightctl audit-export` for the signed audit record, and a `pg_dump`
+   of the database.
+2. Drop the freightctl database with PostgreSQL's own tools.
+3. Remove the custody directory.
+4. Remove the protected references (database references, tokens, TLS keys
+   and audit keys) from wherever you keep them.
+
+freightctl's own commands never delete the database or the custody
+directory; upgrades and reinstalls keep them.

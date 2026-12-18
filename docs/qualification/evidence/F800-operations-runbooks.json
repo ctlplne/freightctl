@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "F800",
+  "observed_at": "2026-12-18",
+  "base_candidate": "6ab7c62",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 21 'operational runbooks' and 'uninstall' with data retained unless the operator explicitly requests a documented destructive action; section 16 actionable diagnostics.",
+  "first_failures": [
+    "Runbook knowledge was spread over a dozen pages with no index from a symptom to the page to open, and no uninstall guidance."
+  ],
+  "contract": "docs/operations.md is the operator's index: a first look (healthz, readyz and its named checks, transfer-canary, attention, support-bundle), a runbook table from each readiness check, refusal and Attention item to its meaning and next action and page, backups and restore, capacity, and uninstall in two parts: removing the programs (revoking agents first, then stopping units and removing binaries) keeps all data; deleting data is a separate explicit sequence after exporting what must be kept. A unit test keeps the page honest: every `freightctl <command>` it names is a command the binary lists, every flag it names is defined, and every page it links exists.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64). Documentation and a unit test; no service was installed or uninstalled.",
+    "test": "TestOperationsDocNamesRealCommandsAndPages PASS: at least ten named commands all exist in the binary's command list, the named serve flags exist in main.go, and all linked pages exist.",
+    "red": "Adding a made-up command and a link to a missing page makes the test fail naming both; restored.",
+    "log": {
+      "sha256": "d23f5ea4a01384acc4bc654db420013414169fc7dbaeea30666ef1dd436a3b2d",
+      "bytes": 319
+    }
+  },
+  "limits": "The uninstall sequence is documentation checked for real command names; it is not exercised on a real systemd or Windows host here. The runbooks point to the mechanism pages, whose own evidence applies."
+}

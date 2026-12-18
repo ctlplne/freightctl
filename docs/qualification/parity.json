@@ -3158,7 +3158,8 @@
         "docs/qualification/evidence/F792-partner-certificate-warning.json",
         "docs/qualification/evidence/F793-dav-certificate-expiry.json",
         "docs/qualification/evidence/F796-signup-attention.json",
-        "docs/qualification/evidence/F797-support-bundle.json"
+        "docs/qualification/evidence/F797-support-bundle.json",
+        "docs/qualification/evidence/F800-operations-runbooks.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison"
