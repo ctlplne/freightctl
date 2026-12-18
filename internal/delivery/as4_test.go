@@ -147,6 +147,34 @@ func TestAS4EffectAndReceiptNameWhatTheReviewerApprovedAndNeverBusinessAcceptanc
 	}
 }
 
+// The expiry of the certificate the POST saw rides in the receipt only when
+// there was one, as a UTC time to the second, and survives the rebuild the
+// portable receipt compares against the stored record. A malformed one in a
+// stored record is refused rather than carried.
+func TestAS4ReceiptCarriesTheReceiverCertificateExpiryThePostSaw(t *testing.T) {
+	spec := as4Spec(t)
+	refs := []secure.AS4Reference{{URI: "#freightctl-messaging", Digest: "x"}, {URI: "#freightctl-body", Digest: "y"}, {URI: "cid:" + spec.AS4.Message.PayloadID, Digest: "z"}}
+	base := as4Outcome{ReceiptID: "r-1", SHA256: strings.Repeat("9", 64), References: refs}
+	var got map[string]any
+	if _ = json.Unmarshal(as4Receipt(spec, base.withReceiverNotAfter(time.Time{}), false), &got); len(got) != 13 || got["receiver_certificate_not_after"] != nil {
+		t.Fatal("a receipt without a seen certificate named an expiry:", got)
+	}
+	notAfter := time.Date(2027, 3, 1, 13, 0, 0, 500, time.FixedZone("CET", 3600))
+	stored := as4Receipt(spec, base.withReceiverNotAfter(notAfter), false)
+	got = nil
+	if _ = json.Unmarshal(stored, &got); len(got) != 14 || got["receiver_certificate_not_after"] != "2027-03-01T12:00:00Z" {
+		t.Fatal("receipt expiry:", got)
+	}
+	outcome, reconciled, err := historicalAS4Outcome(stored)
+	if err != nil || reconciled || string(as4Receipt(spec, outcome, reconciled)) != string(stored) {
+		t.Fatalf("rebuilt receipt differs: %s %v", as4Receipt(spec, outcome, reconciled), err)
+	}
+	bad := strings.Replace(string(stored), "2027-03-01T12:00:00Z", "soon", 1)
+	if _, _, err = historicalAS4Outcome([]byte(bad)); err == nil {
+		t.Fatal("a malformed stored expiry was carried")
+	}
+}
+
 func TestAS4GzipContractSendsOneDeterministicMemberOfExactlyTheAcceptedBytes(t *testing.T) {
 	r := as4Request()
 	r.ReceiverContract.Payload = AS4PayloadGzip

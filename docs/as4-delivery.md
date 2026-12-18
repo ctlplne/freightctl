@@ -318,8 +318,17 @@ the receiver contract, and why it is a reviewed meaning.
    {"uri": "cid:p-…@freightctl.invalid", "digest": "<base64 of the accepted sha256>"}],
  "receiver_certificate_sha256": "<pin>", "size_bytes": 1048576,
  "sha256": "<accepted sha256>", "reconciled": false,
- "business_acceptance": "unknown"}
+ "business_acceptance": "unknown",
+ "receiver_certificate_not_after": "2027-03-01T12:00:00Z"}
 ```
+
+`receiver_certificate_not_after` is when the TLS certificate the partner's
+HTTPS endpoint presented to the POST stops being valid. It is not part of
+the signed receipt, only what freightctl saw on the connection that carried
+the receipt back, and it feeds the
+[partner certificate warning](receiver-certificates.md#warning-before-a-certificate-expires).
+A receipt that came back later by callback, or for a message the partner
+pulled, has none.
 
 The receipt means the partner's access point received exactly this signed
 message with exactly these bytes, and signed for it. It does not mean the

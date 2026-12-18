@@ -169,6 +169,19 @@ type as4Outcome struct {
 	// Under the gzip contract, the member that was signed and sent.
 	CompressedSHA256 string `json:"compressed_sha256,omitempty"`
 	CompressedSize   int64  `json:"compressed_size_bytes,omitempty"`
+	// When the receiver's TLS certificate, as the POST that brought the
+	// receipt back saw it, stops being valid (RFC 3339, UTC, seconds): the
+	// warning Attention gives before deliveries fail on it. Never set for a
+	// pulled message or a receipt that came back by callback.
+	ReceiverNotAfter string `json:"receiver_certificate_not_after,omitempty"`
+}
+
+// withReceiverNotAfter records the expiry of the certificate the POST saw.
+func (o as4Outcome) withReceiverNotAfter(notAfter time.Time) as4Outcome {
+	if !notAfter.IsZero() {
+		o.ReceiverNotAfter = notAfter.UTC().Format(time.RFC3339)
+	}
+	return o
 }
 
 func as4Receipt(spec *Definition, o as4Outcome, reconciled bool) json.RawMessage {
@@ -179,6 +192,9 @@ func as4Receipt(spec *Definition, o as4Outcome, reconciled bool) json.RawMessage
 		"size_bytes": spec.Source.Size, "sha256": spec.Source.SHA256, "reconciled": reconciled, "business_acceptance": "unknown"}
 	if a.ReceiverContract.Payload == AS4PayloadGzip {
 		value["compressed_sha256"], value["compressed_size_bytes"] = o.CompressedSHA256, o.CompressedSize
+	}
+	if o.ReceiverNotAfter != "" {
+		value["receiver_certificate_not_after"] = o.ReceiverNotAfter
 	}
 	// A pulled message reached no endpoint of ours: the receipt names the
 	// channel it was collected from.
@@ -196,7 +212,8 @@ func historicalAS4Outcome(raw json.RawMessage) (as4Outcome, bool, error) {
 		as4Outcome
 		Reconciled *bool `json:"reconciled"`
 	}
-	if json.Unmarshal(raw, &h) != nil || h.Reconciled == nil || h.ReceiptID == "" {
+	if json.Unmarshal(raw, &h) != nil || h.Reconciled == nil || h.ReceiptID == "" ||
+		(h.ReceiverNotAfter != "" && !receiverNotAfterShape.MatchString(h.ReceiverNotAfter)) {
 		return as4Outcome{}, false, store.ErrState
 	}
 	return h.as4Outcome, *h.Reconciled, nil
@@ -355,7 +372,8 @@ func (s *Service) workAS4(ctx context.Context, scope store.Scope, d *store.Deliv
 	}
 	// The receipt repeated exactly the signed references (as a set); the
 	// record keeps them in the order they were signed.
-	return s.transition(ctx, scope, id, owner, fence, "succeeded", as4Receipt(spec, payload.outcome(spec, receipt, send.Prepared().References), false))
+	outcome := payload.outcome(spec, receipt, send.Prepared().References).withReceiverNotAfter(send.PeerCertificateNotAfter())
+	return s.transition(ctx, scope, id, owner, fence, "succeeded", as4Receipt(spec, outcome, false))
 }
 
 // observeAS4 resends the identical signed message (AS4 reception
@@ -382,5 +400,6 @@ func (s *Service) observeAS4(ctx context.Context, scope store.Scope, d *store.De
 	if err != nil {
 		return nil, err
 	}
-	return as4Receipt(spec, payload.outcome(spec, receipt, send.Prepared().References), true), nil
+	outcome := payload.outcome(spec, receipt, send.Prepared().References).withReceiverNotAfter(send.PeerCertificateNotAfter())
+	return as4Receipt(spec, outcome, true), nil
 }

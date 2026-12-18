@@ -80,7 +80,15 @@ type AS4Send struct {
 	now         time.Time
 	attempted   atomic.Bool
 	callback    bool
+	// notAfter is when the receiver's presented certificate stops being
+	// valid, from the POST's verified TLS connection; zero before it.
+	notAfter time.Time
 }
+
+// PeerCertificateNotAfter is when the AS4 receiver's certificate, as its
+// endpoint presented it to the POST, stops being valid; zero before a
+// response arrived.
+func (s *AS4Send) PeerCertificateNotAfter() time.Time { return s.notAfter }
 
 // ExpectCallback makes an empty 200 or 202 answer mean that the signed
 // receipt will be posted back later (ErrAS4ReceiptPending).
@@ -236,6 +244,9 @@ func (s *AS4Send) Post(ctx context.Context) (*AS4Receipt, error) {
 		return nil, ErrAS4HTTPS
 	}
 	defer response.Body.Close()
+	if response.TLS != nil && len(response.TLS.PeerCertificates) > 0 {
+		s.notAfter = response.TLS.PeerCertificates[0].NotAfter
+	}
 	if s.callback && (response.StatusCode == http.StatusOK || response.StatusCode == http.StatusAccepted) && source.read.Load() == size {
 		if empty, err := io.ReadAll(io.LimitReader(response.Body, 1)); err == nil && len(empty) == 0 {
 			if err = s.check(); err != nil {

@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F829",
+  "observed_at": "2026-12-18",
+  "base_candidate": "82a774f",
+  "qualification_claim": false,
+  "scope": "J06's owed certificate warning for AS4 (P-AS4-SEND, O-MONITOR): a pushed AS4 delivery records when the partner endpoint's TLS certificate expires, and Attention and the shipped alerts warn before deliveries fail on it.",
+  "first_failures": [
+    "Only FTPS, WebDAV and synchronous AS2 deliveries recorded the receiver's certificate expiry, so an AS4 access point whose HTTPS certificate was about to lapse gave no warning until deliveries failed.",
+    "The first full-suite run included the crypto integration tests without their GnuPG fixture, and then with a two-week-old one. That fixture's recipient keys expire after one day by design, and ParsePGPRecipient refused them correctly. A fresh fixture from scripts/prepare-pgp-fixture.py with the native GnuPG manifest passes. This was the test environment, not the product."
+  ],
+  "contract": "The AS4 POST keeps the NotAfter of the certificate the endpoint presented on its verified TLS connection. A receipt verified from that reply, including the reconciliation resend's, records it as receiver_certificate_not_after (RFC 3339, UTC, whole seconds). A receipt posted back later by callback, or for a message the partner pulls, records none. Migration 160 redefines freightctl_as4_receipt to admit that one optional key in that exact shape, for pushed messages only, and keeps every other rule of migration 114. The portable receipt rebuilds the observation with the field and still compares it exactly. A malformed stored value is refused. Attention's partner_certificate_expiry section reads AS4 destinations beside FTPS, WebDAV and AS2 ones, so the shipped alerts cover AS4 partners, and the browser names AS4 in the section's explanation.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16; stock Holodeck B2B 8.1.1 (task-owned image, 768 MiB, one CPU) behind digest-pinned stock nginx 1.29 terminating TLS 1.3 with a task-owned CA and a two-day server certificate. No inference.",
+    "as4": "TestAS4DeliveryStockHolodeckSignedReceiptDuplicateEliminationAndLostAnswer: the first synchronous receipt records exactly the nginx certificate's end date as OpenSSL reads it. Attention, over a week's horizon, lists that endpoint as expires_soon. The callback receipt records none. The lost-answer delivery's reconciliation resend records it. TestAS4PullOfferCollectedByStockHolodeckWithSignedCallbackReceipts still passes, and pulled receipts carry no expiry.",
+    "store": "TestAS4DefinitionAndReceiptAreExactInTheDatabase admits the field on exact, reconciled and gzip receipts. It refuses malformed, fractional, offset, numeric and empty values, and any value on a pulled message's receipt. TestAttentionWarnsOfAnAS2ReceiverCertificate lists an AS4 endpoint whose certificate expired an hour ago first, ahead of the AS2 one expiring in two days.",
+    "unit": "TestAS4ReceiptCarriesTheReceiverCertificateExpiryThePostSaw: the field appears only when a certificate was seen, normalized to UTC whole seconds, and survives the portable receipt's rebuild byte for byte. A malformed stored value is refused.",
+    "affected": "Full store (264 s), API (387 s), CLI (315 s), delivery and crypto suites pass on schema 160; the dev database is at 160. 387 frontend tests pass, the bundle verifies, and the in-memory Attention rendering proof passes.",
+    "red": "Without the worker recording the expiry, the stock test finds none. With migration 160 not admitting the key, the receipt carrying it is refused. With Attention not reading AS4 destinations, the AS4 endpoint is not listed. All restored.",
+    "log": {
+      "sha256": "683123ae9b6c89b993f418b0b317c0e4a68633c6021e3d7e1696378f6bf69baf",
+      "bytes": 1717
+    }
+  },
+  "limits": "Pushed AS4 with receipts on the POST's reply only. OFTP2, PeSIT, JetStream and the object stores still record no receiver certificate expiry. Native Linux CI is owed."
+}

@@ -27,12 +27,13 @@ reviewed destination version.
 
 ## Warning before a certificate expires
 
-- **Partners over FTPS, WebDAV and AS2.** Each successful FTPS or WebDAV
-  delivery, and each AS2 delivery whose signed receipt comes back on the
-  POST's own reply (synchronous MDN), records when the receiver's certificate
-  expires (`receiver_certificate_not_after`). An AS2 receipt that arrives
-  later by callback records none, because the callback is not the
-  connection that showed the certificate. The
+- **Partners over FTPS, WebDAV, AS2 and AS4.** Each successful FTPS or
+  WebDAV delivery, and each AS2 or pushed AS4 delivery whose signed receipt
+  comes back on the POST's own reply (synchronous MDN or receipt), records
+  when the receiver's certificate expires (`receiver_certificate_not_after`).
+  A receipt that arrives later by callback records none, because the
+  callback is not the connection that showed the certificate, and neither
+  does an AS4 message the partner pulls. The
   Attention list's `partner_certificate_expiry` section shows, for each
   receiver address, the certificate from your newest successful delivery that
   expires inside the horizon or already has. The shipped Prometheus rules

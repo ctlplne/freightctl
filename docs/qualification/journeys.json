@@ -224,7 +224,8 @@
         "docs/qualification/evidence/F824-reserved-drive-reconciliation.json",
         "docs/qualification/evidence/F822-attention-stopping.json",
         "docs/qualification/evidence/F825-attention-digests.json",
-        "docs/qualification/evidence/F827-as2-receiver-certificate.json"
+        "docs/qualification/evidence/F827-as2-receiver-certificate.json",
+        "docs/qualification/evidence/F829-as4-receiver-certificate.json"
       ],
       "failures": [],
       "limits": [
@@ -253,7 +254,8 @@
         "F789 (D188 fixed): a changed SFTP host key is named receiver_host_key_changed in the delivery record instead of a connection failure, against stock OpenSSH in the shared peer test and scripts/qualify-deliveries.py. Owed: SFTP collection sources, remote SFTP storage reads, and Linux CI.",
         "F792: an expiring FTPS partner certificate is warned about in Attention (partner_certificate_expiry) and by the shipped Prometheus rules before deliveries fail. Owed: the other delivery protocols.",
         "F793 extends the receiver-certificate warning to WebDAV, F822 adds accounts the unused-accounts rule stops (accounts_stopping) to Attention and its shipped alerts, and F825 mails an account's Attention list as counts only. Still owed: certificate-expiry warnings for AS2, AS4, OFTP2, PeSIT, JetStream and the object stores, whose receipts PostgreSQL checks key by key.",
-        "F827: synchronous AS2 deliveries record the partner endpoint's certificate expiry and Attention warns about it. Still owed: AS4, OFTP2, PeSIT, JetStream and the object stores."
+        "F827: synchronous AS2 deliveries record the partner endpoint's certificate expiry and Attention warns about it. Still owed: AS4, OFTP2, PeSIT, JetStream and the object stores.",
+        "F829: pushed AS4 deliveries record the partner endpoint's certificate expiry, proven against stock Holodeck behind nginx, and Attention warns about it. Still owed: OFTP2, PeSIT, JetStream and the object stores."
       ]
     },
     {

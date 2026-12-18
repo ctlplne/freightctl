@@ -264,4 +264,29 @@ func TestAS4DefinitionAndReceiptAreExactInTheDatabase(t *testing.T) {
 	if receipt(pulledReceipt(nil)) {
 		t.Fatal("a push delivery admitted a receipt naming a channel")
 	}
+
+	// Migration 160: a pushed message's receipt may say when the
+	// certificate the receiver's HTTPS endpoint presented expires, as a UTC
+	// time to the second; a pulled one reached no endpoint of the receiver.
+	expiry := func(v any) func(map[string]any) {
+		return func(o map[string]any) { o["receiver_certificate_not_after"] = v }
+	}
+	if !receipt(expiry("2027-03-01T12:00:00Z")) || !receipt(func(o map[string]any) { expiry("2027-03-01T12:00:00Z")(o); o["reconciled"] = true }) ||
+		!receiptFor(gz, compressed(expiry("2027-03-01T12:00:00Z"))) {
+		t.Fatal("a receipt naming the receiver certificate's expiry was refused")
+	}
+	for name, edit := range map[string]func(map[string]any){
+		"malformed expiry":  expiry("soon"),
+		"fractional expiry": expiry("2027-03-01T12:00:00.5Z"),
+		"offset expiry":     expiry("2027-03-01T12:00:00+01:00"),
+		"numeric expiry":    expiry(1798804800),
+		"empty expiry":      expiry(""),
+	} {
+		if receipt(edit) {
+			t.Error("receipt admitted:", name)
+		}
+	}
+	if receiptFor(pullOffer(nil), pulledReceipt(expiry("2027-03-01T12:00:00Z"))) {
+		t.Fatal("a pulled message's receipt admitted a receiver certificate expiry")
+	}
 }

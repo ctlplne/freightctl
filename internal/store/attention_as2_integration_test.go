@@ -12,12 +12,13 @@ import (
 )
 
 // TestAttentionWarnsOfAnAS2ReceiverCertificate proves on real PostgreSQL
-// that the partner_certificate_expiry section reads synchronous AS2
-// receipts as it reads FTPS and WebDAV ones: the newest successful AS2
-// delivery to a target records when the target's certificate expires, and a
-// date inside the horizon is listed under the target's address. The
-// delivery row stands in for one the AS2 worker finished
-// (cmd/freightctl TestNativeAS2HTTPDelivery proves the worker records it).
+// that the partner_certificate_expiry section reads synchronous AS2 and
+// pushed AS4 receipts as it reads FTPS and WebDAV ones: the newest
+// successful delivery to an endpoint records when the endpoint's
+// certificate expires, and a date inside the horizon, or already past, is
+// listed under the endpoint's address. The delivery rows stand in for ones
+// the workers finished (cmd/freightctl TestNativeAS2HTTPDelivery and the
+// stock Holodeck test in internal/api prove the workers record it).
 func TestAttentionWarnsOfAnAS2ReceiverCertificate(t *testing.T) {
 	f := newBrowserFixture(t)
 	ctx := f.ctx
@@ -32,7 +33,7 @@ func TestAttentionWarnsOfAnAS2ReceiverCertificate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer admin.Close()
-	seed := func(address string, notAfter time.Time) {
+	seed := func(protocol, address string, notAfter time.Time) {
 		t.Helper()
 		row, err := admin.Begin(ctx)
 		if err != nil {
@@ -48,17 +49,19 @@ func TestAttentionWarnsOfAnAS2ReceiverCertificate(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err = row.Exec(ctx, `INSERT INTO delivery_intents(tenant_id,partner_id,delivery_id,actor_id,file_id,definition,definition_hash,state,revision,fence,attempts,next_at,observation,changed_event_id)
-			VALUES($1,$2,$3,$4,gen_random_uuid(),jsonb_build_object('as2',jsonb_build_object('target',jsonb_build_object('address',$5::text))),repeat('a',64),'succeeded',2,1,1,clock_timestamp(),
-			jsonb_build_object('code','as2_signed_mdn_observed','receiver_certificate_not_after',$6::text),$7)`,
-			f.scope.Tenant, f.scope.Partner, delivery, actor, address, notAfter.UTC().Format(time.RFC3339), event); err != nil {
+			VALUES($1,$2,$3,$4,gen_random_uuid(),CASE $8::text WHEN 'as2' THEN jsonb_build_object('as2',jsonb_build_object('target',jsonb_build_object('address',$5::text)))
+			ELSE jsonb_build_object('as4',jsonb_build_object('destination',jsonb_build_object('address',$5::text))) END,repeat('a',64),'succeeded',2,1,1,clock_timestamp(),
+			jsonb_build_object('code',CASE $8::text WHEN 'as2' THEN 'as2_signed_mdn_observed' ELSE 'as4_receipt_verified' END,'receiver_certificate_not_after',$6::text),$7)`,
+			f.scope.Tenant, f.scope.Partner, delivery, actor, address, notAfter.UTC().Format(time.RFC3339), event, protocol); err != nil {
 			t.Fatal(err)
 		}
 		if err = row.Commit(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
-	seed("127.0.0.1:4080", time.Now().Add(48*time.Hour))
-	seed("127.0.0.1:4081", time.Now().Add(400*24*time.Hour))
+	seed("as2", "127.0.0.1:4080", time.Now().Add(48*time.Hour))
+	seed("as2", "127.0.0.1:4081", time.Now().Add(400*24*time.Hour))
+	seed("as4", "127.0.0.1:4082", time.Now().Add(-time.Hour))
 	a, err := f.db.Attention(ctx, f.scope, 7*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -69,8 +72,11 @@ func TestAttentionWarnsOfAnAS2ReceiverCertificate(t *testing.T) {
 			section = s
 		}
 	}
-	if !section.Visible || len(section.Items) != 1 || section.Items[0].Label != "127.0.0.1:4080" || section.Items[0].Detail != "expires_soon" {
-		t.Fatalf("AS2 receiver certificate warning: %+v", section)
+	// Soonest first: the AS4 endpoint whose certificate expired an hour
+	// ago, then the AS2 one expiring in two days.
+	if !section.Visible || len(section.Items) != 2 || section.Items[0].Label != "127.0.0.1:4082" || section.Items[0].Detail != "expired" ||
+		section.Items[1].Label != "127.0.0.1:4080" || section.Items[1].Detail != "expires_soon" {
+		t.Fatalf("AS2 and AS4 receiver certificate warnings: %+v", section)
 	}
 }
 

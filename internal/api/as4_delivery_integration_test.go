@@ -51,6 +51,9 @@ type as4Peer struct {
 	caPEM, receiverDER []byte
 	// decryptDER is the partner's payload decryption certificate.
 	decryptDER []byte
+	// serverNotAfter is when nginx's TLS certificate expires, as OpenSSL
+	// reads it (RFC 3339, UTC): two days out, inside a week's horizon.
+	serverNotAfter string
 }
 
 func as4Docker(args ...string) ([]byte, error) {
@@ -116,6 +119,15 @@ func startAS4Peer(t *testing.T, dir string, senderPEM []byte) *as4Peer {
 	s3OpenSSL(t, tls, "x509", "-req", "-in", "server.csr", "-CA", "as4-ca.pem", "-CAkey", "as4-ca.key", "-CAcreateserial", "-out", "server.pem", "-days", "2", "-extfile", "server.ext")
 	serverPEM, _ := os.ReadFile(filepath.Join(tls, "server.pem"))
 	serverKey, _ := os.ReadFile(filepath.Join(tls, "server.key"))
+	enddate, err := exec.Command("openssl", "x509", "-in", filepath.Join(tls, "server.pem"), "-noout", "-enddate").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	notAfter, err := time.Parse("Jan _2 15:04:05 2006 MST", strings.TrimSpace(strings.TrimPrefix(string(enddate), "notAfter=")))
+	if err != nil {
+		t.Fatalf("server certificate end date %q: %v", enddate, err)
+	}
+	p.serverNotAfter = notAfter.UTC().Format(time.RFC3339)
 
 	if _, err = as4Docker("run", "-d", "--name", p.holodeck, "--network", network, "--network-alias", "holodeck", "--memory", "768m", "--cpus", "1", "--pids-limit", "512",
 		"--label", "freightctl.purpose=as4-interoperability", "-p", "127.0.0.1::8080", "-e", "FREIGHTCTL_SENDER_PEM="+string(senderPEM), as4PeerImage); err != nil {
@@ -404,6 +416,25 @@ func TestAS4DeliveryStockHolodeckSignedReceiptDuplicateEliminationAndLostAnswer(
 		t.Fatalf("receipt: %s", worked.Observation)
 	}
 	exactlyOnce(d1, first)
+	// The receipt came back on the POST's own reply, so it records when the
+	// certificate nginx presented expires (two days out), and Attention
+	// warns about that endpoint before deliveries fail on it.
+	if r["receiver_certificate_not_after"] != peer.serverNotAfter {
+		t.Fatalf("receiver certificate expiry %v, want %s", r["receiver_certificate_not_after"], peer.serverNotAfter)
+	}
+	attention, err := consumer.DB.Attention(t.Context(), scope, 7*24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	warned := false
+	for _, section := range attention.Sections {
+		for _, item := range section.Items {
+			warned = warned || section.Kind == "partner_certificate_expiry" && item.Label == peer.address && item.Detail == "expires_soon"
+		}
+	}
+	if !warned {
+		t.Fatalf("Attention did not warn about the AS4 endpoint's certificate: %+v", attention.Sections)
+	}
 
 	// 1b. The same kind of file under the gzip receiver contract: freightctl
 	// signs and sends one gzip member (application/gzip part, signed
@@ -553,7 +584,9 @@ func TestAS4DeliveryStockHolodeckSignedReceiptDuplicateEliminationAndLostAnswer(
 		t.Fatal("the posted-back receipt did not complete the delivery")
 	}
 	rl := receiptOf(completed)
-	if rl["sha256"] != secure.Digest(laterData) || len(rl["non_repudiation_references"].([]any)) != 3 {
+	// The receipt came by callback, not on the connection that showed the
+	// certificate, so it records no certificate expiry.
+	if rl["sha256"] != secure.Digest(laterData) || len(rl["non_repudiation_references"].([]any)) != 3 || rl["receiver_certificate_not_after"] != nil {
 		t.Fatalf("callback receipt: %s", completed.Observation)
 	}
 	// A receipt posted for a message nobody waits for changes nothing.
@@ -579,7 +612,10 @@ func TestAS4DeliveryStockHolodeckSignedReceiptDuplicateEliminationAndLostAnswer(
 		t.Fatal("an ambiguous send was worked again", err)
 	}
 	reconciled, err := engine.Reconcile(t.Context(), scope, d2.ID)
-	if err != nil || reconciled.State != "succeeded" || reconciled.Attempts != 1 || receiptOf(reconciled)["reconciled"] != true {
+	// The identical resend's receipt came back on its own reply, so it also
+	// records the certificate's expiry.
+	if err != nil || reconciled.State != "succeeded" || reconciled.Attempts != 1 || receiptOf(reconciled)["reconciled"] != true ||
+		receiptOf(reconciled)["receiver_certificate_not_after"] != peer.serverNotAfter {
 		t.Fatalf("reconcile by identical resend: %+v %v", reconciled, err)
 	}
 	exactlyOnce(d2, second)

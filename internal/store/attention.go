@@ -166,18 +166,18 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 		return nil, err
 	}
 	// Partner certificates that stop being valid inside the horizon, or
-	// already did, as the newest successful FTPS, WebDAV or synchronous AS2
-	// delivery to each receiver address recorded them: the warning before deliveries start
+	// already did, as the newest successful FTPS, WebDAV, or synchronous AS2
+	// or AS4 delivery to each receiver address recorded them: the warning before deliveries start
 	// failing with receiver_certificate_expired. The address is the caller's
 	// own destination; same authority as deliveries. Listed last, so earlier
 	// sections keep their positions.
 	if err = read("partner_certificate_expiry", t.Root == "/" && t.Has("read") && t.Has("deliver"),
 		`WITH latest AS (
 		  SELECT DISTINCT ON (address) delivery_id,address,not_after FROM (
-		   SELECT d.delivery_id,coalesce(d.definition->'ftps'->'destination'->>'address',d.definition->'dav'->'destination'->>'address',d.definition->'as2'->'target'->>'address') AS address,
+		   SELECT d.delivery_id,coalesce(d.definition->'ftps'->'destination'->>'address',d.definition->'dav'->'destination'->>'address',d.definition->'as2'->'target'->>'address',d.definition->'as4'->'destination'->>'address') AS address,
 		    (d.observation->>'receiver_certificate_not_after')::timestamptz AS not_after,e.happened_at
 		   FROM delivery_intents d JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(d.tenant_id,d.partner_id,d.changed_event_id)
-		   WHERE d.actor_id=$1 AND d.state='succeeded' AND (d.definition ? 'ftps' OR d.definition ? 'dav' OR d.definition ? 'as2')
+		   WHERE d.actor_id=$1 AND d.state='succeeded' AND (d.definition ? 'ftps' OR d.definition ? 'dav' OR d.definition ? 'as2' OR d.definition ? 'as4')
 		    AND d.observation->>'receiver_certificate_not_after' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$') r
 		  ORDER BY address,happened_at DESC,delivery_id)
 		 SELECT delivery_id::text,address,not_after,CASE WHEN not_after<=$2::timestamptz THEN 'expired' ELSE 'expires_soon' END

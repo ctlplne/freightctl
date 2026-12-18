@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F829](docs/qualification/evidence/F829-as4-receiver-certificate.json)
+warns before an AS4 partner's TLS certificate expires.
+
 [F828](docs/qualification/evidence/F828-attention-rules-unit-test.json)
 proves every attention alert with stock promtool unit tests and fixes the
 stale counts in the stock Prometheus test (D191).

@@ -18,8 +18,9 @@ type AS2ReceiptExport struct {
 	Receipt as2.VerifiedMDN         `json:"receipt"`
 }
 
-// as2NotAfter is the receiver certificate expiry's shape in a receipt.
-var as2NotAfter = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$`)
+// receiverNotAfterShape is the receiver certificate expiry's shape in an
+// AS2 or AS4 receipt: a UTC time to the second.
+var receiverNotAfterShape = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$`)
 
 func (a *AS2Definition) expectedMDN(pin string) as2.ExpectedMDN {
 	return as2.ExpectedMDN{Schema: 1, OriginalMessageID: a.Message.MessageID, FinalRecipient: a.To,
@@ -164,7 +165,7 @@ func (s *Service) ExportAS2Receipt(ctx context.Context, scope store.Scope, ref R
 	var recorded as2ReceiptObservation
 	if json.Unmarshal(evidence.Observation, &recorded) != nil ||
 		(recorded.CallbackSHA256 != "" && !as2SHA256.MatchString(recorded.CallbackSHA256)) ||
-		(recorded.ReceiverNotAfter != "" && !as2NotAfter.MatchString(recorded.ReceiverNotAfter)) {
+		(recorded.ReceiverNotAfter != "" && !receiverNotAfterShape.MatchString(recorded.ReceiverNotAfter)) {
 		return nil, store.ErrState
 	}
 	// The receiver's certificate expiry is what the POST saw, not part of
