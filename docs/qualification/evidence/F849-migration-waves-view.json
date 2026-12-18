@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F849",
+  "observed_at": "2026-12-19",
+  "base_candidate": "0bb2806",
+  "qualification_claim": false,
+  "scope": "J07 / GOAL section 5 item 7, F813 and F835's owed browser surface for the migration: where each wave stands, over HTTPS and in the browser.",
+  "first_failures": [
+    "A migration wave's state (copied, cut over, rolled back), counts and digests could be read only with the CLI's per-wave status or by looking at PostgreSQL; neither HTTPS nor the browser showed them."
+  ],
+  "contract": "GET /v1/tenants/{tenant}/partners/{partner}/migration-waves lists the calling account's own waves (row security on the actor), newest first by recorded time then ID, in pages of at most 100 (25 by default) with next and after. GET \u2026/migration-waves/{wave} answers one. Each wave carries the incumbent's address, user, host key and root, the target folder, the manifest digest, the copied, refused and byte counts, the state, and each step's time and digest: the comparison for a cut-over, the returned count and report for a rollback. A limit outside 1 to 100, or an after that is not one of the account's waves, answers 400 invalid_migration_wave; another account's wave answers 404. The browser's Migration tab (any account that may write) shows the same rows in plain words, with Show older waves for the next page. Copying, cutting over and rolling back stay CLI actions, since each signs in to the incumbent with credentials on the operator's host. The digest contract's description now also says digests can be made over HTTPS (missed in F846).",
+  "focused_green": {
+    "environment": "Shared development Mac; the real HTTPS API on real PostgreSQL; sandboxed headless Brave 159 through Playwright. No inference.",
+    "integration": "TestMigrationWavesOverHTTPS records three waves as the account, cutting one over and cutting over then rolling back another. The list answers them newest first, each with its state, step times and digests. Pages of two continue exactly where the first ended; limits 0, 101 and x, an unknown after and a malformed after are each refused by name; one wave reads by ID; an unknown ID is 404. Another account of the same partner lists none, gets 404 for the wave and 400 for paging after it.",
+    "browser": "TestMigrationWavesNativeBrowserList records 27 waves for a write-capable account: 25 copies, one cut over, one rolled back. The Migration tab shows 25 newest first, in order, with the rolled-back and in-effect rows in plain words (1 file carried back; 3 files, 200 bytes; 1 refused). axe finds no WCAG 2.2 AA violation. Show older waves appends exactly the two oldest, in order, and the button goes away.",
+    "unit": "web: the wave parser accepts only a state that carries exactly its own steps (no cut-over time on a copied wave, a comparison with every cut-over, returned and report with every rollback) and refuses other fields, bad host keys, control characters and a malformed next; the plain-words helpers are pinned. 391 web tests, typecheck, build and check-built. TestMigrationWaveContractMatchesTypesAndRoutes and the regenerated route index pass.",
+    "affected": "Full API integration suite (250 s); API unit tests; web checks; vet.",
+    "red": "Listing oldest first fails the HTTPS test (newest wave). A Show older waves that does not send after fails the browser walk at its older phase. Restored and rebuilt.",
+    "log": {
+      "sha256": "5739ea6288959494eb6427b3648ca2544309184dd981eca0c691e499dc8eabac",
+      "bytes": 1122
+    }
+  },
+  "limits": "Read-only: planning, comparison reports, cut-over and rollback still run from the CLI on the operator's host. A non-loopback production profile and native Linux/Windows browser runs are owed."
+}

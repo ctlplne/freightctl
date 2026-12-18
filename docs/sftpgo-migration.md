@@ -215,6 +215,31 @@ only what you brought in since. It never throws out anything of the old
 house's own, and with `--carry-deletions` it throws out only the exact
 things you used up while you lived in the new one.
 
+## See where each wave stands
+
+The account that copies sees its own waves, newest first, on the
+**Migration** tab in the browser (any account that may write) and over
+HTTPS. Each row names the folder, the old server account it came from
+(user, address, root and host key), how many files and bytes were copied
+and refused, and where it stands: copied (not in effect yet), in effect
+since the cut-over, or rolled back with the number of files carried back.
+**Show older waves** fetches the next 25.
+
+```sh
+curl --cacert ca.pem -H "Authorization: Bearer $(cat operator.token)" \
+  "https://freightctl.example:8443/v1/tenants/$tenant/partners/$partner/migration-waves?limit=25"
+curl --cacert ca.pem -H "Authorization: Bearer $(cat operator.token)" \
+  "https://freightctl.example:8443/v1/tenants/$tenant/partners/$partner/migration-waves/$wave"
+```
+
+A page answers `waves` and, when there are more, `next`: pass it as
+`after` for the following page. A `limit` outside 1 to 100, or an `after`
+that is not one of your waves, answers 400 `invalid_migration_wave`;
+another account's wave answers 404. The contract is
+[api/migration-waves.openapi.json](api/migration-waves.openapi.json).
+Copying, cutting over and rolling back stay the commands above, because
+each signs in to the old server with credentials on the operator's host.
+
 ## Import accounts first, then copy as each account
 
 Import gives each selected SFTPGo user a freightctl account that opens the

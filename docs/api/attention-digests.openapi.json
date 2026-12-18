@@ -29,7 +29,7 @@
             }
           }
         },
-        "description": "Named refusal. 400 invalid_attention_digest (a malformed digest ID or a non-empty body); 401 unauthorized; 404 not_found (no such digest of this account)."
+        "description": "Named refusal. 400 invalid_attention_digest (a malformed digest ID, a non-empty revoke body, or a create request the CLI would also refuse); 401 unauthorized; 403 forbidden (making a digest without admin or connections_manage); 404 not_found (no such digest of this account); 409 conflict (the same digest_id with another definition)."
       }
     },
     "schemas": {
@@ -364,7 +364,7 @@
     }
   },
   "info": {
-    "description": "Structural interface. An attention digest mails an account its own Attention list on a cadence, as counts only: section titles, counts and soonest times, never labels, names, IDs, paths or contents. Over HTTPS an account lists its own digests (recipient, cadence, look-ahead, next window and the five latest runs with their outcomes: queued, sent, nothing_to_report, failed, superseded) and may revoke one (an empty JSON object body); a revoked digest queues no further window and a run already queued is superseded rather than sent. Revoking an already revoked digest changes nothing. Making a digest configures the operator's mail relay by file reference, so it stays the CLI action attention-digest-create, for an administrator or connections manager; attention-digest-worker sends with the owner's own credential.",
+    "description": "Structural interface. An attention digest mails an account its own Attention list on a cadence, as counts only: section titles, counts and soonest times, never labels, names, IDs, paths or contents. Over HTTPS an account lists its own digests (recipient, cadence, look-ahead, next window and the five latest runs with their outcomes: queued, sent, nothing_to_report, failed, superseded) and may revoke one (an empty JSON object body); a revoked digest queues no further window and a run already queued is superseded rather than sent. Revoking an already revoked digest changes nothing. An administrator or connections manager may also make one, with attention-digest-create's exact request and a caller-chosen digest_id so a retry answers the same digest: it names the operator's mail relay files by reference and SHA-256 pin, which only attention-digest-worker opens, when it sends with the owner's own credential.",
     "title": "freightctl attention digests",
     "version": "1"
   },

@@ -7324,6 +7324,100 @@
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/mfa/enrollment"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/migration-waves": {
+      "get": {
+        "operationId": "getMigrationWaves",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "migration-waves"
+        ],
+        "x-freightctl-contract": [
+          "migration-waves.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/migration-waves"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/migration-waves/{wave}": {
+      "get": {
+        "operationId": "getMigrationWavesWave",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "wave",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "migration-waves"
+        ],
+        "x-freightctl-contract": [
+          "migration-waves.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/migration-waves/{wave}"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/namespace/commands": {
       "post": {
         "operationId": "postNamespaceCommands",
@@ -16464,6 +16558,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 360,
-  "x-freightctl-schema-routes": 142
+  "x-freightctl-route-count": 362,
+  "x-freightctl-schema-routes": 144
 }

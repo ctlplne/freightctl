@@ -1,0 +1,340 @@
+{
+  "components": {
+    "parameters": {
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal. 400 invalid_migration_wave (a limit outside 1 to 100, or an after that is not one of this account's waves); 401 unauthorized; 404 not_found (no such wave of this account)."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "MigrationWave": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "type": "integer"
+          },
+          "comparison_sha256": {
+            "type": "string"
+          },
+          "copied": {
+            "type": "integer"
+          },
+          "cut_over_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "manifest_sha256": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "type": "string"
+          },
+          "refused": {
+            "type": "integer"
+          },
+          "returned": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "rollback_sha256": {
+            "type": "string"
+          },
+          "rolled_back_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source_address": {
+            "type": "string"
+          },
+          "source_host_fingerprint": {
+            "type": "string"
+          },
+          "source_root": {
+            "type": "string"
+          },
+          "source_user": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "wave_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "wave_id",
+          "source_address",
+          "source_user",
+          "source_host_fingerprint",
+          "source_root",
+          "target",
+          "manifest_sha256",
+          "copied",
+          "refused",
+          "bytes",
+          "state",
+          "recorded_at"
+        ],
+        "type": "object"
+      },
+      "MigrationWavePage": {
+        "additionalProperties": false,
+        "properties": {
+          "next": {
+            "type": "string"
+          },
+          "waves": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "type": "integer"
+                },
+                "comparison_sha256": {
+                  "type": "string"
+                },
+                "copied": {
+                  "type": "integer"
+                },
+                "cut_over_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "manifest_sha256": {
+                  "type": "string"
+                },
+                "recorded_at": {
+                  "type": "string"
+                },
+                "refused": {
+                  "type": "integer"
+                },
+                "returned": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "rollback_sha256": {
+                  "type": "string"
+                },
+                "rolled_back_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "source_address": {
+                  "type": "string"
+                },
+                "source_host_fingerprint": {
+                  "type": "string"
+                },
+                "source_root": {
+                  "type": "string"
+                },
+                "source_user": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "wave_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "wave_id",
+                "source_address",
+                "source_user",
+                "source_host_fingerprint",
+                "source_root",
+                "target",
+                "manifest_sha256",
+                "copied",
+                "refused",
+                "bytes",
+                "state",
+                "recorded_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "waves"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. A migration wave is one controlled step of moving an incumbent SFTP estate into freightctl: the files copied from one incumbent account into one folder, bound to the exact manifest the copy wrote, then cut over (the incumbent and the copy compared identical) or rolled back (files that appeared since carried back). Over HTTPS an account reads its own waves, newest first in pages, and one wave by ID. Copying, cutting over and rolling back stay the CLI actions migration-copy-sftp, migration-cutover-sftp and migration-rollback-sftp, because each signs in to the incumbent server with credentials on the operator's host.",
+    "title": "freightctl migration waves",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/migration-waves": {
+      "get": {
+        "operationId": "listMigrationWaves",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "description": "The last wave of the previous page (next in its answer).",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At most this many waves; 25 when absent.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationWavePage"
+                }
+              }
+            },
+            "description": "Own waves, newest first"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The calling account's own migration waves, newest first"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/migration-waves/{wave}": {
+      "get": {
+        "operationId": "getMigrationWave",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "in": "path",
+            "name": "wave",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationWave"
+                }
+              }
+            },
+            "description": "The wave"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "One of the calling account's migration waves"
+      }
+    }
+  }
+}

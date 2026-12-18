@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F849](docs/qualification/evidence/F849-migration-waves-view.json)
+shows where each migration wave stands over HTTPS and in the browser.
+
 [F848](docs/qualification/evidence/F848-estate-openpgp-keys.json)
 carries OpenPGP keys in an estate and rebinds encrypted workflows to them (D193).
 

@@ -72,6 +72,7 @@ import { CheckEvidence } from "./check-evidence";
 import { CheckRecovery } from "./check-recovery";
 import { WorkspaceReference } from "./workspace-reference";
 import { UploadTicket } from "./upload-ticket";
+import { MigrationWaves } from "./migration-waves";
 import { digestBytes, digestFile, operationKey } from "./crypto";
 import {
   ApiError,
@@ -242,6 +243,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
       | "guests"
       | "forms"
       | "retention"
+      | "migration"
       | "send"
       | "onward"
       | "sent"
@@ -936,6 +938,11 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                 Retention
               </button>
             )}
+            {allowed("write") && (
+              <button aria-current={tab === "migration" ? "page" : undefined} onClick={() => setTab("migration")}>
+                Migration
+              </button>
+            )}
             {auditHistoryAllowed(session.identity) && (
               <button
                 aria-current={tab === "audit" ? "page" : undefined}
@@ -1234,6 +1241,8 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                               ? "Guest packages"
                               : tab === "retention"
                                 ? "Retention and legal holds"
+                                : tab === "migration"
+                                  ? "Migration"
                                 : tab === "audit"
                                   ? "Audit history"
                                   : tab === "onward"
@@ -1286,6 +1295,8 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                               ? "Send a set of exact file versions to someone without an account, after a colleague approves the exact list."
                               : tab === "retention"
                                 ? "How long files are kept, which are frozen for a case, and deleting stored bytes while keeping the evidence."
+                                : tab === "migration"
+                                  ? "Where each wave of files moved from an old server stands: copied, in effect, or rolled back."
                                 : tab === "audit"
                                   ? "Search recorded action metadata under your current audit permission."
                                   : tab === "onward"
@@ -1429,6 +1440,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                 }}
               />
             )}
+            {tab === "migration" && allowed("write") && <MigrationWaves api={api} refresh={refresh} />}
             {tab === "retention" && retentionAllowed(session) && (
               <Retention
                 api={api}

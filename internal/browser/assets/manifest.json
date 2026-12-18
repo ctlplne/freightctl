@@ -79,7 +79,7 @@
     },
     {
       "path": "web/src/app.tsx",
-      "sha256": "b304538f8853666cf6384d399efbb04f75c22b6e33a17ebe4d7e56d4ada1d3af"
+      "sha256": "f8e1cfb3431558df1a312c0735097d6fca03c6f2fd145acac85d082a067167f0"
     },
     {
       "path": "web/src/arrivals-types.ts",
@@ -312,6 +312,14 @@
     {
       "path": "web/src/mfa.tsx",
       "sha256": "35da25ddae477a47ad758bd471a05ca1c228263948179b037f6bd26992bdc4ab"
+    },
+    {
+      "path": "web/src/migration-wave-types.ts",
+      "sha256": "b02177edf057d44297881529df71e7a309664023c6f981d290ebaf9cbc9e12c3"
+    },
+    {
+      "path": "web/src/migration-waves.tsx",
+      "sha256": "002acc3794b1d65d5cb1cd31989d79b0f4a8c2c188a9a3c34204bde2883dacde"
     },
     {
       "path": "web/src/notification-types.ts",
@@ -562,8 +570,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "a613aa1803b8e2fdddc68461462b8b8b125f4823d3ef9d5f350b7212fbe4092d",
-      "size": 1322821
+      "sha256": "103ab379dbb279452d2eaf79f5910c8598263334663c4febcb5e0411f0877c70",
+      "size": 1327790
     },
     {
       "name": "app.js.LEGAL.txt",

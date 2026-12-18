@@ -76,6 +76,65 @@ func (s *Store) MigrationWaveStatus(ctx context.Context, scope Scope, id string)
 	return w, t.Tx.Commit(ctx)
 }
 
+// MigrationWavePage is one page of an account's own migration waves,
+// newest first.
+type MigrationWavePage struct {
+	Waves []MigrationWave `json:"waves"`
+	Next  string          `json:"next,omitempty"`
+}
+
+// MigrationWaves lists this account's own waves, newest first: what each
+// copied from which incumbent account into which folder, and whether it was
+// cut over or rolled back. after names the last wave of the previous page;
+// it must be one of the account's own.
+func (s *Store) MigrationWaves(ctx context.Context, scope Scope, after string, limit int) (*MigrationWavePage, error) {
+	if (after != "" && !ValidID(after)) || limit < 1 || limit > 100 {
+		return nil, ErrMigrationWaveInput
+	}
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if after != "" {
+		var known bool
+		if err = t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM migration_waves WHERE wave_id=$1)`, after).Scan(&known); err != nil {
+			return nil, err
+		}
+		if !known {
+			return nil, ErrMigrationWaveInput
+		}
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT `+migrationWaveColumns+` FROM migration_waves
+		WHERE ($1='' OR (recorded_at,wave_id)<(SELECT a.recorded_at,a.wave_id FROM migration_waves a WHERE a.wave_id=nullif($1,'')::uuid))
+		ORDER BY recorded_at DESC,wave_id DESC LIMIT $2`, after, limit+1)
+	if err != nil {
+		return nil, err
+	}
+	page := &MigrationWavePage{Waves: []MigrationWave{}}
+	for rows.Next() {
+		w, err := scanMigrationWave(rows)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		page.Waves = append(page.Waves, *w)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	if len(page.Waves) > limit {
+		page.Next = page.Waves[limit-1].ID
+		page.Waves = page.Waves[:limit]
+	}
+	if err = t.Reauthorize(ctx); err != nil {
+		return nil, err
+	}
+	return page, t.Tx.Commit(ctx)
+}
+
 // RecordMigrationWave records a finished copy once. Recording the same wave
 // again returns the first record unchanged.
 func (s *Store) RecordMigrationWave(ctx context.Context, scope Scope, w MigrationWave) (*MigrationWave, error) {
