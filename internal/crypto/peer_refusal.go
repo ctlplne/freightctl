@@ -15,6 +15,12 @@ var (
 	ErrPeerCertificateExpired      = errors.New("the partner's certificate is outside its validity period (expired or not yet valid)")
 	ErrPeerCertificateUntrusted    = errors.New("the partner's certificate is not issued by the pinned authority")
 	ErrPeerCertificateNameMismatch = errors.New("the partner's certificate does not name the expected server")
+	// ErrPeerHostKeyChanged is the SSH counterpart: the SFTP receiver
+	// presented a host key other than the pinned one. The partner may have
+	// rebuilt its server, or something else answers at that address; either
+	// way the new key must be confirmed with the partner out of band before
+	// a new destination version pins it.
+	ErrPeerHostKeyChanged = errors.New("the receiver presented a host key other than the pinned one")
 )
 
 // peerRefusal names a TLS handshake failure caused by the partner's

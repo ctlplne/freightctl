@@ -3481,7 +3481,8 @@
       "acceptance_journey": "J03",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F697-remote-sftp-openssh.json"
+        "docs/qualification/evidence/F697-remote-sftp-openssh.json",
+        "docs/qualification/evidence/F789-changed-host-key.json"
       ],
       "qualification_blockers": [
         "Authorized SFTPGo installation and exact edition/version for observed comparison"

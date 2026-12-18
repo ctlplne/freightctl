@@ -4,7 +4,7 @@ For the one-time first tenant, partner and administrator commands, start with [f
 
 To move an installation to a newer release while work is queued or in flight, follow [upgrading with work in flight](upgrades.md): stop the old processes, back up with stock `pg_dump` and a custody copy, run the new `init`, and start the new processes. `python3 -I scripts/qualify-upgrade-queued-work.py` proves one such step with real processes and a stock OpenSSH receiver.
 
-When the custody filesystem runs out of space, uploads are refused with `507 storage_full` (FTP `452`) while resumable uploads keep their confirmed position; see [when custody storage is full](storage-full.md). When an FTPS or WebDAV partner's certificate is refused, the delivery records why (`receiver_certificate_expired`, `_untrusted` or `_name_mismatch`); see [when a partner's certificate is refused](receiver-certificates.md).
+When the custody filesystem runs out of space, uploads are refused with `507 storage_full` (FTP `452`) while resumable uploads keep their confirmed position; see [when custody storage is full](storage-full.md). When an FTPS or WebDAV partner's certificate, or an SFTP partner's host key, is refused, the delivery records why (`receiver_certificate_expired`, `_untrusted`, `_name_mismatch` or `receiver_host_key_changed`); see [when a partner's certificate or host key is refused](receiver-certificates.md).
 
 This is an assisted development profile, not a production installer. It needs Docker, Python 3, stock curl and Go; `scripts/go.sh` selects Go 1.27.5 and keeps downloads/build caches in ignored `.cache/`. Initial dependency acquisition needs internet access. It does not claim a disconnected installation bundle.
 

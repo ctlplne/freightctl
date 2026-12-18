@@ -280,6 +280,11 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 	}
 	client, stream, err := connect(ctx, spec)
 	if err != nil {
+		// A host key other than the pinned one is named: it needs the
+		// partner, not the network, before a new destination version.
+		if errors.Is(err, secure.ErrPeerHostKeyChanged) {
+			return stageFailure("receiver_host_key_changed")
+		}
 		return stageFailure("receiver_connection_failed")
 	}
 	defer stream.Close()

@@ -3052,6 +3052,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F788-receiver-certificate-refusals.json"
       ]
+    },
+    {
+      "id": "D188",
+      "severity": "Product diagnosability: a changed SFTP host key reported as a connection failure",
+      "state": "fixed locally; native Linux replay owed",
+      "observed_on": "2026-12-18",
+      "candidate": "a3276f0",
+      "journey": "TestRemoteSFTPStorageStockOpenSSHIdentityBytesOutageAndRecovery/host-identity (J06: diagnose changed host identity)",
+      "title": "A changed SFTP host key was recorded as receiver_connection_failed",
+      "first_failure": "A stock OpenSSH receiver presenting a host key other than the pinned one made the SFTP delivery record receiver_connection_failed, the same as a network outage, and the test asserted that generic code.",
+      "cause": "The SSH client collapsed its host key refusal into a generic negotiation error.",
+      "resolution": "DialSFTP returns ErrPeerHostKeyChanged when its host key callback refused the key, and the SFTP delivery records receiver_host_key_changed in retry; the test and the delivery script now expect it.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F789-changed-host-key.json"
+      ]
     }
   ]
 }

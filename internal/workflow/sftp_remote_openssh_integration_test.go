@@ -159,8 +159,8 @@ func TestRemoteSFTPStorageStockOpenSSHIdentityBytesOutageAndRecovery(t *testing.
 		approveRemoteSFTP(t, p.f, p.s, d, p.reviewer, p.account)
 		before := remoteTree(t, p.r.directory)
 		out, err := p.s.Work(p.f.ctx, p.f.scope, d.ID)
-		if err != nil || out.State != "retry" || observationCode(t, out) != "receiver_connection_failed" {
-			t.Fatal("unpinned host key", out, err)
+		if err != nil || out.State != "retry" || observationCode(t, out) != "receiver_host_key_changed" {
+			t.Fatal("unpinned host key", out.State, observationCode(t, out), err)
 		}
 		if remoteTree(t, p.r.directory) != before || p.r.sessions(t) != 0 {
 			t.Fatal("a server with the wrong host key authenticated or received bytes")

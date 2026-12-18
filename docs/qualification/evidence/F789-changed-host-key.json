@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F789",
+  "observed_at": "2026-12-18",
+  "base_candidate": "a3276f0",
+  "qualification_claim": false,
+  "scope": "J06 'diagnose ... changed host identity': an SFTP delivery whose receiver presents a host key other than the pinned one records receiver_host_key_changed instead of a generic connection failure.",
+  "first_failures": [
+    "D188: DialSFTP's host key check returned 'receiver host identity differs', but the SSH negotiation error was collapsed into 'receiver identity or SSH negotiation failed', and the SFTP delivery recorded receiver_connection_failed. A rebuilt partner server, or something else answering at the address, looked like a network outage. The stock OpenSSH test asserted that generic code. Red: with the delivery mapping removed, its host-identity case records receiver_connection_failed against the new expectation."
+  ],
+  "contract": "DialSFTP records, through an atomic flag set by its host key callback (which runs on the handshake's goroutine), that the pinned host key was refused, and returns ErrPeerHostKeyChanged. Every other negotiation failure stays generic. The SFTP delivery records receiver_host_key_changed and waits in retry. No session authenticates and nothing is written. Trusting the new key needs a new, reviewed destination version.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16; stock OpenSSH sshd with internal-sftp on loopback (the shared stock peer helper, and scripts/qualify-deliveries.py's own daemon); stock ssh-keygen for the other host key. No inference.",
+    "journey": "TestRemoteSFTPStorageStockOpenSSHIdentityBytesOutageAndRecovery PASS in all five cases. In host-identity, a destination pinning another host key gives retry with receiver_host_key_changed; no session authenticates and the server's folder is unchanged. scripts/qualify-deliveries.py PASS (49 steps, 83.1 s), with changed-host-no-bytes expecting receiver_host_key_changed against its stock OpenSSH daemon.",
+    "log": {
+      "sha256": "2872f66b7267bcc9a00b9a37bb96ccc6fb059211552ef00a66d33d4ec036e810",
+      "bytes": 1276
+    },
+    "unit": "The crypto and delivery packages vet clean; TestPeerRefusalNamesTheCertificateCause and TestReceiverRefusalNamesTheCertificateCause are unchanged.",
+    "affected": "The other four stock OpenSSH cases (publish, final name taken, outage mid-upload, lost publication reply) and every scripts/qualify-deliveries.py step pass unchanged."
+  },
+  "limits": "SFTP deliveries only. SFTP collection sources and remote SFTP storage reads keep their own codes. One macOS host; a native Linux CI run is owed. A warning before an expected host key rotation is not offered (SSH host keys have no expiry)."
+}

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -146,14 +147,21 @@ func DialSFTP(ctx context.Context, d SSHDestination) (io.ReadWriteCloser, error)
 	if err != nil {
 		return nil, err
 	}
+	// The callback runs on the handshake's goroutine; the flag tells the
+	// refusal of a different host key apart from any other failure.
+	var hostRefused atomic.Bool
 	cfg := &ssh.ClientConfig{Config: ssh.Config{KeyExchanges: a.KeyExchanges, Ciphers: a.Ciphers, MACs: a.MACs}, User: d.User, Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)}, HostKeyAlgorithms: hostAlgorithms, HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
 		if publicPolicy(k) != nil || !bytes.Equal(k.Marshal(), d.Host.Wire) {
+			hostRefused.Store(true)
 			return errors.New("receiver host identity differs")
 		}
 		return nil
 	}}
 	connection, channels, requests, err := ssh.NewClientConn(wrapped, d.Address, cfg)
 	if err != nil {
+		if hostRefused.Load() {
+			return nil, ErrPeerHostKeyChanged
+		}
 		return nil, errors.New("receiver identity or SSH negotiation failed")
 	}
 	client := ssh.NewClient(connection, channels, requests)

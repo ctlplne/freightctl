@@ -143,7 +143,7 @@ LogLevel VERBOSE
  changed=json.loads(request.read_text());changed['filename']='retargeted.bin';request.write_text(json.dumps(changed))
  invoke('changed-key-meaning-denied','delivery-create','--request-file',request,'--idempotency-key','delivery',success=False)
  bad,bad_request=create('changed-host',{'host_public_file':str(private/'other-host.pub')});action('approve-changed-host',bad)
- denied=invoke('changed-host-no-bytes','delivery-work','--delivery-id',bad['id']);assert denied['state']=='retry' and denied['observation']['code']=='receiver_connection_failed' and not final(bad).exists()
+ denied=invoke('changed-host-no-bytes','delivery-work','--delivery-id',bad['id']);assert denied['state']=='retry' and denied['observation']['code']=='receiver_host_key_changed' and not final(bad).exists()
  collision,_=create('collision');action('approve-collision',collision);final(collision).write_bytes(b'preexisting unrelated bytes')
  blocked=invoke('collision-no-overwrite','delivery-work','--delivery-id',collision['id']);assert blocked['state']=='blocked' and final(collision).read_bytes()==b'preexisting unrelated bytes'
  unsafe=private/'directory-link';unsafe.symlink_to(inbox,target_is_directory=True)

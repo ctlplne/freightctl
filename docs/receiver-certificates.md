@@ -1,8 +1,9 @@
-# When a partner's certificate is refused
+# When a partner's certificate or host key is refused
 
 Before freightctl sends a file over FTPS or WebDAV, it checks the partner's
 TLS certificate against the authority and server name pinned in the
-destination. If the check fails, nothing is sent: no credential and no bytes.
+destination. Over SFTP it checks the server's host key against the pinned
+key. If the check fails, nothing is sent: no credential and no bytes.
 Until now every such refusal looked like a dropped connection, so an
 operator could not tell an expired certificate from a network outage. Think
 of a courier who finds the shop door locked. "Locked" should say why: the
@@ -16,7 +17,8 @@ name.
 | `receiver_certificate_expired` | The partner's certificate is outside its validity period: it expired or is not yet valid. | Ask the partner to renew it. Also check this host's clock, because a wrong clock looks the same. |
 | `receiver_certificate_untrusted` | The certificate is not issued by the authority the destination pins. | If the partner changed its CA, confirm the new CA with them out of band, then register a new destination version that pins it. |
 | `receiver_certificate_name_mismatch` | The certificate is valid but names a different server. | Check the destination's server name, or ask the partner which name the certificate carries. |
-| `receiver_connection_failed` (FTPS) or `dav_stage_absence_unconfirmed` (WebDAV) | Any other failure before the first byte, for example the network or the service. | Check reachability and the partner's service. |
+| `receiver_host_key_changed` (SFTP) | The SFTP server presented a host key other than the pinned one: the partner rebuilt its server, or something else answers at that address. | Confirm the new key with the partner out of band, then register a new destination version that pins it. |
+| `receiver_connection_failed` (FTPS, SFTP) or `dav_stage_absence_unconfirmed` (WebDAV) | Any other failure before the first byte, for example the network or the service. | Check reachability and the partner's service. |
 
 In each case the delivery waits in `retry`. A renewed certificate, a fixed
 clock or a restored network lets the next attempt through. A delivery never
@@ -54,6 +56,11 @@ from the partner's side reaches the record.
 - **The HTTPS client.** `TestHTTPSReadNamesAnExpiredPartnerCertificate` and the
   wrong-name case show the HTTPS client naming the cause before it sends any
   credential.
+- **SFTP, end to end.** In `TestRemoteSFTPStorageStockOpenSSHIdentityBytesOutageAndRecovery`
+  (tags `integration sshpeer`), stock OpenSSH with a host key other than the
+  pinned one gives `receiver_host_key_changed`. No session authenticates and
+  nothing is written. `scripts/qualify-deliveries.py` expects the same code
+  against its stock OpenSSH daemon.
 - **WebDAV delivery.** It maps the same errors. The loopback WebDAV delivery
   tests pass unchanged, but an end-to-end WebDAV run against an expired
   certificate is still owed.
