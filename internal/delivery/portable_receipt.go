@@ -64,7 +64,11 @@ func canonicalPortableObservation(d *store.Delivery, spec *Definition) (string, 
 		protocol, observation = "ftps", ftpsReceipt(d, spec, *historical.Reconciled, notAfter)
 	}
 	if spec.DAV != nil {
-		protocol, observation = "webdav", davReceipt(d, spec, *historical.Reconciled)
+		notAfter, err := historicalFTPSCertificate(d.Observation)
+		if err != nil {
+			return "", nil, store.ErrState
+		}
+		protocol, observation = "webdav", davReceipt(d, spec, *historical.Reconciled, notAfter)
 	}
 	if spec.JetStream != nil {
 		outcome, reconciled, err := historicalJetStreamOutcome(d.Observation)

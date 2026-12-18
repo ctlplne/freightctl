@@ -119,6 +119,11 @@ func proveDAVDeliveryFreightctlCustodyPeer(t *testing.T) string {
 		receipt["move_acknowledged"] != true || receipt["business_acceptance"] != "unknown" || receipt["file_fsync_acknowledged"] != false {
 		t.Fatal("sender receipt lost exact bytes or overstated acceptance")
 	}
+	// The receipt records when the certificate the receiver presented
+	// expires, so Attention can warn before it does.
+	if want := server.Certificate().NotAfter.UTC().Format(time.RFC3339); receipt["receiver_certificate_not_after"] != want {
+		t.Fatalf("receiver certificate expiry %v, want %s", receipt["receiver_certificate_not_after"], want)
+	}
 	response, got := exchangeAPIRequest(t, server, http.MethodGet, davRoot+"/"+complete.ID+"-input.dat", nil, auth, nil, 200)
 	if !bytes.Equal(got, data) || response.Header.Get("X-File-Revision-ID") == "" {
 		t.Fatal("independent read principal failed to observe the exact receiver revision")

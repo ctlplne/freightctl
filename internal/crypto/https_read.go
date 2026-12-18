@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode"
@@ -223,6 +224,18 @@ type HTTPSReadClient struct {
 	client    *http.Client
 	dest      HTTPSReadDestination
 	check     func() error
+	peerMu    sync.Mutex
+	peerUntil time.Time
+}
+
+// PeerCertificateNotAfter is when the certificate the server presented on
+// the most recent verified response stops being valid; zero before any.
+// A delivery receipt records it so an operator is warned before the
+// partner's certificate expires.
+func (c *HTTPSReadClient) PeerCertificateNotAfter() time.Time {
+	c.peerMu.Lock()
+	defer c.peerMu.Unlock()
+	return c.peerUntil
 }
 
 func NewHTTPSReadClient(ctx context.Context, d HTTPSReadDestination, check func() error) (*HTTPSReadClient, error) {
@@ -387,6 +400,11 @@ func (c *HTTPSReadClient) request(ctx context.Context, method, target string, bo
 	if response.Uncompressed || (response.Header.Get("Content-Encoding") != "" && response.Header.Get("Content-Encoding") != "identity") {
 		response.Body.Close()
 		return nil, ErrHTTPSRead
+	}
+	if response.TLS != nil && len(response.TLS.PeerCertificates) > 0 {
+		c.peerMu.Lock()
+		c.peerUntil = response.TLS.PeerCertificates[0].NotAfter.UTC()
+		c.peerMu.Unlock()
 	}
 	failed = false
 	return &HTTPSReadResponse{StatusCode: response.StatusCode, ContentLength: response.ContentLength,

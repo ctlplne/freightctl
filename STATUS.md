@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F793](docs/qualification/evidence/F793-dav-certificate-expiry.json)
+extends the partner-certificate warning to WebDAV deliveries.
+
 [F792](docs/qualification/evidence/F792-partner-certificate-warning.json)
 warns before an FTPS partner's certificate expires: deliveries record its
 expiry, and Attention plus the shipped alert rules list it ahead of time.

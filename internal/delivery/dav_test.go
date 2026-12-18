@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -110,7 +111,7 @@ func TestDAVDeliveryReviewAndObservationDoNotDiscloseReferencesOrInventAcceptanc
 		}
 		for _, reconciled := range []bool{false, true} {
 			var value map[string]any
-			if json.Unmarshal(davReceipt(delivery, &spec, reconciled), &value) != nil || value["file_fsync_acknowledged"] != false || value["business_acceptance"] != "unknown" || value["move_acknowledged"] != !reconciled || value["upload_completion_acknowledged"] != !reconciled || value["source_etag_conditioned"] != !reconciled || value["overwrite"] != "F" || value["directory_power_loss_durability"] != "not established" {
+			if json.Unmarshal(davReceipt(delivery, &spec, reconciled, time.Time{}), &value) != nil || value["file_fsync_acknowledged"] != false || value["business_acceptance"] != "unknown" || value["move_acknowledged"] != !reconciled || value["upload_completion_acknowledged"] != !reconciled || value["source_etag_conditioned"] != !reconciled || value["overwrite"] != "F" || value["directory_power_loss_durability"] != "not established" {
 				t.Fatal("DAV observation invented an acknowledgement or business guarantee")
 			}
 		}

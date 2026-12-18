@@ -249,7 +249,8 @@ func receiverRefusal(err error) string {
 }
 
 // historicalFTPSCertificate reads the receiver certificate expiry a stored
-// FTPS receipt recorded, or zero for receipts made before it was recorded.
+// FTPS or WebDAV receipt recorded, or zero for receipts made before it was
+// recorded.
 func historicalFTPSCertificate(observation json.RawMessage) (time.Time, error) {
 	var o struct {
 		NotAfter *string `json:"receiver_certificate_not_after"`

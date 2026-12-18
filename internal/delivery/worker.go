@@ -539,7 +539,7 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 	d.State = "succeeded"
 	d.Observation = receipt(d, spec, true)
 	if spec.DAV != nil {
-		d.Observation = davReceipt(d, spec, true)
+		d.Observation = davReceipt(d, spec, true, time.Time{})
 	}
 	if spec.FTPS != nil {
 		d.Observation = ftpsReceipt(d, spec, true, time.Time{})

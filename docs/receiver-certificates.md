@@ -27,7 +27,7 @@ reviewed destination version.
 
 ## Warning before a certificate expires
 
-- **Partners over FTPS.** Each successful FTPS delivery records when the
+- **Partners over FTPS and WebDAV.** Each successful FTPS or WebDAV delivery records when the
   receiver's certificate expires (`receiver_certificate_not_after`). The
   Attention list's `partner_certificate_expiry` section shows, for each
   receiver address, the certificate from your newest successful delivery that
@@ -89,4 +89,5 @@ from the partner's side reaches the record.
 Not covered yet:
 - AS2, AS4, OFTP2, PeSIT, S3, Azure, GCS and Microsoft Graph deliveries, which
   keep their own failure codes.
-- An expiry warning for WebDAV and the other protocols' partner certificates.
+- An expiry warning for the other protocols' partner certificates (AS2, AS4,
+  OFTP2, PeSIT, object stores).

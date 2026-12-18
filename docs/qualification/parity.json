@@ -3149,7 +3149,8 @@
         "docs/qualification/evidence/F742-notifications-by-mail.json",
         "docs/qualification/evidence/F790-custody-free-space-gauges.json",
         "docs/qualification/evidence/F791-server-certificate-expiry.json",
-        "docs/qualification/evidence/F792-partner-certificate-warning.json"
+        "docs/qualification/evidence/F792-partner-certificate-warning.json",
+        "docs/qualification/evidence/F793-dav-certificate-expiry.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison"

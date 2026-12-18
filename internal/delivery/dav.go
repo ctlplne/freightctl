@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -53,8 +54,13 @@ func davEffect(d *store.Delivery, spec *Definition) *store.OutboundDispatchEffec
 	return &store.OutboundDispatchEffect{Protocol: "webdav", Address: dest.Address, User: dest.User, Directory: spec.Directory, Filename: spec.Filename, FinalPath: finalPath(d, spec), DAV: proof}
 }
 
-func davReceipt(d *store.Delivery, spec *Definition, reconciled bool) json.RawMessage {
+// davReceipt records what the receiver showed; certificateNotAfter, when
+// known, is when the receiver's presented certificate expires.
+func davReceipt(d *store.Delivery, spec *Definition, reconciled bool, certificateNotAfter time.Time) json.RawMessage {
 	value := map[string]any{"code": "remote_file_integrity_observed", "protocol": "webdav", "path": finalPath(d, spec), "size_bytes": spec.Source.Size, "sha256": spec.Source.SHA256, "ca_sha256": spec.DAV.Destination.CASHA256, "receiver_contract_sha256": spec.DAV.ReceiverContract.DocumentSHA256, "upload_completion_acknowledged": !reconciled, "readback_completion_acknowledged": true, "move_acknowledged": !reconciled, "source_etag_conditioned": !reconciled, "overwrite": "F", "file_fsync_acknowledged": false, "reconciled": reconciled, "business_acceptance": "unknown", "directory_power_loss_durability": "not established"}
+	if !certificateNotAfter.IsZero() {
+		value["receiver_certificate_not_after"] = certificateNotAfter.UTC().Format(time.RFC3339)
+	}
 	result, _ := json.Marshal(value)
 	return result
 }
@@ -98,7 +104,7 @@ func (s *Service) workDAV(ctx context.Context, scope store.Scope, d *store.Deliv
 	if err = client.VerifyFinal(ctx); err != nil {
 		return ambiguous("dav_final_integrity_uncertain")
 	}
-	return s.transition(ctx, scope, d.ID, owner, fence, "succeeded", davReceipt(d, spec, false))
+	return s.transition(ctx, scope, d.ID, owner, fence, "succeeded", davReceipt(d, spec, false, client.PeerCertificateNotAfter()))
 }
 
 func observeDAV(ctx context.Context, d *store.Delivery, spec *Definition, check func() error) error {

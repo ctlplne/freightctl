@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/ctlplne/freightctl/internal/vpath"
 )
@@ -292,4 +293,10 @@ func (c *DAVDeliveryClient) VerifyFinal(ctx context.Context) error {
 	defer c.mu.Unlock()
 	_, err := c.verify(ctx, c.final, false)
 	return err
+}
+
+// PeerCertificateNotAfter is when the receiver's presented certificate stops
+// being valid, from the most recent verified response; zero before any.
+func (c *DAVDeliveryClient) PeerCertificateNotAfter() time.Time {
+	return c.read.PeerCertificateNotAfter()
 }

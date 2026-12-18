@@ -1367,7 +1367,8 @@
         "docs/qualification/evidence/F778-cbc-damage-claims.json",
         "docs/qualification/evidence/F788-receiver-certificate-refusals.json",
         "docs/qualification/evidence/F789-changed-host-key.json",
-        "docs/qualification/evidence/F792-partner-certificate-warning.json"
+        "docs/qualification/evidence/F792-partner-certificate-warning.json",
+        "docs/qualification/evidence/F793-dav-certificate-expiry.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1637,7 +1638,8 @@
         "F788 (D187): FTPS and WebDAV deliveries name a refused partner certificate (expired or not yet valid, untrusted, wrong name) instead of a connection failure; FTPS proven end to end. Owed: WebDAV end to end, AS2/AS4/OFTP2/PeSIT/object-store deliveries, and certificate expiry warnings.",
         "F789 (D188): SFTP deliveries name a changed host key (receiver_host_key_changed) against stock OpenSSH. Owed: SFTP collection sources and remote storage reads, and Linux CI.",
         "F792: FTPS receipts record the receiver certificate's expiry, and Attention plus the shipped alert rules warn before it expires. Owed: the other protocols.",
-        "CI note (e68bb63's predecessor 87432298, run 50254684404): on arm64 the stock mendelson OFTP2 receive step failed when the stock mendelson process exited 137 (killed, likely out of memory) during its fourth run. The step passed at 163ea79 (F768). This is a nonsecurity runner-resource failure, deferred to FINISH."
+        "CI note (e68bb63's predecessor 87432298, run 50254684404): on arm64 the stock mendelson OFTP2 receive step failed when the stock mendelson process exited 137 (killed, likely out of memory) during its fourth run. The step passed at 163ea79 (F768). This is a nonsecurity runner-resource failure, deferred to FINISH.",
+        "F793: WebDAV receipts also record the receiver certificate's expiry, and Attention's partner_certificate_expiry covers FTPS and WebDAV. Owed: AS2/AS4/OFTP2/PeSIT/object stores."
       ],
       "current_item": {
         "id": "F425",

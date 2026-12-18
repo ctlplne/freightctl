@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F793",
+  "observed_at": "2026-12-18",
+  "base_candidate": "89a8cdb",
+  "qualification_claim": false,
+  "scope": "O-MONITOR 'expiring identities': F792's partner-certificate warning extended to WebDAV deliveries.",
+  "first_failures": [
+    "F792 limit: WebDAV delivery receipts did not record the receiver certificate's expiry, so Attention could not warn about it."
+  ],
+  "contract": "The HTTPS read client remembers when the certificate from its most recent verified response expires. The WebDAV delivery client exposes that, and successful WebDAV receipts record receiver_certificate_not_after (reconciled receipts omit it). Portable export rebuilds the field exactly. Attention's partner_certificate_expiry takes the newest successful FTPS or WebDAV delivery per receiver address.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16; two separate loopback freightctl custody instances, one sending and one receiving over WebDAV, with real HTTPS. No inference.",
+    "journey": "TestDAVDeliveryFreightctlCustodyOnLoopback PASS. The sender's WebDAV receipt records receiver_certificate_not_after equal to the receiving server's own certificate expiry, alongside the existing exact-bytes and conditional-collision checks. TestDAVDeliveryLostMoveReplyOnLoopback passes unchanged.",
+    "log": {
+      "sha256": "fa1d4337a7c441cf4251528835a7d3807a3d1f61f11479113b79cca0c27312b5",
+      "bytes": 2580
+    },
+    "unit": "TestPortableReceiptUsesOnlyTheOriginalProtocolObservation rebuilds WebDAV receipts with and without the expiry exactly, and the WebDAV delivery unit tests pass.",
+    "affected": "The Attention store and HTTPS tests (eight sections) and TestGovernedFTPSWarnsBeforeTheReceiverCertificateExpires pass with the WebDAV-inclusive query."
+  },
+  "limits": "The WebDAV receiver's test certificate is far from expiry, so a WebDAV item appearing in Attention is not shown separately; the query is the same one F792 shows end to end for FTPS. AS2, AS4, OFTP2, PeSIT and object-store deliveries do not record the expiry yet."
+}

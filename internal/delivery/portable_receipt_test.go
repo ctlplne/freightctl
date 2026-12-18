@@ -26,7 +26,12 @@ func TestPortableReceiptUsesOnlyTheOriginalProtocolObservation(t *testing.T) {
 		{"ftps", &FTPSDefinition{}, nil, func(d *store.Delivery, spec *Definition, reconciled bool) json.RawMessage {
 			return ftpsReceipt(d, spec, reconciled, time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC))
 		}},
-		{"webdav", nil, &DAVDefinition{}, davReceipt},
+		{"webdav", nil, &DAVDefinition{}, func(d *store.Delivery, spec *Definition, reconciled bool) json.RawMessage {
+			return davReceipt(d, spec, reconciled, time.Time{})
+		}},
+		{"webdav", nil, &DAVDefinition{}, func(d *store.Delivery, spec *Definition, reconciled bool) json.RawMessage {
+			return davReceipt(d, spec, reconciled, time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC))
+		}},
 	} {
 		t.Run(test.protocol, func(t *testing.T) {
 			d := &store.Delivery{State: "succeeded"}
