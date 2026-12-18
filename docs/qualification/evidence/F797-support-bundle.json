@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F797",
+  "observed_at": "2026-12-18",
+  "base_candidate": "06fba29",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 21 'log collection with redaction' and section 16 actionable diagnostics: an operator collects installation facts and logs to send for help without sending secrets or people's email addresses.",
+  "first_failures": [
+    "freightctl had no way to collect diagnostics: an operator asking for help had to gather facts by hand and send raw logs.",
+    "The first real-server bundle test answered 503 browser_session_configuration_invalid: the API refuses to serve without a browser session lifetime, which serve always sets; the test now sets it."
+  ],
+  "contract": "freightctl support-bundle -output <new zip> [-log-file ...] [-max-log-bytes] [-dsn-file] [-storage] writes a new owner-only zip: README.txt, system.json (build, Go, platform, binary schema version; database reachability, the first failing startup check named without database text, applied schema version, server version, clock difference; custody disk free and total bytes), logs/NN-<name> (the last max bytes of each regular log file as opened, from a whole line, every line redacted by internal/redact, lines over 1 MiB shortened, private key blocks dropped) and manifest.json (each entry's size and SHA-256, per-log offsets, line counts and redaction counts). internal/redact replaces secret-named values while keeping digest and identifier keys, Authorization/Cookie/Set-Cookie headers, bearer tokens, URL passwords, JSON Web Tokens, freightctl link secrets, PEM and OpenPGP private key blocks across lines, and email addresses, keeping JSON valid. The bundle is staged under a temporary name, sealed read-only, synced, then linked to its new name; an existing output is refused. It reads no tenant data.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16 at schema 150; a real custody directory; the real HTTPS API on loopback. No inference.",
+    "unit": "internal/redact: every rule with exact expected output, ordinary lines (digests, booleans, identifiers, prose such as 'basic checks' and 'bearer token was missing') untouched, private key blocks across lines dropped, and a mixed corpus where no planted secret survives and JSON lines stay valid JSON. TestSupportBundleRedactsLogsRecordsFactsAndNeverOverwrites: a log with planted secrets, a private key block and a 1 MiB line yields 7 kept lines, 2 dropped, 1 shortened, 2 secret fields, 1 private key and 1 email redacted; every entry matches its manifest digest; the bundle is owner-only; custody space is recorded; an existing output, a directory as a log and a 1 KiB tail are handled, and no staging file remains. Test fixtures that resemble secrets are assembled at run time, so the repository's Gitleaks scan holds no secret-shaped literal and needs no ignore entry.",
+    "integration": "TestSupportBundleDescribesTheDatabaseWithoutItsSecrets: the runtime reference is reachable and ready at the exact schema with a clock difference under 5 s; the administrator reference is refused by name at runtime_role, as serve would refuse it; an unreachable reference reports database; no reference reaches the bundle. TestSupportBundleCarriesRealServerLogsWithoutTheirSecrets: the real API's JSON request log after an authorized request, a refused wrong bearer token and a public request carrying a link secret is bundled with its request lines whole (statuses 200, 401, 404) and neither credential nor link secret anywhere in the zip.",
+    "red": "With the bundle writing raw lines, the unit test fails (no redactions, secrets present); restored.",
+    "build": "go vet for windows/amd64 and a linux/arm64 build of cmd/freightctl pass (build evidence only); the architecture test passes.",
+    "log": {
+      "sha256": "5a8b7bdeb65165b7e68014c4f27a08426c93234908d3b1818fbc5c5b24a21a79",
+      "bytes": 1235
+    }
+  },
+  "limits": "A secret written with no telling key or shape (a bare 64-hex credential in free text) cannot be told from a SHA-256 digest and is not redacted. No direct journald or Windows event log collection (export to a file first), no metrics snapshot and no signature on the bundle. Native Windows and Linux runs are owed by CI."
+}

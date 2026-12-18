@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F797](docs/qualification/evidence/F797-support-bundle.json)
+adds `support-bundle`: installation facts and the ends of named logs, with
+secrets and email addresses redacted, in a new owner-only zip.
+
 [F796](docs/qualification/evidence/F796-signup-attention.json)
 lists sign-up requests waiting for a decision in Attention.
 
