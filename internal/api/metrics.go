@@ -143,6 +143,15 @@ func (s *Server) serveMetrics(w http.ResponseWriter, r *http.Request) {
 				telemetry.Gauge{Name: "freightctl_custody_object_limit", Help: "Custody object ceiling; new bytes are refused at it.", Value: float64(custody.MaxObjects)},
 			)
 		}
+		// The filesystem under the custody root, as the operating system
+		// reports it: an alarm on falling free bytes warns before uploads are
+		// refused with storage_full. Omitted where the platform cannot say.
+		if free, size, err := s.Service.Disk.FilesystemSpace(); err == nil {
+			gauges = append(gauges,
+				telemetry.Gauge{Name: "freightctl_custody_filesystem_free_bytes", Help: "Bytes the custody filesystem still gives this service (after reserved blocks and quotas); uploads are refused with storage_full when it runs out.", Value: float64(free)},
+				telemetry.Gauge{Name: "freightctl_custody_filesystem_size_bytes", Help: "Total size of the filesystem holding the custody root.", Value: float64(size)},
+			)
+		}
 	} else {
 		gauges = append(gauges, up("custody_storage", false))
 	}

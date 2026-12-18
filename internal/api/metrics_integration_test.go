@@ -107,6 +107,8 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 		"freightctl_custody_object_limit 10000",
 		"freightctl_custody_stored_bytes ",
 		"freightctl_custody_objects ",
+		"freightctl_custody_filesystem_free_bytes ",
+		"freightctl_custody_filesystem_size_bytes ",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in:\n%s", want, out)

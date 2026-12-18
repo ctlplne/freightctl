@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F790",
+  "observed_at": "2026-12-18",
+  "base_candidate": "5e4be35",
+  "qualification_claim": false,
+  "scope": "O-MONITOR and the warning that F787 left open: the custody filesystem's free and total bytes are reported on the installation metrics endpoint, so an alarm fires before uploads are refused with storage_full.",
+  "first_failures": [
+    "F787 limit: the installation metrics reported freightctl's own custody usage and quota, but not the filesystem's free space. A disk filling from other causes, or reaching the filesystem limit before the configured quota, gave no warning until uploads were refused."
+  ],
+  "contract": "custody.Disk.FilesystemSpace reads statfs on the custody root (macOS, Linux and BSDs): free bytes available to this service, and the total size. Other platforms (Windows today) return ErrSpaceUnknown, and the gauges are omitted rather than guessed. /metrics, behind its scrape token, adds freightctl_custody_filesystem_free_bytes and freightctl_custody_filesystem_size_bytes. They stay out of every tenant's Attention list, because watching shared free space would reveal other tenants' upload volume. docs/storage-full.md gives an example Prometheus alert at 10% free.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16; real HTTPS. No inference.",
+    "journey": "TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers PASS. The authenticated scrape carries both filesystem gauges beside the existing custody figures, and still no tenant, partner, credential or path value.",
+    "log": {
+      "sha256": "2af417b569ee0edcb864095643edd26fc962a4ebcd755d5ef0d3157b231b13e2",
+      "bytes": 380
+    },
+    "unit": "TestFilesystemSpaceIsReportedAndBounded: the size is positive, the free figure lies between 0 and the size, and a disk opened without a path reports ErrSpaceUnknown instead of guessing.",
+    "affected": "The custody package compiles for Windows and Linux (compile checks only); go vet for the custody and API packages."
+  },
+  "limits": "Windows reports no free space yet. The figures are not shown against a really full filesystem in this record (F787 covers the refusal itself). No stock Prometheus scrape or alert evaluation is part of this record."
+}

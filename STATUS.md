@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F790](docs/qualification/evidence/F790-custody-free-space-gauges.json)
+reports the custody filesystem's free and total bytes on the installation
+metrics, so an alarm can warn before uploads are refused for a full disk.
+
 [F789](docs/qualification/evidence/F789-changed-host-key.json)
 names a changed SFTP host key (D188): a receiver presenting another key than
 the pinned one is recorded as receiver_host_key_changed, not as a network

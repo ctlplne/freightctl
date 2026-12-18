@@ -27,6 +27,28 @@ HTTPS, and `552` (exceeded storage allocation) over FTP.
 - Files already accepted are unaffected.
 - The database lives elsewhere and keeps working.
 
+## Warning before it fills
+
+The installation's Prometheus endpoint (`/metrics`, behind its scrape
+token) reports two figures:
+- `freightctl_custody_filesystem_free_bytes`: the bytes the custody
+  filesystem still gives this service, after reserved blocks and quotas;
+- `freightctl_custody_filesystem_size_bytes`: the filesystem's total size.
+
+Alert on the free bytes falling, so the warning comes before people see
+refused uploads. For example, alert when less than 10% remains:
+
+```yaml
+- alert: FreightctlCustodyFilesystemLow
+  expr: freightctl_custody_filesystem_free_bytes < 0.1 * freightctl_custody_filesystem_size_bytes
+  for: 10m
+```
+
+These are installation-wide figures, because every tenant shares the custody
+root. They are not in any tenant's Attention list: watching shared free space
+would reveal other tenants' upload volume. Platforms that cannot report free
+space (Windows today) omit both gauges rather than guess.
+
 ## What to do
 
 1. Free space on the custody filesystem, or grow it. Do not delete files
@@ -64,4 +86,4 @@ and the SFTP message, and check that no storage path leaks.
 Not shown yet:
 - A Linux run, which needs a small mounted filesystem in CI.
 - An FTPS or SFTP client on a full disk.
-- A warning before the disk fills.
+- Free-space gauges on Windows.
