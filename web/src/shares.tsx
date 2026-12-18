@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PartnerBrand } from "./branding";
 import { Api } from "./api";
 import { ApiError, type Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
@@ -185,12 +186,13 @@ export function ShareRecipient({ fragment }: { fragment: ShareFragment }) {
   }
   return (
     <main id="main" className="share-recipient">
+      <PartnerBrand tenant={fragment.tenant} partner={fragment.partner} />
       <h1>Download a shared file</h1>
       <p className="help">Someone sent you this link and a separate passcode. Enter the passcode to save the file. Each try that is accepted uses one of the link's downloads.</p>
       {error && <p role="alert">{error}</p>}
       <form aria-label="Download with passcode" onSubmit={(e) => { e.preventDefault(); void download(); }}>
         <label>Passcode<input value={passcode} onChange={(e) => setPasscode(e.target.value)} autoComplete="one-time-code" spellCheck={false} /></label>
-        <button type="submit" disabled={busy || !validPasscode(passcode.trim())}>Download</button>
+        <button type="submit" className="primary" disabled={busy || !validPasscode(passcode.trim())}>Download</button>
       </form>
       {admission && (
         <section aria-label="Download started" role="status">

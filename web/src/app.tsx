@@ -33,6 +33,8 @@ import {
 } from "./guests";
 import { parseInvitationFragment } from "./guest-types";
 import { BatchUpload } from "./batch-upload";
+import { BrandingSettings, brandingMessages } from "./branding";
+import { applyAccent, type Branding } from "./branding-types";
 import { GuestSignUp, GuestSignUpRequest, registrationMessages } from "./guest-registration";
 import { parseRegistrationFragment, parseRequestFragment } from "./guest-registration-types";
 import { FormSubmit, SecureForms, formMessages, formsAllowed } from "./forms";
@@ -99,6 +101,7 @@ const messages: Record<string, string> = {
   ...packageMessages,
   ...guestMessages,
   ...registrationMessages,
+  ...brandingMessages,
   ...formMessages,
   invalid_attention_horizon:
     "Choose a look-ahead of one hour to 90 days in whole seconds.",
@@ -215,6 +218,7 @@ function App() {
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [signingIn, setSigningIn] = useState(false);
+  const [brand, setBrand] = useState<Branding | null>(null);
   const [tab, setTab] = useState<
       | "receive"
       | "audit"
@@ -372,6 +376,22 @@ function App() {
       });
     return () => c.abort();
   }, []);
+  // The partner's sign: its name in the header and its accent on buttons.
+  useEffect(() => {
+    setBrand(null);
+    applyAccent(null);
+    if (!session) return;
+    const c = new AbortController();
+    api
+      .branding(c.signal)
+      .then((b) => {
+        if (c.signal.aborted) return;
+        setBrand(b);
+        applyAccent(b.accent);
+      })
+      .catch(() => undefined);
+    return () => c.abort();
+  }, [session]);
   useEffect(() => {
     if (error) alert.current?.focus();
   }, [error]);
@@ -795,6 +815,7 @@ function App() {
           freightctl
         </a>
         <span className="build-label">Self-hosted file exchange</span>
+        {session && brand && <span className="partner-label">{brand.display_name}</span>}
         {session && (
           <div className="top-account">
             <span className="connected">Connected</span>
@@ -1579,6 +1600,21 @@ function App() {
                 session={session}
                 refresh={refresh}
                 onError={reportError}
+              />
+            )}
+            {tab === "accounts" && session && (
+              <BrandingSettings
+                api={api}
+                session={session}
+                onError={reportError}
+                onNotice={(message) => {
+                  setError("");
+                  setNotice(message);
+                }}
+                onSaved={(b) => {
+                  setBrand(b);
+                  applyAccent(b.accent);
+                }}
               />
             )}
             {tab === "agents" &&

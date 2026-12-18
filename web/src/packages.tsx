@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PartnerBrand } from "./branding";
 import { Api } from "./api";
 import { ApiError, type Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
@@ -243,13 +244,14 @@ export function PackageRecipient({ fragment }: { fragment: PackageFragment }) {
   }
   return (
     <main id="main" className="share-recipient">
+      <PartnerBrand tenant={fragment.tenant} partner={fragment.partner} />
       <h1>Download a package</h1>
       <p className="help">Someone sent you this link and a separate passcode. Enter the passcode to see the files in this package. Each file you download uses one of its downloads.</p>
       {error && <p role="alert">{error}</p>}
       {!contents && (
         <form aria-label="Open package with passcode" onSubmit={(e) => { e.preventDefault(); void open(); }}>
           <label>Passcode<input value={passcode} onChange={(e) => setPasscode(e.target.value)} autoComplete="one-time-code" spellCheck={false} /></label>
-          <button type="submit" disabled={busy || !validPasscode(passcode.trim())}>Open package</button>
+          <button type="submit" className="primary" disabled={busy || !validPasscode(passcode.trim())}>Open package</button>
         </form>
       )}
       {contents && (

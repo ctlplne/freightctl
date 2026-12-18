@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F799](docs/qualification/evidence/F799-partner-branding.json)
+adds partner branding: a name, readable accent colour, welcome line and a
+redrawn PNG logo on every link page and the workspace.
+
 [F798](docs/qualification/evidence/F798-batch-upload.json)
 adds drag-and-drop and batch upload in the browser: each file is still its
 own verified, resumable upload.

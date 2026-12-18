@@ -809,7 +809,8 @@
         "docs/qualification/evidence/F784-share-from-file-row.json",
         "docs/qualification/evidence/F795-guest-sign-up.json",
         "docs/qualification/evidence/F796-signup-attention.json",
-        "docs/qualification/evidence/F798-batch-upload.json"
+        "docs/qualification/evidence/F798-batch-upload.json",
+        "docs/qualification/evidence/F799-partner-branding.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -900,7 +901,8 @@
         "F784: Files offers Share link on each file row (read and deliver), opening Share links with that exact file chosen; J04 uses it. Packages and guest invitations still take typed IDs.",
         "F795: self-service guest sign-up with inviter approval or decline (GOAL section 9) works end to end on real PostgreSQL, stock curl, the CLI and sandboxed Brave. Owed: email notice to the inviter, an Attention item for waiting requests, anti-automation for public forms, native Linux/Windows browser runs in CI, licensed comparison.",
         "F796: waiting sign-up requests are listed in Attention (guest_registration_requests) for their inviter and account managers. Still owed from F795: email notice, anti-automation, native Linux/Windows browser runs, licensed comparison.",
-        "F798: drag-and-drop and batch upload in the Files tab (each file its own durable upload, refused per file with reasons). Owed: interrupted-batch resume walk, native Linux/Windows browser runs, branded portals."
+        "F798: drag-and-drop and batch upload in the Files tab (each file its own durable upload, refused per file with reasons). Owed: interrupted-batch resume walk, native Linux/Windows browser runs, branded portals.",
+        "F799: branded portals: a partner's account manager sets a name, accessible accent, welcome line and traced PNG logo shown on every link page and the workspace. Owed: sign-in page branding, native Linux/Windows browser runs, licensed comparison."
       ]
     },
     {

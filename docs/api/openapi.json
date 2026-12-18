@@ -361,6 +361,92 @@
         "x-freightctl-pattern": "POST /v1/shared/{tenant}/{partner}/agent-enrollments/{enrollment}/claim"
       }
     },
+    "/v1/shared/{tenant}/{partner}/branding": {
+      "get": {
+        "operationId": "getSharedBranding",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "branding"
+        ],
+        "x-freightctl-contract": [
+          "branding.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/shared/{tenant}/{partner}/branding"
+      }
+    },
+    "/v1/shared/{tenant}/{partner}/branding/logo": {
+      "get": {
+        "operationId": "getSharedBrandingLogo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "branding"
+        ],
+        "x-freightctl-contract": [
+          "branding.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/shared/{tenant}/{partner}/branding/logo"
+      }
+    },
     "/v1/shared/{tenant}/{partner}/forms/{form}/submissions": {
       "post": {
         "description": "Secure form submission. The form link secret in the body is the authority; it records validated answers and one declared file.",
@@ -3167,6 +3253,90 @@
           "audit-history.openapi.json"
         ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/audit/history/search"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/branding": {
+      "get": {
+        "operationId": "getBranding",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "branding"
+        ],
+        "x-freightctl-contract": [
+          "branding.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/branding"
+      },
+      "post": {
+        "operationId": "postBranding",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "branding"
+        ],
+        "x-freightctl-contract": [
+          "branding.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/branding"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/browser-session": {
@@ -15624,6 +15794,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 340,
-  "x-freightctl-schema-routes": 123
+  "x-freightctl-route-count": 344,
+  "x-freightctl-schema-routes": 127
 }

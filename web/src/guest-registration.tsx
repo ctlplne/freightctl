@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PartnerBrand } from "./branding";
 import { Api } from "./api";
 import { ApiError, type Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
@@ -285,6 +286,7 @@ export function GuestSignUp({ fragment }: { fragment: RegistrationFragment }) {
   }
   return (
     <main id="main" className="share-recipient">
+      <PartnerBrand tenant={fragment.tenant} partner={fragment.partner} />
       <h1>Ask for guest access</h1>
       {form && !claim && (
         <p className="help">
@@ -299,7 +301,7 @@ export function GuestSignUp({ fragment }: { fragment: RegistrationFragment }) {
           <label>Organization (optional)<input value={organization} onChange={(e) => setOrganization(e.target.value)} autoComplete="organization" maxLength={128} /></label>
           <label>Why you need access (optional)<textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={4} maxLength={2000} /></label>
           <p className="help">The person who shared this form will see these details and may contact you to check who you are.</p>
-          <button type="submit" disabled={busy || !valid}>Send request</button>
+          <button type="submit" className="primary" disabled={busy || !valid}>Send request</button>
         </form>
       )}
       {claim && claim.claim && (
@@ -365,6 +367,7 @@ export function GuestSignUpRequest({ fragment }: { fragment: RequestFragment }) 
             : "Your request was approved, but its passcode can no longer be used (it expired, was locked after wrong tries, or was replaced). Ask the person who approved you to send a new invitation.";
   return (
     <main id="main" className="share-recipient">
+      <PartnerBrand tenant={fragment.tenant} partner={fragment.partner} />
       <h1>Your guest access request</h1>
       {error && <p role="alert">{error}</p>}
       {status && <p role="status">{words}</p>}

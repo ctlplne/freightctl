@@ -1,0 +1,302 @@
+{
+  "components": {
+    "parameters": {
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal. 400 invalid_branding (name, colour format, message, or a logo that is not a 16 to 512 pixel PNG of at most 64 KiB) or branding_contrast_too_low; 401 unauthorized; 403 permission_denied (setting needs admin and accounts_manage at the partner root); 404 branding_not_set; 409 revision_conflict; 503 share_capacity_busy (public routes; retry after Retry-After)."
+      }
+    },
+    "schemas": {
+      "Branding": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "type": "string"
+          },
+          "changed_at": {
+            "type": "string"
+          },
+          "changed_by": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "logo_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "display_name",
+          "accent",
+          "message",
+          "logo_sha256",
+          "revision",
+          "changed_by",
+          "changed_at"
+        ],
+        "type": "object"
+      },
+      "BrandingRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": "integer"
+          },
+          "keep_logo": {
+            "type": "boolean"
+          },
+          "logo_png_base64": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "display_name",
+          "accent",
+          "message",
+          "logo_png_base64",
+          "keep_logo"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "PublicBranding": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "logo_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name",
+          "accent",
+          "message",
+          "logo_sha256"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. A partner's branding: a display name (1 to 64 characters), an accent colour (#rrggbb on which white text reaches the WCAG 2.2 AA contrast of 4.5:1), a welcome message (up to 500 characters) and an optional logo. The partner's account manager sets it with the current revision as expected_revision (0 when none is set); a lost reply's retry meets a newer revision (409 revision_conflict) and reading the branding shows whether it landed. A logo is a PNG of at most 64 KiB and 16 to 512 pixels a side; it is decoded and re-encoded so only plain pixels are stored, and keep_logo keeps the current one. Link pages read the branding and logo without signing in, because a sign on the door is meant to be seen; the logo is served as image/png with nosniff and a sandbox policy.",
+    "title": "freightctl partner branding",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/shared/{tenant}/{partner}/branding": {
+      "get": {
+        "operationId": "getPublicBranding",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicBranding"
+                }
+              }
+            },
+            "description": "The name, accent, message and logo digest a link page shows"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Any link page of the partner: its branding"
+      }
+    },
+    "/v1/shared/{tenant}/{partner}/branding/logo": {
+      "get": {
+        "operationId": "getPublicBrandingLogo",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "contentEncoding": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The re-encoded PNG, with an ETag of its SHA-256"
+          },
+          "304": {
+            "description": "If-None-Match named the current logo"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Any link page of the partner: its logo"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/branding": {
+      "get": {
+        "operationId": "getBranding",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Branding"
+                }
+              }
+            },
+            "description": "The current branding with its revision"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Any signed-in account: the partner's current branding"
+      },
+      "post": {
+        "operationId": "setBranding",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Branding"
+                }
+              }
+            },
+            "description": "Saved as the next revision"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account manager: replace the branding if expected_revision is current"
+      }
+    }
+  }
+}

@@ -26,13 +26,14 @@ Each operation carries:
     `/healthz`, `/readyz`, the two [share-link](shares.md) recipient routes,
     the three [guest-package](packages.md) recipient routes, the
     [guest invitation](guests.md) redemption route, the three
-    [secure form](forms.md) submitter routes and the three
-    [guest sign-up](guest-sign-up.md) routes. Their link secret or claim is
-    their only authority.
+    [secure form](forms.md) submitter routes, the three
+    [guest sign-up](guest-sign-up.md) routes and the two
+    [partner branding](branding.md) reads, which show only the partner's
+    sign. A link secret or claim is the only authority for the others.
 - **`x-freightctl-contract`**: the detailed contract (`docs/api/*.openapi.json`)
-  that publishes the request and response schemas. 123 routes have one today.
+  that publishes the request and response schemas. 127 routes have one today.
   Some contracts are bound to the Go types by their own tests (shares, guest
-  packages, guest accounts, guest sign-up, secure forms, MFA,
+  packages, guest accounts, guest sign-up, partner branding, secure forms, MFA,
   retention, namespace properties and receipts, record projections); the
   index test checks every contract's routes, not the others' bodies. `null` means the bodies are not yet
   published as a schema; the route still exists and still enforces

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PartnerBrand } from "./branding";
 import { Api } from "./api";
 import { ApiError, type Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
@@ -324,13 +325,14 @@ export function InvitationRedeem({ fragment }: { fragment: InvitationFragment })
   }
   return (
     <main id="main" className="share-recipient">
+      <PartnerBrand tenant={fragment.tenant} partner={fragment.partner} />
       <h1>Accept a guest invitation</h1>
       <p className="help">Someone invited you to exchange files with them. Enter the passcode they sent you separately. You will get your own credential, a small file that works like a password. It is shown only once.</p>
       {error && <p role="alert">{error}</p>}
       {!credential && (
         <form aria-label="Accept invitation with passcode" onSubmit={(e) => { e.preventDefault(); void redeem(); }}>
           <label>Passcode<input value={passcode} onChange={(e) => setPasscode(e.target.value)} autoComplete="one-time-code" spellCheck={false} /></label>
-          <button type="submit" disabled={busy || !validPasscode(passcode.trim())}>Accept invitation</button>
+          <button type="submit" className="primary" disabled={busy || !validPasscode(passcode.trim())}>Accept invitation</button>
         </form>
       )}
       {credential && (

@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "F799",
+  "observed_at": "2026-12-18",
+  "base_candidate": "7f1be42",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 9 'branded portals' (H-PORTAL): a partner's name, accent colour, welcome line and logo on its link pages and workspace, set safely by its account manager.",
+  "first_failures": [
+    "freightctl had no branding: every partner's link pages looked the same, so a recipient could not see whose door they were at.",
+    "The first branding API refused every POST: ordinary control input caps bodies at 32 KiB, below a logo's size. Branding now has its own strict decoder (one object, no duplicate or unknown keys, valid UTF-8) bounded at 128 KiB, proven with a near-64 KiB logo.",
+    "The first browser walk showed the sign but not the accent: the public pages' main actions were not primary buttons. Download, Open package, Accept invitation, Send and Send request are primary now."
+  ],
+  "contract": "Migration 151 adds partner_branding (display name of 1 to 64 characters, lower-case #rrggbb accent, message up to 500 characters, optional logo and its SHA-256, revision) under forced row-level security: readable in the partner's scope, writable only by an account manager with an exact PartnerBrandingChanged event that carries the logo's digest but never the picture, one revision at a time, never deleted. The accent must give white text a WCAG contrast of at least 4.5:1. Changes name the expected revision, so a lost reply's retry is refused rather than repeated. Logos must be PNG, at most 64 KiB and 16 to 512 pixels a side, checked before decoding; internal/branding decodes and re-encodes them so only plain pixels are stored, for the API and CLI alike. Link pages read the branding and logo with no session; the logo is served as image/png with nosniff, a sandbox content security policy, an ETag of its digest and 304 revalidation. The browser shows the sign on every link page and the workspace header and applies the accent to primary buttons through CSS custom properties set from script under style-src 'self'.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16 (fresh databases and the task's development database at schema 151); the real HTTPS API serving the embedded UI; sandboxed Brave 159.0.8154.107 through Playwright. No inference.",
+    "store": "TestPartnerBrandingRevisionsReadersAndDatabaseRefusals PASS: ten one-defect invalid inputs (including two low-contrast colours) refused; a reader refused; revisions 1 to 3 setting, keeping and removing the logo; public reads with only tenant and partner; another tenant sees nothing; raw SQL changes without exact event proof, with a logo digest that is not its own, by a reader, deleting, and with an event naming another revision are all refused; no event holds the picture.",
+    "https": "TestPartnerBrandingOverHTTPSNormalizesLogosAndServesThemSafely PASS: a PNG hiding a tEXt chunk is stored and served as the same 64x64 picture without the chunk; a GIF, 8 and 600 pixels, a 400x400 random PNG over 64 KiB, bad base64, an unknown field and a pale accent are refused by name; a 100x100 random PNG near 64 KiB fits; a reader is refused, a stale revision conflicts; the public logo carries image/png, nosniff, the sandbox policy and its ETag, and revalidates with 304; removing the logo stops it being served.",
+    "cli": "TestBrandingCLISetsTracesKeepsAndRefuses PASS: the CLI stores byte for byte the picture the API's tracing makes, keeps it on the next revision, and refuses a reader, a GIF, a pale accent and a stale revision.",
+    "browser": "TestPartnerBrandingNativeBrowserSetsShowsAndRemovesTheSign PASS: the page refuses to save a pale accent, saves the manager's branding with a PNG logo, and the workspace's primary button turns rgb(122, 31, 92); a stranger's sign-up page shows the sign with a 64-pixel logo served as image/png and its Send request button in the accent; removing the logo takes it off; three axe checks pass and the database's branding history matches the screens.",
+    "red": "With the API storing uploaded logos as is, the HTTPS test fails (a refused logo answered 200); restored.",
+    "affected": "The share, package, guest invitation, secure form, guest sign-up, J04 and batch upload browser walks pass with the brand header and primary actions; all 363 frontend tests pass (3 new), typecheck is clean and the bundle verifies; the route index lists 344 routes, 127 with schemas.",
+    "log": {
+      "sha256": "19a33a72c50afab7fce119e71f6001e3ac2ed199c120592906fc6de4b7c684bb",
+      "bytes": 5658
+    }
+  },
+  "limits": "The sign-in page is not branded (it does not know the partner until one is typed); no dark-mode accent; PNG logos only; native Linux and Windows browser runs are owed by CI; no licensed comparison with a competitor's branded portal."
+}

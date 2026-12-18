@@ -312,13 +312,15 @@ nav button[aria-current="page"] {
 .heading .eyebrow {
   margin-bottom: 7px;
 }
+/* A partner's accent (partner branding) replaces the default green; the
+   server only accepts accents that keep white text at 4.5:1 or better. */
 .primary {
-  background: #176249;
+  background: var(--accent, #176249);
   color: white;
-  border-color: #176249;
+  border-color: var(--accent, #176249);
 }
 .primary:hover:not(:disabled) {
-  background: #104a37;
+  background: var(--accent-hover, #104a37);
 }
 .secondary {
   background: white;
@@ -1025,4 +1027,32 @@ section[aria-label="Share links"] {
 }
 .batch-upload progress {
   width: 8rem;
+}
+
+/* Partner branding: the sign at the top of link pages and in the header. */
+.partner-brand {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin: 0 0 1rem;
+}
+.partner-brand img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+.partner-name {
+  font-weight: 600;
+  margin: 0;
+}
+.partner-label {
+  font-weight: 600;
+  margin-left: 0.75rem;
+}
+.branding-sample {
+  display: inline-block;
+  background: var(--accent, #176249);
+  color: white;
+  border-radius: 4px;
+  padding: 0.15rem 0.6rem;
 }

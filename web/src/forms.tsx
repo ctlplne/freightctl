@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PartnerBrand } from "./branding";
 import { Api } from "./api";
 import { ApiError, type Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
@@ -340,6 +341,7 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
   if (done)
     return (
       <main id="main" className="share-recipient">
+        <PartnerBrand tenant={fragment.tenant} partner={fragment.partner} />
         <h1>Sent</h1>
         <section aria-label="Your submission receipt">
           <p role="status">Your answers and file arrived. Submission number {done.ordinal}.</p>
@@ -350,6 +352,7 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
     );
   return (
     <main id="main" className="share-recipient">
+      <PartnerBrand tenant={fragment.tenant} partner={fragment.partner} />
       <h1>{form ? form.title : "Secure form"}</h1>
       {error && <p role="alert">{error}</p>}
       {form && (
@@ -397,7 +400,7 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
             {phase === "hashing" && file && <p role="status">Checking your file: {bytes(hashed)} of {bytes(file.size)}.</p>}
             {phase === "sending" && <p role="status">Sending your answers.</p>}
             {phase === "uploading" && <p role="status">Sending your file.</p>}
-            <button type="submit" disabled={phase !== "" || !file}>Send</button>
+            <button type="submit" className="primary" disabled={phase !== "" || !file}>Send</button>
           </form>
         </>
       )}

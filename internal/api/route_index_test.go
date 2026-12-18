@@ -84,6 +84,8 @@ func routeArea(path string) string {
 		return "guest-registrations"
 	case strings.Contains(path, "/partners/{partner}/guest-registration"):
 		return "guest-registrations"
+	case strings.HasPrefix(path, "/v1/shared/") && strings.Contains(path, "/branding"):
+		return "branding"
 	case strings.Contains(path, "/partners/{partner}/guest-delegations"):
 		return "guests"
 	case strings.HasPrefix(path, "/v1/shared/"):

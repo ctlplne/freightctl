@@ -26,6 +26,7 @@ import { asAttention } from "./attention-types";
 import { asMFAEnrollment, asMFAResult, asMFAStatus, validMFACode, type MFAEnrollment, type MFAResult, type MFAStatus } from "./mfa-types";
 import { asForm, asFormIssue, asFormList, asFormResult, asFormSubmissionPage, asFormSubmissionResult, asFormWorkflowChoice, asPublicForm, asSubmission, asSubmissionReceipt, maxBrowserFormBytes, validFormFileName, validFormInput, type Form, type FormFragment, type FormInput, type FormIssue, type FormResult, type FormSubmissionPage, type FormSubmissionResult, type FormWorkflowChoice, type PublicForm, type Submission, type SubmissionReceipt } from "./form-types";
 import { asDelegationList, asDelegationResult, asGuest, asGuestCredential, asGuestIssue, asGuestOverview, asGuestResult, validDelegationInput, validGuestInput, type GuestCredential, type GuestDelegation, type GuestDelegationInput, type GuestInput, type GuestIssue, type GuestOverview, type InvitationFragment } from "./guest-types";
+import { asBranding, asPublicBranding, validBrandingInput, type Branding, type BrandingInput, type PublicBranding } from "./branding-types";
 import {
   asPublicRegistrationForm,
   asRegistrationApproval,
@@ -348,6 +349,22 @@ export class Api {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ secret: f.secret, passcode }),
     }, (v) => asGuestCredential(v, f));
+  }
+  // Partner branding. Saving names the revision it replaces, so a lost
+  // reply's retry is refused instead of applied twice.
+  async branding(signal?: AbortSignal): Promise<Branding> {
+    return this.request(`${this.prefix}/branding`, { method: "GET", ...(signal ? { signal } : {}) }, asBranding);
+  }
+  async setBranding(input: BrandingInput, expectedRevision: number, logo: { base64: string } | "keep" | "remove"): Promise<Branding> {
+    if (!validBrandingInput(input) || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw new ApiError("invalid_branding", 400);
+    const body: Record<string, unknown> = { expected_revision: expectedRevision, display_name: input.display_name, accent: input.accent, message: input.message, keep_logo: logo === "keep" };
+    if (typeof logo === "object") body.logo_png_base64 = logo.base64;
+    return this.request(`${this.prefix}/branding`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, asBranding);
+  }
+  // Any link page: the partner's sign, with no session.
+  async publicBranding(tenant: string, partner: string, signal?: AbortSignal): Promise<PublicBranding> {
+    if (!uuid(tenant) || !uuid(partner)) throw new ApiError("branding_not_set", 404);
+    return this.request(`/v1/shared/${tenant}/${partner}/branding`, { method: "GET", ...(signal ? { signal } : {}) }, asPublicBranding);
   }
   // Guest sign-up, inviter and account manager side. Keys come from the
   // caller, the exact input and a nonce, so a double click replays.
