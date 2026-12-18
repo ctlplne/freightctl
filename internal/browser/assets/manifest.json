@@ -19,7 +19,7 @@
     },
     {
       "path": "web/src/account-bulk.tsx",
-      "sha256": "ca2d6947747325f5b1073470f89dad07aad4d76dbf8193d0459f4042b216fb79"
+      "sha256": "57adff2565cd3b27325df587d5f9a988e7bc5b0b7ff67ff067489b9ca5fbf93c"
     },
     {
       "path": "web/src/account-group-types.ts",
@@ -542,8 +542,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "4deca58c89f61c7e3c9a8a95a3b43447c36363ce160af267483a438bc579c18c",
-      "size": 1299648
+      "sha256": "c185631f5470979e3e26f0f8bd6511efeb372a089d96ef6c2df5360206d1bbe7",
+      "size": 1301036
     },
     {
       "name": "app.js.LEGAL.txt",

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F815",
+  "observed_at": "2026-12-18",
+  "base_candidate": "e28a962",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 16 'bulk actions' and section 9 'account expiry' (H-TEMP): giving several accounts one expiry date at once in the browser, as when a partner's contract is renewed.",
+  "first_failures": [
+    "After F814 the selected accounts could only be revoked; extending or clearing expiry still meant opening each account's review."
+  ],
+  "contract": "Set expiry\u2026 for the selected accounts takes a date, sent as the end of that day in UTC, or No expiry. Each account is the ordinary update command with its own current label, folder and permissions, the new expiry, and the revision the list showed, under its own key. The answer must show the chosen expiry, refusals are reported per account, and a summary is announced.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16; the real HTTPS API serving the embedded UI; sandboxed Brave 159.0.8154.107. No inference.",
+    "browser": "TestBulkRevokeNativeBrowserRevokesOnlyTheChosenAccounts PASS with a new expiry phase: the staying account is given the date 30 days ahead ('Expiry: 1 of 1 done.') before two others are revoked, and PostgreSQL shows its expires_at at exactly 23:59:59 UTC on that date. The template and group walks pass.",
+    "red": "With the start of the chosen day stored instead of its end, the PostgreSQL check found 00:00:00 UTC and the test failed; restored.",
+    "affected": "380 frontend tests pass, typecheck is clean and the bundle verifies.",
+    "log": {
+      "sha256": "b2aab833b453eb899dd747176fc97254c2483815c47a5765b5d647fcbcb1ce8d",
+      "bytes": 1547
+    }
+  },
+  "limits": "One date for all selected accounts, at the end of that day in UTC; no bulk permission change. One page of 50 accounts. Native Linux and Windows browser runs are owed."
+}

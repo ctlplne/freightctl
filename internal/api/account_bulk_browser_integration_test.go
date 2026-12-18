@@ -75,9 +75,10 @@ func TestBulkRevokeNativeBrowserRevokesOnlyTheChosenAccounts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	expiryDate := time.Now().UTC().AddDate(0, 0, 30).Format("2006-01-02")
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
-		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "result": result})
+		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "result": result, "expiry_date": expiryDate})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -96,12 +97,13 @@ func TestBulkRevokeNativeBrowserRevokesOnlyTheChosenAccounts(t *testing.T) {
 		Browser  string `json:"browser"`
 		Node     string `json:"node"`
 		Own      bool   `json:"own_unselectable"`
+		Expiry   bool   `json:"expiry_set"`
 		Revoked  int    `json:"revoked"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Own || observed.Revoked != 2 || observed.Axe != 1 || observed.External != 0 {
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Own || !observed.Expiry || observed.Revoked != 2 || observed.Axe != 1 || observed.External != 0 {
 		t.Fatalf("native bulk revoke proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	tx, err := service.DB.Begin(ctx, scope)
@@ -115,6 +117,10 @@ func TestBulkRevokeNativeBrowserRevokesOnlyTheChosenAccounts(t *testing.T) {
 			t.Fatalf("%s revoked=%v, want %v: %v", label, revoked, want, err)
 		}
 	}
-	t.Logf("sandboxed %s, Node %s: two of three accounts were revoked in one confirmed action and the signed-in manager could not select itself; %d axe check",
+	var expires time.Time
+	if err = tx.Tx.QueryRow(ctx, `SELECT expires_at FROM credentials WHERE actor_id=$1`, ids["Staying"]).Scan(&expires); err != nil || expires.UTC().Format(time.RFC3339) != expiryDate+"T23:59:59Z" {
+		t.Fatalf("the staying account's expiry %s, want the end of %s: %v", expires, expiryDate, err)
+	}
+	t.Logf("sandboxed %s, Node %s: one account was given an expiry and two of three accounts were revoked in one confirmed action and the signed-in manager could not select itself; %d axe check",
 		observed.Browser, observed.Node, observed.Axe)
 }

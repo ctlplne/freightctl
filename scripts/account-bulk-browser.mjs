@@ -21,7 +21,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, own_unselectable: false, revoked: 0, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, own_unselectable: false, expiry_set: false, revoked: 0, accessibility: 0, external_requests: 0 };
 
 let browser;
 try {
@@ -58,6 +58,16 @@ try {
   await table.getByLabel("Select Leaving One", { exact: true }).waitFor();
   assert.equal(await table.getByLabel("Select Bulk manager", { exact: true }).count(), 0, "the signed-in account could be selected for revocation");
   summary.own_unselectable = true;
+
+  summary.phase = "expiry";
+  await table.getByLabel("Select Staying", { exact: true }).check();
+  const one = page.getByRole("region", { name: "Selected accounts" });
+  await one.getByRole("button", { name: "Set expiry…" }).click();
+  const expiry = one.getByRole("form", { name: "Set expiry for 1 account" });
+  await expiry.getByLabel("Expires on").fill(config.expiry_date);
+  await expiry.getByRole("button", { name: "Set expiry for 1 account" }).click();
+  await page.getByText("Expiry: 1 of 1 done.").waitFor();
+  summary.expiry_set = true;
 
   summary.phase = "revoke";
   await table.getByLabel("Select Leaving One", { exact: true }).check();

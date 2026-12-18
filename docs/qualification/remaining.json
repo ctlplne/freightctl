@@ -824,7 +824,8 @@
         "docs/qualification/evidence/F811-config-groups.json",
         "docs/qualification/evidence/F812-template-groups.json",
         "docs/qualification/evidence/F813-sftp-login-names.json",
-        "docs/qualification/evidence/F814-bulk-revoke.json"
+        "docs/qualification/evidence/F814-bulk-revoke.json",
+        "docs/qualification/evidence/F815-bulk-expiry.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -930,7 +931,8 @@
         "F811: declarative partner configuration declares account groups and the group each folder names; groups are planned before folders and a new folder's declared group is set in a second revision-bound change. Owed: lookup by label, native Linux/Windows runs.",
         "F812 (migration 154): account templates name an account group; every account made from one, singly or by import, joins it in the same transaction, and a retired group stops the template. Owed: several groups per template, native Linux/Windows browser runs.",
         "F813: SFTP login names are listed and set once by account managers over HTTPS, the CLI and the browser (J07 alias management). Owed: native Linux/Windows browser runs.",
-        "F814: the Accounts tab revokes several accounts in one confirmed action, each bound to the revision the list showed, never the signed-in account. Owed: bulk permission and expiry changes, native Linux/Windows browser runs."
+        "F814: the Accounts tab revokes several accounts in one confirmed action, each bound to the revision the list showed, never the signed-in account. Owed: bulk permission and expiry changes, native Linux/Windows browser runs.",
+        "F815: the Accounts tab gives several accounts one expiry date (or none) in one action, each an ordinary update with its own policy at its listed revision. Owed: bulk permission changes, native Linux/Windows browser runs."
       ]
     },
     {
