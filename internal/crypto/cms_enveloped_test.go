@@ -100,21 +100,57 @@ func TestOpenCMSEnvelopedDecryptsForThisStationOnly(t *testing.T) {
 				t.Fatalf("suite %d segmented=%v: %v (%d octets)", suite, segmented, err, len(got))
 			}
 			otherSuite := map[int]int{3: 4, 4: 3, 5: 6, 6: 5}[suite]
-			lastBlock := bytes.Clone(wire)
+			_, size, newBlock := oftpContentCipher(suite)
+			cbc, _ := newBlock(make([]byte, size))
+			bs := cbc.BlockSize()
+			// The content fills whole blocks, so the last plaintext block is
+			// all padding, and CBC makes it D(C[n]) XOR C[n-1]. last is the
+			// index of C[n-1]'s last octet: in DER the ciphertext ends the
+			// file; segmented, the file ends with the last bs-octet part
+			// (04 bs C[n]) and five end-of-contents.
+			last := len(wire) - 1 - bs
 			if segmented {
-				lastBlock[len(lastBlock)-10] ^= 1 // inside the last ciphertext block
-			} else {
-				lastBlock[len(lastBlock)-1] ^= 1
+				end := len(wire) - 10
+				if !bytes.Equal(wire[end:], make([]byte, 10)) || wire[end-bs-2] != 0x04 || int(wire[end-bs-1]) != bs {
+					t.Fatalf("suite %d: unexpected segmented layout", suite)
+				}
+				last = end - bs - 3
 			}
-			for name, wire := range map[string][]byte{
+			// Flipping the low bit of C[n-1]'s last octet flips the low bit
+			// of the padding length p. p^1 is never valid PKCS#7 padding:
+			// 0 or bs+1 is out of range, and otherwise the octet before it
+			// still says p. So this damage is refused every time. (A flip
+			// inside C[n] itself makes the last block random, which ends in
+			// valid padding about one time in 256: no CBC reader can refuse
+			// that reliably.)
+			padding := bytes.Clone(wire)
+			padding[last] ^= 1
+			refusals := map[string][]byte{
 				"another station's file": envelopedFile(t, other, content, suite, segmented),
 				"trailing octets":        append(bytes.Clone(wire), 0),
-				"damaged last block":     lastBlock,
+				"damaged padding":        padding,
 				"truncated":              wire[:len(wire)-20],
-			} {
+			}
+			if segmented {
+				closing := bytes.Clone(wire)
+				closing[len(closing)-10] ^= 1 // the first end-of-contents
+				refusals["damaged end-of-contents"] = closing
+			}
+			for name, wire := range refusals {
 				if _, err := openEnveloped(wire, suite, station); !errors.Is(err, ErrCMSEnveloped) {
 					t.Fatalf("suite %d segmented=%v %s: %v", suite, segmented, name, err)
 				}
+			}
+			// CBC carries no checksum. A flip in an earlier block garbles
+			// that block and flips one bit of the next, the padding stays
+			// valid, and the reader cannot notice: encryption keeps a file
+			// private but does not prove it unchanged. TLS protects the
+			// octets on the way, signed files and the signed EERP's hash of
+			// the envelope prove them end to end (docs/oftp2-receive.md).
+			middle := bytes.Clone(wire)
+			middle[last-4*bs] ^= 1
+			if got, err := openEnveloped(middle, suite, station); err != nil || len(got) != len(content) || bytes.Equal(got, content) {
+				t.Fatalf("suite %d segmented=%v: a changed middle block gave %v (%d octets, unchanged %v)", suite, segmented, err, len(got), bytes.Equal(got, content))
 			}
 			if _, err := openEnveloped(wire, otherSuite, station); !errors.Is(err, ErrCMSEnveloped) {
 				t.Fatal("the content cipher of another suite was accepted")

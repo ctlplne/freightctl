@@ -1353,7 +1353,8 @@
         "docs/qualification/evidence/F768-ci-oftp2-as4-peer-runs.json",
         "docs/qualification/evidence/F770-pesit-acknowledgement-stock-waarp.json",
         "docs/qualification/evidence/F771-pesit-delivery-acknowledgements.json",
-        "docs/qualification/evidence/F775-pesit-acknowledgements-browser.json"
+        "docs/qualification/evidence/F775-pesit-acknowledgements-browser.json",
+        "docs/qualification/evidence/F778-cbc-damage-claims.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1618,7 +1619,8 @@
         "F768: native Linux CI (x86_64 and arm64) ran the stock mendelson OFTP2 receive and delivery journeys and the stock Holodeck AS4 receive and delivery journeys green at 163ea79.",
         "F770: freightctl's PeSIT server records partners' messages; stock Waarp Gateway's end-to-end acknowledgement of a file freightctl sent arrives with freightctl's transfer number and file name and is recorded before ACK(MSG) 0.",
         "F771: delivery-acknowledgements lists a PeSIT delivery's end-to-end acknowledgements by its transfer number and file name; proven with stock Waarp in the delivery journey.",
-        "F775: the API and the browser's outbound delivery view show a PeSIT delivery's end-to-end acknowledgements as the partner's own words; proven with stock Waarp in the delivery journey."
+        "F775: the API and the browser's outbound delivery view show a PeSIT delivery's end-to-end acknowledgements as the partner's own words; proven with stock Waarp in the delivery journey.",
+        "F778 (CI triage of 7cabb4b bounded-fuzz): the CMS EnvelopedData test no longer depends on chance (a flip inside the last CBC block passes padding about 1 time in 256); padding damage is refused deterministically, and the docs no longer claim encrypted-only OFTP2 files reveal damage: CBC has no checksum, so TLS, the signed EERP hash and signed-and-encrypted files carry integrity."
       ],
       "current_item": {
         "id": "F425",

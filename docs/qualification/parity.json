@@ -2935,7 +2935,8 @@
         "docs/qualification/evidence/F755-oftp2-send-records.json",
         "docs/qualification/evidence/F758-oftp2-clearing-centre-routing.json",
         "docs/qualification/evidence/F759-oftp2-nerp-to-stock-sender.json",
-        "docs/qualification/evidence/F768-ci-oftp2-as4-peer-runs.json"
+        "docs/qualification/evidence/F768-ci-oftp2-as4-peer-runs.json",
+        "docs/qualification/evidence/F778-cbc-damage-claims.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison",

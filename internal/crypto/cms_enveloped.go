@@ -136,6 +136,13 @@ func (c *cmsEnveloped) finish() error {
 // encipherment; the key must belong to it. The reader reports io.EOF only
 // after valid padding and a properly closed envelope, so a caller publishes
 // nothing that did not decrypt cleanly.
+//
+// Decrypting cleanly is not integrity: CBC has no checksum. A changed
+// middle block decrypts to other bytes without an error, and a changed
+// last block still ends in valid padding about one time in 256. Integrity
+// comes from the transport (TLS), from a signature inside the envelope
+// (OpenCMSSigned) or from the sender comparing the signed EERP's hash of
+// the envelope.
 func OpenCMSEnveloped(r io.Reader, suite int, certificate, pkcs8 []byte, pin string, now time.Time) (io.Reader, error) {
 	cipherOID, keySize, newBlock := oftpContentCipher(suite)
 	station, public := parseAS2Leaf(certificate, pin, x509.KeyUsageKeyEncipherment, now)

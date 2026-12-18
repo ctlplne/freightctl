@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F778",
+  "observed_at": "2026-12-18",
+  "base_candidate": "7cabb4b",
+  "qualification_claim": false,
+  "scope": "P-OFTP2-RECEIVE encrypted files: what checking CMS EnvelopedData (CBC) padding can and cannot detect, stated in the docs and asserted by a deterministic unit test.",
+  "first_failures": [
+    "CI run 50190307605 (7cabb4b, bounded-fuzz job, native x86_64): TestOpenCMSEnvelopedDecryptsForThisStationOnly failed with 'suite 5 segmented=false damaged last block: <nil>'. bounded-fuzz had passed on the 11 previous main commits; F777 did not touch CMS code.",
+    "Cause: the test flipped a bit inside the last ciphertext block C[n]. The decrypted last block is then random and ends in valid PKCS#7 padding about 1 time in 256, so the reader correctly reports no padding error. A throwaway measurement (not committed) accepted 8 of 2000 AES-256 and 5 of 2000 3DES last-block flips. Four such DER cases per run made the old test fail about 1.5% of the time on any commit. Its segmented case flipped the first end-of-contents octet, not ciphertext as its comment said.",
+    "docs/oftp2-receive.md claimed every damaged encrypted file gets EFNA 99. CBC has no checksum: a changed middle block always decrypts without an error, so that claim was wrong for encrypted-only files. Signed and layered files were not affected: their signature check refuses any change."
+  ],
+  "contract": "No product behavior changed. OpenCMSEnveloped still holds back the last block and refuses invalid PKCS#7 padding, trailing octets, truncation, another recipient, another suite's cipher and any broken closing structure with ErrCMSEnveloped (EFNA 99). The test now damages C[n-1]'s last octet, which flips the low bit of the padding length p; p^1 is never valid padding (0 or bs+1 is out of range, otherwise the octet before still reads p), so the refusal is asserted deterministically for suites 03-06 in DER and segmented BER. The segmented layout is asserted before damaging, and a separate case damages an end-of-contents octet. A new assertion pins the CBC limit: a flip four blocks earlier decrypts without an error to different bytes of the same length. Docs and the code comment now say integrity comes from TLS in transit, from the signed EERP's suite hash of the envelope as received (the sender compares), and from signed-and-encrypted files whose CMS signature refuses any change.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64). No PostgreSQL, containers or inference needed.",
+    "journey": "Unit-level correction; the encrypted-file journey (F738, stock mendelson) is unchanged and not rerun. Red: the measured acceptance rate above shows why the old assertion could not hold for any CBC reader.",
+    "log": {
+      "sha256": "6c188f0a3dc1a368762fbd79602993860f15ac8c758ab58f5a8069f93b2bd00f",
+      "bytes": 1404
+    },
+    "unit": "TestOpenCMSEnvelopedDecryptsForThisStationOnly PASS 20 of 20 runs (160 padding-damage cases, 80 end-of-contents cases, 160 middle-block cases); internal/crypto and architecture suites PASS.",
+    "affected": "go vet ./internal/crypto; python3 scripts/check-records.py and scripts/test-records.py."
+  },
+  "limits": "Encrypted-only OFTP2 files remain without file-level integrity by design of CMS EnvelopedData with CBC (RFC 5024 leaves signing to the agreement); freightctl does not invent a check the sender did not provide. AES-GCM or other authenticated content encryption is not offered by the OFTP2 suites 03-06. The AS2 receive test that changes CBC ciphertext stays deterministic because AS2 verifies the inner signature after decrypting (both failures give 403)."
+}

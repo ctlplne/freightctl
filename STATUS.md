@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F778](docs/qualification/evidence/F778-cbc-damage-claims.json)
+corrects what decrypting an OFTP2 file can prove: padding catches some damage,
+not all, so integrity comes from TLS, signed EERPs and signed files; the
+chance-dependent test that failed CI is now deterministic.
+
 [F777](docs/qualification/evidence/F777-msgraph-upload-resume.json)
 resumes an interrupted OneDrive/SharePoint upload from the byte the session
 expects, sends no chunk twice, and waits out Microsoft's Retry-After within a

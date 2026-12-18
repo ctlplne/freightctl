@@ -107,9 +107,23 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
   AES-256-CBC for 04 and 06. freightctl decrypts as the octets arrive and
   keeps the plaintext; the padding and the envelope's end are checked
   before anything is sealed, and every failure (another recipient,
-  another cipher, damage) gets the same EFNA 99. The record keeps the
-  envelope's size and SHA-256 and the certificate pin. Like a locked
-  courier bag opened with the station's own key.
+  another cipher, broken padding or envelope structure) gets the same
+  EFNA 99. The record keeps the envelope's size and SHA-256 and the
+  certificate pin. Like a locked courier bag opened with the station's
+  own key.
+
+  A lock keeps the contents private; it does not prove nobody changed
+  them. CBC encryption has no checksum, so a changed block in the middle
+  decrypts to different bytes without any error. Even a change to the
+  last block passes the padding check about 1 time in 256. Three things
+  carry integrity:
+  - TLS protects the bytes on the way.
+  - A signed EERP returns the suite's hash of exactly the envelope that
+    arrived, so the sender can compare it with what it sent.
+  - When the file itself must prove it is unchanged, the agreement asks
+    for signed and encrypted files (below), whose signature check
+    refuses any change
+    ([F778](qualification/evidence/F778-cbc-damage-claims.json)).
 - Files with two or three file services (SFIDSEC `01`–`03`, SFIDCOMP `1`,
   SFIDENV `1`, profile `freightctl-oftp2-receive-tls-cms-layered-v1`,
   migration 128), when each service on its own would be accepted. RFC 5024
@@ -152,7 +166,7 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
 | File for another station, from another originator | SFNA 02 or 03 | Records a refused file |
 | Records over 65535 octets; encrypted without `accept_encrypted_files`, signed without a pinned partner certificate, enveloped without a file service, or a file service without a CMS envelope | SFNA 04, 05, 16, 19 or 18 | Records a refused file |
 | Signed file whose signature does not verify with the pinned certificate | EFNA 99 after the last octet | Records a failed file |
-| Encrypted file this station cannot decrypt (another certificate or cipher, damaged) | EFNA 99 after the last octet | Records a failed file |
+| Encrypted file this station cannot decrypt (another certificate or cipher, broken padding or envelope) | EFNA 99 after the last octet | Records a failed file |
 | Compressed file whose CMS envelope or ZLIB stream is damaged | EFNA 99 after the last octet | Records a failed file |
 | Signed EERP with suite 00, 01, 02 or 07 | SFNA 15 | Records a refused file |
 | Announced size above the file limit | SFNA 06 | Records a refused file |
