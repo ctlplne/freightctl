@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -70,7 +71,10 @@ type supportLog struct {
 }
 
 type supportManifest struct {
-	Schema     int            `json:"schema"`
+	Schema int `json:"schema"`
+	// Format names these bytes as a support bundle manifest, so a signed
+	// one can never pass for a signed audit snapshot.
+	Format     string         `json:"format"`
 	CreatedAt  time.Time      `json:"created_at"`
 	Entries    []supportEntry `json:"entries"`
 	Logs       []supportLog   `json:"logs"`
@@ -107,6 +111,12 @@ What is inside
                  clock difference, and the custody disk's free space.
   logs/          the end of each log file the operator named, line by line.
   manifest.json  every other entry's size and SHA-256, and what was redacted.
+  manifest.sig   (signed bundles) the Ed25519 signature of manifest.json's
+                 exact bytes, and signer-public.pem the key that made it.
+                 Check it against a key you already trust, never against
+                 signer-public.pem alone: freightctl support-bundle-verify,
+                 or openssl pkeyutl -verify -pubin -inkey <trusted key>
+                 -rawin -in manifest.json -sigfile manifest.sig.
 
 What was taken out
   Before a log line was written here it was redacted: values whose key names
@@ -130,6 +140,7 @@ func runSupportBundle(args []string, stdout, stderr io.Writer) error {
 	maxLog := f.Int64("max-log-bytes", 16<<20, "most bytes read from the end of each log file, 1 KiB to 256 MiB")
 	dsn := f.String("dsn-file", ".private/pg-runtime.dsn", "protected runtime database reference to describe; empty skips the database")
 	storage := f.String("storage", "", "custody directory whose free space to record; empty skips it")
+	signingKey := f.String("signing-key-file", "", "protected Ed25519 identity (PKCS8 PEM) that signs the manifest; empty leaves the bundle unsigned")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -169,7 +180,7 @@ func runSupportBundle(args []string, stdout, stderr io.Writer) error {
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
 	zw := zip.NewWriter(tmp)
-	manifest := supportManifest{Schema: 1, CreatedAt: created, Entries: []supportEntry{}, Logs: []supportLog{}, Redactions: redact.Counts{}}
+	manifest := supportManifest{Schema: 1, Format: secure.SupportBundleFormat, CreatedAt: created, Entries: []supportEntry{}, Logs: []supportLog{}, Redactions: redact.Counts{}}
 	add := func(name string, write func(io.Writer) error) error {
 		h := &zip.FileHeader{Name: name, Method: zip.Deflate, Modified: created}
 		h.SetMode(0o600)
@@ -212,16 +223,38 @@ func runSupportBundle(args []string, stdout, stderr io.Writer) error {
 		manifest.Logs = append(manifest.Logs, summary)
 		manifest.Redactions.Add(summary.Redactions)
 	}
-	h := &zip.FileHeader{Name: "manifest.json", Method: zip.Deflate, Modified: created}
-	h.SetMode(0o600)
-	w, err := zw.CreateHeader(h)
-	if err != nil {
-		return err
-	}
-	e := json.NewEncoder(w)
+	var manifestBytes bytes.Buffer
+	e := json.NewEncoder(&manifestBytes)
 	e.SetIndent("", "  ")
 	if err = e.Encode(manifest); err != nil {
 		return err
+	}
+	raw := func(name string, data []byte) error {
+		h := &zip.FileHeader{Name: name, Method: zip.Deflate, Modified: created}
+		h.SetMode(0o600)
+		w, err := zw.CreateHeader(h)
+		if err != nil {
+			return err
+		}
+		_, err = w.Write(data)
+		return err
+	}
+	if err = raw("manifest.json", manifestBytes.Bytes()); err != nil {
+		return err
+	}
+	// A signed bundle carries the signature of the manifest's exact bytes,
+	// which list every other entry's SHA-256, and the key that made it.
+	var signed *secure.SignedAudit
+	if *signingKey != "" {
+		if signed, err = secure.SignAuditPayloadFormat(*signingKey, manifestBytes.Bytes(), secure.SupportBundleFormat); err != nil {
+			return fmt.Errorf("signing the bundle manifest: %w", err)
+		}
+		if err = raw("manifest.sig", signed.Signature); err != nil {
+			return err
+		}
+		if err = raw("signer-public.pem", []byte(signed.PublicKeyPEM)); err != nil {
+			return err
+		}
 	}
 	if err = zw.Close(); err != nil {
 		return err
@@ -244,7 +277,10 @@ func runSupportBundle(args []string, stdout, stderr io.Writer) error {
 	if err = syncDir(dir); err != nil {
 		return err
 	}
-	summary := map[string]any{"output": *output, "entries": len(manifest.Entries) + 1, "logs": manifest.Logs, "redactions": manifest.Redactions}
+	summary := map[string]any{"output": *output, "entries": len(manifest.Entries) + 1, "logs": manifest.Logs, "redactions": manifest.Redactions, "signed": signed != nil}
+	if signed != nil {
+		summary["signer_key_sha256_der"] = signed.KeyFingerprint
+	}
 	if system.Database != nil {
 		summary["database"] = map[string]any{"reachable": system.Database.Reachable, "failed_check": system.Database.FailedCheck,
 			"applied_schema_version": system.Database.AppliedSchema, "binary_schema_version": system.Database.BinarySchema}

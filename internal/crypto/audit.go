@@ -15,6 +15,11 @@ import (
 
 const AuditFormat = "freightctl-audit-snapshot-v1"
 const ActivityReportFormat = "freightctl-activity-report-snapshot-v1"
+
+// SupportBundleFormat names a support bundle's signed manifest. The manifest
+// carries this name inside its own bytes, so a signed manifest can never be
+// read as an audit or activity-report snapshot, nor the other way round.
+const SupportBundleFormat = "freightctl-support-bundle-v1"
 const MaxAuditPayload = 16 << 20
 
 // Byte slices encode as base64 in JSON, preserving the exact signed serialization.
@@ -88,7 +93,7 @@ func SignAuditPayload(keyPath string, payload []byte) (*SignedAudit, error) {
 // SignAuditPayloadFormat binds the signed bytes to one of the two audited
 // export schemas. Callers cannot invent a format name for unrelated bytes.
 func SignAuditPayloadFormat(keyPath string, payload []byte, format string) (*SignedAudit, error) {
-	if format != AuditFormat && format != ActivityReportFormat {
+	if format != AuditFormat && format != ActivityReportFormat && format != SupportBundleFormat {
 		return nil, errors.New("unknown audit signing format")
 	}
 	if len(payload) > MaxAuditPayload {

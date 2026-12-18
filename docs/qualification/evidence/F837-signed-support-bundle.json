@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F837",
+  "observed_at": "2026-12-19",
+  "base_candidate": "e61e6c5",
+  "qualification_claim": false,
+  "scope": "R013 / GOAL section 21 log collection, F797's owed signed bundles: a support bundle can be signed so its receiver can tell, with a key it already trusts, that nothing in it changed after collection.",
+  "first_failures": [
+    "A support bundle's manifest listed every entry's SHA-256, but nothing protected the manifest itself. Anyone could change a log and the manifest together on the way.",
+    "The first two red mutations did not compile, because they left variables unused. Rewritten, both fail the test as intended."
+  ],
+  "contract": "support-bundle -signing-key-file <protected Ed25519 PKCS8 identity> writes manifest.json, which now always names its format freightctl-support-bundle-v1. It adds manifest.sig, the raw 64-byte Ed25519 signature of manifest.json's exact bytes, and signer-public.pem. Signing goes through internal/crypto's audit signer, whose format allowlist now includes the support bundle format, so a signed manifest cannot pass for an audit or activity-report snapshot. support-bundle-verify -input <zip> -public-key-file <trusted PEM> refuses an unsigned bundle. It requires the bundle's key to equal the trusted key and the signature to verify (secure.VerifySupportManifest), the manifest to be a schema-1 support manifest with no unknown fields, and every listed entry to match its size and SHA-256. It refuses duplicate or unlisted entries. Stock OpenSSL 3+ verifies the same signature with pkeyutl -verify -rawin.",
+  "focused_green": {
+    "environment": "Shared development Mac; Homebrew OpenSSL 4.1.1 as the stock verifier. No inference, no database (the bundle under test skips it).",
+    "unit": "TestSignedSupportBundleVerifiesWithTheTrustedKeyOnly: a signed bundle verifies with the trusted key through support-bundle-verify, and stock OpenSSL reports 'Signature Verified Successfully'. Another trusted key, a changed log, a changed manifest, a swapped signer key, an added entry and an unsigned bundle are each refused.",
+    "affected": "The support bundle unit and integration tests (real PostgreSQL and the real HTTPS API's log), CLI and crypto unit tests, the architecture boundary test and vet pass.",
+    "red": "Without comparing the bundle's key with the trusted key, a re-signed bundle verifies. Without checking entry digests, a changed log verifies. The test fails both ways, and both are restored.",
+    "log": {
+      "sha256": "5da203f5683f453be36816c391e02c077768e40d80373493d01d59ba80af8f15",
+      "bytes": 853
+    }
+  },
+  "limits": "The operator keeps and distributes the signing identity; freightctl does not publish or rotate it. journald and Windows event log collection, and metrics snapshots in the bundle, are still not done. Native Linux and Windows runs are owed."
+}
