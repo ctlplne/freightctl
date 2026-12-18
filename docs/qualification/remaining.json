@@ -829,7 +829,8 @@
         "docs/qualification/evidence/F816-signup-proof.json",
         "docs/qualification/evidence/F817-account-search.json",
         "docs/qualification/evidence/F818-bulk-permission.json",
-        "docs/qualification/evidence/F819-account-inactivity.json"
+        "docs/qualification/evidence/F819-account-inactivity.json",
+        "docs/qualification/evidence/F820-config-inactivity.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -940,7 +941,8 @@
         "F816: public guest sign-up requests carry a 16-bit proof of work bound to the form, a ten-minute window and the request itself, checked before any database work (registration_proof_invalid). Still owed from F795: email notice to the inviter, difficulty under load or a CAPTCHA, native Linux/Windows browser runs.",
         "F817: accounts are found by label substring or ID prefix over HTTPS (q), the CLI (account-list -query) and the browser (Find accounts), with % and _ literal. Owed: an index for very large partners, native Linux/Windows browser runs.",
         "F818: managers add or remove one permission for several selected accounts in the browser; unchanged accounts keep their revision and are counted. Owed: native Linux/Windows browser runs; bulk changes are sequential, not atomic.",
-        "F819: the Accounts tab shows each account's last use, the partner's inactivity rule with a preview before saving, and Reactivate for stopped accounts."
+        "F819: the Accounts tab shows each account's last use, the partner's inactivity rule with a preview before saving, and Reactivate for stopped accounts.",
+        "F820: declarative partner configuration sets the unused-accounts rule (account_inactivity.inactive_days, null for off, the field required) through plan and apply over HTTPS, the CLI and the browser view."
       ]
     },
     {

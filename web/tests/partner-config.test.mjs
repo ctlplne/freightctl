@@ -33,3 +33,17 @@ test("an apply result must answer the reviewed plan", () => {
   assert.throws(() => asConfigApplied(ok, d("e")), /invalid_server_response/);
   assert.throws(() => asConfigApplied({ ...ok, report: { ...ok.report, outcomes: [{ ...ok.report.outcomes[0], result: "skipped" }] } }, d("b")), /invalid_server_response/);
 });
+
+test("a plan may name the unused-accounts rule (internal/partnerconfig TestUnusedAccountRuleIsPlannedAndAppliedLikeAnyOtherSetting)", () => {
+  const plan = {
+    schema: "freightctl-partner-config/v1", config_sha256: d("a"), plan_sha256: d("b"), pending: 1,
+    changes: [{ resource: "account_inactivity", key: "partner", action: "update", expected_revision: 2, from: { inactive_days: null }, to: { inactive_days: 90 } }],
+  };
+  const p = asConfigPlan(plan);
+  assert.equal(p.changes[0].resource, "account_inactivity");
+  assert.equal(p.changes[0].from, '{"inactive_days":null}');
+  assert.equal(p.changes[0].to, '{"inactive_days":90}');
+  const applied = { report: { plan_sha256: d("b"), outcomes: [{ index: 0, resource: "account_inactivity", key: "partner", action: "update", result: "applied", revision: 3 }] }, pending_after: 0, plan_sha256_after: d("c") };
+  assert.equal(asConfigApplied(applied, d("b")).outcomes[0].resource, "account_inactivity");
+  assert.throws(() => asConfigPlan({ ...plan, changes: [{ ...plan.changes[0], resource: "inactivity" }] }), /invalid_server_response/);
+});

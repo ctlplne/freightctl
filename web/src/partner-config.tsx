@@ -4,7 +4,7 @@ import { ApiError } from "./types";
 import type { ConfigApplied, ConfigPlan } from "./partner-config-types";
 
 const actionWords: Record<string, string> = { create: "Create", update: "Change", retire: "Retire", unchanged: "No change" };
-const resourceWords: Record<string, string> = { folder: "Folder", account_group: "Account group", account_template: "Account template", retention: "Retention policy", branding: "Branding" };
+const resourceWords: Record<string, string> = { folder: "Folder", account_group: "Account group", account_template: "Account template", retention: "Retention policy", account_inactivity: "Unused accounts rule", branding: "Branding" };
 
 // Declarative partner configuration in the browser: paste or choose a
 // freightctl-partner-config/v1 file, read the plan (every declared thing,
@@ -68,7 +68,7 @@ export function PartnerConfiguration({ api, onError, onNotice, onApplied }: { ap
     <section aria-label="Partner configuration" className="panel">
       <h2>Partner configuration</h2>
       <p className="help">
-        A configuration file is a floor plan for this partner: its folders and their modes, account templates, retention policy and branding. Planning lists every change needed to match it and the revision each thing has now; applying makes exactly that plan and is refused if anything changed in between. Nothing the file does not name is changed or deleted. The format is in docs/partner-config.md; <code>freightctl config-plan</code> and <code>config-apply</code> do the same.
+        A configuration file is a floor plan for this partner: its folders and their modes, account groups and templates, retention policy, unused-accounts rule and branding. Planning lists every change needed to match it and the revision each thing has now; applying makes exactly that plan and is refused if anything changed in between. Nothing the file does not name is changed or deleted. The format is in docs/partner-config.md; <code>freightctl config-plan</code> and <code>config-apply</code> do the same.
       </p>
       <label>Configuration (JSON)<textarea value={text} rows={8} spellCheck={false} disabled={busy} onChange={(e) => edit(e.target.value)} /></label>
       <label>Or choose a configuration file<input type="file" accept=".json,application/json" disabled={busy} onChange={(e) => void choose(e.target.files?.[0])} /></label>

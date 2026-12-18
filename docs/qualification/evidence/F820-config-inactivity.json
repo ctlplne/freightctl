@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F820",
+  "observed_at": "2026-12-18",
+  "base_candidate": "fd956e5",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 9 templates and lifecycle policies through declarative partner configuration (H-TEMP, R006): the F819 unused-accounts rule set from one reviewed file, alongside folders, groups, templates, retention and branding.",
+  "first_failures": [
+    "A partner set up from a reviewed configuration file could not include its unused-accounts rule, so that lifecycle setting had to be made by hand after every apply."
+  ],
+  "contract": "A configuration may name account_inactivity with exactly one field, inactive_days: 7 to 3650, or null to keep the rule off. A block that omits the field, misspells it or adds another is refused, so a file cannot turn the rule off by leaving it out. The plan reports it as resource account_inactivity, key partner: unchanged for a rule never set and declared off, create when first turned on, update with From/To against the revision found. Apply sends that revision through the ordinary rule service, so a rule changed after the plan was made stops the apply as plan_changed. The browser configuration view names it 'Unused accounts rule'. The partner-config contract was regenerated.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on for unit and HTTPS tests; real PostgreSQL 16; the real HTTPS API serving the embedded bundle; sandboxed Brave 159.0.8154.107; Node v26.0.0. No inference.",
+    "unit": "TestUnusedAccountRuleIsPlannedAndAppliedLikeAnyOtherSetting: six malformed blocks are refused, including {}, 6 and 3651 days, a string, an extra key and a misspelled key. Off with no rule is unchanged at revision 0. Turning it on plans create, applies once, then plans nothing. Changing the days plans update against revision 1. A rule turned off by another manager after the plan stops the apply as plan changed, with nothing overwritten. The four existing partner-config tests still pass.",
+    "https": "TestPartnerConfigurationOverHTTPSAppliesOnlyTheReviewedPlan now declares a 45-day rule: a block that forgot its days and a five-day rule are refused with their reasons, the plan has six pending changes, apply makes six, and the rule is 45 days at revision 1.",
+    "cli": "TestPartnerConfigCLIPlansAndAppliesExactlyTheReviewedChanges now declares a 120-day rule: six changes are planned and applied, and the rule is 120 days at revision 1.",
+    "browser": "TestPartnerConfigurationNativeBrowserPlansRefusesStaleAndApplies now declares a 90-day rule. The plan lists five creations including one 'Unused accounts rule' row. The plan made stale by a second session is refused; the fresh plan's four changes are applied; the next plan finds nothing to do; and PostgreSQL holds the 90-day rule at revision 1. The F819 inactivity walk still passes.",
+    "affected": "385 frontend tests pass, typecheck is clean, the bundle verifies, and the route index is unchanged.",
+    "red": "With the account_inactivity block decoding a missing inactive_days as off, {} was accepted and the unit test failed; restored.",
+    "log": {
+      "sha256": "2778f439d22cc97e191c85408490cea327cde18f506adb82f51abbca445fcf94",
+      "bytes": 2053
+    }
+  },
+  "limits": "One rule per partner, as in F819. Configuration still does not cover connections, schedules, workflows, accounts themselves, logos or deletion. Native Linux and Windows runs are owed."
+}

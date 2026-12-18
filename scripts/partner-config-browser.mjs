@@ -37,6 +37,7 @@ const file = (mode) =>
     schema: "freightctl-partner-config/v1",
     folders: [{ path: "/config-demo", mode: "0750" }, { path: "/config-demo/inbox", mode }],
     account_templates: [{ id: config.template_id, label: "Demo supplier", namespace_root: "/config-demo/inbox", home_folders: true, permissions: ["list", "read", "write"], lifetime_days: 90 }],
+    account_inactivity: { inactive_days: 90 },
     branding: { display_name: "Demo Partner", accent: "#176249", message: "" },
   }, null, 2);
 
@@ -87,9 +88,10 @@ try {
   summary.phase = "plan";
   await editor.fill(file("0770"));
   await panel.getByRole("button", { name: "Plan", exact: true }).click();
-  await panel.getByRole("status").getByText("4 changes to make.", { exact: false }).waitFor();
+  await panel.getByRole("status").getByText("5 changes to make.", { exact: false }).waitFor();
   const plan = panel.getByRole("table", { name: "Configuration plan" });
-  assert.equal(await plan.getByRole("cell", { name: "Create", exact: true }).count(), 4);
+  assert.equal(await plan.getByRole("cell", { name: "Create", exact: true }).count(), 5);
+  assert.equal(await plan.getByRole("cell", { name: "Unused accounts rule", exact: true }).count(), 1);
   await accessible(page, "configuration plan");
 
   summary.phase = "stale";
@@ -99,19 +101,19 @@ try {
   await make.getByLabel("New folder name").fill("config-demo");
   await make.getByRole("button", { name: "Create folder" }).click();
   await other.getByText("Made the folder /config-demo.").waitFor();
-  await panel.getByRole("button", { name: "Apply these 4 changes" }).click();
+  await panel.getByRole("button", { name: "Apply these 5 changes" }).click();
   await panel.getByRole("alert").getByText("The partner changed since this plan was made, so nothing was applied.", { exact: false }).waitFor();
   summary.stale_refused = true;
 
   summary.phase = "apply";
   await panel.getByRole("button", { name: "Plan", exact: true }).click();
-  await panel.getByRole("status").getByText("3 changes to make.", { exact: false }).waitFor();
+  await panel.getByRole("status").getByText("4 changes to make.", { exact: false }).waitFor();
   assert.equal(await plan.getByRole("cell", { name: "No change", exact: true }).count(), 1, "the folder made meanwhile already matches");
-  await panel.getByRole("button", { name: "Apply these 3 changes" }).click();
-  await page.getByText("Applied 3 changes; the partner now matches the file.").waitFor();
+  await panel.getByRole("button", { name: "Apply these 4 changes" }).click();
+  await page.getByText("Applied 4 changes; the partner now matches the file.").waitFor();
   const applied = panel.getByRole("table", { name: "Applied changes" });
   summary.applied = await applied.getByRole("cell", { name: /^Done, now revision \d+$/ }).count();
-  assert.equal(summary.applied, 3);
+  assert.equal(summary.applied, 4);
 
   summary.phase = "matched";
   await panel.getByRole("button", { name: "Plan", exact: true }).click();

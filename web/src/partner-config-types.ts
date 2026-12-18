@@ -3,7 +3,7 @@ import { bad, count, exact, oneOf, text } from "./package-types";
 // Declarative partner configuration as the server reports it. The decoders
 // accept only these shapes; from/to are shown as compact JSON text.
 export interface ConfigChange {
-  resource: "folder" | "account_group" | "account_template" | "retention" | "branding";
+  resource: "folder" | "account_group" | "account_template" | "retention" | "account_inactivity" | "branding";
   key: string;
   action: "create" | "update" | "retire" | "unchanged";
   expected_revision: number;
@@ -31,7 +31,7 @@ export interface ConfigApplied {
 }
 
 const digest = /^[0-9a-f]{64}$/;
-const resources = ["folder", "account_group", "account_template", "retention", "branding"] as const;
+const resources = ["folder", "account_group", "account_template", "retention", "account_inactivity", "branding"] as const;
 const actions = ["create", "update", "retire", "unchanged"] as const;
 
 function shown(v: unknown): string | undefined {

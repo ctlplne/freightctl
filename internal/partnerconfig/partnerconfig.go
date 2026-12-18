@@ -1,6 +1,7 @@
 // Package partnerconfig is declarative configuration for one partner: a
 // file that says which folders (with their modes), account templates,
-// retention policy and branding the partner should have. Think of it as a
+// retention policy, unused-account rule and branding the partner should
+// have. Think of it as a
 // floor plan. Plan walks the building and lists every change needed to
 // match the floor plan, each naming the exact revision it found; Apply
 // makes exactly that reviewed list through the ordinary guarded services,
@@ -47,7 +48,28 @@ type Config struct {
 	Folders          []Folder   `json:"folders,omitempty"`
 	AccountTemplates []Template `json:"account_templates,omitempty"`
 	Retention        *Retention `json:"retention,omitempty"`
-	Branding         *Branding  `json:"branding,omitempty"`
+	// AccountInactivity is the partner's unused-account rule
+	// (docs/account-inactivity.md).
+	AccountInactivity *AccountInactivity `json:"account_inactivity,omitempty"`
+	Branding          *Branding          `json:"branding,omitempty"`
+}
+
+// AccountInactivity stops accounts nobody has used for InactiveDays (7 to
+// 3,650); null keeps the rule off. The field must be written out, so a file
+// that forgot it cannot turn the rule off by accident.
+type AccountInactivity struct {
+	InactiveDays *int `json:"inactive_days"`
+}
+
+func (a *AccountInactivity) UnmarshalJSON(b []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	if len(raw) != 1 || raw["inactive_days"] == nil {
+		return errors.New("account_inactivity names exactly inactive_days (null keeps the rule off)")
+	}
+	return json.Unmarshal(raw["inactive_days"], &a.InactiveDays)
 }
 
 // Folder is a folder that must exist with this mode (octal, such as
@@ -139,6 +161,7 @@ type State interface {
 	Templates(ctx context.Context) ([]store.AccountTemplate, error)
 	Groups(ctx context.Context) ([]store.AccountGroup, error)
 	Retention(ctx context.Context) (*store.RetentionPolicy, error)
+	AccountInactivity(ctx context.Context) (*store.AccountInactivity, error)
 	Branding(ctx context.Context) (*store.Branding, error)
 }
 
@@ -148,6 +171,7 @@ type Effects interface {
 	ChangeTemplate(ctx context.Context, c store.AccountTemplateCommand) (*store.AccountTemplateResult, error)
 	ChangeGroup(ctx context.Context, c store.AccountGroupCommand) (*store.AccountGroupResult, error)
 	SetRetention(ctx context.Context, key string, c store.RetentionPolicyCommand) (*store.RetentionResult, error)
+	SetAccountInactivity(ctx context.Context, c store.AccountInactivityCommand) (*store.AccountInactivityResult, error)
 	SetBranding(ctx context.Context, in store.BrandingInput) (*store.Branding, error)
 }
 
@@ -260,6 +284,9 @@ func Decode(raw []byte) (*Config, error) {
 	}
 	if r := c.Retention; r != nil && !store.ValidRetentionCommand(store.RetentionPolicyCommand{MinimumSeconds: r.MinimumSeconds, ExpireAfterSeconds: r.ExpireAfterSeconds}) {
 		return nil, problem("retention: minimum 0 to 10 years; expiry at least one hour and at least the minimum")
+	}
+	if a := c.AccountInactivity; a != nil && a.InactiveDays != nil && (*a.InactiveDays < store.MinInactiveDays || *a.InactiveDays > store.MaxInactiveDays) {
+		return nil, problem("account_inactivity: inactive_days %d to %d, or null to keep the rule off", store.MinInactiveDays, store.MaxInactiveDays)
 	}
 	if b := c.Branding; b != nil {
 		if err := store.ValidBrandingInput(store.BrandingInput{DisplayName: b.DisplayName, Accent: b.Accent, Message: b.Message, KeepLogo: true}); err != nil {
@@ -389,6 +416,22 @@ func MakePlan(ctx context.Context, s State, c *Config) (*Plan, error) {
 			add(Change{Resource: "retention", Key: "partner", Action: "unchanged", ExpectedRevision: cur.Revision})
 		}
 	}
+	if a := c.AccountInactivity; a != nil {
+		cur, err := s.AccountInactivity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		// A partner that never set the rule has it off at revision 0.
+		same := (cur.InactiveDays == nil) == (a.InactiveDays == nil) && (a.InactiveDays == nil || *cur.InactiveDays == *a.InactiveDays)
+		switch {
+		case same:
+			add(Change{Resource: "account_inactivity", Key: "partner", Action: "unchanged", ExpectedRevision: cur.Revision})
+		case cur.Revision == 0:
+			add(Change{Resource: "account_inactivity", Key: "partner", Action: "create", To: a})
+		default:
+			add(Change{Resource: "account_inactivity", Key: "partner", Action: "update", ExpectedRevision: cur.Revision, From: AccountInactivity{cur.InactiveDays}, To: a})
+		}
+	}
 	if b := c.Branding; b != nil {
 		cur, err := s.Branding(ctx)
 		if err != nil && !errors.Is(err, store.ErrBrandingNotSet) {
@@ -516,6 +559,14 @@ func Apply(ctx context.Context, s State, e Effects, c *Config, reviewed string) 
 			var res *store.RetentionResult
 			if res, err = e.SetRetention(ctx, key, store.RetentionPolicyCommand{ExpectedRevision: ch.ExpectedRevision, MinimumSeconds: want.MinimumSeconds, ExpireAfterSeconds: want.ExpireAfterSeconds}); err == nil {
 				o.Revision = res.Policy.Revision
+				if res.Replayed {
+					o.Result = "replayed"
+				}
+			}
+		case "account_inactivity":
+			var res *store.AccountInactivityResult
+			if res, err = e.SetAccountInactivity(ctx, store.AccountInactivityCommand{InactiveDays: c.AccountInactivity.InactiveDays, ExpectedRevision: ch.ExpectedRevision}); err == nil {
+				o.Revision = res.Rule.Revision
 				if res.Replayed {
 					o.Result = "replayed"
 				}

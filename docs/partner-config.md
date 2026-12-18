@@ -33,6 +33,7 @@ template is the only removal, and it must be written down.
     {"id": "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b", "retired": true}
   ],
   "retention": {"minimum_seconds": 86400, "expire_after_seconds": 2592000},
+  "account_inactivity": {"inactive_days": 90},
   "branding": {"display_name": "Acme Logistics", "accent": "#176249", "message": "Upload manifests here."}
 }
 ```
@@ -44,6 +45,7 @@ template is the only removal, and it must be written down.
 | `folders` | at most 200; canonical paths below `/`; `mode` in octal (`"0750"`: owner, then every other account of the partner); each named once; a folder's parent must exist or be in the file (parents are made first); optional `group_id` names the folder's account group (`""` for none; omitted keeps its group), which must exist or be declared active in the file |
 | `account_templates` | at most 100, by ID ([account templates](account-templates.md)); `"retired": true` with only the ID retires one; a retired template stays retired, so a new shape needs a new ID |
 | `retention` | the [retention policy](retention.md): minimum 0 to 10 years, expiry at least an hour and at least the minimum |
+| `account_inactivity` | the [unused-accounts rule](account-inactivity.md): `inactive_days` 7 to 3650, or `null` to keep the rule off; the field must be written out, so a file cannot turn the rule off by leaving it out |
 | `branding` | name, accent (readable against white text) and message ([branding](branding.md)); the logo is set with `branding-set` and kept |
 
 The whole file is checked before anything is read from the partner, with
@@ -110,7 +112,9 @@ even plan a file that names templates.
   order and digests, apply refusing an unreviewed digest, making each change
   once with derived keys, nothing pending afterwards, a stale review after
   a change by hand, retiring and refusing to revive templates, and stopping
-  at the first refusal.
+  at the first refusal; the unused-accounts rule must name `inactive_days`,
+  is bounded like the API, plans create, unchanged and update against the
+  revision it found, and refuses a rule changed since the plan.
 - `TestPartnerConfigCLIPlansAndAppliesExactlyTheReviewedChanges` (real
   PostgreSQL) and `TestPartnerConfigurationOverHTTPSAppliesOnlyTheReviewedPlan`
   (real HTTPS) prove the same through `config-plan`/`config-apply` and the
@@ -118,8 +122,8 @@ even plan a file that names templates.
 - `TestPartnerConfigurationNativeBrowserPlansRefusesStaleAndApplies`
   (build tag `sharebrowser`): in a real sandboxed browser a bad mode is
   refused with its reason, a plan made stale by a second browser session is
-  refused, the fresh plan's three changes are applied and the next plan
-  finds nothing to do.
+  refused, the fresh plan's four changes (folders, template, unused-accounts
+  rule, branding) are applied and the next plan finds nothing to do.
 
 Not yet covered by the file: connections, schedules, workflows, accounts
 themselves (use [account import](account-templates.md#importing-a-list-of-people)),

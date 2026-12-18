@@ -96,6 +96,24 @@
               "array"
             ]
           },
+          "account_inactivity": {
+            "additionalProperties": false,
+            "properties": {
+              "inactive_days": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "inactive_days"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
           "account_templates": {
             "items": {
               "additionalProperties": false,

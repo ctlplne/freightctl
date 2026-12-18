@@ -81,6 +81,10 @@ Over HTTPS (see [api/account-inactivity.openapi.json](api/account-inactivity.ope
 
 In the browser, **Accounts → Unused accounts** shows the rule in words
 and previews a number of days before you save it.
+[Declarative partner configuration](partner-config.md) sets it from a
+reviewed file too: `"account_inactivity": {"inactive_days": 90}`, or
+`null` to keep it off. The plan shows the change with the revision it
+found, and applying it is refused if the rule changed in between.
 
 ## Reactivate
 

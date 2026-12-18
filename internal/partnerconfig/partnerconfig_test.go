@@ -17,6 +17,7 @@ type fake struct {
 	templates map[string]*store.AccountTemplate
 	groups    map[string]*store.AccountGroup
 	retention *store.RetentionPolicy
+	rule      store.AccountInactivity
 	branding  *store.Branding
 	keys      map[string]bool
 	calls     []string
@@ -127,6 +128,19 @@ func (f *fake) SetRetention(_ context.Context, key string, c store.RetentionPoli
 	}
 	f.retention = &store.RetentionPolicy{Revision: rev + 1, MinimumSeconds: c.MinimumSeconds, ExpireAfterSeconds: c.ExpireAfterSeconds}
 	return &store.RetentionResult{Policy: f.retention}, nil
+}
+func (f *fake) AccountInactivity(context.Context) (*store.AccountInactivity, error) {
+	r := f.rule
+	return &r, nil
+}
+func (f *fake) SetAccountInactivity(_ context.Context, c store.AccountInactivityCommand) (*store.AccountInactivityResult, error) {
+	f.calls = append(f.calls, "account_inactivity")
+	if c.ExpectedRevision != f.rule.Revision {
+		return nil, store.ErrRevision
+	}
+	f.rule = store.AccountInactivity{InactiveDays: c.InactiveDays, Revision: f.rule.Revision + 1}
+	r := f.rule
+	return &store.AccountInactivityResult{Rule: r}, nil
 }
 func (f *fake) SetBranding(_ context.Context, in store.BrandingInput) (*store.Branding, error) {
 	f.calls = append(f.calls, "branding")
@@ -315,5 +329,56 @@ func TestGroupsArePlannedBeforeTheFoldersThatNameThem(t *testing.T) {
 	}
 	if _, err = Decode([]byte(`{"schema":"freightctl-partner-config/v1","account_groups":[{"id":"` + g + `","label":"F","members":["nobody"]}]}`)); !errors.Is(err, ErrConfig) {
 		t.Fatal("a member that is not an id", err)
+	}
+}
+
+// TestUnusedAccountRuleIsPlannedAndAppliedLikeAnyOtherSetting proves the
+// account_inactivity block must name inactive_days, is bounded like the
+// API, plans create, unchanged and update against the revision it found,
+// and applies exactly once, refusing a partner changed since the plan.
+func TestUnusedAccountRuleIsPlannedAndAppliedLikeAnyOtherSetting(t *testing.T) {
+	ctx := context.Background()
+	head := `{"schema":"` + Schema + `","account_inactivity":`
+	for _, bad := range []string{`{}`, `{"inactive_days":6}`, `{"inactive_days":3651}`, `{"inactive_days":"30"}`, `{"inactive_days":30,"extra":1}`, `{"days":30}`} {
+		if _, err := Decode([]byte(head + bad + `}`)); err == nil {
+			t.Fatal("decoded", bad)
+		}
+	}
+	f := newFake()
+	off, err := Decode([]byte(head + `{"inactive_days":null}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := MakePlan(ctx, f, off)
+	if err != nil || plan.Pending != 0 || plan.Changes[0].Action != "unchanged" || plan.Changes[0].ExpectedRevision != 0 {
+		t.Fatal("a rule never set and declared off", plan, err)
+	}
+	thirty, err := Decode([]byte(head + `{"inactive_days":30}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err = MakePlan(ctx, f, thirty)
+	if err != nil || plan.Pending != 1 || plan.Changes[0].Resource != "account_inactivity" || plan.Changes[0].Action != "create" {
+		t.Fatal("turning the rule on", plan, err)
+	}
+	report, err := Apply(ctx, f, f, thirty, plan.PlanSHA256)
+	if err != nil || report.Outcomes[0].Revision != 1 || f.rule.InactiveDays == nil || *f.rule.InactiveDays != 30 {
+		t.Fatal("apply", report, err, f.rule)
+	}
+	if again, err := MakePlan(ctx, f, thirty); err != nil || again.Pending != 0 {
+		t.Fatal("the applied rule is not unchanged", again, err)
+	}
+	sixty, _ := Decode([]byte(head + `{"inactive_days":60}}`))
+	plan, err = MakePlan(ctx, f, sixty)
+	if err != nil || plan.Changes[0].Action != "update" || plan.Changes[0].ExpectedRevision != 1 {
+		t.Fatal("changing the days", plan, err)
+	}
+	// Another manager turns the rule off before the reviewed plan is applied.
+	f.rule = store.AccountInactivity{Revision: 2}
+	if _, err = Apply(ctx, f, f, sixty, plan.PlanSHA256); !errors.Is(err, ErrPlanChanged) {
+		t.Fatal("applied over a changed rule", err)
+	}
+	if f.rule.InactiveDays != nil || f.rule.Revision != 2 {
+		t.Fatal("the changed rule was overwritten", f.rule)
 	}
 }

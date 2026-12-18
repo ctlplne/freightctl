@@ -98,7 +98,7 @@ func TestPartnerConfigurationNativeBrowserPlansRefusesStaleAndApplies(t *testing
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Invalid || !observed.Stale || observed.Applied != 3 || !observed.Matched ||
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Invalid || !observed.Stale || observed.Applied != 4 || !observed.Matched ||
 		observed.Axe != 2 || observed.External != 0 {
 		t.Fatalf("native partner configuration proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
@@ -111,9 +111,12 @@ func TestPartnerConfigurationNativeBrowserPlansRefusesStaleAndApplies(t *testing
 	if err != nil || len(templates) != 1 || templates[0].ID != templateID || templates[0].Root != "/config-demo/inbox" || templates[0].Revision != 1 {
 		t.Fatal("template", err, templates)
 	}
+	if rule, _, err := service.DB.AccountInactivity(ctx, manager, 0); err != nil || rule.InactiveDays == nil || *rule.InactiveDays != 90 || rule.Revision != 1 {
+		t.Fatal("unused-accounts rule", err, rule)
+	}
 	if b, err := service.DB.Branding(ctx, manager); err != nil || b.DisplayName != "Demo Partner" || b.Revision != 1 {
 		t.Fatal("branding", err, b)
 	}
-	t.Logf("sandboxed %s, Node %s: a bad mode was refused with its reason; a plan made stale by another session was refused; the new plan's 3 changes were applied and the partner then matched the file; %d axe checks",
+	t.Logf("sandboxed %s, Node %s: a bad mode was refused with its reason; a plan made stale by another session was refused; the new plan's 4 changes (folders, template, unused-accounts rule, branding) were applied and the partner then matched the file; %d axe checks",
 		observed.Browser, observed.Node, observed.Axe)
 }

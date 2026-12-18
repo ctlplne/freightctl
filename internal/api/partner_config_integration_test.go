@@ -44,22 +44,25 @@ func TestPartnerConfigurationOverHTTPSAppliesOnlyTheReviewedPlan(t *testing.T) {
  "folders":[{"path":"/partners","mode":"0750"},{"path":"/partners/eu","mode":"0770"}],
  "account_templates":[{"id":"` + templateID + `","label":"Supplier","namespace_root":"/partners","home_folders":true,"permissions":["list","read","write"],"lifetime_days":30}],
  "retention":{"minimum_seconds":0,"expire_after_seconds":7776000},
+ "account_inactivity":{"inactive_days":45},
  "branding":{"display_name":"Acme Logistics","accent":"#176249","message":""}}`
 	if out := call(reader, "plan", config, 403); out["error"] != "permission_denied" {
 		t.Fatal("reader", out)
 	}
 	for name, c := range map[string]struct{ body, detail string }{
-		"an orphan folder": {strings.Replace(config, `{"path":"/partners","mode":"0750"},`, "", 1), "parent /partners neither exists"},
-		"a bad mode":       {strings.Replace(config, `"0770"`, `"0778"`, 1), `mode "0778"`},
-		"another schema":   {strings.Replace(config, "/v1", "/v9", 1), "schema must be"},
-		"a pale accent":    {strings.Replace(config, "#176249", "#eeeeee", 1), "branding"},
+		"an orphan folder":            {strings.Replace(config, `{"path":"/partners","mode":"0750"},`, "", 1), "parent /partners neither exists"},
+		"a bad mode":                  {strings.Replace(config, `"0770"`, `"0778"`, 1), `mode "0778"`},
+		"another schema":              {strings.Replace(config, "/v1", "/v9", 1), "schema must be"},
+		"a pale accent":               {strings.Replace(config, "#176249", "#eeeeee", 1), "branding"},
+		"a rule that forgot its days": {strings.Replace(config, `{"inactive_days":45}`, `{}`, 1), "inactive_days"},
+		"a five-day rule":             {strings.Replace(config, `{"inactive_days":45}`, `{"inactive_days":5}`, 1), "account_inactivity: inactive_days 7 to 3650"},
 	} {
 		if out := call(admin.Bytes, "plan", c.body, 400); out["error"] != "invalid_partner_configuration" || !strings.Contains(out["detail"].(string), c.detail) {
 			t.Fatalf("%s: %v", name, out)
 		}
 	}
 	plan := call(admin.Bytes, "plan", config, 200)
-	if plan["pending"] != float64(5) {
+	if plan["pending"] != float64(6) {
 		t.Fatal("plan", plan)
 	}
 	reviewed := plan["plan_sha256"].(string)
@@ -79,7 +82,7 @@ func TestPartnerConfigurationOverHTTPSAppliesOnlyTheReviewedPlan(t *testing.T) {
 		t.Fatal("a reader applied", out)
 	}
 	done := call(admin.Bytes, "apply", apply(reviewed), 200)
-	if done["pending_after"] != float64(0) || len(done["report"].(map[string]any)["outcomes"].([]any)) != 5 {
+	if done["pending_after"] != float64(0) || len(done["report"].(map[string]any)["outcomes"].([]any)) != 6 {
 		t.Fatal("apply", done)
 	}
 	if e, err := service.StatPath(t.Context(), scope, "/partners/eu"); err != nil || e.Mode != 0o770 {
@@ -87,6 +90,9 @@ func TestPartnerConfigurationOverHTTPSAppliesOnlyTheReviewedPlan(t *testing.T) {
 	}
 	if templates, err := service.DB.AccountTemplates(t.Context(), scope); err != nil || len(templates) != 1 || templates[0].ID != templateID {
 		t.Fatal("template", err, templates)
+	}
+	if rule, _, err := service.DB.AccountInactivity(t.Context(), scope, 0); err != nil || rule.InactiveDays == nil || *rule.InactiveDays != 45 || rule.Revision != 1 {
+		t.Fatal("unused-account rule", err, rule)
 	}
 	if out := call(admin.Bytes, "apply", apply(reviewed), 409); out["error"] != "plan_changed" {
 		t.Fatal("the same review applied twice", out)

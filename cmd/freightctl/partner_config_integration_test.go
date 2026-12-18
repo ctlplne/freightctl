@@ -22,7 +22,7 @@ import (
 // TestPartnerConfigCLIPlansAndAppliesExactlyTheReviewedChanges runs
 // config-plan and config-apply against PostgreSQL: a reader cannot plan, an
 // unreviewed digest changes nothing, the reviewed plan creates the folders,
-// template, retention policy and branding once and leaves nothing pending,
+// template, retention policy, unused-accounts rule and branding once and leaves nothing pending,
 // a stale review is refused after someone changes a folder by hand, the
 // new plan repairs exactly that folder, and retiring a template is a
 // written, reviewed change.
@@ -74,6 +74,7 @@ func TestPartnerConfigCLIPlansAndAppliesExactlyTheReviewedChanges(t *testing.T) 
  "folders":[{"path":"/partners/eu","mode":"0770"},{"path":"/partners","mode":"0750"}],
  "account_templates":[` + template + `],
  "retention":{"minimum_seconds":86400,"expire_after_seconds":2592000},
+ "account_inactivity":{"inactive_days":120},
  "branding":{"display_name":"Acme Logistics","accent":"#176249","message":"Upload manifests here."}}`
 		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
@@ -97,7 +98,7 @@ func TestPartnerConfigCLIPlansAndAppliesExactlyTheReviewedChanges(t *testing.T) 
 		t.Fatal("a reader planned", err)
 	}
 	plan, err := run(adminToken, "config-plan", file, "")
-	if err != nil || plan["pending"] != float64(5) || len(plan["changes"].([]any)) != 5 {
+	if err != nil || plan["pending"] != float64(6) || len(plan["changes"].([]any)) != 6 {
 		t.Fatal("plan", err, plan)
 	}
 	reviewed := plan["plan_sha256"].(string)
@@ -108,7 +109,7 @@ func TestPartnerConfigCLIPlansAndAppliesExactlyTheReviewedChanges(t *testing.T) 
 		t.Fatal("an unreviewed digest changed the partner", err)
 	}
 	applied, err := run(adminToken, "config-apply", file, reviewed)
-	if err != nil || applied["pending_after"] != float64(0) || len(applied["report"].(map[string]any)["outcomes"].([]any)) != 5 {
+	if err != nil || applied["pending_after"] != float64(0) || len(applied["report"].(map[string]any)["outcomes"].([]any)) != 6 {
 		t.Fatal("apply", err, applied)
 	}
 	for path, mode := range map[string]uint32{"/partners": 0o750, "/partners/eu": 0o770} {
@@ -126,6 +127,9 @@ func TestPartnerConfigCLIPlansAndAppliesExactlyTheReviewedChanges(t *testing.T) 
 	}
 	if b, err := db.Branding(ctx, scope); err != nil || b.DisplayName != "Acme Logistics" || b.Accent != "#176249" {
 		t.Fatal("branding", err, b)
+	}
+	if rule, _, err := db.AccountInactivity(ctx, scope, 0); err != nil || rule.InactiveDays == nil || *rule.InactiveDays != 120 || rule.Revision != 1 {
+		t.Fatal("unused-accounts rule", err, rule)
 	}
 	if _, err = run(adminToken, "config-apply", file, reviewed); !errors.Is(err, partnerconfig.ErrPlanChanged) {
 		t.Fatal("the same review applied twice", err)

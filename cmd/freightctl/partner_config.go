@@ -39,6 +39,13 @@ func (s partnerState) ChangeGroup(ctx context.Context, c store.AccountGroupComma
 func (s partnerState) Retention(ctx context.Context) (*store.RetentionPolicy, error) {
 	return s.db.RetentionPolicy(ctx, s.scope)
 }
+func (s partnerState) AccountInactivity(ctx context.Context) (*store.AccountInactivity, error) {
+	rule, _, err := s.db.AccountInactivity(ctx, s.scope, 0)
+	return rule, err
+}
+func (s partnerState) SetAccountInactivity(ctx context.Context, c store.AccountInactivityCommand) (*store.AccountInactivityResult, error) {
+	return s.db.SetAccountInactivity(ctx, s.scope, c)
+}
 func (s partnerState) Branding(ctx context.Context) (*store.Branding, error) {
 	return s.db.Branding(ctx, s.scope)
 }

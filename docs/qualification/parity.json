@@ -2194,7 +2194,8 @@
         "docs/qualification/evidence/F816-signup-proof.json",
         "docs/qualification/evidence/F817-account-search.json",
         "docs/qualification/evidence/F818-bulk-permission.json",
-        "docs/qualification/evidence/F819-account-inactivity.json"
+        "docs/qualification/evidence/F819-account-inactivity.json",
+        "docs/qualification/evidence/F820-config-inactivity.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Transfer installation and exact edition/version for observed comparison"
