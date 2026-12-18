@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F845",
+  "observed_at": "2026-12-19",
+  "base_candidate": "786d7ac",
+  "qualification_claim": false,
+  "scope": "J12 / GOAL section 15, F844's owed connection journey: estate-restore registers connections with the destination's own credentials and points restored workflows at them, and a restored pair works.",
+  "first_failures": [
+    "F844 proved account, workflow and schedule restore, but connection restore and the automatic rebinding of workflows to restored connections rested on a unit test and the ordinary registration path, with no journey."
+  ],
+  "contract": "Unchanged from F844. A connection member's bindings fill its required_bindings: host_public_file, key_file and key_public_file for SFTP; root_reference, configuration_sha256 and root_fingerprint under local for a local folder. A workflow whose source or step names the exact source revision of a connection restored in the same run is drafted with the restored revision instead, without any references entry.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL (the journey's own database, a second tenant provisioned for the destination), native CLI, stock bsdtar, a real private folder. No inference.",
+    "integration": "TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload restores its administrator's estate (9 accounts, 2 connections, 2 approved workflows) into a new tenant. The bindings give the SFTP connection the same receiver host key and a freshly generated client key, and give the local connection a folder profiled in the destination with connection-local-profile. Both connections are restored and active. The SFTP connection keeps the source's host fingerprint and address with a different client fingerprint; the local one is read-only. Both workflows are restored as destination drafts (approval authority 0) whose collection source and delivery step name the restored connections. The bindings file has no references, and the 9 accounts without bindings are unbound. A second run replays all 4 and makes nothing. After workflow-approve in the destination, the restored collection workflow previews, starts and works, and captures the stock XLSX from the destination's own folder (5777 bytes, SHA-256 equal).",
+    "affected": "The exchange journey (focused, 19 s); vet with the integration tag. Product code is unchanged since F844, whose full CLI suite passed.",
+    "red": "With the automatic connection substitution disabled, the workflows come back unbound and the step fails. Restored.",
+    "log": {
+      "sha256": "da319c73f3b032901b11af00384f2a61471eda0d638261ec5b9559873db43610",
+      "bytes": 1108
+    }
+  },
+  "limits": "The SFTP connection points at a discard address, as in the source journey, so no delivery to a live SFTP receiver ran after restore; FTPS, WebDAV and OneDrive/SharePoint connection bindings are covered only by the generic binding rules. Files, partner mappings and policies still move separately. Single host; not a qualification of J12."
+}

@@ -483,6 +483,11 @@ out and reported `unbound`. Workflows take no member entry. A connection
 restored in the same run replaces the exact source revision it came
 from automatically, and `references`, keyed by source ID, covers the
 rest. A token file holds a fresh 64-byte token, as for `account-create`.
+For an SFTP connection, bind the same receiver's host public key and a
+new client key, then compare the restored connection's host fingerprint
+(`connection-status`) with the member's `source_ssh_host_fingerprint`.
+For a local folder, profile the destination's folder with
+`connection-local-profile` and bind the three values it reports.
 
 ```sh
 umask 077
