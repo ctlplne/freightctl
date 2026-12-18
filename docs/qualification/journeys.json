@@ -482,12 +482,14 @@
         "docs/qualification/evidence/F493-portable-openpgp-public-key.json",
         "docs/qualification/evidence/F494-encrypted-portable-recovery-replay.json",
         "docs/qualification/evidence/F495-portable-account-policy.json",
-        "docs/qualification/evidence/F497-portable-exchange-evidence.json"
+        "docs/qualification/evidence/F497-portable-exchange-evidence.json",
+        "docs/qualification/evidence/F842-estate-export.json"
       ],
       "failures": [],
       "limits": [
         "Only narrow scoped custody/audit experiments passed; the complete journey remains open.",
-        "F024 adds a selected combined authenticated/signed/genuine-ClamAV/CSV/release/recipient-encrypted SFTP exchange, retaining every F023 assertion. A receiver outage and actual task-runtime restart recover the exact ciphertext. Stock SFTP retrieves it; independent GnuPG confirms plaintext/signature; stock OpenSSL verifies a scoped63-event signed audit joining source, report, release and delivery. Wrong signatures are rejected before a paused scanner; a validly signed EICAR marker remains rejected. This is assisted local emulated-Linux evidence on retained installation. Clean disconnected full journey, ordinary operators, general corpus/peer/platform/receipt coverage and full product scope remain open."
+        "F024 adds a selected combined authenticated/signed/genuine-ClamAV/CSV/release/recipient-encrypted SFTP exchange, retaining every F023 assertion. A receiver outage and actual task-runtime restart recover the exact ciphertext. Stock SFTP retrieves it; independent GnuPG confirms plaintext/signature; stock OpenSSL verifies a scoped63-event signed audit joining source, report, release and delivery. Wrong signatures are rejected before a paused scanner; a validly signed EICAR marker remains rejected. This is assisted local emulated-Linux evidence on retained installation. Clean disconnected full journey, ordinary operators, general corpus/peer/platform/receipt coverage and full product scope remain open.",
+        "F842 adds estate-export: one USTAR archive with a checksummed manifest of every account, connection, workflow and schedule the caller may read, each byte-identical to its single export, verified offline by estate-verify and by stock tar and SHA-256; forbidden kinds are named as skipped. Files, partner mappings and policies are not in it, and restore is still per resource with manual rebinding."
       ]
     }
   ]

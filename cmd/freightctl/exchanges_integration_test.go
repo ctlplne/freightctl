@@ -483,4 +483,5 @@ func TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload(t 
 	qualifyCLIControlBoundaries(t, ctx, service, controlScope, controlToken, command)
 	qualifyJSONIntakeCLI(t, ctx, service, scope, adminToken, b, command, requestFile)
 	qualifyLocalCollectionCLI(t, ctx, service, scope, adminToken, b, command, requestFile)
+	qualifyEstateExportBoundary(t, ctx, service, scope, adminToken, b, command)
 }

@@ -392,6 +392,47 @@ token with `account-create --new-token-file`. Verify the new account
 can access its intended path and fails outside that scope. Credential
 values and their hashes stay with the source.
 
+## Export everything one account may read at once
+
+Each export above takes one resource you name. `estate-export` takes
+them all: every account, active connection, approved workflow and
+schedule the calling account may read, each written exactly as its own
+export command writes it, into one tar archive. Think of a moving box
+with a packing list taped on top: `manifest.json` comes first and names
+each member's kind, source ID and version, size and SHA-256, then the
+members follow in that order.
+
+```sh
+umask 077
+freightctl estate-export --tenant "$TENANT" --partner "$PARTNER" \
+  --output .private/estate.tar
+freightctl estate-verify -input .private/estate.tar
+tar -tf .private/estate.tar
+tar -xOf .private/estate.tar manifest.json | jq '.members[] | {name, sha256}'
+tar -xOf .private/estate.tar "accounts/$ACCOUNT_ID.json" | shasum -a 256
+```
+
+The export prints the archive's SHA-256, the manifest's SHA-256 and a
+count per kind; compare the first with `shasum -a 256 .private/estate.tar`.
+`estate-verify` needs no database. It re-encodes the archive from its
+manifest and refuses anything the manifest does not account for: a
+changed byte, an extra or reordered entry, other tar metadata or an
+unknown manifest field. Each member is the same JSON the single export
+writes, so restore it the same way, one resource at a time, through the
+sections above. Every member is recorded as a preparation event, as a
+single export is.
+
+The archive holds only what the calling account could read when it ran.
+A kind the account may not list appears under `skipped` with reason
+`forbidden` rather than failing the export: accounts need an account
+manager, and connections, workflows and schedules need a workflow
+permission (manage, approve or execute) and are only the calling
+account's own. If authority changes part way through a kind, the
+export fails instead of handing over half of it. File bytes, partner mappings
+and processing and intake policies are not in the archive; export them
+with the commands above. Credential values and their hashes stay with
+the source, as in each single export.
+
 ## Preserve evidence of an artifact exchange
 
 Get the exchange ID and request hash from the ordinary authorized

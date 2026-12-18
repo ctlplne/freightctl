@@ -1,0 +1,208 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"io"
+	"os"
+	"strconv"
+	"time"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/portability"
+	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/workflow"
+)
+
+// estateExportReceipt is what estate-export prints: enough to identify the
+// archive independently, never its contents.
+type estateExportReceipt struct {
+	Profile        string                   `json:"profile"`
+	Members        int                      `json:"members"`
+	Kinds          map[string]int           `json:"kinds"`
+	Skipped        []portability.EstateSkip `json:"skipped"`
+	ManifestSHA256 string                   `json:"manifest_sha256"`
+	SHA256         string                   `json:"sha256"`
+}
+
+// runEstateExport gathers every portable resource the account may read into
+// one archive: each account, active connection, approved workflow and
+// schedule, exactly as its own portable export writes it (and records,
+// with a preparation event per resource). A kind the account may not list
+// is named as skipped rather than failing the export.
+func runEstateExport(ctx context.Context, dsn, token, tenant, partner, output string, stdout io.Writer) error {
+	if err := validatePortableOutput(output); err != nil {
+		return err
+	}
+	secret, err := secure.ReadSecret(token, 64)
+	if err != nil {
+		return err
+	}
+	scope := store.Scope{Tenant: tenant, Partner: partner, TokenHash: secure.Digest(secret.Bytes)}
+	secret.Close()
+	db, err := store.Open(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer db.Pool.Close()
+	accounts := &custody.Service{DB: db}
+	flows := workflow.Service{Custody: accounts}
+	manifest := portability.EstateManifest{Schema: 1, Profile: portability.EstateProfile, SourceTenant: tenant, SourcePartner: partner,
+		CreatedAt: time.Now().UTC().Truncate(time.Second), Members: []portability.EstateMember{}, Skipped: []portability.EstateSkip{}}
+	var bodies [][]byte
+	kinds := map[string]int{}
+	add := func(kind, name string, source any, prepare func(io.Writer) error) error {
+		if len(manifest.Members) >= portability.MaxEstateMembers {
+			return store.ErrLimit
+		}
+		var body bytes.Buffer
+		if err := prepare(&body); err != nil {
+			return err
+		}
+		src, err := json.Marshal(source)
+		if err != nil {
+			return err
+		}
+		manifest.Members = append(manifest.Members, portability.EstateMember{Name: name, Kind: kind, Source: src, Size: body.Len(), SHA256: secure.Digest(body.Bytes())})
+		bodies = append(bodies, body.Bytes())
+		kinds[kind]++
+		return nil
+	}
+	// forbidden reports whether a kind is closed to this account, which
+	// leaves it out of the export instead of failing it. Only the first
+	// page decides: authority lost part way through fails the export, so
+	// a kind is never both partly exported and named as skipped.
+	forbidden := func(kind, after string, err error) bool {
+		if after == "" && errors.Is(err, store.ErrForbidden) {
+			manifest.Skipped = append(manifest.Skipped, portability.EstateSkip{Kind: kind, Reason: "forbidden"})
+			return true
+		}
+		return false
+	}
+	for after := ""; ; {
+		page, err := db.Accounts(ctx, scope, after, 100)
+		if err != nil {
+			if forbidden("account", after, err) {
+				break
+			}
+			return err
+		}
+		for _, a := range page.Accounts {
+			ref := custody.AccountExportReference{ID: a.ID, Revision: a.Revision}
+			if err = add("account", "accounts/"+a.ID+".json", ref, func(w io.Writer) error {
+				_, err := accounts.PreparePortableAccount(ctx, scope, ref, w)
+				return err
+			}); err != nil {
+				return err
+			}
+		}
+		if after = page.Next; after == "" {
+			break
+		}
+	}
+	for after := ""; ; {
+		page, err := flows.CollectionConnections(ctx, scope, after, 100)
+		if err != nil {
+			if forbidden("connection", after, err) {
+				break
+			}
+			return err
+		}
+		for _, c := range page.Connections {
+			ref := workflow.Reference{ID: c.ID, Version: c.Version, Hash: c.Hash}
+			if err = add("connection", "connections/"+c.ID+"-v"+strconv.Itoa(c.Version)+".json", ref, func(w io.Writer) error {
+				_, err := flows.PreparePortableConnection(ctx, scope, ref, w)
+				return err
+			}); err != nil {
+				return err
+			}
+		}
+		if after = page.Next; after == "" {
+			break
+		}
+	}
+	for after := ""; ; {
+		page, err := flows.SchedulableWorkflows(ctx, scope, after, 100)
+		if err != nil {
+			if forbidden("workflow", after, err) {
+				break
+			}
+			return err
+		}
+		for _, wf := range page.Workflows {
+			ref := wf.Reference
+			if err = add("workflow", "workflows/"+ref.ID+"-v"+strconv.Itoa(ref.Version)+".json", ref, func(w io.Writer) error {
+				_, err := flows.PreparePortableWorkflow(ctx, scope, ref, w)
+				return err
+			}); err != nil {
+				return err
+			}
+		}
+		if after = page.Next; after == "" {
+			break
+		}
+	}
+	for after := ""; ; {
+		page, err := flows.Schedules(ctx, scope, after, 100)
+		if err != nil {
+			if forbidden("schedule", after, err) {
+				break
+			}
+			return err
+		}
+		for _, s := range page.Schedules {
+			ref := workflow.Reference{ID: s.ID, Version: s.Version, Hash: s.Hash}
+			if err = add("schedule", "schedules/"+s.ID+"-v"+strconv.Itoa(s.Version)+".json", ref, func(w io.Writer) error {
+				_, err := flows.PreparePortableSchedule(ctx, scope, ref, w)
+				return err
+			}); err != nil {
+				return err
+			}
+		}
+		if after = page.Next; after == "" {
+			break
+		}
+	}
+	return writePortableArtifact(ctx, output, "estate", func(staged io.Writer) (*estateExportReceipt, error) {
+		report, err := portability.WriteEstate(staged, manifest, bodies)
+		if err != nil {
+			return nil, err
+		}
+		return &estateExportReceipt{Profile: portability.EstateProfile, Members: len(manifest.Members), Kinds: kinds, Skipped: manifest.Skipped,
+			ManifestSHA256: report.ManifestSHA256, SHA256: report.ArchiveSHA256}, nil
+	}, stdout)
+}
+
+// runEstateVerify checks an estate archive offline, without a database: the
+// manifest's format and every member's bytes, in order, with nothing else.
+func runEstateVerify(args []string, stdout, stderr io.Writer) error {
+	f := flag.NewFlagSet("estate-verify", flag.ContinueOnError)
+	f.SetOutput(stderr)
+	input := f.String("input", "", "estate archive (tar) to verify")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 || *input == "" {
+		return errors.New("estate-verify needs -input")
+	}
+	file, err := os.Open(*input)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	report, err := portability.VerifyEstate(file)
+	if err != nil {
+		return err
+	}
+	kinds := map[string]int{}
+	for _, m := range report.Manifest.Members {
+		kinds[m.Kind]++
+	}
+	return json.NewEncoder(stdout).Encode(map[string]any{"verified": true, "profile": report.Manifest.Profile, "source_tenant_id": report.Manifest.SourceTenant,
+		"source_partner_id": report.Manifest.SourcePartner, "created_at": report.Manifest.CreatedAt, "members": len(report.Manifest.Members), "kinds": kinds,
+		"skipped": report.Manifest.Skipped, "manifest_sha256": report.ManifestSHA256, "sha256": report.ArchiveSHA256})
+}

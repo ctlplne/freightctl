@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -186,6 +187,11 @@ func TestProcessingWorkflowCLIUsesApprovedTaskAndSeparateOutputRelease(t *testin
 	var portableSchedule workflow.PortableSchedule
 	t.Run("portable schedule retains frozen clock and needs new review", func(t *testing.T) {
 		portableSchedule = qualifyPortableScheduleDraft(t, ctx, service, scope, cfg, command, requestFile)
+	})
+	t.Run("estate export gathers every portable resource this account may read", func(t *testing.T) {
+		qualifyEstateExport(t, ctx, service, scope, command, map[string]int{"account": 1, "workflow": 1, "schedule": 1},
+			estateSingle{member: "workflows/" + cfg.ID + "-v" + strconv.Itoa(cfg.Version) + ".json",
+				args: []string{"workflow-export", "--workflow-id", cfg.ID, "--version", strconv.Itoa(cfg.Version), "--definition-hash", cfg.Hash}})
 	})
 	raw, err = command("workflow-run", "-request-file", runRequest, "-idempotency-key", "cli-processing-run")
 	var created workflow.Result

@@ -1,0 +1,182 @@
+package portability
+
+import (
+	"archive/tar"
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"regexp"
+	"time"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+)
+
+// A whole-estate export puts every portable resource one account may read
+// (accounts, connections, workflows, schedules) into one archive that
+// ordinary tar and sha256sum can open: manifest.json first, naming each
+// member's kind, source, size and SHA-256, then the members in that order.
+// Each member is exactly what the resource's own portable export writes.
+const (
+	EstateProfile     = "freightctl-portable-estate-v1"
+	MaxEstateMembers  = 5000
+	maxEstateMember   = 64 << 10
+	maxEstateManifest = 2 << 20
+	maxEstateArchive  = maxEstateManifest + MaxEstateMembers*(maxEstateMember+1024) + 2048
+)
+
+var ErrEstate = errors.New("estate archive format, bounds or integrity check failed")
+
+type EstateMember struct {
+	Name   string          `json:"name"`
+	Kind   string          `json:"kind"`
+	Source json.RawMessage `json:"source"`
+	Size   int             `json:"size_bytes"`
+	SHA256 string          `json:"sha256"`
+}
+
+// EstateSkip names a kind of resource left out, and why (forbidden: the
+// exporting account may not read it).
+type EstateSkip struct {
+	Kind   string `json:"kind"`
+	Reason string `json:"reason"`
+}
+
+type EstateManifest struct {
+	Schema        int            `json:"schema_version"`
+	Profile       string         `json:"profile"`
+	SourceTenant  string         `json:"source_tenant_id"`
+	SourcePartner string         `json:"source_partner_id"`
+	CreatedAt     time.Time      `json:"created_at"`
+	Members       []EstateMember `json:"members"`
+	Skipped       []EstateSkip   `json:"skipped"`
+}
+
+type EstateReport struct {
+	Manifest       EstateManifest
+	ManifestSHA256 string
+	ArchiveSHA256  string
+}
+
+var (
+	estateKinds = map[string]string{"account": "accounts/", "connection": "connections/", "workflow": "workflows/", "schedule": "schedules/"}
+	estateName  = regexp.MustCompile(`^(accounts|connections|workflows|schedules)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json$`)
+	sha256Shape = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+func estateManifestBytes(m EstateManifest) ([]byte, error) {
+	if m.Schema != 1 || m.Profile != EstateProfile || len(m.Members) > MaxEstateMembers || m.CreatedAt.IsZero() {
+		return nil, ErrEstate
+	}
+	seen := map[string]bool{}
+	for _, member := range m.Members {
+		prefix, ok := estateKinds[member.Kind]
+		if !ok || !estateName.MatchString(member.Name) || len(member.Name) < len(prefix) || member.Name[:len(prefix)] != prefix || seen[member.Name] ||
+			member.Size < 1 || member.Size > maxEstateMember || !sha256Shape.MatchString(member.SHA256) || len(member.Source) == 0 || len(member.Source) > 1024 {
+			return nil, ErrEstate
+		}
+		seen[member.Name] = true
+	}
+	for _, skip := range m.Skipped {
+		if _, ok := estateKinds[skip.Kind]; !ok || skip.Reason != "forbidden" {
+			return nil, ErrEstate
+		}
+	}
+	data, err := json.Marshal(m)
+	if err != nil {
+		return nil, ErrEstate
+	}
+	data = append(data, '\n')
+	if len(data) > maxEstateManifest {
+		return nil, ErrEstate
+	}
+	return data, nil
+}
+
+func writeEstateMember(archive *tar.Writer, member EstateMember, body []byte) error {
+	if len(body) != member.Size || secure.Digest(body) != member.SHA256 {
+		return ErrEstate
+	}
+	if err := writeHeader(archive, member.Name, int64(len(body))); err != nil {
+		return err
+	}
+	_, err := archive.Write(body)
+	return err
+}
+
+// WriteEstate writes the canonical USTAR stream: manifest.json, then each
+// member's exact bytes. The caller owns private staging and publication.
+func WriteEstate(output io.Writer, m EstateManifest, bodies [][]byte) (*EstateReport, error) {
+	if len(bodies) != len(m.Members) {
+		return nil, ErrEstate
+	}
+	data, err := estateManifestBytes(m)
+	if err != nil {
+		return nil, err
+	}
+	hash := secure.NewDigest()
+	archive := tar.NewWriter(io.MultiWriter(output, hash))
+	if err = writeManifest(archive, data); err != nil {
+		return nil, err
+	}
+	for i, member := range m.Members {
+		if err = writeEstateMember(archive, member, bodies[i]); err != nil {
+			return nil, err
+		}
+	}
+	if err = archive.Close(); err != nil {
+		return nil, err
+	}
+	return &EstateReport{Manifest: m, ManifestSHA256: secure.Digest(data), ArchiveSHA256: hex.EncodeToString(hash.Sum(nil))}, nil
+}
+
+// VerifyEstate reads without extracting and re-encodes the canonical
+// archive into a second digest, so hidden headers, other metadata,
+// padding or entries the manifest does not name cannot pass.
+func VerifyEstate(input io.Reader) (*EstateReport, error) {
+	raw := &io.LimitedReader{R: input, N: maxEstateArchive + 1}
+	hash := secure.NewDigest()
+	archive := tar.NewReader(io.TeeReader(raw, hash))
+	header, err := archive.Next()
+	if err != nil || header.Typeflag != tar.TypeReg || header.Name != "manifest.json" || header.Size < 1 || header.Size > maxEstateManifest {
+		return nil, ErrEstate
+	}
+	data, err := io.ReadAll(archive)
+	if err != nil {
+		return nil, ErrEstate
+	}
+	var m EstateManifest
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&m) != nil {
+		return nil, ErrEstate
+	}
+	canonical, err := estateManifestBytes(m)
+	if err != nil || !bytes.Equal(data, canonical) {
+		return nil, ErrEstate
+	}
+	expected := secure.NewDigest()
+	reencode := tar.NewWriter(expected)
+	if writeManifest(reencode, data) != nil {
+		return nil, ErrEstate
+	}
+	for _, member := range m.Members {
+		header, err := archive.Next()
+		if err != nil || header.Typeflag != tar.TypeReg || header.Name != member.Name || header.Size != int64(member.Size) {
+			return nil, ErrEstate
+		}
+		body, err := io.ReadAll(io.LimitReader(archive, int64(member.Size)+1))
+		if err != nil || writeEstateMember(reencode, member, body) != nil {
+			return nil, ErrEstate
+		}
+	}
+	var extra [1]byte
+	_, end := archive.Next()
+	n, trailing := raw.Read(extra[:])
+	digest := hash.Sum(nil)
+	if end != io.EOF || n != 0 || trailing != io.EOF || raw.N <= 0 || reencode.Close() != nil || !bytes.Equal(digest, expected.Sum(nil)) {
+		return nil, ErrEstate
+	}
+	return &EstateReport{Manifest: m, ManifestSHA256: secure.Digest(data), ArchiveSHA256: hex.EncodeToString(digest)}, nil
+}

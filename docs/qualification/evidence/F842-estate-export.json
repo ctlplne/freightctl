@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F842",
+  "observed_at": "2026-12-19",
+  "base_candidate": "187c419",
+  "qualification_claim": false,
+  "scope": "J12 / GOAL section 15: one checksummed archive of every portable resource an account may read, readable and verifiable with ordinary tools.",
+  "first_failures": [
+    "Each portable export took one resource the operator named, so leaving with a whole estate meant listing every account, connection, workflow and schedule by hand and exporting them one at a time, with no single checksum covering the set."
+  ],
+  "contract": "estate-export --output <path> pages through every account (account manager only), active connection, approved workflow and schedule (the caller's own; any workflow permission) and writes each exactly as its own export command does, recording each preparation event. The protected output is a USTAR archive: manifest.json (profile freightctl-portable-estate-v1, source tenant and partner, created_at, each member's name, kind, source reference, size and SHA-256, and kinds skipped) followed by the members in manifest order. A kind the caller may not list is skipped with reason forbidden rather than failing; losing authority after the first page fails the export. At most 5000 members of 64 KiB each. estate-verify -input checks an archive offline by re-encoding it from its manifest: a changed byte, an extra, missing or reordered entry, other tar metadata or an unknown manifest field is refused.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL (schema 165), the native CLI and stock bsdtar. No inference.",
+    "unit": "TestEstateArchiveVerifiesOnlyAsWritten: an archive round-trips through VerifyEstate; a changed member byte, an added entry, members out of manifest order and an unknown manifest field are refused; a member named for another kind or a body that differs from its entry is not written.",
+    "integration": "TestProcessingWorkflowCLIUsesApprovedTaskAndSeparateOutputRelease exports an estate (3 accounts, 1 workflow, 2 schedules); TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload exports one as an administrator (9 accounts, 2 connections, 1 workflow) and one as an ordinary account (no members; account, connection, workflow and schedule skipped as forbidden; no administrator connection ID anywhere in its bytes). In both, estate-verify passes, stock tar lists manifest.json first and every member in order, each member extracted by tar matches its manifest size and SHA-256, the receipt's SHA-256 matches the file, the workflow and connection members equal workflow-export's and connection-export's own output byte for byte, and a one-byte change is refused.",
+    "affected": "Full CLI integration suite (253 s), CLI unit tests, portability and architecture tests, vet.",
+    "red": "Without the member digest check, a changed member verifies (unit test fails). Failing forbidden kinds instead of skipping them fails the ordinary-account step with permission denied. Restored.",
+    "log": {
+      "sha256": "606accde0cbbf812d9ce8946ef5a8ca435953186e84c9eb4538ab09031db9b08",
+      "bytes": 1773
+    }
+  },
+  "limits": "Files, partner mappings, processing and intake policies, OpenPGP keys and run history are not in the estate yet; export them with their own commands. Restore is still one member at a time through the ordinary commands, with destination credentials, namespaces and references rebound by hand; a one-step estate restore remains owed. Single host; not a qualification of J12."
+}
