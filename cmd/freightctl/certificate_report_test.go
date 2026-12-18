@@ -48,6 +48,7 @@ func TestPinnedCertificateMetricsTextfile(t *testing.T) {
 	report := []pinnedCertificate{
 		{Role: "as4/receiver", SHA256: strings.Repeat("ab", 32), NotAfter: notAfter, State: "ok"},
 		{Role: "as3/recipient", SHA256: strings.Repeat("cd", 32), State: "reference_changed"},
+		{Role: "as2/signer", SHA256: strings.Repeat("ef", 32), State: "reference_not_recorded"},
 	}
 	if err := writePinnedCertificateMetrics(path, report); err != nil {
 		t.Fatal(err)
@@ -57,8 +58,17 @@ func TestPinnedCertificateMetricsTextfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := fmt.Sprintf("freightctl_pinned_certificate_expiry_timestamp_seconds{role=\"as4/receiver\",certificate_sha256=\"%s\"} %d\n", strings.Repeat("ab", 8), notAfter.Unix())
-	if !strings.Contains(string(raw), want) || !strings.HasSuffix(string(raw), "freightctl_pinned_certificates_readable 0\n") || strings.Contains(string(raw), "cdcd") {
+	// The changed file makes the set unreadable; the pin with no file named
+	// is counted apart, so it alone never raises the unreadable alert.
+	if !strings.Contains(string(raw), want) || !strings.Contains(string(raw), "\nfreightctl_pinned_certificates_readable 0\n") ||
+		!strings.HasSuffix(string(raw), "\nfreightctl_pinned_certificates_without_reference 1\n") || strings.Contains(string(raw), "cdcd") || strings.Contains(string(raw), "efef") {
 		t.Fatalf("textfile:\n%s", raw)
+	}
+	if err = writePinnedCertificateMetrics(path, report[2:]); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ = os.ReadFile(path); !strings.Contains(string(raw), "\nfreightctl_pinned_certificates_readable 1\n") {
+		t.Fatalf("a pin with no file named counted as unreadable:\n%s", raw)
 	}
 	if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o644 {
 		t.Fatal("textfile mode", st.Mode(), err)

@@ -604,7 +604,8 @@
         "docs/qualification/evidence/F594-as2-stock-negative-mdn-refusal.json",
         "docs/qualification/evidence/F583-as2-contracted-replay.json",
         "docs/qualification/evidence/F827-as2-receiver-certificate.json",
-        "docs/qualification/evidence/F839-pinned-certificate-report.json"
+        "docs/qualification/evidence/F839-pinned-certificate-report.json",
+        "docs/qualification/evidence/F840-as2-pinned-certificates.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -3217,7 +3218,8 @@
         "docs/qualification/evidence/F832-object-store-receiver-certificate.json",
         "docs/qualification/evidence/F834-as3-receiver-certificate.json",
         "docs/qualification/evidence/F836-listener-certificate-alerts.json",
-        "docs/qualification/evidence/F839-pinned-certificate-report.json"
+        "docs/qualification/evidence/F839-pinned-certificate-report.json",
+        "docs/qualification/evidence/F840-as2-pinned-certificates.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison"

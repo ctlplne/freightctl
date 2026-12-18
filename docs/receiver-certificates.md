@@ -91,9 +91,14 @@ reviewed destination version.
     -metrics-file /var/lib/node_exporter/textfile/freightctl-pinned.prom
   ```
 
-  AS2's own signing and encryption certificates are pinned in its separate
-  preparation, not in the delivery definition, so the report does not list
-  them yet.
+  AS2 records only the pins of your signing certificate and of the partner's
+  encryption certificate in the definition; the files themselves are given
+  when a message is prepared. The report lists each such pin as
+  `reference_not_recorded` and counts them in
+  `freightctl_pinned_certificates_without_reference`, which raises no alert
+  by itself. Pass the files with `-certificate-file` (repeat it): any file
+  whose SHA-256 matches a recorded pin is read like the others, and a file
+  no recent delivery pins changes nothing.
 
 ## How it works
 

@@ -97,6 +97,10 @@ func TestCertificateReportReadsEveryCertificateRecentDeliveriesPin(t *testing.T)
 	}
 	cert("changed", now.Add(60*24*time.Hour))
 	oldRef, oldPin := cert("old", now.Add(24*time.Hour))
+	// AS2 keeps its own signing and the partner's encryption certificate
+	// files out of the definition: only their pins are recorded.
+	signerRef, signerPin := cert("as2-signer", now.Add(10*24*time.Hour))
+	recipientRef, recipientPin := cert("as2-recipient", now.Add(200*24*time.Hour))
 
 	ref, err := secure.ReadSecret(adminRef, 4096)
 	if err != nil {
@@ -139,6 +143,7 @@ func TestCertificateReportReadsEveryCertificateRecentDeliveriesPin(t *testing.T)
 	seed(actor, now.Add(-time.Hour), `{"as2":{"receipt_signer_certificate_reference":"`+fineRef+`","receipt_signer_certificate_sha256":"`+finePin+`"}}`)
 	seed(actor, now.Add(-time.Hour), `{"as3":{"recipient_certificate_reference":"`+changedRef+`","recipient_certificate_sha256":"`+changedPin+`"}}`)
 	seed(actor, now.Add(-40*24*time.Hour), `{"as1":{"receipt_signer_certificate_reference":"`+oldRef+`","receipt_signer_certificate_sha256":"`+oldPin+`"}}`)
+	seed(actor, now.Add(-time.Hour), `{"as2":{"signer_certificate_sha256":"`+signerPin+`","recipient_certificate_sha256":"`+recipientPin+`"}}`)
 
 	metrics := filepath.Join(dir, "pinned.prom")
 	var stdout, stderr bytes.Buffer
@@ -153,8 +158,9 @@ func TestCertificateReportReadsEveryCertificateRecentDeliveriesPin(t *testing.T)
 	if err = json.Unmarshal(stdout.Bytes(), &report); err != nil {
 		t.Fatal(err)
 	}
-	want := []struct{ role, state string }{{"oftp2/eerp", "expired"}, {"as4/receiver", "expires_soon"}, {"as2/receipt_signer", "ok"}, {"as3/recipient", "reference_changed"}}
-	if report.Deliveries != 5 || len(report.Certificates) != len(want) {
+	want := []struct{ role, state string }{{"oftp2/eerp", "expired"}, {"as4/receiver", "expires_soon"}, {"as2/receipt_signer", "ok"},
+		{"as2/recipient", "reference_not_recorded"}, {"as2/signer", "reference_not_recorded"}, {"as3/recipient", "reference_changed"}}
+	if report.Deliveries != 6 || len(report.Certificates) != len(want) {
 		t.Fatalf("report: %s", stdout.String())
 	}
 	for i, w := range want {
@@ -175,6 +181,7 @@ func TestCertificateReportReadsEveryCertificateRecentDeliveriesPin(t *testing.T)
 		`freightctl_pinned_certificate_expiry_timestamp_seconds{role="oftp2/eerp",certificate_sha256="` + expiredPin[:16] + `"} `,
 		`freightctl_pinned_certificate_expiry_timestamp_seconds{role="as2/receipt_signer",certificate_sha256="` + finePin[:16] + `"} `,
 		"freightctl_pinned_certificates_readable 0\n",
+		"freightctl_pinned_certificates_without_reference 2\n",
 	} {
 		if !strings.Contains(string(text), line) {
 			t.Fatalf("textfile lacks %q:\n%s", line, text)
@@ -182,6 +189,30 @@ func TestCertificateReportReadsEveryCertificateRecentDeliveriesPin(t *testing.T)
 	}
 	if strings.Contains(string(text), changedPin[:16]) || strings.Contains(string(text), oldPin[:16]) {
 		t.Fatalf("textfile names a changed or old certificate:\n%s", text)
+	}
+	// Given the AS2 certificate files, the report matches them to the
+	// recorded pins by SHA-256 and reads them like any other; a file no
+	// delivery pins changes nothing.
+	stdout.Reset()
+	if err = runCertificateReport(append(args, "-certificate-file", signerRef, "-certificate-file", recipientRef, "-certificate-file", oldRef), &stdout, &stderr); err != nil {
+		t.Fatal(err, stderr.String())
+	}
+	report.Certificates = nil
+	if err = json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	states := map[string]pinnedCertificate{}
+	for _, c := range report.Certificates {
+		states[c.Role] = c
+	}
+	if s := states["as2/signer"]; s.State != "expires_soon" || s.Reference != signerRef || s.Subject == "" {
+		t.Fatalf("the supplied AS2 signing certificate: %+v", s)
+	}
+	if r := states["as2/recipient"]; r.State != "ok" || r.Reference != recipientRef {
+		t.Fatalf("the supplied AS2 encryption certificate: %+v", r)
+	}
+	if len(report.Certificates) != len(want) || states["as1/receipt_signer"].Role != "" {
+		t.Fatalf("a supplied file no recent delivery pins was reported: %s", stdout.String())
 	}
 	// An account that may not deliver may not read what deliveries pin.
 	stdout.Reset()

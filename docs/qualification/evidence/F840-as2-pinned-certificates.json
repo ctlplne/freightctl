@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F840",
+  "observed_at": "2026-12-19",
+  "base_candidate": "6207d42",
+  "qualification_claim": false,
+  "scope": "F839's owed AS2 certificates (P-AS2-SEND, O-MONITOR): the report also covers certificates whose pins a definition records without a reference, chiefly AS2's own signing certificate and the partner's encryption certificate.",
+  "first_failures": [
+    "certificate-report read only pins with a reference beside them. AS2 keeps its own signing and the partner's encryption certificate files out of the definition, recording only their pins, so the two AS2 certificates most likely to lapse were not reported."
+  ],
+  "contract": "pinnedReferences also lists every <role>_certificate_sha256 pin with no <role>_certificate_reference beside it, with an empty reference. The report shows such a pin as reference_not_recorded unless a repeatable -certificate-file (at most 64, each at most 64 KiB) has the same SHA-256. A matching file is read like any pinned reference, and a file no recent delivery pins changes nothing. The textfile counts unmatched pins in freightctl_pinned_certificates_without_reference. They do not lower freightctl_pinned_certificates_readable, so they raise no alert by themselves.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL development database with a fresh tenant; development certificates. No inference.",
+    "report": "TestCertificateReportReadsEveryCertificateRecentDeliveriesPin now seeds an AS2 delivery recording only signer and recipient pins. Without files, both are listed as reference_not_recorded after the dated certificates, and the textfile counts 2 without a reference. Given both AS2 files and one no recent delivery pins, the signer reads as expires_soon and the recipient as ok, under the supplied paths, and the other file is not reported. Every earlier case still holds.",
+    "unit": "TestPinnedCertificateMetricsTextfile: a pin without a file is counted apart, and alone leaves readable at 1.",
+    "affected": "Full CLI integration suite (255 s), CLI unit tests, vet.",
+    "red": "Ignoring supplied files leaves the AS2 signing certificate unlocated, and the test fails. Restored.",
+    "log": {
+      "sha256": "1db244ba9e03bf94e9554ef047ede49ca9775a32eed0d34593b7ac71c9bd81c7",
+      "bytes": 688
+    }
+  },
+  "limits": "The operator must supply the AS2 key files, since freightctl does not record where they live. Native Linux CI is owed."
+}

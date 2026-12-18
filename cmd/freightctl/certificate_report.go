@@ -38,7 +38,10 @@ var pinShape = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // pinnedReferences walks one delivery definition for every
 // "<role>_certificate_reference" with its "<role>_certificate_sha256" pin
-// beside it, naming each by the protocol block it sits in.
+// beside it, naming each by the protocol block it sits in. A pin with no
+// reference beside it (AS2 keeps its own signing and the partner's
+// encryption certificate files out of the definition) is listed with an
+// empty reference, for the operator to supply with -certificate-file.
 func pinnedReferences(definition json.RawMessage) []pinnedCertificate {
 	var top map[string]any
 	if json.Unmarshal(definition, &top) != nil {
@@ -54,6 +57,11 @@ func pinnedReferences(definition json.RawMessage) []pinnedCertificate {
 					pin, _ := o[strings.TrimSuffix(k, "_reference")+"_sha256"].(string)
 					if pinShape.MatchString(pin) {
 						out = append(out, pinnedCertificate{Role: protocol + "/" + strings.TrimSuffix(k, "_certificate_reference"), Reference: ref, SHA256: pin})
+					}
+				}
+				if pin, ok := value.(string); ok && strings.HasSuffix(k, "_certificate_sha256") && pinShape.MatchString(pin) {
+					if _, referenced := o[strings.TrimSuffix(k, "_sha256")+"_reference"]; !referenced {
+						out = append(out, pinnedCertificate{Role: protocol + "/" + strings.TrimSuffix(k, "_certificate_sha256"), SHA256: pin})
 					}
 				}
 				walk(protocol, value)
@@ -83,6 +91,8 @@ func runCertificateReport(args []string, stdout, stderr io.Writer) error {
 	limit := f.Int("limit", 10000, "most deliveries read, newest first, 1 to 10000")
 	soon := f.Duration("expiring-within", 14*24*time.Hour, "a certificate expiring this soon is expires_soon")
 	metrics := f.String("metrics-file", "", "Prometheus textfile to replace atomically with each readable certificate's expiry; empty writes none")
+	var supplied certificateFiles
+	f.Var(&supplied, "certificate-file", "a certificate file for a pin the definitions record without a reference (AS2's own signing and the partner's encryption certificate); repeat, at most 64")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -120,9 +130,25 @@ func runCertificateReport(args []string, stdout, stderr io.Writer) error {
 			}
 		}
 	}
+	// Supplied files are matched to recorded pins by their SHA-256.
+	byPin := map[string]string{}
+	for _, path := range supplied {
+		raw, err := readBounded(path, 64<<10)
+		if err != nil {
+			return fmt.Errorf("certificate file %s: %w", path, err)
+		}
+		byPin[secure.Digest(raw)] = path
+	}
 	now := time.Now()
 	report := make([]pinnedCertificate, 0, len(found))
 	for _, c := range found {
+		if c.Reference == "" {
+			if c.Reference = byPin[c.SHA256]; c.Reference == "" {
+				c.State = "reference_not_recorded"
+				report = append(report, *c)
+				continue
+			}
+		}
 		notAfter, subject, err := secure.PinnedCertificateFacts(c.Reference, c.SHA256)
 		switch {
 		case errors.Is(err, secure.ErrPinnedReferenceChanged):
@@ -168,8 +194,12 @@ func writePinnedCertificateMetrics(path string, report []pinnedCertificate) erro
 	var b strings.Builder
 	b.WriteString("# HELP freightctl_pinned_certificate_expiry_timestamp_seconds Unix time when a certificate recent deliveries pin stops being valid.\n")
 	b.WriteString("# TYPE freightctl_pinned_certificate_expiry_timestamp_seconds gauge\n")
-	readable := 1
+	readable, unlocated := 1, 0
 	for _, c := range report {
+		if c.State == "reference_not_recorded" {
+			unlocated++
+			continue
+		}
 		if c.NotAfter.IsZero() {
 			readable = 0
 			continue
@@ -179,6 +209,9 @@ func writePinnedCertificateMetrics(path string, report []pinnedCertificate) erro
 	b.WriteString("# HELP freightctl_pinned_certificates_readable 1 when every certificate recent deliveries pin still reads and matches its pin.\n")
 	b.WriteString("# TYPE freightctl_pinned_certificates_readable gauge\n")
 	fmt.Fprintf(&b, "freightctl_pinned_certificates_readable %d\n", readable)
+	b.WriteString("# HELP freightctl_pinned_certificates_without_reference Pins recent deliveries record with no certificate file named or supplied; their expiry is unknown.\n")
+	b.WriteString("# TYPE freightctl_pinned_certificates_without_reference gauge\n")
+	fmt.Fprintf(&b, "freightctl_pinned_certificates_without_reference %d\n", unlocated)
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".freightctl-pinned-*.prom")
 	if err != nil {
 		return err
@@ -198,4 +231,16 @@ func writePinnedCertificateMetrics(path string, report []pinnedCertificate) erro
 		return err
 	}
 	return os.Rename(name, path)
+}
+
+// certificateFiles collects repeated -certificate-file flags.
+type certificateFiles []string
+
+func (c *certificateFiles) String() string { return strings.Join(*c, ",") }
+func (c *certificateFiles) Set(v string) error {
+	if v == "" || len(*c) >= 64 {
+		return errors.New("a certificate file path, at most 64")
+	}
+	*c = append(*c, v)
+	return nil
 }
