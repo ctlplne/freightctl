@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Api } from "./api";
 import { ApiError, type Entry } from "./types";
 import { operationKey } from "./crypto";
-import { baseName, deleteCommand, itemRefusal, moveCommand, newFolderCommand, renameCommand, type PathCommandInput } from "./file-manager-plan";
+import { accessCommand, accessWords, baseName, deleteCommand, folderAccess, itemRefusal, moveCommand, newFolderCommand, renameCommand, type PathCommandInput } from "./file-manager-plan";
 
 // A new folder in the current folder. By default only its creator may add
 // to it (mode 0750); the checkbox lets every account of the partner add
@@ -42,7 +42,7 @@ export function NewFolder({ api, folder, onDone, onNotice }: { api: Api; folder:
   );
 }
 
-type Mode = "rename" | "move" | "delete" | null;
+type Mode = "rename" | "move" | "delete" | "access" | null;
 interface ItemResult {
   name: string;
   ok: boolean;
@@ -57,10 +57,14 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
     [name, setName] = useState(""),
     [destination, setDestination] = useState(folder),
     [results, setResults] = useState<ItemResult[]>([]),
+    [withContents, setWithContents] = useState(false),
+    [typed, setTyped] = useState(""),
+    [access, setAccess] = useState<number>(0o750),
     [problem, setProblem] = useState(""),
     [busy, setBusy] = useState(false);
   const keys = useRef(new Map<string, string>());
   const one = selected.length === 1 ? selected[0]! : null;
+  const folders = selected.filter((e) => e.kind === "dir");
   const count = `${selected.length} ${selected.length === 1 ? "item" : "items"}`;
   function open(next: Mode) {
     setMode(next);
@@ -68,6 +72,11 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
     setResults([]);
     if (next === "rename" && one) setName(baseName(one.path));
     if (next === "move") setDestination(folder);
+    if (next === "delete") {
+      setWithContents(false);
+      setTyped("");
+    }
+    if (next === "access") setAccess(one?.mode !== undefined && folderAccess.some((a) => a.mode === one.mode) ? one.mode : 0o750);
   }
   async function run(plans: { entry: Entry; command?: PathCommandInput; problem?: string }[], verb: string) {
     setBusy(true);
@@ -87,7 +96,18 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
         const r = await api.pathCommand(p.command, key);
         keys.current.delete(meaning);
         done++;
-        out.push({ name: label, ok: true, text: p.command.operation === "rename" ? `Now ${r.path}.` : "Deleted." });
+        out.push({
+          name: label,
+          ok: true,
+          text:
+            p.command.operation === "rename"
+              ? `Now ${r.path}.`
+              : p.command.operation === "setstat"
+                ? `${accessWords(p.command.mode)}.`
+                : p.command.operation === "remove_tree" && r.changed > 1
+                  ? `Deleted, with ${r.changed - 1} ${r.changed === 2 ? "entry" : "entries"} inside.`
+                  : "Deleted.",
+        });
       } catch (e) {
         if (!(e instanceof ApiError)) {
           out.push({ name: label, ok: false, text: "Not confirmed. Try again: the same request is replayed, not repeated." });
@@ -113,6 +133,7 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
       <div className="actions">
         <button type="button" disabled={busy || !one} onClick={() => open("rename")}>Rename…</button>
         <button type="button" disabled={busy} onClick={() => open("move")}>Move…</button>
+        <button type="button" disabled={busy || folders.length !== selected.length} onClick={() => open("access")}>Access…</button>
         <button type="button" className="secondary" disabled={busy} onClick={() => open("delete")}>Delete…</button>
         <button type="button" className="quiet" disabled={busy} onClick={() => { setMode(null); setResults([]); onClear(); }}>Clear selection</button>
       </div>
@@ -128,12 +149,31 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
           <button type="submit" className="primary" disabled={busy}>Move {count}</button>
         </form>
       )}
+      {mode === "access" && (
+        <form aria-label={`Set access for ${count}`} onSubmit={(e) => { e.preventDefault(); void run(selected.map((entry) => ({ entry, ...accessCommand(entry, access) })), "Access"); }}>
+          <fieldset>
+            <legend>Who may use {one ? baseName(one.path) : "these folders"}</legend>
+            {folderAccess.map((a) => (
+              <label key={a.mode} className="schedule-checkbox"><input type="radio" name="folder-access" checked={access === a.mode} disabled={busy} onChange={() => setAccess(a.mode)} />{a.words}</label>
+            ))}
+          </fieldset>
+          <button type="submit" className="primary" disabled={busy}>Set access for {count}</button>
+        </form>
+      )}
       {mode === "delete" && (
         <div role="group" aria-label={`Delete ${count}`}>
           <p>
-            Delete {count}? Each name is removed from this folder at the revision shown; its stored file is kept until the partner's retention policy allows deleting it. Folders must be empty.
+            Delete {count}? Each name is removed from this folder at the revision shown; its stored file is kept until the partner's retention policy allows deleting it. Folders must be empty unless you choose otherwise below.
           </p>
-          <button type="button" className="primary" disabled={busy} onClick={() => void run(selected.map((entry) => ({ entry, command: deleteCommand(entry) })), "Delete")}>Delete {count}</button>
+          {folders.length > 0 && (
+            <>
+              <label className="schedule-checkbox"><input type="checkbox" checked={withContents} disabled={busy} onChange={(e) => { setWithContents(e.target.checked); setTyped(""); }} />Also delete everything inside the selected folders</label>
+              {withContents && <label>Type delete to confirm<input value={typed} disabled={busy} autoComplete="off" spellCheck={false} onChange={(e) => setTyped(e.target.value)} /></label>}
+            </>
+          )}
+          <button type="button" className="primary" disabled={busy || (withContents && typed.trim().toLowerCase() !== "delete")} onClick={() => void run(selected.map((entry) => ({ entry, command: deleteCommand(entry, withContents) })), "Delete")}>
+            Delete {count}{withContents ? " and everything inside" : ""}
+          </button>
           <button type="button" className="quiet" disabled={busy} onClick={() => setMode(null)}>Cancel</button>
         </div>
       )}

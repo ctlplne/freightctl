@@ -10,7 +10,21 @@ export type PathCommandInput =
   | { operation: "mkdir"; path: string; mode?: number }
   | { operation: "rename"; path: string; target: string; expected_revision: number; file_id?: string }
   | { operation: "remove"; path: string; expected_revision: number; file_id?: string }
-  | { operation: "rmdir"; path: string; expected_revision: number };
+  | { operation: "rmdir"; path: string; expected_revision: number }
+  | { operation: "remove_tree"; path: string; expected_entry_id: string; expected_revision: number }
+  | { operation: "setstat"; path: string; mode: number; expected_revision: number };
+
+// Folder access in plain words: the owner bits always allow everything;
+// the group bits are every other account of the partner.
+export const folderAccess = [
+  { mode: 0o770, words: "Every account of this partner may add and read files" },
+  { mode: 0o750, words: "Only its creator may add files; others may read" },
+  { mode: 0o700, words: "Only its creator may see inside" },
+] as const;
+
+export function accessWords(mode: number | undefined): string {
+  return folderAccess.find((a) => a.mode === mode)?.words ?? (mode === undefined ? "Unknown" : `Mode ${mode.toString(8).padStart(4, "0")}`);
+}
 
 export function baseName(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
@@ -59,10 +73,20 @@ export function moveCommand(entry: Entry, destination: string): { command?: Path
   return { command: { operation: "rename", path: entry.path, target, expected_revision: entry.revision, ...(entry.kind === "file" && entry.file_id ? { file_id: entry.file_id } : {}) } };
 }
 
-export function deleteCommand(entry: Entry): PathCommandInput {
+// A folder is deleted only when empty unless withContents is chosen; then
+// the whole folder goes, bound to its exact entry and revision.
+export function deleteCommand(entry: Entry, withContents = false): PathCommandInput {
+  if (entry.kind === "dir" && withContents) return { operation: "remove_tree", path: entry.path, expected_entry_id: entry.id, expected_revision: entry.revision };
   return entry.kind === "dir"
     ? { operation: "rmdir", path: entry.path, expected_revision: entry.revision }
     : { operation: "remove", path: entry.path, expected_revision: entry.revision, ...(entry.file_id ? { file_id: entry.file_id } : {}) };
+}
+
+export function accessCommand(entry: Entry, mode: number): { command?: PathCommandInput; problem?: string } {
+  if (entry.kind !== "dir") return { problem: "Access is set on folders." };
+  if (!folderAccess.some((a) => a.mode === mode)) return { problem: "Choose one of the offered access levels." };
+  if (entry.mode === mode) return { problem: "It already has that access." };
+  return { command: { operation: "setstat", path: entry.path, mode, expected_revision: entry.revision } };
 }
 
 // What each refusal means for one item, in the words of the action.
@@ -73,11 +97,15 @@ export function itemRefusal(code: string, operation: PathCommandInput["operation
     case "revision_conflict":
       return "It changed since this list was shown. Refresh the list and try again.";
     case "operation_state_conflict":
-      return operation === "rmdir" ? "The folder is not empty. Move or delete what is inside it first." : "A folder cannot be moved into itself or into something that is not a folder.";
+      return operation === "rmdir"
+        ? "The folder is not empty. Move or delete what is inside it first, or choose to delete everything inside."
+        : operation === "remove_tree"
+          ? "Something inside is still in use or changed; nothing was deleted."
+          : "A folder cannot be moved into itself or into something that is not a folder.";
     case "not_found":
       return operation === "rename" ? "It, or the destination folder, no longer exists. Refresh the list." : "It no longer exists. Refresh the list.";
     case "permission_denied":
-      return "Your account may not change this, or may not add to that folder.";
+      return operation === "setstat" ? "Only the folder's creator or an administrator may change its access." : "Your account may not change this, or may not add to that folder.";
     case "evidence_bound_exceeded":
       return "That folder holds more than 1,000 entries; move it with freightctl's move_tree command.";
     case "invalid_path":

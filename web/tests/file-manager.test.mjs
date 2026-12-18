@@ -35,3 +35,16 @@ test("deleting removes a file by its revision and a folder only when empty", () 
   assert.match(m.itemRefusal("path_exists", "rename"), /nothing was replaced/);
   assert.match(m.itemRefusal("something_new", "remove"), /something_new/);
 });
+
+test("a folder's contents go only when chosen, and access is set on folders by their revision", () => {
+  assert.deepEqual(m.deleteCommand(dir, true), { operation: "remove_tree", path: "/work/sub", expected_entry_id: "e2", expected_revision: 2 });
+  assert.deepEqual(m.deleteCommand(file, true), { operation: "remove", path: "/work/a.csv", expected_revision: 4, file_id: "f1" }, "files ignore the contents choice");
+  assert.deepEqual(m.accessCommand({ ...dir, mode: 0o770 }, 0o750).command, { operation: "setstat", path: "/work/sub", mode: 0o750, expected_revision: 2 });
+  assert.match(m.accessCommand(file, 0o750).problem, /folders/);
+  assert.match(m.accessCommand({ ...dir, mode: 0o750 }, 0o750).problem, /already/);
+  assert.match(m.accessCommand(dir, 0o777).problem, /offered/);
+  assert.equal(m.accessWords(0o700), "Only its creator may see inside");
+  assert.equal(m.accessWords(0o755), "Mode 0755");
+  assert.match(m.itemRefusal("operation_state_conflict", "remove_tree"), /nothing was deleted/);
+  assert.match(m.itemRefusal("permission_denied", "setstat"), /creator or an administrator/);
+});

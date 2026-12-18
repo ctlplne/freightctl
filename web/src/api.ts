@@ -983,7 +983,7 @@ export class Api {
   }
   // One namespace command (mkdir, rename, remove or rmdir) under its own
   // Idempotency-Key; a retry with the same key replays the original result.
-  pathCommand(command: PathCommandInput, key: string, signal?: AbortSignal): Promise<{ path: string; revision: number; replayed: boolean }> {
+  pathCommand(command: PathCommandInput, key: string, signal?: AbortSignal): Promise<{ path: string; revision: number; replayed: boolean; changed: number }> {
     if (!/^[A-Za-z0-9._:-]{1,128}$/.test(key)) throw new ApiError("invalid_path_command", 400);
     return this.request(
       `${this.prefix}/namespace/commands`,
@@ -992,7 +992,8 @@ export class Api {
         const o = object(value);
         const e = object(o.entry);
         if (typeof o.replayed !== "boolean" || typeof e.path !== "string" || typeof e.revision !== "number" || !Number.isSafeInteger(e.revision) || e.revision < 1) throw new ApiError("invalid_server_response", 502);
-        return { path: e.path, revision: e.revision, replayed: o.replayed };
+        const changed = typeof o.changed === "number" && Number.isSafeInteger(o.changed) && o.changed >= 0 ? o.changed : 0;
+        return { path: e.path, revision: e.revision, replayed: o.replayed, changed };
       },
     );
   }

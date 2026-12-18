@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F809",
+  "observed_at": "2026-12-18",
+  "base_candidate": "84addc1",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 9 'folders' (H-PORTAL): F807's remaining browser limits, setting a folder's access and deleting a folder with everything inside it.",
+  "first_failures": [
+    "After F807 a folder's access could be changed only through declarative configuration or the API, and a non-empty folder could not be deleted from the browser at all.",
+    "The browser listing dropped each entry's mode, so the page could not show a folder's current access; entries now carry it."
+  ],
+  "contract": "Access\u2026 (folders only) offers three levels in plain words: every account of the partner may add and read (0770), only the creator may add while others read (0750), only the creator may see inside (0700). The current level is preselected, and each folder gets setstat with its listed revision. A level it already has is reported without a request, and only the creator or an administrator may change it. Delete\u2026 deletes folders only when empty unless 'Also delete everything inside the selected folders' is ticked and the word delete is typed. The folder then goes in one remove_tree bound to its entry ID and revision, and nothing is deleted if anything inside is in use. The result reports how many entries went with it.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16; the real HTTPS API serving the embedded UI; sandboxed Brave 159.0.8154.107 through Playwright; Node v26.0.0. No inference.",
+    "browser": "TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes PASS with two new phases. The folder refused as not empty stays selected and is deleted with its contents only after typing delete; the button stays disabled before. The shared reports folder shows its current access and is narrowed to 'Only its creator may add files; others may read'. Three axe checks, no external requests. PostgreSQL agrees: /work/sub and /work/sub/d.csv are gone and /work/reports is 0750.",
+    "unit": "web/tests/file-manager.test.mjs: remove_tree carries the folder's entry ID and revision and files ignore the contents choice; access is set only on folders, to offered levels, and not to the level they already have; refusals name the action.",
+    "red": "With the contents-delete button enabled before typing delete, the walk's guard assertion failed; restored.",
+    "affected": "The batch upload, partner configuration, J04 and account template browser walks pass; 376 frontend tests pass, typecheck is clean and the bundle verifies.",
+    "log": {
+      "sha256": "049296adbc86f638ddc8be6f9c9a8112cc466d6b9eaeda99a427532b4d0f0ddf",
+      "bytes": 2786
+    }
+  },
+  "limits": "Three access levels only, no per-account folder grants (groups are not implemented). Deleting a folder with contents is bounded by the server's 1,000-entry tree limit. Native Linux and Windows browser runs are owed."
+}

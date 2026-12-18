@@ -112,12 +112,14 @@ func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
 		Moved    int    `json:"moved"`
 		Refused  int    `json:"refused_by_item"`
 		Deleted  int    `json:"deleted"`
+		Tree     bool   `json:"tree_deleted"`
+		Access   bool   `json:"access_set"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Folder || !observed.Renamed || observed.Moved != 2 ||
-		observed.Refused != 1 || observed.Deleted != 1 || observed.Axe != 2 || observed.External != 0 {
+		observed.Refused != 1 || observed.Deleted != 1 || !observed.Tree || !observed.Access || observed.Axe != 3 || observed.External != 0 {
 		t.Fatalf("native file manager proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	tx, err := service.DB.Begin(ctx, scope)
@@ -132,15 +134,15 @@ func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
 		}
 		return e
 	}
-	if e := entry("/work/reports"); e == nil || e.Kind != "dir" || e.Mode != 0o770 {
-		t.Fatal("the shared folder", e)
+	if e := entry("/work/reports"); e == nil || e.Kind != "dir" || e.Mode != 0o750 {
+		t.Fatal("the folder's access was not set to 0750", e)
 	}
-	for name, path := range map[string]string{"b.csv": "/archive/b.csv", "c.csv": "/archive/c.csv", "sub/d.csv": "/work/sub/d.csv"} {
+	for name, path := range map[string]string{"b.csv": "/archive/b.csv", "c.csv": "/archive/c.csv"} {
 		if e := entry(path); e == nil || e.FileID != fileIDs[name] {
 			t.Fatalf("%s is not the same stored file at %s: %+v", name, path, e)
 		}
 	}
-	for _, gone := range []string{"/work/a.csv", "/work/a-renamed.csv", "/work/b.csv", "/work/c.csv"} {
+	for _, gone := range []string{"/work/a.csv", "/work/a-renamed.csv", "/work/b.csv", "/work/c.csv", "/work/sub", "/work/sub/d.csv"} {
 		if entry(gone) != nil {
 			t.Fatal("still present", gone)
 		}
@@ -149,6 +151,6 @@ func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
 	if err = tx.Tx.QueryRow(ctx, `SELECT count(*) FROM events WHERE kind IN ('PathMoved','PathRemoved') AND payload::text LIKE '%a-renamed.csv%'`).Scan(&renamedThenRemoved); err != nil || renamedThenRemoved < 2 {
 		t.Fatal("the rename and removal are not both in the event journal", renamedThenRemoved, err)
 	}
-	t.Logf("sandboxed %s, Node %s: made a shared folder, renamed a file, moved two at once keeping their stored files, deleted one file while a non-empty folder was refused by item; %d axe checks",
+	t.Logf("sandboxed %s, Node %s: made a shared folder, renamed a file, moved two at once keeping their stored files, deleted one file while a non-empty folder was refused by item, deleted that folder with its contents after typing delete, and narrowed a folder's access; %d axe checks",
 		observed.Browser, observed.Node, observed.Axe)
 }

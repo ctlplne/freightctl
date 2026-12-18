@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F809](docs/qualification/evidence/F809-folder-access.json)
+lets the browser set a folder's access and delete a folder with its contents
+after the word delete is typed.
+
 [F808](docs/qualification/evidence/F808-config-browser.json)
 puts the partner configuration plan and apply in the browser: the plan is
 shown as a table and only that exact plan is applied.

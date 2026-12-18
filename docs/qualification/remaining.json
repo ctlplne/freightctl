@@ -818,7 +818,8 @@
         "docs/qualification/evidence/F805-batch-resume.json",
         "docs/qualification/evidence/F806-partner-config.json",
         "docs/qualification/evidence/F807-file-manager.json",
-        "docs/qualification/evidence/F808-config-browser.json"
+        "docs/qualification/evidence/F808-config-browser.json",
+        "docs/qualification/evidence/F809-folder-access.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -918,7 +919,8 @@
         "F805: a batch interrupted by a reload or crash continues when the same files are chosen again: each file, after hashing, continues this account's saved upload with the same destination, size and SHA-256, and files that finished are reported as uploaded; proven by a reload in the middle of a chunk in sandboxed Brave. Owed: native Linux/Windows browser runs.",
         "F806: declarative partner configuration (GOAL section 16): one file declares folders, account templates, retention and branding; config-plan and POST .../configuration/plan list every change with the revision found, and config-apply and POST .../configuration/apply make exactly the reviewed plan, refusing a stale one. Owed: connections, schedules, workflows and accounts in the file, a browser view, native Linux/Windows runs.",
         "F807: the Files tab makes folders and renames, moves and deletes one or several items, each as its own path command bound to the revision the list showed, reporting refusals per item; proven in sandboxed Brave with PostgreSQL checks. Owed: drag-and-drop moves, a folder picker, deleting folders with contents in the browser, native Linux/Windows browser runs.",
-        "F808: Accounts > Partner configuration plans a pasted or chosen configuration file and applies exactly the shown plan; a plan made stale by another session is refused and never silently re-planned. Owed: a visual diff, native Linux/Windows browser runs."
+        "F808: Accounts > Partner configuration plans a pasted or chosen configuration file and applies exactly the shown plan; a plan made stale by another session is refused and never silently re-planned. Owed: a visual diff, native Linux/Windows browser runs.",
+        "F809: the Files tab sets a folder's access in plain words (0770, 0750, 0700) and deletes a folder with its contents only after the word delete is typed, in one revision-bound remove_tree. Owed: per-account folder grants (groups), native Linux/Windows browser runs."
       ]
     },
     {

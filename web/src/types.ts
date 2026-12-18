@@ -143,6 +143,7 @@ export interface Entry {
   size_bytes: number;
   revision: number;
   file_id?: string;
+  mode?: number;
 }
 export interface EntryPage {
   entries: Entry[];
@@ -422,6 +423,7 @@ export function asEntry(value: unknown): Entry {
   };
   if (e.file_id !== undefined && e.file_id !== "")
     result.file_id = id(e, "file_id");
+  if (e.mode !== undefined) result.mode = number(e, "mode", 0o7777);
   return result;
 }
 export function asEntryPage(value: unknown): EntryPage {

@@ -23,7 +23,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, folder_made: false, renamed: false, moved: 0, refused_by_item: 0, deleted: 0, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, folder_made: false, renamed: false, moved: 0, refused_by_item: 0, deleted: 0, tree_deleted: false, access_set: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -114,7 +114,7 @@ try {
   await confirm.getByRole("button", { name: "Delete 2 items" }).click();
   await page.getByText("Delete: 1 of 2 done, 1 not changed.").waitFor();
   const results = actions.getByRole("table", { name: "Results" });
-  await results.getByText("Not changed: The folder is not empty. Move or delete what is inside it first.").waitFor();
+  await results.getByText("Not changed: The folder is not empty. Move or delete what is inside it first", { exact: false }).waitFor();
   summary.refused_by_item = 1;
   await listing.getByLabel("Select a-renamed.csv", { exact: true }).waitFor({ state: "detached" });
   summary.deleted = 1;
@@ -122,6 +122,31 @@ try {
   await actions.getByText("1 item selected in /work.").waitFor();
   assert.ok(await listing.getByLabel("Select sub", { exact: true }).isChecked());
   await accessible(page, "after a delete with one refusal");
+
+  summary.phase = "delete-tree";
+  // The refused folder is still selected; now delete it with what is inside,
+  // which needs the word typed out.
+  await actions.getByRole("button", { name: "Delete…" }).click();
+  const tree = actions.getByRole("group", { name: "Delete 1 item" });
+  await tree.getByLabel("Also delete everything inside the selected folders").check();
+  const confirmTree = tree.getByRole("button", { name: "Delete 1 item and everything inside" });
+  assert.ok(await confirmTree.isDisabled(), "a folder's contents could be deleted without typing delete");
+  await tree.getByLabel("Type delete to confirm").fill("delete");
+  await confirmTree.click();
+  await page.getByText("Delete: 1 of 1 done.").waitFor();
+  await listing.getByLabel("Select sub", { exact: true }).waitFor({ state: "detached" });
+  summary.tree_deleted = true;
+
+  summary.phase = "access";
+  await listing.getByLabel("Select reports", { exact: true }).check();
+  await actions.getByRole("button", { name: "Access…" }).click();
+  const access = actions.getByRole("form", { name: "Set access for 1 item" });
+  assert.ok(await access.getByLabel("Every account of this partner may add and read files").isChecked(), "the folder's current access is not shown");
+  await access.getByLabel("Only its creator may add files; others may read").check();
+  await access.getByRole("button", { name: "Set access for 1 item" }).click();
+  await page.getByText("Access: 1 of 1 done.").waitFor();
+  summary.access_set = true;
+  await accessible(page, "after setting access");
 
   summary.phase = "archive";
   await page.getByRole("button", { name: "Workspace root" }).click();
