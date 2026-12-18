@@ -29,11 +29,28 @@ type filesystem struct {
 	as3Inside bool
 }
 
+// storageReply answers a storage refusal with the reply RFC 959 assigns
+// it: 452 (insufficient storage space in system) when the server's disk is
+// full, a temporary condition the partner retries after space is freed, and
+// 552 (exceeded storage allocation) when freightctl's configured quota is
+// used up.
+type storageReply struct {
+	code int
+	text string
+}
+
+func (e storageReply) Error() string     { return e.text }
+func (e storageReply) FTPReplyCode() int { return e.code }
+
 func publicError(err error) error {
 	if err == nil || errors.Is(err, io.EOF) {
 		return err
 	}
 	switch {
+	case errors.Is(err, custody.ErrStorageFull):
+		return storageReply{code: 452, text: "insufficient storage space in system; nothing past the last confirmed position was kept; retry after space is freed"}
+	case errors.Is(err, custody.ErrCapacity):
+		return storageReply{code: 552, text: "exceeded storage allocation"}
 	case errors.Is(err, store.ErrNotFound):
 		return os.ErrNotExist
 	case errors.Is(err, store.ErrUnauthorized), errors.Is(err, store.ErrForbidden), errors.Is(err, os.ErrPermission):

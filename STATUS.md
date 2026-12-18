@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F787](docs/qualification/evidence/F787-full-custody-disk.json)
+names a full custody disk instead of reporting a generic outage (D186):
+uploads get 507 storage_full (FTP 452), keep their confirmed position, and
+resume to exact bytes once space returns ([when storage is full](docs/storage-full.md)).
+
 [F786](docs/qualification/evidence/F786-restored-schedule-no-duplicate.json)
 fixes a duplicate after disaster recovery (D185): a schedule resumed from a
 restored backup used to send its file again under a new name. Scheduled work

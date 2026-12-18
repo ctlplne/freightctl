@@ -157,6 +157,7 @@ func (s *Service) OpenRevisionWriter(ctx context.Context, scope store.Scope, vir
 	return w, nil
 }
 func (w *RevisionWriter) fail(err error) error {
+	err = storageFull(err)
 	if w.failure == nil {
 		w.failure = err
 	}

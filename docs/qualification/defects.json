@@ -3022,6 +3022,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F786-restored-schedule-no-duplicate.json"
       ]
+    },
+    {
+      "id": "D186",
+      "severity": "Product diagnosability: a full disk reported as a generic outage",
+      "state": "fixed locally; native Linux replay owed",
+      "observed_on": "2026-12-18",
+      "candidate": "c1712ee",
+      "journey": "TestFullCustodyDiskRefusesHonestlyAndResumesAfterSpaceReturns (J06: diagnose a full disk)",
+      "title": "A full custody filesystem was answered 503 operation_unavailable",
+      "first_failure": "On a real full filesystem, a resumable upload chunk and a single-request upload were answered with the default 503 operation_unavailable, which tells neither the uploader nor the operator that the disk is full.",
+      "cause": "No-space errors from the filesystem were not classified; only freightctl's configured quota had its own refusal.",
+      "resolution": "ErrStorageFull names ENOSPC and EDQUOT (and the Windows equivalents) in custody writes. Every interface answers it as a storage refusal: 507 storage_full over HTTPS, the browser, tus and WebDAV; 452 over FTP; and a fixed SFTP message. Resumable progress is kept and resumes when space returns.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F787-full-custody-disk.json"
+      ]
     }
   ]
 }

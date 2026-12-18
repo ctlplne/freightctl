@@ -106,11 +106,20 @@ func (h *handler) transferError(err error) error {
 	}
 	return protocolError(err)
 }
+
+// errStorageFull is the reply to a write on a full custody disk. SFTP
+// version 3 has no "disk full" status, so it is a failure whose message
+// says why; clients that show server messages print it. The text is fixed:
+// the filesystem's own error names internal storage paths.
+var errStorageFull = errors.New("custody storage is full; retry after space is freed")
+
 func protocolError(err error) error {
 	if err == nil {
 		return nil
 	}
 	switch {
+	case errors.Is(err, custody.ErrStorageFull):
+		return errStorageFull
 	case errors.Is(err, store.ErrUnauthorized), errors.Is(err, store.ErrForbidden):
 		return sftp.ErrSSHFxPermissionDenied
 	case errors.Is(err, store.ErrNotFound):

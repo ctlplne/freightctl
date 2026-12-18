@@ -686,6 +686,8 @@ func errorStatus(err error) (int, string) {
 		return 422, "integrity_mismatch"
 	case errors.Is(err, custody.ErrCapacity):
 		return 507, "storage_quota_reached"
+	case errors.Is(err, custody.ErrStorageFull):
+		return 507, "storage_full"
 	default:
 		return 503, "operation_unavailable"
 	}

@@ -48,7 +48,15 @@ var ErrStorageStale = errors.New("custody storage handle went stale and was reop
 // storage (or none), the error says so and the old handle stays: nothing is
 // ever written to storage with another identity.
 func (d *Disk) heal(err *error) {
-	if *err == nil || d.path == "" {
+	if *err == nil {
+		return
+	}
+	// A full filesystem is not a stale handle: name it and leave the handle.
+	if noSpace(*err) {
+		*err = storageFull(*err)
+		return
+	}
+	if d.path == "" {
 		return
 	}
 	d.reopen.Lock()

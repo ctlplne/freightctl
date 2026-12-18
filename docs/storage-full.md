@@ -1,0 +1,67 @@
+# When custody storage is full
+
+freightctl keeps accepted files on the custody filesystem. If that
+filesystem runs out of space, a new file can't be kept. Think of a warehouse
+with no empty shelf: the delivery is turned away at the door and the van
+keeps what it carries. Nothing is left half unloaded.
+
+## What people and partners see
+
+| Interface | Answer |
+|---|---|
+| HTTPS API, browser, tus and WebDAV | `507 storage_full`. The browser says the disk is full and that nothing past the last confirmed position was kept. |
+| FTP and FTPS | `452` (RFC 959: insufficient storage space in system), a temporary reply that partners' clients retry. |
+| SFTP | A failure status with the message `custody storage is full; retry after space is freed`. SFTP version 3 has no "disk full" code, so clients that show server messages print the reason. The filesystem's own error text, which names internal storage paths, is never sent. |
+
+freightctl's own configured quota (`MaxStored`) is a different refusal, set
+by an administrator inside freightctl: `507 storage_quota_reached` over
+HTTPS, and `552` (exceeded storage allocation) over FTP.
+
+## What is kept
+
+- **A resumable upload** (HTTPS uploads, tus, the browser) keeps every chunk
+  it confirmed before the disk filled. Its ticket stays open at that
+  position, and the refused chunk is not kept.
+- **A single-request upload** is refused whole. Nothing is accepted or
+  published.
+- Files already accepted are unaffected.
+- The database lives elsewhere and keeps working.
+
+## What to do
+
+1. Free space on the custody filesystem, or grow it. Do not delete files
+   inside the custody directory by hand; freightctl's
+   [retention](retention.md) deletes accepted files safely.
+2. Resume. An open upload continues from its confirmed position, and partners
+   retry.
+
+## How it works
+
+The filesystem answers a full disk with `ENOSPC`, or `EDQUOT` for an
+exhausted disk quota (Windows: `ERROR_DISK_FULL` or `ERROR_HANDLE_DISK_FULL`).
+The custody layer names those `ErrStorageFull` wherever it writes. It does
+not treat them as a stale storage handle, so the storage directory is never
+reopened because the disk is full.
+
+## Proof
+
+`TestFullCustodyDiskRefusesHonestlyAndResumesAfterSpaceReturns` (tags
+`integration`, macOS) puts custody storage on a real 24 MiB HFS+ filesystem,
+created and mounted with stock `hdiutil` and detached afterwards. A filler
+file leaves about 3 MiB free.
+1. **A resumable upload.** A 6 MiB upload confirms 2 MiB, and its next chunk
+   gets `507 storage_full`. The upload stays open at 2 MiB, and nothing is
+   published.
+2. **A single-request upload.** A 4 MiB upload is refused the same way.
+3. **Space returns.** After the filler is removed, the upload resumes from
+   2 MiB and completes. The published file is the exact original bytes, with
+   exactly six checkpoints.
+
+Without the classification, the same test sees the vague
+`503 operation_unavailable`. Unit tests pin the FTP replies (452 and 552)
+and the SFTP message, and check that no storage path leaks.
+
+Not shown yet:
+- A Linux run, which needs a small mounted filesystem in CI.
+- An FTPS or SFTP client on a full disk.
+- A warning before the disk fills.

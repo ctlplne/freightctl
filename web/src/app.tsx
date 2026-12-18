@@ -130,6 +130,8 @@ const messages: Record<string, string> = {
     "This account does not have permission for that action. Ask your administrator to review its access.",
   storage_quota_reached:
     "The server’s storage quota is full. Saved progress remains; an administrator must restore capacity.",
+  storage_full:
+    "The server’s disk is full. Nothing past the last confirmed position was kept. Ask an administrator to free space or add storage, then resume.",
   revision_conflict:
     "The item you reviewed or its access settings changed. Refresh and review its current revision before continuing.",
   path_exists:

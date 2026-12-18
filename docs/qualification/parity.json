@@ -1098,7 +1098,8 @@
         "docs/qualification/evidence/F001-custody-foundation.json",
         "docs/qualification/evidence/F004-virtual-namespace.json",
         "docs/qualification/evidence/F005-sftp-exchange.json",
-        "docs/qualification/evidence/F006-upload-checkpoints.json"
+        "docs/qualification/evidence/F006-upload-checkpoints.json",
+        "docs/qualification/evidence/F787-full-custody-disk.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
