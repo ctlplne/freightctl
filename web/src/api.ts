@@ -939,6 +939,17 @@ export class Api {
       asUploadPage,
     );
   }
+  // Names containing query below a folder, each shown only where a
+  // listing of its own folder would show it.
+  searchEntries(path: string, query: string, after = "", signal?: AbortSignal) {
+    const q = query.trim().normalize("NFC");
+    if ([...q].length < 2 || [...q].length > 100 || /[\u0000-\u001f\u007f-\u009f]/.test(q)) throw new ApiError("invalid_search_query", 400);
+    return this.request(
+      `${this.prefix}/namespace/search?${new URLSearchParams({ path, q, limit: "50", after })}`,
+      signal ? { signal } : {},
+      asEntryPage,
+    );
+  }
   entries(path: string, after = "", signal?: AbortSignal) {
     return this.request(
       `${this.prefix}/namespace/entries?${new URLSearchParams({ path, limit: "100", after })}`,

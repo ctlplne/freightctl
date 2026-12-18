@@ -75,6 +75,34 @@ func (s *Server) listPath(w http.ResponseWriter, r *http.Request) {
 	}
 	respond(w, 200, page)
 }
+
+// searchPath finds files and folders by name below a folder, each shown
+// only where listing its own folder would show it.
+func (s *Server) searchPath(w http.ResponseWriter, r *http.Request) {
+	identity, err := scope(r)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	limit := 50
+	if value := r.URL.Query().Get("limit"); value != "" {
+		if limit, err = strconv.Atoi(value); err != nil || limit < 1 || limit > store.SearchMaxResults {
+			fail(w, 400, "invalid_page_limit")
+			return
+		}
+	}
+	path := r.URL.Query().Get("path")
+	if path == "" {
+		path = "/"
+	}
+	page, err := s.Service.SearchPath(r.Context(), identity, path, r.URL.Query().Get("q"), r.URL.Query().Get("after"), limit)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	respond(w, 200, page)
+}
 func (s *Server) downloadPath(w http.ResponseWriter, r *http.Request) {
 	identity, err := scope(r)
 	if err != nil {

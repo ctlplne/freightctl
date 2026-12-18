@@ -130,12 +130,13 @@ func TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles(t *testing.T) {
 		Chosen   int    `json:"chosen"`
 		Refused  int    `json:"refused_in_page"`
 		Failed   int    `json:"failed_on_server"`
+		Found    int    `json:"search_results"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || observed.Dropped != 2 || observed.Chosen != 2 || observed.Refused != 1 ||
-		observed.Failed != 1 || observed.Axe != 3 || observed.External != 0 {
+		observed.Failed != 1 || observed.Found != 2 || observed.Axe != 4 || observed.External != 0 {
 		t.Fatalf("native batch upload proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	tx, err := service.DB.Begin(ctx, scope)
@@ -160,6 +161,6 @@ func TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles(t *testing.T) {
 	if err = tx.Tx.QueryRow(ctx, `SELECT count(*) FROM namespace_entries WHERE path='/inbound/too-large.bin'`).Scan(&tooLargeUploads); err != nil || tooLargeUploads != 0 {
 		t.Fatalf("a file over the limit reached the folder: %d %v", tooLargeUploads, err)
 	}
-	t.Logf("sandboxed %s, Node %s: dropped %d files (one over the limit refused in the page) and chose %d more (one existing name refused by the server); every accepted file is the exact bytes; %d axe checks",
-		observed.Browser, observed.Node, observed.Dropped, observed.Chosen, observed.Axe)
+	t.Logf("sandboxed %s, Node %s: dropped %d files (one over the limit refused in the page) and chose %d more (one existing name refused by the server); every accepted file is the exact bytes; a case-insensitive name search found %d; %d axe checks",
+		observed.Browser, observed.Node, observed.Dropped, observed.Chosen, observed.Found, observed.Axe)
 }

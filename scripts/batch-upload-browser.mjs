@@ -25,7 +25,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, dropped: 0, chosen: 0, refused_in_page: 0, failed_on_server: 0, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, dropped: 0, chosen: 0, refused_in_page: 0, failed_on_server: 0, search_results: 0, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -105,6 +105,17 @@ try {
   await rows.getByText("Something with this name already exists in this folder.", { exact: false }).waitFor();
   for (const f of config.choose) await listing.getByRole("link", { name: "Download " + f.name, exact: true }).waitFor();
   await accessible(page, "chosen batch with one failure");
+
+  summary.phase = "search";
+  const finder = page.getByRole("search", { name: "Find files by name" });
+  await finder.getByLabel("Find by name below /inbound").fill("CHOOSE");
+  await finder.getByRole("button", { name: "Search" }).click();
+  const found = page.getByRole("table", { name: "Search results for CHOOSE" });
+  for (const f of config.choose) await found.getByRole("link", { name: "Download " + f.name, exact: true }).waitFor();
+  summary.search_results = await found.locator("tbody tr").count();
+  assert.equal(summary.search_results, config.choose.length);
+  await page.getByText(`${config.choose.length} results for “CHOOSE” in /inbound.`).waitFor();
+  await accessible(page, "search results");
 
   assert.equal(summary.external_requests, 0);
   summary.phase = "complete";

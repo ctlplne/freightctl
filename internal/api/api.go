@@ -451,6 +451,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/namespace/receipts", s.namespaceReceipt)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/namespace/stat", s.statPath)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/namespace/entries", s.listPath)
+	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/namespace/search", s.searchPath)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/namespace/properties", s.namespaceProperties)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/namespace/file", s.downloadPath)
 	m.HandleFunc("PUT /v1/tenants/{tenant}/partners/{partner}/namespace/file", s.uploadPath)
@@ -673,6 +674,8 @@ func errorStatus(err error) (int, string) {
 		return 409, "revision_conflict"
 	case errors.Is(err, store.ErrExists):
 		return 409, "path_exists"
+	case errors.Is(err, store.ErrSearchQuery):
+		return 400, "invalid_search_query"
 	case errors.Is(err, store.ErrSchedule):
 		return 409, "schedule_authority_or_deadline_required"
 	case errors.Is(err, store.ErrArrival):

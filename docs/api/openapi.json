@@ -7027,6 +7027,47 @@
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/namespace/receipts"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/namespace/search": {
+      "get": {
+        "operationId": "getNamespaceSearch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "namespace"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/namespace/search"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/namespace/stat": {
       "get": {
         "operationId": "getNamespaceStat",
@@ -15794,6 +15835,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 344,
+  "x-freightctl-route-count": 345,
   "x-freightctl-schema-routes": 127
 }

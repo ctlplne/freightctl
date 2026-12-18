@@ -388,3 +388,45 @@ func prepareTarget(ctx context.Context, t *store.Transaction, target *UploadTarg
 	}
 	return actual, nil
 }
+
+// SearchPath finds entries below the folder virtual whose name contains
+// query, showing each only where a listing of its folder would. Paths come
+// back relative to the caller's root, like ListPath.
+func (s *Service) SearchPath(ctx context.Context, scope store.Scope, virtual, query, after string, limit int) (*PathPage, error) {
+	t, err := s.DB.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	actual, err := vpath.Resolve(t.Root, virtual)
+	if err != nil {
+		return nil, err
+	}
+	actualAfter := ""
+	if after != "" {
+		if actualAfter, err = vpath.Resolve(t.Root, after); err != nil {
+			return nil, err
+		}
+	}
+	entries, next, err := t.SearchEntries(ctx, actual, query, actualAfter, limit)
+	if err != nil {
+		return nil, err
+	}
+	page := &PathPage{Entries: make([]store.PathEntry, 0, len(entries))}
+	for _, entry := range entries {
+		view, err := t.EntryView(entry)
+		if err != nil {
+			return nil, err
+		}
+		page.Entries = append(page.Entries, view)
+	}
+	if next != "" {
+		if page.Next, err = vpath.Relative(t.Root, next); err != nil {
+			return nil, err
+		}
+	}
+	if err = t.Reauthorize(ctx); err != nil {
+		return nil, err
+	}
+	return page, t.Tx.Commit(ctx)
+}

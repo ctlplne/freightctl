@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F801",
+  "observed_at": "2026-12-18",
+  "base_candidate": "c56b3e0",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 16 'search' for large lists (H-PORTAL, O-HISTORY adjacent): find files and folders by name below a folder without ever naming something a listing would hide.",
+  "first_failures": [
+    "freightctl could list one folder at a time but could not find a file by name across folders.",
+    "An out-of-range search page size first surfaced the shared 413 evidence_bound_exceeded code; search now answers 400 invalid_page_limit."
+  ],
+  "contract": "GET /v1/tenants/{tenant}/partners/{partner}/namespace/search?path=&q=&limit=&after= and freightctl namespace-search find entries strictly below a folder whose own name contains q case-insensitively (2 to 100 characters after trimming and NFC; % and _ are literal), in path order, 1 to 100 per page (default 50) with a path cursor. The caller needs list and must be able to list the starting folder; each candidate appears only if its own folder passes the same ancestor and read-and-search mode checks as namespace-list. One request reads at most 2,500 candidate names before returning a cursor. Paths are relative to the caller's root. The browser's Files tab has a Find by name form whose results open folders and offer download links where the account may read.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16; the real HTTPS API serving the embedded UI; sandboxed Brave 159.0.8154.107 through Playwright. No inference.",
+    "https": "TestNamespaceSearchShowsOnlyWhatAListingWouldShow PASS: the administrator finds all four invoice names; a reader shut out of a mode-0700 private folder finds three; an account rooted in /clients/beta finds only /INVOICE-b.pdf; searching below a folder narrows; 50% and a_b match only those literal names; one-per-page pagination walks three results with a final empty cursor; searching inside an unlistable folder and searching without list are refused 403; short, long and control-character queries answer 400 invalid_search_query and a 101 page size 400 invalid_page_limit.",
+    "browser": "TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles now ends with a search for CHOOSE in /inbound that lists exactly the two uploaded files with download links and a spoken count, under a fourth axe check.",
+    "unit": "web/tests/file-search.test.mjs: the query is trimmed and NFC-normalized like the server, bounded, and the listing shape is decoded.",
+    "red": "Without the per-folder visibility check, the reader saw the private folder's invoice and the HTTPS test failed; restored.",
+    "affected": "J04, guest invitation, partner branding and share browser walks pass with the search form in the Files tab; 364 frontend tests pass, typecheck is clean, the bundle verifies, and the route index lists 345 routes.",
+    "log": {
+      "sha256": "78cf98185e9d527b7c921fb64b1d9d771f0c2ecb37e89f2cc61efb4bfec1afda",
+      "bytes": 3246
+    }
+  },
+  "limits": "No content search and no search across partners; names only. No trigram index, so a very large estate pays a scan bounded per request (2,500 candidates) and continues by cursor. Native Linux and Windows browser runs are owed by CI."
+}

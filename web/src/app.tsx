@@ -33,6 +33,7 @@ import {
 } from "./guests";
 import { parseInvitationFragment } from "./guest-types";
 import { BatchUpload } from "./batch-upload";
+import { FileSearch } from "./file-search";
 import { BrandingSettings, brandingMessages } from "./branding";
 import { applyAccent, type Branding } from "./branding-types";
 import { GuestSignUp, GuestSignUpRequest, registrationMessages } from "./guest-registration";
@@ -141,6 +142,8 @@ const messages: Record<string, string> = {
     "The server’s disk is full. Nothing past the last confirmed position was kept. Ask an administrator to free space or add storage, then resume.",
   revision_conflict:
     "The item you reviewed or its access settings changed. Refresh and review its current revision before continuing.",
+  invalid_search_query:
+    "Type 2 to 100 characters of a name to search for.",
   path_exists:
     "A file already exists at that destination. Choose a new path; this upload will not replace it.",
   invalid_workflow_collection:
@@ -1676,6 +1679,16 @@ function App() {
                   </p>
                 ) : (
                   <>
+                    <FileSearch
+                      api={api}
+                      folder={folder}
+                      canRead={allowed("read")}
+                      messages={messages}
+                      onOpenFolder={(path) => {
+                        setFolder(path);
+                        setFileAfter("");
+                      }}
+                    />
                     <div className="table-scroll">
                       <table>
                         <caption className="sr-only">
