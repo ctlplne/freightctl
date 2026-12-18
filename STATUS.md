@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F814](docs/qualification/evidence/F814-bulk-revoke.json)
+lets the browser revoke several accounts in one confirmed action.
+
 [F813](docs/qualification/evidence/F813-sftp-login-names.json)
 lets account managers give accounts short SFTP login names, set once, from
 the browser, HTTPS and the CLI.

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Api } from "./api";
 import { newAccountCredential, operationKey } from "./crypto";
+import { BulkRevoke } from "./account-bulk";
 import {
   ApiError,
   asAccount,
@@ -28,6 +29,7 @@ export function Accounts({
   });
   const [after, setAfter] = useState(""),
     [reload, setReload] = useState(0),
+    [picked, setPicked] = useState<Map<string, Account>>(new Map()),
     [target, setTarget] = useState<Account | null>(null);
   const [label, setLabel] = useState(""),
     [root, setRoot] = useState("/"),
@@ -71,6 +73,17 @@ export function Accounts({
       });
     return () => c.abort();
   }, [api, after, reload, refresh]);
+  // A selection belongs to one page; after a refresh it keeps only accounts
+  // still listed and not revoked, with the revisions just read.
+  useEffect(() => setPicked(new Map()), [after]);
+  useEffect(() => {
+    setPicked((prev) => {
+      if (prev.size === 0) return prev;
+      const next = new Map<string, Account>();
+      for (const a of page.accounts) if (prev.has(a.id) && a.state !== "revoked") next.set(a.id, a);
+      return next;
+    });
+  }, [page]);
   useEffect(() => {
     if (pending) dialog.current?.showModal();
     else dialog.current?.close();
@@ -192,10 +205,20 @@ export function Accounts({
           Next page
         </button>
       </div>
+      {picked.size > 0 && (
+        <BulkRevoke
+          api={api}
+          selected={[...picked.values()]}
+          onClear={() => setPicked(new Map())}
+          onDone={() => setReload((v) => v + 1)}
+          onNotice={setNotice}
+        />
+      )}
       <table>
         <caption>Accounts in this partner</caption>
         <thead>
           <tr>
+            <th scope="col"><span className="sr-only">Select</span></th>
             <th scope="col">Account</th>
             <th scope="col">State</th>
             <th scope="col">Revision</th>
@@ -205,6 +228,23 @@ export function Accounts({
         <tbody>
           {page.accounts.map((a) => (
             <tr key={a.id}>
+              <td>
+                {a.state !== "revoked" && a.id !== session.identity.actor_id && (
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${a.label || a.id}`}
+                    checked={picked.has(a.id)}
+                    onChange={(e) =>
+                      setPicked((prev) => {
+                        const next = new Map(prev);
+                        if (e.target.checked) next.set(a.id, a);
+                        else next.delete(a.id);
+                        return next;
+                      })
+                    }
+                  />
+                )}
+              </td>
               <td>
                 {a.label || "Unlabeled account"}
                 <br />

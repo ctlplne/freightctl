@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F814",
+  "observed_at": "2026-12-18",
+  "base_candidate": "9b30ac8",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 16 'bulk actions' for partner administration (H-TEMP 'revoke users', A-ROLE): revoking several accounts at once in the browser, as when a partner offboards its people.",
+  "first_failures": [
+    "The Accounts tab could revoke only one account at a time, through its review dialog."
+  ],
+  "contract": "The accounts table has a selection box per account, except for the signed-in account and revoked accounts. Selected accounts offer Revoke\u2026, whose confirmation says credentials stop at once, files, shares and history stay, and a revoked account cannot be restored. Each account is the ordinary revoke command with the revision the list showed, under its own Idempotency-Key (reused only for a retry of the same command). Refusals are reported per account, the others continue, a summary is announced, and the selection resets on a page change and after a refresh keeps only still-listed, unrevoked accounts with fresh revisions.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16; the real HTTPS API serving the embedded UI; sandboxed Brave 159.0.8154.107; Node v26.0.0. No inference.",
+    "browser": "TestBulkRevokeNativeBrowserRevokesOnlyTheChosenAccounts PASS: the manager's own row has no selection box; two leaving accounts are selected and revoked in one confirmed action ('Revoke: 2 of 2 done.'), after which they cannot be selected while the staying account can; one axe check during confirmation. PostgreSQL shows exactly the two revoked. The template, import, group, login name, configuration and branding walks pass with the selection column.",
+    "red": "With each revoke sent at revision 0 instead of the listed revision, the server refused them and the walk failed at the revoke phase; restored.",
+    "affected": "380 frontend tests pass, typecheck is clean and the bundle verifies.",
+    "log": {
+      "sha256": "1d3eefb29fae69884e819b35689c0d4dce064e8490d85469827f3413ae58b9ed",
+      "bytes": 2943
+    }
+  },
+  "limits": "Revoke only; no bulk permission or expiry change yet. One page of 50 accounts at a time. Native Linux and Windows browser runs are owed."
+}
