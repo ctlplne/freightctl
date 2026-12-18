@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F843",
+  "observed_at": "2026-12-19",
+  "base_candidate": "9b69ccb",
+  "qualification_claim": false,
+  "scope": "J12 / GOAL section 15, D192: an estate archive holds every approved workflow, and every kind's count is checked against the database rather than against the export's own listing.",
+  "first_failures": [
+    "Counted as the database owner, the exchange journey's administrator has two approved workflows; the F842 estate held one, because it reused the schedule picker's listing, which keeps only workflows approved under the current authority revision whose source is absent or a scheduled-manifest collection."
+  ],
+  "contract": "estate-export carries the newest approved revision of every workflow the account owns, whatever its source or the authority revision that approved it (drafts and revoked revisions are left out), through a new PortableWorkflows listing that needs any workflow permission and re-checks the caller's authority before committing. The manifest must list kinds in dependency order (accounts, connections, workflows, schedules); writing or verifying any other order is refused.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL (each journey's own database), native CLI, stock bsdtar. No inference.",
+    "integration": "Both estate steps compare each kind's member count with the database owner's own count (accounts in the workspace; this account's connections with an active revision, workflows with an approved revision and schedules). The exchange journey's administrator estate now holds 13 members: 9 accounts, 2 connections and 2 workflows. The processing journey's holds 3 accounts, 1 workflow and 2 schedules. Every earlier assertion (stock tar, per-member SHA-256, byte equality with single exports, tamper refusal, ordinary account skipped kinds) still holds.",
+    "unit": "TestEstateArchiveVerifiesOnlyAsWritten now also refuses to write a workflow before an account.",
+    "affected": "Full CLI integration suite (243 s); CLI, workflow, portability and architecture unit tests; vet.",
+    "red": "With the schedule picker's listing restored, the exchange journey fails: estate holds 1 workflows, the account has approved 2. Restored.",
+    "log": {
+      "sha256": "9c60d9514315deaa0f6ae66952196a558025f8b4fe9e75965f63f1a41ad61328",
+      "bytes": 1861
+    }
+  },
+  "limits": "Unapproved drafts are left out by design. Files, partner mappings, policies, OpenPGP keys and run history are still outside the estate, and restore remains per resource. Single host; not a qualification of J12."
+}

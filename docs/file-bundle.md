@@ -395,12 +395,17 @@ values and their hashes stay with the source.
 ## Export everything one account may read at once
 
 Each export above takes one resource you name. `estate-export` takes
-them all: every account, active connection, approved workflow and
-schedule the calling account may read, each written exactly as its own
-export command writes it, into one tar archive. Think of a moving box
-with a packing list taped on top: `manifest.json` comes first and names
-each member's kind, source ID and version, size and SHA-256, then the
-members follow in that order.
+them all, each written exactly as its own export command writes it,
+into one tar archive: every account, the newest active revision of
+each connection, the newest approved revision of each workflow (the one
+in use, whatever its source) and the newest revision of each schedule.
+Unapproved workflow drafts are left out; export one with
+`workflow-export` if you want it. Think of a moving box with a packing
+list taped on top: `manifest.json` comes first and names each member's
+kind, source ID and version, size and SHA-256, then the members follow
+in that order. Kinds come in dependency order (accounts, connections,
+workflows, schedules), so whoever unpacks meets each connection before
+the workflows that use it.
 
 ```sh
 umask 077

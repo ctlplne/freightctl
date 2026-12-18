@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F843](docs/qualification/evidence/F843-estate-approved-workflows.json)
+puts every approved workflow in an estate, not only ones a schedule could use
+(D192).
+
 [F842](docs/qualification/evidence/F842-estate-export.json)
 exports every account, connection, workflow and schedule an account may read
 as one checksummed archive.

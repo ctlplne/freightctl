@@ -18,6 +18,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/portability"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/workflow"
+	"github.com/jackc/pgx/v5"
 )
 
 // estateSingle names one archive member and the resource's own export
@@ -32,8 +33,10 @@ type estateSingle struct {
 // manifest comes first, every member's SHA-256 matches it, each member
 // named in singles is byte for byte what that resource's own export
 // writes, and a changed byte is refused. want holds the minimum count per
-// kind; connections must match what the account itself can list.
-func qualifyEstateExport(t *testing.T, ctx context.Context, service *custody.Service, scope store.Scope, command func(string, ...string) ([]byte, error), want map[string]int, singles ...estateSingle) estateExportReceipt {
+// kind; connections must match what the account itself can list, and
+// workflows what the journey's database (ownerDSN, the owner's reference
+// file) holds as approved for this account.
+func qualifyEstateExport(t *testing.T, ctx context.Context, service *custody.Service, scope store.Scope, ownerDSN string, command func(string, ...string) ([]byte, error), want map[string]int, singles ...estateSingle) estateExportReceipt {
 	t.Helper()
 	dir := privateCLIDirectory(t)
 	archive := filepath.Join(dir, "estate.tar")
@@ -47,10 +50,35 @@ func qualifyEstateExport(t *testing.T, ctx context.Context, service *custody.Ser
 			t.Fatalf("estate holds %d %s members, want at least %d", receipt.Kinds[kind], kind, n)
 		}
 	}
-	flows := workflow.Service{Custody: service}
-	connections, err := flows.CollectionConnections(ctx, scope, "", 100)
-	if err != nil || receipt.Kinds["connection"] != len(connections.Connections) {
-		t.Fatalf("estate holds %d connections, the account lists %v (%v)", receipt.Kinds["connection"], connections, err)
+	// Count independently, as the database owner: every account in the
+	// workspace, and each connection with an active revision, workflow with
+	// an approved revision and schedule this account owns. The estate holds
+	// one member for each, whatever a workflow's source or the authority
+	// revision that approved it.
+	identity, err := service.DB.Identity(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := secure.ReadSecret(ownerDSN, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := pgx.Connect(ctx, string(ref.Bytes))
+	ref.Close()
+	if err != nil {
+		t.Fatal("admin connection failed")
+	}
+	defer owner.Close(ctx)
+	for kind, query := range map[string]string{
+		"account":    `SELECT count(*) FROM credentials WHERE tenant_id=$1 AND partner_id=$2 AND $3::uuid IS NOT NULL`,
+		"connection": `SELECT count(DISTINCT connection_id) FROM connection_revisions WHERE tenant_id=$1 AND partner_id=$2 AND actor_id=$3 AND state='active'`,
+		"workflow":   `SELECT count(DISTINCT workflow_id) FROM workflow_revisions WHERE tenant_id=$1 AND partner_id=$2 AND actor_id=$3 AND state='approved'`,
+		"schedule":   `SELECT count(DISTINCT schedule_id) FROM workflow_schedules WHERE tenant_id=$1 AND partner_id=$2 AND actor_id=$3`,
+	} {
+		var n int
+		if err = owner.QueryRow(ctx, query, scope.Tenant, scope.Partner, identity.Actor).Scan(&n); err != nil || receipt.Kinds[kind] != n {
+			t.Fatalf("estate holds %d %s members, the database holds %d (%v)", receipt.Kinds[kind], kind, n, err)
+		}
 	}
 	requireSealedCLIOutput(t, archive)
 	data, err := os.ReadFile(archive)
@@ -117,7 +145,7 @@ func qualifyEstateExport(t *testing.T, ctx context.Context, service *custody.Ser
 // registered connection, then as an ordinary account: the second export
 // still succeeds, names every kind it may not read as skipped, and holds
 // none of the administrator's resources.
-func qualifyEstateExportBoundary(t *testing.T, ctx context.Context, service *custody.Service, scope store.Scope, administrator, ordinary string, command func(string, string, ...string) ([]byte, error)) {
+func qualifyEstateExportBoundary(t *testing.T, ctx context.Context, service *custody.Service, scope store.Scope, ownerDSN, administrator, ordinary string, command func(string, string, ...string) ([]byte, error)) {
 	t.Helper()
 	flows := workflow.Service{Custody: service}
 	connections, err := flows.CollectionConnections(ctx, scope, "", 100)
@@ -125,7 +153,7 @@ func qualifyEstateExportBoundary(t *testing.T, ctx context.Context, service *cus
 		t.Fatal("the journey left no connection to export", err)
 	}
 	c := connections.Connections[0]
-	qualifyEstateExport(t, ctx, service, scope, func(name string, extra ...string) ([]byte, error) { return command(administrator, name, extra...) },
+	qualifyEstateExport(t, ctx, service, scope, ownerDSN, func(name string, extra ...string) ([]byte, error) { return command(administrator, name, extra...) },
 		map[string]int{"account": 2, "connection": 1, "workflow": 1},
 		estateSingle{member: "connections/" + c.ID + "-v" + strconv.Itoa(c.Version) + ".json",
 			args: []string{"connection-export", "--connection-id", c.ID, "--version", strconv.Itoa(c.Version), "--definition-hash", c.Hash}})

@@ -18,6 +18,9 @@ import (
 // ordinary tar and sha256sum can open: manifest.json first, naming each
 // member's kind, source, size and SHA-256, then the members in that order.
 // Each member is exactly what the resource's own portable export writes.
+// Members are grouped by kind in dependency order (accounts, connections,
+// workflows, schedules), so a restore can rebind each member to the ones
+// before it in a single pass.
 const (
 	EstateProfile     = "freightctl-portable-estate-v1"
 	MaxEstateMembers  = 5000
@@ -61,6 +64,7 @@ type EstateReport struct {
 
 var (
 	estateKinds = map[string]string{"account": "accounts/", "connection": "connections/", "workflow": "workflows/", "schedule": "schedules/"}
+	estateOrder = map[string]int{"account": 0, "connection": 1, "workflow": 2, "schedule": 3}
 	estateName  = regexp.MustCompile(`^(accounts|connections|workflows|schedules)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json$`)
 	sha256Shape = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
@@ -70,13 +74,16 @@ func estateManifestBytes(m EstateManifest) ([]byte, error) {
 		return nil, ErrEstate
 	}
 	seen := map[string]bool{}
+	rank := 0
 	for _, member := range m.Members {
 		prefix, ok := estateKinds[member.Kind]
 		if !ok || !estateName.MatchString(member.Name) || len(member.Name) < len(prefix) || member.Name[:len(prefix)] != prefix || seen[member.Name] ||
-			member.Size < 1 || member.Size > maxEstateMember || !sha256Shape.MatchString(member.SHA256) || len(member.Source) == 0 || len(member.Source) > 1024 {
+			member.Size < 1 || member.Size > maxEstateMember || !sha256Shape.MatchString(member.SHA256) || len(member.Source) == 0 || len(member.Source) > 1024 ||
+			estateOrder[member.Kind] < rank {
 			return nil, ErrEstate
 		}
 		seen[member.Name] = true
+		rank = estateOrder[member.Kind]
 	}
 	for _, skip := range m.Skipped {
 		if _, ok := estateKinds[skip.Kind]; !ok || skip.Reason != "forbidden" {

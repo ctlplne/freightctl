@@ -30,10 +30,13 @@ type estateExportReceipt struct {
 }
 
 // runEstateExport gathers every portable resource the account may read into
-// one archive: each account, active connection, approved workflow and
-// schedule, exactly as its own portable export writes it (and records,
-// with a preparation event per resource). A kind the account may not list
-// is named as skipped rather than failing the export.
+// one archive: each account, the newest active revision of each connection,
+// the newest approved revision of each workflow and the newest revision of
+// each schedule, exactly as its own portable export writes it (and records,
+// with a preparation event per resource). Members go in dependency order,
+// so a restore meets every connection before the workflows that use it. A
+// kind the account may not list is named as skipped rather than failing
+// the export.
 func runEstateExport(ctx context.Context, dsn, token, tenant, partner, output string, stdout io.Writer) error {
 	if err := validatePortableOutput(output); err != nil {
 		return err
@@ -126,7 +129,7 @@ func runEstateExport(ctx context.Context, dsn, token, tenant, partner, output st
 		}
 	}
 	for after := ""; ; {
-		page, err := flows.SchedulableWorkflows(ctx, scope, after, 100)
+		page, err := flows.PortableWorkflows(ctx, scope, after, 100)
 		if err != nil {
 			if forbidden("workflow", after, err) {
 				break

@@ -189,7 +189,7 @@ func TestProcessingWorkflowCLIUsesApprovedTaskAndSeparateOutputRelease(t *testin
 		portableSchedule = qualifyPortableScheduleDraft(t, ctx, service, scope, cfg, command, requestFile)
 	})
 	t.Run("estate export gathers every portable resource this account may read", func(t *testing.T) {
-		qualifyEstateExport(t, ctx, service, scope, command, map[string]int{"account": 1, "workflow": 1, "schedule": 1},
+		qualifyEstateExport(t, ctx, service, scope, refs[0], command, map[string]int{"account": 1, "workflow": 1, "schedule": 1},
 			estateSingle{member: "workflows/" + cfg.ID + "-v" + strconv.Itoa(cfg.Version) + ".json",
 				args: []string{"workflow-export", "--workflow-id", cfg.ID, "--version", strconv.Itoa(cfg.Version), "--definition-hash", cfg.Hash}})
 	})

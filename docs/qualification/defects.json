@@ -3113,6 +3113,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F828-attention-rules-unit-test.json"
       ]
+    },
+    {
+      "id": "D192",
+      "severity": "Portability: an exit archive silently left out configuration it said it held",
+      "state": "fixed locally",
+      "observed_on": "2026-12-19",
+      "candidate": "9b69ccb",
+      "journey": "TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload (J12 estate export)",
+      "title": "estate-export listed only the workflows a schedule could use",
+      "first_failure": "Counted as the database owner, the journey's administrator has two approved workflows; the F842 estate held one, while its manifest and documentation described every approved workflow.",
+      "cause": "F842 reused SchedulableWorkflows, the schedule picker's listing, which keeps only workflows approved under the caller's current authority revision whose source is absent or a scheduled-manifest collection. Its test compared connections with the same listing the export used, so an omission could not show.",
+      "resolution": "A PortableWorkflows listing returns the newest approved revision of every workflow the account owns, with no source or authority filter. Both journeys now compare every kind's count with the database owner's own count, and the manifest requires kinds in dependency order.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F843-estate-approved-workflows.json"
+      ]
     }
   ]
 }

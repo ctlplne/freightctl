@@ -68,14 +68,13 @@ func TestEstateArchiveVerifiesOnlyAsWritten(t *testing.T) {
 	w.Close()
 	refused("an added entry", grown.Bytes())
 
+	// Kinds go in dependency order: a workflow before an account is not
+	// written, so a restore never meets a member before what it depends on.
 	swapped := m
 	swapped.Members = []EstateMember{m.Members[1], m.Members[0]}
-	var reordered bytes.Buffer
-	if _, err = WriteEstate(&reordered, swapped, [][]byte{bodies[1], bodies[0]}); err != nil {
-		t.Fatal(err)
+	if _, err = WriteEstate(&bytes.Buffer{}, swapped, [][]byte{bodies[1], bodies[0]}); !errors.Is(err, ErrEstate) {
+		t.Fatal("kinds out of dependency order were written")
 	}
-	// The re-written manifest is itself valid; the original manifest's order
-	// over swapped members is not.
 	var mixed bytes.Buffer
 	mw := tar.NewWriter(&mixed)
 	data, _ := estateManifestBytes(m)

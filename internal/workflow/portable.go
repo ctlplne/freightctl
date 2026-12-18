@@ -157,3 +157,64 @@ func (s *Service) PreparePortableSchedule(ctx context.Context, scope store.Scope
 func WritePortableExport(ctx context.Context, tx *store.Transaction, event string, ref Reference, manifest any, output io.Writer) (*PortableExportReceipt, error) {
 	return portability.WritePreparedJSON(ctx, tx, event, ref.ID, ref, manifest, output)
 }
+
+// PortableWorkflowListing names one workflow revision an estate export
+// carries.
+type PortableWorkflowListing struct {
+	Reference
+	Name string `json:"name"`
+}
+
+type PortableWorkflowPage struct {
+	Workflows []PortableWorkflowListing `json:"workflows"`
+	Next      string                    `json:"next,omitempty"`
+}
+
+// PortableWorkflows lists the newest approved revision of every workflow
+// the account owns: the configuration in use, whatever its source and
+// whichever authority revision approved it. Drafts and revoked revisions
+// are left out. It needs the same permission as a single workflow export.
+func (s *Service) PortableWorkflows(ctx context.Context, scope store.Scope, after string, limit int) (*PortableWorkflowPage, error) {
+	if (after != "" && !store.ValidID(after)) || limit < 1 || limit > 100 {
+		return nil, ErrInput
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.beginWorkflow(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if !t.Has("workflow_manage") && !t.Has("workflow_approve") && !t.Has("workflow_execute") {
+		return nil, store.ErrForbidden
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT w.workflow_id::text,w.version,w.definition_hash,coalesce(w.definition->>'name','') FROM workflow_revisions w
+		WHERE w.actor_id=$1 AND w.state='approved' AND ($2='' OR w.workflow_id>nullif($2,'')::uuid)
+		AND w.version=(SELECT max(v.version) FROM workflow_revisions v WHERE v.actor_id=$1 AND v.workflow_id=w.workflow_id AND v.state='approved')
+		ORDER BY w.workflow_id LIMIT $3`, t.Actor, after, limit+1)
+	if err != nil {
+		return nil, err
+	}
+	page := &PortableWorkflowPage{Workflows: []PortableWorkflowListing{}}
+	for rows.Next() {
+		var w PortableWorkflowListing
+		if err = rows.Scan(&w.ID, &w.Version, &w.Hash, &w.Name); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		page.Workflows = append(page.Workflows, w)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	if len(page.Workflows) > limit {
+		page.Next = page.Workflows[limit-1].ID
+		page.Workflows = page.Workflows[:limit]
+	}
+	if err = t.Reauthorize(ctx); err != nil {
+		return nil, err
+	}
+	return page, t.Tx.Commit(ctx)
+}
