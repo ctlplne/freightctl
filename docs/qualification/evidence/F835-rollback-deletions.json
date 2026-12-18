@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F835",
+  "observed_at": "2026-12-19",
+  "base_candidate": "ebfed71",
+  "qualification_claim": false,
+  "scope": "J07's owed rollback of deletions (R007): when a cut-over is rolled back, a copied file that a partner took and deleted in freightctl during the cut-over is listed, and with --carry-deletions removed from the incumbent while it still holds exactly the copied bytes, so it cannot reappear there and be taken twice.",
+  "first_failures": [
+    "A rollback carried new files back to the incumbent but ignored copied files deleted in freightctl since the copy. They stayed at the incumbent, so after a rollback a file a partner had already taken and deleted reappeared there and could be processed twice.",
+    "The first test run used the file path as the idempotency key of the deletion, which the key pattern refuses ('/'). The second deleted a file a later step reads. The third chose a file an earlier step had already removed at the incumbent. The test now takes readme.txt and invoices/2026-12.csv, which no later step uses."
+  ],
+  "contract": "migration.RollBack computes the copied manifest items whose target path is no longer in freightctl. The report always lists each one: deleted_in_freightctl_kept_at_source by default. With RollbackOptions.CarryDeletions (CLI --carry-deletions), SFTPSource.remove reports already_deleted_at_source for a file that is gone, and conflict_present_at_source for one that is not a regular file. Otherwise it renames the file to a private .freightctl-rollback-<wave>-<random> name beside it, hashes what it renamed, and deletes it only when size and SHA-256 match the copied item (deleted_at_source). It checks the deletion and renames a mismatch back untouched (conflict_changed_at_source). Conflicts refuse the rollback and keep the wave cut over. The report counts deleted_at_source, and its digest, recorded with the wave as before, binds every listed file. The CLI prints the deleted count.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL 16; stock SFTPGo 2.7.6 pinned by digest in a task-owned container; stock OpenSSH sftp as the partner. No inference.",
+    "journey": "TestMigrationCopiesAndComparesAStockSFTPGoEstate PASS. During the final wave's cut-over, two copied files are removed in freightctl. A rollback without the flag is refused for the existing late.txt clash, lists both as deleted_in_freightctl_kept_at_source, and leaves both at the incumbent. After the clash is settled and someone edits one taken file at the incumbent, a rollback with --carry-deletions deletes the unedited one (deleted_at_source) and refuses for the edited one (conflict_changed_at_source). It puts the edited one back byte for byte, and the wave stays cut over. After the operator removes it, the rollback completes: returned 2, deleted_at_source 2, conflicts 0, rolled_back. Stock sftp finds neither file and no set-aside copy at the incumbent. Every earlier and later step passes unchanged.",
+    "affected": "Full CLI (265 s) and migration integration suites, migration and CLI unit tests, vet.",
+    "red": "Ignoring deleted copied files (the old behaviour) loses the listing. Deleting without checking the bytes destroys the incumbent's edited copy (deleted_at_source 2), which the test catches. Both restored.",
+    "log": {
+      "sha256": "eca5845b2cf28a37f47374bc8f3d98b7379a008204bf98ba31981751c2f4bc0a",
+      "bytes": 910
+    }
+  },
+  "limits": "SFTP sources only, the importer this rollback serves. The PostgreSQL wave record keeps its returned count, and the deleted count lives in the digest-bound report rather than its own column. A file renamed within freightctl after the copy counts as deleted at its old path. Native Linux CI is owed."
+}

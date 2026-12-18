@@ -81,12 +81,24 @@ type Returned struct {
 
 // Rollback is what undoing a cut-over did.
 type Rollback struct {
-	Schema    int        `json:"schema_version"`
-	Wave      string     `json:"wave_id"`
-	Returned  int        `json:"returned"`
-	Conflicts int        `json:"conflicts"`
-	Files     []Returned `json:"files"`
-	Finished  time.Time  `json:"finished"`
+	Schema    int    `json:"schema_version"`
+	Wave      string `json:"wave_id"`
+	Returned  int    `json:"returned"`
+	Conflicts int    `json:"conflicts"`
+	// Deleted counts copied files that were deleted in freightctl after the
+	// copy and, with carry-deletions, are now gone from the incumbent too.
+	Deleted  int        `json:"deleted_at_source"`
+	Files    []Returned `json:"files"`
+	Finished time.Time  `json:"finished"`
+}
+
+// RollbackOptions choose what a rollback carries back besides new files.
+type RollbackOptions struct {
+	// CarryDeletions removes from the incumbent each copied file that was
+	// deleted in freightctl after the copy, but only while the incumbent
+	// still holds exactly the copied bytes. Without it such files are only
+	// listed (deleted_in_freightctl_kept_at_source) and stay at the source.
+	CarryDeletions bool
 }
 
 // RollBack carries back to the incumbent every file that appeared under
@@ -94,9 +106,12 @@ type Rollback struct {
 // relative path, never replacing a file the incumbent has, and checks each
 // one by reading it back. A copied file that was replaced in freightctl
 // after the copy cannot go back without overwriting the incumbent's own
-// file, so it is a conflict. Only with no conflicts is the wave recorded as
-// rolled back.
-func RollBack(ctx context.Context, svc *custody.Service, scope store.Scope, src SFTPSource, m *Manifest, raw []byte) (*Rollback, []byte, *store.MigrationWave, error) {
+// file, so it is a conflict. A copied file deleted in freightctl after the
+// copy is listed; with CarryDeletions it is also removed from the incumbent
+// when the incumbent still holds exactly the copied bytes, and anything else
+// there is a conflict. Only with no conflicts is the wave recorded as rolled
+// back, with the report's digest binding every listed file.
+func RollBack(ctx context.Context, svc *custody.Service, scope store.Scope, src SFTPSource, m *Manifest, raw []byte, options RollbackOptions) (*Rollback, []byte, *store.MigrationWave, error) {
 	if _, err := loadWave(ctx, svc.DB, scope, m, raw, "cut_over"); err != nil {
 		return nil, nil, nil, err
 	}
@@ -138,6 +153,37 @@ func RollBack(ctx context.Context, svc *custody.Service, scope store.Scope, src 
 			r.Returned++
 		} else {
 			r.Conflicts++
+		}
+		r.Files = append(r.Files, ret)
+	}
+	// Copied files no longer in freightctl: a partner may have taken and
+	// deleted one during the cut-over. Left at the incumbent, it would
+	// reappear there after the rollback and could be taken twice.
+	present := make(map[string]bool, len(files))
+	for _, e := range files {
+		present[e.Path] = true
+	}
+	gone := make([]Item, 0)
+	for target, it := range copied {
+		if !present[target] {
+			gone = append(gone, it)
+		}
+	}
+	sort.Slice(gone, func(i, j int) bool { return gone[i].Target < gone[j].Target })
+	for _, it := range gone {
+		rel := strings.TrimPrefix(it.Target, strings.TrimSuffix(m.Target, "/")+"/")
+		ret := Returned{Path: rel, SHA256: it.SHA256, Size: it.Size, Outcome: "deleted_in_freightctl_kept_at_source"}
+		if options.CarryDeletions {
+			outcome, err := src.remove(ctx, rel, it.Size, it.SHA256, m.Wave)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			ret.Outcome = outcome
+			if outcome == "deleted_at_source" || outcome == "already_deleted_at_source" {
+				r.Deleted++
+			} else {
+				r.Conflicts++
+			}
 		}
 		r.Files = append(r.Files, ret)
 	}
@@ -189,6 +235,58 @@ func walkTarget(ctx context.Context, svc *custody.Service, scope store.Scope, ro
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out, nil
+}
+
+// remove takes one copied file away from the incumbent, only while it still
+// holds exactly the copied bytes. The file is first renamed to a private
+// name beside it, so a writer racing the check cannot have its own newer
+// file removed: the bytes checked are the bytes deleted. A file that no
+// longer matches is renamed back and reported as a conflict.
+func (src SFTPSource) remove(ctx context.Context, rel string, size int64, digest, wave string) (string, error) {
+	client, stream, err := src.open(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer stream.Close()
+	defer client.Close()
+	name := path.Join(src.Root, rel)
+	st, err := client.Lstat(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return "already_deleted_at_source", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !st.Mode().IsRegular() {
+		return "conflict_present_at_source", nil
+	}
+	aside := path.Join(path.Dir(name), ".freightctl-rollback-"+wave[:8]+"-"+secure.NewID()[:8])
+	if err = client.Rename(name, aside); err != nil {
+		return "", fmt.Errorf("setting %s aside: %w", rel, err)
+	}
+	f, err := client.Open(aside)
+	if err != nil {
+		return "", err
+	}
+	h := secure.NewDigest()
+	n, err := io.Copy(h, io.LimitReader(f, size+1))
+	f.Close()
+	if err != nil {
+		return "", err
+	}
+	if fmt.Sprintf("%x", h.Sum(nil)) != digest || n != size {
+		if err = client.Rename(aside, name); err != nil {
+			return "", fmt.Errorf("%s changed at the incumbent and could not be put back from %s: %w", rel, path.Base(aside), err)
+		}
+		return "conflict_changed_at_source", nil
+	}
+	if err = client.Remove(aside); err != nil {
+		return "", err
+	}
+	if _, err = client.Lstat(aside); !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("%s is still at the incumbent after removal", rel)
+	}
+	return "deleted_at_source", nil
 }
 
 // put writes one file back to the incumbent. It never replaces a file: an

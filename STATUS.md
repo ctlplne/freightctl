@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F835](docs/qualification/evidence/F835-rollback-deletions.json)
+lets a cut-over rollback carry deletions back to the incumbent, only for
+exact copies.
+
 [F834](docs/qualification/evidence/F834-as3-receiver-certificate.json)
 warns before an AS3 partner's FTPS certificate expires.
 

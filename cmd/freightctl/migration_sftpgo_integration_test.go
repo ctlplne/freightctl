@@ -173,7 +173,7 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 		t.Fatal(err)
 	}
 	// stock OpenSSH sftp writes the estate through SFTPGo.
-	stockSFTP := func(batch string) {
+	stockSFTP := func(batch string) string {
 		t.Helper()
 		if err := os.WriteFile(path("batch"), []byte(batch), 0o600); err != nil {
 			t.Fatal(err)
@@ -184,6 +184,7 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 		if err != nil {
 			t.Fatalf("stock sftp: %v %s", err, out)
 		}
+		return string(out)
 	}
 	files := map[string][]byte{
 		"invoices/2026-11.csv": []byte("invoice;amount\r\n1001;1200.00\n1002;75.10\r\n"),
@@ -371,21 +372,95 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 	}
 	os.WriteFile(path("local/late.txt"), []byte("late;incumbent\n"), 0o600)
 	stockSFTP("put " + path("local/late.txt") + " late.txt\n")
+	// During the cut-over a partner also takes two copied files and deletes
+	// them in freightctl. Left at the incumbent, they would reappear there
+	// after a rollback and could be taken twice.
+	var finalManifest migration.Manifest
+	readJSON("manifest-final.json", &finalManifest)
+	var taken []migration.Item
+	for _, it := range finalManifest.Items {
+		if it.FileID != "" && (it.Path == "invoices/2026-12.csv" || it.Path == "readme.txt") {
+			taken = append(taken, it)
+		}
+	}
+	if len(taken) != 2 {
+		t.Fatalf("the final wave copied %d files to take", len(taken))
+	}
+	for i, it := range taken {
+		entry, err := service.StatPath(ctx, scope, it.Target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = service.PathCommand(ctx, scope, fmt.Sprintf("taken-%d", i), store.PathCommand{Operation: "remove", Path: it.Target, ExpectedRevision: &entry.Revision}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	outcomeOf := func(r migration.Rollback, rel string) string {
+		for _, f := range r.Files {
+			if f.Path == rel {
+				return f.Outcome
+			}
+		}
+		return ""
+	}
+	// Without --carry-deletions the report lists them and they stay at the
+	// incumbent; the clash at late.txt still refuses the rollback.
 	if out, err := run("migration-rollback-sftp", "--manifest", path("manifest-final.json"), "--out", path("rollback-refused.json")); err == nil {
 		t.Fatalf("rollback with a conflict was accepted: %s", out)
 	}
 	var refusedRollback migration.Rollback
 	readJSON("rollback-refused.json", &refusedRollback)
-	if refusedRollback.Conflicts != 1 || waveState(final) != "cut_over" {
+	if refusedRollback.Conflicts != 1 || refusedRollback.Deleted != 0 || waveState(final) != "cut_over" ||
+		outcomeOf(refusedRollback, taken[0].Path) != "deleted_in_freightctl_kept_at_source" || outcomeOf(refusedRollback, taken[1].Path) != "deleted_in_freightctl_kept_at_source" {
 		t.Fatalf("refused rollback: %+v state %s", refusedRollback, waveState(final))
 	}
-	// The operator settles the clash at the incumbent; rollback completes.
+	stockSFTP("get " + taken[0].Path + " " + path("kept-0") + "\nget " + taken[1].Path + " " + path("kept-1") + "\n")
+	// The operator settles the clash at late.txt, and someone at the
+	// incumbent changes the second taken file. With --carry-deletions the
+	// first, still exactly the copied bytes, is removed from the incumbent;
+	// the changed one is a conflict and is put back untouched.
 	stockSFTP("rm late.txt\n")
-	cli("migration-rollback-sftp", "--manifest", path("manifest-final.json"), "--out", path("rollback.json"))
+	changedAtSource := []byte("edited at the incumbent during the cut-over\n")
+	os.WriteFile(path("local/changed-at-source"), changedAtSource, 0o600)
+	stockSFTP("put " + path("local/changed-at-source") + " " + taken[1].Path + "\n")
+	if out, err := run("migration-rollback-sftp", "--manifest", path("manifest-final.json"), "--carry-deletions", "--out", path("rollback-changed.json")); err == nil {
+		t.Fatalf("rollback over a changed incumbent copy was accepted: %s", out)
+	}
+	var changedRollback migration.Rollback
+	readJSON("rollback-changed.json", &changedRollback)
+	if changedRollback.Conflicts != 1 || changedRollback.Deleted != 1 || waveState(final) != "cut_over" ||
+		outcomeOf(changedRollback, taken[0].Path) != "deleted_at_source" || outcomeOf(changedRollback, taken[1].Path) != "conflict_changed_at_source" {
+		t.Fatalf("rollback with a changed incumbent copy: %+v state %s", changedRollback, waveState(final))
+	}
+	stockSFTP("get " + taken[1].Path + " " + path("still-changed") + "\n")
+	if got, _ := os.ReadFile(path("still-changed")); !bytes.Equal(got, changedAtSource) {
+		t.Fatal("the incumbent's changed copy was not put back untouched")
+	}
+	// The operator settles that one too; rollback completes.
+	stockSFTP("rm " + taken[1].Path + "\n")
+	cli("migration-rollback-sftp", "--manifest", path("manifest-final.json"), "--carry-deletions", "--out", path("rollback.json"))
 	var rolled migration.Rollback
 	readJSON("rollback.json", &rolled)
-	if rolled.Returned != 2 || rolled.Conflicts != 0 || waveState(final) != "rolled_back" {
+	if rolled.Returned != 2 || rolled.Deleted != 2 || rolled.Conflicts != 0 || waveState(final) != "rolled_back" ||
+		outcomeOf(rolled, taken[0].Path) != "already_deleted_at_source" || outcomeOf(rolled, taken[1].Path) != "already_deleted_at_source" {
 		t.Fatalf("rollback: %+v state %s", rolled, waveState(final))
+	}
+	// Stock sftp at the incumbent: neither taken file is there now, and no
+	// set-aside copy was left behind.
+	folderOf := func(rel string) string {
+		if i := strings.LastIndex(rel, "/"); i >= 0 {
+			return rel[:i]
+		}
+		return "."
+	}
+	listing := stockSFTP("ls -la " + folderOf(taken[0].Path) + "\nls -la " + folderOf(taken[1].Path) + "\n")
+	for _, it := range taken {
+		if strings.Contains(listing, it.Path[strings.LastIndex(it.Path, "/")+1:]) {
+			t.Fatalf("%s is still at the incumbent after the rollback:\n%s", it.Path, listing)
+		}
+	}
+	if strings.Contains(listing, ".freightctl-rollback-") {
+		t.Fatalf("a set-aside copy was left at the incumbent:\n%s", listing)
 	}
 	stockSFTP("get invoices/2027-01.csv " + path("back-2027-01.csv") + "\nget late.txt " + path("back-late.txt") + "\n")
 	if got, _ := os.ReadFile(path("back-2027-01.csv")); !bytes.Equal(got, arrived) {

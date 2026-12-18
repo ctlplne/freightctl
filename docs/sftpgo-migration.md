@@ -179,6 +179,7 @@ once with its exact event, and a wave's identity never changes.
 ```sh
 freightctl migration-cutover-sftp ... --manifest .private/acme-wave-1.json --out .private/acme-cutover.json
 freightctl migration-rollback-sftp ... --manifest .private/acme-wave-1.json --out .private/acme-rollback.json
+freightctl migration-rollback-sftp ... --manifest .private/acme-wave-1.json --carry-deletions --out .private/acme-rollback.json
 ```
 
 - **Cut over** compares once more. Only when the incumbent and the copy are
@@ -195,11 +196,24 @@ freightctl migration-rollback-sftp ... --manifest .private/acme-wave-1.json --ou
   command fails and the wave stays cut over until an operator settles it;
   running it again then finishes. Only with no conflicts is the wave
   recorded as rolled back, with the count and the report's digest.
+- **Files deleted in freightctl during the cut-over** (a partner took a copied
+  file and deleted it) would reappear at the incumbent after a rollback and
+  could be taken twice. The report always lists each one
+  (`deleted_in_freightctl_kept_at_source`). With `--carry-deletions` the
+  rollback also removes it from the incumbent, but only while the incumbent
+  still holds exactly the copied bytes. It first renames the file to a
+  private name beside it, checks the SHA-256 of what it renamed, and only
+  then deletes it (`deleted_at_source`, or `already_deleted_at_source` on a
+  later run). A copy someone changed at the incumbent is renamed back
+  untouched and counted as a conflict (`conflict_changed_at_source`), so the
+  wave stays cut over until an operator decides. The report's digest,
+  recorded with the wave, binds every listed file.
 
 Like moving house room by room: the walk-through must find both rooms
 identical before you start living in the new one, and moving back carries
-only what you brought in since, never throwing out anything still in the
-old house.
+only what you brought in since. It never throws out anything of the old
+house's own, and with `--carry-deletions` it throws out only the exact
+things you used up while you lived in the new one.
 
 ## Import accounts first, then copy as each account
 

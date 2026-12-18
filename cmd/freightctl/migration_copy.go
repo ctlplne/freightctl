@@ -252,8 +252,10 @@ func runMigrationRollback(args []string, stdout, stderr io.Writer) error {
 	f := flag.NewFlagSet("migration-rollback-sftp", flag.ContinueOnError)
 	f.SetOutput(stderr)
 	var manifestFile *string
+	var carryDeletions *bool
 	run, sourceFile, out, err := openMigrationRun(f, args, func() {
 		manifestFile = f.String("manifest", "", "the manifest recorded for the wave by migration-copy-sftp")
+		carryDeletions = f.Bool("carry-deletions", false, "also remove from the incumbent each copied file deleted in freightctl since, while the incumbent still holds exactly the copied bytes")
 	})
 	if err != nil {
 		return err
@@ -267,7 +269,7 @@ func runMigrationRollback(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	r, report, w, err := migration.RollBack(run.ctx, run.service, run.scope, src, m, raw)
+	r, report, w, err := migration.RollBack(run.ctx, run.service, run.scope, src, m, raw, migration.RollbackOptions{CarryDeletions: *carryDeletions})
 	if report != nil {
 		if werr := writeRaw(*out, report); werr != nil {
 			return werr
@@ -275,11 +277,11 @@ func runMigrationRollback(args []string, stdout, stderr io.Writer) error {
 	}
 	if err != nil {
 		if r != nil {
-			json.NewEncoder(stdout).Encode(map[string]any{"wave_id": m.Wave, "state": "cut_over", "returned": r.Returned, "conflicts": r.Conflicts, "report": *out})
+			json.NewEncoder(stdout).Encode(map[string]any{"wave_id": m.Wave, "state": "cut_over", "returned": r.Returned, "deleted_at_source": r.Deleted, "conflicts": r.Conflicts, "report": *out})
 		}
 		return err
 	}
-	return json.NewEncoder(stdout).Encode(map[string]any{"wave_id": w.ID, "state": w.State, "returned": r.Returned, "rolled_back_at": w.RolledBackAt, "report": *out})
+	return json.NewEncoder(stdout).Encode(map[string]any{"wave_id": w.ID, "state": w.State, "returned": r.Returned, "deleted_at_source": r.Deleted, "rolled_back_at": w.RolledBackAt, "report": *out})
 }
 
 // migration-import-sftpgo-accounts gives selected SFTPGo users freightctl
