@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F852",
+  "observed_at": "2026-12-19",
+  "base_candidate": "cf805f9",
+  "qualification_claim": false,
+  "scope": "GOAL section 9 'folders' for the partner portal (H-PORTAL), F807's owed folder picker: choosing where to move items by browsing instead of typing a path.",
+  "first_failures": [
+    "Moving items in the browser needed the destination typed as an absolute path; there was no way to find a folder by looking."
+  ],
+  "contract": "The Move form has Browse folders\u2026. It opens a picker in the current folder showing that folder's subfolders, from the first page of its listing, with Up to for the folder above. A folder being moved is shown but cannot be opened or used, since nothing moves into itself. Use fills in the path and closes the picker; nothing moves until the Move button is pressed. A folder with more than 100 entries says only its first page is shown. Moving itself is unchanged: one guarded rename per item, bound to the listed revision.",
+  "focused_green": {
+    "environment": "Shared development Mac; sandboxed headless Brave 159 through Playwright, the real HTTPS API on real PostgreSQL. No inference.",
+    "browser": "TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes now moves its two files by browsing: Browse folders\u2026, Up to /, open archive, Use /archive. The path field then reads /archive and the picker is closed. axe finds no WCAG 2.2 AA violation with the picker open (4 checks in the walk). The move completes as before, keeping the stored files, and every later phase still passes.",
+    "unit": "391 web tests, typecheck, build and check-built.",
+    "red": "A picker that closes without filling in the path fails the walk at its move phase. Restored and rebuilt.",
+    "log": {
+      "sha256": "92dd8e098023518b2155bfc30f619541b1c12750d80ae3ff7c866cf7d0029e89",
+      "bytes": 784
+    }
+  },
+  "limits": "Drag-and-drop moving is still not offered (the picker is the keyboard and screen-reader way). Native Linux and Windows browser runs are owed."
+}

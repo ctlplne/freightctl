@@ -4,6 +4,7 @@ import { ApiError, type Entry } from "./types";
 import { operationKey } from "./crypto";
 import { accessCommand, accessWords, baseName, deleteCommand, folderAccess, groupAccessWords, itemRefusal, moveCommand, newFolderCommand, renameCommand, type PathCommandInput } from "./file-manager-plan";
 import type { AccountGroup } from "./account-group-types";
+import { FolderPicker } from "./folder-picker";
 
 // A new folder in the current folder. By default only its creator may add
 // to it (mode 0750); the checkbox lets every account of the partner add
@@ -57,6 +58,7 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
   const [mode, setMode] = useState<Mode>(null),
     [name, setName] = useState(""),
     [destination, setDestination] = useState(folder),
+    [browsing, setBrowsing] = useState(false),
     [results, setResults] = useState<ItemResult[]>([]),
     [withContents, setWithContents] = useState(false),
     [typed, setTyped] = useState(""),
@@ -75,7 +77,10 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
     setProblem("");
     setResults([]);
     if (next === "rename" && one) setName(baseName(one.path));
-    if (next === "move") setDestination(folder);
+    if (next === "move") {
+      setDestination(folder);
+      setBrowsing(false);
+    }
     if (next === "delete") {
       setWithContents(false);
       setTyped("");
@@ -153,6 +158,8 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
       {mode === "move" && (
         <form aria-label={`Move ${count}`} onSubmit={(e) => { e.preventDefault(); void run(selected.map((entry) => ({ entry, ...moveCommand(entry, destination) })), "Move"); }}>
           <label>Move to folder<input value={destination} spellCheck={false} disabled={busy} onChange={(e) => setDestination(e.target.value)} /></label>
+          {!browsing && <button type="button" disabled={busy} onClick={() => setBrowsing(true)}>Browse folders…</button>}
+          {browsing && <FolderPicker api={api} start={folder} exclude={folders.map((f) => f.path)} onPick={(path) => { setDestination(path); setBrowsing(false); }} />}
           <button type="submit" className="primary" disabled={busy}>Move {count}</button>
         </form>
       )}

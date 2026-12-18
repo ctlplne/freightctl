@@ -119,7 +119,7 @@ func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Folder || !observed.Renamed || observed.Moved != 2 ||
-		observed.Refused != 1 || observed.Deleted != 1 || !observed.Tree || !observed.Access || observed.Axe != 3 || observed.External != 0 {
+		observed.Refused != 1 || observed.Deleted != 1 || !observed.Tree || !observed.Access || observed.Axe != 4 || observed.External != 0 {
 		t.Fatalf("native file manager proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	tx, err := service.DB.Begin(ctx, scope)

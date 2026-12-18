@@ -255,11 +255,15 @@
     },
     {
       "path": "web/src/file-manager.tsx",
-      "sha256": "f5616b4a3ba604127b1e6780bc2e96bfa13422053eb2759cafe98586a23ed04c"
+      "sha256": "cbc2e1481d71ade609cedc4781121f7d3e935d023c2385830af80190152ed05f"
     },
     {
       "path": "web/src/file-search.tsx",
       "sha256": "518f761fa624ca2c386301fa001025b36eaa60919f5f37c5322193f48c918117"
+    },
+    {
+      "path": "web/src/folder-picker.tsx",
+      "sha256": "1b822989533e6889046eb46c3aec4dd79edf258d2e6a49a9c85c6f652d3f6614"
     },
     {
       "path": "web/src/form-types.ts",
@@ -570,8 +574,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "103ab379dbb279452d2eaf79f5910c8598263334663c4febcb5e0411f0877c70",
-      "size": 1327790
+      "sha256": "97b876138a33f5f7e64dca8c22d40ccf48a62228e2a40ad5eb52a70947367a56",
+      "size": 1329455
     },
     {
       "name": "app.js.LEGAL.txt",

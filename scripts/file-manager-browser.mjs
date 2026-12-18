@@ -98,7 +98,17 @@ try {
   await actions.getByText("2 items selected in /work.").waitFor();
   await actions.getByRole("button", { name: "Move…" }).click();
   const move = actions.getByRole("form", { name: "Move 2 items" });
-  await move.getByLabel("Move to folder").fill("/archive");
+  // The destination is chosen by browsing: up from /work, into archive.
+  await move.getByRole("button", { name: "Browse folders…" }).click();
+  const picker = move.getByRole("group", { name: "Choose a folder" });
+  await picker.getByText("Looking in", { exact: false }).waitFor();
+  await picker.getByRole("button", { name: "Up to /" }).click();
+  await picker.getByRole("list", { name: "Folders in /" }).getByRole("button", { name: "Open archive" }).click();
+  await picker.getByRole("button", { name: "Use /archive" }).waitFor();
+  await accessible(page, "with the folder picker open");
+  await picker.getByRole("button", { name: "Use /archive" }).click();
+  assert.equal(await move.getByLabel("Move to folder").inputValue(), "/archive");
+  assert.equal(await move.getByRole("group", { name: "Choose a folder" }).count(), 0);
   await move.getByRole("button", { name: "Move 2 items" }).click();
   await page.getByText("Move: 2 of 2 done.").waitFor();
   await listing.getByLabel("Select b.csv", { exact: true }).waitFor({ state: "detached" });
