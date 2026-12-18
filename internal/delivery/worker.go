@@ -295,7 +295,23 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 	}
 	final := finalPath(d, spec)
 	if _, err = client.Lstat(final); !os.IsNotExist(err) {
-		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("reserved_destination_exists_or_unreadable"))
+		// The final name is reserved for this intent alone: its ID is in the
+		// name. If it already holds exactly the approved bytes, an earlier
+		// attempt published them and this record lost that fact, for example
+		// after the database was restored from a backup taken before the
+		// publication. Record what the receiver shows, as read-only
+		// reconciliation would (no fsync claimed), instead of sending a
+		// second copy. Anything else at that name still blocks, untouched.
+		if err != nil || verifyRemote(ctx, client, final, spec, check) != nil {
+			return s.transition(ctx, scope, id, owner, fence, "blocked", observation("reserved_destination_exists_or_unreadable"))
+		}
+		if d, err = s.transition(ctx, scope, id, owner, fence, "publishing", observation("reserved_destination_already_published")); err != nil {
+			return nil, err
+		}
+		if err = check(); err != nil {
+			return nil, err
+		}
+		return s.transition(ctx, scope, id, owner, fence, "succeeded", receipt(d, spec, true))
 	}
 	temp := path.Join(spec.Directory, ".freightctl-"+id+"-"+strconv.FormatInt(fence, 10)+".partial")
 	remote, err := client.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL)

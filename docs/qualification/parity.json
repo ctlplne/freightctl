@@ -2540,7 +2540,8 @@
         "docs/qualification/evidence/F037-scheduled-workflows.json",
         "docs/qualification/evidence/F038-remote-collection.json",
         "docs/qualification/evidence/F039-scheduled-arrivals.json",
-        "docs/qualification/evidence/F776-remote-collection-calendars.json"
+        "docs/qualification/evidence/F776-remote-collection-calendars.json",
+        "docs/qualification/evidence/F786-restored-schedule-no-duplicate.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Automation installation and exact edition/version for observed comparison"

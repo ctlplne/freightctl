@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -124,6 +125,24 @@ func (s *Service) Run(ctx context.Context, scope store.Scope, key string, r RunR
 	return result(t, ctx, key, meaning, run.ID, run)
 }
 
+// derivedID gives one logical effect the same UUID-shaped identifier
+// wherever it is recorded again, including in a database restored from a
+// backup taken before it happened; different effects get different
+// identifiers (SHA-256 of a fixed purpose and the identifying parts). A
+// receiver-visible name built from that identifier is therefore the same on
+// every attempt, so the receiver's existing copy is recognised instead of
+// being sent again.
+func derivedID(purpose string, parts ...string) string {
+	h := secure.Digest([]byte("freightctl." + purpose + ".v1\x00" + strings.Join(parts, "\x00")))
+	return h[:8] + "-" + h[8:12] + "-4" + h[13:16] + "-" + string("89ab"[h[16]%4]) + h[17:20] + "-" + h[20:32]
+}
+
+// scheduledRunID names the one run a schedule family can ever make for one
+// file revision: the family claims each revision once, across versions.
+func scheduledRunID(tenant, partner, schedule, file string) string {
+	return derivedID("scheduled-workflow-run", tenant, partner, schedule, file)
+}
+
 // stageRun writes the ordinary run and delivery intents in its caller's
 // transaction. It makes no network contact and never commits that transaction.
 func (s *Service) stageRun(ctx context.Context, t *store.Transaction, r RunRequest, definition *Definition, source *store.File, storageID string) (*store.WorkflowRun, error) {
@@ -209,7 +228,10 @@ func (s *Service) stageRunBound(ctx context.Context, t *store.Transaction, r Run
 		if err != nil {
 			return nil, err
 		}
-		intent := &store.Delivery{ID: secure.NewID(), FileID: source.ID, Definition: data, DefinitionHash: hash, State: "draft", Revision: 1, NextAt: now, Observation: json.RawMessage(`{}`)}
+		// Each step's intent is named by its run and step, so a run recorded
+		// again under the same ID (a scheduled run after a restore, a planned
+		// handoff run) reserves the same receiver name and cannot send twice.
+		intent := &store.Delivery{ID: derivedID("workflow-step-delivery", t.Scope.Tenant, t.Scope.Partner, run.ID, step.ID), FileID: source.ID, Definition: data, DefinitionHash: hash, State: "draft", Revision: 1, NextAt: now, Observation: json.RawMessage(`{}`)}
 		if err = t.SaveDelivery(ctx, intent, 0); err != nil {
 			return nil, err
 		}

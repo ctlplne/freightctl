@@ -218,7 +218,7 @@ func (s *Service) TickSchedule(ctx context.Context, scope store.Scope, id string
 					if d.Processing != nil {
 						run, e = s.stageScheduledProcessing(ctx, t, RunRequest{Workflow: d.Workflow, FileID: source.ID}, workflow, source, d.StorageID)
 					} else {
-						run, e = s.stageRun(ctx, t, RunRequest{Workflow: d.Workflow, FileID: source.ID}, workflow, source, d.StorageID)
+						run, e = s.stageRunBound(ctx, t, RunRequest{Workflow: d.Workflow, FileID: source.ID}, workflow, source, d.StorageID, "", scheduledRunID(t.Scope.Tenant, t.Scope.Partner, id, source.ID))
 					}
 					if e != nil {
 						return nil, e

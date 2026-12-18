@@ -3007,6 +3007,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F783-j04-browser-walk.json"
       ]
+    },
+    {
+      "id": "D185",
+      "severity": "Product correctness: a duplicate external effect after disaster recovery",
+      "state": "fixed locally; native Linux replay owed",
+      "observed_on": "2026-12-18",
+      "candidate": "a3c36ad",
+      "journey": "TestScheduledDeliveryRestoredFromBackupDoesNotSendASecondCopy (GOAL section 17 restore with schedules)",
+      "title": "A schedule resumed from a restored backup sent its file a second time",
+      "first_failure": "After a stock pg_restore of a backup taken before an occurrence was due, the restored schedule ran that occurrence again and the stock OpenSSH receiver held two copies of the file under two delivery IDs.",
+      "cause": "Scheduled occurrences, runs and step deliveries used random IDs, and the SFTP final name is built from the delivery ID, so a re-run recorded again after a restore reserved a new receiver name.",
+      "resolution": "Scheduled run IDs are derived from tenant, partner, schedule family and file revision, and step delivery IDs from run and step, so a restored re-run reserves the same name. The SFTP worker records an earlier publication it finds at its reserved name with exactly the approved bytes (reconciled, no fsync claim) instead of blocking or resending. Mutations of either part fail the test.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F786-restored-schedule-no-duplicate.json"
+      ]
     }
   ]
 }

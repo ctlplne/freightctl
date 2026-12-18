@@ -53,6 +53,58 @@ Stopping a process does not cancel a durable intent or shorten its lease. A repl
 
 A lease is a short, recorded right for one worker to handle an intent. Its fence is a counter that increases when another worker takes over; a late worker holding the older counter cannot update the current intent. The receiver must ignore staging names such as `.freightctl-DELIVERY-FENCE.partial`. Only the final name represents publication. Old staging files can remain after an interrupted attempt and are not delivery receipts.
 
+## After a restore from backup
+
+A backup is a photograph of the database at one moment. Restore it after a
+disaster and the records forget everything that happened after the
+photograph, including files a schedule already sent. The schedule then finds
+that occurrence due again and runs it again. Before this release, the
+re-run got fresh identifiers, so the partner received a second copy under a
+different name. Think of a courier who loses the delivery book and redelivers
+every parcel since the last copy of the book.
+
+Now the identity of a scheduled run comes from what it is, not from when it
+was recorded:
+- **The run.** Its ID is derived from the tenant, partner, schedule family and
+  file revision (a SHA-256 of those values shaped as a UUID). A family claims
+  each revision once, so the same scheduled run has the same ID in the
+  original database and in any restored copy.
+- **The deliveries.** Each step's delivery ID is derived from its run and step
+  ID, so a re-run reserves the same receiver name. This also applies to
+  manual and planned runs, where it changes nothing visible: their run IDs
+  are unique.
+- **SFTP.** The final name contains the delivery ID. When the worker finds its
+  own final name already holding exactly the approved bytes (size and
+  SHA-256), it records what the receiver shows, as read-only reconciliation
+  does: `remote_file_integrity_observed`, `reconciled: true` and no fsync
+  claim for this attempt. It sends nothing. Anything else at that name still
+  blocks, untouched.
+- **FTPS.** The receiver contract already requires it to deduplicate by
+  delivery ID; the re-run now carries the same ID, so that contract applies.
+
+What this does not do:
+- It cannot recall or recognise effects that a receiver consumed and removed
+  before the restored worker looks. A missing file looks like no delivery.
+- Runs created by hand after the backup are not re-created by the restore,
+  and are not protected by this rule.
+- Other protocols keep their own rules for an existing destination.
+
+`TestScheduledDeliveryRestoredFromBackupDoesNotSendASecondCopy` (tags
+`integration`, macOS or Linux) runs the whole case on real PostgreSQL with a
+stock OpenSSH receiver:
+1. A stock `pg_dump` and a `cp -Rp` custody copy are taken while the schedule
+   is active and its file published, before the occurrence is due.
+2. The occurrence delivers.
+3. The backup is restored with stock `pg_restore` into a clean database with
+   the custody copy, and the schedule runs again.
+
+The receiver still holds exactly one file. The restored run keeps the
+original run ID, and its delivery records the existing copy as reconciled
+without staging anything. Two mutations each fail the test:
+- With random IDs, a second copy appears.
+- Without the worker's recognition, the restored run blocks instead of
+  succeeding.
+
 ## Interfaces and isolation
 
 The authenticated API uses the existing tenant/partner prefix:

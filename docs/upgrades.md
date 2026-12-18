@@ -55,6 +55,10 @@ reserved final names protect against a second copy here. A delivery that the
 backup still lists as queued, but that the new release already published,
 blocks with `reserved_destination_exists_or_unreadable` instead of sending
 again. Resolve such blocks by reading the receiver, not by forcing a resend.
+Releases from F786 on recognise such a copy instead. When the reserved SFTP
+name already holds exactly the approved bytes, the worker records it as
+reconciled and sends nothing; scheduled runs keep the same identity after a
+restore ([scheduled workflows](scheduled-workflows.md#after-a-restore-from-backup)).
 
 ## Proof
 
