@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F798](docs/qualification/evidence/F798-batch-upload.json)
+adds drag-and-drop and batch upload in the browser: each file is still its
+own verified, resumable upload.
+
 [F797](docs/qualification/evidence/F797-support-bundle.json)
 adds `support-bundle`: installation facts and the ends of named logs, with
 secrets and email addresses redacted, in a new owner-only zip.

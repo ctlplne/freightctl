@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F798",
+  "observed_at": "2026-12-18",
+  "base_candidate": "69b702d",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 9 'drag-and-drop and batch upload' for the partner browser experience (H-PORTAL): several files dropped or chosen at once, each uploaded and verified on its own.",
+  "first_failures": [
+    "The browser uploaded one chosen file at a time and had no drop zone.",
+    "The first walk's fixture created the target folder owner-only, so every batch file was refused with permission_denied; that is the folder mode model working, and the fixture now makes the folder group-writable as the guest walks do.",
+    "A file whose name already existed showed the generic revision_conflict text ('the item you reviewed changed'). A batch never names a revision to replace, so it now explains the refusal as an existing name it never replaces."
+  ],
+  "contract": "The Files tab's 'Upload several files' section takes files dropped on its drop zone or chosen with its multiple file chooser (the keyboard and screen-reader way in). Before reading any byte it lists each file with its destination in the current folder and refuses, with a reason, files over the session's size limit, names the server's path rules reject (empty, dot names, over 255 bytes, trailing dot or space, control characters, slash, backslash, colon, .freightctl, Windows reserved names), duplicates within the batch, paths over 1,024 bytes and files beyond 50; dropped folders are refused. Upload sends the accepted files one after another, each through the ordinary durable upload (exact size and SHA-256 fixed first, chunks confirmed by the server, then completion), with a progress bar per file and a polite live status. A failure stays on its row and the batch continues; an existing name is never replaced. Stop aborts the current file, which stays a saved upload, and retrying in the same batch reuses each file's key so it continues the same saved upload.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16; the real HTTPS API serving the embedded UI; sandboxed Brave 159.0.8154.107 through Playwright with Node v26.0.0. No inference.",
+    "browser": "TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles PASS: the account opens /inbound and drops two files plus one 2,097,153-byte file on the drop zone with a 2 MiB server limit; the page refuses the large one with both exact byte counts and uploads the other two; it then chooses three files at once, one named like a file already in the folder, uploads two and refuses that one with the existing-name explanation. All four accepted files are the exact sizes and SHA-256 digests the browser read, the existing file is unchanged, the large file never reached the folder, no request leaves the served origin, and three axe checks pass.",
+    "unit": "web/tests/batch-upload.test.mjs: the plan's destinations (including NFC normalization), every refusal rule, the 50-file and 1,024-byte bounds, and exact byte counts when rounded sizes would look equal.",
+    "affected": "TestJ04InvitedGuestUploadsResumesSharesAndIsRevoked, TestGuestNativeBrowserDelegatesInvitesRedeemsAndRevokes and TestGuestRegistrationNativeBrowserPublishesAsksApprovesAndDeclines pass with the new Files section; all 360 frontend tests pass, typecheck is clean and the bundle verifies.",
+    "log": {
+      "sha256": "f09b4a211fc0755c14167083e6ec276c4412be566bd79843bbad0d68a0939fb5",
+      "bytes": 2549
+    }
+  },
+  "limits": "Files are sent one at a time, not in parallel; folders are not uploaded recursively; Stop and resume are proven for single uploads (J04) and by key reuse in code, not by an interrupted batch walk; no native Linux or Windows browser run yet (owed by CI); no licensed comparison."
+}

@@ -32,6 +32,7 @@ import {
   guestsAllowed,
 } from "./guests";
 import { parseInvitationFragment } from "./guest-types";
+import { BatchUpload } from "./batch-upload";
 import { GuestSignUp, GuestSignUpRequest, registrationMessages } from "./guest-registration";
 import { parseRegistrationFragment, parseRequestFragment } from "./guest-registration-types";
 import { FormSubmit, SecureForms, formMessages, formsAllowed } from "./forms";
@@ -1623,6 +1624,15 @@ function App() {
                     </button>
                   )}
                 </div>
+                {allowed("write") && session && (
+                  <BatchUpload
+                    api={api}
+                    session={session}
+                    folder={folder}
+                    messages={messages}
+                    onDone={() => setRefresh((v) => v + 1)}
+                  />
+                )}
                 {!allowed("list") ? (
                   <p className="empty">
                     This account cannot list files. Use Uploads for its

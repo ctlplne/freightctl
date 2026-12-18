@@ -1008,3 +1008,21 @@ section[aria-label="Share links"] {
   color: #8a1c1c;
   margin: 0.25rem 0 0.75rem;
 }
+
+/* Batch upload: the drop zone is a pointer convenience around the file
+   chooser, which stays the keyboard and screen-reader way in. */
+.batch-upload {
+  margin: 0 0 1rem;
+}
+.drop-zone {
+  border: 2px dashed var(--line, #c9ced6);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+}
+.drop-zone.over {
+  border-color: #1f5fbf;
+  background: #eef4fd;
+}
+.batch-upload progress {
+  width: 8rem;
+}
