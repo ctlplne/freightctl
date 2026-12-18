@@ -107,3 +107,55 @@ func (s *Store) AllowSSHKeyWithAliases(tenant, partner string) func(context.Cont
 		return s.AllowSSHKey(ctx, tenant+"."+partner+"."+actor, public)
 	}
 }
+
+// SFTPLoginAlias is one account's short SFTP login name.
+type SFTPLoginAlias struct {
+	AccountID string    `json:"account_id"`
+	Alias     string    `json:"alias"`
+	SetAt     time.Time `json:"set_at"`
+}
+
+type SFTPLoginAliasPage struct {
+	Aliases []SFTPLoginAlias `json:"aliases"`
+	Next    string           `json:"next,omitempty"`
+}
+
+// SFTPLoginAliases lists the partner's SFTP login aliases in name order,
+// up to limit (1 to 200) after the alias named by after. Only account
+// managers may read them.
+func (s *Store) SFTPLoginAliases(ctx context.Context, scope Scope, after string, limit int) (*SFTPLoginAliasPage, error) {
+	if limit < 1 || limit > 200 || (after != "" && !ValidSFTPLoginAlias(after)) {
+		return nil, ErrAccountInput
+	}
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if !t.Has("accounts_manage") && !t.Has("admin") {
+		return nil, ErrForbidden
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT actor_id::text,alias,created_at FROM sftp_login_aliases WHERE alias>$1 ORDER BY alias LIMIT $2`, after, limit+1)
+	if err != nil {
+		return nil, err
+	}
+	page := &SFTPLoginAliasPage{Aliases: []SFTPLoginAlias{}}
+	for rows.Next() {
+		var a SFTPLoginAlias
+		if err = rows.Scan(&a.AccountID, &a.Alias, &a.SetAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		a.SetAt = a.SetAt.UTC()
+		page.Aliases = append(page.Aliases, a)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(page.Aliases) > limit {
+		page.Aliases = page.Aliases[:limit]
+		page.Next = page.Aliases[limit-1].Alias
+	}
+	return page, t.Tx.Commit(ctx)
+}

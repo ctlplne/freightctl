@@ -63,11 +63,11 @@
     },
     {
       "path": "web/src/api.ts",
-      "sha256": "f84204eb87a300ac73ac9ef8941d91244a36e63fc288f71b3cd64c2ecc8615ca"
+      "sha256": "96bb0bcb47ba0c4da52d79aae63edf8aa67a1181e061bfd4cb12814fca5fb2b0"
     },
     {
       "path": "web/src/app.tsx",
-      "sha256": "1cbf87077df29eabb45bd75d99a836c191602eb3af9bc02acddcdc8e7f696e5d"
+      "sha256": "b304538f8853666cf6384d399efbb04f75c22b6e33a17ebe4d7e56d4ada1d3af"
     },
     {
       "path": "web/src/arrivals-types.ts",
@@ -482,6 +482,14 @@
       "sha256": "951198b74646b6f66dea68f5a8422d547f9fb626a1cef5ab665d84de12352332"
     },
     {
+      "path": "web/src/sftp-alias-types.ts",
+      "sha256": "518ad1468a5671923a659c3d50e85f3a68f506eb75a765d1517787f503c8f5a8"
+    },
+    {
+      "path": "web/src/sftp-aliases.tsx",
+      "sha256": "3b65c1ecad3d58edde0711fc1f2e255b7426437de6a8a2067a1d426d512eb9ba"
+    },
+    {
       "path": "web/src/share-types.ts",
       "sha256": "232d97c6413861b118189c1e830779bc412bb2665de108b6e0e141dd86237e04"
     },
@@ -530,8 +538,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "ac7628be7455cf60eda37a5c1d3548b13f4f65579bf6107b6bcde7c6039eff31",
-      "size": 1292012
+      "sha256": "deb756ad2e6ee23b72956483e1bf0d86487931be1b17f100256388faa4276f71",
+      "size": 1296247
     },
     {
       "name": "app.js.LEGAL.txt",

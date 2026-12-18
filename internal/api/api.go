@@ -349,6 +349,9 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	for _, pattern := range accountGroupRoutes {
 		m.HandleFunc(pattern, s.accountGroups)
 	}
+	for _, pattern := range sftpAliasRoutes {
+		m.HandleFunc(pattern, s.sftpAliases)
+	}
 	m.HandleFunc(brandingPublicRoutes[0], s.publicBranding)
 	m.HandleFunc(brandingPublicRoutes[1], s.publicBrandingLogo)
 	for _, pattern := range formRoutes {

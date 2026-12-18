@@ -27,6 +27,7 @@ import { asMFAEnrollment, asMFAResult, asMFAStatus, validMFACode, type MFAEnroll
 import { asForm, asFormIssue, asFormList, asFormResult, asFormSubmissionPage, asFormSubmissionResult, asFormWorkflowChoice, asPublicForm, asSubmission, asSubmissionReceipt, maxBrowserFormBytes, validFormFileName, validFormInput, type Form, type FormFragment, type FormInput, type FormIssue, type FormResult, type FormSubmissionPage, type FormSubmissionResult, type FormWorkflowChoice, type PublicForm, type Submission, type SubmissionReceipt } from "./form-types";
 import { asDelegationList, asDelegationResult, asGuest, asGuestCredential, asGuestIssue, asGuestOverview, asGuestResult, validDelegationInput, validGuestInput, type GuestCredential, type GuestDelegation, type GuestDelegationInput, type GuestInput, type GuestIssue, type GuestOverview, type InvitationFragment } from "./guest-types";
 import type { PathCommandInput } from "./file-manager-plan";
+import { asLoginNamePage, validLoginName } from "./sftp-alias-types";
 import { asAccountGroupList, asAccountGroupResult, validGroupInput, type AccountGroup, type AccountGroupInput } from "./account-group-types";
 import { asConfigApplied, asConfigPlan, type ConfigApplied, type ConfigPlan } from "./partner-config-types";
 import { asAccountTemplateList, asAccountTemplateResult, asTemplateAccount, validTemplateInput, type AccountTemplate, type AccountTemplateInput, type TemplateAccount } from "./account-template-types";
@@ -969,6 +970,18 @@ export class Api {
       signal ? { signal } : {},
       (value) => asUpload(value, { id }),
     );
+  }
+  // SFTP login names (account managers only); a name is set once.
+  sftpLoginNames(after = "", signal?: AbortSignal) {
+    return this.request(`${this.prefix}/sftp-login-aliases?${new URLSearchParams({ limit: "200", after })}`, { method: "GET", ...(signal ? { signal } : {}) }, asLoginNamePage);
+  }
+  setSFTPLoginName(accountID: string, alias: string) {
+    if (!uuid(accountID) || !validLoginName(alias)) throw new ApiError("invalid_sftp_login_alias", 400);
+    return this.request(`${this.prefix}/sftp-login-aliases`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account_id: accountID, alias }) }, (v) => {
+      const o = object(v);
+      if (o.account_id !== accountID || o.alias !== alias) throw new ApiError("invalid_server_response", 502);
+      return { account_id: accountID, alias };
+    });
   }
   // Account groups (account managers only). Members are sent sorted.
   async accountGroups(signal?: AbortSignal): Promise<AccountGroup[]> {

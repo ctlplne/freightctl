@@ -37,6 +37,7 @@ import { FileSearch } from "./file-search";
 import { NewFolder, SelectionActions } from "./file-manager";
 import { PartnerConfiguration } from "./partner-config";
 import { AccountGroups, groupMessages } from "./account-groups";
+import { SFTPLoginNames, loginNameMessages } from "./sftp-aliases";
 import { BrandingSettings, PartnerBrand, brandingMessages } from "./branding";
 import { AccountTemplates, templateMessages } from "./account-templates";
 import { applyAccent, parseSignInFragment, type Branding, type SignInFragment } from "./branding-types";
@@ -110,6 +111,7 @@ const messages: Record<string, string> = {
   ...brandingMessages,
   ...templateMessages,
   ...groupMessages,
+  ...loginNameMessages,
   ...formMessages,
   invalid_attention_horizon:
     "Choose a look-ahead of one hour to 90 days in whole seconds.",
@@ -1655,6 +1657,17 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
             )}
             {tab === "accounts" && session && (
               <AccountGroups
+                api={api}
+                session={session}
+                onError={reportError}
+                onNotice={(message) => {
+                  setError("");
+                  setNotice(message);
+                }}
+              />
+            )}
+            {tab === "accounts" && session && (
+              <SFTPLoginNames
                 api={api}
                 session={session}
                 onError={reportError}

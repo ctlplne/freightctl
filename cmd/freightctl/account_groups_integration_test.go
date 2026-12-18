@@ -16,10 +16,11 @@ import (
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
-// TestAccountGroupCLISavesAndListsGroups runs account-group-save and
-// account-group-list through the real command entry point on PostgreSQL:
-// a reader is refused, a manager creates and lists a group, and an unknown
-// member is refused by name.
+// TestAccountGroupCLISavesAndListsGroups runs account-group-save,
+// account-group-list, sftp-alias-set and sftp-alias-list through the real
+// command entry point on PostgreSQL: a reader is refused, a manager creates
+// and lists a group and a login name, a second login name is refused, and
+// an unknown member is refused by name.
 func TestAccountGroupCLISavesAndListsGroups(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -88,6 +89,19 @@ func TestAccountGroupCLISavesAndListsGroups(t *testing.T) {
 	}
 	if out, err := run(adminToken, "account-group-list"); err != nil || !strings.Contains(out, groupID) {
 		t.Fatal("list", err, out)
+	}
+	alias := write("alias.json", `{"account_id":"`+readerID+`","alias":"reader-eu"}`)
+	if _, err = run(readerToken, "sftp-alias-set", "-request-file", alias); !errors.Is(err, store.ErrForbidden) {
+		t.Fatal("a reader set a login name", err)
+	}
+	if out, err := run(adminToken, "sftp-alias-set", "-request-file", alias); err != nil || !strings.Contains(out, "reader-eu") {
+		t.Fatal("set a login name", err, out)
+	}
+	if out, err := run(adminToken, "sftp-alias-list"); err != nil || !strings.Contains(out, `"alias":"reader-eu"`) || !strings.Contains(out, readerID) {
+		t.Fatal("list login names", err, out)
+	}
+	if _, err = run(adminToken, "sftp-alias-set", "-request-file", write("alias2.json", `{"account_id":"`+readerID+`","alias":"another"}`)); !errors.Is(err, store.ErrConflict) {
+		t.Fatal("a second login name", err)
 	}
 	unknown := write("unknown.json", `{"operation":"create","id":"`+secure.NewID()+`","expected_revision":0,"group":{"label":"Ghosts","members":["`+secure.NewID()+`"]}}`)
 	if _, err = run(adminToken, "account-group-save", "-request-file", unknown); !errors.Is(err, store.ErrGroupInput) {

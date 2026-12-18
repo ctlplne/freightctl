@@ -12680,6 +12680,90 @@
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/scanners/{scanner}/{version}/revoke"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/sftp-login-aliases": {
+      "get": {
+        "operationId": "getSftpLoginAliases",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "sftp-login-aliases"
+        ],
+        "x-freightctl-contract": [
+          "sftp-login-aliases.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/sftp-login-aliases"
+      },
+      "post": {
+        "operationId": "postSftpLoginAliases",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "sftp-login-aliases"
+        ],
+        "x-freightctl-contract": [
+          "sftp-login-aliases.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/sftp-login-aliases"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/shares": {
       "get": {
         "operationId": "getShares",
@@ -16110,6 +16194,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 352,
-  "x-freightctl-schema-routes": 134
+  "x-freightctl-route-count": 354,
+  "x-freightctl-schema-routes": 136
 }

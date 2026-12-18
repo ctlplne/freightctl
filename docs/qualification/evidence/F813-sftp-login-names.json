@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F813",
+  "observed_at": "2026-12-18",
+  "base_candidate": "0ce57a8",
+  "qualification_claim": false,
+  "scope": "J07 'alias management' and GOAL.md section 9 partner onboarding (P-SFTP-RECEIVE, B-IBM-PARTNER): account managers give accounts short SFTP login names over HTTPS, the CLI and the browser; previously only the SFTPGo importer could set one.",
+  "first_failures": [
+    "SFTP login aliases (migration 117) could be set only by migration-import-sftpgo-accounts and could not be listed, so a partner onboarded by hand always had to use the long tenant.partner.account login."
+  ],
+  "contract": "GET /v1/tenants/{tenant}/partners/{partner}/sftp-login-aliases lists names in name order (1 to 200 a page, with next) and POST takes {account_id, alias}; account managers only (accounts_manage or admin). The existing store rule is unchanged: a name is set once per account, and setting the same name again is a no-op. Another account's name or a second name is 409 sftp_login_alias_taken; malformed or tenant-shaped names are 400 invalid_sftp_login_alias; each name needs its exact SFTPLoginAliasSet event in the database. CLI: sftp-alias-list and sftp-alias-set. Browser: Accounts > SFTP login names shows the names, the listener's --sftp-login-alias-scope flag for this partner, and a form offering only accounts without a name.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on for the HTTPS test; real PostgreSQL 16; the real HTTPS API; sandboxed Brave 159.0.8154.107. No inference.",
+    "https": "TestSFTPLoginNamesOverHTTPSAreSetOnceByManagers PASS. A reader gets 403 for reading and setting. acme is set, and setting it again is 200. Another account taking acme and a second name for acme's account are both 409 sftp_login_alias_taken. A space, a tenant-shaped name and an unknown field are 400. The list pages one name at a time in name order with next, and a page size of 0 is 400. The contract test, route index and stranger walk pass.",
+    "cli": "TestAccountGroupCLISavesAndListsGroups now also has a reader refused a name, a manager setting reader-eu and listing it, and a second name refused.",
+    "browser": "TestSFTPLoginNamesNativeBrowserSetsANameOnce PASS: the section shows this partner's listener flag; a name with a space cannot be sent; acme is set for Acme Supplier and listed; the account is no longer offered; one axe check. PostgreSQL holds exactly acme for that account. The template, import, group, configuration and branding walks pass with the section in the Accounts tab.",
+    "unit": "web/tests/sftp-aliases.test.mjs mirrors the server's name rule and decodes pages exactly.",
+    "red": "With login names listed without the manager check, a reader's GET returned 200 and the HTTPS test failed; restored.",
+    "affected": "380 frontend tests pass, typecheck is clean and the bundle verifies; signing in with a name against stock OpenSSH stays proven by TestMigrationCopiesAndComparesAStockSFTPGoEstate.",
+    "log": {
+      "sha256": "7cc9be0bd5f59ce540c2378f577be7dfa8d3315d0316b75f50b4c547e5b292d1",
+      "bytes": 3010
+    }
+  },
+  "limits": "Names cannot be retired or moved, by the existing database rule. The browser offers the first 50 active accounts. Native Linux and Windows browser runs are owed."
+}

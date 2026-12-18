@@ -51,7 +51,8 @@
         "docs/qualification/evidence/F004-virtual-namespace.json",
         "docs/qualification/evidence/F005-sftp-exchange.json",
         "docs/qualification/evidence/F006-upload-checkpoints.json",
-        "docs/qualification/evidence/F010-held-intake.json"
+        "docs/qualification/evidence/F010-held-intake.json",
+        "docs/qualification/evidence/F813-sftp-login-names.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -3731,7 +3732,8 @@
         "docs/qualification/evidence/F036-outbound-dispatch-approvals.json",
         "docs/qualification/evidence/F802-account-templates.json",
         "docs/qualification/evidence/F803-account-import.json",
-        "docs/qualification/evidence/F812-template-groups.json"
+        "docs/qualification/evidence/F812-template-groups.json",
+        "docs/qualification/evidence/F813-sftp-login-names.json"
       ],
       "qualification_blockers": [
         "Authorized IBM Sterling File Gateway installation and exact edition/version for observed comparison",

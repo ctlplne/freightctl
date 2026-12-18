@@ -34,7 +34,15 @@ func runAccountTemplates(ctx context.Context, command string, o shareCLI, newTok
 	var change store.AccountTemplateCommand
 	var make store.TemplateAccountInput
 	var group store.AccountGroupCommand
+	var alias struct {
+		AccountID string `json:"account_id"`
+		Alias     string `json:"alias"`
+	}
 	switch command {
+	case "sftp-alias-set":
+		if readRegistrationRequest(o.Input, 1<<10, &alias) != nil {
+			return store.ErrAccountInput
+		}
 	case "account-group-save":
 		if readRegistrationRequest(o.Input, 64<<10, &group) != nil {
 			return store.ErrGroupInput
@@ -81,6 +89,12 @@ func runAccountTemplates(ctx context.Context, command string, o shareCLI, newTok
 		}
 	case "account-group-save":
 		result, err = db.ChangeAccountGroup(ctx, scope, group)
+	case "sftp-alias-list":
+		result, err = db.SFTPLoginAliases(ctx, scope, "", 200)
+	case "sftp-alias-set":
+		if err = db.SetSFTPLoginAlias(ctx, scope, alias.Alias, alias.AccountID); err == nil {
+			result = alias
+		}
 	default:
 		err = store.ErrTemplateInput
 	}

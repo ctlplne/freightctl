@@ -263,11 +263,13 @@
         "docs/qualification/evidence/F729-sftpgo-account-import.json",
         "docs/qualification/evidence/F730-sftp-login-aliases.json",
         "docs/qualification/evidence/F732-sftpgo-rule-translation.json",
-        "docs/qualification/evidence/F742-notifications-by-mail.json"
+        "docs/qualification/evidence/F742-notifications-by-mail.json",
+        "docs/qualification/evidence/F813-sftp-login-names.json"
       ],
       "failures": [],
       "limits": [
-        "F727 to F732 cover planning, account import with keys and kept usernames, read-only estate copy (as each account), comparison, controlled cut-over and rollback of new files, translation of upload HTTP hooks into signed notifications, and the partner signing in to freightctl SFTP with its old username and key, all against stock SFTPGo 2.7.6 through the CLI; command, email and filesystem actions remain review items, receivers must accept freightctl's notification format, and alias management, rollback of deletions, a browser surface and a non-loopback production profile remain"
+        "F727 to F732 cover planning, account import with keys and kept usernames, read-only estate copy (as each account), comparison, controlled cut-over and rollback of new files, translation of upload HTTP hooks into signed notifications, and the partner signing in to freightctl SFTP with its old username and key, all against stock SFTPGo 2.7.6 through the CLI; command, email and filesystem actions remain review items, receivers must accept freightctl's notification format, and alias management, rollback of deletions, a browser surface and a non-loopback production profile remain",
+        "F813: alias management: account managers list and set SFTP login names over HTTPS, the CLI and the browser (set once, never repointed). Owed: a browser surface for the rest of the migration, rollback of deletions, a non-loopback production profile."
       ]
     },
     {
