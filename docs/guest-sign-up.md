@@ -220,8 +220,10 @@ be deleted.
 
 Not yet done:
 
-- freightctl sending the passcode or telling the inviter about a new
-  request by email (the inviter checks the Guests tab or Attention);
+- freightctl sending the passcode by email. The inviter learns about new
+  requests from the Guests tab, Attention, or an
+  [attention digest](attention-digests.md) mailed as counts only; the
+  request's own words are never mailed;
 - anti-automation beyond the link secret, the request cap, the shared
   request slots and the 16-bit proof of work (for example a difficulty
   that rises under load, or a CAPTCHA);

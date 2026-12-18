@@ -49,6 +49,14 @@ func mailMessage(m *store.NotificationMail, b Body, now time.Time) []byte {
 // returns the SMTP status: 250 when the relay accepted it, the relay's
 // code when it refused, 0 with an error when no answer arrived.
 func SendMail(ctx context.Context, m *store.NotificationMail, b Body) (int, error) {
+	return SendMessage(ctx, m, func(now time.Time) []byte { return mailMessage(m, b, now) })
+}
+
+// SendMessage delivers one prepared plain-text message (built at send
+// time) through a mail channel's pinned relay, with the same answers as
+// SendMail: 250 accepted, the relay's code when it refused, 0 with an
+// error when no answer arrived.
+func SendMessage(ctx context.Context, m *store.NotificationMail, message func(time.Time) []byte) (int, error) {
 	if !store.ValidNotificationMail(m) {
 		return 0, secure.ErrNotification
 	}
@@ -82,7 +90,7 @@ func SendMail(ctx context.Context, m *store.NotificationMail, b Body) (int, erro
 	if err = conn.BeginData(ctx); err != nil {
 		return replyStatus(err)
 	}
-	if _, err = conn.SendData(ctx, mailMessage(m, b, time.Now())); err != nil {
+	if _, err = conn.SendData(ctx, message(time.Now())); err != nil {
 		return replyStatus(err)
 	}
 	return 250, nil

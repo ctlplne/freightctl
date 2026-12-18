@@ -157,7 +157,8 @@ expired and guest checks, by token and by SSH key alike.
 
 Not yet done:
 
-- telling an account, or its manager, by mail before the rule stops it
-  (the Accounts tab shows each account's stop date and the week's count);
+- telling the account itself by mail before the rule stops it. Its
+  managers see each stop date on the Accounts tab and in Attention, and
+  can have that mailed as an [attention digest](attention-digests.md);
 - separate rules for groups or templates, and exemptions beyond managers;
 - runs on native Linux and Windows, owed by CI.

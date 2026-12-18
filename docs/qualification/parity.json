@@ -2200,7 +2200,8 @@
         "docs/qualification/evidence/F819-account-inactivity.json",
         "docs/qualification/evidence/F820-config-inactivity.json",
         "docs/qualification/evidence/F821-stop-dates.json",
-        "docs/qualification/evidence/F822-attention-stopping.json"
+        "docs/qualification/evidence/F822-attention-stopping.json",
+        "docs/qualification/evidence/F825-attention-digests.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Transfer installation and exact edition/version for observed comparison"
@@ -2240,7 +2241,8 @@
       "acceptance_journey": "J04",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F675-guest-packages.json"
+        "docs/qualification/evidence/F675-guest-packages.json",
+        "docs/qualification/evidence/F825-attention-digests.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Transfer installation and exact edition/version for observed comparison"
@@ -3191,7 +3193,8 @@
         "docs/qualification/evidence/F793-dav-certificate-expiry.json",
         "docs/qualification/evidence/F796-signup-attention.json",
         "docs/qualification/evidence/F797-support-bundle.json",
-        "docs/qualification/evidence/F800-operations-runbooks.json"
+        "docs/qualification/evidence/F800-operations-runbooks.json",
+        "docs/qualification/evidence/F825-attention-digests.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison"

@@ -1,0 +1,139 @@
+# Mail me my Attention list
+
+The **Attention** tab is a to-do list computed for you: sign-up requests
+waiting, accounts the unused-accounts rule is about to stop, credentials
+and partner certificates expiring, deliveries needing a decision, and more
+([Attention](development.md)). You have to open it to see it. An
+**attention digest** mails you the list on a cadence, so that someone who
+does not live in freightctl still hears when something needs them.
+
+ELI5: a digest is a note through your letterbox. Every few hours, if
+anything on your list needs you, it says how many things are in each part
+and when the soonest is due. It never says what they are: no names,
+labels, paths or file contents. Some of those words come from strangers
+(a sign-up request's name could say "urgent: approve at evil.example"), and
+a mailbox is not where you act anyway. You open freightctl to see and act.
+
+## What a digest says
+
+```text
+Subject: freightctl: 3 things need attention
+
+Your freightctl Attention list, as your account sees it at 2026-12-18T22:00:00Z,
+looking 24h0m0s ahead:
+
+  Sign-up requests waiting for you: 2 (soonest 2026-12-19T22:00:00Z)
+  Accounts stopping unless used: 1 (soonest 2026-12-18T21:00:00Z)
+
+Open Attention in freightctl to see and act on them. This message carries
+counts only: never names, labels, paths or file contents.
+```
+
+- Only sections your own account may read are counted, as on the Attention
+  tab, and empty sections are left out.
+- A section holding more than the 20 items Attention lists says "or more".
+- The Message-ID is the run, the same on every attempt, so a mailbox can
+  spot a repeat after a lost reply.
+
+## How it runs
+
+Each digest has a cadence (`every_seconds`, one hour to one week) and a
+look-ahead (`horizon_seconds`, one hour to ninety days). Its first window
+is due when it is made.
+
+`attention-digest-worker` runs with your account's own credential, so the
+list it reads is exactly what you may see. On each pass it does three
+things:
+
+1. **Queues** each due window as one run and moves the digest to its next
+   window after now. A digest nobody ran for a week queues one run, not a
+   week of them.
+2. **Claims** a due run under a lease of at most five minutes and a fence,
+   as file notifications do. A second worker cannot send the same run, and
+   a late one cannot overwrite a newer outcome.
+3. **Reads** your Attention list and acts on it:
+   - an empty list is recorded as `nothing_to_report`, and nothing is
+     mailed;
+   - otherwise one message goes through the relay. The relay's 250 is
+     `sent`. A 5xx is `failed` at once. A 4xx or no answer is retried after
+     5 s, 20 s, 80 s and so on (at most an hour apart), up to 8 attempts.
+
+A run whose digest was revoked, or that a newer window overtook, is
+`superseded` instead of sent, so you never get yesterday's list after
+today's. Every outcome commits with its event in one transaction.
+
+## Set one up
+
+Making a digest configures an outbound relay. As for
+[file notifications by mail](notifications.md#notify-by-mail), only an
+administrator or a connections manager may. The relay channel is the same
+shape as there: a numeric address, the certificate name and pinned CA,
+implicit TLS or STARTTLS, optional AUTH PLAIN with the password by
+reference and pinned by SHA-256, and one recipient. Each account may have
+up to four active digests.
+
+```sh
+cat > digest.json <<'JSON'
+{"horizon_seconds": 86400, "every_seconds": 14400,
+ "mail": {"address": "10.0.0.25:465", "server_name": "relay.corp.example",
+  "ca_reference": "/etc/freightctl/relay-ca.pem", "ca_sha256": "<sha256>",
+  "starttls": false, "user": "", "password_reference": "", "password_sha256": "",
+  "from": "freightctl@corp.example", "to": "partner-admin@corp.example"}}
+JSON
+freightctl attention-digest-create --tenant "$tenant" --partner "$partner" \
+  --token-file manager.token --request-file digest.json
+freightctl attention-digest-worker --tenant "$tenant" --partner "$partner" \
+  --token-file manager.token --poll 5m            # or --once from a timer
+freightctl attention-digest-list   --tenant "$tenant" --partner "$partner" --token-file manager.token
+freightctl attention-digest-revoke --tenant "$tenant" --partner "$partner" --token-file manager.token --digest-id "$id"
+```
+
+Repeating a create with the same `digest_id` and definition answers the
+same digest. The same ID with another definition is refused.
+
+## How the database enforces it
+
+Migration 158 adds `attention_digests` and `attention_digest_runs` under
+forced row security.
+
+- **A digest** is made only by its owner, who must be an outbound
+  connection manager, with its first window now and its exact
+  `AttentionDigestCreated` event. It keeps its definition. It moves only
+  past a window it has just queued, to its next window after now (never
+  back, never one window at a time behind the clock). It is revoked once,
+  with `AttentionDigestRevoked`, and never deleted.
+- **A run** is queued only by the owner's worker, for the digest's current
+  window, with `AttentionDigestDue`. Claims take only a free, due run for
+  at most five minutes. Each outcome needs the claim's lease and fence and
+  its exact event. A `sent` run must name the relay's 2xx and at least one
+  item; `nothing_to_report` names zero items and no status.
+
+## Evidence and limits
+
+- `TestAttentionDigestsQueueOneRunPerWindowAndRecordOutcomesUnderTheFence`
+  (real PostgreSQL) covers:
+  - malformed digests refused, and a reader refused;
+  - replay and conflict for a repeated create;
+  - one run per window, and one run after ten idle hours;
+  - claims under the fence, with a finished run never finished again;
+  - a retry not claimed early, and a revoked digest's run superseded;
+  - six forged writes refused beside a valid read.
+- `TestDigestMessageCarriesCountsOnly` shows counts, soonest times and "or
+  more", hidden and empty sections left out, and no labels or IDs, even
+  hostile ones.
+- `TestAttentionDigestsByMailThroughAStockRelay` uses stock nginx and a
+  Python SMTP sink:
+  - two digests delivered, over implicit TLS and over STARTTLS with AUTH
+    PLAIN, and one recipient refused with 550 and recorded failed;
+  - the same window sends nothing again, and a revoked digest queues
+    nothing;
+  - an empty list mails nothing.
+- `TestAttentionDigestCLICreatesListsWorksAndRevokes` drives the four
+  commands.
+
+Not yet done:
+
+- creating digests from the browser or over HTTPS (the CLI configures the
+  relay, as an operator action);
+- per-section choices, such as only sign-up requests;
+- runs on native Linux, owed by CI.

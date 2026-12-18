@@ -108,6 +108,10 @@ spot a repeat after a lost reply. The relay's 250 means delivered (to the
 relay, not read); a 5xx is a refusal (failed at once); a 4xx or no answer
 is retried like HTTPS.
 
+To have your Attention list mailed instead of single files, see
+[attention digests](attention-digests.md): the same relay channel, counts
+only, on a cadence.
+
 ## Run the notifier
 
 ```sh

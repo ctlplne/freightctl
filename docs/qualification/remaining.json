@@ -832,7 +832,8 @@
         "docs/qualification/evidence/F817-account-search.json",
         "docs/qualification/evidence/F818-bulk-permission.json",
         "docs/qualification/evidence/F819-account-inactivity.json",
-        "docs/qualification/evidence/F820-config-inactivity.json"
+        "docs/qualification/evidence/F820-config-inactivity.json",
+        "docs/qualification/evidence/F825-attention-digests.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -944,7 +945,8 @@
         "F817: accounts are found by label substring or ID prefix over HTTPS (q), the CLI (account-list -query) and the browser (Find accounts), with % and _ literal. Owed: an index for very large partners, native Linux/Windows browser runs.",
         "F818: managers add or remove one permission for several selected accounts in the browser; unchanged accounts keep their revision and are counted. Owed: native Linux/Windows browser runs; bulk changes are sequential, not atomic.",
         "F819: the Accounts tab shows each account's last use, the partner's inactivity rule with a preview before saving, and Reactivate for stopped accounts.",
-        "F820: declarative partner configuration sets the unused-accounts rule (account_inactivity.inactive_days, null for off, the field required) through plan and apply over HTTPS, the CLI and the browser view."
+        "F820: declarative partner configuration sets the unused-accounts rule (account_inactivity.inactive_days, null for off, the field required) through plan and apply over HTTPS, the CLI and the browser view.",
+        "F825 (migration 158): an inviter or manager can have their own Attention list, including sign-up requests waiting, mailed as counts only on a cadence (attention-digest-create/-worker); the request's own words are never mailed. Owed: browser and HTTPS creation, per-section choice."
       ]
     },
     {
@@ -1814,7 +1816,8 @@
         "docs/qualification/evidence/F782-person-sign-in-renewal.json",
         "docs/qualification/evidence/F819-account-inactivity.json",
         "docs/qualification/evidence/F821-stop-dates.json",
-        "docs/qualification/evidence/F822-attention-stopping.json"
+        "docs/qualification/evidence/F822-attention-stopping.json",
+        "docs/qualification/evidence/F825-attention-digests.json"
       ],
       "remaining_details": [
         "O-NETWORK links existing evidence as implementing: the onboarding connectivity test (F022) contacts only an explicitly registered SFTP receiver under a durable intent, checks pinned host identity, key, negotiation and each directory component without listing, writing or scanning, and gives an actionable failure; the transfer canary (F661) proves the real HTTPS listener can complete a verified round trip, with alert rules. Owed: periodic monitoring of each partner endpoint (not only one-off onboarding tests), FTPS/HTTPS/AS2 endpoint tests, alerts on partner reachability, and a licensed Cerberus comparison.",
@@ -1899,7 +1902,8 @@
         "Open after F782: share links, packages, guest invitations and secure forms a person creates act as their exact credential at each use, so for a person who signs in through an identity provider they stop at that person's next sign-in or account expiry (account_lifetime_seconds after the last sign-in, 900 s by default), whichever comes first; guests a person invited cannot sign in while the inviter's account is expired. Letting such links outlive the creator's sign-in needs a decided policy for links of people the provider no longer vouches for (freightctl has no deprovisioning signal). Each sign-in replaces the account's one credential, so signing in on a second device ends the first device's session.",
         "F819 (migration 155): a partner inactivity rule stops accounts unused for 7 to 3650 days at sign-in by token, browser session and SSH key; managers are exempt; last-use stamps renew at most hourly; reactivation is an audited manager action; HTTPS, CLI and browser surfaces. Owed: a warning before an account is stopped, per-group rules, native Linux/Windows runs.",
         "F821: each account reads when the unused-accounts rule stops it (stops_at), and the rule counts accounts stopping within 7 days; the Accounts tab shows both. Owed: a mailed warning before an account is stopped.",
-        "F822: Attention lists accounts the unused-accounts rule stopped or stops inside the horizon (accounts_stopping, managers only), with Prometheus counters and two shipped alerts. Owed: mail to the account or its manager."
+        "F822: Attention lists accounts the unused-accounts rule stopped or stops inside the horizon (accounts_stopping, managers only), with Prometheus counters and two shipped alerts. Owed: mail to the account or its manager.",
+        "F825: managers' attention digests mail the count of accounts the unused-accounts rule stops or has stopped, as counts only. Owed: mailing the account itself before it is stopped."
       ]
     },
     {
