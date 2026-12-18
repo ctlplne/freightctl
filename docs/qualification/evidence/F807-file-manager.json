@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F807",
+  "observed_at": "2026-12-18",
+  "base_candidate": "34db456",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 9 'folders' for the partner portal (H-PORTAL) and section 16 'bulk actions': making folders and renaming, moving and deleting one or several files and folders in the browser, which until now offered only download, send and share.",
+  "first_failures": [
+    "The browser's Files tab could not make a folder or rename, move or delete anything; those path commands existed only in the API and CLI.",
+    "The first walk looked files up by their visible name, which each row also carries inside its Download link's hidden label; it now uses each row's unique selection box."
+  ],
+  "contract": "An account with write sees New folder: a name checked like an uploaded file's, made 0750 by default or 0770 when other accounts of the partner may add files. An account with manage_paths sees a selection box per row and for the whole page. Rename (one item) and Move (any number, to an absolute folder path; never into itself) send rename with the revision the list showed and, for files, the stored file's ID. Delete sends remove for files and rmdir for folders, again with the listed revision; a non-empty folder is refused. Each item is its own path command under its own Idempotency-Key, reused only for a retry of the same command. Refusals are reported per item in plain words, the other items continue, a summary is announced, and refused items stay selected with the revisions of the refreshed list. Moving keeps the stored file; deleting removes the name and leaves the bytes to the retention policy.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16; the real HTTPS API serving the embedded UI; sandboxed Brave 159.0.8154.107 through Playwright; Node v26.0.0. No inference.",
+    "browser": "TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes PASS. A name with a slash is refused in the page, then /work/reports is made shared. a.csv is renamed to a-renamed.csv. b.csv and c.csv are moved to /archive in one action ('Move: 2 of 2 done.'). Deleting the non-empty folder sub with a-renamed.csv reports 'Delete: 1 of 2 done, 1 not changed.', names the folder as not empty and keeps it selected. Two axe checks, no external requests. PostgreSQL agrees: /work/reports is a 0770 folder, /archive/b.csv, /archive/c.csv and /work/sub/d.csv keep their original stored file IDs, the old names are gone, and the event journal holds both the rename and the removal of a-renamed.csv.",
+    "unit": "web/tests/file-manager.test.mjs: new-folder, rename and move commands carry the listed revision and file ID; bad names, unchanged names, folders moved into themselves and non-absolute or dotted destinations are refused in the page; a sibling whose name merely starts the same is allowed; deletes use remove or rmdir; refusal codes map to plain words.",
+    "red": "With rename and move sending revision 0 instead of the revision the list showed, the server refused the rename and the walk failed at the rename phase; restored.",
+    "affected": "The batch upload (with its interrupted phase), J04, account template, account import, partner branding and guest sign-up browser walks pass with the new controls in the Files tab; 373 frontend tests pass, typecheck is clean and the bundle verifies.",
+    "log": {
+      "sha256": "2836e20e88d3ca6889843778515581499f6876de3983f855822ec3605a562cd1",
+      "bytes": 3636
+    }
+  },
+  "limits": "One page of a folder at a time (up to 100 items); no drag-and-drop moving, folder picker or deleting a folder with its contents (remove_tree and move_tree stay in the API and CLI). Changing folder modes is done through declarative configuration or the API. Native Linux and Windows browser runs and a licensed comparison are owed."
+}

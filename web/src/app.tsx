@@ -34,6 +34,7 @@ import {
 import { parseInvitationFragment } from "./guest-types";
 import { BatchUpload } from "./batch-upload";
 import { FileSearch } from "./file-search";
+import { NewFolder, SelectionActions } from "./file-manager";
 import { BrandingSettings, PartnerBrand, brandingMessages } from "./branding";
 import { AccountTemplates, templateMessages } from "./account-templates";
 import { applyAccent, parseSignInFragment, type Branding, type SignInFragment } from "./branding-types";
@@ -74,6 +75,7 @@ import {
   type Session,
   type Upload,
   type UploadPage,
+  type Entry,
   type EntryPage,
   type CheckPage,
   type CheckView,
@@ -256,6 +258,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
     [refresh, setRefresh] = useState(0);
   const [folder, setFolder] = useState("/"),
     [files, setFiles] = useState<EntryPage>({ entries: [] }),
+    [picked, setPicked] = useState<Map<string, Entry>>(new Map()),
     [fileAfter, setFileAfter] = useState("");
   const [processingRequest, setProcessingRequest] = useState<{
     id: string;
@@ -400,6 +403,18 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
   useEffect(() => {
     if (error) alert.current?.focus();
   }, [error]);
+  // A selection belongs to one page of one folder. After a refresh it keeps
+  // only items still listed, with the revisions just read, so an item
+  // refused by an action can be retried and one that moved away drops out.
+  useEffect(() => setPicked(new Map()), [folder, fileAfter]);
+  useEffect(() => {
+    setPicked((prev) => {
+      if (prev.size === 0) return prev;
+      const next = new Map<string, Entry>();
+      for (const e of files.entries) if (prev.has(e.id)) next.set(e.id, e);
+      return next;
+    });
+  }, [files]);
   useEffect(() => {
     if (approval && dialog.current && !dialog.current.open) {
       dialog.current.showModal();
@@ -1704,6 +1719,30 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                         setFileAfter("");
                       }}
                     />
+                    {allowed("write") && (
+                      <NewFolder
+                        api={api}
+                        folder={folder}
+                        onDone={() => setRefresh((v) => v + 1)}
+                        onNotice={(message) => {
+                          setError("");
+                          setNotice(message);
+                        }}
+                      />
+                    )}
+                    {picked.size > 0 && (
+                      <SelectionActions
+                        api={api}
+                        folder={folder}
+                        selected={[...picked.values()]}
+                        onClear={() => setPicked(new Map())}
+                        onDone={() => setRefresh((v) => v + 1)}
+                        onNotice={(message) => {
+                          setError("");
+                          setNotice(message);
+                        }}
+                      />
+                    )}
                     <div className="table-scroll">
                       <table>
                         <caption className="sr-only">
@@ -1711,6 +1750,18 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                         </caption>
                         <thead>
                           <tr>
+                            {allowed("manage_paths") && (
+                              <th scope="col">
+                                <input
+                                  type="checkbox"
+                                  aria-label="Select everything on this page"
+                                  checked={files.entries.length > 0 && files.entries.every((e) => picked.has(e.id))}
+                                  onChange={(e) =>
+                                    setPicked(e.target.checked ? new Map(files.entries.map((x) => [x.id, x])) : new Map())
+                                  }
+                                />
+                              </th>
+                            )}
                             <th scope="col">Name</th>
                             <th scope="col">Size</th>
                             <th scope="col">Revision</th>
@@ -1720,6 +1771,23 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                         <tbody>
                           {files.entries.map((entry) => (
                             <tr key={entry.id}>
+                              {allowed("manage_paths") && (
+                                <td>
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`Select ${name(entry.path)}`}
+                                    checked={picked.has(entry.id)}
+                                    onChange={(e) =>
+                                      setPicked((prev) => {
+                                        const next = new Map(prev);
+                                        if (e.target.checked) next.set(entry.id, entry);
+                                        else next.delete(entry.id);
+                                        return next;
+                                      })
+                                    }
+                                  />
+                                </td>
+                              )}
                               <td>
                                 {entry.kind === "dir" ? (
                                   <button

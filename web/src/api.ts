@@ -26,6 +26,7 @@ import { asAttention } from "./attention-types";
 import { asMFAEnrollment, asMFAResult, asMFAStatus, validMFACode, type MFAEnrollment, type MFAResult, type MFAStatus } from "./mfa-types";
 import { asForm, asFormIssue, asFormList, asFormResult, asFormSubmissionPage, asFormSubmissionResult, asFormWorkflowChoice, asPublicForm, asSubmission, asSubmissionReceipt, maxBrowserFormBytes, validFormFileName, validFormInput, type Form, type FormFragment, type FormInput, type FormIssue, type FormResult, type FormSubmissionPage, type FormSubmissionResult, type FormWorkflowChoice, type PublicForm, type Submission, type SubmissionReceipt } from "./form-types";
 import { asDelegationList, asDelegationResult, asGuest, asGuestCredential, asGuestIssue, asGuestOverview, asGuestResult, validDelegationInput, validGuestInput, type GuestCredential, type GuestDelegation, type GuestDelegationInput, type GuestInput, type GuestIssue, type GuestOverview, type InvitationFragment } from "./guest-types";
+import type { PathCommandInput } from "./file-manager-plan";
 import { asAccountTemplateList, asAccountTemplateResult, asTemplateAccount, validTemplateInput, type AccountTemplate, type AccountTemplateInput, type TemplateAccount } from "./account-template-types";
 import { asBranding, asPublicBranding, validBrandingInput, type Branding, type BrandingInput, type PublicBranding } from "./branding-types";
 import {
@@ -953,6 +954,21 @@ export class Api {
       `${this.prefix}/uploads/${id}`,
       signal ? { signal } : {},
       (value) => asUpload(value, { id }),
+    );
+  }
+  // One namespace command (mkdir, rename, remove or rmdir) under its own
+  // Idempotency-Key; a retry with the same key replays the original result.
+  pathCommand(command: PathCommandInput, key: string, signal?: AbortSignal): Promise<{ path: string; revision: number; replayed: boolean }> {
+    if (!/^[A-Za-z0-9._:-]{1,128}$/.test(key)) throw new ApiError("invalid_path_command", 400);
+    return this.request(
+      `${this.prefix}/namespace/commands`,
+      { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": key }, body: JSON.stringify(command), ...(signal ? { signal } : {}) },
+      (value) => {
+        const o = object(value);
+        const e = object(o.entry);
+        if (typeof o.replayed !== "boolean" || typeof e.path !== "string" || typeof e.revision !== "number" || !Number.isSafeInteger(e.revision) || e.revision < 1) throw new ApiError("invalid_server_response", 502);
+        return { path: e.path, revision: e.revision, replayed: o.replayed };
+      },
     );
   }
   // One entry by its path, decoded exactly and checked to be that path.

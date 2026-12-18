@@ -1,0 +1,137 @@
+// Native served-browser proof for managing files and folders. A real
+// Chromium-family browser drives the embedded UI served by the real HTTPS
+// API on real PostgreSQL: an account with manage_paths makes a shared
+// folder, renames a file, moves two files at once into another folder,
+// is told by item that a non-empty folder cannot be deleted while a file in
+// the same selection is deleted, and every action is announced.
+import assert from "node:assert/strict";
+import { createHash, X509Certificate } from "node:crypto";
+import { lstat, readFile, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+
+process.umask(0o077);
+const require = createRequire(import.meta.url);
+const { chromium } = require("../web/node_modules/playwright");
+const axe = require("../web/node_modules/axe-core");
+const config = JSON.parse(await readFile(process.argv[2], "utf8"));
+const origin = new URL(config.origin);
+assert.equal(origin.origin, config.origin);
+assert.equal(origin.protocol, "https:");
+assert.equal(origin.hostname, "127.0.0.1");
+const info = await lstat(config.credential);
+assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 && info.size === 64);
+const pin = createHash("sha256")
+  .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
+  .digest("base64");
+const summary = { phase: "launch", browser: "", node: process.version, folder_made: false, renamed: false, moved: 0, refused_by_item: 0, deleted: 0, accessibility: 0, external_requests: 0 };
+
+async function accessible(page, label) {
+  await page.evaluate(axe.source);
+  const r = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => v.id));
+  assert.deepEqual(r, [], label + " accessibility");
+  summary.accessibility++;
+}
+
+let browser;
+try {
+  const channel = process.env.FREIGHTCTL_BROWSER_CHANNEL;
+  assert.ok(channel === undefined || channel === "chrome");
+  browser = await chromium.launch({
+    ...(channel ? { channel } : {}),
+    ...(process.env.FREIGHTCTL_BROWSER_EXECUTABLE ? { executablePath: process.env.FREIGHTCTL_BROWSER_EXECUTABLE } : {}),
+    headless: true,
+    chromiumSandbox: true,
+    timeout: 15000,
+    args: ["--ignore-certificate-errors-spki-list=" + pin, "--disable-background-networking", "--disable-component-update", "--disable-sync", "--renderer-process-limit=1", "--js-flags=--max-old-space-size=128"],
+  });
+  summary.browser = browser.version();
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  context.setDefaultTimeout(20000);
+  await context.route("**/*", (route) => {
+    if (new URL(route.request().url()).origin !== origin.origin) {
+      summary.external_requests++;
+      return route.abort();
+    }
+    return route.continue();
+  });
+  const page = await context.newPage();
+  await page.goto(origin.origin + "/");
+  const form = page.locator("form");
+  await form.getByLabel("Tenant ID").fill(config.tenant);
+  await form.getByLabel("Partner ID").fill(config.partner);
+  await form.getByLabel("Account credential file").setInputFiles(config.credential);
+  await form.getByRole("button", { name: "Connect" }).click();
+  await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
+  await page.getByRole("button", { name: "work folder" }).click();
+  const listing = page.getByRole("table").filter({ has: page.locator("caption", { hasText: "Published files in /work" }) });
+  await listing.getByLabel("Select a.csv", { exact: true }).waitFor();
+
+  summary.phase = "new-folder";
+  const make = page.getByRole("form", { name: "New folder" });
+  await make.getByLabel("New folder name").fill("re/ports");
+  await make.getByRole("button", { name: "Create folder" }).click();
+  await make.getByRole("alert").getByText("slash", { exact: false }).waitFor();
+  await make.getByLabel("New folder name").fill("reports");
+  await make.getByLabel("Other accounts of this partner may add files here").check();
+  await make.getByRole("button", { name: "Create folder" }).click();
+  await page.getByText("Made the folder /work/reports.").waitFor();
+  await listing.getByRole("button", { name: "reports folder" }).waitFor();
+  summary.folder_made = true;
+
+  summary.phase = "rename";
+  await listing.getByLabel("Select a.csv", { exact: true }).check();
+  const actions = page.getByRole("region", { name: "Selected items" });
+  await actions.getByText("1 item selected in /work.").waitFor();
+  await actions.getByRole("button", { name: "Rename…" }).click();
+  const rename = actions.getByRole("form", { name: "Rename a.csv" });
+  await rename.getByLabel("New name").fill("a-renamed.csv");
+  await rename.getByRole("button", { name: "Rename", exact: true }).click();
+  await page.getByText("Rename: 1 of 1 done.").waitFor();
+  await listing.getByLabel("Select a-renamed.csv", { exact: true }).waitFor();
+  assert.equal(await listing.getByLabel("Select a.csv", { exact: true }).count(), 0);
+  summary.renamed = true;
+  await accessible(page, "after a rename");
+
+  summary.phase = "move";
+  await listing.getByLabel("Select b.csv", { exact: true }).check();
+  await listing.getByLabel("Select c.csv", { exact: true }).check();
+  await actions.getByText("2 items selected in /work.").waitFor();
+  await actions.getByRole("button", { name: "Move…" }).click();
+  const move = actions.getByRole("form", { name: "Move 2 items" });
+  await move.getByLabel("Move to folder").fill("/archive");
+  await move.getByRole("button", { name: "Move 2 items" }).click();
+  await page.getByText("Move: 2 of 2 done.").waitFor();
+  await listing.getByLabel("Select b.csv", { exact: true }).waitFor({ state: "detached" });
+  assert.equal(await listing.getByLabel("Select c.csv", { exact: true }).count(), 0);
+  summary.moved = 2;
+
+  summary.phase = "delete";
+  await listing.getByLabel("Select sub", { exact: true }).check();
+  await listing.getByLabel("Select a-renamed.csv", { exact: true }).check();
+  await actions.getByRole("button", { name: "Delete…" }).click();
+  const confirm = actions.getByRole("group", { name: "Delete 2 items" });
+  await confirm.getByText("its stored file is kept until the partner's retention policy allows deleting it", { exact: false }).waitFor();
+  await confirm.getByRole("button", { name: "Delete 2 items" }).click();
+  await page.getByText("Delete: 1 of 2 done, 1 not changed.").waitFor();
+  const results = actions.getByRole("table", { name: "Results" });
+  await results.getByText("Not changed: The folder is not empty. Move or delete what is inside it first.").waitFor();
+  summary.refused_by_item = 1;
+  await listing.getByLabel("Select a-renamed.csv", { exact: true }).waitFor({ state: "detached" });
+  summary.deleted = 1;
+  // The refused folder stays selected with its current revision.
+  await actions.getByText("1 item selected in /work.").waitFor();
+  assert.ok(await listing.getByLabel("Select sub", { exact: true }).isChecked());
+  await accessible(page, "after a delete with one refusal");
+
+  summary.phase = "archive";
+  await page.getByRole("button", { name: "Workspace root" }).click();
+  await page.getByRole("button", { name: "archive folder" }).click();
+  const archive = page.getByRole("table").filter({ has: page.locator("caption", { hasText: "Published files in /archive" }) });
+  for (const n of ["b.csv", "c.csv"]) await archive.getByLabel("Select " + n, { exact: true }).waitFor();
+
+  assert.equal(summary.external_requests, 0);
+  summary.phase = "complete";
+} finally {
+  await browser?.close();
+  await writeFile(config.result, JSON.stringify(summary) + "\n", { mode: 0o600 });
+}

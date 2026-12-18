@@ -1,0 +1,154 @@
+//go:build integration && sharebrowser && (linux || darwin)
+
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/ctlplne/freightctl/internal/audit"
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/store"
+)
+
+// TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes serves the
+// embedded UI from the real HTTPS API on real PostgreSQL and drives it with
+// a real sandboxed Chromium-family browser: a shared folder is made, a file
+// renamed, two files moved at once (keeping their stored files), a
+// non-empty folder refused by item while a file is deleted. PostgreSQL
+// must agree on every name, mode and file identity.
+func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
+	service, scope, _, _ := browserAPI(t, 10*time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
+	defer cancel()
+	private, err := os.MkdirTemp("../../.private", "freightctl-browser-files-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if private, err = filepath.Abs(private); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if !t.Failed() {
+			if err := os.RemoveAll(private); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	certFile, keyFile := filepath.Join(private, "tls.crt"), filepath.Join(private, "tls.key")
+	if err = secure.DevCertificate(certFile, keyFile); err != nil {
+		t.Fatal(err)
+	}
+	_, tlsConfig, err := secure.NativeProofTLS(certFile, keyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: 10 * time.Minute}))
+	server.TLS = tlsConfig
+	server.Config.ReadHeaderTimeout = 5 * time.Second
+	server.StartTLS()
+	defer server.Close()
+	credential := filepath.Join(private, "manager.credential")
+	if err = secure.WriteToken(credential); err != nil {
+		t.Fatal(err)
+	}
+	token, err := secure.ReadSecret(credential, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = service.DB.ChangeAccount(ctx, scope, "files-manager", store.AccountCommand{Operation: "create", ID: secure.NewID(), CredentialHash: secure.Digest(token.Bytes),
+		Policy: &store.AccountPolicy{Label: "file manager", Root: "/", Permissions: []string{"read", "write", "list", "manage_paths"}}}); err != nil {
+		t.Fatal(err)
+	}
+	token.Close()
+	shared := uint32(0o770)
+	for _, dir := range []string{"/work", "/archive", "/work/sub"} {
+		if _, err = service.PathCommand(ctx, scope, "files-mkdir"+secure.Digest([]byte(dir))[:16], store.PathCommand{Operation: "mkdir", Path: dir, Mode: &shared}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fileIDs := map[string]string{}
+	for _, name := range []string{"a.csv", "b.csv", "c.csv", "sub/d.csv"} {
+		content := []byte("name,value\n" + name + ",1\n")
+		stored, _, err := service.Accept(ctx, scope, "files-accept-"+secure.Digest([]byte(name))[:16], int64(len(content)), secure.Digest(content), bytes.NewReader(content))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = service.PathCommand(ctx, scope, "files-publish-"+secure.Digest([]byte(name))[:16], store.PathCommand{Operation: "publish", Path: "/work/" + name, FileID: stored.ID}); err != nil {
+			t.Fatal(err)
+		}
+		fileIDs[name] = stored.ID
+	}
+	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
+	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
+		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "result": result})
+	if err = os.WriteFile(config, wire, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	log, err := os.OpenFile(filepath.Join(private, "browser.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	child := exec.CommandContext(ctx, "node", "../../scripts/file-manager-browser.mjs", config)
+	child.Cancel = func() error { return child.Process.Signal(os.Interrupt) }
+	child.WaitDelay = 5 * time.Second
+	child.Stdout, child.Stderr = log, log
+	runErr := child.Run()
+	var observed struct {
+		Phase    string `json:"phase"`
+		Browser  string `json:"browser"`
+		Node     string `json:"node"`
+		Folder   bool   `json:"folder_made"`
+		Renamed  bool   `json:"renamed"`
+		Moved    int    `json:"moved"`
+		Refused  int    `json:"refused_by_item"`
+		Deleted  int    `json:"deleted"`
+		Axe      int    `json:"accessibility"`
+		External int    `json:"external_requests"`
+	}
+	raw, _ := os.ReadFile(result)
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Folder || !observed.Renamed || observed.Moved != 2 ||
+		observed.Refused != 1 || observed.Deleted != 1 || observed.Axe != 2 || observed.External != 0 {
+		t.Fatalf("native file manager proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
+	}
+	tx, err := service.DB.Begin(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Tx.Rollback(ctx)
+	entry := func(path string) *store.PathEntry {
+		e, err := tx.Entry(ctx, path)
+		if err != nil {
+			return nil
+		}
+		return e
+	}
+	if e := entry("/work/reports"); e == nil || e.Kind != "dir" || e.Mode != 0o770 {
+		t.Fatal("the shared folder", e)
+	}
+	for name, path := range map[string]string{"b.csv": "/archive/b.csv", "c.csv": "/archive/c.csv", "sub/d.csv": "/work/sub/d.csv"} {
+		if e := entry(path); e == nil || e.FileID != fileIDs[name] {
+			t.Fatalf("%s is not the same stored file at %s: %+v", name, path, e)
+		}
+	}
+	for _, gone := range []string{"/work/a.csv", "/work/a-renamed.csv", "/work/b.csv", "/work/c.csv"} {
+		if entry(gone) != nil {
+			t.Fatal("still present", gone)
+		}
+	}
+	var renamedThenRemoved int
+	if err = tx.Tx.QueryRow(ctx, `SELECT count(*) FROM events WHERE kind IN ('PathMoved','PathRemoved') AND payload::text LIKE '%a-renamed.csv%'`).Scan(&renamedThenRemoved); err != nil || renamedThenRemoved < 2 {
+		t.Fatal("the rename and removal are not both in the event journal", renamedThenRemoved, err)
+	}
+	t.Logf("sandboxed %s, Node %s: made a shared folder, renamed a file, moved two at once keeping their stored files, deleted one file while a non-empty folder was refused by item; %d axe checks",
+		observed.Browser, observed.Node, observed.Axe)
+}
