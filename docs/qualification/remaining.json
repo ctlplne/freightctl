@@ -2202,7 +2202,9 @@
       ],
       "state": "planned",
       "evidence": [],
-      "remaining_details": []
+      "remaining_details": [
+        "B-AXWAY-EXCHANGE (governed partner exchange) moves from planned to implementing on existing native evidence that was not attributed to it. F036 shows independent exact-file approval across every outbound SFTP intent path (approved routing) and a real receiver outage recovered read-only. F024 shows a receiver outage and task-runtime restart recovering the exact ciphertext to an independent stock SFTP/GnuPG/OpenSSL recipient, with a signed audit timeline checked by stock OpenSSL. No SecureTransport edition, scenario or hands-on comparison exists; its blocker stands, and no parity or competitive claim follows."
+      ]
     },
     {
       "id": "R015",

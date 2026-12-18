@@ -3740,8 +3740,11 @@
         "independent operator or receiver"
       ],
       "acceptance_journey": "J06",
-      "state": "planned",
-      "evidence": [],
+      "state": "implementing",
+      "evidence": [
+        "docs/qualification/evidence/F024-signed-scanned-exchange.json",
+        "docs/qualification/evidence/F036-outbound-dispatch-approvals.json"
+      ],
       "qualification_blockers": [
         "Authorized Axway SecureTransport installation and exact edition/version for observed comparison"
       ]
