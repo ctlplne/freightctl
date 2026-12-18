@@ -1,0 +1,101 @@
+# Upgrading with work in flight
+
+An upgrade replaces the freightctl program and moves the database schema
+forward. Work that was already accepted must survive it: files waiting to be
+sent, a delivery that was halfway out when the old program stopped, drafts
+someone reviewed but did not yet approve, and the credentials people and
+systems sign in with.
+
+Think of changing a shop's till software overnight. Orders already taken
+still go out exactly once. The parcel that was being packed when the lights
+went off is finished by the morning shift, not packed twice. Yesterday's staff
+badges still open the door.
+
+## What happens to each kind of work
+
+| Work when the old release stops | After the upgrade |
+|---|---|
+| A delivery approved and queued | Any new worker sends it once. |
+| A delivery a worker was sending (it holds a lease: a timed reservation with a numbered ticket, the fence) | A new worker is refused while the old lease lives. After it expires on the database clock, a new worker takes fence 2, stages its own copy and publishes. The old worker's staging file is kept, never guessed away. |
+| A delivery whose publication may have happened | The new release treats it as ambiguous, as the old one would: a bounded read-only reconcile decides, and nothing is resent. |
+| A reviewed draft | It keeps its definition hash and revision, and is approved with the new release as usual. |
+| Accounts and credentials | Every row is unchanged: the same credential fingerprints, permissions, roots and authority revisions. Tokens issued before the upgrade keep working. |
+| Accepted files | Unchanged: the same IDs, sizes and SHA-256. |
+
+A finished delivery stays finished. Running a worker on it again sends
+nothing.
+
+## How to upgrade
+
+1. **Stop every process of the old release:** the HTTPS server, protocol
+   listeners and workers. Running two releases against one database at the
+   same time is not supported.
+2. **Back up before you change anything.** Dump the database with stock
+   `pg_dump -Fc` and copy the custody directory while nothing writes to it.
+   Keep both with the old program.
+3. **Run the new release's `init`** with the same database references. It
+   applies the new migrations in one pass. A second `init` changes nothing.
+   `freightctl schema-version` reports the schema a program expects without
+   opening a database.
+4. **Start the new release's processes.** Queued work proceeds. Work an old
+   worker held resumes after its lease expires: at most 30 seconds for
+   deliveries.
+
+## Going back
+
+Migrations only move forward; there is no schema downgrade. The supported
+way back is the pre-upgrade backup:
+1. Restore it with stock `pg_restore` into a database and put the copied
+   custody directory back.
+2. Run the old program against it.
+
+What the new release did after the backup is not in the restored database,
+so the restored records can be behind what partners already received. The
+reserved final names protect against a second copy here. A delivery that the
+backup still lists as queued, but that the new release already published,
+blocks with `reserved_destination_exists_or_unreadable` instead of sending
+again. Resolve such blocks by reading the receiver, not by forcing a resend.
+
+## Proof
+
+`python3 -I scripts/qualify-upgrade-queued-work.py` runs this on one machine.
+It exports the old release with `git archive` (no checkout) and builds it
+offline against the existing module cache. Both releases run as real
+processes against a fresh task-owned PostgreSQL database, one custody
+directory and a separate stock OpenSSH receiver on loopback.
+1. **Old release (schema 147).** It accepts four files through stock curl.
+   - One delivery is queued.
+   - One is left as a reviewed draft.
+   - On a third, the worker is killed (SIGKILL) after the receiver holds the
+     complete staging file.
+   - On a fourth, the success record fails after publication, which leaves it
+     publishing with an uncertain outcome.
+2. **Backup.** Stock `pg_dump` and a copy of the custody directory.
+3. **Upgrade to schema 149.** Every credential, delivery and file row is
+   identical before and after, and the old token authenticates through the
+   new release.
+4. **New workers.** They deliver the queued file and refuse both intents the
+   old workers held until their leases expire.
+   - The killed worker's intent is then published under fence 2.
+   - The uncertain one becomes ambiguous and nothing is resent. A read-only
+     reconcile finds the exact final file.
+   - The draft is approved and delivered.
+
+   Repeating any worker sends nothing, and an independent stock `sftp` reads
+   all four exact files.
+5. **Rollback.** The backup, restored with stock `pg_restore`, runs under the
+   old release, and its stale queued delivery blocks instead of duplicating.
+
+Raw output stays under the ignored `evidence/raw/upgrade-*` and `.private`
+directories.
+
+## Not covered
+
+- Mixed-version operation (old and new processes at once) and rolling
+  upgrades across several hosts.
+- Work other than outbound SFTP deliveries, such as schedules, collections,
+  protocol listeners' open sessions, notifications and agents. Agents update
+  through their own signed releases ([remote agents](agents.md)).
+- Upgrades that span many releases, upgrades of large estates, and timing.
+  The walk covers one step, from the F779 release to this one.
+- A native Linux run in CI.

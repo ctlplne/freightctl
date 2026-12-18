@@ -2,6 +2,8 @@
 
 For the one-time first tenant, partner and administrator commands, start with [first-run enrollment](first-run.md). The low-level enrollment commands below remain available to explicit deployment administrators for development and maintenance.
 
+To move an installation to a newer release while work is queued or in flight, follow [upgrading with work in flight](upgrades.md): stop the old processes, back up with stock `pg_dump` and a custody copy, run the new `init`, and start the new processes. `python3 -I scripts/qualify-upgrade-queued-work.py` proves one such step with real processes and a stock OpenSSH receiver.
+
 This is an assisted development profile, not a production installer. It needs Docker, Python 3, stock curl and Go; `scripts/go.sh` selects Go 1.27.5 and keeps downloads/build caches in ignored `.cache/`. Initial dependency acquisition needs internet access. It does not claim a disconnected installation bundle.
 
 Run at the repository root on local main:

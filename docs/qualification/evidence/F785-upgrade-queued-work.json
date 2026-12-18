@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F785",
+  "observed_at": "2026-12-18",
+  "base_candidate": "a737a34",
+  "qualification_claim": false,
+  "scope": "J11 upgrade with queued work and GOAL section 17 upgrades with active and queued workloads, with R-ACTIVE fencing across releases: a one-step upgrade from the pushed F779 release (schema 147) to this tree (schema 149), with outbound SFTP deliveries queued, in flight, uncertain and in draft, and the pre-upgrade backup restored for the old release.",
+  "first_failures": [
+    "The first run stopped before any work: freightctl schema-version prints JSON ({\"schema_version\":147}), not a bare number, and the walk parsed it as an integer. Both releases had built; the walk now reads the JSON field."
+  ],
+  "contract": "scripts/qualify-upgrade-queued-work.py exports the old release with git archive (no checkout), builds it offline (GOPROXY=off, read-only module cache), builds the new release, and runs both as real processes against one fresh task-owned PostgreSQL database, one custody directory and a stock OpenSSH receiver on loopback. Old processes stop before the new init; mixed-version operation is not supported, and docs/upgrades.md says so. The rollback path is the pre-upgrade backup (stock pg_dump plus a custody copy) restored with stock pg_restore for the old release.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16 in freightctl-postgres-v1 with two task-owned databases created and dropped by the walk; stock curl; stock OpenSSH sshd with internal-sftp and stock sftp on loopback; stock pg_dump and pg_restore. Old release fca94345290ddb3cc3c1b3c4bcb88567b462b68c (schema 147, sha256 0fad4a6c99c09a9d02496d7dcb6a1bc3b914293325aceecbe7fd76d93a54d549); new release a737a348 working tree (schema 149, sha256 f518cf984e5c2ffd31cb628068dd5159625783208e3720e3ab019a2e77cb8abe). No inference.",
+    "journey": "scripts/qualify-upgrade-queued-work.py PASS (44.739 s). (1) Old release: init, enroll, HTTPS server, and four files accepted by stock curl. Q is approved and queued, D stays a reviewed draft, and A's old worker is killed with SIGKILL after the receiver holds its complete 3 MiB staging file (state staging, fence 1). U is published, but its success record fails, which leaves it publishing. (2) Pre-upgrade backup: pg_dump -Fc and a custody copy. (3) The new init migrates 147 to 149, and a second init changes nothing. Every credential (fingerprint, permissions, root, authority and account revision, revocation), delivery (state, fence, definition hash, revision) and file (SHA-256, size) row is identical, and none became renewable. The old token authenticates through the new HTTPS server. (4) New workers: Q is delivered with fence 1. A and U are refused while the old leases live. After expiry, A is claimed with fence 2 and published (the old staging file is retained), U becomes ambiguous with its fence unchanged, and a read-only reconcile records it succeeded without claiming fsync. D is approved by the new release and delivered. Repeating each of the four workers sends nothing, and an independent stock sftp reads all four exact files; exactly four final names exist. (5) Rollback: the backup restored with stock pg_restore is at schema 147, and the old release reads Q as queued. Its worker on Q blocks with reserved_destination_exists_or_unreadable and publishes no second copy; the receiver's four files are unchanged.",
+    "log": {
+      "sha256": "01389a6c5682d622b865685380dfe7008dbc2c6c63275683ef509cb5f08c5c2f",
+      "bytes": 5922
+    },
+    "unit": "No product code changed; the walk's own refusals are its negatives (a live lease, a succeeded intent, a reserved final name).",
+    "affected": "The full internal/store integration suite with migration 149 (F782, 141 s, 0 failures) and the persistent development database's ordinary 148 to 149 upgrade with its 4021 credentials unchanged (F782)."
+  },
+  "limits": "One upgrade step (F779 release to this tree) on one machine. Only outbound SFTP deliveries are exercised; schedules, collections, open protocol sessions, notifications and agents across an upgrade are not. Mixed-version operation and rolling upgrades across hosts are not supported or tested. The backup is taken with every process stopped; online backup consistency is not shown. There is no schema downgrade; going back means restoring the pre-upgrade backup, whose records can be behind what partners received (reserved names block duplicates, and an operator resolves the blocks). Large estates, timing and a native Linux CI run are owed."
+}
