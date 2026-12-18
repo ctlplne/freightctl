@@ -1,0 +1,447 @@
+{
+  "components": {
+    "parameters": {
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal. 400 invalid_account_inactivity (days outside 7 to 3650, a malformed preview or body) or invalid_account_command (a malformed account ID or body); 401 unauthorized; 403 permission_denied; 404 not_found; 409 revision_conflict (the rule changed since it was read) or operation_state_conflict (the account is revoked)."
+      }
+    },
+    "schemas": {
+      "AccountInactivityCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "type": "integer"
+          },
+          "inactive_days": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          }
+        },
+        "required": [
+          "inactive_days",
+          "expected_revision"
+        ],
+        "type": "object"
+      },
+      "AccountInactivityResult": {
+        "additionalProperties": false,
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "rule": {
+            "additionalProperties": false,
+            "properties": {
+              "changed_by": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "changed_event_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "enabled_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "inactive_days": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "observed_at": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "stopped_accounts": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "inactive_days",
+              "enabled_at",
+              "revision",
+              "changed_by",
+              "changed_event_id",
+              "stopped_accounts",
+              "observed_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "rule",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "AccountInactivityView": {
+        "additionalProperties": false,
+        "properties": {
+          "preview": {
+            "additionalProperties": false,
+            "properties": {
+              "inactive_days": {
+                "type": "integer"
+              },
+              "would_stop": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "inactive_days",
+              "would_stop"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "rule": {
+            "additionalProperties": false,
+            "properties": {
+              "changed_by": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "changed_event_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "enabled_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "inactive_days": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "observed_at": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "stopped_accounts": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "inactive_days",
+              "enabled_at",
+              "revision",
+              "changed_by",
+              "changed_event_id",
+              "stopped_accounts",
+              "observed_at"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "required": [
+          "rule"
+        ],
+        "type": "object"
+      },
+      "AccountReactivation": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "additionalProperties": false,
+            "properties": {
+              "authority_revision": {
+                "type": "integer"
+              },
+              "changed_event_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "expires_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "last_used_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "observed_at": {
+                "type": "string"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "renewable": {
+                "type": "boolean"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "permissions",
+              "namespace_root",
+              "expires_at",
+              "revision",
+              "authority_revision",
+              "state",
+              "changed_event_id",
+              "observed_at"
+            ],
+            "type": "object"
+          },
+          "reactivated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "account",
+          "reactivated"
+        ],
+        "type": "object"
+      },
+      "AccountReactivationRequest": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. A partner's account managers may set one rule: an account unused for inactive_days (7 to 3650) stops working until a manager reactivates it. Each account carries a last-use stamp, renewed at most once an hour when it signs in (by token, browser session or SSH key) and stamped when the account is made. Sign-in refuses an account whose stamp, and the moment the rule was last turned on, are both inactive_days old; turning the rule on therefore stops no account at once, while shortening a rule that stays on can. Accounts holding admin and accounts_manage at the partner root are never stopped, so someone can always reactivate the rest. Setting the rule names the revision it replaces (0 for a partner that never set one) and writes an AccountInactivityChanged event; repeating the request that made the current revision is answered as a replay. GET with preview_days=N also says how many accounts a rule of N days would stop at once if saved now. Reactivation (an empty JSON object body) stamps the account as used now with an AccountReactivated event; the account's definition and revision do not change, and an account the rule has not stopped is answered unchanged with reactivated false. Only account managers read or change the rule or reactivate. An account's state reads inactive while the rule stops it and last_used_at gives its stamp; account command results report the account's definition and leave both out.",
+    "title": "freightctl account inactivity",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/account-inactivity": {
+      "get": {
+        "operationId": "getAccountInactivity",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "in": "query",
+            "name": "preview_days",
+            "schema": {
+              "maximum": 3650,
+              "minimum": 7,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountInactivityView"
+                }
+              }
+            },
+            "description": "The rule (revision 0 and inactive_days null if never set), how many accounts it stops now, and the preview if asked"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account manager: the partner's inactivity rule, with an optional preview"
+      },
+      "put": {
+        "operationId": "setAccountInactivity",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountInactivityCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountInactivityResult"
+                }
+              }
+            },
+            "description": "The saved rule, or the same answer again for a repeated request (replayed true)"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account manager: turn the rule on, change its days, or turn it off (inactive_days null)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/accounts/{account}/reactivate": {
+      "post": {
+        "operationId": "reactivateAccount",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountReactivationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountReactivation"
+                }
+              }
+            },
+            "description": "The account as it now reads; reactivated is false when the rule had not stopped it"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account manager: let one account the rule stopped be used again"
+      }
+    }
+  }
+}

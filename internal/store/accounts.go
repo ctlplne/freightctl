@@ -51,6 +51,13 @@ type Account struct {
 	State             string    `json:"state"`
 	EventID           *string   `json:"changed_event_id"`
 	ObservedAt        time.Time `json:"observed_at"`
+	// LastUsedAt is the account's newest use stamp, renewed at most hourly
+	// at sign-in; absent for an account not used since stamps began, and in
+	// account command results, which report the account's definition.
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	// inactive says the partner's inactivity rule stops the account (state
+	// "inactive" unless it is also revoked or expired).
+	inactive bool
 }
 type AccountResult struct {
 	Account  Account `json:"account"`
@@ -134,7 +141,8 @@ func (t *Transaction) requireAccountManager() error {
 func (t *Transaction) account(ctx context.Context, id string, now time.Time) (Account, accountDefinition, error) {
 	a := Account{ObservedAt: now}
 	d := accountDefinition{}
-	err := t.Tx.QueryRow(ctx, `SELECT actor_id::text,account_label,permissions,namespace_root,expires_at,account_revision,authority_revision,revoked_at IS NOT NULL,token_hash,account_event_id::text,renewable FROM credentials WHERE actor_id=$1`, id).Scan(&a.ID, &a.Label, &a.Permissions, &a.Root, &a.ExpiresAt, &a.Revision, &a.AuthorityRevision, &d.Revoked, &d.CredentialHash, &a.EventID, &a.Renewable)
+	err := t.Tx.QueryRow(ctx, `SELECT actor_id::text,account_label,permissions,namespace_root,expires_at,account_revision,authority_revision,revoked_at IS NOT NULL,token_hash,account_event_id::text,renewable,
+		(SELECT y.last_used_at FROM account_activity y WHERE y.actor_id=credentials.actor_id),NOT freightctl_account_in_use(tenant_id,partner_id,actor_id) FROM credentials WHERE actor_id=$1`, id).Scan(&a.ID, &a.Label, &a.Permissions, &a.Root, &a.ExpiresAt, &a.Revision, &a.AuthorityRevision, &d.Revoked, &d.CredentialHash, &a.EventID, &a.Renewable, &a.LastUsedAt, &a.inactive)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, d, ErrNotFound
 	}
@@ -146,6 +154,8 @@ func (t *Transaction) account(ctx context.Context, id string, now time.Time) (Ac
 		a.State = "revoked"
 	} else if a.ExpiresAt != nil && !a.ExpiresAt.After(now) {
 		a.State = "expired"
+	} else if a.inactive {
+		a.State = "inactive"
 	}
 	return a, d, err
 }
@@ -395,6 +405,13 @@ func (t *Transaction) changeAccount(ctx context.Context, key string, c AccountCo
 				return nil, ErrNotFound
 			}
 		}
+		a.State = "active"
+	}
+	// A command's event and result report the account's definition: its use
+	// stamp and whether the inactivity rule stops it are not part of it
+	// (migration 155), and the account projection checks the exact shape.
+	a.LastUsedAt, a.inactive = nil, false
+	if a.State == "inactive" {
 		a.State = "active"
 	}
 	id := secure.NewID()

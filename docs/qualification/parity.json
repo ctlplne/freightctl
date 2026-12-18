@@ -2193,7 +2193,8 @@
         "docs/qualification/evidence/F815-bulk-expiry.json",
         "docs/qualification/evidence/F816-signup-proof.json",
         "docs/qualification/evidence/F817-account-search.json",
-        "docs/qualification/evidence/F818-bulk-permission.json"
+        "docs/qualification/evidence/F818-bulk-permission.json",
+        "docs/qualification/evidence/F819-account-inactivity.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Transfer installation and exact edition/version for observed comparison"

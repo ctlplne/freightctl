@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Api } from "./api";
 import { newAccountCredential, operationKey } from "./crypto";
 import { BulkRevoke } from "./account-bulk";
+import { InactivityRulePanel } from "./account-inactivity";
+import { asReactivation, lastUsedWords } from "./account-inactivity-types";
 import {
   ApiError,
   asAccount,
@@ -186,6 +188,22 @@ export function Accounts({
   };
   const locked =
     target?.state === "revoked" || target?.id === session.identity.actor_id;
+  // Reactivation lets an account the inactivity rule stopped sign in
+  // again; it changes nothing else about the account.
+  async function reactivate(a: Account) {
+    const name = a.label || a.id;
+    try {
+      const r = await api.request(
+        `${api.prefix}/accounts/${a.id}/reactivate`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+        asReactivation,
+      );
+      setNotice(r.reactivated ? `${name} can sign in again.` : `${name} was not stopped; nothing changed.`);
+    } catch {
+      setNotice(`${name} was not reactivated.`);
+    }
+    setReload((v) => v + 1);
+  }
   return (
     <section className="panel" aria-label="Account management">
       <p>
@@ -194,8 +212,11 @@ export function Accounts({
         Existing jobs keep their original authority binding.
       </p>
       <p>
-        Bootstrap enrollment still needs the local administrator. Invitations,
-        SSO and MFA remain unavailable.
+        People outside the company arrive by guest invitation or sign-up form
+        (Guests); multi-factor sign-in is under Sign-in security; directory
+        sign-in (OIDC, SAML, LDAP, RADIUS) is configured by the operator. A
+        partner's first administrator is still enrolled by the local
+        administrator.
       </p>
       {notice && <p role="status">{notice}</p>}
       <div className="actions">
@@ -207,6 +228,7 @@ export function Accounts({
           Next page
         </button>
       </div>
+      <InactivityRulePanel api={api} refresh={reload} onChanged={() => setReload((v) => v + 1)} onNotice={setNotice} />
       <form
         role="search"
         aria-label="Find accounts"
@@ -276,6 +298,8 @@ export function Accounts({
                 {a.label || "Unlabeled account"}
                 <br />
                 <code>{a.id}</code>
+                <br />
+                <small>{lastUsedWords(a, Date.parse(a.observed_at))}</small>
               </td>
               <td>{a.state}</td>
               <td>{a.revision}</td>
@@ -286,6 +310,14 @@ export function Accounts({
                 >
                   Review
                 </button>
+                {a.state === "inactive" && (
+                  <button
+                    onClick={() => void reactivate(a)}
+                    aria-label={`Reactivate ${a.label || a.id}`}
+                  >
+                    Reactivate
+                  </button>
+                )}
               </td>
             </tr>
           ))}

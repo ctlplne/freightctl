@@ -38,6 +38,14 @@
       "sha256": "455d8a867f251d894a489b988d35ff17b488c270eb12530a5ce4199beb96633f"
     },
     {
+      "path": "web/src/account-inactivity-types.ts",
+      "sha256": "b0fc71f7ef159845eaa31eb002fbd1ed93905535ba1b7434f27cd4221a265415"
+    },
+    {
+      "path": "web/src/account-inactivity.tsx",
+      "sha256": "772fe3f8d9ca67eff5d6376365326aa546bcccb2a8b773aee37831fda07d51cf"
+    },
+    {
       "path": "web/src/account-template-types.ts",
       "sha256": "0d930ab061799310d559eee03ab35ea942b6f8da763cae9a8afdf3f3eba019de"
     },
@@ -47,7 +55,7 @@
     },
     {
       "path": "web/src/accounts.tsx",
-      "sha256": "e21a822816aba2b3ce9dff3e2a1fd87a361235550eb052d58598a8ef157cd2da"
+      "sha256": "014722b249eb6c50cb9c69829e9902327996de8feb4b14f731c839822845a909"
     },
     {
       "path": "web/src/activity-report-types.ts",
@@ -511,7 +519,7 @@
     },
     {
       "path": "web/src/types.ts",
-      "sha256": "8802bcc761112f8ecc5cb27dab3a02cd0b5afe84d540f87113a99b5f4f83be85"
+      "sha256": "bf73d4d789f4e9eca273c7f9825044b50b4c9df9a053d6ae00d850c245aa23d3"
     },
     {
       "path": "web/src/upload-limits.ts",
@@ -542,8 +550,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "2888d0ac16276ffb62af4ba42952d3f1f5517e4ee75483eeb6e9b5d2fd9e3924",
-      "size": 1304596
+      "sha256": "e0dd6e322ef4fcf4ae6fa828c323c54245f8548526c37ff33a91134af59d1135",
+      "size": 1310579
     },
     {
       "name": "app.js.LEGAL.txt",

@@ -737,6 +737,9 @@ export interface Account {
   state: string;
   changed_event_id: string | null;
   observed_at: string;
+  // The account's newest use stamp, renewed at most hourly at sign-in;
+  // absent before its first stamp and in account command results.
+  last_used_at?: string;
 }
 export interface AccountCommand {
   operation: "create" | "update" | "rotate" | "revoke";
@@ -754,9 +757,12 @@ export function asAccount(value: unknown): Account {
   const expiry = o.expires_at;
   const event = o.changed_event_id;
   const observed = text(o, "observed_at", 64);
+  const used = o.last_used_at;
   if (
-    !["active", "expired", "revoked"].includes(state) ||
+    !["active", "expired", "revoked", "inactive"].includes(state) ||
     !Number.isFinite(Date.parse(observed)) ||
+    (used !== undefined &&
+      (typeof used !== "string" || used.length > 64 || !Number.isFinite(Date.parse(used)))) ||
     (expiry !== null &&
       (typeof expiry !== "string" || !Number.isFinite(Date.parse(expiry)))) ||
     (event !== null && (typeof event !== "string" || !uuid(event)))
@@ -781,6 +787,7 @@ export function asAccount(value: unknown): Account {
     state,
     changed_event_id: event as string | null,
     observed_at: observed,
+    ...(used !== undefined ? { last_used_at: used as string } : {}),
   };
 }
 export function asAccountPage(value: unknown): {

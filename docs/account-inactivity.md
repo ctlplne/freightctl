@@ -1,0 +1,153 @@
+# Stop accounts nobody uses
+
+A partner's account managers may set one rule: **an account unused for N
+days stops working** until a manager reactivates it. This is the dormant
+account rule that security reviews ask for: a forgotten account whose
+credential still works is a door nobody is watching.
+
+ELI5: every account carries a "last used" stamp, like the date on a
+library card. Signing in renews it. With the rule on, sign-in looks at the
+stamp: too old, and the card no longer opens the door. Nothing is deleted.
+The account, its files and its history stay. A manager can hand the card
+back (reactivate), and that hand-back is written down.
+
+## What counts as use
+
+- Signing in with the account's credential, a browser session made from it,
+  or its SSH key. The stamp is renewed at most **once an hour**, in its own
+  short transaction, so a busy account does not write on every request.
+  Renewal is skipped, never waited for, when the database pool has no free
+  connection. A skipped stamp can only make the rule stricter, never looser,
+  and the next sign-in renews it.
+- Being made: a new account is stamped when it is created, so an account
+  made long after the rule was turned on still gets its full N days.
+
+Use before this release was not recorded. An account that has no stamp yet
+counts from when the rule was turned on.
+
+A person who signs in through a directory (OIDC, SAML, LDAP, RADIUS) is
+stamped when their renewed credential signs in. Directory approval does not
+restart an account the rule has stopped: the renewed credential is refused
+like any other until a manager reactivates the account. The directory
+decides who the person is, and the partner's rule decides whether a dormant
+account still opens the door.
+
+## How the rule decides
+
+Sign-in refuses an account when both of these are N days old:
+
+1. its newest stamp, and
+2. the moment the rule was last turned on.
+
+So **turning the rule on stops no account at once**: everyone gets N days
+from that moment. **Shortening a rule that stays on can stop accounts at
+once**, because the rule keeps the moment it was turned on. The preview
+says how many before you save.
+
+**Account managers are never stopped.** An account that holds `admin` and
+`accounts_manage` at the partner root is exempt, so the people who can
+reactivate everyone else cannot all be locked out at once.
+
+A stopped account is refused like an expired one (401 over HTTPS, refused
+over SFTP). Its state reads `inactive`, and `last_used_at` gives its stamp.
+Revoked and expired accounts keep those states. Account command results
+(create, update, rotate, revoke) report the account's definition and leave
+both out.
+
+## Set the rule
+
+The rule is N between 7 and 3650 days, or off. Each change names the
+revision it replaces (0 for a partner that never set one) and writes an
+`AccountInactivityChanged` event in the same transaction. Repeating the
+request that made the current revision gets the same answer again as a
+replay.
+
+```sh
+freightctl account-inactivity --tenant "$tenant" --partner "$partner" --token-file manager.token \
+  --inactive-days 30           # read the rule; with --inactive-days, preview it
+freightctl account-inactivity-set --tenant "$tenant" --partner "$partner" --token-file manager.token \
+  --inactive-days 30 --expected-revision 0
+freightctl account-inactivity-set ... --inactive-days 0 --expected-revision 1   # turn it off
+```
+
+Over HTTPS (see [api/account-inactivity.openapi.json](api/account-inactivity.openapi.json)):
+
+- `GET …/account-inactivity` returns the rule and `stopped_accounts`, how
+  many accounts it stops right now. `?preview_days=N` adds `would_stop`,
+  how many a rule of N days would stop at once if saved now.
+- `PUT …/account-inactivity` takes `{"inactive_days": 30,
+  "expected_revision": 0}`. Both fields are required: `null` turns the rule
+  off, so a client that forgets the field cannot turn it off by accident.
+
+In the browser, **Accounts → Unused accounts** shows the rule in words
+and previews a number of days before you save it.
+
+## Reactivate
+
+`POST …/accounts/{account}/reactivate` with an empty JSON object, or
+`freightctl account-reactivate --account-id …`, stamps the account as used
+now and names the manager and an `AccountReactivated` event. The account's
+definition and revision do not change. An account the rule has not stopped
+is answered as it is, with `reactivated: false`, so a retry or a second
+manager changes nothing. A revoked account cannot be reactivated
+(`operation_state_conflict`).
+
+## Refusals
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `invalid_account_inactivity` | 400 | days outside 7 to 3650, a missing field, or a malformed preview |
+| `invalid_account_command` | 400 | a malformed account ID or a non-empty reactivation body |
+| `permission_denied` | 403 | only account managers read or change the rule or reactivate |
+| `not_found` | 404 | no such account in this partner |
+| `revision_conflict` | 409 | the rule changed since you read it; read it again |
+| `operation_state_conflict` | 409 | the account is revoked |
+
+## How the database enforces it
+
+Migration 155 adds two tables under forced row security:
+
+- `account_inactivity_policies`: one row per partner. Only account managers
+  write it, each change carrying its exact `AccountInactivityChanged` event
+  and the next revision. A rule that stays on keeps its start, a rule turned
+  on starts at the current time, and the row is never deleted.
+- `account_activity`: one stamp per account. Its guard accepts only three
+  writes:
+  - an account stamping its own use at the current time, moving forward,
+    while the rule still lets it be used, so a stopped account cannot
+    restart itself;
+  - an account manager's reactivation, with its exact `AccountReactivated`
+    event;
+  - the first stamp of a new account, written by a trigger on `credentials`
+    as the isolated `freightctl_activity_writer` role from the new row
+    itself.
+
+Sign-in calls `freightctl_account_in_use` beside the existing revoked,
+expired and guest checks, by token and by SSH key alike.
+
+## Evidence and limits
+
+- `TestAccountInactivityStopsUnusedAccountsUntilReactivated` (real
+  PostgreSQL) covers:
+  - token and SSH-key sign-in refused after forty days, and the manager
+    exemption;
+  - the stopped count and previews;
+  - reactivation with its event, and the hourly renewal;
+  - turning the rule off and on, changing its days, and a late account's
+    full window;
+  - refusing a revoked account;
+  - six forged writes refused with privilege, check or reference errors,
+    beside a valid self-stamp.
+- `TestAccountInactivityOverHTTPS` drives the routes with CSRF and bearer
+  tokens. `TestAccountInactivityCLISetsReadsAndReactivates` drives the CLI.
+- `TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule`
+  (sandboxed Chromium-family browser) shows a rule that stopped two
+  accounts, reactivates one, previews 7 days (one stop) and refuses 6,
+  saves 60 days and turns the rule off. The database must then hold the
+  reactivation and both rule revisions, made by the signed-in manager.
+
+Not yet done:
+
+- warning an account, or its manager, before the rule stops it;
+- separate rules for groups or templates, and exemptions beyond managers;
+- runs on native Linux and Windows, owed by CI.

@@ -330,6 +330,12 @@
               "label": {
                 "type": "string"
               },
+              "last_used_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
               "namespace_root": {
                 "type": "string"
               },
