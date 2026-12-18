@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F795](docs/qualification/evidence/F795-guest-sign-up.json)
+adds self-service guest sign-up: people ask through a form an inviter
+publishes, asking grants nothing, and the inviter approves or declines.
+
 [F794](docs/qualification/evidence/F794-dav-expired-certificate.json)
 shows a WebDAV delivery refusing a receiver's expired certificate end to end:
 it says so and leaves the receiver empty.

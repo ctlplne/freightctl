@@ -192,7 +192,7 @@ function realDate(s: string): boolean {
   const d = new Date(s + "T00:00:00Z");
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
-function plausibleEmail(s: string): boolean {
+export function plausibleEmail(s: string): boolean {
   const at = s.indexOf("@");
   return s.length <= 254 && at > 0 && at === s.lastIndexOf("@") && s.slice(at).includes(".") && !/[\s"(),:;<>[\]\\]/.test(s) && !s.endsWith(".");
 }

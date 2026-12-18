@@ -508,6 +508,13 @@ func (t *Transaction) withdrawPending(ctx context.Context, guest string) error {
 // issueInvitation writes a pending invitation under the caller's exact
 // current credential and returns its secrets once.
 func (t *Transaction) issueInvitation(ctx context.Context, g *Guest, seconds int64) (*GuestIssue, string, error) {
+	return t.issueInvitationWith(ctx, g, seconds, "")
+}
+
+// issueInvitationWith is issueInvitation with an optional link digest. An
+// approved sign-up request passes its claim's digest: the person already
+// holds that claim, so only a passcode is made and returned.
+func (t *Transaction) issueInvitationWith(ctx context.Context, g *Guest, seconds int64, linkDigest string) (*GuestIssue, string, error) {
 	var credential string
 	if err := t.Tx.QueryRow(ctx, `SELECT token_hash FROM credentials WHERE actor_id=$1`, t.Actor).Scan(&credential); err != nil {
 		return nil, "", err
@@ -521,11 +528,19 @@ func (t *Transaction) issueInvitation(ctx context.Context, g *Guest, seconds int
 	if expires.After(g.ExpiresAt) {
 		return nil, "", ErrGuestInput
 	}
-	secret, secretDigest, passcode, passcodeDigest, err := secure.NewShareSecrets()
+	secretDigest, secretText := linkDigest, ""
+	if linkDigest == "" {
+		secret, digest, err := secure.NewLinkSecret()
+		if err != nil {
+			return nil, "", err
+		}
+		defer secret.Close()
+		secretDigest, secretText = digest, string(secret.Bytes)
+	}
+	passcode, passcodeDigest, err := secure.NewSharePasscode()
 	if err != nil {
 		return nil, "", err
 	}
-	defer secret.Close()
 	defer passcode.Close()
 	purpose := "invite"
 	if g.State == "active" {
@@ -541,7 +556,7 @@ func (t *Transaction) issueInvitation(ctx context.Context, g *Guest, seconds int
 		t.Scope.Tenant, t.Scope.Partner, i.ID, g.ID, t.Actor, credential, t.AuthorityRevision, purpose, secretDigest, passcodeDigest, now, expires, event); err != nil {
 		return nil, "", err
 	}
-	return &GuestIssue{Invitation: i, Secret: string(secret.Bytes), Passcode: string(passcode.Bytes)}, event, nil
+	return &GuestIssue{Invitation: i, Secret: secretText, Passcode: string(passcode.Bytes)}, event, nil
 }
 
 func validInvitationSeconds(seconds int64) bool {

@@ -5,6 +5,7 @@ import { auditHistorySessionStamp } from "./audit-history-types";
 import { operationKey } from "./crypto";
 import { validPasscode } from "./share-types";
 import { shareMessages } from "./shares";
+import { GuestSignUps } from "./guest-registration";
 import {
   folderWithin,
   guestPermissions,
@@ -235,6 +236,7 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
         </tbody>
       </table>
       {overview && overview.guests.length === 0 && <p>No guests yet.</p>}
+      <GuestSignUps api={api} session={session} delegation={delegation} manager={isManager} onError={onError} onNotice={onNotice} onChanged={() => setReload((v) => v + 1)} />
       {isManager && (
         <section aria-label="Guest delegations">
           <h3>Who may invite guests</h3>

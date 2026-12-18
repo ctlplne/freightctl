@@ -39,11 +39,11 @@
     },
     {
       "path": "web/src/api.ts",
-      "sha256": "26ad8e339b3903e0899748d7d2c354a8a8c73b8c4c0e71c2bfed043d08538eab"
+      "sha256": "e9d9a13eb2b9a354189036ec1ea2795989fbdf33ae01f505ca6a640552691b61"
     },
     {
       "path": "web/src/app.tsx",
-      "sha256": "8b59f6e316d5229ab26f00a802c41a8112850af227d5cd2eff21667fd7e89811"
+      "sha256": "52541b5d0c106440e25f801f63307ab693788555bcb50829bfbb284a4a9f1625"
     },
     {
       "path": "web/src/arrivals-types.ts",
@@ -187,7 +187,7 @@
     },
     {
       "path": "web/src/form-types.ts",
-      "sha256": "8149d218a67f89a08a14328fb5b8e94d70150aa9c56dccdccf9c5cfe882e976e"
+      "sha256": "ea80c7582ebaa124b47980d078c236648f80c1787d717a66e7107c02edfb5aaa"
     },
     {
       "path": "web/src/forms.tsx",
@@ -202,12 +202,20 @@
       "sha256": "c17bfeb12e67b6fdc630cad2cdcc583eeccf5105cedca59e1dbc76016bd1579c"
     },
     {
+      "path": "web/src/guest-registration-types.ts",
+      "sha256": "73baf51680afa3d648dcbd274cd693923891140b352db60e4389fcb6069f2cec"
+    },
+    {
+      "path": "web/src/guest-registration.tsx",
+      "sha256": "8b44284b50816ffb1e6a926197f098f46d0b9674bc9b35be414f33e3419ef032"
+    },
+    {
       "path": "web/src/guest-types.ts",
-      "sha256": "29e0f9f3c222bb85d419f5684c254c2979d255d4dfa6956454bd87a75284f0f8"
+      "sha256": "3a03e763d4464a75fdf63b6a8545edb9a54a80a67f9aba265e0fd9364e62e10c"
     },
     {
       "path": "web/src/guests.tsx",
-      "sha256": "406fb9e114dab1e6a23b6ba4cafc0ef55a4f48da474a3854b4d56a1c396abc37"
+      "sha256": "d15b0dec6c2744929669ef8cde98b3735c2f1292409ab11e9fd8daaaee10d5ff"
     },
     {
       "path": "web/src/hash-worker.ts",
@@ -427,7 +435,7 @@
     },
     {
       "path": "web/src/style.css",
-      "sha256": "752b850a87f8140641ee56ae8889e2a04386b4087f03eb8fdf7471ad708e5c59"
+      "sha256": "7cc455ad337951cea47b924e98848c70cecee4594b98629546f4b40a3cd19a87"
     },
     {
       "path": "web/src/types.ts",
@@ -453,13 +461,13 @@
   "outputs": [
     {
       "name": "app.css",
-      "sha256": "93aa0ace4a9efab128266a0e196d734abdf937b65c60e911f455c5e0dd252e08",
-      "size": 13405
+      "sha256": "8fb0052a52b4d5b89fb96d10c3283a7d91443d2c1b20b94adba054c18fb1938a",
+      "size": 13415
     },
     {
       "name": "app.js",
-      "sha256": "762daedb65e87d8074f0c3405511a78ffc7bb4fc979af6ef0c68a55657aeb7f0",
-      "size": 1195696
+      "sha256": "1aaaf3499ce66d64e7a38a09394f04421bee9eaa752a6375a2890ce550c020fe",
+      "size": 1221577
     },
     {
       "name": "app.js.LEGAL.txt",

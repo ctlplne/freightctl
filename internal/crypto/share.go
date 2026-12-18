@@ -19,19 +19,39 @@ const sharePasscodeAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 // NewShareSecrets returns the link secret and passcode in protected buffers,
 // with their digests.
 func NewShareSecrets() (secret *Secret, secretDigest string, passcode *Secret, passcodeDigest string, err error) {
+	if secret, secretDigest, err = NewLinkSecret(); err != nil {
+		return nil, "", nil, "", err
+	}
+	if passcode, passcodeDigest, err = NewSharePasscode(); err != nil {
+		secret.Close()
+		return nil, "", nil, "", err
+	}
+	return secret, secretDigest, passcode, passcodeDigest, nil
+}
+
+// NewLinkSecret returns one link secret (256 random bits as 64 lowercase hex
+// digits) in a protected buffer, with the digest ShareSecretDigest gives for
+// it. A guest sign-up request's claim is one: it later becomes the link half
+// of the invitation that approves the request.
+func NewLinkSecret() (*Secret, string, error) {
 	raw := make([]byte, 32)
 	defer Clear(raw)
-	if _, err = rand.Read(raw); err != nil {
-		return nil, "", nil, "", err
+	if _, err := rand.Read(raw); err != nil {
+		return nil, "", err
 	}
 	s := make([]byte, 64)
 	hex.Encode(s, raw)
-	secret = ProtectBytes(s)
+	return ProtectBytes(s), Digest(s), nil
+}
+
+// NewSharePasscode returns one passcode (50 random bits as ten Crockford
+// base32 characters, shown as XXXXX-XXXXX) in a protected buffer, with the
+// digest SharePasscodeDigest gives for it.
+func NewSharePasscode() (*Secret, string, error) {
 	pick := make([]byte, 10)
 	defer Clear(pick)
-	if _, err = rand.Read(pick); err != nil {
-		secret.Close()
-		return nil, "", nil, "", err
+	if _, err := rand.Read(pick); err != nil {
+		return nil, "", err
 	}
 	p := make([]byte, 11)
 	j := 0
@@ -44,10 +64,8 @@ func NewShareSecrets() (secret *Secret, secretDigest string, passcode *Secret, p
 		p[j] = sharePasscodeAlphabet[b%32]
 		j++
 	}
-	passcode = ProtectBytes(p)
-	secretDigest = Digest(s)
-	passcodeDigest, _ = SharePasscodeDigest(string(p))
-	return secret, secretDigest, passcode, passcodeDigest, nil
+	digest, _ := SharePasscodeDigest(string(p))
+	return ProtectBytes(p), digest, nil
 }
 
 // ShareSecretDigest validates a presented link secret and returns its digest.

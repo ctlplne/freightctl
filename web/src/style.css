@@ -999,6 +999,11 @@ section[aria-label="Share links"] {
 .form-instructions {
   white-space: pre-line;
 }
+/* Text a person typed on several lines, such as a sign-up request's
+   message, keeps its line breaks. */
+.pre-line {
+  white-space: pre-line;
+}
 .field-problem {
   color: #8a1c1c;
   margin: 0.25rem 0 0.75rem;

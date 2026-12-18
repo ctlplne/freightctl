@@ -1742,7 +1742,8 @@
         "docs/qualification/evidence/F014-browser-exchange.json",
         "docs/qualification/evidence/F018-browser-worker-recovery.json",
         "docs/qualification/evidence/F019-first-run-enrollment.json",
-        "docs/qualification/evidence/F020-tenant-partner-enrollment.json"
+        "docs/qualification/evidence/F020-tenant-partner-enrollment.json",
+        "docs/qualification/evidence/F795-guest-sign-up.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
@@ -2170,7 +2171,8 @@
       "state": "implementing",
       "evidence": [
         "docs/qualification/evidence/F676-guest-accounts.json",
-        "docs/qualification/evidence/F783-j04-browser-walk.json"
+        "docs/qualification/evidence/F783-j04-browser-walk.json",
+        "docs/qualification/evidence/F795-guest-sign-up.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Transfer installation and exact edition/version for observed comparison"

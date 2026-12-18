@@ -26,6 +26,28 @@ import { asAttention } from "./attention-types";
 import { asMFAEnrollment, asMFAResult, asMFAStatus, validMFACode, type MFAEnrollment, type MFAResult, type MFAStatus } from "./mfa-types";
 import { asForm, asFormIssue, asFormList, asFormResult, asFormSubmissionPage, asFormSubmissionResult, asFormWorkflowChoice, asPublicForm, asSubmission, asSubmissionReceipt, maxBrowserFormBytes, validFormFileName, validFormInput, type Form, type FormFragment, type FormInput, type FormIssue, type FormResult, type FormSubmissionPage, type FormSubmissionResult, type FormWorkflowChoice, type PublicForm, type Submission, type SubmissionReceipt } from "./form-types";
 import { asDelegationList, asDelegationResult, asGuest, asGuestCredential, asGuestIssue, asGuestOverview, asGuestResult, validDelegationInput, validGuestInput, type GuestCredential, type GuestDelegation, type GuestDelegationInput, type GuestInput, type GuestIssue, type GuestOverview, type InvitationFragment } from "./guest-types";
+import {
+  asPublicRegistrationForm,
+  asRegistrationApproval,
+  asRegistrationClaim,
+  asRegistrationFormIssue,
+  asRegistrationFormResult,
+  asRegistrationOverview,
+  asRegistrationRequestResult,
+  asRegistrationStatus,
+  validRegistrationFormInput,
+  validRegistrationInput,
+  type PublicRegistrationForm,
+  type RegistrationApproval,
+  type RegistrationClaim,
+  type RegistrationFormInput,
+  type RegistrationFormIssue,
+  type RegistrationFragment,
+  type RegistrationInput,
+  type RegistrationOverview,
+  type RegistrationStatus,
+  type RequestFragment,
+} from "./guest-registration-types";
 import { asPackage, asPackageAdmission, asPackageContents, asPackageIssue, asPackageList, asPackageResult, validPackageInput, type GuestPackage, type PackageAdmission, type PackageContents, type PackageFragment, type PackageInput, type PackageIssue, type PackageResult } from "./package-types";
 import { asShare, asShareAdmission, asShareIssue, asShareList, asShareResult, validPasscode, validRecipient, validShareFileName, type Share, type ShareAdmission, type ShareFragment, type ShareInput, type ShareIssue, type ShareResult } from "./share-types";
 import { asDeletionLedgerPage, asFileRetention, asOptionalRetentionPolicy, asReapplyResult, asRetentionResult, caseReferencePattern, DELETION_LEDGER_PROFILE, LEDGER_BATCH, LEDGER_PAGE, MAX_LEDGER_ENTRIES, MAX_RETENTION_SECONDS, type DeletionLedger, type DeletionLedgerPage, type FileRetention, type ReapplyResult, type RetentionPolicy, type RetentionResult } from "./retention-types";
@@ -326,6 +348,66 @@ export class Api {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ secret: f.secret, passcode }),
     }, (v) => asGuestCredential(v, f));
+  }
+  // Guest sign-up, inviter and account manager side. Keys come from the
+  // caller, the exact input and a nonce, so a double click replays.
+  async guestRegistrations(signal?: AbortSignal): Promise<RegistrationOverview> {
+    return this.request(`${this.prefix}/guest-registrations`, { method: "GET", ...(signal ? { signal } : {}) }, asRegistrationOverview);
+  }
+  async publishGuestRegistrationForm(input: RegistrationFormInput, nonce: string): Promise<RegistrationFormIssue> {
+    if (!validRegistrationFormInput(input)) throw new ApiError("invalid_registration", 400);
+    const body = { label: input.label, namespace_root: input.namespace_root, permissions: input.permissions, guest_expires_in_seconds: input.guest_expires_in_seconds,
+      expires_in_seconds: input.expires_in_seconds, max_requests: input.max_requests };
+    return this.request(`${this.prefix}/guest-registration-forms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("guest-registration-publish", [body, nonce]) },
+      body: JSON.stringify(body),
+    }, asRegistrationFormIssue);
+  }
+  async closeGuestRegistrationForm(id: string, revision: number) {
+    if (!uuid(id)) throw new ApiError("invalid_registration", 400);
+    return this.request(`${this.prefix}/guest-registration-forms/${id}/close`, { method: "POST", headers: { "Idempotency-Key": this.shareKey("guest-registration-close", [id, revision]) } },
+      (v) => asRegistrationFormResult(v, id));
+  }
+  async approveGuestRegistration(id: string, revision: number, invitationSeconds: number): Promise<RegistrationApproval> {
+    if (!uuid(id) || !Number.isSafeInteger(invitationSeconds) || invitationSeconds < 300 || invitationSeconds > 7 * 86400) throw new ApiError("invalid_registration", 400);
+    const body = { invitation_expires_in_seconds: invitationSeconds };
+    return this.request(`${this.prefix}/guest-registration-requests/${id}/approve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("guest-registration-approve", [id, revision, body]) },
+      body: JSON.stringify(body),
+    }, (v) => asRegistrationApproval(v, id));
+  }
+  async declineGuestRegistration(id: string, revision: number) {
+    if (!uuid(id)) throw new ApiError("invalid_registration", 400);
+    return this.request(`${this.prefix}/guest-registration-requests/${id}/decline`, { method: "POST", headers: { "Idempotency-Key": this.shareKey("guest-registration-decline", [id, revision]) } },
+      (v) => asRegistrationRequestResult(v, id));
+  }
+  // Guest sign-up, the asking person's side: no session. The form's link
+  // secret or the request's claim goes only in the body.
+  async viewGuestRegistration(f: RegistrationFragment, signal?: AbortSignal): Promise<PublicRegistrationForm> {
+    return this.request(`/v1/shared/${f.tenant}/${f.partner}/registration-forms/${f.form}/view`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: f.secret }),
+      ...(signal ? { signal } : {}),
+    }, (v) => asPublicRegistrationForm(v, f.form));
+  }
+  async submitGuestRegistration(f: RegistrationFragment, key: string, input: RegistrationInput): Promise<RegistrationClaim> {
+    if (!/^[A-Za-z0-9._:-]{1,128}$/.test(key) || !validRegistrationInput(input)) throw new ApiError("invalid_registration", 400);
+    return this.request(`/v1/shared/${f.tenant}/${f.partner}/registration-forms/${f.form}/requests`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: f.secret, key, name: input.name, email: input.email, organization: input.organization, message: input.message }),
+    }, (v) => asRegistrationClaim(v, f.form));
+  }
+  async guestRegistrationStatus(f: RequestFragment, signal?: AbortSignal): Promise<RegistrationStatus> {
+    return this.request(`/v1/shared/${f.tenant}/${f.partner}/registration-requests/${f.request}/status`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ claim: f.claim }),
+      ...(signal ? { signal } : {}),
+    }, (v) => asRegistrationStatus(v, f.request));
   }
   // Secure forms, owner side. Keys come from the caller, the exact input and
   // a per-form nonce, so a double click replays instead of publishing twice.

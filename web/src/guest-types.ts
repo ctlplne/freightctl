@@ -148,7 +148,7 @@ export function asDelegation(value: unknown, expected?: string): GuestDelegation
   return d;
 }
 
-function asInvitation(value: unknown): GuestInvitation {
+export function asInvitation(value: unknown): GuestInvitation {
   const o = exact(value, ["id", "purpose", "state", "status", "passcode_failures", "created_at", "expires_at"]);
   const i: GuestInvitation = {
     id: id(o.id),

@@ -32,6 +32,8 @@ import {
   guestsAllowed,
 } from "./guests";
 import { parseInvitationFragment } from "./guest-types";
+import { GuestSignUp, GuestSignUpRequest, registrationMessages } from "./guest-registration";
+import { parseRegistrationFragment, parseRequestFragment } from "./guest-registration-types";
 import { FormSubmit, SecureForms, formMessages, formsAllowed } from "./forms";
 import { parseFormFragment } from "./form-types";
 import { auditHistoryAllowed } from "./audit-history-types";
@@ -95,6 +97,7 @@ const messages: Record<string, string> = {
   ...notificationMessages,
   ...packageMessages,
   ...guestMessages,
+  ...registrationMessages,
   ...formMessages,
   invalid_attention_horizon:
     "Choose a look-ahead of one hour to 90 days in whole seconds.",
@@ -2371,12 +2374,21 @@ function Pagination({
 }
 
 const root = document.getElementById("root");
-// A share link's, package link's, guest invitation's or secure form's
-// fragment opens its own page, with no sign-in.
+// A share link's, package link's, guest invitation's, secure form's, guest
+// sign-up form's or sign-up request's fragment opens its own page, with no
+// sign-in.
 const shareFragment = parseShareFragment(window.location.hash);
 const packageFragment = parsePackageFragment(window.location.hash);
 const invitationFragment = parseInvitationFragment(window.location.hash);
 const formFragment = parseFormFragment(window.location.hash);
+const registrationFragment = parseRegistrationFragment(window.location.hash);
+const requestFragment = parseRequestFragment(window.location.hash);
+// Pasting a link into a tab that already shows freightctl changes only the
+// fragment, which loads nothing by itself: reload so that link's page opens.
+window.addEventListener("hashchange", () => {
+  const h = window.location.hash;
+  if (parseShareFragment(h) || parsePackageFragment(h) || parseInvitationFragment(h) || parseFormFragment(h) || parseRegistrationFragment(h) || parseRequestFragment(h)) window.location.reload();
+});
 if (root)
   createRoot(root).render(
     shareFragment ? (
@@ -2387,6 +2399,10 @@ if (root)
       <InvitationRedeem fragment={invitationFragment} />
     ) : formFragment ? (
       <FormSubmit fragment={formFragment} />
+    ) : registrationFragment ? (
+      <GuestSignUp fragment={registrationFragment} />
+    ) : requestFragment ? (
+      <GuestSignUpRequest fragment={requestFragment} />
     ) : (
       <App />
     ),

@@ -54,3 +54,29 @@ func TestShareSecretsAreIndependentNormalizedAndDigestOnly(t *testing.T) {
 		t.Fatal("EqualDigest")
 	}
 }
+
+// A lone link secret and a lone passcode have the same shapes and digests as
+// the pair NewShareSecrets makes, and two link secrets never repeat.
+func TestLoneLinkSecretAndPasscodeMatchTheirDigests(t *testing.T) {
+	a, aDigest, err := NewLinkSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	b, bDigest, err := NewLinkSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if got, ok := ShareSecretDigest(string(a.Bytes)); !ok || got != aDigest || aDigest == bDigest || string(a.Bytes) == string(b.Bytes) {
+		t.Fatal("link secrets must be 64 hex digits, digest as presented, and never repeat")
+	}
+	p, pDigest, err := NewSharePasscode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	if got, ok := SharePasscodeDigest(string(p.Bytes)); !ok || got != pDigest || len(p.Bytes) != 11 || p.Bytes[5] != '-' {
+		t.Fatalf("passcode shape or digest: %q", p.Bytes)
+	}
+}

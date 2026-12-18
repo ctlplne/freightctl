@@ -692,6 +692,159 @@
         "x-freightctl-pattern": "GET /v1/shared/{tenant}/{partner}/packages/{package}/retrievals/{retrieval}"
       }
     },
+    "/v1/shared/{tenant}/{partner}/registration-forms/{form}/requests": {
+      "post": {
+        "operationId": "postSharedRegistrationFormsFormRequests",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "guest-registrations"
+        ],
+        "x-freightctl-contract": [
+          "guest-registrations.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/shared/{tenant}/{partner}/registration-forms/{form}/requests"
+      }
+    },
+    "/v1/shared/{tenant}/{partner}/registration-forms/{form}/view": {
+      "post": {
+        "operationId": "postSharedRegistrationFormsFormView",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "guest-registrations"
+        ],
+        "x-freightctl-contract": [
+          "guest-registrations.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/shared/{tenant}/{partner}/registration-forms/{form}/view"
+      }
+    },
+    "/v1/shared/{tenant}/{partner}/registration-requests/{request}/status": {
+      "post": {
+        "operationId": "postSharedRegistrationRequestsRequestStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "guest-registrations"
+        ],
+        "x-freightctl-contract": [
+          "guest-registrations.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/shared/{tenant}/{partner}/registration-requests/{request}/status"
+      }
+    },
     "/v1/shared/{tenant}/{partner}/{share}/retrievals": {
       "post": {
         "description": "Share-link admission. The link secret and passcode in the body are the authority.",
@@ -5552,6 +5705,245 @@
           "guests.openapi.json"
         ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/guest-delegations/{inviter}/withdraw"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guest-registration-forms": {
+      "post": {
+        "operationId": "postGuestRegistrationForms",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "guest-registrations"
+        ],
+        "x-freightctl-contract": [
+          "guest-registrations.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/guest-registration-forms"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guest-registration-forms/{form}/close": {
+      "post": {
+        "operationId": "postGuestRegistrationFormsFormClose",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "guest-registrations"
+        ],
+        "x-freightctl-contract": [
+          "guest-registrations.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/guest-registration-forms/{form}/close"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guest-registration-requests/{request}/approve": {
+      "post": {
+        "operationId": "postGuestRegistrationRequestsRequestApprove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "guest-registrations"
+        ],
+        "x-freightctl-contract": [
+          "guest-registrations.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/guest-registration-requests/{request}/approve"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guest-registration-requests/{request}/decline": {
+      "post": {
+        "operationId": "postGuestRegistrationRequestsRequestDecline",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "guest-registrations"
+        ],
+        "x-freightctl-contract": [
+          "guest-registrations.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/guest-registration-requests/{request}/decline"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guest-registrations": {
+      "get": {
+        "operationId": "getGuestRegistrations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "guest-registrations"
+        ],
+        "x-freightctl-contract": [
+          "guest-registrations.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/guest-registrations"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/guests": {
@@ -15232,6 +15624,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 332,
-  "x-freightctl-schema-routes": 115
+  "x-freightctl-route-count": 340,
+  "x-freightctl-schema-routes": 123
 }

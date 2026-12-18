@@ -1,0 +1,209 @@
+# Guest sign-up
+
+A sign-up form lets people outside your company ask you for a
+[guest account](guests.md), instead of you typing in their details. Think of
+a sign-up sheet at the front desk. You pin a sheet for one of your folders:
+what a visitor badge from it allows, how long the badge lasts, how long the
+sheet hangs and how many lines it has. Anyone holding the sheet's link
+writes their name, email address, organization and why they need access,
+and keeps a claim ticket. **Signing grants nothing.** You read each line and
+approve or decline it. When you approve, freightctl prints an ordinary guest
+invitation whose link half is that person's claim ticket, and gives you a
+passcode. You tell them the passcode by another route, such as a call to
+them or a message to the address they gave. They use the claim plus the
+passcode to collect their own credential, exactly like an invited guest.
+Reaching them where they said they are is the identity check.
+
+## Who does what
+
+| Role | Who | What they can do |
+| --- | --- | --- |
+| Inviter | a regular account holding an active [guest delegation](guests.md) | publish sign-up forms for delegated folders, approve or decline the requests their forms receive, close their forms |
+| Account manager | `admin` and `accounts_manage` at the partner root | see every form and request, decline requests, close forms. They cannot approve: the guest belongs to the form's inviter. |
+| Person asking | anyone holding a form's link | see the form's name, what a guest may do and for how long (never its folder or inviter), ask once per request, and later see what happened with their claim |
+
+## What a form is bound to
+
+- **One folder** inside the inviter's delegation, with `list`, `read` and/or
+  `write` within the delegation. Every approved guest gets exactly that
+  folder and those permissions. The folder must exist.
+- **A guest lifetime** of 1 hour to the delegation's longest (at most 30
+  days), counted from approval.
+- **A lifetime and a limit:** the form takes requests for 1 hour to 30 days,
+  and 1 to 200 requests in total. An inviter may have at most 20 open forms.
+- **The inviter's authority stamp, every time.** A form records the
+  inviter's authority revision when it is published. Each request runs as
+  the inviter's current credential, which must still carry that revision,
+  and the delegation must still cover the folder and permissions. People
+  whose provider sign-in [renews](sign-in-renewal.md) their credential keep
+  their forms. A change to what the inviter may do, a withdrawn or narrowed
+  delegation, or a revoked inviter stops the form (`registration_form_unavailable`).
+  It resumes if the same authority and delegation come back.
+
+## A request
+
+The person types:
+
+- a **name** (1 to 128 characters; it becomes the guest's account label);
+- one plain **email address** such as `name@example.com`;
+- an **organization** (optional, up to 128 characters);
+- a **message** (optional, up to 2,000 characters, several lines allowed).
+
+Text that could read differently from what it is is refused: control
+characters (a newline only in the message), bidirectional overrides and
+isolates, the byte-order mark, and text not in Unicode NFC form.
+
+freightctl answers with a **claim**: 256 random bits as 64 hex digits, made
+in a protected buffer behind `internal/crypto` and shown once. Only its
+SHA-256 fingerprint is stored. The browser shows it as a request link,
+`#request=<tenant>/<partner>/<request>/<claim>`, whose fragment browsers never
+send to a server. A request stays undecided for at most 7 days; then it
+expires and can only be declined.
+
+A retry after a lost reply is safe: the same client key with the same
+details returns the same request (without the claim, which is not stored);
+the same key with different details is refused as a conflict.
+
+## Approving
+
+The form's inviter approves. In one transaction freightctl:
+
+1. creates a guest named as the person signed, in the form's folder, with its
+   permissions and the form's guest lifetime;
+2. issues that guest's invitation, whose **link secret is the person's
+   claim**, bound to the inviter's exact current credential, lasting 5
+   minutes to 7 days and no longer than the guest; and
+3. records the request as approved, naming that guest and invitation.
+
+It returns a **passcode** (ten Crockford base32 characters, like
+`K7M2Q-9XRTB`) once. Send it by a different route than the sign-up link.
+The person opens their request link, which now shows the invitation page,
+enters the passcode and saves their own credential file. Five wrong
+passcodes lock the invitation, as for any guest. From then on they are an
+ordinary guest: [recover, revoke and delegation rules](guests.md) apply.
+
+As with any [guest invitation](guests.md), the passcode works only while the
+inviter's credential is unchanged. If it is replaced first (for people who
+sign in through a provider, at their next sign-in), the person sees that the
+approval's passcode no longer works, and the inviter uses **Recover** on the
+guest row to send an ordinary invitation.
+
+## Where to do it
+
+**Browser.** The **Guests** tab has a **Sign-up forms** section: publish a
+form (its link is shown once), see each form's status and requests, and
+close it. **Sign-up requests** lists the people who asked, undecided first,
+with **Approve** (the form's inviter) and **Decline**. After approving, the
+passcode is shown once with the address to reach the person. The sign-up
+link opens a page with no sign-in that asks for the details and shows the
+request link once. The request link opens a page with no sign-in that says
+whether the request is waiting, declined or expired, and once approved asks
+for the passcode. Both pages remove the secret from the address bar and
+history at once. Pasting either link into a tab that already shows
+freightctl opens its page too.
+
+**HTTPS API** (see [api.md](api.md) and `docs/api/guest-registrations.openapi.json`):
+
+| Route | Who |
+| --- | --- |
+| `GET /v1/tenants/{tenant}/partners/{partner}/guest-registrations` | inviter (own forms and requests) or account manager (all) |
+| `POST …/guest-registration-forms` | inviter; `Idempotency-Key` required |
+| `POST …/guest-registration-forms/{form}/close` | inviter or account manager |
+| `POST …/guest-registration-requests/{request}/approve` | the form's inviter; body `{"invitation_expires_in_seconds"}` |
+| `POST …/guest-registration-requests/{request}/decline` | inviter or account manager |
+| `POST /v1/shared/{tenant}/{partner}/registration-forms/{form}/view` | anyone with `{"secret"}` |
+| `POST /v1/shared/{tenant}/{partner}/registration-forms/{form}/requests` | anyone with `{"secret","key","name","email","organization","message"}` |
+| `POST /v1/shared/{tenant}/{partner}/registration-requests/{request}/status` | the claim's holder, `{"claim"}` |
+
+An approved claim redeems at
+`POST /v1/shared/{tenant}/{partner}/invitations/{invitation}/redeem` with
+`{"secret": <claim>, "passcode"}`. The public routes share the bounded
+slots of share-link requests (`503 share_capacity_busy` with `Retry-After`).
+
+**CLI**, with the same store calls and database checks:
+
+```bash
+freightctl guest-registration-publish -request-file signup.json -idempotency-key s1 -output .private/signup-link.json
+```
+
+```bash
+freightctl guest-registration-approve -registration-id <request> -request-file approve.json -idempotency-key a1 -output .private/passcode.json
+```
+
+`guest-registration-publish` writes the form, its link secret and the
+`#register=…` fragment to a new protected file and prints only the form.
+`guest-registration-approve` writes the passcode to a new protected file and
+prints only the decision. `guest-registration-list`,
+`guest-registration-close -registration-id <form>` and
+`guest-registration-decline -registration-id <request>` complete the set.
+People asking use the link over HTTPS with a browser or any stock client
+such as `curl`.
+
+## Refusals
+
+| Code | HTTP | What to do |
+| --- | --- | --- |
+| `invalid_registration` | 400 | fix the form's or the request's fields |
+| `guest_not_delegated` | 403 | stay inside your delegation, or ask an account manager to change it |
+| `registration_not_inviter` | 403 | only the form's inviter approves; you may decline |
+| `registration_form_not_found` | 404 | check the whole link was copied |
+| `registration_request_not_found` | 404 | check the whole request link was copied |
+| `registration_request_decided` | 409 | it was already approved or declined |
+| `registration_form_closed` | 410 | the form is closed or expired; ask for a new link |
+| `registration_form_full` | 410 | the form took every request it allows; ask for a new link |
+| `registration_form_unavailable` | 410 | the inviter's authority or delegation changed; ask for a new link |
+| `registration_request_expired` | 410 | nobody decided within 7 days; ask again |
+| `guest_limit` | 429 | the delegation's open-guest limit, at approval |
+| `registration_form_limit` | 429 | close a form first; at most 20 are open |
+
+## How the database enforces it
+
+Migration 150 adds `guest_registration_forms` and
+`guest_registration_requests`, with `tenant_id`, forced row-level security
+and non-owner runtime grants. The runtime role can update only a form's
+count, state and revision and a request's decision columns: it cannot
+rewrite a form's terms or what a person typed. Each change needs an exact
+`GuestRegistrationFormChanged` or `GuestRegistrationRequestChanged` event
+written in the same transaction by the account allowed to make it. A
+request shares one event with the count it adds to its form. Events carry a
+SHA-256 digest of the typed details (`details_sha256`), never the details
+themselves, so the journal proves what was asked without holding personal
+data twice. Guards refuse a form outside the delegation or under a stale
+authority, a request that skips its open form, a decision recorded under
+someone else's name, a second decision, and an approval that does not invite
+exactly the person who asked (their name, the form's folder, permissions and
+lifetime, and an invitation whose link secret is their claim). Rows cannot
+be deleted.
+
+## Evidence and limits
+
+- `TestGuestRegistrationSignUpApproveRedeemDeclineAndDatabaseRefusals` runs
+  on real PostgreSQL. It covers invalid forms and requests, replay and
+  conflict, a full form, approval by the inviter only, redemption with claim
+  plus passcode and sign-in to exactly the form's folder, decline,
+  expiry, closing, an authority change, a withdrawn and restored delegation,
+  the 20-form limit and raw SQL forgeries beside valid controls.
+- `TestGuestRegistrationOverHTTPSWithStockCurl` has stock `curl` view a
+  form, ask, check status, redeem claim plus passcode and upload with the new
+  credential, and see a declined request and a closed form refused.
+- `TestGuestRegistrationCLIPublishesApprovesDeclinesAndKeepsSecretsOffStdout`
+  runs the CLI against PostgreSQL.
+- The `sharebrowser` build tag runs
+  `TestGuestRegistrationNativeBrowserPublishesAsksApprovesAndDeclines`. A
+  real sandboxed Chromium-family browser drives five profiles: the inviter
+  publishes, Dana asks with only the link and keeps her request link, the
+  inviter approves, Dana enters a wrong passcode and then the right one,
+  saves her credential, signs in, sees only the form's folder and downloads
+  a file natively; an account manager declines Eve, who sees it; and the
+  closed form refuses a latecomer. Ten axe checks pass, six secret links
+  leave the address bar, and the database history must match the screens.
+
+Not yet done:
+
+- freightctl sending the passcode or telling the inviter about a new
+  request by email (the inviter checks the Guests tab);
+- an Attention item for requests waiting for a decision;
+- anti-automation for public forms beyond the link secret, the request cap
+  and the shared request slots (for example a proof-of-work or CAPTCHA);
+- runs on native Linux and Windows browsers, owed by CI;
+- a side-by-side comparison with a licensed product's self-registration.

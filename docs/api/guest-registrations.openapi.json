@@ -1,0 +1,1412 @@
+{
+  "components": {
+    "parameters": {
+      "form": {
+        "description": "Sign-up form UUID",
+        "in": "path",
+        "name": "form",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "key": {
+        "description": "Stable command key. The same key with the same meaning replays the stored result without secrets; the same key with another meaning is refused with 409 idempotency_conflict.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "request": {
+        "description": "Sign-up request UUID",
+        "in": "path",
+        "name": "request",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal. 400 invalid_registration; 401 unauthorized; 403 guest_not_delegated (no active delegation covers this folder, these permissions or this lifetime) or registration_not_inviter (only the form's inviter approves); 404 registration_form_not_found, registration_request_not_found or not_found (a folder that does not exist); 409 idempotency_conflict or registration_request_decided; 410 registration_form_closed (closed or expired), registration_form_full, registration_form_unavailable (the inviter's authority or delegation changed) or registration_request_expired (undecided for seven days); 429 guest_limit (the delegation's open-guest limit, at approval) or registration_form_limit (20 open forms); 503 share_capacity_busy (public routes; retry after Retry-After)."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "GuestRegistrationApproval": {
+        "additionalProperties": false,
+        "properties": {
+          "guest": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "invitations": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "expires_at": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "passcode_failures": {
+                      "type": "integer"
+                    },
+                    "purpose": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "purpose",
+                    "state",
+                    "status",
+                    "passcode_failures",
+                    "created_at",
+                    "expires_at"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "inviter_id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "last_operation": {
+                "type": "string"
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "inviter_id",
+              "label",
+              "namespace_root",
+              "permissions",
+              "created_at",
+              "expires_at",
+              "state",
+              "status",
+              "revision",
+              "last_operation",
+              "invitations"
+            ],
+            "type": "object"
+          },
+          "invitation": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "passcode_failures": {
+                "type": "integer"
+              },
+              "purpose": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "purpose",
+              "state",
+              "status",
+              "passcode_failures",
+              "created_at",
+              "expires_at"
+            ],
+            "type": "object"
+          },
+          "passcode": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "request": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "decided_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "decided_by": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "email": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "form_id": {
+                "type": "string"
+              },
+              "form_label": {
+                "type": "string"
+              },
+              "guest_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "invitation_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "inviter_id": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "ordinal": {
+                "type": "integer"
+              },
+              "organization": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "form_id",
+              "form_label",
+              "inviter_id",
+              "ordinal",
+              "name",
+              "email",
+              "organization",
+              "message",
+              "created_at",
+              "expires_at",
+              "state",
+              "status",
+              "decided_by",
+              "decided_at",
+              "guest_id",
+              "invitation_id",
+              "revision"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "request",
+          "guest",
+          "invitation",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "GuestRegistrationApproveInput": {
+        "additionalProperties": false,
+        "properties": {
+          "invitation_expires_in_seconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "invitation_expires_in_seconds"
+        ],
+        "type": "object"
+      },
+      "GuestRegistrationClaim": {
+        "additionalProperties": false,
+        "properties": {
+          "claim": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "form_id": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "form_id",
+          "created_at",
+          "expires_at",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "GuestRegistrationFormInput": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_in_seconds": {
+            "type": "integer"
+          },
+          "guest_expires_in_seconds": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "max_requests": {
+            "type": "integer"
+          },
+          "namespace_root": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "label",
+          "namespace_root",
+          "permissions",
+          "guest_expires_in_seconds",
+          "expires_in_seconds",
+          "max_requests"
+        ],
+        "type": "object"
+      },
+      "GuestRegistrationFormIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "form": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "guest_expires_in_seconds": {
+                "type": "integer"
+              },
+              "id": {
+                "type": "string"
+              },
+              "inviter_id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "last_operation": {
+                "type": "string"
+              },
+              "max_requests": {
+                "type": "integer"
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "pending_requests": {
+                "type": "integer"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "requests": {
+                "type": "integer"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "inviter_id",
+              "label",
+              "namespace_root",
+              "permissions",
+              "guest_expires_in_seconds",
+              "created_at",
+              "expires_at",
+              "max_requests",
+              "requests",
+              "pending_requests",
+              "state",
+              "status",
+              "revision",
+              "last_operation"
+            ],
+            "type": "object"
+          },
+          "link_secret": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "form",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "GuestRegistrationFormResult": {
+        "additionalProperties": false,
+        "properties": {
+          "form": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "guest_expires_in_seconds": {
+                "type": "integer"
+              },
+              "id": {
+                "type": "string"
+              },
+              "inviter_id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "last_operation": {
+                "type": "string"
+              },
+              "max_requests": {
+                "type": "integer"
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "pending_requests": {
+                "type": "integer"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "requests": {
+                "type": "integer"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "inviter_id",
+              "label",
+              "namespace_root",
+              "permissions",
+              "guest_expires_in_seconds",
+              "created_at",
+              "expires_at",
+              "max_requests",
+              "requests",
+              "pending_requests",
+              "state",
+              "status",
+              "revision",
+              "last_operation"
+            ],
+            "type": "object"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "form",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "GuestRegistrationOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "account_manager": {
+            "type": "boolean"
+          },
+          "forms": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "created_at": {
+                  "type": "string"
+                },
+                "expires_at": {
+                  "type": "string"
+                },
+                "guest_expires_in_seconds": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "inviter_id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "last_operation": {
+                  "type": "string"
+                },
+                "max_requests": {
+                  "type": "integer"
+                },
+                "namespace_root": {
+                  "type": "string"
+                },
+                "pending_requests": {
+                  "type": "integer"
+                },
+                "permissions": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "requests": {
+                  "type": "integer"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "inviter_id",
+                "label",
+                "namespace_root",
+                "permissions",
+                "guest_expires_in_seconds",
+                "created_at",
+                "expires_at",
+                "max_requests",
+                "requests",
+                "pending_requests",
+                "state",
+                "status",
+                "revision",
+                "last_operation"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "inviter": {
+            "type": "boolean"
+          },
+          "requests": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "created_at": {
+                  "type": "string"
+                },
+                "decided_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "decided_by": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "email": {
+                  "type": "string"
+                },
+                "expires_at": {
+                  "type": "string"
+                },
+                "form_id": {
+                  "type": "string"
+                },
+                "form_label": {
+                  "type": "string"
+                },
+                "guest_id": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "invitation_id": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "inviter_id": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "ordinal": {
+                  "type": "integer"
+                },
+                "organization": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "form_id",
+                "form_label",
+                "inviter_id",
+                "ordinal",
+                "name",
+                "email",
+                "organization",
+                "message",
+                "created_at",
+                "expires_at",
+                "state",
+                "status",
+                "decided_by",
+                "decided_at",
+                "guest_id",
+                "invitation_id",
+                "revision"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "account_manager",
+          "inviter",
+          "forms",
+          "requests"
+        ],
+        "type": "object"
+      },
+      "GuestRegistrationRequestResult": {
+        "additionalProperties": false,
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "request": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "decided_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "decided_by": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "email": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "form_id": {
+                "type": "string"
+              },
+              "form_label": {
+                "type": "string"
+              },
+              "guest_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "invitation_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "inviter_id": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "ordinal": {
+                "type": "integer"
+              },
+              "organization": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "form_id",
+              "form_label",
+              "inviter_id",
+              "ordinal",
+              "name",
+              "email",
+              "organization",
+              "message",
+              "created_at",
+              "expires_at",
+              "state",
+              "status",
+              "decided_by",
+              "decided_at",
+              "guest_id",
+              "invitation_id",
+              "revision"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "request",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "GuestRegistrationStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "invitation": {
+            "additionalProperties": false,
+            "properties": {
+              "expires_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "expires_at"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "state",
+          "status",
+          "created_at",
+          "expires_at",
+          "invitation"
+        ],
+        "type": "object"
+      },
+      "PublicGuestRegistrationForm": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "type": "string"
+          },
+          "guest_expires_in_seconds": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "permissions",
+          "guest_expires_in_seconds",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "RegistrationStatusRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "claim": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "claim"
+        ],
+        "type": "object"
+      },
+      "RegistrationSubmitRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "key",
+          "name",
+          "email",
+          "organization",
+          "message"
+        ],
+        "type": "object"
+      },
+      "RegistrationViewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. Self-service sign-up for guest accounts. An inviter with an active guest delegation publishes a sign-up form for one delegated folder: the permissions (list, read and/or write) and lifetime (1 hour to the delegation's longest, at most 30 days) a guest from it gets, how long the form takes requests (1 hour to 30 days) and how many (1 to 200); at most 20 open forms per inviter. The form's link secret is shown once. Anyone holding it can see the form's label, permissions and guest lifetime (never its folder or inviter) and ask for access with a name, an email address, an organization and a message; they receive a claim, a 64-hex-digit secret shown once. Asking grants nothing. The inviter approves or declines each request within seven days; an account manager may also decline. Approval invites exactly that person as an ordinary guest in the form's folder whose invitation link secret is their claim, and returns a passcode once: send it by another route to the contact the person gave. The person then redeems claim plus passcode at POST /v1/shared/{tenant}/{partner}/invitations/{invitation}/redeem (docs/api/guests.openapi.json) for their own credential. A form borrows its inviter's authority revision: it stops taking requests when the inviter's authority or delegation changes or the inviter is revoked, and resumes if that authority and delegation come back unchanged.",
+    "title": "freightctl guest sign-up",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/shared/{tenant}/{partner}/registration-forms/{form}/requests": {
+      "post": {
+        "operationId": "submitGuestRegistration",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/form"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationSubmitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationClaim"
+                }
+              }
+            },
+            "description": "Replay of the same key and details: the request without its claim, which is not stored"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationClaim"
+                }
+              }
+            },
+            "description": "Recorded, with the claim shown once; nothing is granted until the inviter approves"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Anyone with the form's link secret: ask for access with a name, email, organization and message; returns a claim once"
+      }
+    },
+    "/v1/shared/{tenant}/{partner}/registration-forms/{form}/view": {
+      "post": {
+        "operationId": "viewGuestRegistrationForm",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/form"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationViewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicGuestRegistrationForm"
+                }
+              }
+            },
+            "description": "The open form's label, permissions, guest lifetime and closing time"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Anyone with the form's link secret: see what the form offers before asking"
+      }
+    },
+    "/v1/shared/{tenant}/{partner}/registration-requests/{request}/status": {
+      "post": {
+        "operationId": "guestRegistrationStatus",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/request"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationStatus"
+                }
+              }
+            },
+            "description": "pending, expired, declined or approved; once approved, the invitation the claim now opens and its status"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "The claim's holder: see what happened to the request"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guest-registration-forms": {
+      "post": {
+        "operationId": "publishGuestRegistrationForm",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestRegistrationFormInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationFormIssue"
+                }
+              }
+            },
+            "description": "Replay of the same Idempotency-Key and body: the form without its link secret"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationFormIssue"
+                }
+              }
+            },
+            "description": "Published, with link_secret shown once"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Inviter: publish a sign-up form for one folder of the caller's delegation; returns the link secret once"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guest-registration-forms/{form}/close": {
+      "post": {
+        "operationId": "closeGuestRegistrationForm",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/form"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationFormResult"
+                }
+              }
+            },
+            "description": "Closed for good; requests it already took stay decidable until they expire"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Inviter or account manager: stop a form taking requests. No request body"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guest-registration-requests/{request}/approve": {
+      "post": {
+        "operationId": "approveGuestRegistration",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/request"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestRegistrationApproveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationApproval"
+                }
+              }
+            },
+            "description": "Replay of the same Idempotency-Key and body: the request, guest and invitation without the passcode"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationApproval"
+                }
+              }
+            },
+            "description": "Approved: the new invited guest and its invitation, with the passcode shown once"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The form's inviter only: invite the person who asked, in the form's folder with its permissions and lifetime, with an invitation lasting 5 minutes to 7 days and no longer than the guest; returns the passcode once"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guest-registration-requests/{request}/decline": {
+      "post": {
+        "operationId": "declineGuestRegistration",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/request"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationRequestResult"
+                }
+              }
+            },
+            "description": "Declined for good; nothing was granted"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The form's inviter or an account manager: decline a request, also after it expired. No request body"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guest-registrations": {
+      "get": {
+        "operationId": "listGuestRegistrations",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationOverview"
+                }
+              }
+            },
+            "description": "Whether the caller holds an active delegation or is an account manager, its forms newest first (at most 100) and the requests to them, undecided first (at most 200)"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Sign-up forms and requests the caller may manage: its own, or every one for an account manager"
+      }
+    }
+  }
+}

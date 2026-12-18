@@ -9,6 +9,10 @@ a link and a separate passcode, and from then on signs in like anyone else.
 The badge never opens any other room, and the inviter or an account manager
 can take it back at any time.
 
+People can also ask you for a guest account themselves through a
+[sign-up form](guest-sign-up.md): you approve or decline each request, and an
+approved person collects their credential the same way an invited guest does.
+
 [Share links](shares.md) and [guest packages](packages.md) hand someone a
 fixed set of files with no account. A guest account is for an ongoing
 exchange: the guest can come back, list a folder, download and upload, with
@@ -201,7 +205,8 @@ request.
 
 Not yet done:
 
-- freightctl sending the invitation link or passcode by email;
+- freightctl sending the invitation link or passcode by email (self-service
+  sign-up is in [guest-sign-up.md](guest-sign-up.md));
 - guest sign-in through an external identity provider (SSO);
 - picking the inviter and folder from lists instead of typing them;
 - a test of an SFTP or FTPS session that is already open when its guest
