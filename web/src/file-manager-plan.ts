@@ -132,3 +132,9 @@ export function itemRefusal(code: string, operation: PathCommandInput["operation
       return `Refused (${code}).`;
   }
 }
+
+// Whether dragged items may be dropped on a folder: never on one of them,
+// or inside one of the folders being dragged.
+export function dropAllowed(dragged: Entry[] | null, target: Entry): boolean {
+  return target.kind === "dir" && dragged !== null && dragged.length > 0 && !dragged.some((d) => d.path === target.path || target.path.startsWith(d.path + "/"));
+}

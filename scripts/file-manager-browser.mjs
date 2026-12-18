@@ -23,7 +23,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, folder_made: false, renamed: false, moved: 0, refused_by_item: 0, deleted: 0, tree_deleted: false, access_set: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, folder_made: false, renamed: false, moved: 0, dragged: false, refused_by_item: 0, deleted: 0, tree_deleted: false, access_set: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -114,6 +114,14 @@ try {
   await listing.getByLabel("Select b.csv", { exact: true }).waitFor({ state: "detached" });
   assert.equal(await listing.getByLabel("Select c.csv", { exact: true }).count(), 0);
   summary.moved = 2;
+
+  // Dragging a file onto a folder row moves it there, through the same
+  // guarded rename.
+  summary.phase = "drag";
+  await listing.locator("span.filename", { hasText: /^e\.csv$/ }).dragTo(listing.getByRole("button", { name: "reports folder" }));
+  await page.getByText("Moved 1 of 1 to /work/reports.").waitFor();
+  await listing.getByLabel("Select e.csv", { exact: true }).waitFor({ state: "detached" });
+  summary.dragged = true;
 
   summary.phase = "delete";
   await listing.getByLabel("Select sub", { exact: true }).check();

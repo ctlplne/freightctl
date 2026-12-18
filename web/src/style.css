@@ -1073,3 +1073,9 @@ section[aria-label="Share links"] {
 .selection-actions [role="group"] {
   margin-top: 0.75rem;
 }
+
+/* The folder row a dragged item would move into. */
+tr.drop-target td {
+  outline: 2px dashed currentColor;
+  outline-offset: -3px;
+}

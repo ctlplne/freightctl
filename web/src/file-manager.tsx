@@ -208,3 +208,26 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
     </section>
   );
 }
+
+// Moving by drag and drop: the dragged items go into the folder they are
+// dropped on, each through the same guarded rename as Move…, bound to the
+// revision the list showed. It is a convenience beside Move… and its folder
+// picker, which work from the keyboard. Each item reports its own refusal.
+export async function moveDropped(api: Api, entries: Entry[], destination: string): Promise<{ done: number; refused: string[] }> {
+  let done = 0;
+  const refused: string[] = [];
+  for (const entry of entries) {
+    const { command, problem } = moveCommand(entry, destination);
+    if (!command) {
+      refused.push(`${baseName(entry.path)}: ${problem}`);
+      continue;
+    }
+    try {
+      await api.pathCommand(command, operationKey());
+      done++;
+    } catch (e) {
+      refused.push(`${baseName(entry.path)}: ${e instanceof ApiError ? itemRefusal(e.code, "rename") : "not confirmed; refresh the list to see where it is."}`);
+    }
+  }
+  return { done, refused };
+}

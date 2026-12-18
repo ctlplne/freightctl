@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F853",
+  "observed_at": "2026-12-19",
+  "base_candidate": "4e6a333",
+  "qualification_claim": false,
+  "scope": "GOAL section 9 'folders' for the partner portal (H-PORTAL), F807's last owed file-manager convenience: moving items by dragging them onto a folder.",
+  "first_failures": [
+    "Moving needed the Move\u2026 form; a row could not be dragged onto a folder."
+  ],
+  "contract": "For an account with manage_paths, each listing row is draggable. A selected row brings the whole selection; any other row brings itself. A folder row accepts the drop unless it is one of the dragged items or inside a dragged folder, and is outlined while a drop would land. Each dragged item is moved through the same guarded rename as Move\u2026, bound to the revision the list showed; refusals are named per item in the notice, and the list refreshes. Dragging is a mouse convenience; Move\u2026 and its folder picker remain the keyboard and screen-reader way.",
+  "focused_green": {
+    "environment": "Shared development Mac; sandboxed headless Brave 159 through Playwright (HTML5 drag and drop), the real HTTPS API on real PostgreSQL. No inference.",
+    "browser": "TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes seeds e.csv and drags it onto the reports folder row. The page reports Moved 1 of 1 to /work/reports, the row leaves the listing, and PostgreSQL holds /work/reports/e.csv as the same stored file, with nothing left at /work/e.csv. Every other phase still passes.",
+    "unit": "web: dropAllowed accepts a folder outside the dragged items, and refuses dropping onto itself, into its own subfolder, onto a file or with nothing dragged; a sibling whose name starts the same is allowed. 392 web tests, typecheck, build and check-built.",
+    "red": "With drops never allowed, the walk fails at its drag phase. Restored and rebuilt.",
+    "log": {
+      "sha256": "efe5a8b7f9af4d7d8d7e739e63f18dfdd47f9597c85ecc4d3527556e8ab211f9",
+      "bytes": 763
+    }
+  },
+  "limits": "No retry key is kept for a drag: a drop whose answer is lost is not repeated by itself, and a refreshed list shows where each item is. Native Linux and Windows browser runs are owed."
+}

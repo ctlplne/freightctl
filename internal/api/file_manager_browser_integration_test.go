@@ -76,7 +76,7 @@ func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
 		}
 	}
 	fileIDs := map[string]string{}
-	for _, name := range []string{"a.csv", "b.csv", "c.csv", "sub/d.csv"} {
+	for _, name := range []string{"a.csv", "b.csv", "c.csv", "e.csv", "sub/d.csv"} {
 		content := []byte("name,value\n" + name + ",1\n")
 		stored, _, err := service.Accept(ctx, scope, "files-accept-"+secure.Digest([]byte(name))[:16], int64(len(content)), secure.Digest(content), bytes.NewReader(content))
 		if err != nil {
@@ -110,6 +110,7 @@ func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
 		Folder   bool   `json:"folder_made"`
 		Renamed  bool   `json:"renamed"`
 		Moved    int    `json:"moved"`
+		Dragged  bool   `json:"dragged"`
 		Refused  int    `json:"refused_by_item"`
 		Deleted  int    `json:"deleted"`
 		Tree     bool   `json:"tree_deleted"`
@@ -118,7 +119,7 @@ func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Folder || !observed.Renamed || observed.Moved != 2 ||
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Folder || !observed.Renamed || observed.Moved != 2 || !observed.Dragged ||
 		observed.Refused != 1 || observed.Deleted != 1 || !observed.Tree || !observed.Access || observed.Axe != 4 || observed.External != 0 {
 		t.Fatalf("native file manager proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
@@ -137,12 +138,12 @@ func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
 	if e := entry("/work/reports"); e == nil || e.Kind != "dir" || e.Mode != 0o750 {
 		t.Fatal("the folder's access was not set to 0750", e)
 	}
-	for name, path := range map[string]string{"b.csv": "/archive/b.csv", "c.csv": "/archive/c.csv"} {
+	for name, path := range map[string]string{"b.csv": "/archive/b.csv", "c.csv": "/archive/c.csv", "e.csv": "/work/reports/e.csv"} {
 		if e := entry(path); e == nil || e.FileID != fileIDs[name] {
 			t.Fatalf("%s is not the same stored file at %s: %+v", name, path, e)
 		}
 	}
-	for _, gone := range []string{"/work/a.csv", "/work/a-renamed.csv", "/work/b.csv", "/work/c.csv", "/work/sub", "/work/sub/d.csv"} {
+	for _, gone := range []string{"/work/a.csv", "/work/a-renamed.csv", "/work/b.csv", "/work/c.csv", "/work/e.csv", "/work/sub", "/work/sub/d.csv"} {
 		if entry(gone) != nil {
 			t.Fatal("still present", gone)
 		}

@@ -34,7 +34,8 @@ import {
 import { parseInvitationFragment } from "./guest-types";
 import { BatchUpload } from "./batch-upload";
 import { FileSearch } from "./file-search";
-import { NewFolder, SelectionActions } from "./file-manager";
+import { NewFolder, SelectionActions, moveDropped } from "./file-manager";
+import { dropAllowed } from "./file-manager-plan";
 import { PartnerConfiguration } from "./partner-config";
 import { AccountGroups, groupMessages } from "./account-groups";
 import { SFTPLoginNames, loginNameMessages } from "./sftp-aliases";
@@ -266,6 +267,8 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
   const [folder, setFolder] = useState("/"),
     [files, setFiles] = useState<EntryPage>({ entries: [] }),
     [picked, setPicked] = useState<Map<string, Entry>>(new Map()),
+    // The folder a drag is over, and what is being dragged.
+    [dropTarget, setDropTarget] = useState(""),
     [fileAfter, setFileAfter] = useState("");
   const [processingRequest, setProcessingRequest] = useState<{
     id: string;
@@ -315,6 +318,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
     [hashed, setHashed] = useState(0),
     [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null),
+    dragged = useRef<Entry[] | null>(null),
     epoch = useRef(0),
     intent = useRef<{
       path: string;
@@ -1820,7 +1824,40 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                         </thead>
                         <tbody>
                           {files.entries.map((entry) => (
-                            <tr key={entry.id}>
+                            <tr
+                              key={entry.id}
+                              draggable={allowed("manage_paths")}
+                              className={dropTarget === entry.path ? "drop-target" : undefined}
+                              onDragStart={(e) => {
+                                dragged.current = picked.has(entry.id) ? [...picked.values()] : [entry];
+                                e.dataTransfer.setData("text/plain", dragged.current.map((x) => x.path).join("\n"));
+                                e.dataTransfer.effectAllowed = "move";
+                              }}
+                              onDragEnd={() => {
+                                dragged.current = null;
+                                setDropTarget("");
+                              }}
+                              onDragOver={(e) => {
+                                if (!dropAllowed(dragged.current, entry)) return;
+                                e.preventDefault();
+                                e.dataTransfer.dropEffect = "move";
+                                setDropTarget(entry.path);
+                              }}
+                              onDragLeave={() => setDropTarget((t) => (t === entry.path ? "" : t))}
+                              onDrop={(e) => {
+                                const items = dragged.current;
+                                if (!items || !dropAllowed(items, entry)) return;
+                                e.preventDefault();
+                                dragged.current = null;
+                                setDropTarget("");
+                                void moveDropped(api, items, entry.path).then(({ done, refused }) => {
+                                  setError("");
+                                  setNotice(`Moved ${done} of ${items.length} to ${entry.path}.${refused.length ? " Not moved: " + refused.join("; ") : ""}`);
+                                  setPicked(new Map());
+                                  setRefresh((v) => v + 1);
+                                });
+                              }}
+                            >
                               {allowed("manage_paths") && (
                                 <td>
                                   <input

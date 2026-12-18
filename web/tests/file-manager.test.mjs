@@ -48,3 +48,16 @@ test("a folder's contents go only when chosen, and access is set on folders by t
   assert.match(m.itemRefusal("operation_state_conflict", "remove_tree"), /nothing was deleted/);
   assert.match(m.itemRefusal("permission_denied", "setstat"), /creator or an administrator/);
 });
+
+test("a drag drops only on a folder that is neither dragged nor inside a dragged folder (internal/api TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes)", () => {
+  const entry = (path, kind) => ({ id: path, path, kind, size_bytes: 0, revision: 1 });
+  const reports = entry("/work/reports", "dir"), sub = entry("/work/sub", "dir"), inner = entry("/work/sub/deep", "dir"), file = entry("/work/e.csv", "file");
+  assert.equal(m.dropAllowed([file], reports), true);
+  assert.equal(m.dropAllowed([file, sub], reports), true);
+  assert.equal(m.dropAllowed([sub], sub), false, "onto itself");
+  assert.equal(m.dropAllowed([sub], inner), false, "into its own subfolder");
+  assert.equal(m.dropAllowed([file], file), false, "onto a file");
+  assert.equal(m.dropAllowed(null, reports), false, "nothing dragged");
+  assert.equal(m.dropAllowed([], reports), false, "nothing dragged");
+  assert.equal(m.dropAllowed([entry("/work/sub-two", "dir")], sub), true, "a sibling whose name starts the same");
+});
