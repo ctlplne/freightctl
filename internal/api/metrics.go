@@ -102,6 +102,10 @@ func (s *Server) serveMetrics(w http.ResponseWriter, r *http.Request) {
 		{Name: "freightctl_audit_in_flight", Help: "Audit export or report requests now running.", Value: float64(len(s.auditSlots))},
 		{Name: "freightctl_readiness_last_probe", Help: "Last /readyz result: 1 ready, 0 not ready, -1 never probed. Ready is not proof that a partner transfer completes.", Value: float64(s.lastReady.Load())},
 	}
+	// When the certificate partners see expires; alert on the time left.
+	if !s.certificateNotAfter.IsZero() {
+		gauges = append(gauges, telemetry.Gauge{Name: "freightctl_tls_certificate_expiry_timestamp_seconds", Help: "Unix time when the HTTPS certificate this server presents stops being valid; alert when little time is left.", Value: float64(s.certificateNotAfter.Unix())})
+	}
 	if s.Service != nil && s.Service.DB != nil && s.Service.DB.Pool != nil {
 		st := s.Service.DB.Pool.Stat()
 		gauges = append(gauges,

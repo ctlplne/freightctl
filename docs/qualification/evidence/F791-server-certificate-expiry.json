@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F791",
+  "observed_at": "2026-12-18",
+  "base_candidate": "17f80a3",
+  "qualification_claim": false,
+  "scope": "O-MONITOR 'expiring identities' for freightctl's own HTTPS certificate: the serve command reports when the certificate partners see expires, so an alarm warns before partners' clients start refusing it.",
+  "first_failures": [
+    "Nothing reported the expiry of the certificate serve presents; it surfaced only when partners' clients refused the connection."
+  ],
+  "contract": "internal/crypto CertificateNotAfter reads the first certificate in a PEM file (bounded to 1 MiB). serve reads its --cert at start and passes the expiry to the API, which adds freightctl_tls_certificate_expiry_timestamp_seconds (Unix time) to /metrics behind the scrape token. An unreadable certificate omits the gauge and is left for ServeTLS to refuse. The gauge reflects the certificate loaded at start, which is the one served.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16; real HTTPS; the real serve binary with a dev certificate and a metrics token, scraped by stock curl. No inference.",
+    "journey": "The real serve binary, scraped by stock curl with its token, reports freightctl_tls_certificate_expiry_timestamp_seconds 1798193749, which is the dev certificate's seven-day end (the scrape came 604,800 seconds earlier). It also reports freightctl_custody_filesystem_free_bytes 108195565568 of 994662584320, which matches df. TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers PASS with the gauge at its configured value and still no tenant identifiers.",
+    "log": {
+      "sha256": "f28f64548b76283bce8160e23acaff7ad04867c18fb64e7a3dec701e4a93e88a",
+      "bytes": 595
+    },
+    "unit": "TestCertificateNotAfterReadsThePresentedCertificate reads the exact expiry from a PEM file and refuses a key file read as a certificate.",
+    "affected": "go vet for the crypto, API and command-line packages."
+  },
+  "limits": "Only the HTTPS serve certificate; the AS2, AS4, FTPS and other listeners' certificates and partners' certificates are not reported. No stock Prometheus alert evaluation in this record."
+}

@@ -68,5 +68,8 @@ from the partner's side reaches the record.
 Not covered yet:
 - AS2, AS4, OFTP2, PeSIT, S3, Azure, GCS and Microsoft Graph deliveries, which
   keep their own failure codes.
-- A warning before freightctl's own server certificate or a partner's pinned
-  certificate expires.
+- A warning before a partner's certificate expires. freightctl's own HTTPS
+  certificate is covered: `/metrics` reports
+  `freightctl_tls_certificate_expiry_timestamp_seconds`, so an alert such as
+  `freightctl_tls_certificate_expiry_timestamp_seconds - time() < 14 * 86400`
+  warns two weeks ahead.

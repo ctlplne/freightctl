@@ -89,3 +89,21 @@ func TestPeerRefusalNamesTheCertificateCause(t *testing.T) {
 		t.Fatal("PeerRefusal must recognise only the named refusals")
 	}
 }
+
+// The presented certificate's expiry is read from its PEM file exactly; a
+// file without a certificate is refused.
+func TestCertificateNotAfterReadsThePresentedCertificate(t *testing.T) {
+	dir := t.TempDir()
+	cert, key := filepath.Join(dir, "server.pem"), filepath.Join(dir, "server.key")
+	notAfter := time.Now().Add(72 * time.Hour).UTC().Truncate(time.Second)
+	if err := DevCertificateValid(cert, key, time.Now().Add(-time.Minute), notAfter); err != nil {
+		t.Fatal(err)
+	}
+	got, err := CertificateNotAfter(cert)
+	if err != nil || !got.Equal(notAfter) {
+		t.Fatalf("not after %v, want %v: %v", got, notAfter, err)
+	}
+	if _, err = CertificateNotAfter(key); err == nil {
+		t.Fatal("a key file was read as a certificate")
+	}
+}

@@ -2,7 +2,11 @@ package crypto
 
 import (
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
+	"io"
+	"os"
+	"time"
 )
 
 // A partner's TLS identity can be refused for reasons an operator fixes in
@@ -45,4 +49,33 @@ func peerRefusal(err error) error {
 // certificate refusals.
 func PeerRefusal(err error) bool {
 	return errors.Is(err, ErrPeerCertificateExpired) || errors.Is(err, ErrPeerCertificateUntrusted) || errors.Is(err, ErrPeerCertificateNameMismatch)
+}
+
+// CertificateNotAfter reads the first certificate in a PEM file (at most
+// 1 MiB) and returns when it stops being valid. The serve command reports it
+// so an alarm can warn before the HTTPS certificate partners see expires.
+func CertificateNotAfter(path string) (time.Time, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return time.Time{}, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, 1<<20))
+	if err != nil {
+		return time.Time{}, err
+	}
+	for {
+		var block *pem.Block
+		block, data = pem.Decode(data)
+		if block == nil {
+			return time.Time{}, errors.New("no certificate in the file")
+		}
+		if block.Type == "CERTIFICATE" {
+			cert, err := x509.ParseCertificate(block.Bytes)
+			if err != nil {
+				return time.Time{}, err
+			}
+			return cert.NotAfter.UTC(), nil
+		}
+	}
 }

@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F791](docs/qualification/evidence/F791-server-certificate-expiry.json)
+reports when the HTTPS certificate serve presents expires, so an alarm warns
+before partners' clients start refusing it.
+
 [F790](docs/qualification/evidence/F790-custody-free-space-gauges.json)
 reports the custody filesystem's free and total bytes on the installation
 metrics, so an alarm can warn before uploads are refused for a full disk.

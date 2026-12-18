@@ -43,6 +43,7 @@ type Server struct {
 	readySlot              chan struct{}
 	metrics                *metrics.Registry
 	metricsDigest          string
+	certificateNotAfter    time.Time
 	metricsSlot            chan struct{}
 	lastReady              atomic.Int32
 	log                    *slog.Logger
@@ -69,6 +70,9 @@ type Options struct {
 	// MetricsTokenDigest is the SHA-256 hex of the scrape bearer token. Empty
 	// leaves GET /metrics disabled (404).
 	MetricsTokenDigest string
+	// CertificateNotAfter is when the HTTPS certificate this server presents
+	// stops being valid. Zero omits its metrics gauge.
+	CertificateNotAfter time.Time
 	// Logger receives one structured line per request. Nil discards them.
 	Logger *slog.Logger
 	// Spans, when set, receives one finished span per admitted request.
@@ -120,7 +124,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 		return nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
 	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
-		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4), uploadSlots: make(chan struct{}, uploadBodySlots), downloadSlots: make(chan struct{}, downloadRangeSlots), lanes: map[string]int{}, oidc: o.OIDC, oidcExchange: o.OIDCExchange, exchangeSlots: make(chan struct{}, 4), ldap: o.LDAP, radius: o.RADIUS, saml: o.SAML}
+		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, certificateNotAfter: o.CertificateNotAfter, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4), uploadSlots: make(chan struct{}, uploadBodySlots), downloadSlots: make(chan struct{}, downloadRangeSlots), lanes: map[string]int{}, oidc: o.OIDC, oidcExchange: o.OIDCExchange, exchangeSlots: make(chan struct{}, 4), ldap: o.LDAP, radius: o.RADIUS, saml: o.SAML}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}

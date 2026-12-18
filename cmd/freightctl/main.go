@@ -977,6 +977,11 @@ func run(args []string) error {
 					return err
 				}
 			}
+			// Report the presented certificate's expiry on /metrics; an
+			// unreadable certificate is left to ServeTLS to refuse.
+			if notAfter, certErr := secure.CertificateNotAfter(*cert); certErr == nil {
+				options.CertificateNotAfter = notAfter
+			}
 			handler = api.NewWithOptions(service, audits, options)
 		}
 		if err != nil {
