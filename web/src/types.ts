@@ -220,6 +220,9 @@ export class ApiError extends Error {
   constructor(
     public readonly code: string,
     public readonly status: number,
+    // A server's plain-text explanation of a refusal, when it gives one
+    // (bounded, no control characters; shown as text, never as markup).
+    public readonly detail = "",
   ) {
     super(code);
   }

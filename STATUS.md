@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F808](docs/qualification/evidence/F808-config-browser.json)
+puts the partner configuration plan and apply in the browser: the plan is
+shown as a table and only that exact plan is applied.
+
 [F807](docs/qualification/evidence/F807-file-manager.json)
 lets the browser make folders and rename, move and delete one or several
 files and folders, each bound to the revision the list showed.

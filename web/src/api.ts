@@ -27,6 +27,7 @@ import { asMFAEnrollment, asMFAResult, asMFAStatus, validMFACode, type MFAEnroll
 import { asForm, asFormIssue, asFormList, asFormResult, asFormSubmissionPage, asFormSubmissionResult, asFormWorkflowChoice, asPublicForm, asSubmission, asSubmissionReceipt, maxBrowserFormBytes, validFormFileName, validFormInput, type Form, type FormFragment, type FormInput, type FormIssue, type FormResult, type FormSubmissionPage, type FormSubmissionResult, type FormWorkflowChoice, type PublicForm, type Submission, type SubmissionReceipt } from "./form-types";
 import { asDelegationList, asDelegationResult, asGuest, asGuestCredential, asGuestIssue, asGuestOverview, asGuestResult, validDelegationInput, validGuestInput, type GuestCredential, type GuestDelegation, type GuestDelegationInput, type GuestInput, type GuestIssue, type GuestOverview, type InvitationFragment } from "./guest-types";
 import type { PathCommandInput } from "./file-manager-plan";
+import { asConfigApplied, asConfigPlan, type ConfigApplied, type ConfigPlan } from "./partner-config-types";
 import { asAccountTemplateList, asAccountTemplateResult, asTemplateAccount, validTemplateInput, type AccountTemplate, type AccountTemplateInput, type TemplateAccount } from "./account-template-types";
 import { asBranding, asPublicBranding, validBrandingInput, type Branding, type BrandingInput, type PublicBranding } from "./branding-types";
 import {
@@ -860,7 +861,16 @@ export class Api {
           /^[a-z_]{1,80}$/.test(value.error)
             ? value.error
             : "operation_unavailable";
-        throw new ApiError(code, response.status);
+        const detail =
+          typeof value === "object" &&
+          value !== null &&
+          "detail" in value &&
+          typeof value.detail === "string" &&
+          value.detail.length <= 600 &&
+          !/[\u0000-\u001f\u007f-\u009f]/.test(value.detail)
+            ? value.detail
+            : "";
+        throw new ApiError(code, response.status, detail);
       }
       return decode(value);
     } catch (error) {
@@ -954,6 +964,21 @@ export class Api {
       `${this.prefix}/uploads/${id}`,
       signal ? { signal } : {},
       (value) => asUpload(value, { id }),
+    );
+  }
+  // Declarative partner configuration: the file text is sent as written and
+  // decoded strictly by the server; apply names the plan digest reviewed.
+  planConfiguration(configuration: string): Promise<ConfigPlan> {
+    if (new TextEncoder().encode(configuration).length > 256 << 10) throw new ApiError("invalid_partner_configuration", 400, "The file is larger than 256 KiB.");
+    return this.request(`${this.prefix}/configuration/plan`, { method: "POST", headers: { "Content-Type": "application/json" }, body: configuration }, asConfigPlan);
+  }
+  applyConfiguration(configuration: string, reviewed: string): Promise<ConfigApplied> {
+    if (!/^[0-9a-f]{64}$/.test(reviewed)) throw new ApiError("invalid_partner_configuration", 400);
+    return this.request(
+      `${this.prefix}/configuration/apply`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: `{"configuration":${configuration},"plan_sha256":"${reviewed}"}` },
+      (v) => asConfigApplied(v, reviewed),
+      60000,
     );
   }
   // One namespace command (mkdir, rename, remove or rmdir) under its own

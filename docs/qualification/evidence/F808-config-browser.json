@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F808",
+  "observed_at": "2026-12-18",
+  "base_candidate": "dba0573",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 16 'make configuration understandable ... in one reviewable plan' (O-REST): the F806 declarative partner configuration in the browser, for account managers.",
+  "first_failures": [
+    "F806's plan and apply existed only in the CLI and over HTTPS; a manager in the browser could not review a configuration file's plan.",
+    "Browser refusals kept only the error code, so a refused configuration could not say which folder or setting was wrong; ApiError now carries a bounded plain-text detail when the server gives one."
+  ],
+  "contract": "Accounts > Partner configuration takes a pasted or chosen file (at most 256 KiB), sends it unchanged to configuration/plan and shows every declared resource with its change, the revision it has now, and from/to as compact JSON. Apply these N changes sends the file with exactly the shown plan's digest. Editing the file discards the plan, and the page never re-plans by itself. Refusals show the server's detail; plan_changed says nothing was applied and asks for a new plan. Plan and apply responses are decoded exactly, and an apply result must answer the reviewed digest.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16; the real HTTPS API serving the embedded UI; sandboxed Brave 159.0.8154.107 through Playwright; Node v26.0.0. No inference.",
+    "browser": "TestPartnerConfigurationNativeBrowserPlansRefusesStaleAndApplies PASS. A file with mode 0778 is refused with the server's reason. A good file plans four creations. A second browser session of the same account then makes /config-demo through New folder, and applying the open plan is refused as changed with nothing applied. A new plan has three changes and one folder unchanged; applying it reports three changes done, and the next plan finds the partner matching. Two axe checks, no external requests. PostgreSQL agrees on /config-demo 0750, /config-demo/inbox 0770, the template at revision 1 and the branding at revision 1.",
+    "unit": "web/tests/partner-config.test.mjs: plans are decoded exactly (schema, digests, actions, and a pending count that must equal the non-unchanged changes); an apply result must answer the reviewed digest and name applied or replayed.",
+    "red": "With the page silently planning again and applying the fresh digest, the stale plan was applied and the walk failed at the stale phase; restored.",
+    "affected": "The file manager, account template, account import, partner branding, batch upload, J04 and guest sign-up browser walks pass; 375 frontend tests pass, typecheck is clean and the bundle verifies.",
+    "log": {
+      "sha256": "71a2cb0e10c3739a8ad9cfe559bed952919166e7ad07a8f097772653aa73b1a4",
+      "bytes": 4001
+    }
+  },
+  "limits": "The page shows from/to as JSON text, not a visual diff, and keeps no history of applied plans beyond the ordinary event journal. Native Linux and Windows browser runs are owed."
+}

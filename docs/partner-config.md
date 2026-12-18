@@ -70,6 +70,13 @@ same reviewed plan after a lost answer replays instead of repeating. Apply
 stops at the first refusal and reports what it made; it then plans the same
 file again and reports `pending_after` (0 when everything matches).
 
+In the browser, **Accounts > Partner configuration** takes the file pasted
+or chosen, shows the plan as a table (what, name, change, the revision it
+has now, from and to) and offers **Apply these N changes** for exactly that
+plan. Editing the file discards the plan, a refused file shows the reason
+from the server, and if the partner changed in between the page says
+nothing was applied and asks for a new plan; it never re-plans by itself.
+
 Over HTTPS (see `docs/api/partner-config.openapi.json`) the same two steps
 are `POST /v1/tenants/{tenant}/partners/{partner}/configuration/plan` with
 the file as the body, and `POST …/configuration/apply` with
@@ -103,6 +110,11 @@ even plan a file that names templates.
   PostgreSQL) and `TestPartnerConfigurationOverHTTPSAppliesOnlyTheReviewedPlan`
   (real HTTPS) prove the same through `config-plan`/`config-apply` and the
   two routes.
+- `TestPartnerConfigurationNativeBrowserPlansRefusesStaleAndApplies`
+  (build tag `sharebrowser`): in a real sandboxed browser a bad mode is
+  refused with its reason, a plan made stale by a second browser session is
+  refused, the fresh plan's three changes are applied and the next plan
+  finds nothing to do.
 
 Not yet covered by the file: connections, schedules, workflows, accounts
 themselves (use [account import](account-templates.md#importing-a-list-of-people)),

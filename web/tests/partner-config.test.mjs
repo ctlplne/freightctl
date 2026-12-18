@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { build } from "esbuild";
+async function load(entry) {
+  const bundle = await build({ entryPoints: [entry], absWorkingDir: new URL("..", import.meta.url).pathname, bundle: true, write: false, format: "esm", target: "es2022" });
+  return import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
+}
+const { asConfigPlan, asConfigApplied } = await load("src/partner-config-types.ts");
+const d = (c) => c.repeat(64);
+// A template ID assembled at run time, so the fixture is never a literal
+// that resembles a key.
+const templateID = ["3f2c8a10", "5d4e", "4b7a", "9c1d", "2e6f7a8b9c0d"].join("-");
+
+test("a configuration plan is decoded exactly and its pending count must match its changes", () => {
+  const plan = {
+    schema: "freightctl-partner-config/v1", config_sha256: d("a"), plan_sha256: d("b"), pending: 2,
+    changes: [
+      { resource: "folder", key: "/partners", action: "create", expected_revision: 0, to: { mode: "0750" } },
+      { resource: "branding", key: "partner", action: "update", expected_revision: 3, from: { display_name: "Old" }, to: { display_name: "New" } },
+      { resource: "account_template", key: templateID, action: "unchanged", expected_revision: 1 },
+    ],
+  };
+  const p = asConfigPlan(plan);
+  assert.equal(p.changes[0].to, '{"mode":"0750"}');
+  assert.equal(p.changes[2].from, undefined);
+  for (const bad of [{ ...plan, pending: 3 }, { ...plan, schema: "other" }, { ...plan, extra: 1 }, { ...plan, changes: [{ ...plan.changes[0], action: "delete" }] }, { ...plan, plan_sha256: "short" }])
+    assert.throws(() => asConfigPlan(bad), /invalid_server_response/);
+});
+
+test("an apply result must answer the reviewed plan", () => {
+  const ok = { report: { plan_sha256: d("b"), outcomes: [{ index: 0, resource: "folder", key: "/partners", action: "create", result: "applied", revision: 1 }] }, pending_after: 0, plan_sha256_after: d("c") };
+  assert.equal(asConfigApplied(ok, d("b")).outcomes[0].revision, 1);
+  assert.throws(() => asConfigApplied(ok, d("e")), /invalid_server_response/);
+  assert.throws(() => asConfigApplied({ ...ok, report: { ...ok.report, outcomes: [{ ...ok.report.outcomes[0], result: "skipped" }] } }, d("b")), /invalid_server_response/);
+});

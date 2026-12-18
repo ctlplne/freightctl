@@ -35,6 +35,7 @@ import { parseInvitationFragment } from "./guest-types";
 import { BatchUpload } from "./batch-upload";
 import { FileSearch } from "./file-search";
 import { NewFolder, SelectionActions } from "./file-manager";
+import { PartnerConfiguration } from "./partner-config";
 import { BrandingSettings, PartnerBrand, brandingMessages } from "./branding";
 import { AccountTemplates, templateMessages } from "./account-templates";
 import { applyAccent, parseSignInFragment, type Branding, type SignInFragment } from "./branding-types";
@@ -1648,6 +1649,17 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                   setBrand(b);
                   applyAccent(b.accent);
                 }}
+              />
+            )}
+            {tab === "accounts" && session && (
+              <PartnerConfiguration
+                api={api}
+                onError={reportError}
+                onNotice={(message) => {
+                  setError("");
+                  setNotice(message);
+                }}
+                onApplied={() => setRefresh((v) => v + 1)}
               />
             )}
             {tab === "agents" &&
