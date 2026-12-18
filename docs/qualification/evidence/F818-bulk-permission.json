@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F818",
+  "observed_at": "2026-12-18",
+  "base_candidate": "695516a",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 9 partner administration over many delegated accounts (H-TEMP, A-ROLE): adding or removing one permission for several accounts at once, beside bulk expiry and revocation.",
+  "first_failures": [
+    "Changing what a team of accounts may do (for example letting all of a partner's people upload) meant opening and saving each account in turn.",
+    "The first walk found that every account succeeding clears the selection and with it the per-account results, so an account left unchanged because it was already in the asked-for state was not visible; the summary now counts those."
+  ],
+  "contract": "Change a permission\u2026 on the selected accounts adds or removes one permission chosen from the signed-in account's own permissions. Each account gets an ordinary account update naming the revision the list showed, under its own key, with its label, folder, expiry and other permissions unchanged. The server still refuses a grant beyond the manager's own, an account holding a permission the manager lacks, and the manager's own account (which cannot be selected). An account already in the asked-for state gets no command, so its revision does not move, and the summary counts it ('2 of 2 done (1 already so)'). The results table is labelled by action, and refusal wording names what the signed-in account may not do.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16; the real HTTPS API serving the embedded bundle; sandboxed Brave 159.0.8154.107; Node v26.0.0. No inference.",
+    "browser": "TestBulkRevokeNativeBrowserRevokesOnlyTheChosenAccounts now also adds write to Staying and Leaving One (Permission: 2 of 2 done), waits for Staying's new revision, then removes write from Staying and Leaving Two, which never had it (2 of 2 done (1 already so)). An axe check passes with the permission form open. The database then shows Staying with list,read at revision 4 (create, expiry, add, remove), Leaving One with list,read,write at revision 3 (create, add, revoke) and Leaving Two with list,read at revision 2 (create, revoke: no update for the unchanged account).",
+    "affected": "The template and import walks pass. 381 frontend tests pass, typecheck is clean and the bundle verifies.",
+    "red": "With accounts already in the asked-for state updated anyway, the summary lost '(1 already so)' and the walk failed; restored.",
+    "log": {
+      "sha256": "3646c1d24fbd656e8f041f006db079ddacc1c6c98424ae5c96d63bd6a90d9966",
+      "bytes": 1797
+    }
+  },
+  "limits": "Browser only (the CLI and HTTPS change one account per command, which scripts can repeat). One permission per action. Accounts are changed one after another, not atomically: a refusal or interruption leaves the others as reported, and repeating the action replays unconfirmed commands under their keys. Native Linux and Windows browser runs are owed."
+}

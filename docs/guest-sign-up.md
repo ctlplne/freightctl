@@ -201,6 +201,11 @@ be deleted.
 - `TestGuestRegistrationOverHTTPSWithStockCurl` has stock `curl` view a
   form, ask, check status, redeem claim plus passcode and upload with the new
   credential, and see a declined request and a closed form refused.
+- `TestSignupProofBindsTheFormWindowKeyAndContents` and the browser's
+  `guest-registration.test.mjs` hash one shared vector identically and check
+  that a proof stops working for other contents, another key or form, or a
+  window more than one step away; the HTTPS test refuses an unproven request
+  and a borrowed proof.
 - `TestGuestRegistrationCLIPublishesApprovesDeclinesAndKeepsSecretsOffStdout`
   runs the CLI against PostgreSQL.
 - The `sharebrowser` build tag runs

@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F818](docs/qualification/evidence/F818-bulk-permission.json)
+lets managers add or remove one permission for several accounts at once.
+
 [F817](docs/qualification/evidence/F817-account-search.json)
 lets managers find accounts by label or ID in the browser, HTTPS and the CLI.
 

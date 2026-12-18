@@ -235,6 +235,7 @@ export function Accounts({
         <BulkRevoke
           api={api}
           selected={[...picked.values()]}
+          grantable={session.identity.permissions}
           onClear={() => setPicked(new Map())}
           onDone={() => setReload((v) => v + 1)}
           onNotice={setNotice}

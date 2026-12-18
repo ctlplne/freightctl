@@ -21,7 +21,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, own_unselectable: false, searched: false, expiry_set: false, revoked: 0, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, own_unselectable: false, searched: false, expiry_set: false, permission_changed: false, revoked: 0, accessibility: 0, external_requests: 0 };
 
 let browser;
 try {
@@ -80,6 +80,37 @@ try {
   await expiry.getByRole("button", { name: "Set expiry for 1 account" }).click();
   await page.getByText("Expiry: 1 of 1 done.").waitFor();
   summary.expiry_set = true;
+
+  summary.phase = "permission";
+  // The list shows each account's revision; wait for a change to show
+  // before selecting that account again, so the command names it.
+  const revisionOf = (label) => table.locator("tr", { has: page.getByLabel(`Select ${label}`, { exact: true }) }).locator("td").nth(3);
+  await revisionOf("Staying").filter({ hasText: /^2$/ }).waitFor();
+  await table.getByLabel("Select Staying", { exact: true }).check();
+  await table.getByLabel("Select Leaving One", { exact: true }).check();
+  const pair = page.getByRole("region", { name: "Selected accounts" });
+  await pair.getByRole("button", { name: "Change a permission…" }).click();
+  const grant = pair.getByRole("form", { name: "Change a permission for 2 accounts" });
+  await grant.getByRole("combobox").selectOption("write");
+  await page.evaluate(axe.source);
+  const g = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => v.id));
+  assert.deepEqual(g, [], "bulk permission accessibility");
+  summary.accessibility++;
+  await grant.getByRole("button", { name: "Add for 2 accounts" }).click();
+  await page.getByText("Permission: 2 of 2 done.").waitFor();
+  await revisionOf("Staying").filter({ hasText: /^3$/ }).waitFor();
+  // Removing write from Staying and Leaving Two: Leaving Two never had it,
+  // so it is counted as already so and gets no new revision.
+  await table.getByLabel("Select Staying", { exact: true }).check();
+  await table.getByLabel("Select Leaving Two", { exact: true }).check();
+  await pair.getByRole("button", { name: "Change a permission…" }).click();
+  await grant.getByRole("radio", { name: "Remove the permission" }).check();
+  await grant.getByRole("combobox").selectOption("write");
+  await grant.getByRole("button", { name: "Remove for 2 accounts" }).click();
+  await page.getByText("Permission: 2 of 2 done (1 already so).").waitFor();
+  await revisionOf("Staying").filter({ hasText: /^4$/ }).waitFor();
+  assert.equal(await revisionOf("Leaving Two").innerText(), "1");
+  summary.permission_changed = true;
 
   summary.phase = "revoke";
   await table.getByLabel("Select Leaving One", { exact: true }).check();

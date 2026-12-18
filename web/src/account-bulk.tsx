@@ -5,31 +5,48 @@ import { operationKey } from "./crypto";
 
 const refusalWords: Record<string, string> = {
   revision_conflict: "it changed since this list was shown; refresh and try again",
-  permission_denied: "this account may not revoke it",
+  permission_denied: "your account may not change it (it may hold a permission yours does not)",
   not_found: "it no longer exists",
 };
 
 // Revoke several accounts at once, as when a partner offboards its people,
-// or give them one expiry date, as when a partner's contract is renewed.
-// Each is an ordinary account command naming the revision the list showed,
-// under its own key (reused only for a retry of the same command); a
-// refusal names that account and the others continue.
-export function BulkRevoke({ api, selected, onClear, onDone, onNotice }: { api: Api; selected: Account[]; onClear: () => void; onDone: () => void; onNotice: (m: string) => void }) {
+// give them one expiry date, as when a partner's contract is renewed, or
+// add or remove one permission for all of them, as when a team starts or
+// stops uploading. Each is an ordinary account command naming the revision
+// the list showed, under its own key (reused only for a retry of the same
+// command); a refusal names that account and the others continue. An
+// account already in the state asked for is reported and left untouched,
+// so it gets no new revision.
+export function BulkRevoke({ api, selected, grantable, onClear, onDone, onNotice }: { api: Api; selected: Account[]; grantable: string[]; onClear: () => void; onDone: () => void; onNotice: (m: string) => void }) {
   const [confirming, setConfirming] = useState(false),
     [expiring, setExpiring] = useState(false),
     [date, setDate] = useState(""),
     [never, setNever] = useState(false),
+    [granting, setGranting] = useState(false),
+    [permission, setPermission] = useState(""),
+    [adding, setAdding] = useState(true),
     [results, setResults] = useState<{ name: string; text: string }[]>([]),
+    [shown, setShown] = useState(""),
     [busy, setBusy] = useState(false);
   const keys = useRef(new Map<string, string>());
   const count = `${selected.length} ${selected.length === 1 ? "account" : "accounts"}`;
   // The expiry chosen, as the end of that day in UTC, or null for none.
   const expiry = never ? null : /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T23:59:59Z` : undefined;
-  async function run(verb: string, build: (a: Account) => AccountCommand, expected: (a: Account) => boolean, okText: string) {
+  async function run(verb: string, build: (a: Account) => AccountCommand, expected: (a: Account) => boolean, okText: string, already?: (a: Account) => string | undefined) {
     setBusy(true);
+    setShown(verb);
     const out: { name: string; text: string }[] = [];
-    let done = 0;
+    let done = 0,
+      unchanged = 0;
     for (const a of selected) {
+      const same = already?.(a);
+      if (same !== undefined) {
+        done++;
+        unchanged++;
+        out.push({ name: a.label || a.id, text: same });
+        setResults([...out]);
+        continue;
+      }
       const command = build(a);
       const meaning = JSON.stringify(command);
       const key = keys.current.get(meaning) ?? operationKey();
@@ -55,7 +72,8 @@ export function BulkRevoke({ api, selected, onClear, onDone, onNotice }: { api: 
     setBusy(false);
     setConfirming(false);
     setExpiring(false);
-    onNotice(`${verb}: ${done} of ${selected.length} done${done < selected.length ? `, ${selected.length - done} not changed` : ""}.`);
+    setGranting(false);
+    onNotice(`${verb}: ${done} of ${selected.length} done${unchanged > 0 ? ` (${unchanged} already so)` : ""}${done < selected.length ? `, ${selected.length - done} not changed` : ""}.`);
     if (done > 0) onDone();
     if (done === selected.length) onClear();
   }
@@ -63,8 +81,9 @@ export function BulkRevoke({ api, selected, onClear, onDone, onNotice }: { api: 
     <section aria-label="Selected accounts" className="selection-actions">
       <p role="status">{count} selected.</p>
       <div className="actions">
-        <button type="button" disabled={busy} onClick={() => { setExpiring(true); setConfirming(false); setResults([]); }}>Set expiry…</button>
-        <button type="button" className="secondary" disabled={busy} onClick={() => { setConfirming(true); setExpiring(false); setResults([]); }}>Revoke…</button>
+        <button type="button" disabled={busy} onClick={() => { setGranting(true); setExpiring(false); setConfirming(false); setResults([]); }}>Change a permission…</button>
+        <button type="button" disabled={busy} onClick={() => { setExpiring(true); setGranting(false); setConfirming(false); setResults([]); }}>Set expiry…</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => { setConfirming(true); setExpiring(false); setGranting(false); setResults([]); }}>Revoke…</button>
         <button type="button" className="quiet" disabled={busy} onClick={() => { setConfirming(false); setResults([]); onClear(); }}>Clear selection</button>
       </div>
       {confirming && (
@@ -90,8 +109,33 @@ export function BulkRevoke({ api, selected, onClear, onDone, onNotice }: { api: 
           <button type="button" className="quiet" disabled={busy} onClick={() => setExpiring(false)}>Cancel</button>
         </form>
       )}
+      {granting && (
+        <form aria-label={`Change a permission for ${count}`} onSubmit={(e) => {
+          e.preventDefault();
+          if (!permission) return;
+          // Each account keeps its label, folder, expiry and other
+          // permissions; the server refuses a grant beyond the manager's own.
+          const next = (a: Account) => [...new Set(adding ? [...a.permissions, permission] : a.permissions.filter((p) => p !== permission))].sort();
+          void run("Permission", (a) => ({ operation: "update", account_id: a.id, expected_revision: a.revision, policy: { label: a.label, namespace_root: a.namespace_root, permissions: next(a), expires_at: a.expires_at } }),
+            (r) => r.permissions.includes(permission) === adding, adding ? `Now may ${permission}.` : `No longer may ${permission}.`,
+            (a) => (a.permissions.includes(permission) === adding ? (adding ? `Already may ${permission}.` : `Already may not ${permission}.`) : undefined));
+        }}>
+          <p className="help">Each account keeps its folder, expiry and other permissions. You can grant only permissions your own account holds.</p>
+          <fieldset>
+            <legend>Change</legend>
+            <label className="schedule-checkbox"><input type="radio" name="bulk-permission-change" checked={adding} disabled={busy} onChange={() => setAdding(true)} />Add the permission</label>
+            <label className="schedule-checkbox"><input type="radio" name="bulk-permission-change" checked={!adding} disabled={busy} onChange={() => setAdding(false)} />Remove the permission</label>
+          </fieldset>
+          <label>Permission<select value={permission} disabled={busy} onChange={(e) => setPermission(e.target.value)}>
+            <option value="">Choose a permission</option>
+            {grantable.map((p) => <option key={p} value={p}>{p}</option>)}
+          </select></label>
+          <button type="submit" className="primary" disabled={busy || !permission}>{adding ? "Add" : "Remove"} for {count}</button>
+          <button type="button" className="quiet" disabled={busy} onClick={() => setGranting(false)}>Cancel</button>
+        </form>
+      )}
       {results.length > 0 && (
-        <table aria-label="Revoke results">
+        <table aria-label={`${shown} results`}>
           <thead><tr><th scope="col">Account</th><th scope="col">Result</th></tr></thead>
           <tbody>{results.map((r) => <tr key={r.name}><td>{r.name}</td><td>{r.text}</td></tr>)}</tbody>
         </table>

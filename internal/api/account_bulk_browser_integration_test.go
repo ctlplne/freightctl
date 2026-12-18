@@ -10,6 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -99,12 +101,13 @@ func TestBulkRevokeNativeBrowserRevokesOnlyTheChosenAccounts(t *testing.T) {
 		Own      bool   `json:"own_unselectable"`
 		Expiry   bool   `json:"expiry_set"`
 		Searched bool   `json:"searched"`
+		Granted  bool   `json:"permission_changed"`
 		Revoked  int    `json:"revoked"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Own || !observed.Expiry || !observed.Searched || observed.Revoked != 2 || observed.Axe != 1 || observed.External != 0 {
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Own || !observed.Expiry || !observed.Searched || !observed.Granted || observed.Revoked != 2 || observed.Axe != 2 || observed.External != 0 {
 		t.Fatalf("native bulk revoke proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	tx, err := service.DB.Begin(ctx, scope)
@@ -122,6 +125,22 @@ func TestBulkRevokeNativeBrowserRevokesOnlyTheChosenAccounts(t *testing.T) {
 	if err = tx.Tx.QueryRow(ctx, `SELECT expires_at FROM credentials WHERE actor_id=$1`, ids["Staying"]).Scan(&expires); err != nil || expires.UTC().Format(time.RFC3339) != expiryDate+"T23:59:59Z" {
 		t.Fatalf("the staying account's expiry %s, want the end of %s: %v", expires, expiryDate, err)
 	}
-	t.Logf("sandboxed %s, Node %s: one account was given an expiry and two of three accounts were revoked in one confirmed action and the signed-in manager could not select itself; %d axe check",
+	// Write was added to Staying and Leaving One, then removed from Staying;
+	// Leaving Two, which never had it, got no update (only its revocation).
+	for label, want := range map[string]struct {
+		permissions string
+		revision    int64
+	}{"Staying": {"list,read", 4}, "Leaving One": {"list,read,write", 3}, "Leaving Two": {"list,read", 2}} {
+		var permissions []string
+		var revision int64
+		if err = tx.Tx.QueryRow(ctx, `SELECT permissions, account_revision FROM credentials WHERE actor_id=$1`, ids[label]).Scan(&permissions, &revision); err != nil {
+			t.Fatal(label, err)
+		}
+		slices.Sort(permissions)
+		if strings.Join(permissions, ",") != want.permissions || revision != want.revision {
+			t.Fatalf("%s has %v at revision %d, want %s at %d", label, permissions, revision, want.permissions, want.revision)
+		}
+	}
+	t.Logf("sandboxed %s, Node %s: one account was given an expiry, write was added to two accounts and removed from two (one already without it, left untouched), and two of three accounts were revoked in one confirmed action and the signed-in manager could not select itself; %d axe check",
 		observed.Browser, observed.Node, observed.Axe)
 }

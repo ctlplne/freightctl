@@ -827,7 +827,8 @@
         "docs/qualification/evidence/F814-bulk-revoke.json",
         "docs/qualification/evidence/F815-bulk-expiry.json",
         "docs/qualification/evidence/F816-signup-proof.json",
-        "docs/qualification/evidence/F817-account-search.json"
+        "docs/qualification/evidence/F817-account-search.json",
+        "docs/qualification/evidence/F818-bulk-permission.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -936,7 +937,8 @@
         "F814: the Accounts tab revokes several accounts in one confirmed action, each bound to the revision the list showed, never the signed-in account. Owed: bulk permission and expiry changes, native Linux/Windows browser runs.",
         "F815: the Accounts tab gives several accounts one expiry date (or none) in one action, each an ordinary update with its own policy at its listed revision. Owed: bulk permission changes, native Linux/Windows browser runs.",
         "F816: public guest sign-up requests carry a 16-bit proof of work bound to the form, a ten-minute window and the request itself, checked before any database work (registration_proof_invalid). Still owed from F795: email notice to the inviter, difficulty under load or a CAPTCHA, native Linux/Windows browser runs.",
-        "F817: accounts are found by label substring or ID prefix over HTTPS (q), the CLI (account-list -query) and the browser (Find accounts), with % and _ literal. Owed: an index for very large partners, native Linux/Windows browser runs."
+        "F817: accounts are found by label substring or ID prefix over HTTPS (q), the CLI (account-list -query) and the browser (Find accounts), with % and _ literal. Owed: an index for very large partners, native Linux/Windows browser runs.",
+        "F818: managers add or remove one permission for several selected accounts in the browser; unchanged accounts keep their revision and are counted. Owed: native Linux/Windows browser runs; bulk changes are sequential, not atomic."
       ]
     },
     {
