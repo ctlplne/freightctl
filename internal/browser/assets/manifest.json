@@ -47,7 +47,7 @@
     },
     {
       "path": "web/src/accounts.tsx",
-      "sha256": "101bb290ffc356f5c789e26020ea645bef3ac1f197a8403b77750ef03bc15270"
+      "sha256": "f319d42f8245b5bfbd37c78f0b002c76efb0dc6dad7f90c3f154db23ca5c2b0c"
     },
     {
       "path": "web/src/activity-report-types.ts",
@@ -542,8 +542,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "bfc1ef494ad11549b7765537fa94619de5d27a0e7723a912412f59046b076b36",
-      "size": 1301591
+      "sha256": "db5e1026071354962cf86f4e88057109139625410510ff931188c8aa5685d311",
+      "size": 1302481
     },
     {
       "name": "app.js.LEGAL.txt",

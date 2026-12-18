@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -29,6 +31,17 @@ func TestAccountAPIUsesBrowserCSRFStrictInputAndCurrentPolicy(t *testing.T) {
 	browserRequest(t, server, "POST", prefix+"/accounts/commands", cookie, headers, `{"plaintext_credential":"must-not-be-accepted"}`, 400)
 	browserRequest(t, server, "GET", prefix+"/accounts?limit=101", cookie, nil, "", 400)
 	browserRequest(t, server, "GET", prefix+"/accounts?limit=1", cookie, nil, "", 200)
+	// Account search: a label substring or an account id prefix; a
+	// malformed query is refused by name.
+	_, found := browserRequest(t, server, "GET", prefix+"/accounts?limit=10&q="+url.QueryEscape("api acc"), cookie, nil, "", 200)
+	var page store.AccountPage
+	if json.Unmarshal(found, &page) != nil || len(page.Accounts) != 1 || page.Accounts[0].ID != command.ID {
+		t.Fatal("account search by label", string(found))
+	}
+	if _, found = browserRequest(t, server, "GET", prefix+"/accounts?limit=10&q="+command.ID[:8], cookie, nil, "", 200); json.Unmarshal(found, &page) != nil || len(page.Accounts) != 1 {
+		t.Fatal("account search by id prefix", string(found))
+	}
+	browserRequest(t, server, "GET", prefix+"/accounts?limit=10&q="+strings.Repeat("x", 65), cookie, nil, "", 400)
 	browserRequest(t, server, "GET", prefix+"/accounts/"+command.ID, cookie, nil, "", 200)
 	browserRequest(t, server, "GET", "/v1/tenants/"+secure.NewID()+"/partners/"+scope.Partner+"/accounts", cookie, nil, "", 401)
 }

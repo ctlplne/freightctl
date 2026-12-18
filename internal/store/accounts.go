@@ -172,8 +172,33 @@ func (s *Store) Account(ctx context.Context, scope Scope, id string) (*Account, 
 	return &a, t.Tx.Commit(ctx)
 }
 func (s *Store) Accounts(ctx context.Context, scope Scope, after string, limit int) (*AccountPage, error) {
+	return s.SearchAccounts(ctx, scope, after, limit, "")
+}
+
+// AccountQuery checks an account search: 1 to 64 characters of text after
+// trimming, no control characters. It matches a label containing it (case
+// ignored, % and _ literal) or an account ID starting with it.
+func AccountQuery(q string) (string, error) {
+	q = norm.NFC.String(strings.TrimSpace(q))
+	if q == "" || utf8.RuneCountInString(q) > 64 || strings.IndexFunc(q, unicode.IsControl) >= 0 {
+		return "", ErrAccountInput
+	}
+	return q, nil
+}
+
+// SearchAccounts pages the partner's accounts in ID order, optionally only
+// those an account search matches (see AccountQuery). Account managers only.
+func (s *Store) SearchAccounts(ctx context.Context, scope Scope, after string, limit int, query string) (*AccountPage, error) {
 	if (after != "" && !ValidID(after)) || limit < 1 || limit > 100 {
 		return nil, ErrAccountInput
+	}
+	pattern := ""
+	if query != "" {
+		q, err := AccountQuery(query)
+		if err != nil {
+			return nil, err
+		}
+		pattern = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.ToLower(q))
 	}
 	t, err := s.Begin(ctx, scope)
 	if err != nil {
@@ -187,7 +212,8 @@ func (s *Store) Accounts(ctx context.Context, scope Scope, after string, limit i
 	if err != nil {
 		return nil, err
 	}
-	rows, err := t.Tx.Query(ctx, `SELECT actor_id::text FROM credentials WHERE ($1='' OR actor_id>nullif($1,'')::uuid) ORDER BY actor_id LIMIT $2`, after, limit+1)
+	rows, err := t.Tx.Query(ctx, `SELECT actor_id::text FROM credentials WHERE ($1='' OR actor_id>nullif($1,'')::uuid)
+		AND ($3='' OR lower(account_label) LIKE '%'||$3||'%' ESCAPE '\' OR actor_id::text LIKE $3||'%' ESCAPE '\') ORDER BY actor_id LIMIT $2`, after, limit+1, pattern)
 	if err != nil {
 		return nil, err
 	}

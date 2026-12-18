@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F817](docs/qualification/evidence/F817-account-search.json)
+lets managers find accounts by label or ID in the browser, HTTPS and the CLI.
+
 [F816](docs/qualification/evidence/F816-signup-proof.json)
 makes each public guest sign-up request carry a small proof of work, checked
 before any database work.

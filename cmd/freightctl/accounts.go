@@ -14,7 +14,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
-func runAccounts(ctx context.Context, command, dsn, token, tenant, partner, input, key, id, after, newToken, output string, revision int64, limit int) error {
+func runAccounts(ctx context.Context, command, dsn, token, tenant, partner, input, key, id, after, newToken, output string, revision int64, limit int, query string) error {
 	if command == "account-export" {
 		if err := validatePortableOutput(output); err != nil {
 			return err
@@ -37,7 +37,7 @@ func runAccounts(ctx context.Context, command, dsn, token, tenant, partner, inpu
 	var result any
 	switch command {
 	case "account-list":
-		result, err = db.Accounts(ctx, scope, after, limit)
+		result, err = db.SearchAccounts(ctx, scope, after, limit, query)
 	case "account-status":
 		result, err = db.Account(ctx, scope, id)
 	case "account-export":

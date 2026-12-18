@@ -176,7 +176,7 @@ func run(args []string) error {
 	namespaceRoot := f.String("namespace-root", "/", "canonical directory mounted as this identity's virtual root")
 	namespaceMax := f.Int("namespace-max-entries", 10000, "active virtual entries allowed per partner")
 	readPath := f.String("path", "/", "canonical virtual path for namespace-stat, namespace-list, namespace-search (the folder to search below) or explicit namespace-properties content read")
-	searchQuery := f.String("query", "", "namespace-search: 2 to 100 characters a name must contain, case-insensitively")
+	searchQuery := f.String("query", "", "namespace-search: 2 to 100 characters a name must contain, case-insensitively; account-list: a label substring or an account id prefix")
 	pathAfter := f.String("path-after", "", "last virtual path from the previous namespace page")
 	pathLimit := f.Int("path-limit", 50, "namespace entries per page,1 to100")
 	requestFile := f.String("request-file", defaultRequest, "bounded JSON command or first-run plan reference")
@@ -414,7 +414,7 @@ func run(args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(result)
 	case "account-create", "account-update", "account-rotate", "account-revoke", "account-list", "account-status", "account-export":
-		return runAccounts(ctx, args[0], *dsn, *token, *tenant, *partner, *requestFile, *idempotencyKey, *accountID, *accountAfter, *newAccountToken, *output, *deliveryRevision, *accountLimit)
+		return runAccounts(ctx, args[0], *dsn, *token, *tenant, *partner, *requestFile, *idempotencyKey, *accountID, *accountAfter, *newAccountToken, *output, *deliveryRevision, *accountLimit, *searchQuery)
 	case "scanner-register", "scanner-status", "scanner-revoke":
 		return runScanner(ctx, args[0], *dsn, *token, *tenant, *partner, *requestFile, *idempotencyKey, *scannerID, *deliveryHash, *resourceVersion, *deliveryRevision)
 	case "pgp-key-register", "pgp-key-status", "pgp-key-export", "pgp-key-revoke", "check-signature":

@@ -21,7 +21,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, own_unselectable: false, expiry_set: false, revoked: 0, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, own_unselectable: false, searched: false, expiry_set: false, revoked: 0, accessibility: 0, external_requests: 0 };
 
 let browser;
 try {
@@ -58,6 +58,18 @@ try {
   await table.getByLabel("Select Leaving One", { exact: true }).waitFor();
   assert.equal(await table.getByLabel("Select Bulk manager", { exact: true }).count(), 0, "the signed-in account could be selected for revocation");
   summary.own_unselectable = true;
+
+  summary.phase = "search";
+  const finder = page.getByRole("search", { name: "Find accounts" });
+  await finder.getByLabel("Name or account ID").fill("leaving");
+  await finder.getByRole("button", { name: "Find" }).click();
+  await page.getByText("Accounts matching “leaving”.").waitFor();
+  await table.getByLabel("Select Staying", { exact: true }).waitFor({ state: "detached" });
+  assert.equal(await table.getByLabel("Select Leaving One", { exact: true }).count(), 1);
+  assert.equal(await table.getByLabel("Select Leaving Two", { exact: true }).count(), 1);
+  summary.searched = true;
+  await finder.getByRole("button", { name: "Show all accounts" }).click();
+  await table.getByLabel("Select Staying", { exact: true }).waitFor();
 
   summary.phase = "expiry";
   await table.getByLabel("Select Staying", { exact: true }).check();

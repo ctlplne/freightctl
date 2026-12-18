@@ -98,12 +98,13 @@ func TestBulkRevokeNativeBrowserRevokesOnlyTheChosenAccounts(t *testing.T) {
 		Node     string `json:"node"`
 		Own      bool   `json:"own_unselectable"`
 		Expiry   bool   `json:"expiry_set"`
+		Searched bool   `json:"searched"`
 		Revoked  int    `json:"revoked"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Own || !observed.Expiry || observed.Revoked != 2 || observed.Axe != 1 || observed.External != 0 {
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Own || !observed.Expiry || !observed.Searched || observed.Revoked != 2 || observed.Axe != 1 || observed.External != 0 {
 		t.Fatalf("native bulk revoke proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	tx, err := service.DB.Begin(ctx, scope)

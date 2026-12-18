@@ -31,7 +31,7 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			err = store.ErrAccountInput
 		} else {
-			result, err = s.Service.DB.Accounts(r.Context(), scope, r.URL.Query().Get("after"), limit)
+			result, err = s.Service.DB.SearchAccounts(r.Context(), scope, r.URL.Query().Get("after"), limit, r.URL.Query().Get("q"))
 		}
 	}
 	if err != nil {

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F817",
+  "observed_at": "2026-12-18",
+  "base_candidate": "77600f2",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 16 'search ... large lists' for partner administration (A-ROLE, H-TEMP): finding accounts by label or ID among up to 10,000, instead of paging 50 at a time.",
+  "first_failures": [
+    "The accounts list could only be paged in ID order, 50 at a time, so finding one account of a large partner meant paging through all of them."
+  ],
+  "contract": "GET .../accounts?q= (and account-list -query) keeps the ID-ordered paging but returns only accounts whose label contains the query with case ignored, or whose account ID starts with it. The query is 1 to 64 characters after trimming and NFC, has no control characters, and treats % and _ literally (escaped in the LIKE pattern). A malformed query is refused by name, and readers are refused as for the ordinary list. The browser's Find accounts form shows the matches, the selection resets with the search, and Show all accounts clears it.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16; the real HTTPS API; sandboxed Brave 159.0.8154.107. No inference.",
+    "store": "TestSearchAccountsMatchesLabelsAndIDPrefixesLiterally: 'acme' finds Acme Logistics and ACME Billing. '100%', '%' and '_' each find only the label holding that character. An ID prefix and a query with surrounding spaces work, and a query matching nothing finds nothing. Matches page one at a time. A 65-character, control-character or blank query is refused, and a reader is refused.",
+    "https": "TestAccountAPIUsesBrowserCSRFStrictInputAndCurrentPolicy now also finds the account by a label substring and by an ID prefix through q, and refuses a 65-character query with 400.",
+    "browser": "TestBulkRevokeNativeBrowserRevokesOnlyTheChosenAccounts now searches 'leaving' first: only the two leaving accounts are listed, the staying one is hidden until Show all accounts. The template walk passes.",
+    "red": "With % and _ not escaped, '%' matched every label and the store test failed; restored.",
+    "affected": "381 frontend tests pass, typecheck is clean and the bundle verifies; the CLI and store unit tests pass.",
+    "log": {
+      "sha256": "e16a1117ca650a8a4651ea47edbaf59b0d80433540cf7e6d32fdddbc95286f05",
+      "bytes": 1502
+    }
+  },
+  "limits": "A substring scan without a trigram index, bounded by the 10,000-account admission cap. Case is ignored as PostgreSQL's lower() does for the database collation. Native Linux and Windows browser runs are owed."
+}

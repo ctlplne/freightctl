@@ -30,6 +30,8 @@ export function Accounts({
   const [after, setAfter] = useState(""),
     [reload, setReload] = useState(0),
     [picked, setPicked] = useState<Map<string, Account>>(new Map()),
+    [search, setSearch] = useState(""),
+    [typed, setTyped] = useState(""),
     [target, setTarget] = useState<Account | null>(null);
   const [label, setLabel] = useState(""),
     [root, setRoot] = useState("/"),
@@ -61,7 +63,7 @@ export function Accounts({
     const c = new AbortController();
     api
       .request(
-        `${api.prefix}/accounts?limit=50&after=${after}`,
+        `${api.prefix}/accounts?${new URLSearchParams({ limit: "50", after, ...(search ? { q: search } : {}) })}`,
         { signal: c.signal },
         asAccountPage,
       )
@@ -72,10 +74,10 @@ export function Accounts({
         if (!c.signal.aborted) onError(e);
       });
     return () => c.abort();
-  }, [api, after, reload, refresh]);
+  }, [api, after, reload, refresh, search]);
   // A selection belongs to one page; after a refresh it keeps only accounts
   // still listed and not revoked, with the revisions just read.
-  useEffect(() => setPicked(new Map()), [after]);
+  useEffect(() => setPicked(new Map()), [after, search]);
   useEffect(() => {
     setPicked((prev) => {
       if (prev.size === 0) return prev;
@@ -205,6 +207,30 @@ export function Accounts({
           Next page
         </button>
       </div>
+      <form
+        role="search"
+        aria-label="Find accounts"
+        className="inline-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const q = typed.trim();
+          if (q.length > 64 || /[\u0000-\u001f\u007f-\u009f]/.test(q)) return;
+          setAfter("");
+          setSearch(q);
+        }}
+      >
+        <label>
+          Name or account ID
+          <input value={typed} maxLength={64} spellCheck={false} onChange={(e) => setTyped(e.target.value)} />
+        </label>
+        <button type="submit">Find</button>
+        {search && (
+          <button type="button" className="quiet" onClick={() => { setTyped(""); setSearch(""); setAfter(""); }}>
+            Show all accounts
+          </button>
+        )}
+      </form>
+      {search && <p role="status">{page.accounts.length === 0 ? `No accounts match “${search}”.` : `Accounts matching “${search}”.`}</p>}
       {picked.size > 0 && (
         <BulkRevoke
           api={api}
