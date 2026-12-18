@@ -38,10 +38,10 @@ const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).
 // Share links: a locker key for someone without an account. The creator
 // picks one exact file revision, who it is for, how long and how many
 // downloads; the link and a separate passcode are shown once.
-export function ShareLinks({ api, session, onError, onNotice }: { api: Api; session: Session; onError: (error: unknown) => void; onNotice: (message: string) => void }) {
+export function ShareLinks({ api, session, onError, onNotice, initialFileID, initialFileName }: { api: Api; session: Session; onError: (error: unknown) => void; onNotice: (message: string) => void; initialFileID?: string; initialFileName?: string }) {
   const [list, setList] = useState<Share[]>([]),
-    [fileID, setFileID] = useState(""),
-    [fileName, setFileName] = useState(""),
+    [fileID, setFileID] = useState(initialFileID ?? ""),
+    [fileName, setFileName] = useState(initialFileName ?? ""),
     [recipient, setRecipient] = useState(""),
     [lifetime, setLifetime] = useState(86400),
     [max, setMax] = useState(1),

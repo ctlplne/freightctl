@@ -256,11 +256,17 @@ try {
   const fileID = stat.file_id;
   assert.match(fileID, uuid, "the staff member finds the guest's file");
   summary.file_id = fileID;
-  await staff.getByRole("button", { name: "Share links" }).click();
+  // From the file's own row: browse to the guest's folder and choose
+  // "Share link"; the form opens with that exact file chosen.
+  await staff.getByRole("button", { name: "Files", exact: true }).click();
+  await staff.getByRole("button", { name: "clients folder", exact: true }).click();
+  await staff.getByRole("button", { name: "acme folder", exact: true }).click();
+  const folder = staff.getByRole("table", { name: "Published files in /clients/acme" });
+  await folder.getByRole("button", { name: "Share link " + config.large.name, exact: true }).click();
   const panel = staff.getByRole("region", { name: "Share links" });
   const create = panel.getByRole("form", { name: "Create a share link" });
-  await create.getByLabel("File ID").fill(fileID);
-  await create.getByLabel("Save as").fill(config.large.name);
+  assert.equal(await create.getByLabel("File ID").inputValue(), fileID, "the row chose the guest's exact file");
+  assert.equal(await create.getByLabel("Save as").inputValue(), config.large.name);
   await create.getByLabel("Recipient").fill("Acme receiving desk");
   await create.getByLabel("Expires after").selectOption({ label: "1 day" });
   await create.getByLabel("Downloads allowed").fill("2");

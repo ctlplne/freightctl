@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F784](docs/qualification/evidence/F784-share-from-file-row.json)
+lets a person share a file from its row in Files: the share form opens with
+that exact file chosen instead of asking for a typed file ID.
+
 [F783](docs/qualification/evidence/F783-j04-browser-walk.json)
 walks journey J04 in one browser run: an invited guest's large upload is cut
 and resumed after a reload, the staff member who invited them shares it, a

@@ -263,6 +263,15 @@ function App() {
     : "";
   const initialSendFile =
     sendSource?.context === sendContext ? sendSource.id : "";
+  // A file row's "Share link" opens Share links with that exact file
+  // chosen, for this session only.
+  const [shareSource, setShareSource] = useState<{
+    id: string;
+    name: string;
+    context: string;
+  } | null>(null);
+  const initialShare =
+    shareSource?.context === sendContext ? shareSource : null;
   const [uploads, setUploads] = useState<UploadPage>(emptyUploads),
     [uploadAfter, setUploadAfter] = useState("");
   const [checks, setChecks] = useState<CheckPage>({ checks: [] }),
@@ -306,6 +315,7 @@ function App() {
   const resetWork = () => {
     setTab("files");
     setSendSource(null);
+    setShareSource(null);
     dialog.current?.close();
     setSignature(null);
     active.current?.abort();
@@ -1310,8 +1320,11 @@ function App() {
             )}
             {tab === "shares" && sharesAllowed(session) && (
               <ShareLinks
+                key={sendContext + ":" + (initialShare?.id ?? "")}
                 api={api}
                 session={session}
+                initialFileID={initialShare?.id ?? ""}
+                initialFileName={initialShare?.name ?? ""}
                 onError={reportError}
                 onNotice={(message) => {
                   setError("");
@@ -1680,6 +1693,27 @@ function App() {
                                       }}
                                     >
                                       Send artifact
+                                      <span className="sr-only">
+                                        {" "}
+                                        {name(entry.path)}
+                                      </span>
+                                    </button>
+                                  )}
+                                {entry.kind === "file" &&
+                                  entry.file_id &&
+                                  sharesAllowed(session) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setShareSource({
+                                          id: entry.file_id!,
+                                          name: name(entry.path),
+                                          context: sendContext,
+                                        });
+                                        setTab("shares");
+                                      }}
+                                    >
+                                      Share link
                                       <span className="sr-only">
                                         {" "}
                                         {name(entry.path)}

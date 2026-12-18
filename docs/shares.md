@@ -77,9 +77,12 @@ forwarding, no listing and no authority to run it.
 
 ## In the browser
 
-Sender: open **Share links**, fill in **File ID**, **Save as**,
-**Recipient**, **Expires after** and **Downloads allowed**, and choose
-**Create link**. Copy the link and the passcode at once; they are shown only
+Sender: in **Files**, choose **Share link** on the file's row. **Share
+links** opens with that exact file chosen: **File ID** and **Save as** are
+filled in. Then set **Recipient**, **Expires after** and **Downloads
+allowed**, and choose **Create link**. You can also open **Share links**
+directly and type a file ID. The row action appears only for an account
+with `read` and `deliver`. Copy the link and the passcode at once; they are shown only
 once. Send them by different routes, for example email and a phone call.
 **Details** lists each download attempt; **Recall** ends the link, and any
 download in progress stops.

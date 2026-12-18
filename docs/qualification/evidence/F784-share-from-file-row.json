@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F784",
+  "observed_at": "2026-12-18",
+  "base_candidate": "c9f10a1",
+  "qualification_claim": false,
+  "scope": "H-SHARE usability in J04: a share link is created from the file's own row in the browser instead of a typed file ID.",
+  "first_failures": [
+    "F783 (c9f10a1) had the staff member read the guest file's ID through the API from its own session and type it into the share form: the browser offered no way to share a file from where it is listed.",
+    "The first build of the row action failed typecheck: with exactOptionalPropertyTypes on, an optional prop cannot receive undefined, so the files view now passes empty strings when no file is chosen.",
+    "Red: with the previous source rebuilt (no row action), the J04 walk fails at staff-shares (the Share link button for the file is not found)."
+  ],
+  "contract": "For an account with read and deliver, each published file row in Files offers Share link, named with the file for assistive technology. It opens Share links with File ID and Save as filled from that exact row for the current session only: the choice is keyed to the session's tenant, partner, actor, authority revision, root and session, and cleared on reset. The server-side share contract is unchanged: the creator still must hold read and deliver, and the link binds the exact revision.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16; real HTTPS; Brave Browser reporting Chromium 159.0.8154.107, headless with its sandbox on, through Playwright 1.62.1 and Node v26.0.0. No inference.",
+    "journey": "TestJ04InvitedGuestUploadsResumesSharesAndIsRevoked PASS (14.5 s): the staff member opens Files, enters clients then acme, and chooses Share link on the guest's handover.bin. The share form opens with that file's exact ID (equal to the namespace entry's file_id) and its name. The rest of J04 is unchanged: a recipient download, a retrieval recorded, recall, and guest revocation.",
+    "log": {
+      "sha256": "a6d594725bcf8a5e9ba5c9d372ded04667f9ea0e10788db16cb3b18715b455f9",
+      "bytes": 1352
+    },
+    "unit": "npm test 353/353, typecheck clean, Prettier clean for app.tsx, check-built verifies the rebuilt bundle.",
+    "affected": "TestShareNativeBrowserCreatesDownloadsAndRecalls, TestGuestNativeBrowserDelegatesInvitesRedeemsAndRevokes, TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls and TestFormNativeBrowserPublishesSubmitsStartsExportsAndCloses pass with the race detector against the rebuilt bundle."
+  },
+  "limits": "One macOS host with Brave; the native Linux Chrome run is owed in CI. Packages and guest invitations still take typed file and folder IDs. Ranged share downloads are not offered."
+}
