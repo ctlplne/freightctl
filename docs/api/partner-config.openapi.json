@@ -1,0 +1,466 @@
+{
+  "components": {
+    "parameters": {
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal. 401 unauthorized; 403 permission_denied (folders need write or manage_paths; templates need admin and accounts_manage at the partner root; retention and branding need their own manager permissions); 409 plan_changed (the partner changed since the reviewed plan, or a change found a newer revision); 413 when the body is too large."
+      }
+    },
+    "schemas": {
+      "ConfigurationRefusal": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "PartnerConfiguration": {
+        "additionalProperties": false,
+        "properties": {
+          "account_templates": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "home_folders": {
+                  "type": "boolean"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "lifetime_days": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "namespace_root": {
+                  "type": "string"
+                },
+                "permissions": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "retired": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "branding": {
+            "additionalProperties": false,
+            "properties": {
+              "accent": {
+                "type": "string"
+              },
+              "display_name": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "display_name",
+              "accent",
+              "message"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "folders": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "mode"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "retention": {
+            "additionalProperties": false,
+            "properties": {
+              "expire_after_seconds": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "minimum_seconds": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "minimum_seconds",
+              "expire_after_seconds"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "schema": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema"
+        ],
+        "type": "object"
+      },
+      "PartnerConfigurationApplied": {
+        "additionalProperties": false,
+        "properties": {
+          "pending_after": {
+            "type": "integer"
+          },
+          "plan_sha256_after": {
+            "type": "string"
+          },
+          "report": {
+            "additionalProperties": false,
+            "properties": {
+              "outcomes": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "type": "string"
+                    },
+                    "index": {
+                      "type": "integer"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "resource": {
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "index",
+                    "resource",
+                    "key",
+                    "action",
+                    "result"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "plan_sha256": {
+                "type": "string"
+              },
+              "stopped": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "plan_sha256",
+              "outcomes"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "required": [
+          "report",
+          "pending_after",
+          "plan_sha256_after"
+        ],
+        "type": "object"
+      },
+      "PartnerConfigurationApply": {
+        "additionalProperties": false,
+        "properties": {
+          "configuration": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "plan_sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "configuration",
+          "plan_sha256"
+        ],
+        "type": "object"
+      },
+      "PartnerConfigurationPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "type": "string"
+                },
+                "expected_revision": {
+                  "type": "integer"
+                },
+                "from": true,
+                "key": {
+                  "type": "string"
+                },
+                "resource": {
+                  "type": "string"
+                },
+                "to": true
+              },
+              "required": [
+                "resource",
+                "key",
+                "action",
+                "expected_revision"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "config_sha256": {
+            "type": "string"
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "plan_sha256": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "config_sha256",
+          "changes",
+          "pending",
+          "plan_sha256"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. A partner configuration (schema freightctl-partner-config/v1) declares folders with octal modes, account templates (by ID; retired: true retires one), a retention policy and branding (name, accent, message; the logo is kept). Plan compares it with the partner as the calling account sees it and lists every declared resource with create, update, retire or unchanged and the revision it found; plan_sha256 covers the configuration and every change, so a plan read against a different state has a different digest. Apply plans again, refuses with 409 plan_changed unless the digest equals the reviewed plan_sha256, then makes each change through the ordinary guarded services with its expected revision and a request key derived from the plan, stopping at the first refusal. Nothing the configuration does not name is changed or deleted. The CLI equivalents are config-plan and config-apply.",
+    "title": "freightctl declarative partner configuration",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/configuration/apply": {
+      "post": {
+        "operationId": "applyPartnerConfiguration",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerConfigurationApply"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerConfigurationApplied"
+                }
+              }
+            },
+            "description": "The changes made, and the plan of the same configuration afterwards (pending_after is 0 when complete)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationRefusal"
+                }
+              }
+            },
+            "description": "invalid_partner_configuration, with a detail naming the folder, template or setting and the rule it breaks"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Apply exactly the reviewed plan"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/configuration/plan": {
+      "post": {
+        "operationId": "planPartnerConfiguration",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerConfiguration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerConfigurationPlan"
+                }
+              }
+            },
+            "description": "Every declared resource with its change and the revision found; pending counts the changes"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationRefusal"
+                }
+              }
+            },
+            "description": "invalid_partner_configuration, with a detail naming the folder, template or setting and the rule it breaks"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Plan a partner configuration against the current state"
+      }
+    }
+  }
+}

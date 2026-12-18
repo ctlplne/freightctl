@@ -1,0 +1,252 @@
+package partnerconfig
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/ctlplne/freightctl/internal/store"
+)
+
+// fake is a partner in memory that behaves like the guarded services:
+// revisions advance, expected revisions are checked and keys replay.
+type fake struct {
+	entries   map[string]*store.PathEntry
+	templates map[string]*store.AccountTemplate
+	retention *store.RetentionPolicy
+	branding  *store.Branding
+	keys      map[string]bool
+	calls     []string
+	fail      string
+}
+
+func newFake() *fake {
+	return &fake{entries: map[string]*store.PathEntry{}, templates: map[string]*store.AccountTemplate{}, keys: map[string]bool{}}
+}
+
+func (f *fake) Stat(_ context.Context, p string) (*store.PathEntry, error) {
+	if e, ok := f.entries[p]; ok {
+		c := *e
+		return &c, nil
+	}
+	return nil, store.ErrNotFound
+}
+func (f *fake) Templates(context.Context) ([]store.AccountTemplate, error) {
+	var out []store.AccountTemplate
+	for _, t := range f.templates {
+		out = append(out, *t)
+	}
+	return out, nil
+}
+func (f *fake) Retention(context.Context) (*store.RetentionPolicy, error) { return f.retention, nil }
+func (f *fake) Branding(context.Context) (*store.Branding, error) {
+	if f.branding == nil {
+		return nil, store.ErrBrandingNotSet
+	}
+	return f.branding, nil
+}
+func (f *fake) PathCommand(_ context.Context, key string, c store.PathCommand) (*store.PathResult, error) {
+	f.calls = append(f.calls, c.Operation+" "+c.Path+" "+key)
+	if f.fail == "folder" {
+		return nil, store.ErrForbidden
+	}
+	if f.keys[key] {
+		return &store.PathResult{Entry: *f.entries[c.Path], Replayed: true}, nil
+	}
+	f.keys[key] = true
+	switch c.Operation {
+	case "mkdir":
+		if _, ok := f.entries[c.Path]; ok {
+			return nil, store.ErrExists
+		}
+		f.entries[c.Path] = &store.PathEntry{Path: c.Path, Kind: "dir", Mode: *c.Mode, Revision: 1}
+	case "setstat":
+		e := f.entries[c.Path]
+		if c.ExpectedRevision == nil || *c.ExpectedRevision != e.Revision {
+			return nil, store.ErrRevision
+		}
+		e.Mode, e.Revision = *c.Mode, e.Revision+1
+	}
+	return &store.PathResult{Entry: *f.entries[c.Path]}, nil
+}
+func (f *fake) ChangeTemplate(_ context.Context, c store.AccountTemplateCommand) (*store.AccountTemplateResult, error) {
+	f.calls = append(f.calls, c.Operation+" template "+c.ID)
+	cur := f.templates[c.ID]
+	switch {
+	case c.Operation == "create" && cur == nil:
+		f.templates[c.ID] = &store.AccountTemplate{ID: c.ID, Label: c.Template.Label, Root: c.Template.Root, HomeFolders: c.Template.HomeFolders, Permissions: c.Template.Permissions, LifetimeDays: c.Template.LifetimeDays, State: "active", Revision: 1}
+	case cur == nil || cur.Revision != c.ExpectedRevision:
+		return nil, store.ErrRevision
+	case c.Operation == "retire":
+		cur.State, cur.Revision = "retired", cur.Revision+1
+	default:
+		cur.Label, cur.Root, cur.HomeFolders, cur.Permissions, cur.LifetimeDays, cur.Revision = c.Template.Label, c.Template.Root, c.Template.HomeFolders, c.Template.Permissions, c.Template.LifetimeDays, cur.Revision+1
+	}
+	return &store.AccountTemplateResult{Template: *f.templates[c.ID]}, nil
+}
+func (f *fake) SetRetention(_ context.Context, key string, c store.RetentionPolicyCommand) (*store.RetentionResult, error) {
+	f.calls = append(f.calls, "retention "+key)
+	rev := int64(0)
+	if f.retention != nil {
+		rev = f.retention.Revision
+	}
+	if c.ExpectedRevision != rev {
+		return nil, store.ErrRevision
+	}
+	f.retention = &store.RetentionPolicy{Revision: rev + 1, MinimumSeconds: c.MinimumSeconds, ExpireAfterSeconds: c.ExpireAfterSeconds}
+	return &store.RetentionResult{Policy: f.retention}, nil
+}
+func (f *fake) SetBranding(_ context.Context, in store.BrandingInput) (*store.Branding, error) {
+	f.calls = append(f.calls, "branding")
+	if f.fail == "branding" {
+		return nil, store.ErrForbidden
+	}
+	rev := int64(0)
+	if f.branding != nil {
+		rev = f.branding.Revision
+	}
+	if in.ExpectedRevision != rev || !in.KeepLogo {
+		return nil, store.ErrRevision
+	}
+	f.branding = &store.Branding{DisplayName: in.DisplayName, Accent: in.Accent, Message: in.Message, Revision: rev + 1}
+	return f.branding, nil
+}
+
+const example = `{
+  "schema": "freightctl-partner-config/v1",
+  "folders": [{"path": "/partners/eu", "mode": "0770"}, {"path": "/partners", "mode": "750"}],
+  "account_templates": [{"id": "3F2C8A10-5D4E-4B7A-9C1D-2E6F7A8B9C0D", "label": "Supplier", "namespace_root": "/partners", "home_folders": true, "permissions": ["write", "read", "list"], "lifetime_days": 30}],
+  "retention": {"minimum_seconds": 86400, "expire_after_seconds": 2592000},
+  "branding": {"display_name": "Acme Logistics", "accent": "#176249", "message": "Upload manifests here."}
+}`
+
+func TestDecodeRefusesEverythingItCannotApply(t *testing.T) {
+	c, err := Decode([]byte(example))
+	if err != nil || c.Folders[1].Mode != "0750" || c.AccountTemplates[0].ID != "3f2c8a10-5d4e-4b7a-9c1d-2e6f7a8b9c0d" || strings.Join(c.AccountTemplates[0].Permissions, ",") != "list,read,write" {
+		t.Fatal(err, c)
+	}
+	swap := func(old, repl string) string { return strings.Replace(example, old, repl, 1) }
+	for name, raw := range map[string]string{
+		"unknown field":        swap(`"schema"`, `"extra": 1, "schema"`),
+		"other schema":         swap("partner-config/v1", "partner-config/v2"),
+		"text after":           example + " {}",
+		"bad mode":             swap(`"0770"`, `"0780"`),
+		"too wide a mode":      swap(`"0770"`, `"1777"`),
+		"relative path":        swap(`"/partners/eu"`, `"partners/eu"`),
+		"dot segments":         swap(`"/partners/eu"`, `"/partners/../eu"`),
+		"the root":             swap(`"/partners/eu"`, `"/"`),
+		"folder twice":         swap(`"/partners/eu"`, `"/partners"`),
+		"no permissions":       swap(`["write", "read", "list"]`, `[]`),
+		"unknown permission":   swap(`"write", "read"`, `"write", "sudo"`),
+		"retired with fields":  swap(`"lifetime_days": 30}`, `"lifetime_days": 30, "retired": true}`),
+		"expiry under an hour": swap(`"expire_after_seconds": 2592000`, `"expire_after_seconds": 60`),
+		"pale accent":          swap(`"#176249"`, `"#f0f0f0"`),
+		"template id":          swap(`"3F2C8A10-5D4E-4B7A-9C1D-2E6F7A8B9C0D"`, `"supplier"`),
+	} {
+		if _, err := Decode([]byte(raw)); !errors.Is(err, ErrConfig) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	twice := swap(`"lifetime_days": 30}]`, `"lifetime_days": 30}, {"id": "3f2c8a10-5d4e-4b7a-9c1d-2e6f7a8b9c0d", "retired": true}]`)
+	if _, err := Decode([]byte(twice)); !errors.Is(err, ErrConfig) {
+		t.Error("a template named twice", err)
+	}
+}
+
+func TestPlanThenApplyMakesExactlyTheReviewedChangesOnce(t *testing.T) {
+	ctx := context.Background()
+	c, err := Decode([]byte(example))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newFake()
+	p, err := MakePlan(ctx, f, c)
+	if err != nil || p.Pending != 5 || len(p.Changes) != 5 || p.Changes[0].Key != "/partners" || p.Changes[1].Key != "/partners/eu" {
+		t.Fatal("plan", err, p)
+	}
+	again, _ := MakePlan(ctx, f, c)
+	if again.PlanSHA256 != p.PlanSHA256 {
+		t.Fatal("the same state planned twice gave two digests")
+	}
+	if _, err = Apply(ctx, f, f, c, strings.Repeat("0", 64)); !errors.Is(err, ErrPlanChanged) || len(f.calls) != 0 {
+		t.Fatal("an unreviewed plan was applied", err, f.calls)
+	}
+	r, err := Apply(ctx, f, f, c, p.PlanSHA256)
+	if err != nil || len(r.Outcomes) != 5 || r.Stopped != "" {
+		t.Fatal("apply", err, r)
+	}
+	key := regexp.MustCompile(`^config-[0-9a-f]{24}-00[0-4]$`)
+	if !key.MatchString(strings.Fields(f.calls[0])[2]) || f.calls[0] != "mkdir /partners "+"config-"+p.PlanSHA256[:24]+"-000" {
+		t.Fatal("folder keys", f.calls)
+	}
+	if f.entries["/partners"].Mode != 0o750 || f.entries["/partners/eu"].Mode != 0o770 || f.retention.MinimumSeconds != 86400 || f.branding.DisplayName != "Acme Logistics" ||
+		f.templates["3f2c8a10-5d4e-4b7a-9c1d-2e6f7a8b9c0d"].Revision != 1 {
+		t.Fatal("state after apply", f)
+	}
+	done, err := MakePlan(ctx, f, c)
+	if err != nil || done.Pending != 0 || len(done.Changes) != 5 {
+		t.Fatal("a second plan still has changes", err, done)
+	}
+	calls := len(f.calls)
+	if r, err = Apply(ctx, f, f, c, done.PlanSHA256); err != nil || len(r.Outcomes) != 0 || len(f.calls) != calls {
+		t.Fatal("applying a plan with nothing to do changed something", err, r)
+	}
+
+	// Someone changes a folder and the branding outside the file.
+	f.entries["/partners/eu"].Mode, f.entries["/partners/eu"].Revision = 0o700, 7
+	f.branding.Message, f.branding.Revision = "changed by hand", 3
+	if _, err = Apply(ctx, f, f, c, done.PlanSHA256); !errors.Is(err, ErrPlanChanged) {
+		t.Fatal("a stale review was applied", err)
+	}
+	drift, _ := MakePlan(ctx, f, c)
+	if drift.Pending != 2 || drift.Changes[1].Action != "update" || drift.Changes[1].ExpectedRevision != 7 || drift.Changes[3].Action != "update" || drift.Changes[3].ExpectedRevision != 3 {
+		t.Fatal("drift plan", drift)
+	}
+	if _, err = Apply(ctx, f, f, c, drift.PlanSHA256); err != nil || f.entries["/partners/eu"].Mode != 0o770 || f.branding.Message != "Upload manifests here." {
+		t.Fatal("drift apply", err)
+	}
+}
+
+func TestPlanRefusesWhatCannotBeMadeAndStopsAtTheFirstRefusal(t *testing.T) {
+	ctx := context.Background()
+	f := newFake()
+	orphan, _ := Decode([]byte(`{"schema":"freightctl-partner-config/v1","folders":[{"path":"/x/y","mode":"0770"}]}`))
+	if _, err := MakePlan(ctx, f, orphan); !errors.Is(err, ErrConfig) || !strings.Contains(err.Error(), "parent /x") {
+		t.Fatal("a folder without its parent", err)
+	}
+	f.entries["/x"] = &store.PathEntry{Path: "/x", Kind: "file", Revision: 1}
+	if _, err := MakePlan(ctx, f, orphan); !errors.Is(err, ErrConfig) {
+		t.Fatal("a folder below a file", err)
+	}
+	file, _ := Decode([]byte(`{"schema":"freightctl-partner-config/v1","folders":[{"path":"/x","mode":"0770"}]}`))
+	if _, err := MakePlan(ctx, f, file); !errors.Is(err, ErrConfig) || !strings.Contains(err.Error(), "a file is at that path") {
+		t.Fatal("a file where a folder is declared", err)
+	}
+	id := "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b"
+	retire, _ := Decode([]byte(`{"schema":"freightctl-partner-config/v1","account_templates":[{"id":"` + id + `","retired":true}]}`))
+	if _, err := MakePlan(ctx, f, retire); !errors.Is(err, ErrConfig) {
+		t.Fatal("retiring a template that does not exist", err)
+	}
+	f.templates[id] = &store.AccountTemplate{ID: id, Label: "Old", Root: "/", Permissions: []string{"read"}, State: "active", Revision: 4}
+	p, err := MakePlan(ctx, f, retire)
+	if err != nil || p.Changes[0].Action != "retire" || p.Changes[0].ExpectedRevision != 4 {
+		t.Fatal("retire plan", err, p)
+	}
+	if _, err = Apply(ctx, f, f, retire, p.PlanSHA256); err != nil || f.templates[id].State != "retired" {
+		t.Fatal("retire", err)
+	}
+	revive, _ := Decode([]byte(`{"schema":"freightctl-partner-config/v1","account_templates":[{"id":"` + id + `","label":"Old","namespace_root":"/","permissions":["read"]}]}`))
+	if _, err = MakePlan(ctx, f, revive); !errors.Is(err, ErrConfig) || !strings.Contains(err.Error(), "stays retired") {
+		t.Fatal("reviving a retired template", err)
+	}
+	c, _ := Decode([]byte(example))
+	g := newFake()
+	g.fail = "branding"
+	plan, _ := MakePlan(ctx, g, c)
+	r, err := Apply(ctx, g, g, c, plan.PlanSHA256)
+	if !errors.Is(err, store.ErrForbidden) || r == nil || len(r.Outcomes) != 3 || !strings.Contains(r.Stopped, "branding") || len(g.templates) != 0 {
+		t.Fatal("apply did not stop at the first refusal", err, r)
+	}
+}

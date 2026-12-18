@@ -1,0 +1,109 @@
+# Declarative partner configuration
+
+A partner configuration is a floor plan for one partner: the folders it
+should have (with their modes), its account templates, its retention
+policy and its branding, written down in one reviewable file. freightctl
+does not trust the file blindly. **Plan** walks the building and lists every
+change needed to match the floor plan, naming the exact revision of each
+thing it found. **Apply** makes exactly the plan you reviewed, through the
+same guarded services the browser and CLI use, and refuses if anything
+changed since you read the plan.
+
+The file only adds or changes what it names. A folder, template or setting
+it does not mention is left alone, and nothing is ever deleted: retiring a
+template is the only removal, and it must be written down.
+
+## The file
+
+```json
+{
+  "schema": "freightctl-partner-config/v1",
+  "folders": [
+    {"path": "/partners", "mode": "0750"},
+    {"path": "/partners/eu", "mode": "0770"}
+  ],
+  "account_templates": [
+    {"id": "3f2c8a10-5d4e-4b7a-9c1d-2e6f7a8b9c0d", "label": "Supplier",
+     "namespace_root": "/partners", "home_folders": true,
+     "permissions": ["list", "read", "write"], "lifetime_days": 30},
+    {"id": "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b", "retired": true}
+  ],
+  "retention": {"minimum_seconds": 86400, "expire_after_seconds": 2592000},
+  "branding": {"display_name": "Acme Logistics", "accent": "#176249", "message": "Upload manifests here."}
+}
+```
+
+| Part | Rule |
+| --- | --- |
+| `schema` | exactly `freightctl-partner-config/v1`; unknown fields anywhere are refused |
+| `folders` | at most 200; canonical paths below `/`; `mode` in octal (`"0750"`: owner, then every other account of the partner); each named once; a folder's parent must exist or be in the file (parents are made first) |
+| `account_templates` | at most 100, by ID ([account templates](account-templates.md)); `"retired": true` with only the ID retires one; a retired template stays retired, so a new shape needs a new ID |
+| `retention` | the [retention policy](retention.md): minimum 0 to 10 years, expiry at least an hour and at least the minimum |
+| `branding` | name, accent (readable against white text) and message ([branding](branding.md)); the logo is set with `branding-set` and kept |
+
+The whole file is checked before anything is read from the partner, with
+the same rules saving each part would apply.
+
+## Plan, review, apply
+
+```bash
+freightctl config-plan -tenant "$tenant" -partner "$partner" -token-file .private/admin.token -request-file partner.json > plan.json
+```
+
+The plan lists every declared resource with `create`, `update`, `retire` or
+`unchanged`, what it found (`from`), what it will make (`to`) and the
+`expected_revision`, plus `pending` (how many changes) and `plan_sha256`.
+The digest covers the file and every change with its revision, so the same
+file planned against a partner that changed in between gets a different
+digest.
+
+```bash
+freightctl config-apply -tenant "$tenant" -partner "$partner" -token-file .private/admin.token -request-file partner.json -plan-sha256 "$(jq -r .plan_sha256 plan.json)"
+```
+
+Apply plans again and refuses (`plan_changed`) unless the digest is the one
+you reviewed. Then it makes each change in order (folders from the top
+down, then retention, branding and templates) with the revision the plan
+found, so a change made by someone else in the last moment is refused by
+the service itself. Request keys come from the plan digest, so retrying the
+same reviewed plan after a lost answer replays instead of repeating. Apply
+stops at the first refusal and reports what it made; it then plans the same
+file again and reports `pending_after` (0 when everything matches).
+
+Over HTTPS (see `docs/api/partner-config.openapi.json`) the same two steps
+are `POST /v1/tenants/{tenant}/partners/{partner}/configuration/plan` with
+the file as the body, and `POST …/configuration/apply` with
+`{"configuration": <the file>, "plan_sha256": "<reviewed digest>"}`.
+
+## Who may do it
+
+The plan and apply run as the account whose credential you give, with that
+account's own permissions and root: making folders needs `write`, changing
+their modes `manage_paths` (and ownership or `admin`), templates and
+branding an account manager (`admin` and `accounts_manage` at the partner
+root), and the retention policy its manager permissions. A reader cannot
+even plan a file that names templates.
+
+## Refusals
+
+| Code | HTTP | What to do |
+| --- | --- | --- |
+| `invalid_partner_configuration` | 400 | fix the file; `detail` names the folder, template or setting and the rule |
+| `permission_denied` | 403 | use an account with the permissions above |
+| `plan_changed` | 409 | the partner changed since your plan; plan again and review it |
+
+## Evidence and limits
+
+- `internal/partnerconfig` unit tests: strict decoding (15 refusals), plan
+  order and digests, apply refusing an unreviewed digest, making each change
+  once with derived keys, nothing pending afterwards, a stale review after
+  a change by hand, retiring and refusing to revive templates, and stopping
+  at the first refusal.
+- `TestPartnerConfigCLIPlansAndAppliesExactlyTheReviewedChanges` (real
+  PostgreSQL) and `TestPartnerConfigurationOverHTTPSAppliesOnlyTheReviewedPlan`
+  (real HTTPS) prove the same through `config-plan`/`config-apply` and the
+  two routes.
+
+Not yet covered by the file: connections, schedules, workflows, accounts
+themselves (use [account import](account-templates.md#importing-a-list-of-people)),
+logos, and deleting anything. One partner per file.

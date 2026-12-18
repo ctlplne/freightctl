@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F806](docs/qualification/evidence/F806-partner-config.json)
+adds declarative partner configuration: one file declares folders, account
+templates, retention and branding; a plan names every change and the revision
+it found, and apply makes exactly the reviewed plan.
+
 [F805](docs/qualification/evidence/F805-batch-resume.json)
 lets an interrupted batch upload continue: choosing the same files again
 continues each file's saved upload from the server's confirmed byte.

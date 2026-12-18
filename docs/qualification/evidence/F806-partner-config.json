@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F806",
+  "observed_at": "2026-12-18",
+  "base_candidate": "ebf20c6",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 16 'declarative configuration' (O-REST, R006 partner administration): one reviewable file declaring a partner's folders, account templates, retention policy and branding, with a plan that names every change and an apply that makes exactly the reviewed plan, through the CLI and HTTPS.",
+  "first_failures": [
+    "freightctl had no declarative configuration: every folder, template, retention policy and branding change was a separate imperative command with nothing to review as a whole.",
+    "The first decoder checked template IDs before lower-casing them, so an upper-case UUID in a file was refused; IDs are now lower-cased first."
+  ],
+  "contract": "A freightctl-partner-config/v1 file is decoded strictly: known fields only, one JSON value, at most 200 folders with canonical paths and octal modes, at most 100 templates by ID (retired: true with only the ID), retention and branding checked with the rules saving them would use. Plan compares the file with the partner as the calling account sees it. It lists every declared resource as create, update, retire or unchanged, with from, to and the expected revision, plus pending and plan_sha256 over the file digest and every change. Parents must exist or be declared, a file at a folder path is refused, a missing template cannot be retired and a retired one cannot be revived. Apply plans again and refuses plan_changed unless the digest equals the reviewed one. It then makes each change in order through the ordinary guarded services with its expected revision and a key derived from the plan, stops at the first refusal with a partial report, and re-plans to report pending_after. Nothing undeclared is changed or deleted. CLI: config-plan and config-apply. HTTPS: POST .../configuration/plan and .../configuration/apply. Refusals: 400 invalid_partner_configuration with a detail, 403 permission_denied, 409 plan_changed.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16; the real HTTPS API. No inference.",
+    "unit": "internal/partnerconfig: 15 decode refusals plus a template named twice; plan order (parents first) and a stable digest; an unreviewed digest changes nothing; the reviewed plan makes five changes with keys config-<digest>-NNN and leaves nothing pending; a second apply with nothing to do calls nothing; changes made by hand make the old review stale and the new plan updates exactly those at their new revisions; orphan folders, files at folder paths, retiring a missing template and reviving a retired one are refused; apply stops at the first refusal after three changes and makes no template.",
+    "cli": "TestPartnerConfigCLIPlansAndAppliesExactlyTheReviewedChanges PASS on real PostgreSQL. A reader cannot plan and an unreviewed digest makes no folder. The reviewed plan creates /partners 0750, /partners/eu 0770, the template, the retention policy and the branding, with pending_after 0. The same review is refused once applied; after a hand change to /partners/eu the old review is stale, the new plan has one change, and applying it restores 0770 at revision +2. Retiring the template is a reviewed one-change plan, and the original file then fails as a revival.",
+    "https": "TestPartnerConfigurationOverHTTPSAppliesOnlyTheReviewedPlan PASS. A reader gets 403. An orphan folder, a bad mode, another schema and a pale accent each get 400 invalid_partner_configuration with a detail naming the problem. An unreviewed digest gets 409 plan_changed and makes no folder, an unknown apply field gets 400, and a reader's apply gets 403. The reviewed apply makes five changes with pending_after 0. Applying it again gets 409, and the next plan is empty with the reported digest. TestPartnerConfigContractMatchesTypesAndRoutes binds docs/api/partner-config.openapi.json to the routes and types; the route index lists 350 routes and the stranger walk passes.",
+    "red": "With apply not comparing the reviewed digest, the unit test, the HTTPS test (200 instead of 409) and the CLI test all failed; restored.",
+    "affected": "The retention validator now shared with the configuration keeps the custody, HTTPS and MCP retention tests passing; the account template, branding and account import tests pass; internal/store and cmd/freightctl unit tests pass.",
+    "log": {
+      "sha256": "806487d3139af7e26454cf332f884f416e7daadaa12d33a2f08ffcf075489397",
+      "bytes": 2595
+    }
+  },
+  "limits": "Folders, account templates, retention and branding only: not connections, schedules, workflows, accounts or logos. Nothing is deleted. One partner per file. No browser view of plans yet. Native Linux and Windows runs and a licensed comparison are owed."
+}

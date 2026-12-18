@@ -1,0 +1,418 @@
+// Package partnerconfig is declarative configuration for one partner: a
+// file that says which folders (with their modes), account templates,
+// retention policy and branding the partner should have. Think of it as a
+// floor plan. Plan walks the building and lists every change needed to
+// match the floor plan, each naming the exact revision it found; Apply
+// makes exactly that reviewed list through the ordinary guarded services,
+// and refuses if anything changed since the plan was read.
+//
+// The file only adds or changes what it names. A folder, template or
+// setting it does not mention is left alone, and nothing is ever deleted:
+// retiring a template is the only removal, and it must be written down.
+package partnerconfig
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/vpath"
+)
+
+const (
+	Schema       = "freightctl-partner-config/v1"
+	MaxBytes     = 256 << 10
+	MaxFolders   = 200
+	MaxTemplates = 100
+)
+
+var (
+	ErrConfig      = errors.New("invalid partner configuration")
+	ErrPlanChanged = errors.New("the partner changed since this plan was made; plan again and review it")
+)
+
+// Config is the declared state of one partner.
+type Config struct {
+	Schema           string     `json:"schema"`
+	Folders          []Folder   `json:"folders,omitempty"`
+	AccountTemplates []Template `json:"account_templates,omitempty"`
+	Retention        *Retention `json:"retention,omitempty"`
+	Branding         *Branding  `json:"branding,omitempty"`
+}
+
+// Folder is a folder that must exist with this mode (octal, such as
+// "0770": owner, then every other account of the partner).
+type Folder struct {
+	Path string `json:"path"`
+	Mode string `json:"mode"`
+}
+
+// Template is an account template by its ID. Retired: true retires it.
+type Template struct {
+	ID           string   `json:"id"`
+	Label        string   `json:"label,omitempty"`
+	Root         string   `json:"namespace_root,omitempty"`
+	HomeFolders  bool     `json:"home_folders,omitempty"`
+	Permissions  []string `json:"permissions,omitempty"`
+	LifetimeDays *int     `json:"lifetime_days,omitempty"`
+	Retired      bool     `json:"retired,omitempty"`
+}
+
+type Retention struct {
+	MinimumSeconds     int64  `json:"minimum_seconds"`
+	ExpireAfterSeconds *int64 `json:"expire_after_seconds"`
+}
+
+// Branding is the partner's name, accent and message. A logo is set with
+// branding-set; the configuration keeps whatever logo is there.
+type Branding struct {
+	DisplayName string `json:"display_name"`
+	Accent      string `json:"accent"`
+	Message     string `json:"message"`
+}
+
+// Change is one step of a plan. ExpectedRevision is the revision the plan
+// found (0 when creating); Apply sends it, so a resource changed in the
+// meantime is refused instead of overwritten.
+type Change struct {
+	Resource         string `json:"resource"`
+	Key              string `json:"key"`
+	Action           string `json:"action"`
+	ExpectedRevision int64  `json:"expected_revision"`
+	From             any    `json:"from,omitempty"`
+	To               any    `json:"to,omitempty"`
+}
+
+// Plan lists every declared resource, changed or not. PlanSHA256 covers
+// the configuration and every change with its expected revision, so a plan
+// read against a different partner state has a different digest.
+type Plan struct {
+	Schema       string   `json:"schema"`
+	ConfigSHA256 string   `json:"config_sha256"`
+	Changes      []Change `json:"changes"`
+	Pending      int      `json:"pending"`
+	PlanSHA256   string   `json:"plan_sha256"`
+}
+
+// Outcome is what Apply did for one change.
+type Outcome struct {
+	Index    int    `json:"index"`
+	Resource string `json:"resource"`
+	Key      string `json:"key"`
+	Action   string `json:"action"`
+	Result   string `json:"result"`
+	Revision int64  `json:"revision,omitempty"`
+}
+
+type Report struct {
+	PlanSHA256 string    `json:"plan_sha256"`
+	Outcomes   []Outcome `json:"outcomes"`
+	Stopped    string    `json:"stopped,omitempty"`
+}
+
+// State reads the partner as the configuring account sees it.
+type State interface {
+	Stat(ctx context.Context, path string) (*store.PathEntry, error)
+	Templates(ctx context.Context) ([]store.AccountTemplate, error)
+	Retention(ctx context.Context) (*store.RetentionPolicy, error)
+	Branding(ctx context.Context) (*store.Branding, error)
+}
+
+// Effects are the ordinary guarded services Apply uses.
+type Effects interface {
+	PathCommand(ctx context.Context, key string, c store.PathCommand) (*store.PathResult, error)
+	ChangeTemplate(ctx context.Context, c store.AccountTemplateCommand) (*store.AccountTemplateResult, error)
+	SetRetention(ctx context.Context, key string, c store.RetentionPolicyCommand) (*store.RetentionResult, error)
+	SetBranding(ctx context.Context, in store.BrandingInput) (*store.Branding, error)
+}
+
+func problem(format string, args ...any) error {
+	return fmt.Errorf("%w: "+format, append([]any{ErrConfig}, args...)...)
+}
+
+// ParseMode reads an octal folder mode such as "0770".
+func ParseMode(s string) (uint32, bool) {
+	if len(s) < 3 || len(s) > 4 || (len(s) == 4 && s[0] != '0') {
+		return 0, false
+	}
+	m, err := strconv.ParseUint(s, 8, 32)
+	return uint32(m), err == nil && m <= 0o777
+}
+
+func modeText(m uint32) string { return fmt.Sprintf("%04o", m) }
+
+// Decode reads a configuration strictly: one JSON value, known fields
+// only, the v1 schema, canonical folder paths, octal modes, no folder or
+// template named twice, and templates and settings that would be accepted
+// when saved.
+func Decode(raw []byte) (*Config, error) {
+	if len(raw) > MaxBytes {
+		return nil, problem("the file is larger than %d KiB", MaxBytes>>10)
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	var c Config
+	if err := d.Decode(&c); err != nil {
+		return nil, problem("not a partner configuration: %v", err)
+	}
+	if _, err := d.Token(); !errors.Is(err, io.EOF) {
+		return nil, problem("text after the configuration")
+	}
+	if c.Schema != Schema {
+		return nil, problem("schema must be %q", Schema)
+	}
+	if len(c.Folders) > MaxFolders || len(c.AccountTemplates) > MaxTemplates {
+		return nil, problem("at most %d folders and %d templates", MaxFolders, MaxTemplates)
+	}
+	seen := map[string]bool{}
+	for i, f := range c.Folders {
+		p, err := vpath.Canonical(f.Path)
+		if err != nil || p != f.Path || p == "/" || vpath.ControlPath(p) {
+			return nil, problem("folder %d: %q is not a canonical folder below /", i+1, f.Path)
+		}
+		m, ok := ParseMode(f.Mode)
+		if !ok {
+			return nil, problem("folder %s: mode %q is not an octal mode such as \"0770\"", f.Path, f.Mode)
+		}
+		if seen[p] {
+			return nil, problem("folder %s is named twice", p)
+		}
+		seen[p] = true
+		c.Folders[i].Mode = modeText(m)
+	}
+	ids := map[string]bool{}
+	for i, t := range c.AccountTemplates {
+		t.ID = strings.ToLower(t.ID)
+		if !store.ValidID(t.ID) {
+			return nil, problem("template %d: id must be a UUID", i+1)
+		}
+		if ids[t.ID] {
+			return nil, problem("template %s is named twice", t.ID)
+		}
+		ids[t.ID] = true
+		if t.Retired {
+			if t.Label != "" || t.Root != "" || t.HomeFolders || len(t.Permissions) > 0 || t.LifetimeDays != nil {
+				return nil, problem("template %s: a retired template lists only its id and retired", t.ID)
+			}
+		} else {
+			in, err := store.NormalizeTemplateInput(store.AccountTemplateInput{Label: t.Label, Root: t.Root, HomeFolders: t.HomeFolders, Permissions: t.Permissions, LifetimeDays: t.LifetimeDays})
+			if err != nil {
+				return nil, problem("template %s: not a valid template (label 1 to 64 characters, canonical folder, known permissions, lifetime 1 to 3,650 days)", t.ID)
+			}
+			t.Permissions = in.Permissions
+		}
+		c.AccountTemplates[i] = t
+	}
+	if r := c.Retention; r != nil && !store.ValidRetentionCommand(store.RetentionPolicyCommand{MinimumSeconds: r.MinimumSeconds, ExpireAfterSeconds: r.ExpireAfterSeconds}) {
+		return nil, problem("retention: minimum 0 to 10 years; expiry at least one hour and at least the minimum")
+	}
+	if b := c.Branding; b != nil {
+		if err := store.ValidBrandingInput(store.BrandingInput{DisplayName: b.DisplayName, Accent: b.Accent, Message: b.Message, KeepLogo: true}); err != nil {
+			return nil, problem("branding: %v", err)
+		}
+	}
+	return &c, nil
+}
+
+func digest(v any) string {
+	raw, _ := json.Marshal(v)
+	return secure.Digest(raw)
+}
+
+func depth(p string) int { return strings.Count(p, "/") }
+
+// MakePlan compares the configuration with the partner's current state.
+func MakePlan(ctx context.Context, s State, c *Config) (*Plan, error) {
+	p := &Plan{Schema: Schema, ConfigSHA256: digest(c), Changes: []Change{}}
+	add := func(ch Change) {
+		if ch.Action != "unchanged" {
+			p.Pending++
+		}
+		p.Changes = append(p.Changes, ch)
+	}
+	folders := slices.Clone(c.Folders)
+	slices.SortStableFunc(folders, func(a, b Folder) int {
+		if d := depth(a.Path) - depth(b.Path); d != 0 {
+			return d
+		}
+		return strings.Compare(a.Path, b.Path)
+	})
+	planned := map[string]bool{}
+	for _, f := range folders {
+		want, _ := ParseMode(f.Mode)
+		e, err := s.Stat(ctx, f.Path)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			parent := vpath.Parent(f.Path)
+			if parent != "/" && !planned[parent] {
+				pe, perr := s.Stat(ctx, parent)
+				if perr != nil || pe.Kind != "dir" {
+					return nil, problem("folder %s: its parent %s neither exists nor is in the configuration", f.Path, parent)
+				}
+			}
+			add(Change{Resource: "folder", Key: f.Path, Action: "create", To: map[string]string{"mode": modeText(want)}})
+			planned[f.Path] = true
+		case err != nil:
+			return nil, err
+		case e.Kind != "dir":
+			return nil, problem("folder %s: a file is at that path", f.Path)
+		case e.Mode != want:
+			add(Change{Resource: "folder", Key: f.Path, Action: "update", ExpectedRevision: e.Revision, From: map[string]string{"mode": modeText(e.Mode)}, To: map[string]string{"mode": modeText(want)}})
+		default:
+			add(Change{Resource: "folder", Key: f.Path, Action: "unchanged", ExpectedRevision: e.Revision})
+		}
+	}
+	if r := c.Retention; r != nil {
+		cur, err := s.Retention(ctx)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case cur == nil:
+			add(Change{Resource: "retention", Key: "partner", Action: "create", To: r})
+		case cur.MinimumSeconds != r.MinimumSeconds || !sameOptional(cur.ExpireAfterSeconds, r.ExpireAfterSeconds):
+			add(Change{Resource: "retention", Key: "partner", Action: "update", ExpectedRevision: cur.Revision, From: Retention{cur.MinimumSeconds, cur.ExpireAfterSeconds}, To: r})
+		default:
+			add(Change{Resource: "retention", Key: "partner", Action: "unchanged", ExpectedRevision: cur.Revision})
+		}
+	}
+	if b := c.Branding; b != nil {
+		cur, err := s.Branding(ctx)
+		if err != nil && !errors.Is(err, store.ErrBrandingNotSet) {
+			return nil, err
+		}
+		switch {
+		case cur == nil:
+			add(Change{Resource: "branding", Key: "partner", Action: "create", To: b})
+		case cur.DisplayName != b.DisplayName || cur.Accent != b.Accent || cur.Message != b.Message:
+			add(Change{Resource: "branding", Key: "partner", Action: "update", ExpectedRevision: cur.Revision, From: Branding{cur.DisplayName, cur.Accent, cur.Message}, To: b})
+		default:
+			add(Change{Resource: "branding", Key: "partner", Action: "unchanged", ExpectedRevision: cur.Revision})
+		}
+	}
+	if len(c.AccountTemplates) > 0 {
+		list, err := s.Templates(ctx)
+		if err != nil {
+			return nil, err
+		}
+		current := map[string]store.AccountTemplate{}
+		for _, t := range list {
+			current[t.ID] = t
+		}
+		for _, t := range c.AccountTemplates {
+			cur, exists := current[t.ID]
+			want := store.AccountTemplateInput{Label: t.Label, Root: t.Root, HomeFolders: t.HomeFolders, Permissions: t.Permissions, LifetimeDays: t.LifetimeDays}
+			switch {
+			case !exists && t.Retired:
+				return nil, problem("template %s: cannot retire a template that does not exist", t.ID)
+			case !exists:
+				add(Change{Resource: "account_template", Key: t.ID, Action: "create", To: want})
+			case cur.State == "retired" && t.Retired:
+				add(Change{Resource: "account_template", Key: t.ID, Action: "unchanged", ExpectedRevision: cur.Revision})
+			case cur.State == "retired":
+				return nil, problem("template %s is retired and stays retired; give the new template a new id", t.ID)
+			case t.Retired:
+				add(Change{Resource: "account_template", Key: t.ID, Action: "retire", ExpectedRevision: cur.Revision})
+			case cur.Label != t.Label || cur.Root != t.Root || cur.HomeFolders != t.HomeFolders || !slices.Equal(cur.Permissions, t.Permissions) || !sameOptional(cur.LifetimeDays, t.LifetimeDays):
+				from := store.AccountTemplateInput{Label: cur.Label, Root: cur.Root, HomeFolders: cur.HomeFolders, Permissions: cur.Permissions, LifetimeDays: cur.LifetimeDays}
+				add(Change{Resource: "account_template", Key: t.ID, Action: "update", ExpectedRevision: cur.Revision, From: from, To: want})
+			default:
+				add(Change{Resource: "account_template", Key: t.ID, Action: "unchanged", ExpectedRevision: cur.Revision})
+			}
+		}
+	}
+	p.PlanSHA256 = digest(struct {
+		Config  string   `json:"config_sha256"`
+		Changes []Change `json:"changes"`
+	}{p.ConfigSHA256, p.Changes})
+	return p, nil
+}
+
+func sameOptional[T comparable](a, b *T) bool {
+	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
+}
+
+// Apply makes the plan the operator reviewed (named by its digest). It
+// plans again first and refuses if the digest differs, so nothing is made
+// from a stale review; each change also sends its expected revision, so a
+// race after that check is refused by the service itself. Request keys
+// come from the plan digest, so retrying the same reviewed plan after a
+// lost answer replays instead of repeating.
+func Apply(ctx context.Context, s State, e Effects, c *Config, reviewed string) (*Report, error) {
+	p, err := MakePlan(ctx, s, c)
+	if err != nil {
+		return nil, err
+	}
+	if p.PlanSHA256 != reviewed {
+		return nil, ErrPlanChanged
+	}
+	r := &Report{PlanSHA256: p.PlanSHA256, Outcomes: []Outcome{}}
+	for i, ch := range p.Changes {
+		if ch.Action == "unchanged" {
+			continue
+		}
+		key := fmt.Sprintf("config-%s-%03d", p.PlanSHA256[:24], i)
+		o := Outcome{Index: i, Resource: ch.Resource, Key: ch.Key, Action: ch.Action, Result: "applied"}
+		var err error
+		switch ch.Resource {
+		case "folder":
+			want, _ := ParseMode(ch.To.(map[string]string)["mode"])
+			cmd := store.PathCommand{Operation: "mkdir", Path: ch.Key, Mode: &want}
+			if ch.Action == "update" {
+				rev := ch.ExpectedRevision
+				cmd = store.PathCommand{Operation: "setstat", Path: ch.Key, Mode: &want, ExpectedRevision: &rev}
+			}
+			var res *store.PathResult
+			if res, err = e.PathCommand(ctx, key, cmd); err == nil {
+				o.Revision = res.Entry.Revision
+				if res.Replayed {
+					o.Result = "replayed"
+				}
+			}
+		case "retention":
+			want := c.Retention
+			var res *store.RetentionResult
+			if res, err = e.SetRetention(ctx, key, store.RetentionPolicyCommand{ExpectedRevision: ch.ExpectedRevision, MinimumSeconds: want.MinimumSeconds, ExpireAfterSeconds: want.ExpireAfterSeconds}); err == nil {
+				o.Revision = res.Policy.Revision
+				if res.Replayed {
+					o.Result = "replayed"
+				}
+			}
+		case "branding":
+			want := c.Branding
+			var res *store.Branding
+			if res, err = e.SetBranding(ctx, store.BrandingInput{ExpectedRevision: ch.ExpectedRevision, DisplayName: want.DisplayName, Accent: want.Accent, Message: want.Message, KeepLogo: true}); err == nil {
+				o.Revision = res.Revision
+			}
+		case "account_template":
+			cmd := store.AccountTemplateCommand{Operation: ch.Action, ID: ch.Key, ExpectedRevision: ch.ExpectedRevision}
+			if ch.Action != "retire" {
+				in := ch.To.(store.AccountTemplateInput)
+				cmd.Template = &in
+			}
+			var res *store.AccountTemplateResult
+			if res, err = e.ChangeTemplate(ctx, cmd); err == nil {
+				o.Revision = res.Template.Revision
+				if res.Replayed {
+					o.Result = "replayed"
+				}
+			}
+		default:
+			err = ErrConfig
+		}
+		if err != nil {
+			r.Stopped = fmt.Sprintf("change %d (%s %s %s): %v", i, ch.Action, ch.Resource, ch.Key, err)
+			return r, err
+		}
+		r.Outcomes = append(r.Outcomes, o)
+	}
+	return r, nil
+}

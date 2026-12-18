@@ -1,0 +1,96 @@
+//go:build integration
+
+package api
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/store"
+)
+
+// TestPartnerConfigurationOverHTTPSAppliesOnlyTheReviewedPlan plans and
+// applies a partner configuration over real HTTPS on real PostgreSQL: a
+// reader is refused, a broken file is refused with a detail naming what is
+// wrong, an unreviewed digest changes nothing, the reviewed plan makes
+// every change once and leaves nothing pending, and the same review cannot
+// be applied twice.
+func TestPartnerConfigurationOverHTTPSAppliesOnlyTheReviewedPlan(t *testing.T) {
+	service, scope, admin, server := browserAPI(t, time.Minute)
+	base := "/v1/tenants/" + scope.Tenant + "/partners/" + scope.Partner + "/configuration/"
+	headers := func(token []byte) map[string]string {
+		return map[string]string{"Authorization": "Bearer " + string(token), "Content-Type": "application/json"}
+	}
+	call := func(token []byte, route string, body string, want int) map[string]any {
+		t.Helper()
+		_, out := exchangeAPIRequest(t, server, "POST", base+route, nil, headers(token), []byte(body), want)
+		var decoded map[string]any
+		if err := json.Unmarshal(out, &decoded); err != nil {
+			t.Fatalf("%s answered %d with non-JSON", route, want)
+		}
+		return decoded
+	}
+	reader := []byte(secure.Digest([]byte("partner configuration reader " + secure.NewID())))
+	if _, err := service.DB.ChangeAccount(t.Context(), scope, "config-https-reader", store.AccountCommand{Operation: "create", ID: secure.NewID(), CredentialHash: secure.Digest(reader),
+		Policy: &store.AccountPolicy{Label: "reader", Root: "/", Permissions: []string{"read", "list"}}}); err != nil {
+		t.Fatal(err)
+	}
+	templateID := secure.NewID()
+	config := `{"schema":"freightctl-partner-config/v1",
+ "folders":[{"path":"/partners","mode":"0750"},{"path":"/partners/eu","mode":"0770"}],
+ "account_templates":[{"id":"` + templateID + `","label":"Supplier","namespace_root":"/partners","home_folders":true,"permissions":["list","read","write"],"lifetime_days":30}],
+ "retention":{"minimum_seconds":0,"expire_after_seconds":7776000},
+ "branding":{"display_name":"Acme Logistics","accent":"#176249","message":""}}`
+	if out := call(reader, "plan", config, 403); out["error"] != "permission_denied" {
+		t.Fatal("reader", out)
+	}
+	for name, c := range map[string]struct{ body, detail string }{
+		"an orphan folder": {strings.Replace(config, `{"path":"/partners","mode":"0750"},`, "", 1), "parent /partners neither exists"},
+		"a bad mode":       {strings.Replace(config, `"0770"`, `"0778"`, 1), `mode "0778"`},
+		"another schema":   {strings.Replace(config, "/v1", "/v9", 1), "schema must be"},
+		"a pale accent":    {strings.Replace(config, "#176249", "#eeeeee", 1), "branding"},
+	} {
+		if out := call(admin.Bytes, "plan", c.body, 400); out["error"] != "invalid_partner_configuration" || !strings.Contains(out["detail"].(string), c.detail) {
+			t.Fatalf("%s: %v", name, out)
+		}
+	}
+	plan := call(admin.Bytes, "plan", config, 200)
+	if plan["pending"] != float64(5) {
+		t.Fatal("plan", plan)
+	}
+	reviewed := plan["plan_sha256"].(string)
+	apply := func(digest string) string {
+		return `{"configuration":` + config + `,"plan_sha256":"` + digest + `"}`
+	}
+	if out := call(admin.Bytes, "apply", apply(strings.Repeat("0", 64)), 409); out["error"] != "plan_changed" {
+		t.Fatal("an unreviewed digest", out)
+	}
+	if _, err := service.StatPath(t.Context(), scope, "/partners"); err == nil {
+		t.Fatal("an unreviewed digest made a folder")
+	}
+	if out := call(admin.Bytes, "apply", `{"configuration":`+config+`,"plan_sha256":"`+reviewed+`","force":true}`, 400); out["error"] != "invalid_partner_configuration" {
+		t.Fatal("an unknown apply field", out)
+	}
+	if out := call(reader, "apply", apply(reviewed), 403); out["error"] != "permission_denied" {
+		t.Fatal("a reader applied", out)
+	}
+	done := call(admin.Bytes, "apply", apply(reviewed), 200)
+	if done["pending_after"] != float64(0) || len(done["report"].(map[string]any)["outcomes"].([]any)) != 5 {
+		t.Fatal("apply", done)
+	}
+	if e, err := service.StatPath(t.Context(), scope, "/partners/eu"); err != nil || e.Mode != 0o770 {
+		t.Fatal("folder", err, e)
+	}
+	if templates, err := service.DB.AccountTemplates(t.Context(), scope); err != nil || len(templates) != 1 || templates[0].ID != templateID {
+		t.Fatal("template", err, templates)
+	}
+	if out := call(admin.Bytes, "apply", apply(reviewed), 409); out["error"] != "plan_changed" {
+		t.Fatal("the same review applied twice", out)
+	}
+	if again := call(admin.Bytes, "plan", config, 200); again["pending"] != float64(0) || again["plan_sha256"] != done["plan_sha256_after"] {
+		t.Fatal("the plan after applying", again)
+	}
+}

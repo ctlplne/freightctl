@@ -212,9 +212,16 @@ func (s *Store) RetentionPolicy(ctx context.Context, scope Scope) (*RetentionPol
 // SetRetentionPolicy appends the next policy revision. The minimum period
 // refuses earlier deletion; expire_after makes files eligible for the
 // retention sweep. Both count from the file's acceptance.
+// ValidRetentionCommand checks a policy the way saving it would: a minimum
+// of 0 to 10 years and an optional expiry of at least one hour and at least
+// the minimum.
+func ValidRetentionCommand(c RetentionPolicyCommand) bool {
+	return c.ExpectedRevision >= 0 && c.MinimumSeconds >= 0 && c.MinimumSeconds <= MaxRetentionSeconds &&
+		(c.ExpireAfterSeconds == nil || (*c.ExpireAfterSeconds >= 3600 && *c.ExpireAfterSeconds <= MaxRetentionSeconds && *c.ExpireAfterSeconds >= c.MinimumSeconds))
+}
+
 func (s *Store) SetRetentionPolicy(ctx context.Context, scope Scope, key string, c RetentionPolicyCommand) (*RetentionResult, error) {
-	if !retentionKey.MatchString(key) || c.ExpectedRevision < 0 || c.MinimumSeconds < 0 || c.MinimumSeconds > MaxRetentionSeconds ||
-		(c.ExpireAfterSeconds != nil && (*c.ExpireAfterSeconds < 3600 || *c.ExpireAfterSeconds > MaxRetentionSeconds || *c.ExpireAfterSeconds < c.MinimumSeconds)) {
+	if !retentionKey.MatchString(key) || !ValidRetentionCommand(c) {
 		return nil, ErrRetentionInput
 	}
 	data, _ := json.Marshal(c)

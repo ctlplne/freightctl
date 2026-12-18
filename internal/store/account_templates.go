@@ -80,6 +80,12 @@ type TemplateAccountInput struct {
 	CredentialHash   string `json:"credential_sha256"`
 }
 
+// NormalizeTemplateInput checks a template the way saving it would and
+// returns it with its permissions sorted, so a plan can refuse it early.
+func NormalizeTemplateInput(in AccountTemplateInput) (AccountTemplateInput, error) {
+	return normalizeTemplate(in)
+}
+
 func normalizeTemplate(in AccountTemplateInput) (AccountTemplateInput, error) {
 	root, err := vpath.Canonical(in.Root)
 	if err != nil || root != in.Root || vpath.ControlPath(root) || len(root) > 768 || !validGuestLabel(in.Label) || !validFormText(in.Label, 64, false) ||

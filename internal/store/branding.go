@@ -80,6 +80,9 @@ func AccentContrast(accent string) float64 {
 	return 1.05 / (luminance + 0.05)
 }
 
+// ValidBrandingInput checks branding the way saving it would.
+func ValidBrandingInput(in BrandingInput) error { return validBranding(in) }
+
 func validBranding(in BrandingInput) error {
 	if in.ExpectedRevision < 0 || !validGuestLabel(in.DisplayName) || !validFormText(in.DisplayName, BrandingMaxName, false) ||
 		!accentPattern.MatchString(in.Accent) || !validFormText(in.Message, BrandingMaxMessage, true) ||
