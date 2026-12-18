@@ -112,12 +112,14 @@
       "assistance": null,
       "duration_seconds": null,
       "evidence": [
-        "docs/qualification/evidence/F014-browser-exchange.json"
+        "docs/qualification/evidence/F014-browser-exchange.json",
+        "docs/qualification/evidence/F783-j04-browser-walk.json"
       ],
       "failures": [],
       "limits": [
         "Not run; no application at bootstrap",
-        "F014 proves a narrow assisted enrolled-account Chromium exchange with real PostgreSQL/disk: durable pause/reload/restart/resume, held CSV checks, separate exact release, native/stock-curl exact download and private actor/tenant/session gates. Complete onboarding, independent operator/business receipt, real scanning/fresh independent crypto and all remaining journey requirements stay open."
+        "F014 proves a narrow assisted enrolled-account Chromium exchange with real PostgreSQL/disk: durable pause/reload/restart/resume, held CSV checks, separate exact release, native/stock-curl exact download and private actor/tenant/session gates. Complete onboarding, independent operator/business receipt, real scanning/fresh independent crypto and all remaining journey requirements stay open.",
+        "F783 walks J04 in one native served-browser run on real PostgreSQL with four profiles. A guest is invited, redeems the invitation and is confined to its folder. An oversized file is refused with both sizes named. A 24 MiB upload is cut during its second chunk and resumes after a reload from the server's confirmed position, with no chunk repeated. The staff member who invited the guest shares that exact revision under an expiry, a download limit and a passcode. A recipient with no account downloads the exact bytes, the retrieval is recorded, the link is recalled and the recipient refused, and the guest is revoked. Owed: the native Linux CI run, a server or browser crash during the guest's upload, sharing from a file row, ranged share downloads, the 100 GiB resume and a hands-on incumbent comparison."
       ]
     },
     {

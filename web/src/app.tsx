@@ -17,6 +17,7 @@ import {
   sharesAllowed,
 } from "./shares";
 import { parseShareFragment } from "./share-types";
+import { FileTooLarge, fileTooLargeMessage } from "./upload-limits";
 import {
   GuestPackages,
   PackageRecipient,
@@ -170,6 +171,8 @@ const messages: Record<string, string> = {
     "The file does not meet its CSV contract. The file remains held.",
 };
 function explain(error: unknown): string {
+  if (error instanceof FileTooLarge)
+    return fileTooLargeMessage(error.size, error.max);
   if (error instanceof ApiError)
     return (
       messages[error.code] ??
@@ -510,7 +513,7 @@ function App() {
     setHashed(0);
     try {
       if (file.size > session.limits.max_file_bytes)
-        throw new ApiError("evidence_bound_exceeded", 413);
+        throw new FileTooLarge(file.size, session.limits.max_file_bytes);
       let upload = selected ? await api.upload(selected.id, c.signal) : null;
       if (upload && upload.state !== "open")
         throw new ApiError("operation_state_conflict", 409);

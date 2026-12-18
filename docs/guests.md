@@ -181,6 +181,23 @@ request.
   passcode, saves its credential file, signs in, sees only its folder,
   downloads a file natively and loses access when revoked. Six axe checks
   pass, and the database event history must match the screens.
+- The same tag runs `TestJ04InvitedGuestUploadsResumesSharesAndIsRevoked`,
+  journey J04 in one walk with four browser profiles:
+  1. An oversized file is refused in the browser with both sizes named.
+  2. The guest uploads a 24 MiB file. The connection is cut during the second
+     chunk.
+  3. After a reload, the guest picks the saved upload and resumes from the
+     server's confirmed position. The upload journal shows no chunk sent twice
+     or skipped.
+  4. A staff member (a guest can never hold `deliver`) shares that exact
+     revision with an expiry, a two-download limit and a passcode.
+  5. A recipient with no account downloads the exact bytes.
+  6. The staff member sees the retrieval recorded and recalls the link, and
+     the recipient's next attempt is refused.
+  7. The staff member revokes the guest.
+
+  Six axe checks pass. The staff member's own database scope must agree with
+  the share and its retrieval.
 
 Not yet done:
 

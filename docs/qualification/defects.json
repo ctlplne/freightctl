@@ -2992,6 +2992,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F733-notification-https-mcp.json"
       ]
+    },
+    {
+      "id": "D184",
+      "severity": "Product usability: an inaccessible refusal in the browser upload form",
+      "state": "fixed locally; native Linux browser replay owed in CI",
+      "observed_on": "2026-12-18",
+      "candidate": "b5595e9",
+      "journey": "TestJ04InvitedGuestUploadsResumesSharesAndIsRevoked (first composition)",
+      "title": "An oversized upload was refused with the generic admission-limit text",
+      "first_failure": "A 24 MiB guest upload into a deployment that accepts 8 MiB files showed 'The server's configured admission limit was reached. Review existing work or ask an administrator to adjust capacity.' The person could not tell the file was too large, or by how much.",
+      "cause": "The upload form compared the file with the session's max_file_bytes but threw the generic evidence_bound_exceeded error, whose message is written for exhausted admission capacity.",
+      "resolution": "web/src/upload-limits.ts throws FileTooLarge with both sizes; the alert names them with exact byte counts and the two ways forward. Unit tests pin the text, and the J04 walk refuses an oversized file before any upload is created. With the old code rebuilt, the J04 walk fails at that step.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F783-j04-browser-walk.json"
+      ]
     }
   ]
 }

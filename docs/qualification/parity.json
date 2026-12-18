@@ -1782,7 +1782,8 @@
       "acceptance_journey": "J04",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F673-share-links.json"
+        "docs/qualification/evidence/F673-share-links.json",
+        "docs/qualification/evidence/F783-j04-browser-walk.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -2164,7 +2165,8 @@
       "acceptance_journey": "J05",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F676-guest-accounts.json"
+        "docs/qualification/evidence/F676-guest-accounts.json",
+        "docs/qualification/evidence/F783-j04-browser-walk.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Transfer installation and exact edition/version for observed comparison"

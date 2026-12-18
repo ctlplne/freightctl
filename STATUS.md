@@ -5,6 +5,12 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F783](docs/qualification/evidence/F783-j04-browser-walk.json)
+walks journey J04 in one browser run: an invited guest's large upload is cut
+and resumed after a reload, the staff member who invited them shares it, a
+recipient with no account downloads it, and the link is recalled and the guest
+revoked. An oversized file now gets a refusal that names both sizes.
+
 [F782](docs/qualification/evidence/F782-person-sign-in-renewal.json)
 lets people who sign in through OIDC, SAML, LDAP or RADIUS renew like agents:
 signing in again with the same groups keeps their authority, so approvals they
