@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F811](docs/qualification/evidence/F811-config-groups.json)
+lets a partner configuration file declare account groups and the group each
+folder names.
+
 [F810](docs/qualification/evidence/F810-account-groups.json)
 adds account groups: a folder that names a group gives its group permissions
 only to the group's members, enforced in Go and in PostgreSQL.

@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F811",
+  "observed_at": "2026-12-18",
+  "base_candidate": "47e3243",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 16 'declarative configuration' extended to F810 account groups (O-REST, A-ROLE): a configuration file declares groups and the group each folder names.",
+  "first_failures": [
+    "After F810, declarative configuration could not declare account groups or which group a folder names, so a reviewed file could not describe who may use a folder."
+  ],
+  "contract": "account_groups (at most 100, by ID: a label and member account IDs, lower-cased, sorted and checked as saving them would; retired: true retires one) are planned before folders, as create, update, retire or unchanged with the revision found. A folder's optional group_id names its group ('' for none; omitted keeps its group) and must be an active group or one the file declares active. A folder whose mode or declared group differs is updated through setstat with both, at its revision. A new folder takes its parent's group, so naming another one is a second revision-bound setstat of the folder just made, under a key derived from the plan. The plan digest covers it all, and the browser plan decoder knows group changes.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16; the real HTTPS API; sandboxed Brave 159.0.8154.107. No inference.",
+    "unit": "TestGroupsArePlannedBeforeTheFoldersThatNameThem: a group is created before the folders. A new folder named for the group, its child inheriting it, and a folder declared with no group all end as declared, and nothing is pending afterwards. Clearing the group by hand is planned back at the folder's revision. A folder naming an unknown group and a member that is not an ID are refused. The other three partnerconfig tests still pass.",
+    "https": "TestPartnerConfigurationOverHTTPSAppliesOnlyTheReviewedPlan now applies a second file adding an 'EU suppliers' group and naming it on /partners/eu: two changes, nothing pending, and PostgreSQL shows the folder naming the group at 0770.",
+    "cli": "TestPartnerConfigCLIPlansAndAppliesExactlyTheReviewedChanges passes with the new interfaces; TestPartnerConfigContractMatchesTypesAndRoutes binds the regenerated schemas.",
+    "browser": "TestPartnerConfigurationNativeBrowserPlansRefusesStaleAndApplies passes with the plan decoder that accepts account_group changes.",
+    "red": "With a newly created folder applied without its declared group, the unit test found the folder ungrouped and failed; restored.",
+    "affected": "378 frontend tests pass; the bundle verifies; the API unit tests pass.",
+    "log": {
+      "sha256": "453082ef6768ac94b457a13ba8893f99bf16d54933cb822198e566ff95b0d22a",
+      "bytes": 1561
+    }
+  },
+  "limits": "Groups are declared by ID with member account IDs (no lookup by label); one group per folder. Native Linux and Windows runs are owed."
+}

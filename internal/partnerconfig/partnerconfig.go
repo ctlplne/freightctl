@@ -32,6 +32,7 @@ const (
 	MaxBytes     = 256 << 10
 	MaxFolders   = 200
 	MaxTemplates = 100
+	MaxGroups    = 100
 )
 
 var (
@@ -42,6 +43,7 @@ var (
 // Config is the declared state of one partner.
 type Config struct {
 	Schema           string     `json:"schema"`
+	AccountGroups    []Group    `json:"account_groups,omitempty"`
 	Folders          []Folder   `json:"folders,omitempty"`
 	AccountTemplates []Template `json:"account_templates,omitempty"`
 	Retention        *Retention `json:"retention,omitempty"`
@@ -53,6 +55,18 @@ type Config struct {
 type Folder struct {
 	Path string `json:"path"`
 	Mode string `json:"mode"`
+	// Group, when given, is the account group the folder names ("" for
+	// none); when omitted the folder keeps whatever group it has.
+	Group *string `json:"group_id,omitempty"`
+}
+
+// Group is an account group by its ID: its label and members (account
+// IDs). Retired: true retires it.
+type Group struct {
+	ID      string   `json:"id"`
+	Label   string   `json:"label,omitempty"`
+	Members []string `json:"members,omitempty"`
+	Retired bool     `json:"retired,omitempty"`
 }
 
 // Template is an account template by its ID. Retired: true retires it.
@@ -122,6 +136,7 @@ type Report struct {
 type State interface {
 	Stat(ctx context.Context, path string) (*store.PathEntry, error)
 	Templates(ctx context.Context) ([]store.AccountTemplate, error)
+	Groups(ctx context.Context) ([]store.AccountGroup, error)
 	Retention(ctx context.Context) (*store.RetentionPolicy, error)
 	Branding(ctx context.Context) (*store.Branding, error)
 }
@@ -130,6 +145,7 @@ type State interface {
 type Effects interface {
 	PathCommand(ctx context.Context, key string, c store.PathCommand) (*store.PathResult, error)
 	ChangeTemplate(ctx context.Context, c store.AccountTemplateCommand) (*store.AccountTemplateResult, error)
+	ChangeGroup(ctx context.Context, c store.AccountGroupCommand) (*store.AccountGroupResult, error)
 	SetRetention(ctx context.Context, key string, c store.RetentionPolicyCommand) (*store.RetentionResult, error)
 	SetBranding(ctx context.Context, in store.BrandingInput) (*store.Branding, error)
 }
@@ -169,8 +185,31 @@ func Decode(raw []byte) (*Config, error) {
 	if c.Schema != Schema {
 		return nil, problem("schema must be %q", Schema)
 	}
-	if len(c.Folders) > MaxFolders || len(c.AccountTemplates) > MaxTemplates {
-		return nil, problem("at most %d folders and %d templates", MaxFolders, MaxTemplates)
+	if len(c.Folders) > MaxFolders || len(c.AccountTemplates) > MaxTemplates || len(c.AccountGroups) > MaxGroups {
+		return nil, problem("at most %d folders, %d templates and %d groups", MaxFolders, MaxTemplates, MaxGroups)
+	}
+	groups := map[string]bool{}
+	for i, g := range c.AccountGroups {
+		g.ID = strings.ToLower(g.ID)
+		if !store.ValidID(g.ID) {
+			return nil, problem("group %d: id must be a UUID", i+1)
+		}
+		if groups[g.ID] {
+			return nil, problem("group %s is named twice", g.ID)
+		}
+		groups[g.ID] = true
+		if g.Retired {
+			if g.Label != "" || len(g.Members) > 0 {
+				return nil, problem("group %s: a retired group lists only its id and retired", g.ID)
+			}
+		} else {
+			in, err := store.NormalizeGroupInput(store.AccountGroupInput{Label: g.Label, Members: append([]string{}, g.Members...)})
+			if err != nil {
+				return nil, problem("group %s: not a valid group (label 1 to 64 characters, members are account ids, each once)", g.ID)
+			}
+			g.Members = in.Members
+		}
+		c.AccountGroups[i] = g
 	}
 	seen := map[string]bool{}
 	for i, f := range c.Folders {
@@ -187,6 +226,13 @@ func Decode(raw []byte) (*Config, error) {
 		}
 		seen[p] = true
 		c.Folders[i].Mode = modeText(m)
+		if f.Group != nil {
+			g := strings.ToLower(*f.Group)
+			if g != "" && !store.ValidID(g) {
+				return nil, problem("folder %s: group_id must be a UUID or empty", f.Path)
+			}
+			c.Folders[i].Group = &g
+		}
 	}
 	ids := map[string]bool{}
 	for i, t := range c.AccountTemplates {
@@ -238,6 +284,56 @@ func MakePlan(ctx context.Context, s State, c *Config) (*Plan, error) {
 		}
 		p.Changes = append(p.Changes, ch)
 	}
+	// Groups come first, so folders may name groups the file declares.
+	usable := map[string]bool{}
+	needGroups := len(c.AccountGroups) > 0
+	for _, f := range c.Folders {
+		if f.Group != nil && *f.Group != "" {
+			needGroups = true
+		}
+	}
+	if needGroups {
+		list, err := s.Groups(ctx)
+		if err != nil {
+			return nil, err
+		}
+		current := map[string]store.AccountGroup{}
+		for _, g := range list {
+			current[g.ID] = g
+			if g.State == "active" {
+				usable[g.ID] = true
+			}
+		}
+		for _, g := range c.AccountGroups {
+			cur, exists := current[g.ID]
+			want := store.AccountGroupInput{Label: g.Label, Members: g.Members}
+			switch {
+			case !exists && g.Retired:
+				return nil, problem("group %s: cannot retire a group that does not exist", g.ID)
+			case !exists:
+				add(Change{Resource: "account_group", Key: g.ID, Action: "create", To: want})
+				usable[g.ID] = true
+			case cur.State == "retired" && g.Retired:
+				add(Change{Resource: "account_group", Key: g.ID, Action: "unchanged", ExpectedRevision: cur.Revision})
+			case cur.State == "retired":
+				return nil, problem("group %s is retired and stays retired; give the new group a new id", g.ID)
+			case g.Retired:
+				add(Change{Resource: "account_group", Key: g.ID, Action: "retire", ExpectedRevision: cur.Revision})
+				delete(usable, g.ID)
+			case cur.Label != g.Label || !slices.Equal(cur.Members, g.Members):
+				add(Change{Resource: "account_group", Key: g.ID, Action: "update", ExpectedRevision: cur.Revision, From: store.AccountGroupInput{Label: cur.Label, Members: cur.Members}, To: want})
+			default:
+				add(Change{Resource: "account_group", Key: g.ID, Action: "unchanged", ExpectedRevision: cur.Revision})
+			}
+		}
+	}
+	folderTo := func(mode uint32, group *string) map[string]string {
+		out := map[string]string{"mode": modeText(mode)}
+		if group != nil {
+			out["group_id"] = *group
+		}
+		return out
+	}
 	folders := slices.Clone(c.Folders)
 	slices.SortStableFunc(folders, func(a, b Folder) int {
 		if d := depth(a.Path) - depth(b.Path); d != 0 {
@@ -248,6 +344,9 @@ func MakePlan(ctx context.Context, s State, c *Config) (*Plan, error) {
 	planned := map[string]bool{}
 	for _, f := range folders {
 		want, _ := ParseMode(f.Mode)
+		if f.Group != nil && *f.Group != "" && !usable[*f.Group] {
+			return nil, problem("folder %s: group %s neither is active nor is declared active in the configuration", f.Path, *f.Group)
+		}
 		e, err := s.Stat(ctx, f.Path)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
@@ -258,14 +357,14 @@ func MakePlan(ctx context.Context, s State, c *Config) (*Plan, error) {
 					return nil, problem("folder %s: its parent %s neither exists nor is in the configuration", f.Path, parent)
 				}
 			}
-			add(Change{Resource: "folder", Key: f.Path, Action: "create", To: map[string]string{"mode": modeText(want)}})
+			add(Change{Resource: "folder", Key: f.Path, Action: "create", To: folderTo(want, f.Group)})
 			planned[f.Path] = true
 		case err != nil:
 			return nil, err
 		case e.Kind != "dir":
 			return nil, problem("folder %s: a file is at that path", f.Path)
-		case e.Mode != want:
-			add(Change{Resource: "folder", Key: f.Path, Action: "update", ExpectedRevision: e.Revision, From: map[string]string{"mode": modeText(e.Mode)}, To: map[string]string{"mode": modeText(want)}})
+		case e.Mode != want || (f.Group != nil && *f.Group != e.Group):
+			add(Change{Resource: "folder", Key: f.Path, Action: "update", ExpectedRevision: e.Revision, From: folderTo(e.Mode, &e.Group), To: folderTo(want, f.Group)})
 		default:
 			add(Change{Resource: "folder", Key: f.Path, Action: "unchanged", ExpectedRevision: e.Revision})
 		}
@@ -364,15 +463,41 @@ func Apply(ctx context.Context, s State, e Effects, c *Config, reviewed string) 
 		var err error
 		switch ch.Resource {
 		case "folder":
-			want, _ := ParseMode(ch.To.(map[string]string)["mode"])
+			to := ch.To.(map[string]string)
+			want, _ := ParseMode(to["mode"])
+			group, named := to["group_id"]
 			cmd := store.PathCommand{Operation: "mkdir", Path: ch.Key, Mode: &want}
 			if ch.Action == "update" {
 				rev := ch.ExpectedRevision
 				cmd = store.PathCommand{Operation: "setstat", Path: ch.Key, Mode: &want, ExpectedRevision: &rev}
+				if named {
+					cmd.Group = &group
+				}
 			}
 			var res *store.PathResult
 			if res, err = e.PathCommand(ctx, key, cmd); err == nil {
 				o.Revision = res.Entry.Revision
+				if res.Replayed {
+					o.Result = "replayed"
+				}
+				// A new folder takes its parent's group; naming another one
+				// is a second, revision-bound change of the folder just made.
+				if ch.Action == "create" && named && res.Entry.Group != group {
+					rev := res.Entry.Revision
+					if res, err = e.PathCommand(ctx, key+"-group", store.PathCommand{Operation: "setstat", Path: ch.Key, Mode: &want, Group: &group, ExpectedRevision: &rev}); err == nil {
+						o.Revision = res.Entry.Revision
+					}
+				}
+			}
+		case "account_group":
+			cmd := store.AccountGroupCommand{Operation: ch.Action, ID: ch.Key, ExpectedRevision: ch.ExpectedRevision}
+			if ch.Action != "retire" {
+				in := ch.To.(store.AccountGroupInput)
+				cmd.Group = &in
+			}
+			var res *store.AccountGroupResult
+			if res, err = e.ChangeGroup(ctx, cmd); err == nil {
+				o.Revision = res.Group.Revision
 				if res.Replayed {
 					o.Result = "replayed"
 				}

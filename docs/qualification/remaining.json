@@ -820,7 +820,8 @@
         "docs/qualification/evidence/F807-file-manager.json",
         "docs/qualification/evidence/F808-config-browser.json",
         "docs/qualification/evidence/F809-folder-access.json",
-        "docs/qualification/evidence/F810-account-groups.json"
+        "docs/qualification/evidence/F810-account-groups.json",
+        "docs/qualification/evidence/F811-config-groups.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -922,7 +923,8 @@
         "F807: the Files tab makes folders and renames, moves and deletes one or several items, each as its own path command bound to the revision the list showed, reporting refusals per item; proven in sandboxed Brave with PostgreSQL checks. Owed: drag-and-drop moves, a folder picker, deleting folders with contents in the browser, native Linux/Windows browser runs.",
         "F808: Accounts > Partner configuration plans a pasted or chosen configuration file and applies exactly the shown plan; a plan made stale by another session is refused and never silently re-planned. Owed: a visual diff, native Linux/Windows browser runs.",
         "F809: the Files tab sets a folder's access in plain words (0770, 0750, 0700) and deletes a folder with its contents only after the word delete is typed, in one revision-bound remove_tree. Owed: per-account folder grants (groups), native Linux/Windows browser runs.",
-        "F810 (migration 153): account groups. A folder naming a group gives its group permissions only to the members and its other permissions to everyone else; new entries take the folder's group; Go and SQL checks agree; HTTPS, CLI and browser (Accounts > Account groups, Files > Access… > Limit to a group). Owed: groups in templates, imports and declarative configuration, several groups per folder, native Linux/Windows browser runs."
+        "F810 (migration 153): account groups. A folder naming a group gives its group permissions only to the members and its other permissions to everyone else; new entries take the folder's group; Go and SQL checks agree; HTTPS, CLI and browser (Accounts > Account groups, Files > Access… > Limit to a group). Owed: groups in templates, imports and declarative configuration, several groups per folder, native Linux/Windows browser runs.",
+        "F811: declarative partner configuration declares account groups and the group each folder names; groups are planned before folders and a new folder's declared group is set in a second revision-bound change. Owed: lookup by label, native Linux/Windows runs."
       ]
     },
     {

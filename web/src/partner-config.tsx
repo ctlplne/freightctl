@@ -4,7 +4,7 @@ import { ApiError } from "./types";
 import type { ConfigApplied, ConfigPlan } from "./partner-config-types";
 
 const actionWords: Record<string, string> = { create: "Create", update: "Change", retire: "Retire", unchanged: "No change" };
-const resourceWords: Record<string, string> = { folder: "Folder", account_template: "Account template", retention: "Retention policy", branding: "Branding" };
+const resourceWords: Record<string, string> = { folder: "Folder", account_group: "Account group", account_template: "Account template", retention: "Retention policy", branding: "Branding" };
 
 // Declarative partner configuration in the browser: paste or choose a
 // freightctl-partner-config/v1 file, read the plan (every declared thing,

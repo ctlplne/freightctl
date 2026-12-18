@@ -18,9 +18,13 @@ template is the only removal, and it must be written down.
 ```json
 {
   "schema": "freightctl-partner-config/v1",
+  "account_groups": [
+    {"id": "5b1d0c2e-8f4a-4c3b-9d6e-7a8b9c0d1e2f", "label": "EU suppliers",
+     "members": ["0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"]}
+  ],
   "folders": [
     {"path": "/partners", "mode": "0750"},
-    {"path": "/partners/eu", "mode": "0770"}
+    {"path": "/partners/eu", "mode": "0770", "group_id": "5b1d0c2e-8f4a-4c3b-9d6e-7a8b9c0d1e2f"}
   ],
   "account_templates": [
     {"id": "3f2c8a10-5d4e-4b7a-9c1d-2e6f7a8b9c0d", "label": "Supplier",
@@ -36,7 +40,8 @@ template is the only removal, and it must be written down.
 | Part | Rule |
 | --- | --- |
 | `schema` | exactly `freightctl-partner-config/v1`; unknown fields anywhere are refused |
-| `folders` | at most 200; canonical paths below `/`; `mode` in octal (`"0750"`: owner, then every other account of the partner); each named once; a folder's parent must exist or be in the file (parents are made first) |
+| `account_groups` | at most 100, by ID ([account groups](account-groups.md)): a label and member account IDs; `"retired": true` with only the ID retires one; groups are planned before folders |
+| `folders` | at most 200; canonical paths below `/`; `mode` in octal (`"0750"`: owner, then every other account of the partner); each named once; a folder's parent must exist or be in the file (parents are made first); optional `group_id` names the folder's account group (`""` for none; omitted keeps its group), which must exist or be declared active in the file |
 | `account_templates` | at most 100, by ID ([account templates](account-templates.md)); `"retired": true` with only the ID retires one; a retired template stays retired, so a new shape needs a new ID |
 | `retention` | the [retention policy](retention.md): minimum 0 to 10 years, expiry at least an hour and at least the minimum |
 | `branding` | name, accent (readable against white text) and message ([branding](branding.md)); the logo is set with `branding-set` and kept |

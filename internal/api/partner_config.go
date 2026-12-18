@@ -51,6 +51,12 @@ func (a apiPartnerState) Stat(ctx context.Context, p string) (*store.PathEntry, 
 func (a apiPartnerState) Templates(ctx context.Context) ([]store.AccountTemplate, error) {
 	return a.s.Service.DB.AccountTemplates(ctx, a.scope)
 }
+func (a apiPartnerState) Groups(ctx context.Context) ([]store.AccountGroup, error) {
+	return a.s.Service.DB.AccountGroups(ctx, a.scope)
+}
+func (a apiPartnerState) ChangeGroup(ctx context.Context, c store.AccountGroupCommand) (*store.AccountGroupResult, error) {
+	return a.s.Service.DB.ChangeAccountGroup(ctx, a.scope, c)
+}
 func (a apiPartnerState) Retention(ctx context.Context) (*store.RetentionPolicy, error) {
 	return a.s.Service.DB.RetentionPolicy(ctx, a.scope)
 }

@@ -30,6 +30,12 @@ func (s partnerState) Stat(ctx context.Context, p string) (*store.PathEntry, err
 func (s partnerState) Templates(ctx context.Context) ([]store.AccountTemplate, error) {
 	return s.db.AccountTemplates(ctx, s.scope)
 }
+func (s partnerState) Groups(ctx context.Context) ([]store.AccountGroup, error) {
+	return s.db.AccountGroups(ctx, s.scope)
+}
+func (s partnerState) ChangeGroup(ctx context.Context, c store.AccountGroupCommand) (*store.AccountGroupResult, error) {
+	return s.db.ChangeAccountGroup(ctx, s.scope, c)
+}
 func (s partnerState) Retention(ctx context.Context) (*store.RetentionPolicy, error) {
 	return s.db.RetentionPolicy(ctx, s.scope)
 }

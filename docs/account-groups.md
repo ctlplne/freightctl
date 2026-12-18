@@ -95,6 +95,8 @@ artifact exchanges applies the same three locks.
   browser): a manager makes a group and limits a folder to it; the member
   uploads; another account is refused.
 
+[Declarative partner configuration](partner-config.md) can declare groups
+and the group each folder names.
+
 Not yet done: one group per folder (no lists of groups), groups in
-templates, imports and declarative configuration, and runs on native Linux
-and Windows browsers.
+templates and imports, and runs on native Linux and Windows browsers.

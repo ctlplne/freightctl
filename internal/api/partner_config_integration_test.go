@@ -34,7 +34,8 @@ func TestPartnerConfigurationOverHTTPSAppliesOnlyTheReviewedPlan(t *testing.T) {
 		return decoded
 	}
 	reader := []byte(secure.Digest([]byte("partner configuration reader " + secure.NewID())))
-	if _, err := service.DB.ChangeAccount(t.Context(), scope, "config-https-reader", store.AccountCommand{Operation: "create", ID: secure.NewID(), CredentialHash: secure.Digest(reader),
+	readerID := secure.NewID()
+	if _, err := service.DB.ChangeAccount(t.Context(), scope, "config-https-reader", store.AccountCommand{Operation: "create", ID: readerID, CredentialHash: secure.Digest(reader),
 		Policy: &store.AccountPolicy{Label: "reader", Root: "/", Permissions: []string{"read", "list"}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -92,5 +93,20 @@ func TestPartnerConfigurationOverHTTPSAppliesOnlyTheReviewedPlan(t *testing.T) {
 	}
 	if again := call(admin.Bytes, "plan", config, 200); again["pending"] != float64(0) || again["plan_sha256"] != done["plan_sha256_after"] {
 		t.Fatal("the plan after applying", again)
+	}
+
+	// The same file with a group, and a folder that names it.
+	groupID := secure.NewID()
+	grouped := strings.Replace(strings.Replace(config, `{"path":"/partners/eu","mode":"0770"}`, `{"path":"/partners/eu","mode":"0770","group_id":"`+groupID+`"}`, 1),
+		`"folders":`, `"account_groups":[{"id":"`+groupID+`","label":"EU suppliers","members":["`+readerID+`"]}],"folders":`, 1)
+	gplan := call(admin.Bytes, "plan", grouped, 200)
+	if gplan["pending"] != float64(2) {
+		t.Fatal("group plan", gplan)
+	}
+	if gdone := call(admin.Bytes, "apply", `{"configuration":`+grouped+`,"plan_sha256":"`+gplan["plan_sha256"].(string)+`"}`, 200); gdone["pending_after"] != float64(0) {
+		t.Fatal("group apply", gdone)
+	}
+	if e, err := service.StatPath(t.Context(), scope, "/partners/eu"); err != nil || e.Group != groupID || e.Mode != 0o770 {
+		t.Fatal("the folder does not name the declared group", err, e)
 	}
 }

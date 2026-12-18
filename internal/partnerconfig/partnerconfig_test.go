@@ -15,6 +15,7 @@ import (
 type fake struct {
 	entries   map[string]*store.PathEntry
 	templates map[string]*store.AccountTemplate
+	groups    map[string]*store.AccountGroup
 	retention *store.RetentionPolicy
 	branding  *store.Branding
 	keys      map[string]bool
@@ -23,7 +24,7 @@ type fake struct {
 }
 
 func newFake() *fake {
-	return &fake{entries: map[string]*store.PathEntry{}, templates: map[string]*store.AccountTemplate{}, keys: map[string]bool{}}
+	return &fake{entries: map[string]*store.PathEntry{}, templates: map[string]*store.AccountTemplate{}, groups: map[string]*store.AccountGroup{}, keys: map[string]bool{}}
 }
 
 func (f *fake) Stat(_ context.Context, p string) (*store.PathEntry, error) {
@@ -41,6 +42,28 @@ func (f *fake) Templates(context.Context) ([]store.AccountTemplate, error) {
 	return out, nil
 }
 func (f *fake) Retention(context.Context) (*store.RetentionPolicy, error) { return f.retention, nil }
+func (f *fake) Groups(context.Context) ([]store.AccountGroup, error) {
+	var out []store.AccountGroup
+	for _, g := range f.groups {
+		out = append(out, *g)
+	}
+	return out, nil
+}
+func (f *fake) ChangeGroup(_ context.Context, c store.AccountGroupCommand) (*store.AccountGroupResult, error) {
+	f.calls = append(f.calls, c.Operation+" group "+c.ID)
+	cur := f.groups[c.ID]
+	switch {
+	case c.Operation == "create" && cur == nil:
+		f.groups[c.ID] = &store.AccountGroup{ID: c.ID, Label: c.Group.Label, Members: c.Group.Members, State: "active", Revision: 1}
+	case cur == nil || cur.Revision != c.ExpectedRevision:
+		return nil, store.ErrRevision
+	case c.Operation == "retire":
+		cur.State, cur.Revision = "retired", cur.Revision+1
+	default:
+		cur.Label, cur.Members, cur.Revision = c.Group.Label, c.Group.Members, cur.Revision+1
+	}
+	return &store.AccountGroupResult{Group: *f.groups[c.ID]}, nil
+}
 func (f *fake) Branding(context.Context) (*store.Branding, error) {
 	if f.branding == nil {
 		return nil, store.ErrBrandingNotSet
@@ -61,13 +84,20 @@ func (f *fake) PathCommand(_ context.Context, key string, c store.PathCommand) (
 		if _, ok := f.entries[c.Path]; ok {
 			return nil, store.ErrExists
 		}
-		f.entries[c.Path] = &store.PathEntry{Path: c.Path, Kind: "dir", Mode: *c.Mode, Revision: 1}
+		inherited := ""
+		if parent, ok := f.entries[c.Path[:strings.LastIndex(c.Path, "/")]]; ok {
+			inherited = parent.Group
+		}
+		f.entries[c.Path] = &store.PathEntry{Path: c.Path, Kind: "dir", Mode: *c.Mode, Revision: 1, Group: inherited}
 	case "setstat":
 		e := f.entries[c.Path]
 		if c.ExpectedRevision == nil || *c.ExpectedRevision != e.Revision {
 			return nil, store.ErrRevision
 		}
 		e.Mode, e.Revision = *c.Mode, e.Revision+1
+		if c.Group != nil {
+			e.Group = *c.Group
+		}
 	}
 	return &store.PathResult{Entry: *f.entries[c.Path]}, nil
 }
@@ -248,5 +278,42 @@ func TestPlanRefusesWhatCannotBeMadeAndStopsAtTheFirstRefusal(t *testing.T) {
 	r, err := Apply(ctx, g, g, c, plan.PlanSHA256)
 	if !errors.Is(err, store.ErrForbidden) || r == nil || len(r.Outcomes) != 3 || !strings.Contains(r.Stopped, "branding") || len(g.templates) != 0 {
 		t.Fatal("apply did not stop at the first refusal", err, r)
+	}
+}
+
+func TestGroupsArePlannedBeforeTheFoldersThatNameThem(t *testing.T) {
+	ctx := context.Background()
+	g, alice := "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b", "3f2c8a10-5d4e-4b7a-9c1d-2e6f7a8b9c0d"
+	c, err := Decode([]byte(`{"schema":"freightctl-partner-config/v1",
+ "account_groups":[{"id":"` + g + `","label":"Finance","members":["` + strings.ToUpper(alice) + `"]}],
+ "folders":[{"path":"/finance","mode":"0770","group_id":"` + g + `"},{"path":"/finance/q1","mode":"0770"},{"path":"/open","mode":"0770","group_id":""}]}`))
+	if err != nil || c.AccountGroups[0].Members[0] != alice {
+		t.Fatal(err, c)
+	}
+	f := newFake()
+	p, err := MakePlan(ctx, f, c)
+	if err != nil || p.Changes[0].Resource != "account_group" || p.Changes[0].Action != "create" || p.Pending != 4 {
+		t.Fatal("plan", err, p)
+	}
+	if _, err = Apply(ctx, f, f, c, p.PlanSHA256); err != nil {
+		t.Fatal(err)
+	}
+	if f.entries["/finance"].Group != g || f.entries["/finance/q1"].Group != g || f.entries["/open"].Group != "" || f.groups[g].Members[0] != alice {
+		t.Fatal("state", f.entries, f.groups)
+	}
+	if done, _ := MakePlan(ctx, f, c); done.Pending != 0 {
+		t.Fatal("pending after apply", done)
+	}
+	f.entries["/finance"].Group, f.entries["/finance"].Revision = "", 9
+	drift, _ := MakePlan(ctx, f, c)
+	if drift.Pending != 1 || drift.Changes[1].ExpectedRevision != 9 {
+		t.Fatal("a cleared group was not planned back", drift)
+	}
+	unknown, _ := Decode([]byte(`{"schema":"freightctl-partner-config/v1","folders":[{"path":"/x","mode":"0770","group_id":"` + alice + `"}]}`))
+	if _, err = MakePlan(ctx, f, unknown); !errors.Is(err, ErrConfig) {
+		t.Fatal("a folder named a group that does not exist", err)
+	}
+	if _, err = Decode([]byte(`{"schema":"freightctl-partner-config/v1","account_groups":[{"id":"` + g + `","label":"F","members":["nobody"]}]}`)); !errors.Is(err, ErrConfig) {
+		t.Fatal("a member that is not an id", err)
 	}
 }

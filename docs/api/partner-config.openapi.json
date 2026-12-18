@@ -63,6 +63,39 @@
       "PartnerConfiguration": {
         "additionalProperties": false,
         "properties": {
+          "account_groups": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "members": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "retired": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "account_templates": {
             "items": {
               "additionalProperties": false,
@@ -135,6 +168,12 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "group_id": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
                 "mode": {
                   "type": "string"
                 },

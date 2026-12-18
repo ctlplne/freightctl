@@ -1614,7 +1614,8 @@
         "docs/qualification/evidence/F006-upload-checkpoints.json",
         "docs/qualification/evidence/F009-assistance-controls.json",
         "docs/qualification/evidence/F010-held-intake.json",
-        "docs/qualification/evidence/F810-account-groups.json"
+        "docs/qualification/evidence/F810-account-groups.json",
+        "docs/qualification/evidence/F811-config-groups.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -2264,7 +2265,8 @@
       "evidence": [
         "docs/qualification/evidence/F674-route-index.json",
         "docs/qualification/evidence/F806-partner-config.json",
-        "docs/qualification/evidence/F808-config-browser.json"
+        "docs/qualification/evidence/F808-config-browser.json",
+        "docs/qualification/evidence/F811-config-groups.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Transfer installation and exact edition/version for observed comparison"
