@@ -1615,7 +1615,8 @@
         "docs/qualification/evidence/F009-assistance-controls.json",
         "docs/qualification/evidence/F010-held-intake.json",
         "docs/qualification/evidence/F810-account-groups.json",
-        "docs/qualification/evidence/F811-config-groups.json"
+        "docs/qualification/evidence/F811-config-groups.json",
+        "docs/qualification/evidence/F812-template-groups.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -3729,7 +3730,8 @@
         "docs/qualification/evidence/F035-independent-production-approvals.json",
         "docs/qualification/evidence/F036-outbound-dispatch-approvals.json",
         "docs/qualification/evidence/F802-account-templates.json",
-        "docs/qualification/evidence/F803-account-import.json"
+        "docs/qualification/evidence/F803-account-import.json",
+        "docs/qualification/evidence/F812-template-groups.json"
       ],
       "qualification_blockers": [
         "Authorized IBM Sterling File Gateway installation and exact edition/version for observed comparison",

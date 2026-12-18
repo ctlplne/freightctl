@@ -17,6 +17,7 @@ by the manager and re-checked by every account guard.
 | Home folders | optional: each account gets a new folder of its own inside the folder, named from its label as lower-case letters, digits and single dashes (`Dana Supplier (EU)` becomes `/partners/dana-supplier-eu`) |
 | Permissions | one or more of the account permissions |
 | Lifetime | optional, 1 to 3,650 days, counted from the moment each account is made |
+| Group | optional: an active [account group](account-groups.md) every account made from the template joins, in the same transaction, as the group's next revision; if the group is retired later, the template refuses to make accounts until it names another group or none |
 
 A home folder is made in the same transaction as its account, so there is
 never an account without its folder or a folder left behind by a failed
@@ -171,7 +172,6 @@ guards and command receipts.
   imported from one saved ZIP whose every credential signs in as its
   account, and the same list again makes nothing new.
 
-Not yet done: putting accounts made from a template into an [account
-group](account-groups.md) (each account still has one root), delegating account creation from templates to someone who is not
+Not yet done: delegating account creation from templates to someone who is not
 an account manager, importing from a directory service, and runs on native
 Linux and Windows browsers.

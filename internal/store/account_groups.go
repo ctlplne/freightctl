@@ -237,3 +237,31 @@ func (s *Store) ChangeAccountGroup(ctx context.Context, scope Scope, c AccountGr
 	}
 	return &AccountGroupResult{Group: *saved}, t.Tx.Commit(ctx)
 }
+
+// joinGroup adds an account to an active group as the next group revision.
+// Its caller must be an account manager (row security and the group guard
+// both check).
+func (t *Transaction) joinGroup(ctx context.Context, group, account string) error {
+	g, err := scanGroup(t.Tx.QueryRow(ctx, `SELECT `+groupColumns+` WHERE g.group_id=$1 FOR UPDATE OF g`, group))
+	if err != nil {
+		return err
+	}
+	if g.State != "active" {
+		return ErrGroupRetired
+	}
+	if slices.Contains(g.Members, account) {
+		return nil
+	}
+	if len(g.Members) >= GroupMaxMembers {
+		return ErrGroupInput
+	}
+	g.Members = append(g.Members, account)
+	slices.Sort(g.Members)
+	g.Revision++
+	event, err := t.Append(ctx, "AccountGroupChanged", g.ID, groupPayload(*g))
+	if err != nil {
+		return err
+	}
+	_, err = t.Tx.Exec(ctx, `UPDATE account_groups SET members=$2::uuid[],revision=$3,changed_by=$4,changed_event_id=$5 WHERE group_id=$1`, g.ID, g.Members, g.Revision, t.Actor, event)
+	return err
+}

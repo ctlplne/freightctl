@@ -68,6 +68,9 @@
           "template": {
             "additionalProperties": false,
             "properties": {
+              "group_id": {
+                "type": "string"
+              },
               "home_folders": {
                 "type": "boolean"
               },
@@ -127,6 +130,9 @@
                   "type": "string"
                 },
                 "changed_by": {
+                  "type": "string"
+                },
+                "group_id": {
                   "type": "string"
                 },
                 "home_folders": {
@@ -202,6 +208,9 @@
                 "type": "string"
               },
               "changed_by": {
+                "type": "string"
+              },
+              "group_id": {
                 "type": "string"
               },
               "home_folders": {
@@ -359,6 +368,9 @@
               "observed_at"
             ],
             "type": "object"
+          },
+          "group_id": {
+            "type": "string"
           },
           "home_folder": {
             "type": "string"

@@ -72,6 +72,10 @@ func TestAccountTemplateNativeBrowserMakesAPersonWithTheirOwnFolder(t *testing.T
 	if _, err = service.PathCommand(ctx, scope, "template-mkdir-partners", store.PathCommand{Operation: "mkdir", Path: "/partners"}); err != nil {
 		t.Fatal(err)
 	}
+	groupID := secure.NewID()
+	if _, err = service.DB.ChangeAccountGroup(ctx, scope, store.AccountGroupCommand{Operation: "create", ID: groupID, Group: &store.AccountGroupInput{Label: "Partners", Members: []string{}}}); err != nil {
+		t.Fatal(err)
+	}
 	content := []byte("invoice,amount\nD-1,99.00\n")
 	upload := filepath.Join(private, "first-invoice.csv")
 	if err = os.WriteFile(upload, content, 0o600); err != nil {
@@ -129,6 +133,10 @@ func TestAccountTemplateNativeBrowserMakesAPersonWithTheirOwnFolder(t *testing.T
 	if id != observed.Account || root != "/partners/dana-supplier-eu" || label != "Dana Supplier (EU)" || expires.Before(time.Now().Add(29*24*time.Hour)) || expires.After(time.Now().Add(31*24*time.Hour)) {
 		t.Fatalf("account %s root %s label %s expires %s", id, root, label, expires)
 	}
+	var member bool
+	if err = tx.Tx.QueryRow(ctx, `SELECT $1::uuid=ANY(members) FROM account_groups WHERE group_id=$2`, id, groupID).Scan(&member); err != nil || !member {
+		t.Fatal("the account made from the template did not join its group", err)
+	}
 	entry, err := tx.Entry(ctx, "/partners/dana-supplier-eu")
 	if err != nil || entry.Mode != 0o770 || entry.Kind != "dir" {
 		t.Fatal("home folder", entry, err)
@@ -140,6 +148,6 @@ func TestAccountTemplateNativeBrowserMakesAPersonWithTheirOwnFolder(t *testing.T
 	if !bytes.Equal([]byte(sha), []byte(secure.Digest(content))) {
 		t.Fatal("digest")
 	}
-	t.Logf("sandboxed %s, Node %s: a home-folder template made %s with its own folder %s; the person signed in with the browser-made credential and uploaded there; %d axe checks",
+	t.Logf("sandboxed %s, Node %s: a home-folder template naming a group made %s with its own folder %s and in the group; the person signed in with the browser-made credential and uploaded there; %d axe checks",
 		observed.Browser, observed.Node, label, root, observed.Axe)
 }

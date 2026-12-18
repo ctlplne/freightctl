@@ -10,6 +10,8 @@ export interface AccountTemplateInput {
   home_folders: boolean;
   permissions: string[];
   lifetime_days: number | null;
+  // The account group every account made from the template joins.
+  group_id?: string;
 }
 export interface AccountTemplate extends AccountTemplateInput {
   id: string;
@@ -39,7 +41,8 @@ function folder(value: unknown): string {
 export function validTemplateInput(t: AccountTemplateInput): boolean {
   return t.label !== "" && t.label === t.label.trim() && [...t.label].length <= 64 && !/[\u0000-\u001f\u007f-\u009f]/.test(t.label) && validFolder(t.namespace_root) && t.namespace_root.length <= 768
     && t.permissions.length >= 1 && t.permissions.every((p) => permissionName.test(p)) && new Set(t.permissions).size === t.permissions.length
-    && (t.lifetime_days === null || (Number.isSafeInteger(t.lifetime_days) && t.lifetime_days >= 1 && t.lifetime_days <= 3650));
+    && (t.lifetime_days === null || (Number.isSafeInteger(t.lifetime_days) && t.lifetime_days >= 1 && t.lifetime_days <= 3650))
+    && (t.group_id === undefined || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(t.group_id));
 }
 
 // The folder a home-folder template makes for a label, as the server does:
@@ -51,7 +54,7 @@ export function homeFolderName(label: string): string {
 }
 
 export function asAccountTemplate(value: unknown, expected?: string): AccountTemplate {
-  const o = exact(value, ["id", "label", "namespace_root", "home_folders", "permissions", "lifetime_days", "state", "revision", "changed_by", "changed_at"]);
+  const o = exact(value, ["id", "label", "namespace_root", "home_folders", "permissions", "lifetime_days", "state", "revision", "changed_by", "changed_at"], ["group_id"]);
   if (typeof o.home_folders !== "boolean") bad();
   const t: AccountTemplate = {
     id: id(o.id),
@@ -65,6 +68,7 @@ export function asAccountTemplate(value: unknown, expected?: string): AccountTem
     changed_by: id(o.changed_by),
     changed_at: when(o.changed_at),
   };
+  if (o.group_id !== undefined) t.group_id = id(o.group_id);
   if (expected !== undefined && t.id !== expected) bad();
   return t;
 }
@@ -84,7 +88,7 @@ export function asAccountTemplateResult(value: unknown, expected: string): { tem
 // The account a template made, decoded with the same exact account decoder
 // the Accounts tab uses.
 export function asTemplateAccount(value: unknown, expectedID: string, templateID: string): TemplateAccount {
-  const o = exact(value, ["account", "replayed", "template_id", "template_revision"], ["home_folder"]);
+  const o = exact(value, ["account", "replayed", "template_id", "template_revision"], ["home_folder", "group_id"]);
   if (typeof o.replayed !== "boolean" || id(o.template_id) !== templateID) bad();
   count(o.template_revision, 1, Number.MAX_SAFE_INTEGER);
   const a = asAccount(o.account);

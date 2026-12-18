@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F812",
+  "observed_at": "2026-12-18",
+  "base_candidate": "17e361a",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 9 partner administration (B-IBM-PARTNER, A-ROLE): account templates name an account group, so every account made from a template, one at a time or by importing a list, joins the group.",
+  "first_failures": [
+    "After F810 and F802, accounts made from a template could not be put in a group; a manager had to edit each group by hand after every new account or import."
+  ],
+  "contract": "Migration 154 adds account_templates.group_id (a foreign key to account_groups) and re-creates the template guard so each template revision's exact event also binds group_id. A template may name only an active group (404 account_group_not_found otherwise). CreateAccountFromTemplate, and so account-import, adds the new account to the group as the group's next revision, with its own AccountGroupChanged event, in the same transaction that makes the account. A retry replays without changing the group. A retired group makes the template refuse new accounts (409 account_group_retired) and nothing is made. Declarative configuration templates may carry group_id, which must be an active or declared group. The browser template editor offers the active groups, and the templates table shows each template's group.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16 (the dev database migrated to 154 for the CLI); the real HTTPS API; sandboxed Brave 159.0.8154.107. No inference.",
+    "store": "TestTemplateGroupsJoinEveryAccountMadeFromThem PASS. A template naming an unknown group is refused. Two accounts join the group at revisions 2 and 3 with sorted members, and a retry leaves it at 2. After the group is retired, a third account is refused and not made. A template's group changed without its event is refused. TestAccountTemplatesCreateConsistentAccountsWithHomeFolders and TestAccountGroupsGiveFolderAccessOnlyToMembers still pass under the new guard.",
+    "browser": "TestAccountTemplateNativeBrowserMakesAPersonWithTheirOwnFolder now picks the Partners group in the template editor, and PostgreSQL shows the account made from it as a member. The account import, account group, partner configuration and branding walks pass.",
+    "https": "TestAccountTemplatesOverHTTPSRefuseByNameAndMakeExactAccounts and the partner configuration HTTPS test pass; the account template and configuration contracts were regenerated for group_id.",
+    "cli": "The template, account import and configuration CLI tests pass on the dev database at schema 154.",
+    "unit": "web/tests/account-templates.test.mjs decodes and validates a template's group_id exactly; the partnerconfig tests pass with templates naming groups.",
+    "red": "With account creation not joining the template's group, the store test found the first account outside the group and failed; restored.",
+    "affected": "379 frontend tests pass, typecheck is clean and the bundle verifies.",
+    "log": {
+      "sha256": "374bad8cb95e1703f2f6f7e152ffee0045d8b4ee5e36a0d3418e45043fd5c1a0",
+      "bytes": 3282
+    }
+  },
+  "limits": "One group per template. Leaving a group is done by editing the group; retiring a template does not remove its accounts from the group. Native Linux and Windows browser runs are owed."
+}

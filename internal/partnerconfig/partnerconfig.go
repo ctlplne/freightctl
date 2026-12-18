@@ -77,6 +77,7 @@ type Template struct {
 	HomeFolders  bool     `json:"home_folders,omitempty"`
 	Permissions  []string `json:"permissions,omitempty"`
 	LifetimeDays *int     `json:"lifetime_days,omitempty"`
+	Group        string   `json:"group_id,omitempty"`
 	Retired      bool     `json:"retired,omitempty"`
 }
 
@@ -245,15 +246,15 @@ func Decode(raw []byte) (*Config, error) {
 		}
 		ids[t.ID] = true
 		if t.Retired {
-			if t.Label != "" || t.Root != "" || t.HomeFolders || len(t.Permissions) > 0 || t.LifetimeDays != nil {
+			if t.Label != "" || t.Root != "" || t.HomeFolders || len(t.Permissions) > 0 || t.LifetimeDays != nil || t.Group != "" {
 				return nil, problem("template %s: a retired template lists only its id and retired", t.ID)
 			}
 		} else {
-			in, err := store.NormalizeTemplateInput(store.AccountTemplateInput{Label: t.Label, Root: t.Root, HomeFolders: t.HomeFolders, Permissions: t.Permissions, LifetimeDays: t.LifetimeDays})
+			in, err := store.NormalizeTemplateInput(store.AccountTemplateInput{Label: t.Label, Root: t.Root, HomeFolders: t.HomeFolders, Permissions: t.Permissions, LifetimeDays: t.LifetimeDays, Group: t.Group})
 			if err != nil {
 				return nil, problem("template %s: not a valid template (label 1 to 64 characters, canonical folder, known permissions, lifetime 1 to 3,650 days)", t.ID)
 			}
-			t.Permissions = in.Permissions
+			t.Permissions, t.Group = in.Permissions, in.Group
 		}
 		c.AccountTemplates[i] = t
 	}
@@ -289,6 +290,11 @@ func MakePlan(ctx context.Context, s State, c *Config) (*Plan, error) {
 	needGroups := len(c.AccountGroups) > 0
 	for _, f := range c.Folders {
 		if f.Group != nil && *f.Group != "" {
+			needGroups = true
+		}
+	}
+	for _, t := range c.AccountTemplates {
+		if t.Group != "" {
 			needGroups = true
 		}
 	}
@@ -408,7 +414,10 @@ func MakePlan(ctx context.Context, s State, c *Config) (*Plan, error) {
 		}
 		for _, t := range c.AccountTemplates {
 			cur, exists := current[t.ID]
-			want := store.AccountTemplateInput{Label: t.Label, Root: t.Root, HomeFolders: t.HomeFolders, Permissions: t.Permissions, LifetimeDays: t.LifetimeDays}
+			want := store.AccountTemplateInput{Label: t.Label, Root: t.Root, HomeFolders: t.HomeFolders, Permissions: t.Permissions, LifetimeDays: t.LifetimeDays, Group: t.Group}
+			if t.Group != "" && !usable[t.Group] {
+				return nil, problem("template %s: group %s neither is active nor is declared active in the configuration", t.ID, t.Group)
+			}
 			switch {
 			case !exists && t.Retired:
 				return nil, problem("template %s: cannot retire a template that does not exist", t.ID)
@@ -420,8 +429,8 @@ func MakePlan(ctx context.Context, s State, c *Config) (*Plan, error) {
 				return nil, problem("template %s is retired and stays retired; give the new template a new id", t.ID)
 			case t.Retired:
 				add(Change{Resource: "account_template", Key: t.ID, Action: "retire", ExpectedRevision: cur.Revision})
-			case cur.Label != t.Label || cur.Root != t.Root || cur.HomeFolders != t.HomeFolders || !slices.Equal(cur.Permissions, t.Permissions) || !sameOptional(cur.LifetimeDays, t.LifetimeDays):
-				from := store.AccountTemplateInput{Label: cur.Label, Root: cur.Root, HomeFolders: cur.HomeFolders, Permissions: cur.Permissions, LifetimeDays: cur.LifetimeDays}
+			case cur.Label != t.Label || cur.Root != t.Root || cur.HomeFolders != t.HomeFolders || !slices.Equal(cur.Permissions, t.Permissions) || !sameOptional(cur.LifetimeDays, t.LifetimeDays) || cur.Group != t.Group:
+				from := store.AccountTemplateInput{Label: cur.Label, Root: cur.Root, HomeFolders: cur.HomeFolders, Permissions: cur.Permissions, LifetimeDays: cur.LifetimeDays, Group: cur.Group}
 				add(Change{Resource: "account_template", Key: t.ID, Action: "update", ExpectedRevision: cur.Revision, From: from, To: want})
 			default:
 				add(Change{Resource: "account_template", Key: t.ID, Action: "unchanged", ExpectedRevision: cur.Revision})

@@ -40,6 +40,9 @@ type AccountTemplateInput struct {
 	HomeFolders  bool     `json:"home_folders"`
 	Permissions  []string `json:"permissions"`
 	LifetimeDays *int     `json:"lifetime_days"`
+	// Group, when set, is the account group every account made from the
+	// template joins.
+	Group string `json:"group_id,omitempty"`
 }
 
 // AccountTemplateCommand creates (with a caller-chosen ID, so a retry
@@ -59,6 +62,7 @@ type AccountTemplate struct {
 	HomeFolders  bool      `json:"home_folders"`
 	Permissions  []string  `json:"permissions"`
 	LifetimeDays *int      `json:"lifetime_days"`
+	Group        string    `json:"group_id,omitempty"`
 	State        string    `json:"state"`
 	Revision     int64     `json:"revision"`
 	ChangedBy    string    `json:"changed_by"`
@@ -91,6 +95,10 @@ func normalizeTemplate(in AccountTemplateInput) (AccountTemplateInput, error) {
 	if err != nil || root != in.Root || vpath.ControlPath(root) || len(root) > 768 || !validGuestLabel(in.Label) || !validFormText(in.Label, 64, false) ||
 		len(in.Permissions) < 1 || len(in.Permissions) > len(DefaultPermissions) ||
 		(in.LifetimeDays != nil && (*in.LifetimeDays < 1 || *in.LifetimeDays > TemplateMaxLifetimeDays)) {
+		return in, ErrTemplateInput
+	}
+	in.Group = strings.ToLower(in.Group)
+	if in.Group != "" && !ValidID(in.Group) {
 		return in, ErrTemplateInput
 	}
 	perms := slices.Clone(in.Permissions)
@@ -133,12 +141,12 @@ func HomeFolderName(label string) (string, bool) {
 	return name, name != ""
 }
 
-const templateColumns = `t.template_id::text,t.label,t.namespace_root,t.home_folders,t.permissions,t.lifetime_days,t.state,t.revision,t.changed_by::text,e.happened_at
+const templateColumns = `t.template_id::text,t.label,t.namespace_root,t.home_folders,t.permissions,t.lifetime_days,t.state,t.revision,t.changed_by::text,e.happened_at,coalesce(t.group_id::text,'')
  FROM account_templates t JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(t.tenant_id,t.partner_id,t.changed_event_id)`
 
 func scanTemplate(row pgx.Row) (*AccountTemplate, error) {
 	var a AccountTemplate
-	err := row.Scan(&a.ID, &a.Label, &a.Root, &a.HomeFolders, &a.Permissions, &a.LifetimeDays, &a.State, &a.Revision, &a.ChangedBy, &a.ChangedAt)
+	err := row.Scan(&a.ID, &a.Label, &a.Root, &a.HomeFolders, &a.Permissions, &a.LifetimeDays, &a.State, &a.Revision, &a.ChangedBy, &a.ChangedAt, &a.Group)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrTemplateNotFound
 	}
@@ -151,11 +159,11 @@ func scanTemplate(row pgx.Row) (*AccountTemplate, error) {
 
 func templatePayload(a AccountTemplate) map[string]any {
 	return map[string]any{"template_id": a.ID, "label": a.Label, "namespace_root": a.Root, "home_folders": a.HomeFolders, "permissions": a.Permissions,
-		"lifetime_days": a.LifetimeDays, "state": a.State, "revision": a.Revision}
+		"lifetime_days": a.LifetimeDays, "state": a.State, "revision": a.Revision, "group_id": a.Group}
 }
 
 func sameTemplate(a AccountTemplate, in AccountTemplateInput) bool {
-	return a.Label == in.Label && a.Root == in.Root && a.HomeFolders == in.HomeFolders && slices.Equal(a.Permissions, in.Permissions) &&
+	return a.Label == in.Label && a.Root == in.Root && a.HomeFolders == in.HomeFolders && slices.Equal(a.Permissions, in.Permissions) && a.Group == in.Group &&
 		(a.LifetimeDays == nil) == (in.LifetimeDays == nil) && (a.LifetimeDays == nil || *a.LifetimeDays == *in.LifetimeDays)
 }
 
@@ -261,18 +269,27 @@ func (s *Store) ChangeAccountTemplate(ctx context.Context, scope Scope, c Accoun
 		}
 	}
 	if c.Operation != "retire" {
-		next.Label, next.Root, next.HomeFolders, next.Permissions, next.LifetimeDays = in.Label, in.Root, in.HomeFolders, in.Permissions, in.LifetimeDays
+		next.Label, next.Root, next.HomeFolders, next.Permissions, next.LifetimeDays, next.Group = in.Label, in.Root, in.HomeFolders, in.Permissions, in.LifetimeDays, in.Group
+		if next.Group != "" {
+			var active bool
+			if err = t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM account_groups WHERE group_id=$1 AND state='active')`, next.Group).Scan(&active); err != nil {
+				return nil, err
+			}
+			if !active {
+				return nil, ErrGroupNotFound
+			}
+		}
 	}
 	event, err := t.Append(ctx, "AccountTemplateChanged", next.ID, templatePayload(next))
 	if err != nil {
 		return nil, err
 	}
 	if c.Operation == "create" {
-		_, err = t.Tx.Exec(ctx, `INSERT INTO account_templates(tenant_id,partner_id,template_id,label,namespace_root,home_folders,permissions,lifetime_days,state,revision,changed_by,changed_event_id)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,'active',1,$9,$10)`, t.Scope.Tenant, t.Scope.Partner, next.ID, next.Label, next.Root, next.HomeFolders, next.Permissions, next.LifetimeDays, t.Actor, event)
+		_, err = t.Tx.Exec(ctx, `INSERT INTO account_templates(tenant_id,partner_id,template_id,label,namespace_root,home_folders,permissions,lifetime_days,state,revision,changed_by,changed_event_id,group_id)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,'active',1,$9,$10,nullif($11,'')::uuid)`, t.Scope.Tenant, t.Scope.Partner, next.ID, next.Label, next.Root, next.HomeFolders, next.Permissions, next.LifetimeDays, t.Actor, event, next.Group)
 	} else {
-		_, err = t.Tx.Exec(ctx, `UPDATE account_templates SET label=$2,namespace_root=$3,home_folders=$4,permissions=$5,lifetime_days=$6,state=$7,revision=$8,changed_by=$9,changed_event_id=$10 WHERE template_id=$1`,
-			next.ID, next.Label, next.Root, next.HomeFolders, next.Permissions, next.LifetimeDays, next.State, next.Revision, t.Actor, event)
+		_, err = t.Tx.Exec(ctx, `UPDATE account_templates SET label=$2,namespace_root=$3,home_folders=$4,permissions=$5,lifetime_days=$6,state=$7,revision=$8,changed_by=$9,changed_event_id=$10,group_id=nullif($11,'')::uuid WHERE template_id=$1`,
+			next.ID, next.Label, next.Root, next.HomeFolders, next.Permissions, next.LifetimeDays, next.State, next.Revision, t.Actor, event, next.Group)
 	}
 	if err != nil {
 		return nil, err
@@ -291,6 +308,7 @@ type TemplateAccountResult struct {
 	TemplateID       string `json:"template_id"`
 	TemplateRevision int64  `json:"template_revision"`
 	HomeFolder       string `json:"home_folder,omitempty"`
+	Group            string `json:"group_id,omitempty"`
 }
 
 // CreateAccountFromTemplate makes one account from the reviewed revision of
@@ -372,6 +390,14 @@ func (s *Store) CreateAccountFromTemplate(ctx context.Context, scope Scope, key 
 		return nil, err
 	}
 	out.AccountResult = *r
+	if tmpl.Group != "" {
+		// The new account joins the template's group in this transaction,
+		// as an ordinary group revision with its own event.
+		if err = t.joinGroup(ctx, tmpl.Group, r.Account.ID); err != nil {
+			return nil, err
+		}
+		out.Group = tmpl.Group
+	}
 	if err = t.Reauthorize(ctx); err != nil {
 		return nil, err
 	}

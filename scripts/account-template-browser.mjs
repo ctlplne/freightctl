@@ -85,6 +85,7 @@ try {
   await create.getByLabel("Give each account a new folder of its own inside this folder").check();
   await create.getByLabel("write", { exact: true }).check();
   await create.getByLabel("Lifetime in days (empty for no expiry)").fill("30");
+  await create.getByLabel("Account group (optional)").selectOption({ label: "Partners" });
   await create.getByRole("button", { name: "Create template" }).click();
   await templates.getByRole("table", { name: "Templates" }).getByText("Active, revision 1").waitFor();
   await accessible(manager, "templates");

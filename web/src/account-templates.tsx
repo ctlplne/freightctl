@@ -5,6 +5,7 @@ import { auditHistorySessionStamp } from "./audit-history-types";
 import { newAccountCredential, operationKey } from "./crypto";
 import { homeFolderName, validTemplateInput, type AccountTemplate, type TemplateAccount } from "./account-template-types";
 import { AccountImport } from "./account-import";
+import type { AccountGroup } from "./account-group-types";
 
 export const templateMessages: Record<string, string> = {
   invalid_account_template: "That template was not valid. Use a label of 1 to 64 characters, a folder that starts with /, at least one permission, and a lifetime of 1 to 3,650 days or none. With home folders, the account's label must contain letters or digits.",
@@ -25,6 +26,8 @@ export function AccountTemplates({ api, session, onError, onNotice, onCreated }:
     [home, setHome] = useState(false),
     [grants, setGrants] = useState<string[]>(["list", "read"]),
     [days, setDays] = useState(""),
+    [group, setGroup] = useState(""),
+    [groups, setGroups] = useState<AccountGroup[]>([]),
     [chosen, setChosen] = useState(""),
     [person, setPerson] = useState(""),
     [prepared, setPrepared] = useState<{ accountID: string; key: string; fingerprint: string; template: AccountTemplate; label: string } | null>(null),
@@ -43,6 +46,7 @@ export function AccountTemplates({ api, session, onError, onNotice, onCreated }:
   useEffect(() => {
     const c = new AbortController();
     api.accountTemplates(c.signal).then((l) => current() && setList(l)).catch((e) => current() && !c.signal.aborted && onError(e));
+    api.accountGroups(c.signal).then((g) => current() && setGroups(g)).catch(() => undefined);
     return () => c.abort();
   }, [api, session, reload]);
   async function run<T>(work: () => Promise<T>, done: (v: T) => void) {
@@ -57,7 +61,8 @@ export function AccountTemplates({ api, session, onError, onNotice, onCreated }:
       if (current()) setBusy(false);
     }
   }
-  const input = { label: label.trim(), namespace_root: root.trim(), home_folders: home, permissions: [...grants].sort(), lifetime_days: days === "" ? null : Number(days) };
+  const input = { label: label.trim(), namespace_root: root.trim(), home_folders: home, permissions: [...grants].sort(), lifetime_days: days === "" ? null : Number(days), ...(group ? { group_id: group } : {}) };
+  const groupName = (id: string | undefined) => (id ? groups.find((g) => g.id === id)?.label ?? "a group" : "");
   const valid = validTemplateInput(input);
   function save() {
     const id = editing?.id ?? crypto.randomUUID();
@@ -85,6 +90,7 @@ export function AccountTemplates({ api, session, onError, onNotice, onCreated }:
     setHome(t?.home_folders ?? false);
     setGrants(t?.permissions ?? ["list", "read"]);
     setDays(t?.lifetime_days == null ? "" : String(t.lifetime_days));
+    setGroup(t?.group_id ?? "");
   }
   const active = list.filter((t) => t.state === "active");
   const template = active.find((t) => t.id === chosen) ?? null;
@@ -126,7 +132,7 @@ export function AccountTemplates({ api, session, onError, onNotice, onCreated }:
         A template is a rubber stamp for new accounts: the folder they open (or a new folder of their own inside it, named from their label), what they may do there, and how long they last. Every account made from it comes out the same. Making one is still an ordinary account creation that you review.
       </p>
       <table aria-label="Templates">
-        <thead><tr><th scope="col">Template</th><th scope="col">Folder</th><th scope="col">May</th><th scope="col">Lasts</th><th scope="col">State</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+        <thead><tr><th scope="col">Template</th><th scope="col">Folder</th><th scope="col">May</th><th scope="col">Lasts</th><th scope="col">Group</th><th scope="col">State</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {list.map((t) => (
             <tr key={t.id}>
@@ -134,6 +140,7 @@ export function AccountTemplates({ api, session, onError, onNotice, onCreated }:
               <td><code>{t.namespace_root}</code>{t.home_folders && <span className="help"> (a folder of their own inside)</span>}</td>
               <td>{t.permissions.join(", ")}</td>
               <td>{t.lifetime_days === null ? "No expiry" : `${t.lifetime_days} days`}</td>
+              <td>{groupName(t.group_id) || "None"}</td>
               <td>{t.state === "active" ? `Active, revision ${t.revision}` : "Retired"}</td>
               <td>
                 {t.state === "active" && <button type="button" className="quiet" disabled={busy} onClick={() => edit(t)}>Edit<span className="sr-only"> {t.label}</span></button>}
@@ -157,6 +164,10 @@ export function AccountTemplates({ api, session, onError, onNotice, onCreated }:
           ))}
         </fieldset>
         <label>Lifetime in days (empty for no expiry)<input type="number" min={1} max={3650} value={days} onChange={(e) => setDays(e.target.value)} /></label>
+        <label>Account group (optional)<select value={group} onChange={(e) => setGroup(e.target.value)}>
+          <option value="">No group</option>
+          {groups.filter((g) => g.state === "active" || g.id === group).map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+        </select></label>
         <button type="submit" className="primary" disabled={busy || !valid}>{editing ? "Save template" : "Create template"}</button>
         <button type="button" className="quiet" onClick={() => { setEditing(null); setEditorOpen(false); }}>Cancel</button>
       </form>}

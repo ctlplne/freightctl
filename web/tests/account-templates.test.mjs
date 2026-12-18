@@ -34,3 +34,14 @@ test("template input and server shapes are checked exactly", () => {
   assert.equal(asAccountTemplateList({ templates: [shape], limit: 200 }).length, 1);
   assert.throws(() => asAccountTemplateList({ templates: [shape], limit: 100 }), /invalid_server_response/);
 });
+
+test("a template may name an account group, decoded and validated exactly", () => {
+  const groupID = id(7);
+  const shape = { id: id(1), label: "Partner uploader", namespace_root: "/partners", home_folders: true, permissions: ["list", "read", "write"], lifetime_days: 30, state: "active", revision: 1, changed_by: id(2), changed_at: "2026-12-18T12:00:00Z" };
+  assert.equal(asAccountTemplate({ ...shape, group_id: groupID }).group_id, groupID);
+  assert.equal(asAccountTemplate(shape).group_id, undefined);
+  assert.throws(() => asAccountTemplate({ ...shape, group_id: "finance" }), /invalid_server_response/);
+  const input = { label: "Partner uploader", namespace_root: "/partners", home_folders: true, permissions: ["list"], lifetime_days: null };
+  assert.equal(validTemplateInput({ ...input, group_id: groupID }), true);
+  assert.equal(validTemplateInput({ ...input, group_id: "finance" }), false);
+});

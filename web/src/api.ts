@@ -363,7 +363,10 @@ export class Api {
   async saveAccountTemplate(operation: "create" | "update" | "retire", id: string, expectedRevision: number, template: AccountTemplateInput | null) {
     if (!uuid(id) || (template !== null && !validTemplateInput(template))) throw new ApiError("invalid_account_template", 400);
     const body: Record<string, unknown> = { operation, id, expected_revision: expectedRevision };
-    if (template) body.template = { ...template, permissions: [...template.permissions].sort() };
+    if (template) {
+      const { group_id, ...rest } = template;
+      body.template = { ...rest, permissions: [...template.permissions].sort(), ...(group_id ? { group_id } : {}) };
+    }
     return this.request(`${this.prefix}/account-templates`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, (v) => asAccountTemplateResult(v, id));
   }
   // The new account's credential is made in this browser; only its digest

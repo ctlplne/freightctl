@@ -98,5 +98,9 @@ artifact exchanges applies the same three locks.
 [Declarative partner configuration](partner-config.md) can declare groups
 and the group each folder names.
 
-Not yet done: one group per folder (no lists of groups), groups in
-templates and imports, and runs on native Linux and Windows browsers.
+An [account template](account-templates.md) may name a group: every account
+made from it, one at a time or by importing a list, joins that group in the
+same transaction (migration 154).
+
+Not yet done: one group per folder (no lists of groups), and runs on native
+Linux and Windows browsers.
