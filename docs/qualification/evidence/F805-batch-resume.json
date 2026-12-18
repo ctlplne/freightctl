@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F805",
+  "observed_at": "2026-12-18",
+  "base_candidate": "217a927",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 9 'drag-and-drop and batch upload ... pause or resume where supported' and J04 'Interrupted browser upload' (H-PORTAL): a batch whose page goes away mid-file continues when the same files are chosen again.",
+  "first_failures": [
+    "F798 batches kept their per-file keys only in the page: after a reload or crash, choosing the same files again would start new uploads for unfinished files and report files that had already finished as existing-name failures.",
+    "The first version of the walk's wait helper left a 60-second timer running, so Node stayed alive for a minute after the walk finished; the timer is now cleared either way."
+  ],
+  "contract": "When a batch starts, the page reads this account's own saved uploads (at most 20 pages of 50) and keys them by NFC destination, size and SHA-256. Each file is hashed before it is matched, so nothing is matched by name alone. An open saved upload (not an accelerated one) is reread and continued from the server's confirmed offset, and its row says from which byte. A completed one is reported as uploaded only if the destination's stat still names that upload's file. Anything else starts as before with its own key, and an existing destination still fails on its row and is never replaced.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16; the real HTTPS API serving the embedded UI; sandboxed Brave 159.0.8154.107 through Playwright; Node v26.0.0. No inference.",
+    "browser": "TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles PASS with new interrupted and resumed phases. Three files (4,096 bytes, 2 MiB, 1,000 bytes) are uploaded; the 2 MiB file's second chunk is held in flight and the page reloads. The server then shows the first upload completed, the second open at byte 1,048,576 and no third. The same three files are chosen again: the first reads 'Uploaded before the interruption.', the second 'Continuing its saved upload from byte 1048576.', and all three finish under the same two saved uploads plus one new one. In PostgreSQL each file is the exact bytes and has exactly one saved upload whose chunks store each byte once. A fifth axe check passes, and the walk now reports per-phase timings.",
+    "unit": "web/tests/batch-upload.test.mjs: saved uploads are read page by page up to the bound; an open upload wins over finished ones for the same destination, size and digest; aborted, accelerated and same-name-other-content uploads are not matched; names compare in NFC.",
+    "red": "With the batch ignoring the server's saved uploads, the files chosen again did not all finish ('Finished: 3 of 3 uploaded.' never appeared) and the walk failed at the resumed phase; restored.",
+    "affected": "The J04, account import and account template browser walks pass; 371 frontend tests pass, typecheck is clean and the bundle verifies.",
+    "log": {
+      "sha256": "ee7dd07f653ee0a1478854870198ba301fd11125794e03ba532a8e67d81a3648",
+      "bytes": 2358
+    }
+  },
+  "limits": "The page does not remember a batch: after an interruption the person chooses the same files again, and each is hashed again before it continues. Saved uploads beyond the first 1,000 are not matched. Accelerated uploads still resume only from their sending machine's CLI. Native Linux and Windows browser runs are owed."
+}

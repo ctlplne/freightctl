@@ -70,6 +70,7 @@ func TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles(t *testing.T) {
 		Policy: &store.AccountPolicy{Label: "batch uploader", Root: "/", Permissions: []string{"read", "write", "list"}}}); err != nil {
 		t.Fatal(err)
 	}
+	uploader := store.Scope{Tenant: scope.Tenant, Partner: scope.Partner, TokenHash: secure.Digest(token.Bytes)}
 	token.Close()
 	// Folder modes apply to every account: the folder is group-writable so
 	// an account other than its creator may add files to it.
@@ -96,6 +97,8 @@ func TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles(t *testing.T) {
 	drop := []file{make("drop-a.csv", 1<<20+17), make("drop-b.csv", 4096)}
 	choose := []file{make("choose-c.csv", 300000), make("choose-d.csv", 0)}
 	tooLarge := make("too-large.bin", 2<<20+1)
+	// Interrupted in the large file's second chunk, then chosen again.
+	resume := []file{make("resume-a.csv", 4096), make("resume-b.bin", 2<<20), make("resume-c.csv", 1000)}
 	existing := make("existing.csv", 512)
 	original := []byte("already here\n")
 	stored, _, err := service.Accept(ctx, scope, "batch-existing", int64(len(original)), secure.Digest(original), bytes.NewReader(original))
@@ -108,7 +111,7 @@ func TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles(t *testing.T) {
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
 		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "result": result,
-		"drop": drop, "choose": choose, "too_large": tooLarge, "existing": existing})
+		"drop": drop, "choose": choose, "too_large": tooLarge, "existing": existing, "resume": resume})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -123,20 +126,24 @@ func TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles(t *testing.T) {
 	child.Stdout, child.Stderr = log, log
 	runErr := child.Run()
 	var observed struct {
-		Phase    string `json:"phase"`
-		Browser  string `json:"browser"`
-		Node     string `json:"node"`
-		Dropped  int    `json:"dropped"`
-		Chosen   int    `json:"chosen"`
-		Refused  int    `json:"refused_in_page"`
-		Failed   int    `json:"failed_on_server"`
-		Found    int    `json:"search_results"`
-		Axe      int    `json:"accessibility"`
-		External int    `json:"external_requests"`
+		Phase    string           `json:"phase"`
+		Browser  string           `json:"browser"`
+		Node     string           `json:"node"`
+		Dropped  int              `json:"dropped"`
+		Chosen   int              `json:"chosen"`
+		Refused  int              `json:"refused_in_page"`
+		Failed   int              `json:"failed_on_server"`
+		Found    int              `json:"search_results"`
+		CutAt    int64            `json:"cut_at"`
+		Earlier  int              `json:"uploaded_earlier"`
+		Resumed  bool             `json:"resumed"`
+		PhaseMS  map[string]int64 `json:"phase_ms"`
+		Axe      int              `json:"accessibility"`
+		External int              `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || observed.Dropped != 2 || observed.Chosen != 2 || observed.Refused != 1 ||
-		observed.Failed != 1 || observed.Found != 2 || observed.Axe != 4 || observed.External != 0 {
+		observed.Failed != 1 || observed.Found != 2 || observed.CutAt <= 0 || observed.CutAt >= 2<<20 || observed.Earlier != 1 || !observed.Resumed || observed.Axe != 5 || observed.External != 0 {
 		t.Fatalf("native batch upload proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	tx, err := service.DB.Begin(ctx, scope)
@@ -144,7 +151,7 @@ func TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Tx.Rollback(ctx)
-	for _, f := range append(append([]file{}, drop...), choose...) {
+	for _, f := range append(append(append([]file{}, drop...), choose...), resume...) {
 		var size int64
 		var sha string
 		if err = tx.Tx.QueryRow(ctx, `SELECT f.size_bytes,f.sha256 FROM namespace_entries n JOIN files f ON (f.tenant_id,f.partner_id,f.file_id)=(n.tenant_id,n.partner_id,n.file_id)
@@ -157,10 +164,27 @@ func TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles(t *testing.T) {
 		WHERE n.path='/inbound/existing.csv' AND NOT n.deleted`).Scan(&sha); err != nil || sha != secure.Digest(original) {
 		t.Fatalf("the existing file changed: %v", err)
 	}
+	// Each interrupted-batch file has exactly one saved upload, and every
+	// byte of it was stored once: the large file continued its own upload
+	// from the confirmed prefix instead of starting again.
+	utx, err := service.DB.Begin(ctx, uploader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer utx.Tx.Rollback(ctx)
+	for _, f := range resume {
+		var sessions int
+		var stored int64
+		if err = utx.Tx.QueryRow(ctx, `SELECT count(DISTINCT s.upload_id),coalesce(sum(c.size_bytes),0) FROM upload_sessions s LEFT JOIN upload_chunks c ON (c.tenant_id,c.partner_id,c.upload_id)=(s.tenant_id,s.partner_id,s.upload_id)
+			WHERE s.expected_sha256=$1`, f.SHA256).Scan(&sessions, &stored); err != nil || sessions != 1 || stored != int64(f.Size) {
+			t.Fatalf("%s: %d saved uploads storing %d bytes, want one storing %d: %v", f.Name, sessions, stored, f.Size, err)
+		}
+	}
 	var tooLargeUploads int
 	if err = tx.Tx.QueryRow(ctx, `SELECT count(*) FROM namespace_entries WHERE path='/inbound/too-large.bin'`).Scan(&tooLargeUploads); err != nil || tooLargeUploads != 0 {
 		t.Fatalf("a file over the limit reached the folder: %d %v", tooLargeUploads, err)
 	}
-	t.Logf("sandboxed %s, Node %s: dropped %d files (one over the limit refused in the page) and chose %d more (one existing name refused by the server); every accepted file is the exact bytes; a case-insensitive name search found %d; %d axe checks",
-		observed.Browser, observed.Node, observed.Dropped, observed.Chosen, observed.Found, observed.Axe)
+	t.Logf("milliseconds from launch at the end of each phase: %v", observed.PhaseMS)
+	t.Logf("sandboxed %s, Node %s: dropped %d files (one over the limit refused in the page) and chose %d more (one existing name refused by the server); every accepted file is the exact bytes; a batch cut at byte %d of its large file continued each saved upload when chosen again; a case-insensitive name search found %d; %d axe checks",
+		observed.Browser, observed.Node, observed.Dropped, observed.Chosen, observed.CutAt, observed.Found, observed.Axe)
 }

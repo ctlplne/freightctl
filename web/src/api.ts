@@ -59,11 +59,13 @@ import {
   asUpload,
   asUploadPage,
   asUploadResult,
+  asEntry,
   asEntryPage,
   asCheckPage,
   asCheckView,
   object,
   uuid,
+  type Entry,
   type Session,
   type Upload,
   type UploadResult,
@@ -951,6 +953,19 @@ export class Api {
       `${this.prefix}/uploads/${id}`,
       signal ? { signal } : {},
       (value) => asUpload(value, { id }),
+    );
+  }
+  // One entry by its path, decoded exactly and checked to be that path.
+  statEntry(path: string, signal?: AbortSignal): Promise<Entry> {
+    const want = path.normalize("NFC");
+    return this.request(
+      `${this.prefix}/namespace/stat?${new URLSearchParams({ path: want })}`,
+      signal ? { signal } : {},
+      (value) => {
+        const e = asEntry(value);
+        if (e.path !== want) throw new ApiError("invalid_server_response", 502);
+        return e;
+      },
     );
   }
   uploads(after = "", signal?: AbortSignal) {

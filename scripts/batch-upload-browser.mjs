@@ -25,7 +25,30 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, dropped: 0, chosen: 0, refused_in_page: 0, failed_on_server: 0, search_results: 0, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, dropped: 0, chosen: 0, refused_in_page: 0, failed_on_server: 0, search_results: 0, cut_at: 0, uploaded_earlier: 0, resumed: false, accessibility: 0, external_requests: 0, phase_ms: {} };
+const started = Date.now();
+function phase(name) {
+  summary.phase_ms[summary.phase] = Date.now() - started;
+  summary.phase = name;
+}
+const prefix = `${origin.origin}/v1/tenants/${config.tenant}/partners/${config.partner}`;
+async function json(path) {
+  return page.evaluate(async (url) => {
+    const r = await fetch(url, { credentials: "same-origin" });
+    if (!r.ok) throw new Error("read " + r.status);
+    return r.json();
+  }, prefix + path);
+}
+// Waits for promise, failing after ms; the timer is cleared either way so
+// it cannot keep Node alive after the walk ends.
+async function within(promise, ms, what) {
+  let timer;
+  try {
+    return await Promise.race([promise, new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("timed out waiting for " + what)), ms)))]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -68,7 +91,7 @@ try {
   const batch = page.getByRole("region", { name: "Upload several files" });
   await batch.getByRole("heading", { name: "Upload several files into /inbound" }).waitFor();
 
-  summary.phase = "drop";
+  phase("drop");
   const dropped = [];
   for (const f of [...config.drop, config.too_large]) dropped.push({ name: f.name, b64: (await readFile(f.path)).toString("base64") });
   const transfer = await page.evaluateHandle((files) => {
@@ -91,7 +114,7 @@ try {
   for (const f of config.drop) await listing.getByRole("link", { name: "Download " + f.name, exact: true }).waitFor();
   await accessible(page, "dropped batch uploaded");
 
-  summary.phase = "choose";
+  phase("choose");
   await batch.getByRole("button", { name: "Clear" }).click();
   await batch.getByLabel("Choose files").setInputFiles([...config.choose.map((f) => f.path), config.existing.path]);
   const total = config.choose.length + 1;
@@ -106,7 +129,7 @@ try {
   for (const f of config.choose) await listing.getByRole("link", { name: "Download " + f.name, exact: true }).waitFor();
   await accessible(page, "chosen batch with one failure");
 
-  summary.phase = "search";
+  phase("search");
   const finder = page.getByRole("search", { name: "Find files by name" });
   await finder.getByLabel("Find by name below /inbound").fill("CHOOSE");
   await finder.getByRole("button", { name: "Search" }).click();
@@ -117,8 +140,58 @@ try {
   await page.getByText(`${config.choose.length} results for “CHOOSE” in /inbound.`).waitFor();
   await accessible(page, "search results");
 
+  phase("interrupted");
+  // The page goes away in the middle of the large file's second chunk, like
+  // a crash or a closed laptop: the chunk is held in flight and the page
+  // reloads. The page keeps nothing; the server keeps the saved uploads.
+  await batch.getByRole("button", { name: "Clear" }).click();
+  let patches = 0, release, reached;
+  const gate = new Promise((resolve) => (release = resolve));
+  const held = new Promise((resolve) => (reached = resolve));
+  await page.route("**/uploads/*", async (route) => {
+    if (route.request().method() === "PATCH" && ++patches === 3) {
+      reached();
+      await gate;
+      try {
+        await route.abort("connectionreset");
+      } catch {}
+    } else await route.continue();
+  });
+  const resumePaths = config.resume.map((f) => f.path);
+  await batch.getByLabel("Choose files").setInputFiles(resumePaths);
+  await batch.getByRole("button", { name: `Upload ${config.resume.length} files` }).click();
+  await within(held, 60000, "the large file's second chunk");
+  await page.reload();
+  release();
+  await page.unroute("**/uploads/*");
+  await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
+  const mine = async () => (await json("/uploads")).uploads.filter((u) => /^\/inbound\/resume-/.test(u.path));
+  const before = await mine();
+  const [a, b, c] = config.resume.map((f) => before.filter((u) => u.path === "/inbound/" + f.name));
+  assert.ok(a.length === 1 && a[0].state === "completed", "the first file finished before the cut");
+  assert.ok(b.length === 1 && b[0].state === "open" && b[0].committed_offset > 0 && b[0].committed_offset < b[0].expected_size, "the cut left a confirmed prefix of the large file");
+  assert.equal(c.length, 0, "the last file had not started");
+  summary.cut_at = b[0].committed_offset;
+
+  phase("resumed");
+  await page.getByRole("button", { name: "inbound folder" }).click();
+  await batch.getByRole("heading", { name: "Upload several files into /inbound" }).waitFor();
+  await batch.getByLabel("Choose files").setInputFiles(resumePaths);
+  await batch.getByRole("button", { name: `Upload ${config.resume.length} files` }).click();
+  await batch.getByRole("status").getByText(`Finished: ${config.resume.length} of ${config.resume.length} uploaded.`).waitFor({ timeout: 60000 });
+  summary.uploaded_earlier = await rows.getByText("Uploaded before the interruption.", { exact: true }).count();
+  assert.equal(summary.uploaded_earlier, 1);
+  await rows.getByText(`Continuing its saved upload from byte ${summary.cut_at}.`, { exact: true }).waitFor();
+  const after = await mine();
+  assert.equal(after.length, 3, "choosing the files again started new uploads");
+  assert.ok(after.some((u) => u.id === a[0].id && u.state === "completed"));
+  assert.ok(after.some((u) => u.id === b[0].id && u.state === "completed"), "the large file did not finish its own saved upload");
+  for (const f of config.resume) await listing.getByRole("link", { name: "Download " + f.name, exact: true }).waitFor();
+  summary.resumed = true;
+  await accessible(page, "batch continued after an interruption");
+
   assert.equal(summary.external_requests, 0);
-  summary.phase = "complete";
+  phase("complete");
 } catch (e) {
   // Say where the batch stood; the table holds file names and states only.
   const batch = await page?.getByRole("region", { name: "Upload several files" }).textContent().catch(() => "");

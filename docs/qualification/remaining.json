@@ -814,7 +814,8 @@
         "docs/qualification/evidence/F801-file-search.json",
         "docs/qualification/evidence/F802-account-templates.json",
         "docs/qualification/evidence/F803-account-import.json",
-        "docs/qualification/evidence/F804-sign-in-branding.json"
+        "docs/qualification/evidence/F804-sign-in-branding.json",
+        "docs/qualification/evidence/F805-batch-resume.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -910,7 +911,8 @@
         "F801: find files by name below a folder (API, CLI, browser), showing only what a listing would. Owed: content search, an index for very large estates, native Linux/Windows browser runs.",
         "F802 (D189): account templates (GOAL section 9 'templates'): an account manager keeps approved shapes for new accounts (a folder, or a new home folder per account made in the same transaction; permissions; lifetime) and makes accounts from an exact reviewed revision over the API, CLI and browser. The route index now marks the guest sign-up and branding link routes public. Owed: groups sharing several folders, template use by non-managers, native Linux/Windows browser runs, licensed comparison.",
         "F803: account import (GOAL section 9): a list of people (lines or CSV with a label column) becomes accounts from one reviewed template revision through freightctl account-import and the browser, with derived IDs and keys so a repeated list replays, and one private credential file per person. Owed: directory-service import, per-row permissions, native Linux/Windows browser runs, licensed comparison.",
-        "F804: the partner's sign-in page: a sign-in link from Partner branding fills in both workspace IDs and shows the partner's sign and accent above the ordinary sign-in form; the credential file still signs in. Owed: per-partner branding of directory sign-in buttons, native Linux/Windows browser runs."
+        "F804: the partner's sign-in page: a sign-in link from Partner branding fills in both workspace IDs and shows the partner's sign and accent above the ordinary sign-in form; the credential file still signs in. Owed: per-partner branding of directory sign-in buttons, native Linux/Windows browser runs.",
+        "F805: a batch interrupted by a reload or crash continues when the same files are chosen again: each file, after hashing, continues this account's saved upload with the same destination, size and SHA-256, and files that finished are reported as uploaded; proven by a reload in the middle of a chunk in sandboxed Brave. Owed: native Linux/Windows browser runs."
       ]
     },
     {

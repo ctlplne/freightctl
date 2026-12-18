@@ -1,3 +1,4 @@
+import type { Upload, UploadPage } from "./types";
 // Planning a batch upload: which of the chosen or dropped files can go into
 // the current folder, and why the others cannot. These are the server's
 // path rules (internal/vpath) and the session's size limit, checked before
@@ -49,4 +50,31 @@ export function planBatch(files: readonly BatchSource[], folder: string, maxByte
     if (!problem) seen.add(name);
     return { index, name, size: f.size, destination, problem };
   });
+}
+
+// A batch chosen again after an interruption continues this account's own
+// saved uploads. Uploads are matched by destination, size and SHA-256 (the
+// file is hashed first), never by name alone.
+export function savedKey(path: string, size: number, sha256: string): string {
+  return `${path.normalize("NFC")}\u0000${size}\u0000${sha256}`;
+}
+
+// The saved uploads this account owns (at most maxPages pages), keyed by
+// savedKey. Accelerated uploads (only their sending machine's CLI resumes
+// them) and aborted or rejected ones are skipped; an unfinished upload wins
+// over a finished one for the same key.
+export async function savedUploads(source: { uploads(after: string, signal?: AbortSignal): Promise<UploadPage> }, signal: AbortSignal, maxPages = 20): Promise<Map<string, Upload>> {
+  const found = new Map<string, Upload>();
+  let after = "";
+  for (let page = 0; page < maxPages; page++) {
+    const p = await source.uploads(after, signal);
+    for (const u of p.uploads) {
+      if (u.segment_size !== undefined || (u.state !== "open" && u.state !== "completed")) continue;
+      const k = savedKey(u.path, u.expected_size, u.expected_sha256);
+      if (u.state === "open" || !found.has(k)) found.set(k, u);
+    }
+    if (!p.next) break;
+    after = p.next;
+  }
+  return found;
 }

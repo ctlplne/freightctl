@@ -408,22 +408,23 @@ export function asUploadResult(value: unknown): UploadResult {
   }
   return result;
 }
+export function asEntry(value: unknown): Entry {
+  const e = object(value);
+  const result: Entry = {
+    id: id(e, "id"),
+    path: text(e, "path"),
+    kind: text(e, "kind", 16),
+    size_bytes: number(e, "size_bytes", 1073741824),
+    revision: number(e, "revision", Number.MAX_SAFE_INTEGER),
+  };
+  if (e.file_id !== undefined && e.file_id !== "")
+    result.file_id = id(e, "file_id");
+  return result;
+}
 export function asEntryPage(value: unknown): EntryPage {
   const o = object(value);
   const page: EntryPage = {
-    entries: array(o, "entries", 100).map((value) => {
-      const e = object(value);
-      const result: Entry = {
-        id: id(e, "id"),
-        path: text(e, "path"),
-        kind: text(e, "kind", 16),
-        size_bytes: number(e, "size_bytes", 1073741824),
-        revision: number(e, "revision", Number.MAX_SAFE_INTEGER),
-      };
-      if (e.file_id !== undefined && e.file_id !== "")
-        result.file_id = id(e, "file_id");
-      return result;
-    }),
+    entries: array(o, "entries", 100).map(asEntry),
   };
   if (o.next !== undefined) page.next = text(o, "next");
   return page;

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Api } from "./api";
-import { ApiError, type Session } from "./types";
+import { ApiError, type Session, type Upload } from "./types";
 import { digestBytes, digestFile, operationKey } from "./crypto";
-import { maxBatchFiles, planBatch, type BatchItem } from "./batch-upload-plan";
+import { maxBatchFiles, planBatch, savedKey, savedUploads, type BatchItem } from "./batch-upload-plan";
 
 type Status = "waiting" | "hashing" | "sending" | "completing" | "accepted" | "held" | "failed" | "stopped" | "refused";
 interface Row extends BatchItem {
@@ -32,15 +32,23 @@ const statusWords: Record<Status, string> = {
 // Upload several files into the current folder, chosen or dropped at once.
 // Each file is its own durable upload, sent in order: it is hashed, given a
 // saved upload with its exact size and SHA-256, sent in chunks the server
-// confirms, and completed. Stop leaves the current file as a saved upload
-// that resumes from the Uploads list; retrying a file reuses its key, so it
-// continues the same saved upload instead of starting a second one.
+// confirms, and completed. Stop leaves the current file as a saved upload;
+// retrying a file reuses its key, so it continues the same saved upload.
+//
+// After an interruption (a reload, a crash, a closed laptop) the page keeps
+// nothing, but the server keeps every saved upload. Choosing or dropping the
+// same files again matches each one, after hashing, to this account's saved
+// upload with the same destination, size and SHA-256: an unfinished one
+// continues from the server's confirmed position, and one that finished
+// before the interruption is reported as uploaded if the folder still holds
+// exactly that file. Nothing is matched by name alone.
 export function BatchUpload({ api, session, folder, messages, onDone }: { api: Api; session: Session; folder: string; messages: Record<string, string>; onDone: () => void }) {
   const [rows, setRows] = useState<Row[]>([]),
     [running, setRunning] = useState(false),
     [over, setOver] = useState(false),
     [announcement, setAnnouncement] = useState("");
   const active = useRef<AbortController | null>(null);
+  const saved = useRef(new Map<string, Upload>());
   const input = useRef<HTMLInputElement | null>(null);
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => {
@@ -58,14 +66,31 @@ export function BatchUpload({ api, session, folder, messages, onDone }: { api: A
   async function uploadOne(row: Row, signal: AbortSignal) {
     update(row.index, { status: "hashing", done: 0, message: "" });
     const digest = await digestFile(row.file, (n) => update(row.index, { done: n }), signal);
-    let upload;
-    try {
-      ({ upload } = await api.createUpload(row.destination, row.file.size, digest, row.key, signal));
-    } catch (e) {
-      // A batch never names a revision to replace, so an existing
-      // destination is the only reason the server can give for these.
-      if (e instanceof ApiError && (e.code === "revision_conflict" || e.code === "path_exists")) throw new ApiError("batch_destination_exists", 409);
-      throw e;
+    const prior = saved.current.get(savedKey(row.destination, row.file.size, digest));
+    if (prior?.state === "completed" && prior.file_id) {
+      const entry = await api.statEntry(row.destination, signal).catch((e) => {
+        if (e instanceof DOMException && e.name === "AbortError") throw e;
+        return null;
+      });
+      if (entry?.file_id === prior.file_id) {
+        update(row.index, { status: prior.acceptance === "durable-held-pending-checks-and-release" ? "held" : "accepted", done: row.file.size, message: "Uploaded before the interruption." });
+        return;
+      }
+    }
+    let upload: Upload | undefined;
+    if (prior?.state === "open") {
+      upload = await api.upload(prior.id, signal);
+      if (upload.state === "open") update(row.index, { message: `Continuing its saved upload from byte ${upload.committed_offset}.` });
+    }
+    if (upload === undefined || (upload.state !== "open" && upload.state !== "completed")) {
+      try {
+        ({ upload } = await api.createUpload(row.destination, row.file.size, digest, row.key, signal));
+      } catch (e) {
+        // A batch never names a revision to replace, so an existing
+        // destination is the only reason the server can give for these.
+        if (e instanceof ApiError && (e.code === "revision_conflict" || e.code === "path_exists")) throw new ApiError("batch_destination_exists", 409);
+        throw e;
+      }
     }
     if (upload.state !== "open" && upload.state !== "completed") throw new ApiError("operation_state_conflict", 409);
     update(row.index, { status: "sending", done: upload.committed_offset });
@@ -94,6 +119,8 @@ export function BatchUpload({ api, session, folder, messages, onDone }: { api: A
     let sent = 0,
       failed = 0;
     const todo = rows.filter((r) => r.status === "waiting" || r.status === "failed" || r.status === "stopped");
+    // This account's saved uploads, read once per run (at most 1,000).
+    saved.current = await savedUploads(api, c.signal).catch(() => new Map<string, Upload>());
     for (const row of todo) {
       if (c.signal.aborted) break;
       try {
@@ -102,7 +129,7 @@ export function BatchUpload({ api, session, folder, messages, onDone }: { api: A
         setAnnouncement(`Uploaded ${row.name}: ${sent} of ${todo.length} done.`);
       } catch (e) {
         if (e instanceof DOMException && e.name === "AbortError") {
-          update(row.index, { status: "stopped", message: "Stopped. Its saved upload resumes from the Uploads list, or upload the batch again." });
+          update(row.index, { status: "stopped", message: "Stopped. Choose or drop the same files again to continue each from where it stopped." });
           break;
         }
         failed++;

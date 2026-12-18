@@ -1747,7 +1747,8 @@
         "docs/qualification/evidence/F798-batch-upload.json",
         "docs/qualification/evidence/F799-partner-branding.json",
         "docs/qualification/evidence/F801-file-search.json",
-        "docs/qualification/evidence/F804-sign-in-branding.json"
+        "docs/qualification/evidence/F804-sign-in-branding.json",
+        "docs/qualification/evidence/F805-batch-resume.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
