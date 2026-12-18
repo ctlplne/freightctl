@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F803](docs/qualification/evidence/F803-account-import.json)
+adds account import: a list of people becomes accounts from one template
+revision, each with its own credential file, and running the same list again
+finds the accounts already made instead of making new ones.
+
 [F802](docs/qualification/evidence/F802-account-templates.json)
 adds account templates: an account manager's approved folder, permissions and
 lifetime for new accounts, optionally with a new home folder for each account,

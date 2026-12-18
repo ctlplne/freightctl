@@ -4,6 +4,7 @@ import { ApiError, type Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
 import { newAccountCredential, operationKey } from "./crypto";
 import { homeFolderName, validTemplateInput, type AccountTemplate, type TemplateAccount } from "./account-template-types";
+import { AccountImport } from "./account-import";
 
 export const templateMessages: Record<string, string> = {
   invalid_account_template: "That template was not valid. Use a label of 1 to 64 characters, a folder that starts with /, at least one permission, and a lifetime of 1 to 3,650 days or none. With home folders, the account's label must contain letters or digits.",
@@ -178,6 +179,7 @@ export function AccountTemplates({ api, session, onError, onNotice, onCreated }:
         </section>
       )}
       {made && <p role="status">Account {made.label} opens <code>{made.namespace_root}</code>{made.replayed ? " (it had already been created)" : ""}.</p>}
+      <AccountImport api={api} session={session} templates={active} onError={onError} onNotice={onNotice} onCreated={onCreated} />
     </section>
   );
 }

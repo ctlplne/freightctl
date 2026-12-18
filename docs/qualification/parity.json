@@ -3718,7 +3718,8 @@
         "docs/qualification/evidence/F034-native-evidence-integrity.json",
         "docs/qualification/evidence/F035-independent-production-approvals.json",
         "docs/qualification/evidence/F036-outbound-dispatch-approvals.json",
-        "docs/qualification/evidence/F802-account-templates.json"
+        "docs/qualification/evidence/F802-account-templates.json",
+        "docs/qualification/evidence/F803-account-import.json"
       ],
       "qualification_blockers": [
         "Authorized IBM Sterling File Gateway installation and exact edition/version for observed comparison",

@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F803",
+  "observed_at": "2026-12-18",
+  "base_candidate": "96e1e6e",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 9 'account import' for partner administration (B-IBM-PARTNER delegated onboarding): turn a list of people into accounts from one reviewed template revision, beyond the SFTPGo-specific import, through the CLI and the browser.",
+  "first_failures": [
+    "Accounts could be imported only from an SFTPGo dump; a partner's list of people had to be entered one account at a time.",
+    "With the browser's account IDs made random, the same list run again was stopped by the server as an idempotency conflict on every row; derived IDs and keys are what make a repeated list find its accounts."
+  ],
+  "contract": "A list is one label per line or a CSV with a 'label' header column (RFC 4180 quoting; blank rows skipped; at most 64 KiB; 1,000 people from the CLI, 200 in the browser). Nothing is created while any row has a problem (invalid label, repeated label, two labels naming the same home folder), each reported with its row number. Each account's ID is store.AccountIDFor('account-import:<tenant>/<partner>/<template>/<label>') and its Idempotency-Key 'account-import-' plus 48 hex digits of SHA-256 over template and label, so a repeated list replays. Every row is an ordinary template account creation bound to the reviewed revision; a changed or retired template stops the import, and a row whose folder or account exists is refused alone. freightctl account-import writes a private credential file per account (kept and reused on reruns), signs in with each to report whether it opens its account (created, replayed, replayed_other_credential, refused_exists, refused_invalid), removes files it made that open nothing, and writes a private report. The browser makes every credential locally and offers one ZIP of owner-only token files plus accounts.csv, which must be saved before creation; rows an earlier import made are marked so the earlier file is used.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on for the CLI tests; real PostgreSQL 16; the real HTTPS API serving the embedded UI; sandboxed Brave 159.0.8154.107 through Playwright; Node v26.0.0. No inference.",
+    "parity": "TestPlanAccountImportMatchesTheSharedFixture and web/tests/account-import.test.mjs reproduce the same 13 list cases from internal/store/testdata/account-import.json (row numbers, folders and problem text) and the same three derived IDs and keys.",
+    "cli": "TestAccountImportCLIMakesEachPersonOnceWithTheirOwnCredential PASS: a list whose two labels share a home folder makes nothing and no credential folder; a reader and a stale revision are refused; three people become accounts with 0600 credential files in a 0700 folder that sign in to exactly /partners/dana-eu, /partners/acme-logistics and /partners/nora-new with write and without admin; the same list again replays all three; a taken folder is refused_exists with no file left; a deleted credential file is reported as replayed_other_credential and the new file removed; a retired template stops the import.",
+    "browser": "TestAccountImportNativeBrowserImportsAListOnce PASS: a folder clash is reported by row and nothing can be prepared; three people are previewed with their folders; creation stays disabled until the ZIP is saved; all three are created. Go opens the ZIP: stored owner-only entries, accounts.csv matching the derived IDs, and each credential signing in as exactly its account with a 30-day expiry. The same list again shows all three as already created; none of the second ZIP's credentials sign in, and the database holds exactly three accounts with those labels; two axe checks, no external requests.",
+    "unit": "The ZIP writer is checked entry by entry (signatures, Unix 0600 modes, sizes, CRC-32 against Node's zlib); unsafe or repeated names are refused.",
+    "red": "With the CLI trusting every credential file without signing in, a lost file was reported as a good replay and the CLI test failed; with random browser account IDs, the repeated list stopped on idempotency conflicts and the browser walk failed. Both restored.",
+    "affected": "The account template and partner branding browser walks pass with the import section in the Accounts tab; the template CLI test and the internal/store and cmd/freightctl unit tests pass; 369 frontend tests pass, typecheck is clean and the bundle verifies.",
+    "log": {
+      "sha256": "553e959951709f33e59b86fd610ac4c082c8b1f476d0ab6a88b36114bc87393b",
+      "bytes": 2656
+    }
+  },
+  "limits": "Labels only: no per-row permissions, folders or e-mail delivery of credentials; the manager hands each person their own file. No import from a directory service. The browser keeps a prepared import in memory: if the page closes mid-import, running the same list again finds the accounts already made, and their credentials are in the earlier download. Native Linux and Windows browser runs and a licensed comparison are owed."
+}

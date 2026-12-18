@@ -812,7 +812,8 @@
         "docs/qualification/evidence/F798-batch-upload.json",
         "docs/qualification/evidence/F799-partner-branding.json",
         "docs/qualification/evidence/F801-file-search.json",
-        "docs/qualification/evidence/F802-account-templates.json"
+        "docs/qualification/evidence/F802-account-templates.json",
+        "docs/qualification/evidence/F803-account-import.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -906,7 +907,8 @@
         "F798: drag-and-drop and batch upload in the Files tab (each file its own durable upload, refused per file with reasons). Owed: interrupted-batch resume walk, native Linux/Windows browser runs, branded portals.",
         "F799: branded portals: a partner's account manager sets a name, accessible accent, welcome line and traced PNG logo shown on every link page and the workspace. Owed: sign-in page branding, native Linux/Windows browser runs, licensed comparison.",
         "F801: find files by name below a folder (API, CLI, browser), showing only what a listing would. Owed: content search, an index for very large estates, native Linux/Windows browser runs.",
-        "F802 (D189): account templates (GOAL section 9 'templates'): an account manager keeps approved shapes for new accounts (a folder, or a new home folder per account made in the same transaction; permissions; lifetime) and makes accounts from an exact reviewed revision over the API, CLI and browser. The route index now marks the guest sign-up and branding link routes public. Owed: groups sharing several folders, template use by non-managers, native Linux/Windows browser runs, licensed comparison."
+        "F802 (D189): account templates (GOAL section 9 'templates'): an account manager keeps approved shapes for new accounts (a folder, or a new home folder per account made in the same transaction; permissions; lifetime) and makes accounts from an exact reviewed revision over the API, CLI and browser. The route index now marks the guest sign-up and branding link routes public. Owed: groups sharing several folders, template use by non-managers, native Linux/Windows browser runs, licensed comparison.",
+        "F803: account import (GOAL section 9): a list of people (lines or CSV with a label column) becomes accounts from one reviewed template revision through freightctl account-import and the browser, with derived IDs and keys so a repeated list replays, and one private credential file per person. Owed: directory-service import, per-row permissions, native Linux/Windows browser runs, licensed comparison."
       ]
     },
     {

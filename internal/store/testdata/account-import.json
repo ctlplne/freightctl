@@ -1,0 +1,211 @@
+{
+  "cases": [
+    {
+      "name": "one per line with blank rows",
+      "home_folders": true,
+      "root": "/partners",
+      "text": "Dana Supplier (EU)\n\nAcme Logistics\n\n",
+      "rows": [
+        {
+          "row": 1,
+          "label": "Dana Supplier (EU)",
+          "folder": "/partners/dana-supplier-eu"
+        },
+        {
+          "row": 3,
+          "label": "Acme Logistics",
+          "folder": "/partners/acme-logistics"
+        }
+      ],
+      "problems": []
+    },
+    {
+      "name": "CSV header with a quoted comma",
+      "home_folders": true,
+      "root": "/",
+      "text": "email,Label\r\nd@example.test,\"Dana, EU\"\r\na@example.test, Acme \r\n",
+      "rows": [
+        {
+          "row": 2,
+          "label": "Dana, EU",
+          "folder": "/dana-eu"
+        },
+        {
+          "row": 3,
+          "label": "Acme",
+          "folder": "/acme"
+        }
+      ],
+      "problems": []
+    },
+    {
+      "name": "several columns without a header",
+      "home_folders": false,
+      "root": "/",
+      "text": "a,b\nc,d\n",
+      "rows": [],
+      "problems": [
+        "A list with several columns needs a header row with a \"label\" column."
+      ]
+    },
+    {
+      "name": "repeats, shared folders and unnamable labels",
+      "home_folders": true,
+      "root": "/p",
+      "text": "Dana\nDana\nDANA\n!!!\nfreightctl\n",
+      "rows": [
+        {
+          "row": 1,
+          "label": "Dana",
+          "folder": "/p/dana"
+        }
+      ],
+      "problems": [
+        "Row 2: \"Dana\" repeats row 1.",
+        "Row 3: \"DANA\" would get the same folder /p/dana as row 1.",
+        "Row 4: \"!!!\" cannot name a folder; use letters or digits, and not the reserved name freightctl.",
+        "Row 5: \"freightctl\" cannot name a folder; use letters or digits, and not the reserved name freightctl."
+      ]
+    },
+    {
+      "name": "without home folders the same folder is fine",
+      "home_folders": false,
+      "root": "/shared",
+      "text": "Dana\nDANA\n",
+      "rows": [
+        {
+          "row": 1,
+          "label": "Dana",
+          "folder": "/shared"
+        },
+        {
+          "row": 2,
+          "label": "DANA",
+          "folder": "/shared"
+        }
+      ],
+      "problems": []
+    },
+    {
+      "name": "an unclosed quote",
+      "home_folders": false,
+      "root": "/",
+      "text": "\"Dana\nAcme",
+      "rows": [],
+      "problems": [
+        "The list is not valid CSV: a quote is not closed, or a quoted name has text after its closing quote."
+      ]
+    },
+    {
+      "name": "text after a closing quote",
+      "home_folders": false,
+      "root": "/",
+      "text": "\"Dana\" EU\n",
+      "rows": [],
+      "problems": [
+        "The list is not valid CSV: a quote is not closed, or a quoted name has text after its closing quote."
+      ]
+    },
+    {
+      "name": "a quote inside an unquoted name",
+      "home_folders": false,
+      "root": "/",
+      "text": "Da\"na\n",
+      "rows": [],
+      "problems": [
+        "The list is not valid CSV: a quote is not closed, or a quoted name has text after its closing quote."
+      ]
+    },
+    {
+      "name": "byte order mark and doubled quotes",
+      "home_folders": true,
+      "root": "/p",
+      "text": "\ufefflabel\n\"Dana \"\"D\"\"\"\n",
+      "rows": [
+        {
+          "row": 2,
+          "label": "Dana \"D\"",
+          "folder": "/p/dana-d"
+        }
+      ],
+      "problems": []
+    },
+    {
+      "name": "control characters and line breaks in a label",
+      "home_folders": false,
+      "root": "/",
+      "text": "Da\u0007na\n\"Dana\nEU\"\nAcme\n",
+      "rows": [
+        {
+          "row": 3,
+          "label": "Acme",
+          "folder": "/"
+        }
+      ],
+      "problems": [
+        "Row 1: a label must be 1 to 128 bytes of text without control characters.",
+        "Row 2: a label must be 1 to 128 bytes of text without control characters."
+      ]
+    },
+    {
+      "name": "a label over 128 bytes",
+      "home_folders": false,
+      "root": "/",
+      "text": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\n",
+      "rows": [],
+      "problems": [
+        "Row 1: a label must be 1 to 128 bytes of text without control characters."
+      ]
+    },
+    {
+      "name": "only blank rows",
+      "home_folders": false,
+      "root": "/",
+      "text": "\n \n,\n",
+      "rows": [],
+      "problems": [
+        "The list has no names."
+      ]
+    },
+    {
+      "name": "labels are normalized to NFC",
+      "home_folders": true,
+      "root": "/p",
+      "text": "Cafe\u0301 Ltd\n",
+      "rows": [
+        {
+          "row": 1,
+          "label": "Caf\u00e9 Ltd",
+          "folder": "/p/cafe-ltd"
+        }
+      ],
+      "problems": []
+    }
+  ],
+  "derivations": [
+    {
+      "tenant": "3F2C8A10-5D4E-4B7A-9C1D-2E6F7A8B9C0D",
+      "partner": "7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d",
+      "template": "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b",
+      "label": "Dana Supplier (EU)",
+      "account_id": "287911d0-8773-8db1-b248-164c66109fe6",
+      "key": "account-import-43a6e99a690fd510c7f6ec17165566fcbbb90932832439a6"
+    },
+    {
+      "tenant": "3F2C8A10-5D4E-4B7A-9C1D-2E6F7A8B9C0D",
+      "partner": "7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d",
+      "template": "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b",
+      "label": "\u00dcn\u00efc\u00f6d\u00e9 Stra\u00dfe",
+      "account_id": "5aeb78f4-a836-83a0-90ae-938eaadd7532",
+      "key": "account-import-53c4add1a0c9da83b8d7602beff8383df86c8166314734c4"
+    },
+    {
+      "tenant": "3F2C8A10-5D4E-4B7A-9C1D-2E6F7A8B9C0D",
+      "partner": "7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d",
+      "template": "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b",
+      "label": "Dana \"D\"",
+      "account_id": "eb9b9f14-e82d-8e4a-af31-f91b7b3d8955",
+      "key": "account-import-e64dc025e14f3ca07a9e3994d975ba0e92cfd676c3ae0e10"
+    }
+  ]
+}

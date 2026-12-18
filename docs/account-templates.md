@@ -74,6 +74,53 @@ freightctl account-create-from-template -request-file account.json -new-token-fi
 `account-template-list` lists them. Make the new credential with
 `freightctl token -token-file .private/new.token` first.
 
+## Importing a list of people
+
+Think of a list import as running the stamp once per name. Give it one
+template revision and a list of labels; every label becomes an account
+made exactly as above, with its own new credential.
+
+**The list.** One label per line, or a CSV whose header row has a `label`
+column (other columns such as e-mail addresses are ignored). Quoted
+fields may hold commas, doubled quotes and line breaks; blank rows are
+skipped. At most 64 KiB, 1,000 people from the CLI and 200 in the
+browser. Nothing is created until the whole list is clean: an invalid
+label, a repeated label, or two labels that would get the same home
+folder (`Acme Logistics` and `ACME logistics`) are reported with their
+row numbers first. The browser and the CLI read a list identically; both
+must reproduce `internal/store/testdata/account-import.json`.
+
+**Running it again is safe.** Each account's ID and request key come from
+the tenant, partner, template and label, not from chance. Running the
+same list again, after a crash, a lost answer or by mistake, finds the
+accounts already made instead of making new ones. A template changed
+since you reviewed it stops the import (`revision_conflict`); a row whose
+folder or account already exists is refused by itself and the rest
+continue.
+
+**Credentials.** In the browser, **Accounts > Account templates > Import a
+list of people** checks the list, shows each person's folder, then makes
+every credential in the browser and offers one download: a ZIP with a
+`freightctl-<account>.token` file for each person (stored as owner-only
+files) and `accounts.csv` saying who gets which. Creation stays disabled
+until it is saved. Rows made by an earlier import are marked *already
+created*: the file saved then opens them, not the new one.
+
+From the CLI, each person's credential is a new file in `-token-dir` (a
+private folder; existing files are kept and reused when the list runs
+again):
+
+```bash
+freightctl account-import -tenant "$tenant" -partner "$partner" -token-file .private/manager.token -template "$template" -template-revision 1 -source-file .private/people.csv -token-dir .private/imported -out .private/import.json
+```
+
+The report lists each row's account, folder, file and outcome:
+`created`, `replayed`, `refused_exists`, `refused_invalid`, or
+`replayed_other_credential` when the account exists but the file in
+`-token-dir` does not sign in as it (the CLI checks every file by signing
+in with it). Files made in this run that open nothing are removed. Hand
+each person only their own file.
+
 ## Refusals
 
 | Code | HTTP | What to do |
@@ -110,7 +157,21 @@ guards and command receipts.
   sandboxed Chromium-family browser: the manager makes a home-folder
   template and an account from it, the person signs in with the
   browser-made credential, lands in their own folder and uploads there.
+- `TestPlanAccountImportMatchesTheSharedFixture` and
+  `web/tests/account-import.test.mjs` read the same 13 list cases and derive
+  the same IDs and keys; the browser's ZIP is checked entry by entry.
+- `TestAccountImportCLIMakesEachPersonOnceWithTheirOwnCredential`: a list
+  with problems makes nothing, a reader and a stale revision are refused,
+  three people get private credential files that sign in to their own
+  folders, the same list again replays them, a taken folder is refused by
+  row, a lost credential file is reported, and a retired template stops
+  the import.
+- `TestAccountImportNativeBrowserImportsAListOnce` (sandboxed browser): a
+  folder clash is refused before anything is made, three people are
+  imported from one saved ZIP whose every credential signs in as its
+  account, and the same list again makes nothing new.
 
 Not yet done: groups of accounts sharing several folders (each account has
 one root), delegating account creation from templates to someone who is not
-an account manager, and runs on native Linux and Windows browsers.
+an account manager, importing from a directory service, and runs on native
+Linux and Windows browsers.

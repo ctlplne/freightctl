@@ -18,12 +18,20 @@
       "sha256": "0379597cdfc012ddd6251d56aa334f35af9516e60655cc3537b084ba01ac6044"
     },
     {
+      "path": "web/src/account-import-plan.ts",
+      "sha256": "648906684ca5cb3e1f151057e6db27a59cbcd60c583d13fdb66125e2051e0054"
+    },
+    {
+      "path": "web/src/account-import.tsx",
+      "sha256": "455d8a867f251d894a489b988d35ff17b488c270eb12530a5ce4199beb96633f"
+    },
+    {
       "path": "web/src/account-template-types.ts",
       "sha256": "290463791bf4379ac32a28f63f3874261163d3d30da64ff19d9a83784ac303e1"
     },
     {
       "path": "web/src/account-templates.tsx",
-      "sha256": "a04c5f38a8a6ad8c682f0e643d875f76fa092f9caf43be059c5677a71078364d"
+      "sha256": "565c9afa20c1abdab186aa1e6d85ffc08fdbeb5e70a07d61b3b2793430b879de"
     },
     {
       "path": "web/src/accounts.tsx",
@@ -482,6 +490,10 @@
       "sha256": "7bcc4bd9b98bbe3684c6b33c0b9bce260fdf98f12f4fe3d2b34a7bdc6ee4082c"
     },
     {
+      "path": "web/src/zip.ts",
+      "sha256": "affbba3baf545c72347074d9c08b1bfcfcc747aafceab9a449f50f09f9ff42fd"
+    },
+    {
       "path": "web/tsconfig.json",
       "sha256": "2c073e165197d5ad85b6d87070b0833a362be6f295623ff1f863bea5b38b4eeb"
     }
@@ -494,8 +506,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "b0c033670a14512f8b0be6092731c839024ffbb2c27fbb043e054adce2fb83fa",
-      "size": 1251171
+      "sha256": "e6f602d19ccee6ed1d1e7d562c0c630018be7d90133f73b550ca8b4c85c09cc6",
+      "size": 1263169
     },
     {
       "name": "app.js.LEGAL.txt",
