@@ -3128,6 +3128,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F843-estate-approved-workflows.json"
       ]
+    },
+    {
+      "id": "D193",
+      "severity": "Portability: an exit export crashed on a workspace without an intake policy and could revive a stopped one",
+      "state": "fixed locally",
+      "observed_on": "2026-12-19",
+      "candidate": "31a1b1f",
+      "journey": "TestEstateRestoreRebindsEncryptionKeys (J12 estate export and restore)",
+      "title": "estate-export assumed the partner's newest intake policy was in force",
+      "first_failure": "Exporting from a fresh tenant with no intake policy made estate-export dereference a nil policy and panic. The store answers none without an error in that case.",
+      "cause": "F847 read the partner's newest intake policy and used it directly. The store answers nil with no error when there is none, and its newest policy may be retired or revoked. A stopped policy would then have been carried and, once bound, registered as active in the destination.",
+      "resolution": "The export carries an intake policy only when one exists and is active. The key journey exports an empty workspace and a source whose intake policy was revoked, and red runs show the panic and the carried revoked policy without the checks.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F848-estate-openpgp-keys.json"
+      ]
     }
   ]
 }

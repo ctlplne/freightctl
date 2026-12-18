@@ -32,8 +32,9 @@ type estateExportReceipt struct {
 
 // runEstateExport gathers every portable resource the account may read into
 // one archive: each account, the newest active revision of each connection,
-// the partner's current intake policy, each active output policy, the
-// newest approved revision of each workflow and the newest revision of
+// the partner's current intake policy, each active output policy and
+// OpenPGP public key, the newest approved revision of each workflow and the
+// newest revision of
 // each schedule, exactly as its own portable export writes it (and records,
 // with a preparation event per resource). Members go in dependency order,
 // so a restore meets every connection before the workflows that use it. A
@@ -134,7 +135,10 @@ func runEstateExport(ctx context.Context, dsn, token, tenant, partner, output st
 	// output policies. Exporting them needs a partner administrator: a
 	// first refusal names the kind as skipped.
 	policies := &checks.Service{Custody: accounts}
-	if current, err := policies.Policy(ctx, scope); err == nil {
+	// A partner with no intake policy answers none, without an error, and
+	// the newest one may be retired or revoked: only a policy in force is
+	// carried, so a restore never revives one the source stopped.
+	if current, err := policies.Policy(ctx, scope); err == nil && current != nil && current.State == "active" {
 		ref := workflow.Reference{ID: current.ID, Version: current.Version, Hash: current.Hash}
 		if err = add("intake_policy", "intake-policies/"+ref.ID+"-v"+strconv.Itoa(ref.Version)+".json", ref, func(w io.Writer) error {
 			_, err := policies.PreparePortableIntakePolicy(ctx, scope, ref, w)
@@ -142,7 +146,7 @@ func runEstateExport(ctx context.Context, dsn, token, tenant, partner, output st
 		}); err != nil && !forbidden("intake_policy", "", err) {
 			return err
 		}
-	} else if !errors.Is(err, store.ErrNotFound) && !forbidden("intake_policy", "", err) {
+	} else if err != nil && !errors.Is(err, store.ErrNotFound) && !forbidden("intake_policy", "", err) {
 		return err
 	}
 	for after := ""; ; {
@@ -168,6 +172,26 @@ func runEstateExport(ctx context.Context, dsn, token, tenant, partner, output st
 			}
 		}
 		if after = page.Next; closed || after == "" {
+			break
+		}
+	}
+	for after := ""; ; {
+		page, err := policies.PortablePGPKeys(ctx, scope, after, 100)
+		if err != nil {
+			if forbidden("pgp_key", after, err) {
+				break
+			}
+			return err
+		}
+		for _, ref := range page.Keys {
+			if err = add("pgp_key", "openpgp-keys/"+ref.ID+"-v"+strconv.Itoa(ref.Version)+".json", ref, func(w io.Writer) error {
+				_, err := policies.PreparePortablePGPKey(ctx, scope, ref, w)
+				return err
+			}); err != nil {
+				return err
+			}
+		}
+		if after = page.Next; after == "" {
 			break
 		}
 	}

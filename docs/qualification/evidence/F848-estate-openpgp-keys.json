@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F848",
+  "observed_at": "2026-12-19",
+  "base_candidate": "31a1b1f",
+  "qualification_claim": false,
+  "scope": "J12 / GOAL section 15: an estate carries the partner's OpenPGP public keys, and a restored workflow that encrypts to one is drafted with the restored key. D193: an estate never carries an intake policy that is not in force, and a workspace without one exports.",
+  "first_failures": [
+    "A workflow encrypting to a partner's OpenPGP key could only be restored with the key named by hand in references, after moving the key with pgp-key-export.",
+    "D193: the F847 export assumed every partner has an intake policy. A workspace without one made estate-export dereference nil and panic. A retired or revoked newest policy would have been carried, and binding it would have registered it as active in the destination."
+  ],
+  "contract": "estate-export adds the newest active revision of each OpenPGP public key the partner registered (admin and pgp_manage at /; otherwise skipped as forbidden), written exactly as pgp-key-export writes it, between output policies and workflows. It carries an intake policy only when one is active. estate-restore registers a key when the bindings give expected_version (0 for a new key in the destination), from the exported public packets and fingerprint. A workflow step that encrypts to the exact source revision of a key restored in the same run is drafted with the restored key.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL (two fresh tenants in the development database), the native CLI entry points, stock bsdtar, and the independent GnuPG fixture's recipient key. No inference.",
+    "integration": "TestEstateRestoreRebindsEncryptionKeys builds its source: the fixture's recipient key (purpose encrypt), an SFTP connection, and an approved workflow that encrypts to that key with the MDC profile before sftp.deliver. The source's CSV intake policy is registered and then revoked. Its estate holds 1 account, 1 connection, 1 OpenPGP key and 1 workflow, and no intake policy. The still-empty destination exports cleanly, holding only its administrator. The bindings give the destination's own client key with the same host key, and expected_version 0 for the key, with no references. The restore makes the key (same fingerprint, purpose encrypt, active, new ID) and the connection. The workflow comes back as a draft with approval authority 0, whose step names the restored connection and key with the same encryption profile. A second run replays all 4 made members.",
+    "unit": "TestEstateRebinderUsesOnlyExactRestoredRevisions now covers keys: a restored key stands in only for its exact source revision and only as an encryption key.",
+    "affected": "Full CLI integration suite with the GnuPG fixture (239 s); CLI, checks, portability and architecture unit tests; vet.",
+    "red": "Without the nil check, the empty workspace's export panics (estate_export.go). Carrying the newest intake policy whatever its state, the revoked one is exported. Ignoring restored keys, the encrypted workflow comes back unbound. Each restored.",
+    "log": {
+      "sha256": "a04eb3fa5de6135273fe09f50cd94859ccbf0dfb1896da306e7adebd4edadf51",
+      "bytes": 1754
+    }
+  },
+  "limits": "The SFTP receiver address is a discard port, so no encrypted delivery ran after restore. File bytes and partner mappings still move separately. Single host; not a qualification of J12."
+}

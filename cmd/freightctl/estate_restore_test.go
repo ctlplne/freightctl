@@ -57,10 +57,10 @@ func TestEstateRebinderUsesOnlyExactRestoredRevisions(t *testing.T) {
 	ref := func(c byte, v int) workflow.Reference {
 		return workflow.Reference{ID: strings.Repeat(string(c), 8) + "-1111-4111-8111-111111111111", Version: v, Hash: strings.Repeat(string(c), 64)}
 	}
-	connection, output, key := ref('a', 2), ref('b', 1), ref('c', 1)
-	restoredConnection, restoredOutput, boundKey := ref('1', 1), ref('2', 1), ref('3', 1)
+	connection, output, key, restoredKeySource := ref('a', 2), ref('b', 1), ref('c', 1), ref('e', 3)
+	restoredConnection, restoredOutput, boundKey, restoredKey := ref('1', 1), ref('2', 1), ref('3', 1), ref('4', 1)
 	bind := estateRebinder(map[workflow.Reference]workflow.Reference{connection: restoredConnection}, map[workflow.Reference]workflow.Reference{output: restoredOutput},
-		map[string]workflow.Reference{key.ID: boundKey})
+		map[workflow.Reference]workflow.Reference{restoredKeySource: restoredKey}, map[string]workflow.Reference{key.ID: boundKey})
 	for name, c := range map[string]struct {
 		kind   string
 		source workflow.Reference
@@ -70,6 +70,9 @@ func TestEstateRebinderUsesOnlyExactRestoredRevisions(t *testing.T) {
 		"restored connection":            {"connection", connection, restoredConnection, true},
 		"restored output policy":         {"processing_output_policy", output, restoredOutput, true},
 		"bound key":                      {"public_encryption_key", key, boundKey, true},
+		"restored key":                   {"public_encryption_key", restoredKeySource, restoredKey, true},
+		"another revision of a key":      {"public_encryption_key", ref('e', 2), workflow.Reference{}, false},
+		"key as a connection":            {"connection", restoredKeySource, workflow.Reference{}, false},
 		"another revision of connection": {"connection", ref('a', 1), workflow.Reference{}, false},
 		"output policy as a connection":  {"connection", output, workflow.Reference{}, false},
 		"connection as an output policy": {"processing_output_policy", connection, workflow.Reference{}, false},

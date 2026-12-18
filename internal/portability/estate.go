@@ -14,14 +14,14 @@ import (
 )
 
 // A whole-estate export puts every portable resource one account may read
-// (accounts, connections, intake and output policies, workflows,
-// schedules) into one archive that
+// (accounts, connections, intake and output policies, OpenPGP public keys,
+// workflows, schedules) into one archive that
 // ordinary tar and sha256sum can open: manifest.json first, naming each
 // member's kind, source, size and SHA-256, then the members in that order.
 // Each member is exactly what the resource's own portable export writes.
 // Members are grouped by kind in dependency order (accounts, connections,
-// intake policies, output policies, workflows, schedules), so a restore can
-// rebind each member to the ones before it in a single pass.
+// intake policies, output policies, OpenPGP keys, workflows, schedules), so
+// a restore can rebind each member to the ones before it in a single pass.
 const (
 	EstateProfile     = "freightctl-portable-estate-v1"
 	MaxEstateMembers  = 5000
@@ -65,9 +65,9 @@ type EstateReport struct {
 
 var (
 	estateKinds = map[string]string{"account": "accounts/", "connection": "connections/", "intake_policy": "intake-policies/", "output_policy": "output-policies/",
-		"workflow": "workflows/", "schedule": "schedules/"}
-	estateOrder = map[string]int{"account": 0, "connection": 1, "intake_policy": 2, "output_policy": 3, "workflow": 4, "schedule": 5}
-	estateName  = regexp.MustCompile(`^(accounts|connections|intake-policies|output-policies|workflows|schedules)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json$`)
+		"pgp_key": "openpgp-keys/", "workflow": "workflows/", "schedule": "schedules/"}
+	estateOrder = map[string]int{"account": 0, "connection": 1, "intake_policy": 2, "output_policy": 3, "pgp_key": 4, "workflow": 5, "schedule": 6}
+	estateName  = regexp.MustCompile(`^(accounts|connections|intake-policies|output-policies|openpgp-keys|workflows|schedules)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json$`)
 	sha256Shape = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
