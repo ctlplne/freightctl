@@ -266,7 +266,7 @@ func NewExchanger(cfg *ExchangeConfig, db *store.Store) (*Exchanger, error) {
 		return nil, ErrExchangeConfiguration
 	}
 	return &Exchanger{cfg: cfg, idp: idp, now: time.Now,
-		accts: &delegation.Provisioner{DB: db, Manager: manager, Lifetime: time.Duration(cfg.CredentialLifetime) * time.Second, Kind: "oidc-agent", Source: cfg.Issuer, Renewable: true}}, nil
+		accts: &delegation.Provisioner{DB: db, Manager: manager, Lifetime: time.Duration(cfg.CredentialLifetime) * time.Second, Kind: "oidc-agent", Source: cfg.Issuer}}, nil
 }
 
 func (e *Exchanger) Tenant() string  { return e.cfg.Tenant }

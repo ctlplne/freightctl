@@ -475,7 +475,29 @@ func TestSAMLSignInThroughStockKeycloak(t *testing.T) {
 		t.Fatal("ben over-delegation:", resp.StatusCode, code)
 	}
 
-	// 6. Removing ana from the group in Keycloak refuses her next sign-in and
+	// 6. Signing in again with the same groups renews: the session of the
+	// replaced credential ends, but ana keeps her authority revision, so
+	// approvals she gave, endpoints she receives through and offers waiting
+	// for her still apply.
+	status, beforeRenewal := currentIdentity(t, plain, api.URL, anaCookie)
+	if status != 200 || beforeRenewal == nil {
+		t.Fatal("ana's first session before her second sign-in:", status)
+	}
+	resp, _, _ = signInSAML("ana", anaPW)
+	resp.Body.Close()
+	renewed := sessionCookie(resp)
+	if resp.StatusCode != http.StatusSeeOther || renewed == nil {
+		t.Fatal("ana's second sign-in:", resp.StatusCode)
+	}
+	if status, afterRenewal := currentIdentity(t, plain, api.URL, renewed); status != 200 || afterRenewal.Actor != anaActor || afterRenewal.AuthorityRevision != beforeRenewal.AuthorityRevision {
+		t.Fatalf("a sign-in with unchanged groups moved her authority: %d %+v (was %d)", status, afterRenewal, beforeRenewal.AuthorityRevision)
+	}
+	if status, _ := currentIdentity(t, plain, api.URL, anaCookie); status != 401 {
+		t.Fatal("the session of the replaced credential survived:", status)
+	}
+	anaCookie = renewed
+
+	// 7. Removing ana from the group in Keycloak refuses her next sign-in and
 	// ends the session she already has; re-adding her restores the same
 	// account.
 	admin := keycloakAdmin{t: t, client: plain, base: kcBase, user: "freightctl-admin", pass: adminPW}
@@ -498,7 +520,7 @@ func TestSAMLSignInThroughStockKeycloak(t *testing.T) {
 		t.Fatalf("restored identity: %d %+v (want actor %s)", status, identity, anaActor)
 	}
 
-	// 7. Pinning. A configuration whose pin does not match the certificate
+	// 8. Pinning. A configuration whose pin does not match the certificate
 	// file does not start. A freightctl pinned to a different certificate
 	// refuses Keycloak's genuine assertion.
 	if _, err = newHandler(spEntity, filepath.Join(dir, "idp.pem"), strings.Repeat("0", 64)); err == nil {
@@ -527,7 +549,7 @@ func TestSAMLSignInThroughStockKeycloak(t *testing.T) {
 	}
 	serve(signer)
 
-	// 8. The ACS takes one bounded urlencoded form and nothing else.
+	// 9. The ACS takes one bounded urlencoded form and nothing else.
 	_, own = startSAML(t, newBrowser(), api.URL)
 	for name, body := range map[string]string{"duplicate": "SAMLResponse=a&SAMLResponse=b", "extra field": "SAMLResponse=a&Other=b", "empty": "", "oversized": "SAMLResponse=" + strings.Repeat("A", saml.MaxForm)} {
 		r, _ := http.NewRequest(http.MethodPost, acs, strings.NewReader(body))

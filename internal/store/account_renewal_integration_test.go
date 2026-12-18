@@ -79,7 +79,8 @@ func TestRenewableAccountKeepsAuthorityOnlyForAnUnchangedRenewal(t *testing.T) {
 		{"an expiry over a day ahead", AccountCommand{Operation: "renew", ID: create.ID, ExpectedRevision: 2, CredentialHash: secure.Digest([]byte("x5")), Policy: &AccountPolicy{Label: policy.Label, Root: "/", Permissions: []string{"list", "read"}, ExpiresAt: &far}}, ErrAccountInput},
 		{"no expiry", AccountCommand{Operation: "renew", ID: create.ID, ExpectedRevision: 2, CredentialHash: secure.Digest([]byte("x6")), Policy: &AccountPolicy{Label: policy.Label, Root: "/", Permissions: []string{"list", "read"}}}, ErrAccountInput},
 		{"a stale revision", AccountCommand{Operation: "renew", ID: create.ID, ExpectedRevision: 1, CredentialHash: secure.Digest([]byte("x7")), Policy: &AccountPolicy{Label: policy.Label, Root: "/", Permissions: []string{"list", "read"}, ExpiresAt: &soon}}, ErrRevision},
-		{"renewable outside create", AccountCommand{Operation: "rotate", ID: ordinary.ID, ExpectedRevision: 1, CredentialHash: secure.Digest([]byte("x8")), Renewable: true}, ErrAccountInput},
+		{"renewable on a policy update", AccountCommand{Operation: "update", ID: ordinary.ID, ExpectedRevision: 1, Policy: &AccountPolicy{Label: "Person", Root: "/", Permissions: []string{"read"}}, Renewable: true}, ErrAccountInput},
+		{"renewable on a renewal", AccountCommand{Operation: "renew", ID: create.ID, ExpectedRevision: 2, CredentialHash: secure.Digest([]byte("x8")), Policy: &AccountPolicy{Label: policy.Label, Root: "/", Permissions: []string{"list", "read"}, ExpiresAt: &soon}, Renewable: true}, ErrAccountInput},
 	}
 	for i, c := range refused {
 		if _, err = f.db.ChangeAccount(f.ctx, f.scope, "refused-renewal-"+string(rune('a'+i)), c.command); !errors.Is(err, c.want) {
@@ -162,7 +163,11 @@ func TestRenewableAccountKeepsAuthorityOnlyForAnUnchangedRenewal(t *testing.T) {
 		t.Fatal("a forged renewal of an ordinary account was projected:", err)
 	}
 	person.Renewable = true
-	if err = forge(ordinary.ID, 2, 1, "update", person); !refusedBy(err, "renewability is fixed") {
-		t.Fatal("renewability was switched on after creation:", err)
+	if err = forge(ordinary.ID, 2, 1, "update", person); !refusedBy(err, "renewability can be switched on only by a rotation") {
+		t.Fatal("renewability was switched on by a policy update:", err)
+	}
+	off := accountDefinition{AccountPolicy: current.AccountPolicy, CredentialHash: secure.Digest([]byte("forged-off"))}
+	if err = forge(create.ID, current.Revision+1, current.AuthorityRevision+1, "rotate", off); !refusedBy(err, "never off") {
+		t.Fatal("a forged rotation switched renewability off:", err)
 	}
 }

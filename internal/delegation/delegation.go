@@ -97,13 +97,6 @@ type Provisioner struct {
 	// maps to one account.
 	Kind, Source string
 	Now          func() time.Time
-	// Renewable accounts (token exchange agents) are created renewable and,
-	// while their label, permissions and root stay the same, get a renewal
-	// instead of an update and rotation: a new credential and expiry under
-	// the same authority revision, so endpoint registrations, offers waiting
-	// for them and approvals they gave carry over. A changed delegation still
-	// updates and rotates, which ends records bound to the old authority.
-	Renewable bool
 }
 
 func (p *Provisioner) now() time.Time {
@@ -131,10 +124,22 @@ func (p *Provisioner) Label(name, subject string) string {
 	return label
 }
 
-// Provision creates or refreshes the person's account with the delegated
-// policy, an expiry of now plus the lifetime, and a fresh credential. The
-// key makes one sign-in's commands idempotent. Rotating the credential
-// raises the authority revision, which ends any earlier session.
+// Provision creates or refreshes the account with the delegated policy, an
+// expiry of now plus the lifetime, and a fresh credential. The key makes one
+// sign-in's commands idempotent.
+//
+// Accounts are created renewable. While the label, permissions and root stay
+// the same, a later sign-in renews: a new credential and expiry under the
+// same authority revision, so approvals the person gave, schedules and
+// reviews they own, exchange endpoints they receive through and offers
+// waiting for them carry over, and the database records each browser session
+// holding the replaced credential as ended. Records that borrow the exact
+// credential rather than the authority (share links, packages, guest
+// invitations and secure forms) still end, as they always have. A changed
+// delegation updates and rotates instead, which moves the authority revision
+// and ends records bound to the old authority. An account created before
+// renewal existed becomes renewable at that rotation, so its next unchanged
+// sign-in renews.
 func (p *Provisioner) Provision(ctx context.Context, subject, label string, perms []string, root, key string) (*secure.Secret, string, error) {
 	return p.ProvisionUntil(ctx, subject, label, perms, root, key, p.now().Add(p.Lifetime))
 }
@@ -158,14 +163,14 @@ func (p *Provisioner) ProvisionUntil(ctx context.Context, subject, label string,
 	account, err := p.DB.Account(ctx, p.Manager, id)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		if _, err = p.DB.ChangeAccount(ctx, p.Manager, key+":create", store.AccountCommand{Operation: "create", ID: id, CredentialHash: hash, Policy: policy, Renewable: p.Renewable}); err != nil {
+		if _, err = p.DB.ChangeAccount(ctx, p.Manager, key+":create", store.AccountCommand{Operation: "create", ID: id, CredentialHash: hash, Policy: policy, Renewable: true}); err != nil {
 			return fail(err)
 		}
 	case err != nil:
 		return fail(err)
 	case account.State == "revoked":
 		return fail(ErrRevoked)
-	case p.Renewable && account.Renewable && account.Label == label && slices.Equal(account.Permissions, perms) && account.Root == root:
+	case account.Renewable && account.Label == label && slices.Equal(account.Permissions, perms) && account.Root == root:
 		if _, err = p.DB.ChangeAccount(ctx, p.Manager, key+":renew", store.AccountCommand{Operation: "renew", ID: id, ExpectedRevision: account.Revision, CredentialHash: hash, Policy: policy}); err != nil {
 			return fail(err)
 		}
@@ -174,7 +179,7 @@ func (p *Provisioner) ProvisionUntil(ctx context.Context, subject, label string,
 		if err != nil {
 			return fail(err)
 		}
-		if _, err = p.DB.ChangeAccount(ctx, p.Manager, key+":rotate", store.AccountCommand{Operation: "rotate", ID: id, ExpectedRevision: updated.Account.Revision, CredentialHash: hash}); err != nil {
+		if _, err = p.DB.ChangeAccount(ctx, p.Manager, key+":rotate", store.AccountCommand{Operation: "rotate", ID: id, ExpectedRevision: updated.Account.Revision, CredentialHash: hash, Renewable: true}); err != nil {
 			return fail(err)
 		}
 	}

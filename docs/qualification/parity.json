@@ -1393,7 +1393,8 @@
       "acceptance_journey": "J10",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F688-ldap-directory-sign-in.json"
+        "docs/qualification/evidence/F688-ldap-directory-sign-in.json",
+        "docs/qualification/evidence/F782-person-sign-in-renewal.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -1433,7 +1434,8 @@
       "acceptance_journey": "J10",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F703-saml-keycloak-sign-in.json"
+        "docs/qualification/evidence/F703-saml-keycloak-sign-in.json",
+        "docs/qualification/evidence/F782-person-sign-in-renewal.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -1473,7 +1475,8 @@
       "acceptance_journey": "J10",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F699-radius-radsec-totp.json"
+        "docs/qualification/evidence/F699-radius-radsec-totp.json",
+        "docs/qualification/evidence/F782-person-sign-in-renewal.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -2789,7 +2792,8 @@
       "evidence": [
         "docs/qualification/evidence/F687-oidc-directory-sign-in.json",
         "docs/qualification/evidence/F779-agent-token-exchange.json",
-        "docs/qualification/evidence/F780-agent-renewal.json"
+        "docs/qualification/evidence/F780-agent-renewal.json",
+        "docs/qualification/evidence/F782-person-sign-in-renewal.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Automation installation and exact edition/version for observed comparison"

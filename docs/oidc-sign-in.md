@@ -48,8 +48,14 @@ groups were delegated.
    - **Account identity.** The person's account ID is stable: a digest of the
      issuer, subject, tenant and partner.
    - **First sign-in** creates the account.
-   - **Later sign-ins** update its policy and rotate its credential. Rotation
-     ends the person's earlier sessions.
+   - **Later sign-ins with the same groups** renew it: a new credential and
+     expiry under the same authority revision. Approvals the person gave and
+     other records bound to their authority carry over. See
+     [signing in again keeps what you approved](sign-in-renewal.md).
+   - **Later sign-ins whose groups changed** what the person may do update
+     the policy and rotate the credential instead. Rotation moves the
+     authority revision.
+   - **Either way**, the person's earlier browser sessions end.
    - **Expiry.** Every account expires `account_lifetime_seconds` after its
      latest sign-in.
    - **Session.** freightctl then sets the same Strict browser session cookie

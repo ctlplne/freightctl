@@ -247,7 +247,22 @@ func TestLDAPSignInAgainstStockOpenLDAPOverTLS13(t *testing.T) {
 		t.Fatal("ben over-delegation:", a.status, a.code)
 	}
 
-	// 5. Group removal refuses the next sign-in and ends the open session.
+	// 5. Signing in again with the same groups renews: the session of the
+	// replaced credential ends, but ana keeps her authority revision, so
+	// records bound to it still apply.
+	again := ldapSignIn(t, server, origin, "ana", pw["ana"])
+	if again.status != 200 || again.cookie == nil {
+		t.Fatal("ana's second sign-in:", again.status, again.code)
+	}
+	if status, renewed := currentIdentity(t, server.Client(), server.URL, again.cookie); status != 200 || renewed.Actor != anaActor || renewed.AuthorityRevision != identity.AuthorityRevision {
+		t.Fatalf("a sign-in with unchanged groups moved her authority: %d %+v (was %d)", status, renewed, identity.AuthorityRevision)
+	}
+	if status, _ := currentIdentity(t, server.Client(), server.URL, ana.cookie); status != 401 {
+		t.Fatal("the session of the replaced credential survived:", status)
+	}
+	ana = again
+
+	// 6. Group removal refuses the next sign-in and ends the open session.
 	ldapModify(t, ldapPort, rootPW, "dn: cn=freightctl-operators,ou=groups,dc=freightctl,dc=test\nchangetype: modify\ndelete: member\nmember: uid=ana,ou=people,dc=freightctl,dc=test\n-\n")
 	if a := ldapSignIn(t, server, origin, "ana", pw["ana"]); a.status != 403 || a.code != "ldap_no_delegated_role" {
 		t.Fatal("ana after removal:", a.status, a.code)
@@ -256,7 +271,7 @@ func TestLDAPSignInAgainstStockOpenLDAPOverTLS13(t *testing.T) {
 		t.Fatal("ana's session survived group removal:", status)
 	}
 
-	// 6. An operator revokes ana's account: re-adding the group does not
+	// 7. An operator revokes ana's account: re-adding the group does not
 	// bring her back.
 	account, err := service.DB.Account(ctx, adminScope, anaActor)
 	if err != nil {
@@ -270,7 +285,7 @@ func TestLDAPSignInAgainstStockOpenLDAPOverTLS13(t *testing.T) {
 		t.Fatal("revoked ana:", a.status, a.code)
 	}
 
-	// 7. Erin's account expires on its own after the configured lifetime.
+	// 8. Erin's account expires on its own after the configured lifetime.
 	if status, _ := currentIdentity(t, server.Client(), server.URL, erin.cookie); status != 200 {
 		t.Fatal("erin before expiry:", status)
 	}

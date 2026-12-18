@@ -3,7 +3,9 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"html"
@@ -17,12 +19,14 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ctlplne/freightctl/internal/audit"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/oidc"
 	"github.com/ctlplne/freightctl/internal/store"
 )
@@ -107,7 +111,7 @@ func TestOIDCSignInThroughStockDexAndOpenLDAP(t *testing.T) {
 		t.Fatal("docker is required for the Dex peer")
 	}
 	ctx := context.Background()
-	service, adminScope, _, _ := browserAPI(t, time.Minute)
+	service, adminScope, adminCredential, _ := browserAPI(t, time.Minute, custody.ExchangeSettings{MaxLifetime: time.Hour, MaxSenders: 16, MaxOpenViews: 128, MaxEndpoints: 16})
 	dir := t.TempDir()
 	rootPW, anaPW, benPW := secure.NewID(), secure.NewID(), secure.NewID()
 	ldapPort := startSlapd(t, filepath.Join(dir, "ldap-"+secure.NewID()[:8]), rootPW,
@@ -354,7 +358,130 @@ connectors:
 		t.Fatal("ben over-delegation:", resp.StatusCode, code)
 	}
 
-	// 5. Removing ana from the directory group refuses her next sign-in and
+	// 5. Signing in again with the same groups renews instead of rotating.
+	// The credential behind her browser session is replaced, so the earlier
+	// session ends at once, but her authority revision stays: an exchange
+	// endpoint registered for her before the sign-in, and an offer waiting
+	// there, still apply, and she retrieves the exact bytes from her new
+	// session. The database records each renewed-away session as ended, so
+	// more sign-ins than the eight-session bound inside one session lifetime
+	// all succeed.
+	prefix := api.URL + "/v1/tenants/" + adminScope.Tenant + "/partners/" + adminScope.Partner
+	asAdmin := func(method, target, key string, body []byte, contentType string) (int, []byte) {
+		t.Helper()
+		r, _ := http.NewRequest(method, target, bytes.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+string(adminCredential.Bytes))
+		if key != "" {
+			r.Header.Set("Idempotency-Key", key)
+		}
+		if contentType != "" {
+			r.Header.Set("Content-Type", contentType)
+		}
+		if contentType == "application/octet-stream" {
+			r.Header.Set("X-File-Size", strconv.Itoa(len(body)))
+			r.Header.Set("X-Content-SHA256", secure.Digest(body))
+		}
+		resp, err := plain.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		return resp.StatusCode, b
+	}
+	asPerson := func(cookie *http.Cookie, path string) (int, []byte) {
+		t.Helper()
+		r, _ := http.NewRequest(http.MethodGet, prefix+path, nil)
+		r.AddCookie(cookie)
+		resp, err := plain.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		return resp.StatusCode, b
+	}
+	participant := func(id *store.Identity) store.ExchangeParticipant {
+		return store.ExchangeParticipant{Tenant: id.Tenant, Partner: id.Partner, Actor: id.Actor, AuthorityRevision: id.AuthorityRevision, RootPolicyDigest: id.RootPolicyDigest}
+	}
+	status, before := currentIdentity(t, plain, api.URL, anaCookie)
+	if status != 200 || before == nil || before.Actor != anaActor {
+		t.Fatal("ana's first session before her second sign-in:", status)
+	}
+	sender, err := service.DB.Identity(ctx, adminScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(store.ExchangeEndpointCommand{Operation: "create", ID: secure.NewID(),
+		Definition: &store.ExchangeEndpointDefinition{Schema: 1, Profile: "custody-https-poll-v1", Recipient: participant(before), Senders: []store.ExchangeParticipant{participant(sender)}}})
+	status, b := asAdmin(http.MethodPost, prefix+"/exchange-endpoints/commands", "endpoint-for-ana", raw, "application/json")
+	var endpoint store.ExchangeEndpointResult
+	if status != 200 || json.Unmarshal(b, &endpoint) != nil {
+		t.Fatalf("endpoint registration for ana: %d %.200s", status, b)
+	}
+	statement := []byte("statement 7 for ana\n")
+	status, b = asAdmin(http.MethodPut, prefix+"/namespace/file?path="+url.QueryEscape("/statement-7.txt"), "upload-statement-7", statement, "application/octet-stream")
+	var accepted struct {
+		File store.File `json:"file"`
+	}
+	if status/100 != 2 || json.Unmarshal(b, &accepted) != nil {
+		t.Fatalf("statement upload: %d %.200s", status, b)
+	}
+	status, b = asAdmin(http.MethodGet, prefix+"/exchange-sources/"+accepted.File.ID, "", nil, "")
+	var source store.ExchangeArtifact
+	if status != 200 || json.Unmarshal(b, &source) != nil || source.SHA256 != secure.Digest(statement) {
+		t.Fatalf("source review: %d %.200s", status, b)
+	}
+	raw, _ = json.Marshal(store.ExchangeRequest{Schema: 1, Artifact: source, Endpoint: store.ExchangeEndpointReference{ID: endpoint.Endpoint.ID, Revision: endpoint.Endpoint.Revision, Hash: endpoint.Endpoint.Hash},
+		ExpiresAt: time.Now().UTC().Add(10 * time.Minute).Truncate(time.Microsecond), Receipt: "availability-only-v1"})
+	status, b = asAdmin(http.MethodPost, prefix+"/exchanges", "offer-statement-7", raw, "application/json")
+	var offer store.ArtifactExchangeResult
+	if status != 201 || json.Unmarshal(b, &offer) != nil {
+		t.Fatalf("offer to ana: %d %.200s", status, b)
+	}
+	resp, _ = signIn(t, newBrowser(), api.URL, "ana", anaPW)
+	resp.Body.Close()
+	renewed := sessionCookie(resp)
+	if resp.StatusCode != http.StatusSeeOther || renewed == nil {
+		t.Fatal("ana's second sign-in:", resp.StatusCode)
+	}
+	status, after := currentIdentity(t, plain, api.URL, renewed)
+	if status != 200 || after == nil || after.Actor != anaActor || after.AuthorityRevision != before.AuthorityRevision {
+		t.Fatalf("a sign-in with unchanged groups moved her authority: %d %+v (was %d)", status, after, before.AuthorityRevision)
+	}
+	if status, _ := currentIdentity(t, plain, api.URL, anaCookie); status != 401 {
+		t.Fatal("the session of the replaced credential survived:", status)
+	}
+	if account, err := service.DB.Account(ctx, adminScope, anaActor); err != nil || !account.Renewable || account.AuthorityRevision != before.AuthorityRevision {
+		t.Fatal("ana's account after renewal", err, account)
+	}
+	var incoming store.ArtifactExchangePage
+	status, b = asPerson(renewed, "/exchange-endpoints/"+endpoint.Endpoint.ID+"/incoming")
+	if status != 200 || json.Unmarshal(b, &incoming) != nil || len(incoming.Exchanges) != 1 || incoming.Exchanges[0].ID != offer.Exchange.ID {
+		t.Fatalf("the offer waiting for her did not survive her sign-in: %d %.200s", status, b)
+	}
+	if status, got := asPerson(renewed, "/exchanges/"+offer.Exchange.ID+"/file"); status != 200 || !bytes.Equal(got, statement) {
+		t.Fatalf("her retrieval of the exact bytes after renewal: %d", status)
+	}
+	latest := renewed
+	for i := 3; i <= 11; i++ {
+		resp, _ = signIn(t, newBrowser(), api.URL, "ana", anaPW)
+		resp.Body.Close()
+		next := sessionCookie(resp)
+		if resp.StatusCode != http.StatusSeeOther || next == nil {
+			t.Fatalf("sign-in %d inside one session lifetime refused: %d", i, resp.StatusCode)
+		}
+		if status, _ := currentIdentity(t, plain, api.URL, latest); status != 401 {
+			t.Fatalf("the session before sign-in %d survived: %d", i, status)
+		}
+		latest = next
+	}
+	if status, last := currentIdentity(t, plain, api.URL, latest); status != 200 || last.AuthorityRevision != before.AuthorityRevision {
+		t.Fatal("ana after eleven sign-ins:", status)
+	}
+	anaCookie = latest
+
+	// 6. Removing ana from the directory group refuses her next sign-in and
 	// ends the session she already has.
 	ldapModify(t, ldapPort, rootPW, "dn: cn=freightctl-operators,ou=groups,dc=freightctl,dc=test\nchangetype: modify\nadd: member\nmember: uid=ben,ou=people,dc=freightctl,dc=test\n-\ndelete: member\nmember: uid=ana,ou=people,dc=freightctl,dc=test\n-\n")
 	resp, _ = signIn(t, newBrowser(), api.URL, "ana", anaPW)
@@ -370,8 +497,11 @@ connectors:
 		t.Fatal("ben union over-delegation:", resp.StatusCode, code)
 	}
 
-	// 6. Re-adding ana restores access to the same account, and the account
-	// expires on its own after the configured lifetime.
+	// 7. Re-adding ana restores access to the same account under a new
+	// authority revision: the removal moved it, so the endpoint registered
+	// for her earlier authority no longer applies and discovery gives the
+	// ordinary opaque refusal. The account expires on its own after the
+	// configured lifetime.
 	ldapModify(t, ldapPort, rootPW, "dn: cn=freightctl-operators,ou=groups,dc=freightctl,dc=test\nchangetype: modify\nadd: member\nmember: uid=ana,ou=people,dc=freightctl,dc=test\n-\n")
 	resp, _ = signIn(t, newBrowser(), api.URL, "ana", anaPW)
 	resp.Body.Close()
@@ -383,6 +513,20 @@ connectors:
 	status, identity = currentIdentity(t, plain, api.URL, restored)
 	if status != 200 || identity.Actor != anaActor {
 		t.Fatalf("restored identity: %d %+v (want actor %s)", status, identity, anaActor)
+	}
+	if identity.AuthorityRevision <= before.AuthorityRevision {
+		t.Fatal("removal and re-adding kept her earlier authority:", identity.AuthorityRevision)
+	}
+	resp, err = func() (*http.Response, error) {
+		r, _ := http.NewRequest(http.MethodGet, prefix+"/exchange-endpoints/"+endpoint.Endpoint.ID+"/incoming", nil)
+		r.AddCookie(restored)
+		return plain.Do(r)
+	}()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := errorCode(t, resp); resp.StatusCode != 404 || code != "not_found" {
+		t.Fatal("an endpoint for her earlier authority still applies:", resp.StatusCode, code)
 	}
 	time.Sleep(time.Until(signedIn.Add((lifetime + 2) * time.Second)))
 	if status, _ := currentIdentity(t, plain, api.URL, restored); status != 401 {

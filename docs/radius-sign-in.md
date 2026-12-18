@@ -72,6 +72,10 @@ never as an answer.
    - The account belongs to the exact RADIUS username at this server.
    - Every account expires `account_lifetime_seconds` after its latest
      sign-in.
+   - A later sign-in with the same `Class` values renews the account and
+     keeps its authority revision. A changed delegation rotates it. Either
+     way, earlier sessions end. See
+     [signing in again keeps what you approved](sign-in-renewal.md).
 9. **Session.** The response sets the Strict browser session cookie and
    returns the identity and CSRF token, the same as a credential login.
 
@@ -184,4 +188,7 @@ checks:
   restart or a second `serve` behind a load balancer loses open challenges.
 - Browser and API sign-in only: SFTP, FTPS and other protocol logins still use
   account credentials.
+- Stock FreeRADIUS's `rlm_totp` accepts each code only once. A second
+  sign-in inside the same 30-second step needs a code the server has not
+  seen yet, so the person waits for the next code.
 - The browser workspace has no RADIUS sign-in form yet.

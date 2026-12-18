@@ -461,7 +461,8 @@ func TestRADIUSSignInStockFreeRADIUSRadSecWithTOTPChallenge(t *testing.T) {
 	if first.status != 200 || len(first.challenge) != 64 || first.cookie != nil || first.body["prompt"] != "Enter the 6-digit code from your authenticator app" {
 		t.Fatalf("ana password step: %d %s %v", first.status, first.code, first.body)
 	}
-	ana := answer(first.challenge, totpNow(users["ana"].seed))
+	anaStep := secure.TOTPStep(time.Now())
+	ana := answer(first.challenge, secure.TOTPCodeForTest(users["ana"].seed, anaStep))
 	if ana.status != 200 || ana.cookie == nil || !ana.cookie.Secure || !ana.cookie.HttpOnly || ana.cookie.SameSite != http.SameSiteStrictMode || ana.body["csrf_token"] == "" {
 		t.Fatalf("ana code step: %d %s %v", ana.status, ana.code, ana.body)
 	}
@@ -523,7 +524,38 @@ func TestRADIUSSignInStockFreeRADIUSRadSecWithTOTPChallenge(t *testing.T) {
 		t.Fatal("ben over-delegation:", a.status, a.code)
 	}
 
-	// 5. The transport is pinned both ways: a server only reachable with
+	// 5. Signing in again (password and code) with the same Class renews:
+	// the session of the replaced credential ends, but ana keeps her
+	// authority revision, so records bound to it still apply. Stock rlm_totp
+	// refuses a code it has already accepted, so the second sign-in answers
+	// with one it has not: the previous step's code (the server looks back
+	// one step) while ana's first step is still current, otherwise the
+	// current code. A step boundary less than two seconds away is waited out
+	// first, so the choice cannot go stale in flight.
+	if next := time.Unix((secure.TOTPStep(time.Now())+1)*secure.TOTPPeriod, 0); time.Until(next) < 2*time.Second {
+		time.Sleep(time.Until(next) + 100*time.Millisecond)
+	}
+	step := secure.TOTPStep(time.Now())
+	if step == anaStep {
+		step--
+	}
+	second := signIn("ana", users["ana"].password)
+	if second.status != 200 || second.challenge == "" || second.cookie != nil {
+		t.Fatalf("ana's second password step: %d %s", second.status, second.code)
+	}
+	again := answer(second.challenge, secure.TOTPCodeForTest(users["ana"].seed, step))
+	if again.status != 200 || again.cookie == nil {
+		t.Fatal("ana's second sign-in:", again.status, again.code)
+	}
+	if status, renewed := currentIdentity(t, server.Client(), server.URL, again.cookie); status != 200 || renewed.Actor != anaActor || renewed.AuthorityRevision != identity.AuthorityRevision {
+		t.Fatalf("a sign-in with an unchanged Class moved her authority: %d %+v (was %d)", status, renewed, identity.AuthorityRevision)
+	}
+	if status, _ := currentIdentity(t, server.Client(), server.URL, ana.cookie); status != 401 {
+		t.Fatal("the session of the replaced credential survived:", status)
+	}
+	ana = again
+
+	// 6. The transport is pinned both ways: a server only reachable with
 	// TLS 1.2, a server certificate from a CA freightctl does not pin, and a
 	// client certificate the server does not trust are all unavailable,
 	// before any password is sent. Two controls keep these refusals honest:
@@ -553,7 +585,7 @@ func TestRADIUSSignInStockFreeRADIUSRadSecWithTOTPChallenge(t *testing.T) {
 		t.Fatal("control authenticator:", got.status, got.code)
 	}
 
-	// 6. Removing the Class refuses the next sign-in and ends the open
+	// 7. Removing the Class refuses the next sign-in and ends the open
 	// session; an operator's revocation then outlasts restoring it.
 	p.stop()
 	if a := signIn("erin", users["erin"].password); a.status != 502 || a.code != "radius_server_unavailable" {
@@ -586,7 +618,7 @@ func TestRADIUSSignInStockFreeRADIUSRadSecWithTOTPChallenge(t *testing.T) {
 		t.Fatal("revoked ana:", a.status, a.code)
 	}
 
-	// 7. Erin's account expires on its own after the configured lifetime.
+	// 8. Erin's account expires on its own after the configured lifetime.
 	if status, _ := currentIdentity(t, server.Client(), server.URL, erin.cookie); status != 200 {
 		t.Fatal("erin before expiry:", status)
 	}
@@ -595,7 +627,7 @@ func TestRADIUSSignInStockFreeRADIUSRadSecWithTOTPChallenge(t *testing.T) {
 		t.Fatal("erin outlived her lifetime:", status)
 	}
 
-	// 8. freightctl reuses at most four RadSec connections, so a long run of
+	// 9. freightctl reuses at most four RadSec connections, so a long run of
 	// sign-in steps never meets the server's per-client connection cap.
 	for i := 0; i < 20; i++ {
 		if a := signIn(fmt.Sprintf("burst%d", i), "x"); a.status != 401 {

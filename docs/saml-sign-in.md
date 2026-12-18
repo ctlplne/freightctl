@@ -81,8 +81,11 @@ this very browser, and the clock.
    - **Account identity.** The account ID is a stable digest of the IdP entity
      ID, NameID, tenant and partner.
    - **First and later sign-ins.** The first sign-in creates the account.
-     Later sign-ins update its policy and rotate its credential, which ends
-     earlier sessions.
+     A later sign-in with the same groups renews it: a new credential under
+     the same authority revision, so approvals and other records bound to
+     that authority carry over. A sign-in whose groups changed what the
+     person may do updates and rotates instead. Either way, earlier sessions
+     end. See [signing in again keeps what you approved](sign-in-renewal.md).
    - **Expiry.** The account expires `account_lifetime_seconds` after the
      latest sign-in.
    - **Session.** freightctl then sets the same Strict browser session cookie

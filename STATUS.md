@@ -5,6 +5,12 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F782](docs/qualification/evidence/F782-person-sign-in-renewal.json)
+lets people who sign in through OIDC, SAML, LDAP or RADIUS renew like agents:
+signing in again with the same groups keeps their authority, so approvals they
+gave and offers waiting for them survive, and the browser sessions a sign-in
+replaces are recorded as ended.
+
 [F781](docs/qualification/evidence/F781-agent-mcp-session.json)
 shows a provider-signed-in agent using the stock MCP Go SDK with its
 exchanged credential, while one it renewed away cannot open a session.

@@ -48,6 +48,10 @@ same way as with [OIDC sign-in](oidc-sign-in.md).
      the entry keeps the same account.
    - Every account expires `account_lifetime_seconds` after its latest
      sign-in.
+   - A later sign-in with the same groups renews the account and keeps its
+     authority revision. A changed delegation rotates it. Either way,
+     earlier sessions end. See
+     [signing in again keeps what you approved](sign-in-renewal.md).
 7. **Session.** The response sets the Strict browser session cookie and
    returns the identity and CSRF token, the same as a credential login.
 

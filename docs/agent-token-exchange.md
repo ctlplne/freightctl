@@ -169,8 +169,12 @@ Renewal ends where the delegation changes:
   account to a credential nobody holds, and an operator's revocation ends it
   for good. Both move the stamp.
 - **The database checks it too.** A forged `renew` written past the
-  application, one that changes permissions or targets an account not created
-  renewable, is refused. Renewability cannot be switched on after creation.
+  application, one that changes permissions or targets an account that is not
+  renewable, is refused. Only a rotation, which moves the stamp, can switch
+  renewability on, and nothing can switch it off.
+
+People who sign in through OIDC, SAML, LDAP or RADIUS renew the same way. See
+[signing in again keeps what you approved](sign-in-renewal.md).
 
 ## Provider key rotation and outages
 
@@ -282,18 +286,9 @@ One configuration serves one tenant and partner.
 
 ## Limits
 
-- **Browser sessions and renewal.** A browser session opened with a credential
-  that was later renewed away stops working at once, but it is not marked
-  revoked. Until it expires (at most the browser session lifetime), it still
-  counts toward the account's eight-session bound.
-- **People still rotate.** Renewal is only for token exchange agents. A
-  person's directory sign-in (OIDC, SAML, LDAP or RADIUS) still rotates their
-  credential and moves their authority revision, so records bound to it,
-  such as approvals they gave, stop applying at their next sign-in.
 - **Agent accounts made before renewal.** An agent account created by a
-  freightctl build without renewal (F779) is not renewable and cannot become
-  so. It keeps rotating; revoke it and use a new client to get a renewable
-  account.
+  freightctl build without renewal (F779) rotates once more at its next
+  exchange, which switches renewal on. Later unchanged exchanges renew.
 - **One credential per agent.** Each exchange replaces the agent's previous
   credential. Replicas that share one client end each other's credential, so
   give each replica its own client.

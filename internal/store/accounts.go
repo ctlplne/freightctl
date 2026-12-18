@@ -33,10 +33,13 @@ type AccountCommand struct {
 	ExpectedRevision int64          `json:"expected_revision"`
 	CredentialHash   string         `json:"credential_sha256,omitempty"`
 	Policy           *AccountPolicy `json:"policy,omitempty"`
-	// Renewable, only on create, makes the account renewable: a later
-	// "renew" replaces its credential and expiry without moving its
-	// authority revision, so records bound to that authority carry over.
-	// Token exchange agents use it; it cannot be changed afterwards.
+	// Renewable makes the account renewable: a later "renew" replaces its
+	// credential and expiry without moving its authority revision, so
+	// records bound to that authority carry over. Identity provider sign-ins
+	// set it on create, or on a rotate of an account created before renewal
+	// existed: a rotation always moves the authority revision, so nothing
+	// bound to the earlier authority survives the switch. It cannot be
+	// switched off.
 	Renewable bool `json:"renewable,omitempty"`
 }
 type Account struct {
@@ -65,7 +68,7 @@ type accountDefinition struct {
 }
 
 func normalizeAccount(c AccountCommand) (AccountCommand, error) {
-	if !ValidID(c.ID) || c.ExpectedRevision < 0 || (c.Renewable && c.Operation != "create") {
+	if !ValidID(c.ID) || c.ExpectedRevision < 0 || (c.Renewable && c.Operation != "create" && c.Operation != "rotate") {
 		return c, ErrAccountInput
 	}
 	switch c.Operation {
@@ -320,6 +323,9 @@ func (t *Transaction) changeAccount(ctx context.Context, key string, c AccountCo
 			}
 			d.CredentialHash = c.CredentialHash
 			a.AuthorityRevision++
+			if c.Renewable {
+				a.Renewable, d.Renewable = true, true
+			}
 		case "renew":
 			// A renewable account gets a new credential and a near expiry
 			// with exactly its current label, permissions and root. Its
