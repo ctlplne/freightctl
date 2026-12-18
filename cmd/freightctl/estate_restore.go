@@ -1,0 +1,515 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/ctlplne/freightctl/internal/checks"
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/portability"
+	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/workflow"
+)
+
+const estateRestoreProfile = "freightctl-estate-restore-report-v1"
+
+var (
+	estateDigest     = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	errEstateRestore = errors.New("estate restore refused at least one member; the report says which and why")
+)
+
+// estateBindings holds the destination's own decisions for one estate
+// archive. Members fills, by member name, exactly the fields that member's
+// export lists under required_bindings (new account IDs, namespaces,
+// permissions and token files; connection credentials and trust anchors).
+// References names, by source ID, the destination revision that stands in
+// for something the estate does not carry: a processing output policy, an
+// OpenPGP key, or a revision other than the one exported.
+type estateBindings struct {
+	Schema     int                                   `json:"schema_version"`
+	Estate     string                                `json:"estate_sha256"`
+	Members    map[string]map[string]json.RawMessage `json:"members"`
+	References map[string]workflow.Reference         `json:"references"`
+}
+
+// estateRestoreOutcome is what happened to one member: restored (made
+// now), replayed (made by an earlier run with the same archive and
+// bindings), unbound (it needs bindings or references this file does not
+// give), waiting (its workflow must be approved in the destination first)
+// or refused (the destination said no; detail says why).
+type estateRestoreOutcome struct {
+	Name        string              `json:"name"`
+	Kind        string              `json:"kind"`
+	Source      json.RawMessage     `json:"source"`
+	Outcome     string              `json:"outcome"`
+	Destination *workflow.Reference `json:"destination,omitempty"`
+	AccountID   string              `json:"account_id,omitempty"`
+	Detail      string              `json:"detail,omitempty"`
+}
+
+type estateRestoreReport struct {
+	Profile string                 `json:"profile"`
+	Estate  string                 `json:"estate_sha256"`
+	Counts  map[string]int         `json:"counts"`
+	Members []estateRestoreOutcome `json:"members"`
+}
+
+func readEstateBindings(path string) (*estateBindings, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, errors.New("cannot open estate bindings")
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() || st.Size() > 1<<20 {
+		return nil, workflow.ErrInput
+	}
+	data, err := io.ReadAll(io.LimitReader(f, (1<<20)+1))
+	if err != nil {
+		return nil, err
+	}
+	var b estateBindings
+	if decodeStrict(data, &b) != nil || b.Schema != 1 || !estateDigest.MatchString(b.Estate) {
+		return nil, fmt.Errorf("estate bindings: %w", workflow.ErrInput)
+	}
+	for id, ref := range b.References {
+		if !store.ValidID(id) || !store.ValidID(ref.ID) || ref.Version < 1 || !estateDigest.MatchString(ref.Hash) {
+			return nil, fmt.Errorf("estate bindings reference %s: %w", id, workflow.ErrInput)
+		}
+	}
+	return &b, nil
+}
+
+// decodeStrict decodes one JSON value with no unknown fields and nothing
+// after it.
+func decodeStrict(data []byte, target any) error {
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if err := d.Decode(target); err != nil {
+		return err
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return workflow.ErrInput
+	}
+	return nil
+}
+
+// bindFields fills a registration template's required fields from the
+// destination's values and decodes the result strictly into target. Every
+// name the export lists must be filled, and nothing else may be, so a
+// bindings file cannot move a peer, widen a permission or change anything
+// else the source recorded. Names starting with "--" are inputs the caller
+// reads itself (a new token file); they are not written into the template.
+func bindFields(template any, required []string, values map[string]json.RawMessage, target any) error {
+	for name := range values {
+		if !slices.Contains(required, name) {
+			return fmt.Errorf("%q is not a binding this member asks for", name)
+		}
+	}
+	raw, err := json.Marshal(template)
+	if err != nil {
+		return err
+	}
+	var document map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&document); err != nil {
+		return err
+	}
+	for _, name := range required {
+		value, ok := values[name]
+		if !ok {
+			return fmt.Errorf("binding %q is missing", name)
+		}
+		if strings.HasPrefix(name, "--") {
+			var path string
+			if json.Unmarshal(value, &path) != nil || path == "" {
+				return fmt.Errorf("binding %q must name a file", name)
+			}
+			continue
+		}
+		var v any
+		vd := json.NewDecoder(bytes.NewReader(value))
+		vd.UseNumber()
+		if vd.Decode(&v) != nil {
+			return fmt.Errorf("binding %q is not JSON", name)
+		}
+		parts := strings.Split(name, ".")
+		node := document
+		for _, part := range parts[:len(parts)-1] {
+			next, ok := node[part].(map[string]any)
+			if !ok {
+				if node[part] != nil {
+					return fmt.Errorf("binding %q crosses a value", name)
+				}
+				next = map[string]any{}
+				node[part] = next
+			}
+			node = next
+		}
+		node[parts[len(parts)-1]] = v
+	}
+	out, err := json.Marshal(document)
+	if err != nil {
+		return err
+	}
+	if err = workflow.Decode(out, target); err != nil {
+		return fmt.Errorf("bindings do not fit this member's registration: %w", err)
+	}
+	return nil
+}
+
+// estateMember is one member decoded, checked against its manifest entry
+// and bound to the destination's values.
+type estateMember struct {
+	account    *custody.PortableAccount
+	connection *workflow.PortableConnection
+	workflow   *workflow.PortableWorkflow
+	schedule   *workflow.PortableSchedule
+	accountCmd store.AccountCommand
+	tokenFile  string
+	register   workflow.ConnectionRequest
+	bound      bool
+}
+
+// decodeEstateMember reads a member as its kind's portable document and
+// checks that it says what the manifest says: the same profile, source
+// workspace and source revision. Its bindings, if any, must fit.
+func decodeEstateMember(manifest portability.EstateManifest, m portability.EstateMember, body []byte, b *estateBindings) (*estateMember, error) {
+	out := &estateMember{}
+	values, bound := b.Members[m.Name]
+	out.bound = bound
+	var profile, tenant, partner string
+	var source any
+	switch m.Kind {
+	case "account":
+		out.account = &custody.PortableAccount{}
+		if err := decodeStrict(body, out.account); err != nil {
+			return nil, portability.ErrEstate
+		}
+		p := out.account
+		profile, tenant, partner, source = p.Profile, p.SourceTenant, p.SourcePartner, p.Source
+		if bound {
+			if err := bindFields(p.Registration, p.RequiredBindings, values, &out.accountCmd); err != nil {
+				return nil, fmt.Errorf("%s: %w", m.Name, err)
+			}
+			if out.accountCmd.Operation != "create" || out.accountCmd.CredentialHash != "" {
+				return nil, fmt.Errorf("%s: %w", m.Name, workflow.ErrInput)
+			}
+			json.Unmarshal(values["--new-token-file"], &out.tokenFile)
+		}
+		if profile != custody.PortableAccountProfile {
+			return nil, portability.ErrEstate
+		}
+	case "connection":
+		out.connection = &workflow.PortableConnection{}
+		if err := decodeStrict(body, out.connection); err != nil {
+			return nil, portability.ErrEstate
+		}
+		p := out.connection
+		profile, tenant, partner, source = p.Profile, p.SourceTenant, p.SourcePartner, p.Source
+		if bound {
+			if err := bindFields(p.Registration, p.RequiredBindings, values, &out.register); err != nil {
+				return nil, fmt.Errorf("%s: %w", m.Name, err)
+			}
+		}
+		if profile != workflow.PortableConnectionProfile {
+			return nil, portability.ErrEstate
+		}
+	case "workflow", "schedule":
+		if bound {
+			return nil, fmt.Errorf("%s: workflows and schedules are rebound through references, not member bindings: %w", m.Name, workflow.ErrInput)
+		}
+		if m.Kind == "workflow" {
+			out.workflow = &workflow.PortableWorkflow{}
+			if err := decodeStrict(body, out.workflow); err != nil || out.workflow.Profile != workflow.PortableWorkflowProfile {
+				return nil, portability.ErrEstate
+			}
+			p := out.workflow
+			tenant, partner, source = p.SourceTenant, p.SourcePartner, p.Source
+		} else {
+			out.schedule = &workflow.PortableSchedule{}
+			if err := decodeStrict(body, out.schedule); err != nil || out.schedule.Profile != workflow.PortableScheduleProfile {
+				return nil, portability.ErrEstate
+			}
+			p := out.schedule
+			tenant, partner, source = p.SourceTenant, p.SourcePartner, p.Source
+		}
+	default:
+		return nil, portability.ErrEstate
+	}
+	declared, err := json.Marshal(source)
+	if err != nil || tenant != manifest.SourceTenant || partner != manifest.SourcePartner || !bytes.Equal(declared, m.Source) {
+		return nil, portability.ErrEstate
+	}
+	return out, nil
+}
+
+// estateRestoreKey names a member's ordinary command for idempotency: the
+// same archive restored again replays what the first run made.
+func estateRestoreKey(archive, name string) string {
+	return "estate:" + archive[:32] + ":" + strings.TrimSuffix(strings.ReplaceAll(name, "/", ":"), ".json")
+}
+
+// runEstateRestore rebuilds an estate archive in the destination through
+// the ordinary commands, in dependency order: account-create for each
+// bound account, connection-register for each bound connection,
+// workflow-draft for each workflow whose references all resolve
+// (connections restored in the same run are used automatically), and
+// workflow-schedule-draft for each schedule whose workflow is approved in
+// the destination. Nothing is approved or activated: every workflow and
+// schedule lands as a draft for the destination's own review. A first
+// pass changes nothing; it checks the archive, that the bindings are for
+// it, and that every binding fits. Running it again with the same archive
+// and bindings replays what was made and continues what was waiting.
+func runEstateRestore(args []string, stdout io.Writer) error {
+	f := flag.NewFlagSet("estate-restore", flag.ContinueOnError)
+	f.SetOutput(io.Discard)
+	tenant := f.String("tenant", "", "destination tenant UUID")
+	partner := f.String("partner", "", "destination partner UUID")
+	token := f.String("token-file", ".private/partner.token", "protected destination token")
+	dsn := f.String("dsn-file", ".private/pg-runtime.dsn", "protected destination runtime database reference")
+	storage := f.String("storage", ".private/custody", "private destination custody root")
+	maxFile := f.Int64("max-file-bytes", 64<<20, "maximum upload bytes")
+	maxStored := f.Int64("max-stored-bytes", 1<<30, "total custody quota, including retained orphans")
+	input := f.String("input", "", "estate archive from estate-export")
+	bindingsFile := f.String("bindings-file", "", "protected destination bindings for that archive")
+	if err := f.Parse(args); err != nil || f.NArg() != 0 || *input == "" || *bindingsFile == "" || !store.ValidID(*tenant) || !store.ValidID(*partner) ||
+		*maxFile < 1 || *maxFile > 1<<30 || *maxStored < *maxFile {
+		return errors.New("estate-restore needs -tenant, -partner, -input and -bindings-file")
+	}
+	bindings, err := readEstateBindings(*bindingsFile)
+	if err != nil {
+		return err
+	}
+	archive, err := os.Open(*input)
+	if err != nil {
+		return errors.New("cannot open estate archive")
+	}
+	defer archive.Close()
+	forArchive := func(r *portability.EstateReport) error {
+		if r.ArchiveSHA256 != bindings.Estate {
+			return fmt.Errorf("these bindings are for another estate archive: %w", workflow.ErrInput)
+		}
+		return nil
+	}
+	names := map[string]bool{}
+	var manifest portability.EstateManifest
+	if _, err = portability.ReadEstate(archive, func(r *portability.EstateReport) error {
+		manifest = r.Manifest
+		return forArchive(r)
+	}, func(m portability.EstateMember, body []byte) error {
+		names[m.Name] = true
+		_, err := decodeEstateMember(manifest, m, body, bindings)
+		return err
+	}); err != nil {
+		return err
+	}
+	for name := range bindings.Members {
+		if !names[name] {
+			return fmt.Errorf("estate bindings name %q, which the archive does not hold: %w", name, workflow.ErrInput)
+		}
+	}
+
+	ctx := context.Background()
+	secret, err := secure.ReadSecret(*token, 64)
+	if err != nil {
+		return err
+	}
+	scope := store.Scope{Tenant: *tenant, Partner: *partner, TokenHash: secure.Digest(secret.Bytes)}
+	secret.Close()
+	db, err := store.Open(ctx, *dsn)
+	if err != nil {
+		return err
+	}
+	defer db.Pool.Close()
+	identity, err := db.Identity(ctx, scope)
+	if err != nil {
+		return err
+	}
+	c := &custody.Service{DB: db, MaxFile: *maxFile, MaxStored: *maxStored}
+	disk, err := custody.OpenExisting(*storage)
+	if err != nil {
+		return err
+	}
+	defer disk.Close()
+	c.Disk = disk
+	flows := &workflow.Service{Custody: c, Processor: &checks.Service{Custody: c}}
+
+	report := estateRestoreReport{Profile: estateRestoreProfile, Estate: bindings.Estate, Counts: map[string]int{}, Members: []estateRestoreOutcome{}}
+	connections := map[workflow.Reference]workflow.Reference{}
+	workflows := map[workflow.Reference]workflow.Reference{}
+	if _, err = archive.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	_, err = portability.ReadEstate(archive, forArchive, func(m portability.EstateMember, body []byte) error {
+		member, err := decodeEstateMember(manifest, m, body, bindings)
+		if err != nil {
+			return err
+		}
+		key := estateRestoreKey(bindings.Estate, m.Name)
+		outcome := estateRestoreOutcome{Name: m.Name, Kind: m.Kind, Source: m.Source}
+		made := func(replayed bool) {
+			outcome.Outcome = "restored"
+			if replayed {
+				outcome.Outcome = "replayed"
+			}
+		}
+		refuse := func(err error) {
+			outcome.Outcome, outcome.Detail = "refused", err.Error()
+		}
+		switch {
+		case member.account != nil:
+			if !member.bound {
+				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.account.RequiredBindings, ", ")
+				break
+			}
+			credential, err := secure.ReadSecret(member.tokenFile, 64)
+			if err != nil {
+				refuse(errors.New("cannot read the new account's token file"))
+				break
+			}
+			if len(credential.Bytes) != 64 {
+				credential.Close()
+				refuse(store.ErrAccountInput)
+				break
+			}
+			member.accountCmd.CredentialHash = secure.Digest(credential.Bytes)
+			credential.Close()
+			result, err := db.ChangeAccount(ctx, scope, key, member.accountCmd)
+			if err != nil {
+				refuse(err)
+				break
+			}
+			made(result.Replayed)
+			outcome.AccountID = result.Account.ID
+		case member.connection != nil:
+			if !member.bound {
+				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.connection.RequiredBindings, ", ")
+				break
+			}
+			result, err := flows.RegisterConnection(ctx, scope, key, member.register)
+			var view workflow.ConnectionView
+			if err == nil {
+				err = json.Unmarshal(result.Resource, &view)
+			}
+			if err != nil {
+				refuse(err)
+				break
+			}
+			made(result.Replayed)
+			destination := workflow.Reference{ID: view.ID, Version: view.Version, Hash: view.Hash}
+			outcome.Destination = &destination
+			connections[member.connection.Source] = destination
+		case member.workflow != nil:
+			draft, missing, err := member.workflow.RebindDraft(func(kind string, source workflow.Reference) (workflow.Reference, bool) {
+				if to, ok := connections[source]; ok && kind == "connection" {
+					return to, true
+				}
+				to, ok := bindings.References[source.ID]
+				return to, ok
+			})
+			if err != nil {
+				refuse(err)
+				break
+			}
+			if len(missing) > 0 {
+				wanted := make([]string, 0, len(missing))
+				for _, d := range missing {
+					wanted = append(wanted, fmt.Sprintf("%s %s v%d", d.Kind, d.ID, d.Version))
+				}
+				outcome.Outcome, outcome.Detail = "unbound", "add references for "+strings.Join(wanted, ", ")
+				break
+			}
+			result, err := flows.Draft(ctx, scope, key, draft)
+			var drafted store.Configuration
+			if err == nil {
+				err = json.Unmarshal(result.Resource, &drafted)
+			}
+			if err != nil {
+				refuse(err)
+				break
+			}
+			made(result.Replayed)
+			destination := workflow.Reference{ID: drafted.ID, Version: drafted.Version, Hash: drafted.Hash}
+			outcome.Destination = &destination
+			workflows[member.workflow.Source] = destination
+		case member.schedule != nil:
+			selection := member.schedule.Selection
+			destination, ok := workflows[selection.Workflow]
+			if !ok {
+				destination, ok = bindings.References[selection.Workflow.ID]
+			}
+			if !ok {
+				outcome.Outcome, outcome.Detail = "unbound", fmt.Sprintf("add a reference for workflow %s v%d", selection.Workflow.ID, selection.Workflow.Version)
+				break
+			}
+			current, err := flows.Configuration(ctx, scope, destination.ID, destination.Version)
+			if err != nil {
+				refuse(err)
+				break
+			}
+			if current.Hash != destination.Hash {
+				refuse(store.ErrRevision)
+				break
+			}
+			if current.State != "approved" {
+				outcome.Outcome, outcome.Detail = "waiting", fmt.Sprintf("approve workflow %s v%d in the destination, then run estate-restore again", destination.ID, destination.Version)
+				break
+			}
+			// A schedule that reads the namespace keeps its recorded directory;
+			// the destination must have it before the schedule can be drafted.
+			if selection.Arrival == nil && selection.Source.Directory != "" {
+				if _, err = c.StatPath(ctx, scope, selection.Source.Directory); errors.Is(err, store.ErrNotFound) {
+					outcome.Outcome, outcome.Detail = "waiting", fmt.Sprintf("create directory %s in the destination namespace, then run estate-restore again", selection.Source.Directory)
+					break
+				} else if err != nil {
+					refuse(err)
+					break
+				}
+			}
+			selection.Workflow, selection.ExpectedAuthority = destination, identity.AuthorityRevision
+			preview, err := flows.PreviewSchedule(ctx, scope, selection)
+			if err != nil {
+				refuse(err)
+				break
+			}
+			result, err := flows.DraftSchedule(ctx, scope, key, workflow.ScheduleDraftRequest{Selection: selection, Hash: preview.Hash})
+			var resource workflow.ScheduleResource
+			if err == nil {
+				err = json.Unmarshal(result.Resource, &resource)
+			}
+			if err != nil {
+				refuse(err)
+				break
+			}
+			made(result.Replayed)
+			outcome.Destination = &workflow.Reference{ID: resource.Schedule.ID, Version: resource.Schedule.Version, Hash: resource.Schedule.Hash}
+		}
+		report.Counts[outcome.Outcome]++
+		report.Members = append(report.Members, outcome)
+		return nil
+	})
+	// What was made before a stop is still reported; running again with
+	// the same files replays it.
+	if encodeErr := json.NewEncoder(stdout).Encode(report); err == nil {
+		err = encodeErr
+	}
+	if err != nil {
+		return err
+	}
+	if report.Counts["refused"] > 0 {
+		return errEstateRestore
+	}
+	return nil
+}

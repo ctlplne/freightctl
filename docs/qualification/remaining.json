@@ -1052,7 +1052,8 @@
         "docs/qualification/evidence/F777-msgraph-upload-resume.json",
         "docs/qualification/evidence/F835-rollback-deletions.json",
         "docs/qualification/evidence/F842-estate-export.json",
-        "docs/qualification/evidence/F843-estate-approved-workflows.json"
+        "docs/qualification/evidence/F843-estate-approved-workflows.json",
+        "docs/qualification/evidence/F844-estate-restore.json"
       ],
       "remaining_details": [
         "F037 adds reviewed outbound SFTP schedules: frozen time-zone rules, weekday/holiday and missing/repeated-time policy, complete published-file selection, once-per-family revision claims, atomic admission/events/receipts, bounded missed-run/capacity handling and live sending cutoff. Browser/API/CLI share ordinary workflow/file/connection/key and independent exact-file dispatch guards. Thirteen new real PostgreSQL/race cases pass within 82 workflow cases;62 frontend contracts and six calendar cases pass. The selected native replay passes111 steps on 360 unchanged inputs, with 285 operation outputs, three unique browser summaries and 15 selected WCAG states. Original staged worker death retains the 30-second lease; takeover uses attempt/fence2. Actual uncertain publication reconciles under stock read-only SFTP after cutoff without another attempt/fence/write. Full J03 collection/late arrivals/batches/downstream business receipt, general triggers/connectors/migration, native platforms, scale and independent adoption remain required. No model/scanner started; full F026 aggregate remains owner-deferred.",
@@ -1149,7 +1150,8 @@
         "F777: an interrupted OneDrive/SharePoint upload session (cut chunk, lost answer, 408/416/429/5xx) is resumed from the byte the session names, never resending a chunk the drive kept; Retry-After is honoured up to 60 s and six interruptions per attempt, a gone session retries with a new one; proven on real PostgreSQL with the Graph contract fake behind a fault proxy, not Microsoft's live service. Folder listing/delta pagination remain open.",
         "F835: SFTP cut-over rollback carries deletions back on request (--carry-deletions), only for exact copies at the incumbent, with edited copies refused as conflicts and restored. Owed: the migration browser surface and a non-loopback production profile.",
         "F842: estate-export writes one checksummed archive of every account, connection, workflow and schedule the caller may read (forbidden kinds named as skipped) and estate-verify checks it offline; stock tar and SHA-256 agree. Owed: files, partner mappings and policies in the estate, and a one-step restore that rebinds references in a destination.",
-        "F843 (D192): estate-export now carries every approved workflow (newest approved revision of each), with counts checked against the database, and lists members in dependency order for a one-pass restore."
+        "F843 (D192): estate-export now carries every approved workflow (newest approved revision of each), with counts checked against the database, and lists members in dependency order for a one-pass restore.",
+        "F844: estate-restore rebuilds an estate archive in another workspace as drafts (accounts and connections from bindings, workflows with references rebound, schedules after destination approval), replaying safely and refusing wrong bindings or a changed archive before anything is made. Owed: files, partner mappings and policies in the estate, and a real-peer connection restore journey."
       ],
       "current_item": {
         "id": "F341",

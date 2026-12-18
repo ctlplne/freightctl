@@ -187,3 +187,47 @@ func VerifyEstate(input io.Reader) (*EstateReport, error) {
 	}
 	return &EstateReport{Manifest: m, ManifestSHA256: secure.Digest(data), ArchiveSHA256: hex.EncodeToString(digest)}, nil
 }
+
+// ReadEstate verifies a whole estate archive first, hands the result to
+// verified (which may refuse it), then reads the archive again from the
+// start and hands each member's bytes to visit in manifest order. Nothing
+// is visited unless the whole archive verified, and each member is checked
+// again against the verified manifest as it is read, so a file changed
+// between the two passes stops before the changed member is used.
+func ReadEstate(input io.ReadSeeker, verified func(*EstateReport) error, visit func(EstateMember, []byte) error) (*EstateReport, error) {
+	report, err := VerifyEstate(input)
+	if err != nil {
+		return nil, err
+	}
+	if verified != nil {
+		if err = verified(report); err != nil {
+			return nil, err
+		}
+	}
+	if _, err = input.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	archive := tar.NewReader(io.LimitReader(input, maxEstateArchive+1))
+	header, err := archive.Next()
+	if err != nil || header.Name != "manifest.json" || header.Size < 1 || header.Size > maxEstateManifest {
+		return nil, ErrEstate
+	}
+	data, err := io.ReadAll(archive)
+	if err != nil || secure.Digest(data) != report.ManifestSHA256 {
+		return nil, ErrEstate
+	}
+	for _, member := range report.Manifest.Members {
+		header, err := archive.Next()
+		if err != nil || header.Typeflag != tar.TypeReg || header.Name != member.Name || header.Size != int64(member.Size) {
+			return nil, ErrEstate
+		}
+		body, err := io.ReadAll(io.LimitReader(archive, int64(member.Size)+1))
+		if err != nil || len(body) != member.Size || secure.Digest(body) != member.SHA256 {
+			return nil, ErrEstate
+		}
+		if err = visit(member, body); err != nil {
+			return nil, err
+		}
+	}
+	return report, nil
+}

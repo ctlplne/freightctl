@@ -423,9 +423,9 @@ count per kind; compare the first with `shasum -a 256 .private/estate.tar`.
 manifest and refuses anything the manifest does not account for: a
 changed byte, an extra or reordered entry, other tar metadata or an
 unknown manifest field. Each member is the same JSON the single export
-writes, so restore it the same way, one resource at a time, through the
-sections above. Every member is recorded as a preparation event, as a
-single export is.
+writes, so you can restore any one of them by hand through the sections
+above, or the whole archive with `estate-restore` below. Every member is
+recorded as a preparation event, as a single export is.
 
 The archive holds only what the calling account could read when it ran.
 A kind the account may not list appears under `skipped` with reason
@@ -437,6 +437,92 @@ export fails instead of handing over half of it. File bytes, partner mappings
 and processing and intake policies are not in the archive; export them
 with the commands above. Credential values and their hashes stay with
 the source, as in each single export.
+
+## Restore an estate in another workspace
+
+`estate-restore` rebuilds an estate archive in the destination through
+the same commands you would run by hand, in the archive's order:
+`account-create` for accounts, `connection-register` for connections,
+`workflow-draft` for workflows and `workflow-schedule-draft` for
+schedules. It never approves or activates anything. Every workflow and
+schedule arrives as a draft that the destination reviews and approves
+itself, like furniture delivered to the right rooms but not plugged in
+until someone checks it.
+
+The archive cannot hold the destination's own decisions: new account
+IDs and tokens, connection credentials, and the destination revisions
+that replace references the estate does not carry, such as an output
+policy or an OpenPGP key. A protected bindings file holds them:
+
+```json
+{
+  "schema_version": 1,
+  "estate_sha256": "<the archive's SHA-256>",
+  "members": {
+    "accounts/<source account ID>.json": {
+      "account_id": "<new account ID>",
+      "policy.namespace_root": "/",
+      "policy.permissions": ["list", "read"],
+      "--new-token-file": ".private/clerk.token"
+    },
+    "connections/<source connection ID>-v<version>.json": {
+      "host_public_file": "<path>", "key_file": "<path>", "key_public_file": "<path>"
+    }
+  },
+  "references": {
+    "<source output policy ID>": {"id": "<destination ID>", "version": 1, "hash": "<definition hash>"}
+  }
+}
+```
+
+A member's bindings fill exactly the names its `required_bindings`
+lists (`tar -xOf .private/estate.tar "$MEMBER" | jq .required_bindings`):
+all of them and nothing else, so a bindings file cannot move a peer or
+widen a permission the source recorded. A member with no entry is left
+out and reported `unbound`. Workflows take no member entry. A connection
+restored in the same run replaces the exact source revision it came
+from automatically, and `references`, keyed by source ID, covers the
+rest. A token file holds a fresh 64-byte token, as for `account-create`.
+
+```sh
+umask 077
+freightctl estate-restore --tenant "$TENANT" --partner "$PARTNER" \
+  --input .private/estate.tar --bindings-file .private/estate-bindings.json \
+  > .private/estate-restore.json
+jq '.counts, (.members[] | select(.outcome != "replayed") | {name, outcome, detail})' \
+  .private/estate-restore.json
+```
+
+Before anything changes, the command verifies the whole archive, checks
+that the bindings name that archive's SHA-256, and checks that every
+binding fits its member. Any problem refuses the run with nothing made.
+Then each member reports one outcome:
+
+- `restored`: made now; `destination` names the new revision, or
+  `account_id` the new account.
+- `replayed`: made by an earlier run with the same archive and
+  bindings, and returned again unchanged. Each member's command uses an
+  idempotency key made from the archive's SHA-256 and the member's name,
+  so running again is safe.
+- `unbound`: bindings or references are missing; `detail` names them.
+- `waiting`: a schedule whose restored workflow is not yet approved in
+  the destination, or whose recorded directory the destination does not
+  have yet; `detail` says which.
+- `refused`: the destination said no, and `detail` says why. The command
+  prints the whole report, then exits with an error.
+
+The usual sequence is: run it, review and approve each restored workflow
+with `workflow-approve`, make any directory it asks for, and run it
+again so the schedules come back. Then review, approve and activate the
+schedules as usual. Another run with the same files changes nothing. To
+change something already made, use that resource's own commands:
+editing its binding and running again refuses that member as a conflict
+rather than making a second copy.
+
+The restore runs under the destination account's own authority.
+Accounts need an account manager, and connections need the right to
+register them. Workflows and schedules become that account's own
+drafts.
 
 ## Preserve evidence of an artifact exchange
 

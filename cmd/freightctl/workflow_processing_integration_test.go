@@ -477,6 +477,9 @@ func TestProcessingWorkflowCLIUsesApprovedTaskAndSeparateOutputRelease(t *testin
 					}
 					qualifyReboundPortableSchedule(t, ctx, service, destination, portableSchedule, rebound, destinationFlags, command, requestFile)
 				})
+				t.Run("estate restore rebuilds the source estate as destination drafts", func(t *testing.T) {
+					qualifyEstateRestore(t, ctx, service, destination, destinationOutput, destinationFlags, command, requestFile)
+				})
 			})
 		})
 	})
