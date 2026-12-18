@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F836](docs/qualification/evidence/F836-listener-certificate-alerts.json)
+warns before the certificates freightctl's own listeners present expire.
+
 [F835](docs/qualification/evidence/F835-rollback-deletions.json)
 lets a cut-over rollback carry deletions back to the incumbent, only for
 exact copies.

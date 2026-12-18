@@ -48,9 +48,23 @@ reviewed destination version.
   from it.
 - **freightctl itself.** `/metrics` reports
   `freightctl_tls_certificate_expiry_timestamp_seconds` for the certificate
-  `serve` presents. An alert such as
-  `freightctl_tls_certificate_expiry_timestamp_seconds - time() < 14 * 86400`
-  warns two weeks ahead.
+  `serve` presents. The other TLS listeners (`serve-ftps`, `serve-smtps`,
+  `serve-oftp2`, `serve-pesit`, and the AS2 and AS4 listeners) have no
+  `/metrics`. Given `--metrics-file`, each writes the same gauge, labelled
+  with `listener`, to a Prometheus textfile when it starts, replacing it
+  whole, for node_exporter's textfile collector (as the
+  [transfer canary](transfer-canary.md) does). A listener whose certificate
+  cannot be read does not start. The shipped rules
+  (`deploy/prometheus/freightctl-alerts.rules.yml`) raise
+  `FreightctlCertificateExpiring` (warning, inside 14 days, held an hour) and
+  `FreightctlCertificateExpired` (critical) for either. Renew the
+  certificate and restart the listener: it reads its certificate only at
+  start.
+
+  ```sh
+  freightctl serve-ftps ... --cert /etc/freightctl/ftps.crt --key /etc/freightctl/ftps.key \
+    --metrics-file /var/lib/node_exporter/textfile/freightctl-ftps.prom
+  ```
 
 ## How it works
 

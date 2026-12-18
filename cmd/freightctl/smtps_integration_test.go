@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -171,8 +172,10 @@ func TestSMTPSMailDropAcceptsStockClientsIntoCustody(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer logFile.Close()
+	listenerMetrics := filepath.Join(dir, "listener.prom")
 	daemon := exec.Command(binary, "serve-smtps", "--dsn-file", runtimeRef, "--storage", storage, "--listen", "127.0.0.1:0",
-		"--cert", cert, "--key", key, "--request-file", config, "--max-file-bytes", "1048576", "--max-stored-bytes", "67108864")
+		"--cert", cert, "--key", key, "--request-file", config, "--max-file-bytes", "1048576", "--max-stored-bytes", "67108864",
+		"--metrics-file", listenerMetrics)
 	daemon.Stderr = logFile
 	stdout, _ := daemon.StdoutPipe()
 	if err := daemon.Start(); err != nil {
@@ -190,6 +193,17 @@ func TestSMTPSMailDropAcceptsStockClientsIntoCustody(t *testing.T) {
 	go func() { io.Copy(io.Discard, stdout); exited <- daemon.Wait() }()
 	if !listening {
 		t.Fatalf("daemon did not report its listener: %q", lines.Text())
+	}
+	// The listener has no /metrics of its own: before listening it wrote,
+	// for node_exporter's textfile collector, when the certificate SMTP
+	// clients see expires.
+	notAfter, err := secure.CertificateNotAfter(cert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text, err := os.ReadFile(listenerMetrics); err != nil ||
+		!strings.Contains(string(text), fmt.Sprintf("freightctl_tls_certificate_expiry_timestamp_seconds{listener=\"serve-smtps\"} %d\n", notAfter.Unix())) {
+		t.Fatalf("listener certificate textfile: %v %q", err, text)
 	}
 	fields := strings.Fields(lines.Text())
 	address := fields[6]

@@ -61,7 +61,9 @@ test checks that every one exists.
 - [Transfer load measurement](transfer-load.md) (`freightctl transfer-load`)
   measures what one node sustains on your hardware with your settings.
 - `/metrics` reports custody free bytes, request rates and durations, and
-  certificate expiry for alerts.
+  certificate expiry for alerts. The other TLS listeners write their
+  certificate's expiry to a textfile with `--metrics-file`
+  ([certificates](receiver-certificates.md#warning-before-a-certificate-expires)).
 - `serve` bounds every file (`-max-file-bytes`), the stored total
   (`-max-stored-bytes`) and each namespace; refusals name the bound that was
   reached.

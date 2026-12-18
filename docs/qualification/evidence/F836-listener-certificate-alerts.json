@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F836",
+  "observed_at": "2026-12-19",
+  "base_candidate": "f0cbfae",
+  "qualification_claim": false,
+  "scope": "Expiry warnings for the certificates freightctl itself presents to partners (O-MONITOR, R013 after F791, J06 after F788): the FTPS, SMTPS, OFTP2, PeSIT, AS2 and AS4 listeners report their certificate's expiry, and shipped alerts warn before partners are refused.",
+  "first_failures": [
+    "Only serve reported its certificate's expiry, on /metrics, and no alert for it was shipped. The FTPS, SMTPS, OFTP2 and PeSIT listeners have no /metrics, so a lapsing listener certificate gave no warning before every partner's client refused it.",
+    "The first unit test reused the certificate path for the renewed certificate. The development certificate helper refuses to overwrite a file, so the renewal goes to a new path."
+  ],
+  "contract": "Every serve-* listener that presents --cert accepts --metrics-file: serve-ftps, serve-smtps, serve-oftp2, serve-pesit, serve-as2, serve-as2-mdn, serve-as4 and serve-as4-pull. Any other command refuses it. At start, before listening, the listener reads the certificate's NotAfter and replaces the file atomically (private staging file, fsync, rename, mode 0644 for node_exporter's textfile collector). The file holds the freightctl_tls_certificate_expiry_timestamp_seconds{listener=<command>} gauge in the Prometheus text format, the same family serve exports on /metrics. An unreadable certificate stops the listener rather than leaving a warning that could never fire. deploy/prometheus/freightctl-alerts.rules.yml now ships FreightctlCertificateExpiring (expiry - time() < 14 days and > 0, held 1h, warning) and FreightctlCertificateExpired (<= 0, held 1m, critical) for both sources. freightctl-alerts.rules.test.yml is their promtool unit test, and the stock Prometheus peer test expects eleven rules and runs it.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL 16; digest-pinned stock promtool 3.16.0 in a read-only container; Python's stock smtplib as the SMTPS client. No inference.",
+    "listener": "TestSMTPSMailDropAcceptsStockClientsIntoCustody starts the real serve-smtps process with --metrics-file. Before it listens, the textfile holds exactly the expiry of the certificate SMTP clients see. The real binary's serve-ftps textfile passes stock promtool check metrics, and its value matches the certificate's OpenSSL end date. serve-sftp refuses the flag and writes nothing.",
+    "rules": "promtool check rules finds 11 rules. promtool test rules passes 9 checks. Certificates far away raise nothing. A listener certificate three hours from expiry warns after an hour (labels job, instance, listener, severity; wording rendered exactly), stops warning once it has expired, and pages a minute later. serve's own certificate warns without a listener label.",
+    "unit": "TestListenerCertificateMetricsReportTheExpiryPartnersSee: exact gauge line, HELP and TYPE, mode 0644, replacement after a renewed certificate, an unreadable certificate refused with the old file intact, no staging file left, and only TLS listeners accepted.",
+    "affected": "Full CLI (269 s) and API (317 s) integration suites. The API test that checks the shipped rules name only exported families passes with eleven rules. The operations doc test, unit tests and vet pass.",
+    "red": "Without the listener writing its textfile, the SMTPS test finds none. Without the > 0 bound, the expiring alert keeps firing after expiry, and promtool fails at 3h2m. Both restored.",
+    "log": {
+      "sha256": "ff11a2c52d072eab3032db2906ec3cc66b687fae2644535b403fb2b052bd2696",
+      "bytes": 931
+    }
+  },
+  "limits": "A listener writes the textfile only at start; it changes certificate only by restarting, so that matches, but the file does not prove the listener is still running. The stock Prometheus peer test that runs these files needs Linux host networking, so that run is owed on CI. serve-sftp's SSH host key has no expiry to report. Pinned partner signing and encryption certificates are still not warned about."
+}

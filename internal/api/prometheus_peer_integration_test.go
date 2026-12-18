@@ -65,7 +65,8 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 	// The transfer canary's and the attention list's rules are proven by
 	// promtool's own rule unit tests: synthetic series in, exactly the
 	// expected alerts out.
-	for _, name := range []string{"freightctl-canary.rules.yml", "freightctl-canary.rules.test.yml", "freightctl-attention.rules.yml", "freightctl-attention.rules.test.yml"} {
+	for _, name := range []string{"freightctl-canary.rules.yml", "freightctl-canary.rules.test.yml", "freightctl-attention.rules.yml", "freightctl-attention.rules.test.yml",
+		"freightctl-alerts.rules.yml", "freightctl-alerts.rules.test.yml"} {
 		raw, err := os.ReadFile("../../deploy/prometheus/" + name)
 		if err != nil {
 			t.Fatal(err)
@@ -116,7 +117,7 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 		}
 		return cmd.CombinedOutput()
 	}
-	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 9 rules found") {
+	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 11 rules found") {
 		t.Fatalf("promtool check rules: %v\n%s", err, out)
 	}
 	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/attention.rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 16 rules found") {
@@ -133,6 +134,10 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 		t.Fatalf("promtool test attention rules: %v\n%s", err, out)
 	}
 	t.Log("stock promtool proved every attention alert fires after its for: and not before, against synthetic series")
+	if out, err := docker(ctx, nil, "promtool", "test", "rules", "/work/freightctl-alerts.rules.test.yml"); err != nil || !strings.Contains(string(out), "SUCCESS") || strings.Contains(string(out), "FAILED") {
+		t.Fatalf("promtool test certificate rules: %v\n%s", err, out)
+	}
+	t.Log("stock promtool proved the certificate alerts for serve and for listeners writing --metrics-file")
 	if out, err := docker(ctx, nil, "promtool", "check", "config", "/work/prometheus.yml"); err != nil {
 		t.Fatalf("promtool check config: %v\n%s", err, out)
 	}

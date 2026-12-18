@@ -91,6 +91,26 @@
             "summary": "Something is calling /metrics without the scrape token",
             "description": "Either the scraper's credentials_file no longer matches --metrics-token-file, or an unexpected client is probing the endpoint."
           }
+        },
+        {
+          "alert": "FreightctlCertificateExpiring",
+          "expr": "freightctl_tls_certificate_expiry_timestamp_seconds - time() < 14 * 86400 > 0",
+          "for": "1h",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "A TLS certificate freightctl presents to partners expires within 14 days ({{ $labels.instance }}{{ with $labels.listener }} {{ . }}{{ end }})",
+            "description": "Renew the certificate given to --cert and restart the listener before it expires; after that, partners' clients refuse the connection. serve reports its own on /metrics; the other listeners write it with --metrics-file."
+          }
+        },
+        {
+          "alert": "FreightctlCertificateExpired",
+          "expr": "freightctl_tls_certificate_expiry_timestamp_seconds - time() <= 0",
+          "for": "1m",
+          "labels": {"severity": "critical"},
+          "annotations": {
+            "summary": "A TLS certificate freightctl presents to partners has expired ({{ $labels.instance }}{{ with $labels.listener }} {{ . }}{{ end }})",
+            "description": "Partners' clients now refuse this listener. Install a renewed certificate as --cert and restart the listener."
+          }
         }
       ]
     }

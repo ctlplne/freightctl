@@ -328,6 +328,7 @@ func run(args []string) error {
 	ftpsIdle := f.Duration("ftps-idle-limit", 30*time.Second, "maximum FTPS socket inactivity")
 	plainFTP := f.Bool("plain-ftp-compat", false, "UNENCRYPTED compatibility (ftp-plain-compat-v1): let listed client networks skip AUTH TLS with a folder-confined, transfer-only credential")
 	plainNetworks := f.String("plain-ftp-networks", "", "comma-separated client CIDRs allowed to use plain FTP; required with --plain-ftp-compat")
+	listenerMetrics := f.String("metrics-file", "", "TLS listeners: Prometheus textfile to replace atomically with when the --cert certificate expires; empty writes none")
 	if err := f.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -372,6 +373,17 @@ func run(args []string) error {
 	}
 	if args[0] == "serve" && (*browserSessionSeconds < 1 || *browserSessionSeconds > 600) {
 		return errors.New("browser session lifetime must be 1 to 600 seconds")
+	}
+	// A listener without /metrics reports when the certificate partners see
+	// expires through a node_exporter textfile, as the transfer canary does,
+	// so the shipped alerts warn before partners are refused.
+	if *listenerMetrics != "" {
+		if !tlsListener(args[0]) {
+			return errors.New("--metrics-file applies only to TLS listeners: " + strings.Join(tlsListeners, ", "))
+		}
+		if err := writeListenerCertificateMetrics(*listenerMetrics, args[0], *cert); err != nil {
+			return err
+		}
 	}
 	switch args[0] {
 	case "exchange-copy", "exchange-trace", "exchange-trace-export", "exchange-integrity-report", "exchange-integrity-inspect", "exchange-ingress-descriptor", "exchange-endpoint-command", "exchange-endpoint-list", "exchange-endpoint-inspect", "exchange-offer", "exchange-incoming", "exchange-inspect", "exchange-download", "exchange-close", "exchange-source-inspect", "exchange-outgoing", "exchange-outgoing-inspect":

@@ -3211,7 +3211,8 @@
         "docs/qualification/evidence/F830-jetstream-receiver-certificate.json",
         "docs/qualification/evidence/F831-oftp2-pesit-receiver-certificate.json",
         "docs/qualification/evidence/F832-object-store-receiver-certificate.json",
-        "docs/qualification/evidence/F834-as3-receiver-certificate.json"
+        "docs/qualification/evidence/F834-as3-receiver-certificate.json",
+        "docs/qualification/evidence/F836-listener-certificate-alerts.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison"

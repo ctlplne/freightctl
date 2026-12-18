@@ -229,7 +229,8 @@
         "docs/qualification/evidence/F830-jetstream-receiver-certificate.json",
         "docs/qualification/evidence/F831-oftp2-pesit-receiver-certificate.json",
         "docs/qualification/evidence/F832-object-store-receiver-certificate.json",
-        "docs/qualification/evidence/F834-as3-receiver-certificate.json"
+        "docs/qualification/evidence/F834-as3-receiver-certificate.json",
+        "docs/qualification/evidence/F836-listener-certificate-alerts.json"
       ],
       "failures": [],
       "limits": [
@@ -263,7 +264,8 @@
         "F830: JetStream deliveries record the NATS server's certificate expiry, proven against stock nats-server, and Attention warns about it. Still owed: OFTP2, PeSIT and the object stores.",
         "F831: OFTP2 and PeSIT deliveries record the partner station's certificate expiry, proven against stock mendelson and Waarp, and Attention warns about it. Still owed: the object stores.",
         "F832: S3, Azure Blob and Cloud Storage deliveries record their endpoint's certificate expiry, proven against stock MinIO, Azurite and Google's testbench, and Attention warns about it. Still owed: Microsoft Graph, AS1 and AS3 deliveries, and expiry warnings for freightctl's pinned partner signing and encryption certificates.",
-        "F834: AS3 deliveries whose receipt is read in the sending session record the partner's FTPS certificate expiry, and Attention warns about it. Still owed: Microsoft Graph and AS1, and expiry warnings for pinned partner signing and encryption certificates."
+        "F834: AS3 deliveries whose receipt is read in the sending session record the partner's FTPS certificate expiry, and Attention warns about it. Still owed: Microsoft Graph and AS1, and expiry warnings for pinned partner signing and encryption certificates.",
+        "F836: freightctl's own listener certificates are warned about. serve on /metrics, and FTPS, SMTPS, OFTP2, PeSIT, AS2 and AS4 listeners through a --metrics-file textfile, with shipped FreightctlCertificateExpiring/Expired alerts proven by stock promtool. Still owed: pinned partner signing and encryption certificates."
       ]
     },
     {
