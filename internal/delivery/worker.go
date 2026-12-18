@@ -310,13 +310,7 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 		if err != nil || verifyRemote(ctx, client, final, spec, check) != nil {
 			return s.transition(ctx, scope, id, owner, fence, "blocked", observation("reserved_destination_exists_or_unreadable"))
 		}
-		if d, err = s.transition(ctx, scope, id, owner, fence, "publishing", observation("reserved_destination_already_published")); err != nil {
-			return nil, err
-		}
-		if err = check(); err != nil {
-			return nil, err
-		}
-		return s.transition(ctx, scope, id, owner, fence, "succeeded", receipt(d, spec, true))
+		return s.reconcileReserved(ctx, scope, id, owner, fence, check, func(d *store.Delivery) json.RawMessage { return receipt(d, spec, true) })
 	}
 	temp := path.Join(spec.Directory, ".freightctl-"+id+"-"+strconv.FormatInt(fence, 10)+".partial")
 	remote, err := client.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
@@ -566,4 +560,25 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 		d.Observation = s3Receipt(d, spec, s3Outcome{ETag: object.ETag, VersionID: object.VersionID}, true)
 	}
 	return t.SaveDelivery(ctx, d, previous)
+}
+
+// reconcileReserved records a delivery whose own reserved destination
+// already holds exactly its approved bytes. The name is this delivery's
+// alone (its ID is in it), so an earlier attempt published them and this
+// record lost that fact, for example after the database was restored from
+// a backup taken before the publication. It says what the receiver shows,
+// as read-only reconciliation would (nothing written, no fsync or commit
+// claimed for this attempt), instead of sending a second copy. The caller
+// has already verified the bytes; anything else at the name stays blocked,
+// untouched. PostgreSQL accepts only a reconciled receipt after this
+// publishing label (migration 156 for the object stores).
+func (s *Service) reconcileReserved(ctx context.Context, scope store.Scope, id, owner string, fence int64, check func() error, receipt func(*store.Delivery) json.RawMessage) (*store.Delivery, error) {
+	d, err := s.transition(ctx, scope, id, owner, fence, "publishing", observation("reserved_destination_already_published"))
+	if err != nil {
+		return nil, err
+	}
+	if err = check(); err != nil {
+		return nil, err
+	}
+	return s.transition(ctx, scope, id, owner, fence, "succeeded", receipt(d))
 }

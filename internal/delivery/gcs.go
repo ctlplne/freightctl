@@ -108,9 +108,17 @@ func (s *Service) workGCS(ctx context.Context, scope store.Scope, d *store.Deliv
 		}
 		return s.transition(ctx, scope, id, owner, fence, "retry", observation(otherwise))
 	}
-	// The name belongs to exactly this delivery. An object already there was
-	// written by someone else; never replace it.
+	// The name belongs to exactly this delivery. An object there that carries
+	// this delivery's own metadata and exactly its bytes was finalized by an
+	// earlier attempt whose record was lost (a database restored from a
+	// backup taken before the finalize): record it rather than upload a
+	// second copy. Anything else was written by someone else; never replace it.
 	if err = client.RequireAbsent(ctx); errors.Is(err, secure.ErrGCSOccupied) {
+		if read, verr := client.VerifyFinal(ctx, ""); verr == nil {
+			return s.reconcileReserved(ctx, scope, id, owner, fence, check, func(d *store.Delivery) json.RawMessage {
+				return gcsReceipt(d, spec, gcsOutcome{Generation: read.Generation}, true)
+			})
+		}
 		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("gcs_object_occupied"))
 	} else if err != nil {
 		return refused(err, "gcs_receiver_unavailable")

@@ -103,7 +103,7 @@ PostgreSQL. Both refuse:
 | Step | What happens | If it fails |
 |---|---|---|
 | 1. Trust | Read the CA and SAS files and compare each to its pin. | Blocked: `azure_trust_reference_changed` |
-| 2. Look first | `HEAD` the blob. A committed blob already there belongs to someone else. | Blocked: `azure_blob_occupied`; refusals as in the table above; otherwise retry `azure_receiver_unavailable` |
+| 2. Look first | `HEAD` the blob. If a committed blob is already there, read it back in full: one carrying this delivery's own metadata and exactly its bytes was committed by an earlier attempt whose record was lost (a database restored from a backup taken before the commit). Anything else belongs to someone else. | Own blob: succeeded, `reconciled: true`, nothing uploaded; anything else: blocked `azure_blob_occupied`; refusals as in the table above; otherwise retry `azure_receiver_unavailable` |
 | 3. Blocks | Stage every block under a new ID: 16 random bytes for this attempt plus the block's index. | Retry: `azure_blocks_incomplete`. Staged blocks are invisible, so nothing is published. |
 | 4. Promise | Commit `publishing` in PostgreSQL **before** the commit request. | — |
 | 5. Commit | `Put Block List` names this attempt's blocks in order, with `If-None-Match: *` and the `freightctl_delivery`, `freightctl_sha256` and `freightctl_size` metadata. | Ambiguous: `azure_commit_refused_blob_exists` or `azure_commit_outcome_uncertain` |

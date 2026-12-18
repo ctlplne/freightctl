@@ -145,6 +145,27 @@ func (c *DAVDeliveryClient) RequireVacantStage(ctx context.Context) error {
 	}
 }
 
+// FinalPresent asks, without reading bytes, whether the approved final
+// path already exists. The path carries the delivery ID, so something there
+// is either this delivery's earlier publication or someone else's file.
+func (c *DAVDeliveryClient) FinalPresent(ctx context.Context) (bool, error) {
+	response, err := c.read.request(ctx, http.MethodHead, c.final, nil, 0, davDeliveryHeaders())
+	if err != nil {
+		return false, errors.Join(ErrDAVDelivery, err)
+	}
+	if err = response.Body.Close(); err != nil || !davDeliveryIdentity(response) {
+		return false, errors.Join(ErrDAVDelivery, err)
+	}
+	switch response.StatusCode {
+	case http.StatusNotFound:
+		return false, nil
+	case http.StatusOK:
+		return true, nil
+	default:
+		return false, ErrDAVDelivery
+	}
+}
+
 // PutStage attempts exclusive creation once. A failure says nothing about
 // whether the receiver retained bytes. No automatic resend or cleanup follows.
 // Caller keeps ownership of the already verified immutable custody descriptor.

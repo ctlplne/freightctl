@@ -83,7 +83,7 @@ func proveDAVDeliveryLostMoveReplyReconcilesReadOnly(t *testing.T) string {
 	var intent atomic.Pointer[store.Delivery]
 	var mu sync.Mutex
 	files := map[string][]byte{}
-	writes, reads, stageChecks := 0, 0, 0
+	writes, reads, stageChecks, finalChecks := 0, 0, 0, 0
 	etag := `"stage-` + secure.Digest(data) + `"`
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		d := intent.Load()
@@ -96,12 +96,16 @@ func proveDAVDeliveryLostMoveReplyReconcilesReadOnly(t *testing.T) string {
 		defer mu.Unlock()
 		switch r.Method {
 		case "HEAD":
-			stageChecks++
-			if r.URL.Path != stage || r.Header.Get("Idempotency-Key") != "" || r.Header.Get("Cache-Control") != "no-cache, no-store" {
+			if r.URL.Path == final {
+				finalChecks++
+			} else {
+				stageChecks++
+			}
+			if (r.URL.Path != stage && r.URL.Path != final) || r.Header.Get("Idempotency-Key") != "" || r.Header.Get("Cache-Control") != "no-cache, no-store" {
 				w.WriteHeader(400)
 				return
 			}
-			if files[stage] != nil {
+			if files[r.URL.Path] != nil {
 				w.WriteHeader(200)
 				return
 			}
@@ -234,7 +238,7 @@ func proveDAVDeliveryLostMoveReplyReconcilesReadOnly(t *testing.T) string {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if writes != 2 || reads != 2 || stageChecks != 1 || len(files) != 1 || !bytes.Equal(files["/inbox/"+worked.ID+"-input.dat"], data) {
+	if writes != 2 || reads != 2 || stageChecks != 1 || finalChecks != 1 || len(files) != 1 || !bytes.Equal(files["/inbox/"+worked.ID+"-input.dat"], data) {
 		t.Fatal("reconciliation repeated effects or changed exact receiver bytes")
 	}
 	return secure.Digest(data)

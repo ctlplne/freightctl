@@ -74,6 +74,28 @@ func (s *Service) workDAV(ctx context.Context, scope store.Scope, d *store.Deliv
 		return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation("dav_receiver_identity_unavailable"))
 	}
 	defer client.Close()
+	// The final path names exactly this delivery. If it already holds
+	// exactly the approved bytes, an earlier attempt published them and this
+	// record lost that fact (a database restored from a backup taken before
+	// the publication): record what the receiver shows instead of staging a
+	// second copy. Anything else there is never replaced, and blocks. The
+	// first request carries the TLS handshake, so say when the partner's
+	// certificate was refused.
+	present, err := client.FinalPresent(ctx)
+	if err != nil {
+		if secure.PeerRefusal(err) {
+			return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation(receiverRefusal(err)))
+		}
+		return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation("dav_final_absence_unconfirmed"))
+	}
+	if present {
+		if client.VerifyFinal(ctx) == nil {
+			return s.reconcileReserved(ctx, scope, d.ID, owner, fence, check, func(r *store.Delivery) json.RawMessage {
+				return davReceipt(r, spec, true, client.PeerCertificateNotAfter())
+			})
+		}
+		return s.transition(ctx, scope, d.ID, owner, fence, "blocked", observation("reserved_destination_exists_or_unreadable"))
+	}
 	if err = client.RequireVacantStage(ctx); err != nil {
 		if errors.Is(err, secure.ErrDAVStageOccupied) {
 			return s.transition(ctx, scope, d.ID, owner, fence, "blocked", observation("dav_stage_occupied"))

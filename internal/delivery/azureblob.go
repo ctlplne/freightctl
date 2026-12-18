@@ -109,9 +109,17 @@ func (s *Service) workAzureBlob(ctx context.Context, scope store.Scope, d *store
 		}
 		return s.transition(ctx, scope, id, owner, fence, "retry", observation(otherwise))
 	}
-	// The name belongs to exactly this delivery. A blob already there was
-	// committed by someone else; never replace it.
+	// The name belongs to exactly this delivery. A blob there that carries
+	// this delivery's own metadata and exactly its bytes was committed by an
+	// earlier attempt whose record was lost (a database restored from a
+	// backup taken before the commit): record it rather than upload a second
+	// copy. Anything else was committed by someone else; never replace it.
 	if err = client.RequireAbsent(ctx); errors.Is(err, secure.ErrAzureOccupied) {
+		if object, verr := client.VerifyFinal(ctx); verr == nil {
+			return s.reconcileReserved(ctx, scope, id, owner, fence, check, func(d *store.Delivery) json.RawMessage {
+				return azureBlobReceipt(d, spec, azureBlobOutcome{ETag: object.ETag, VersionID: object.VersionID}, true)
+			})
+		}
 		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("azure_blob_occupied"))
 	} else if err != nil {
 		return refused(err, "azure_receiver_unavailable")

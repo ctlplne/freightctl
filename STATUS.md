@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F823](docs/qualification/evidence/F823-reserved-reconciliation.json)
+lets restored WebDAV, S3, Azure Blob and Cloud Storage deliveries recognize
+their own earlier publication instead of sending again (D190).
+
 [F822](docs/qualification/evidence/F822-attention-stopping.json)
 puts accounts about to be stopped on the Attention list and its alerts.
 

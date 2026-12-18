@@ -663,5 +663,39 @@ func TestGCSDeliveryStockTestbenchResumableConditionalFinalizeAndLostAnswer(t *t
 	if data, _ = peer.object(t, name9); !bytes.Equal(data, ninth) {
 		t.Fatal("the genuine bytes did not return before the media read")
 	}
-	t.Logf("stock storage-testbench: empty file finalized, 1 broken chunk retried with a new session, 1 racing object kept by ifGenerationMatch=0, same bytes without delivery metadata never claimed, 1 swapped object left ambiguous, a replacement generation with copied metadata never named by the receipt, 2 lost finalizations (one reconciled read-only, one kept ambiguous against substituted bytes, with and without copied metadata, and against a newer genuine generation it had not checked), occupied name, missing bucket, stranger CA, changed CA, changed key and another account's key all refused; 20 MiB SHA-256 %s", secure.Digest(second))
+
+	// 10. A restored record: the database went back to a backup taken
+	// before this delivery's finalize while the receiver kept the object.
+	// Its own name already holds exactly its bytes with its own metadata, so
+	// the first attempt the record knows of records what the receiver shows
+	// instead of uploading again, and the object keeps its generation.
+	tenth := bytes.Repeat([]byte("invoice 1010;restored record;EUR 10.10\n"), 2000)
+	d10, name10 := create(tenth, definition(peer.address))
+	approve(d10, name10)
+	peer.mustOp(t, tenth, "put", "partner-inbound", name10, ownMetadata(d10.ID, tenth))
+	_, kept := peer.object(t, name10)
+	objectsBefore := peer.count(t)
+	worked, err = engine.Work(t.Context(), scope, d10.ID)
+	if err != nil || worked.State != "succeeded" || worked.Attempts != 1 {
+		t.Fatalf("restored record: %+v %v", worked, err)
+	}
+	if r = receiptOf(worked); r["object"] != name10 || r["reconciled"] != true || r["finalize_acknowledged"] != false || r["generation"] != kept.Generation {
+		t.Fatalf("restored record receipt: %s", worked.Observation)
+	}
+	if _, now := peer.object(t, name10); now.Generation != kept.Generation || peer.count(t) != objectsBefore {
+		t.Fatal("the restored delivery uploaded a second copy")
+	}
+	// 11. The same bytes carrying another delivery's metadata are someone
+	// else's object: blocked and untouched, never claimed.
+	d11, name11 := create(tenth, definition(peer.address))
+	approve(d11, name11)
+	peer.mustOp(t, tenth, "put", "partner-inbound", name11, ownMetadata(d10.ID, tenth))
+	_, foreign := peer.object(t, name11)
+	if worked, err = engine.Work(t.Context(), scope, d11.ID); err != nil || worked.State != "blocked" || code(worked) != "gcs_object_occupied" {
+		t.Fatalf("another delivery's object at this name: %+v %v", worked, err)
+	}
+	if _, now := peer.object(t, name11); now.Generation != foreign.Generation {
+		t.Fatal("another delivery's object was replaced")
+	}
+	t.Logf("stock storage-testbench: a restored record's own object reconciled without a second upload while another delivery's identical object stays blocked; empty file finalized, 1 broken chunk retried with a new session, 1 racing object kept by ifGenerationMatch=0, same bytes without delivery metadata never claimed, 1 swapped object left ambiguous, a replacement generation with copied metadata never named by the receipt, 2 lost finalizations (one reconciled read-only, one kept ambiguous against substituted bytes, with and without copied metadata, and against a newer genuine generation it had not checked), occupied name, missing bucket, stranger CA, changed CA, changed key and another account's key all refused; 20 MiB SHA-256 %s", secure.Digest(second))
 }

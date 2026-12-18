@@ -180,31 +180,50 @@ func proveDAVDeliveryFreightctlCustodyPeer(t *testing.T) string {
 	if _, _, err = receiver.AcceptAt(t.Context(), writerScope, "native-dav-existing-final", int64(len(old)), secure.Digest(old), bytes.NewReader(old), custody.UploadTarget{Path: "/inbox/" + finalName}); err != nil {
 		t.Fatal(err)
 	}
-	ambiguous, err := sender.Work(t.Context(), sourceScope, collision.ID)
-	if err != nil || ambiguous.State != "ambiguous" || ambiguous.Fence != 1 || ambiguous.Attempts != 1 {
-		t.Fatal("non-overwrite refusal lost the uncertain stage effect", err)
+	// Something other than this delivery's bytes already holds its reserved
+	// final name: the worker blocks before staging anything, and the
+	// receiver's file and stage stay exactly as they were.
+	collided, err := sender.Work(t.Context(), sourceScope, collision.ID)
+	if err != nil || collided.State != "blocked" || collided.Fence != 1 || collided.Attempts != 1 {
+		t.Fatal("a foreign final name did not block before staging", err)
 	}
-	if json.Unmarshal(ambiguous.Observation, &receipt) != nil || receipt["code"] != "dav_move_outcome_uncertain" {
-		t.Fatal("refusal did not reach the guarded MOVE")
-	}
-	attempt, err := sender.Work(t.Context(), sourceScope, collision.ID)
-	if !errors.Is(err, store.ErrState) || attempt != nil {
-		t.Fatal("ambiguous collision became writable again", err)
+	if json.Unmarshal(collided.Observation, &receipt) != nil || receipt["code"] != "reserved_destination_exists_or_unreadable" {
+		t.Fatal("the foreign final name was not named", collided.Observation)
 	}
 	observed, err := sender.Reconcile(t.Context(), sourceScope, collision.ID)
-	if err != nil || observed.State != "ambiguous" || observed.Attempts != 1 || observed.Fence != 1 {
-		t.Fatal("different final bytes falsely reconciled", err)
+	if !errors.Is(err, store.ErrState) || observed != nil {
+		t.Fatal("a blocked collision was reconciled", err)
 	}
 	_, got = exchangeAPIRequest(t, server, http.MethodGet, davRoot+"/"+finalName, nil, auth, nil, 200)
 	if !bytes.Equal(got, old) {
-		t.Fatal("conditional MOVE replaced the original destination")
+		t.Fatal("the original destination was replaced")
 	}
 	stage := davRoot + "/stage/.freightctl-" + collision.ID + ".partial"
-	exchangeAPIRequest(t, server, http.MethodGet, stage, nil, auth, nil, 404)
-	_, got = exchangeAPIRequest(t, server, http.MethodGet, stage, nil, writerAuth, nil, 200)
-	if !bytes.Equal(got, data) {
-		t.Fatal("refused move changed the intact private stage")
+	exchangeAPIRequest(t, server, http.MethodGet, stage, nil, writerAuth, nil, 404)
+
+	// A restored record: the database went back to a backup taken before
+	// this delivery's publication while the receiver kept the file. Its
+	// reserved final name already holds exactly its bytes, so the worker
+	// records what the receiver shows (reconciled) instead of staging and
+	// moving a second copy; the receiver's file keeps its revision.
+	restored := queue("custody-restored-record")
+	restoredName := restored.ID + "-input.dat"
+	if _, _, err = receiver.AcceptAt(t.Context(), writerScope, "native-dav-restored-final", int64(len(data)), secure.Digest(data), bytes.NewReader(data), custody.UploadTarget{Path: "/inbox/" + restoredName}); err != nil {
+		t.Fatal(err)
 	}
+	before, _ := exchangeAPIRequest(t, server, http.MethodGet, davRoot+"/"+restoredName, nil, auth, nil, 200)
+	reconciledWork, err := sender.Work(t.Context(), sourceScope, restored.ID)
+	if err != nil || reconciledWork.State != "succeeded" || reconciledWork.Attempts != 1 {
+		t.Fatal("a restored record was not reconciled", err)
+	}
+	if json.Unmarshal(reconciledWork.Observation, &receipt) != nil || receipt["reconciled"] != true || receipt["path"] != davRoot+"/inbox/"+restoredName && receipt["path"] != "/inbox/"+restoredName {
+		t.Fatal("restored record receipt", string(reconciledWork.Observation))
+	}
+	after, got := exchangeAPIRequest(t, server, http.MethodGet, davRoot+"/"+restoredName, nil, auth, nil, 200)
+	if !bytes.Equal(got, data) || after.Header.Get("X-File-Revision-ID") != before.Header.Get("X-File-Revision-ID") {
+		t.Fatal("the restored delivery wrote a second copy")
+	}
+	exchangeAPIRequest(t, server, http.MethodGet, davRoot+"/stage/.freightctl-"+restored.ID+".partial", nil, writerAuth, nil, 404)
 
 	occupied := queue("custody-occupied-stage")
 	stagePath := "/stage/.freightctl-" + occupied.ID + ".partial"

@@ -111,7 +111,7 @@ in PostgreSQL. Both refuse:
 | Step | What happens | If it fails |
 |---|---|---|
 | 1. Trust | Read the CA and key files, compare each to its pin, and check the key belongs to the reviewed account. Hash the custody file once for its MD5, CRC32C and SHA-256. | Blocked: `gcs_trust_reference_changed` |
-| 2. Look first | `GET` the object's metadata. A live object already there belongs to someone else. | Blocked: `gcs_object_occupied`; refusals as in the table above; otherwise retry `gcs_receiver_unavailable` |
+| 2. Look first | `GET` the object's metadata. If a live object is already there, read it back in full: one carrying this delivery's own metadata and exactly its bytes was finalized by an earlier attempt whose record was lost (a database restored from a backup taken before the finalize). Anything else belongs to someone else. | Own object: succeeded, `reconciled: true`, nothing uploaded; anything else: blocked `gcs_object_occupied`; refusals as in the table above; otherwise retry `gcs_receiver_unavailable` |
 | 3. Open and send | `POST` a resumable upload with the object's name, its MD5 and CRC32C, this delivery's `freightctl_delivery`, `freightctl_sha256` and `freightctl_size` metadata, and `ifGenerationMatch=0`. Then send every chunk but the last. | Retry: `gcs_upload_incomplete`. Nothing is visible yet. |
 | 4. Promise | Commit `publishing` in PostgreSQL **before** the finalizing request. | — |
 | 5. Finalize | Send the last chunk (an empty file sends `bytes */0`). The service creates the object only if the whole file matches the declared MD5 and CRC32C and no live object has the name. Its answer must describe this delivery's object. | Ambiguous: `gcs_finalize_refused_object_exists` or `gcs_finalize_outcome_uncertain` |

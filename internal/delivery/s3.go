@@ -110,9 +110,17 @@ func (s *Service) workS3(ctx context.Context, scope store.Scope, d *store.Delive
 		}
 		return s.transition(ctx, scope, id, owner, fence, "retry", observation(otherwise))
 	}
-	// The key names exactly this delivery. An object already there was put
-	// by someone else; never replace it.
+	// The key names exactly this delivery. An object there that carries this
+	// delivery's own metadata and exactly its bytes was completed by an
+	// earlier attempt whose record was lost (a database restored from a
+	// backup taken before the completion): record it rather than upload a
+	// second copy. Anything else was put by someone else; never replace it.
 	if err = client.RequireAbsent(ctx); errors.Is(err, secure.ErrS3Occupied) {
+		if object, verr := client.VerifyFinal(ctx); verr == nil {
+			return s.reconcileReserved(ctx, scope, id, owner, fence, check, func(d *store.Delivery) json.RawMessage {
+				return s3Receipt(d, spec, s3Outcome{ETag: object.ETag, VersionID: object.VersionID}, true)
+			})
+		}
 		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("s3_object_occupied"))
 	} else if err != nil {
 		return refused(err, "s3_receiver_unavailable")

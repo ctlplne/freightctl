@@ -696,5 +696,99 @@ func TestS3DeliveryStockMinIOPrefixPolicyMultipartResumeAndLostCompletion(t *tes
 	if reconciled, err = engine.Reconcile(t.Context(), scope, d9.ID); err != nil || reconciled.State != "ambiguous" {
 		t.Fatalf("reconcile accepted bytes with copied metadata: %+v %v", reconciled, err)
 	}
-	t.Logf("stock MinIO: 1 broken part resumed (1 of 3 parts reused), 1 squatted upload aborted, 1 racing object kept by If-None-Match, same bytes without delivery metadata never claimed, 2 swapped objects left ambiguous, 2 lost completions (one reconciled read-only, one kept ambiguous against substituted bytes, with and without copied metadata), occupied key, ungranted prefix, wrong secret, unknown key, stranger CA and changed CA all refused; 20 MiB SHA-256 %s", secure.Digest(second))
+
+	// 10. A restored record: the database went back to a backup taken
+	// before this delivery's completion while the receiver kept the object.
+	// Its own key already holds exactly its bytes with its own metadata, so
+	// the first attempt the record knows of records what the receiver shows
+	// instead of uploading again, and the object stays the one already there.
+	etagOf := func(key string) string {
+		t.Helper()
+		var st struct {
+			ETag string `json:"etag"`
+		}
+		if json.Unmarshal(peer.mustMC(t, nil, "stat", "--json", "fc/partner-inbound/"+key), &st) != nil || st.ETag == "" {
+			t.Fatal("mc stat etag")
+		}
+		return st.ETag
+	}
+	tenth := bytes.Repeat([]byte("invoice 1010;restored record;EUR 10.10\n"), 2000)
+	d10, key10 := create(tenth, definition(peer.address))
+	approve(d10, key10)
+	peer.mustMC(t, tenth, "pipe", "--attr", fmt.Sprintf("freightctl-delivery=%s;freightctl-sha256=%s;freightctl-size=%d", d10.ID, secure.Digest(tenth), len(tenth)), "fc/partner-inbound/"+key10)
+	kept, unfinished := etagOf(key10), len(peer.incomplete(t))
+	worked, err = engine.Work(t.Context(), scope, d10.ID)
+	if err != nil || worked.State != "succeeded" || worked.Attempts != 1 {
+		t.Fatalf("restored record: %+v %v", worked, err)
+	}
+	if r = receiptOf(worked); r["key"] != key10 || r["reconciled"] != true || r["complete_acknowledged"] != false || r["parts_reused"] != float64(0) || r["readback_matched"] != true {
+		t.Fatalf("restored record receipt: %s", worked.Observation)
+	}
+	if etagOf(key10) != kept || len(peer.incomplete(t)) != unfinished {
+		t.Fatal("the restored delivery uploaded a second copy")
+	}
+	// 11. The same bytes carrying another delivery's metadata are someone
+	// else's object: blocked and untouched, never claimed.
+	d11, key11 := create(tenth, definition(peer.address))
+	approve(d11, key11)
+	peer.mustMC(t, tenth, "pipe", "--attr", fmt.Sprintf("freightctl-delivery=%s;freightctl-sha256=%s;freightctl-size=%d", d10.ID, secure.Digest(tenth), len(tenth)), "fc/partner-inbound/"+key11)
+	foreign := etagOf(key11)
+	if worked, err = engine.Work(t.Context(), scope, d11.ID); err != nil || worked.State != "blocked" || code(worked) != "s3_object_occupied" {
+		t.Fatalf("another delivery's object at this key: %+v %v", worked, err)
+	}
+	if etagOf(key11) != foreign {
+		t.Fatal("another delivery's object was replaced")
+	}
+	// 12. PostgreSQL itself: after the "already published" label the only
+	// success is a reconciled receipt, even through the store's journaled
+	// write. A fresh approved delivery is leased and labelled under the
+	// ordinary state, lease and fence rules, then a completion
+	// acknowledgement is refused while the reconciled receipt is accepted.
+	d12, key12 := create(tenth, definition(peer.address))
+	approve(d12, key12)
+	step12 := func(change func(tx *store.Transaction, d *store.Delivery)) error {
+		t.Helper()
+		tx, err := consumer.DB.Begin(t.Context(), scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Tx.Rollback(context.Background())
+		d, err := tx.Delivery(t.Context(), d12.ID, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		previous := d.Revision
+		d.Revision++
+		change(tx, d)
+		if err = tx.SaveDelivery(t.Context(), d, previous); err != nil {
+			return err
+		}
+		return tx.Tx.Commit(t.Context())
+	}
+	if err := step12(func(tx *store.Transaction, d *store.Delivery) {
+		now, _ := tx.DatabaseTime(t.Context())
+		until := now.Add(20 * time.Second)
+		d.State, d.Fence, d.Attempts, d.LeaseOwner, d.LeaseUntil = "staging", d.Fence+1, d.Attempts+1, tx.Actor, &until
+	}); err != nil {
+		t.Fatal("lease:", err)
+	}
+	if err := step12(func(_ *store.Transaction, d *store.Delivery) {
+		d.State, d.Observation = "publishing", json.RawMessage(`{"code":"reserved_destination_already_published"}`)
+	}); err != nil {
+		t.Fatal("the reserved label was refused:", err)
+	}
+	acknowledged := map[string]any{"code": "s3_object_integrity_observed", "protocol": "s3", "bucket": "partner-inbound", "key": key12, "etag": `"` + strings.Repeat("b", 32) + `-1"`, "version_id": "",
+		"size_bytes": len(tenth), "sha256": secure.Digest(tenth), "parts": 1, "parts_reused": 0, "complete_acknowledged": true, "readback_matched": true, "reconciled": false, "business_acceptance": "unknown"}
+	succeed := func(tx *store.Transaction, d *store.Delivery) {
+		d.State, d.LeaseOwner, d.LeaseUntil = "succeeded", "", nil
+		d.Observation, _ = json.Marshal(acknowledged)
+	}
+	if err := step12(succeed); err == nil || !strings.Contains(err.Error(), "recorded only as reconciled") {
+		t.Fatal("a completion was accepted after the reserved label:", err)
+	}
+	acknowledged["complete_acknowledged"], acknowledged["reconciled"] = false, true
+	if err := step12(succeed); err != nil {
+		t.Fatal("the reconciled receipt was refused after the reserved label:", err)
+	}
+	t.Logf("stock MinIO: 1 broken part resumed (1 of 3 parts reused), 1 squatted upload aborted, 1 racing object kept by If-None-Match, same bytes without delivery metadata never claimed, 2 swapped objects left ambiguous, a restored record's own object reconciled without a second upload while another delivery's identical object stays blocked, 2 lost completions (one reconciled read-only, one kept ambiguous against substituted bytes, with and without copied metadata), occupied key, ungranted prefix, wrong secret, unknown key, stranger CA and changed CA all refused; 20 MiB SHA-256 %s", secure.Digest(second))
 }

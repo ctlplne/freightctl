@@ -694,5 +694,39 @@ func TestAzureBlobDeliveryStockAzuriteBlocksConditionalCommitAndLostAnswer(t *te
 	if reconciled, err = engine.Reconcile(t.Context(), scope, d9.ID); err != nil || reconciled.State != "ambiguous" {
 		t.Fatalf("reconcile accepted bytes with copied metadata: %+v %v", reconciled, err)
 	}
-	t.Logf("stock Azurite: 1 broken block retried (all 3 blocks restaged, stale block discarded), foreign staged blocks discarded, 1 racing blob kept by If-None-Match, same bytes without delivery metadata never claimed, 3 swapped or restaged blobs left ambiguous, 2 lost commits (one reconciled read-only, one kept ambiguous against substituted bytes, with and without copied metadata), occupied name, read-only SAS, other-container SAS, tampered SAS, missing container, stranger CA, changed CA and changed SAS all refused; 20 MiB SHA-256 %s", secure.Digest(second))
+
+	// 10. A restored record: the database went back to a backup taken
+	// before this delivery's commit while the receiver kept the blob. Its
+	// own name already holds exactly its bytes with its own metadata, so the
+	// first attempt the record knows of records what the receiver shows
+	// instead of uploading again, and the blob stays the one already there.
+	tenth := bytes.Repeat([]byte("invoice 1010;restored record;EUR 10.10\n"), 2000)
+	d10, name10 := create(tenth, definition(peer.address))
+	approve(d10, name10)
+	peer.mustOp(t, tenth, "put", "partner-inbound", name10, ownMetadata(d10.ID, tenth))
+	_, kept := peer.blob(t, name10)
+	blobsBefore := peer.count(t)
+	worked, err = engine.Work(t.Context(), scope, d10.ID)
+	if err != nil || worked.State != "succeeded" || worked.Attempts != 1 {
+		t.Fatalf("restored record: %+v %v", worked, err)
+	}
+	if r := receiptOf(worked); r["blob"] != name10 || r["reconciled"] != true || r["commit_acknowledged"] != false || r["readback_matched"] != true {
+		t.Fatalf("restored record receipt: %s", worked.Observation)
+	}
+	if _, now := peer.blob(t, name10); now.ETag != kept.ETag || peer.count(t) != blobsBefore || len(peer.blocks(t, name10).Uncommitted) != 0 {
+		t.Fatal("the restored delivery uploaded a second copy")
+	}
+	// 11. The same bytes carrying another delivery's metadata are someone
+	// else's blob: blocked and untouched, never claimed.
+	d11, name11 := create(tenth, definition(peer.address))
+	approve(d11, name11)
+	peer.mustOp(t, tenth, "put", "partner-inbound", name11, ownMetadata(d10.ID, tenth))
+	_, foreign := peer.blob(t, name11)
+	if worked, err = engine.Work(t.Context(), scope, d11.ID); err != nil || worked.State != "blocked" || code(worked) != "azure_blob_occupied" {
+		t.Fatalf("another delivery's blob at this name: %+v %v", worked, err)
+	}
+	if _, now := peer.blob(t, name11); now.ETag != foreign.ETag {
+		t.Fatal("another delivery's blob was replaced")
+	}
+	t.Logf("stock Azurite: a restored record's own blob reconciled without a second upload while another delivery's identical blob stays blocked; 1 broken block retried (all 3 blocks restaged, stale block discarded), foreign staged blocks discarded, 1 racing blob kept by If-None-Match, same bytes without delivery metadata never claimed, 3 swapped or restaged blobs left ambiguous, 2 lost commits (one reconciled read-only, one kept ambiguous against substituted bytes, with and without copied metadata), occupied name, read-only SAS, other-container SAS, tampered SAS, missing container, stranger CA, changed CA and changed SAS all refused; 20 MiB SHA-256 %s", secure.Digest(second))
 }
