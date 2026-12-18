@@ -306,6 +306,10 @@ One configuration serves one tenant and partner.
   owner's decision.
 - **No Trust Control.** This is the ordinary-provider path; an optional Trust
   Control adapter remains a separate, unqualified integration.
+- **No process kills for provider agents yet.** The Keycloak proof runs the
+  server in the test process, so it restarts nothing. Actual process kills
+  during an exchange are proven for ordinary accounts (AX-J01), but not yet
+  repeated with provider-signed-in agents.
 
 ## Proof
 
@@ -345,6 +349,15 @@ Keycloak 26.8.2 (pinned by digest) on real PostgreSQL:
   working.
 - **Expiry.** A 20-second token gives a credential that stops when the token
   would.
+- **Lost answer.** The sender's offer answer is lost and it repeats the same
+  request under the same idempotency key: it gets the original exchange
+  back, not a second offer, and the same key with another meaning is
+  refused (`409`). The recipient sees the offer once
+  ([F833](qualification/evidence/F833-provider-agent-loss-and-revocation.json)).
+- **Revocation between notice and retrieval.** The recipient sees the offer,
+  then the operator revokes it before it retrieves. Its retrieval is refused
+  (`401`), it cannot exchange a new identity (`account_revoked`), and the
+  sender's view turns to `unavailable` while retrieval stays `unknown`.
 - **Revocation and withdrawal.** Operator revocation and a withdrawn approval
   end access at once.
 - **Disabled client.** Keycloak stops issuing tokens to it.

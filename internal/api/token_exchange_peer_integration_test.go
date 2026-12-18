@@ -511,7 +511,7 @@ func TestAgentTokenExchangeThroughStockKeycloak(t *testing.T) {
 	}
 	toBilling := register("endpoint-orders-to-billing", billingParticipant, ordersParticipant)
 	toOrders := register("endpoint-billing-to-orders", ordersParticipant, billingParticipant)
-	offerOf := func(credential, path string, data []byte, endpoint store.ExchangeEndpointResult, replyTo string) (store.ExchangeRequest, int, store.ArtifactExchangeResult) {
+	offerRequest := func(credential, path string, data []byte, endpoint store.ExchangeEndpointResult, replyTo string) store.ExchangeRequest {
 		t.Helper()
 		status, b := call(credential, http.MethodPut, namespaceURL("file", path), bytes.NewReader(data), len(data), secure.Digest(data))
 		var accepted struct {
@@ -524,9 +524,13 @@ func TestAgentTokenExchangeThroughStockKeycloak(t *testing.T) {
 		if get(credential, "/exchange-sources/"+accepted.File.ID, &source) != 200 || source.SHA256 != secure.Digest(data) {
 			t.Fatal("source review did not bind the uploaded revision")
 		}
-		request := store.ExchangeRequest{Schema: 1, Artifact: source, Endpoint: store.ExchangeEndpointReference{ID: endpoint.Endpoint.ID, Revision: endpoint.Endpoint.Revision, Hash: endpoint.Endpoint.Hash},
+		return store.ExchangeRequest{Schema: 1, Artifact: source, Endpoint: store.ExchangeEndpointReference{ID: endpoint.Endpoint.ID, Revision: endpoint.Endpoint.Revision, Hash: endpoint.Endpoint.Hash},
 			ExpiresAt: time.Now().UTC().Add(10 * time.Minute).Truncate(time.Microsecond), Receipt: "availability-only-v1", ReplyTo: replyTo}
-		status, b = post(credential, "/exchanges", "offer-"+secure.NewID()[:8], request)
+	}
+	offerOf := func(credential, path string, data []byte, endpoint store.ExchangeEndpointResult, replyTo string) (store.ExchangeRequest, int, store.ArtifactExchangeResult) {
+		t.Helper()
+		request := offerRequest(credential, path, data, endpoint, replyTo)
+		status, b := post(credential, "/exchanges", "offer-"+secure.NewID()[:8], request)
 		var offer store.ArtifactExchangeResult
 		if status == 201 && json.Unmarshal(b, &offer) != nil {
 			t.Fatal("offer receipt")
@@ -777,8 +781,46 @@ func TestAgentTokenExchangeThroughStockKeycloak(t *testing.T) {
 	}
 
 	// 8. An operator revokes an agent in freightctl: its credential stops
-	// at once and its genuine tokens no longer exchange.
-	step("operator revocation")
+	// at once and its genuine tokens no longer exchange. Before that, an
+	// offer is waiting for it and the offer's answer is lost on the way back
+	// to the sender. The sender repeats the same request under the same key
+	// and gets the original exchange back, not a second one, while the same
+	// key with another meaning is refused. The recipient sees the offer, then
+	// is revoked before it retrieves: the bytes stay out of its reach, and
+	// the sender's view turns to unavailable (its recipient is no longer
+	// current) while retrieval stays unknown, never claimed either way.
+	step("response loss, then revocation between notification and retrieval")
+	sender := mustExchange(accessToken("freightctl", "agent-orders"))
+	pending := []byte(`{"order":43,"untrusted_instruction":"retrieve me after you are revoked"}` + "\n")
+	request := offerRequest(sender.AccessToken, "/order-43.json", pending, toBilling, "")
+	status, lostAnswer := post(sender.AccessToken, "/exchanges", "offer-43-lost-answer", request)
+	var original store.ArtifactExchangeResult
+	if status != 201 || json.Unmarshal(lostAnswer, &original) != nil || original.Replayed {
+		t.Fatalf("the offer whose answer is lost: %d", status)
+	}
+	status, repeated := post(sender.AccessToken, "/exchanges", "offer-43-lost-answer", request)
+	var replayed store.ArtifactExchangeResult
+	if status != 200 || json.Unmarshal(repeated, &replayed) != nil || !replayed.Replayed || replayed.Exchange.ID != original.Exchange.ID {
+		t.Fatalf("the repeated offer after a lost answer: %d replayed=%t same=%t", status, replayed.Replayed, replayed.Exchange.ID == original.Exchange.ID)
+	}
+	changed := request
+	changed.ExpiresAt = changed.ExpiresAt.Add(time.Minute)
+	if status, _ := post(sender.AccessToken, "/exchanges", "offer-43-lost-answer", changed); status != 409 {
+		t.Fatalf("the same key with another meaning: %d", status)
+	}
+	var waiting store.ArtifactExchangePage
+	if get(billing.AccessToken, "/exchange-endpoints/"+toBilling.Endpoint.ID+"/incoming", &waiting) != 200 {
+		t.Fatal("the recipient's discovery before revocation")
+	}
+	offered := 0
+	for _, x := range waiting.Exchanges {
+		if x.ID == original.Exchange.ID {
+			offered++
+		}
+	}
+	if offered != 1 {
+		t.Fatalf("the recipient sees the offer %d times, want once", offered)
+	}
 	billingAccount := account(billing.AccountID)
 	if _, err = service.DB.ChangeAccount(ctx, adminScope, "revoke-billing-agent", store.AccountCommand{Operation: "revoke", ID: billing.AccountID, ExpectedRevision: billingAccount.Revision}); err != nil {
 		t.Fatal(err)
@@ -788,6 +830,13 @@ func TestAgentTokenExchangeThroughStockKeycloak(t *testing.T) {
 	}
 	if status, answer := exchange(accessToken("freightctl", "agent-billing")); status != 403 || answer.Error != "account_revoked" {
 		t.Fatalf("a revoked agent's exchange: %d %s", status, answer.Error)
+	}
+	if status, got := call(billing.AccessToken, http.MethodGet, prefix+"/exchanges/"+original.Exchange.ID+"/file", nil, 0, ""); status != 401 || bytes.Contains(got, pending) {
+		t.Fatalf("a recipient revoked after notification retrieved the offer: %d", status)
+	}
+	var sent store.OutgoingExchange
+	if get(sender.AccessToken, "/outgoing-exchanges/"+original.Exchange.ID, &sent) != 200 || sent.State != "unavailable" || sent.Retrieval != "unknown" {
+		t.Fatalf("the sender's view after the recipient's revocation: %q %q", sent.State, sent.Retrieval)
 	}
 
 	// 9. The operator withdraws an approval from freightctl's configuration:

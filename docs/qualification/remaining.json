@@ -2625,7 +2625,8 @@
         "docs/qualification/evidence/F779-agent-token-exchange.json",
         "docs/qualification/evidence/F780-agent-renewal.json",
         "docs/qualification/evidence/F781-agent-mcp-session.json",
-        "docs/qualification/evidence/F782-person-sign-in-renewal.json"
+        "docs/qualification/evidence/F782-person-sign-in-renewal.json",
+        "docs/qualification/evidence/F833-provider-agent-loss-and-revocation.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -2851,7 +2852,8 @@
         "F779 limit: each agent token exchange rotates the agent's credential and raises its authority revision, so exchange endpoint registrations, waiting offers and approvals frozen to the agent's previous authority stop applying at its next exchange (typically within the provider's token lifetime). AX08's ordinary-provider exchange needs a renewal that preserves authority when the delegation is unchanged, or a governed rebind.",
         "F780 resolves the F779 limit for agents: two Keycloak-signed-in agents exchange an artifact and a separately authorized reply through endpoints registered before both renew, with exact bytes and onward forwarding refused (AX08 ordinary-provider exchange, Trust Control absent). Process kills, response loss and revocation between notification and retrieval are not yet repeated for provider-identity agents.",
         "F781: an agent signed in through Keycloak uses its exchanged credential with the stock MCP Go SDK (incoming discovery matches the API); a renewed-away credential cannot open an MCP session.",
-        "F782: a person signed in through stock Dex (OIDC) receives through an exchange endpoint registered before her second sign-in; the waiting offer is discovered and its exact bytes retrieved from her renewed browser session, eleven sign-ins inside one session lifetime are all admitted, and removal and re-adding of her group move her authority so the earlier endpoint gives the ordinary opaque 404."
+        "F782: a person signed in through stock Dex (OIDC) receives through an exchange endpoint registered before her second sign-in; the waiting offer is discovered and its exact bytes retrieved from her renewed browser session, eleven sign-ins inside one session lifetime are all admitted, and removal and re-adding of her group move her authority so the earlier endpoint gives the ordinary opaque 404.",
+        "F833: response loss on an offer and revocation between notification and retrieval are repeated for provider-signed-in agents against stock Keycloak (same-key replay returns the original exchange, a changed meaning is refused, a revoked recipient cannot retrieve or re-exchange, and the sender sees unavailable). Owed: actual process kills for provider-signed-in agents, and the owner's approved production provider."
       ],
       "current_item": {
         "id": "F425",

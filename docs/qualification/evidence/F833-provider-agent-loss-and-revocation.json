@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "F833",
+  "observed_at": "2026-12-19",
+  "base_candidate": "e5754d7",
+  "qualification_claim": false,
+  "scope": "AX08 provider-identity robustness, with AX04/AX05/AX06 for provider-signed-in agents: response loss on an offer, and revocation between notification and retrieval, repeated for agents signed in through a real identity provider (stock Keycloak), as AX-J01 already shows for ordinary accounts.",
+  "first_failures": [
+    "The first run expected the sender's view to stay 'offered' after the recipient was revoked. The product reports 'unavailable', because the exchange's principals are no longer current (outgoingExchangeState), while retrieval stays 'unknown'. That is the honest state, so the expectation was corrected and the product left unchanged."
+  ],
+  "contract": "No product change. TestAgentTokenExchangeThroughStockKeycloak's revocation step now first has the provider-signed-in sender (orders, renewed) upload an order and offer it to the provider-signed-in recipient (billing) through the endpoint registered earlier. The offer's answer is treated as lost. The same request under the same idempotency key returns 200 with replayed=true and the original exchange ID, and the same key with another expiry is refused with 409. The recipient's incoming discovery lists the offer exactly once. Then the operator revokes billing before it retrieves. Its credential's retrieval of that exchange's bytes is refused (401, no bytes), its next token exchange is refused (403 account_revoked), and the sender's outgoing view reads state unavailable with retrieval unknown. The test's helper is split so a request can be posted under a chosen key.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL 16 in a fresh per-test database; stock Keycloak 26.8.2 pinned by digest (development mode, loopback TLS, 1 GiB, one CPU); race detector on. No inference.",
+    "journey": "TestAgentTokenExchangeThroughStockKeycloak PASS (104.3 s, -race). All twelve earlier steps pass unchanged, and the extended step runs between 'credential ends with the token' and 'approval withdrawn'.",
+    "sensitivity": "Repeating the offer under a different key creates a second exchange (201, replayed=false), and the test fails on it. Restored.",
+    "log": {
+      "sha256": "c0221dd084f071aec56a11493a9d9df3538c7d4a7134274ba89ffba36e3a066e",
+      "bytes": 2029
+    }
+  },
+  "limits": "Stock Keycloak in development mode is not the owner's approved production provider, so this is not provider qualification. The server runs inside the test process, so process kills during an exchange are still not repeated for provider-signed-in agents. They are proven for ordinary accounts in AX-J01. Trust Control stays absent and unqualified."
+}
