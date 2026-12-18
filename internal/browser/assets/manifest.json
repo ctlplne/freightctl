@@ -18,6 +18,14 @@
       "sha256": "0379597cdfc012ddd6251d56aa334f35af9516e60655cc3537b084ba01ac6044"
     },
     {
+      "path": "web/src/account-group-types.ts",
+      "sha256": "a53b9e1eea20a5c99713bac5e5f0a593cb95fe684684ace44e3472584e5c0687"
+    },
+    {
+      "path": "web/src/account-groups.tsx",
+      "sha256": "fca0c98111ef38f8c2c6de1cf5e81ecc486608ed4775be778839a4f0bd58e5dd"
+    },
+    {
       "path": "web/src/account-import-plan.ts",
       "sha256": "648906684ca5cb3e1f151057e6db27a59cbcd60c583d13fdb66125e2051e0054"
     },
@@ -55,11 +63,11 @@
     },
     {
       "path": "web/src/api.ts",
-      "sha256": "70d721deb410d1aca0202c2fe0a245ff7e40b9aef074b0f0c00d4c8a31f9ed08"
+      "sha256": "4de135776e6c5a9b89ab37b6a6308db288258e7df93341f6e977c0a1c6b253a5"
     },
     {
       "path": "web/src/app.tsx",
-      "sha256": "7d6ec56b8d05ce2fff08be193c60fb9ec1b4aef777ff098ec4465253d52d3d2b"
+      "sha256": "1cbf87077df29eabb45bd75d99a836c191602eb3af9bc02acddcdc8e7f696e5d"
     },
     {
       "path": "web/src/arrivals-types.ts",
@@ -219,11 +227,11 @@
     },
     {
       "path": "web/src/file-manager-plan.ts",
-      "sha256": "a0c4e71a935b0109d39d94c602da085703c44f3dfa003fd8c063f9acb65b3716"
+      "sha256": "8c70e7e8b46033ab461bd92fbd9ad1e1aa71b6a0ed1c033dfd779c60100eec58"
     },
     {
       "path": "web/src/file-manager.tsx",
-      "sha256": "a067d45f4b2addbd19e7fad9eb7bcc901dcf7b461e0fc67de6322424d8bfd185"
+      "sha256": "f5616b4a3ba604127b1e6780bc2e96bfa13422053eb2759cafe98586a23ed04c"
     },
     {
       "path": "web/src/file-search.tsx",
@@ -491,7 +499,7 @@
     },
     {
       "path": "web/src/types.ts",
-      "sha256": "4acc31666535c2a39daec52454584674f0f69bbcd925e3193cee8e14afb08741"
+      "sha256": "8802bcc761112f8ecc5cb27dab3a02cd0b5afe84d540f87113a99b5f4f83be85"
     },
     {
       "path": "web/src/upload-limits.ts",
@@ -522,8 +530,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "b815acaab25239a91059ff17f2531d4ead74d2581be75e6d13ff808904f7c2de",
-      "size": 1284320
+      "sha256": "0b603cd326e71aed934cfae47184800694ccd0fb08bca1dcebc0b0190865103a",
+      "size": 1291149
     },
     {
       "name": "app.js.LEGAL.txt",

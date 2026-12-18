@@ -136,6 +136,9 @@
               },
               "size_bytes": {
                 "type": "integer"
+              },
+              "group_id": {
+                "type": "string"
               }
             },
             "required": [

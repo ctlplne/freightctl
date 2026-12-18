@@ -12,7 +12,7 @@ export type PathCommandInput =
   | { operation: "remove"; path: string; expected_revision: number; file_id?: string }
   | { operation: "rmdir"; path: string; expected_revision: number }
   | { operation: "remove_tree"; path: string; expected_entry_id: string; expected_revision: number }
-  | { operation: "setstat"; path: string; mode: number; expected_revision: number };
+  | { operation: "setstat"; path: string; mode: number; expected_revision: number; group_id?: string };
 
 // Folder access in plain words: the owner bits always allow everything;
 // the group bits are every other account of the partner.
@@ -82,11 +82,29 @@ export function deleteCommand(entry: Entry, withContents = false): PathCommandIn
     : { operation: "remove", path: entry.path, expected_revision: entry.revision, ...(entry.file_id ? { file_id: entry.file_id } : {}) };
 }
 
-export function accessCommand(entry: Entry, mode: number): { command?: PathCommandInput; problem?: string } {
+// Access for a folder: a level, and optionally which account group "the
+// group" means (group undefined leaves the folder's group as it is; "" means
+// every other account of the partner).
+export function accessCommand(entry: Entry, mode: number, group?: string): { command?: PathCommandInput; problem?: string } {
   if (entry.kind !== "dir") return { problem: "Access is set on folders." };
   if (!folderAccess.some((a) => a.mode === mode)) return { problem: "Choose one of the offered access levels." };
-  if (entry.mode === mode) return { problem: "It already has that access." };
-  return { command: { operation: "setstat", path: entry.path, mode, expected_revision: entry.revision } };
+  const groupChanges = group !== undefined && group !== (entry.group_id ?? "");
+  if (entry.mode === mode && !groupChanges) return { problem: "It already has that access." };
+  return { command: { operation: "setstat", path: entry.path, mode, expected_revision: entry.revision, ...(groupChanges ? { group_id: group } : {}) } };
+}
+
+// The access levels in words for a folder limited to a named group.
+export function groupAccessWords(mode: number, group: string): string {
+  switch (mode) {
+    case 0o770:
+      return `Members of ${group} may add and read files; other accounts may not see inside`;
+    case 0o750:
+      return `Only its creator may add files; members of ${group} may read; other accounts may not see inside`;
+    case 0o700:
+      return "Only its creator may see inside";
+    default:
+      return accessWords(mode);
+  }
 }
 
 // What each refusal means for one item, in the words of the action.

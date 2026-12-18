@@ -36,6 +36,7 @@ import { BatchUpload } from "./batch-upload";
 import { FileSearch } from "./file-search";
 import { NewFolder, SelectionActions } from "./file-manager";
 import { PartnerConfiguration } from "./partner-config";
+import { AccountGroups, groupMessages } from "./account-groups";
 import { BrandingSettings, PartnerBrand, brandingMessages } from "./branding";
 import { AccountTemplates, templateMessages } from "./account-templates";
 import { applyAccent, parseSignInFragment, type Branding, type SignInFragment } from "./branding-types";
@@ -108,6 +109,7 @@ const messages: Record<string, string> = {
   ...registrationMessages,
   ...brandingMessages,
   ...templateMessages,
+  ...groupMessages,
   ...formMessages,
   invalid_attention_horizon:
     "Choose a look-ahead of one hour to 90 days in whole seconds.",
@@ -1648,6 +1650,17 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                 onSaved={(b) => {
                   setBrand(b);
                   applyAccent(b.accent);
+                }}
+              />
+            )}
+            {tab === "accounts" && session && (
+              <AccountGroups
+                api={api}
+                session={session}
+                onError={reportError}
+                onNotice={(message) => {
+                  setError("");
+                  setNotice(message);
                 }}
               />
             )}

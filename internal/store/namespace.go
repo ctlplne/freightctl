@@ -27,16 +27,20 @@ type PathEntry struct {
 	Deleted  bool      `json:"deleted"`
 	EventID  string    `json:"changed_event_id"`
 	Size     int64     `json:"size_bytes"`
+	// Group is the account group the entry names, or "" for none. With a
+	// group, its group bits apply only to the group's members and its other
+	// bits to every other account.
+	Group string `json:"group_id,omitempty"`
 }
 
-const entryColumns = `n.entry_id::text,n.path,n.parent_path,n.kind,coalesce(n.file_id::text,''),n.owner_actor_id::text,n.mode,n.modified_at,n.revision,n.deleted,n.changed_event_id::text,coalesce(f.size_bytes,0)`
+const entryColumns = `n.entry_id::text,n.path,n.parent_path,n.kind,coalesce(n.file_id::text,''),n.owner_actor_id::text,n.mode,n.modified_at,n.revision,n.deleted,n.changed_event_id::text,coalesce(f.size_bytes,0),coalesce(n.group_id::text,'')`
 const entryJoin = ` FROM namespace_entries n LEFT JOIN files f ON (f.tenant_id,f.partner_id,f.file_id)=(n.tenant_id,n.partner_id,n.file_id) `
 
 var operationKey = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 
 func scanEntry(row pgx.Row) (*PathEntry, error) {
 	e := &PathEntry{}
-	err := row.Scan(&e.ID, &e.Path, &e.Parent, &e.Kind, &e.FileID, &e.Owner, &e.Mode, &e.Modified, &e.Revision, &e.Deleted, &e.EventID, &e.Size)
+	err := row.Scan(&e.ID, &e.Path, &e.Parent, &e.Kind, &e.FileID, &e.Owner, &e.Mode, &e.Modified, &e.Revision, &e.Deleted, &e.EventID, &e.Size, &e.Group)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -55,13 +59,21 @@ func (t *Transaction) Entry(ctx context.Context, actual string) (*PathEntry, err
 	}
 	return scanEntry(t.Tx.QueryRow(ctx, "SELECT "+entryColumns+entryJoin+` WHERE n.path=$1 AND NOT n.deleted`, actual))
 }
+
+// EntryMode checks an entry's Unix-style mode: owner bits for its creator;
+// for every other account the group bits, except that an entry naming an
+// account group gives its group bits only to that group's members and its
+// other bits to everyone else.
 func (t *Transaction) EntryMode(e *PathEntry, mask uint32) error {
 	if t.Has("admin") {
 		return nil
 	}
 	bits := (e.Mode >> 3) & 7
-	if e.Owner == t.Actor {
+	switch {
+	case e.Owner == t.Actor:
 		bits = (e.Mode >> 6) & 7
+	case e.Group != "" && !t.groups[e.Group]:
+		bits = e.Mode & 7
 	}
 	if bits&mask != mask {
 		return ErrForbidden
@@ -123,8 +135,17 @@ func (t *Transaction) saveEntryProperties(ctx context.Context, old *PathEntry, n
 	previous := int64(0)
 	if old != nil {
 		previous = old.Revision
+	} else {
+		// A new entry takes its folder's group, so files dropped into a
+		// group's folder stay with that group (the database checks this).
+		next.Group = ""
+		if next.Parent != "/" {
+			if err = t.Tx.QueryRow(ctx, `SELECT coalesce(group_id::text,'') FROM namespace_entries WHERE path=$1 AND NOT deleted`, next.Parent).Scan(&next.Group); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
 	}
-	payload := map[string]any{"path": next.Path, "kind": next.Kind, "file_id": next.FileID, "owner_actor_id": next.Owner, "mode": next.Mode, "revision": next.Revision, "previous_revision": previous, "deleted": next.Deleted, "modified_unix_us": next.Modified.UnixMicro(), "command_id": commandID, "protocol_session_id": t.Scope.SessionID}
+	payload := map[string]any{"group_id": next.Group, "path": next.Path, "kind": next.Kind, "file_id": next.FileID, "owner_actor_id": next.Owner, "mode": next.Mode, "revision": next.Revision, "previous_revision": previous, "deleted": next.Deleted, "modified_unix_us": next.Modified.UnixMicro(), "command_id": commandID, "protocol_session_id": t.Scope.SessionID}
 	var encoded []byte
 	if properties != nil {
 		if err = propertyError(namespaceprops.Validate(properties)); err != nil {
@@ -142,10 +163,10 @@ func (t *Transaction) saveEntryProperties(ctx context.Context, old *PathEntry, n
 	}
 	next.EventID = id
 	if old == nil {
-		_, err = t.Tx.Exec(ctx, `INSERT INTO namespace_entries(tenant_id,partner_id,entry_id,path,parent_path,kind,file_id,owner_actor_id,mode,modified_at,revision,deleted,changed_event_id,namespace_properties) VALUES($1,$2,$3,$4,$5,$6,nullif($7,'')::uuid,$8,$9,$10,$11,$12,$13,coalesce($14::jsonb,'{}'::jsonb))`, t.Scope.Tenant, t.Scope.Partner, next.ID, next.Path, next.Parent, next.Kind, next.FileID, next.Owner, next.Mode, next.Modified, next.Revision, next.Deleted, next.EventID, encoded)
+		_, err = t.Tx.Exec(ctx, `INSERT INTO namespace_entries(tenant_id,partner_id,entry_id,path,parent_path,kind,file_id,owner_actor_id,mode,modified_at,revision,deleted,changed_event_id,namespace_properties,group_id) VALUES($1,$2,$3,$4,$5,$6,nullif($7,'')::uuid,$8,$9,$10,$11,$12,$13,coalesce($14::jsonb,'{}'::jsonb),nullif($15,'')::uuid)`, t.Scope.Tenant, t.Scope.Partner, next.ID, next.Path, next.Parent, next.Kind, next.FileID, next.Owner, next.Mode, next.Modified, next.Revision, next.Deleted, next.EventID, encoded, next.Group)
 		return err
 	}
-	tag, err := t.Tx.Exec(ctx, `UPDATE namespace_entries SET path=$1,parent_path=$2,kind=$3,file_id=nullif($4,'')::uuid,mode=$5,modified_at=$6,revision=$7,deleted=$8,changed_event_id=$9,namespace_properties=coalesce($12::jsonb,namespace_properties) WHERE entry_id=$10 AND revision=$11`, next.Path, next.Parent, next.Kind, next.FileID, next.Mode, next.Modified, next.Revision, next.Deleted, next.EventID, old.ID, old.Revision, encoded)
+	tag, err := t.Tx.Exec(ctx, `UPDATE namespace_entries SET path=$1,parent_path=$2,kind=$3,file_id=nullif($4,'')::uuid,mode=$5,modified_at=$6,revision=$7,deleted=$8,changed_event_id=$9,namespace_properties=coalesce($12::jsonb,namespace_properties),group_id=nullif($13,'')::uuid WHERE entry_id=$10 AND revision=$11`, next.Path, next.Parent, next.Kind, next.FileID, next.Mode, next.Modified, next.Revision, next.Deleted, next.EventID, old.ID, old.Revision, encoded, next.Group)
 	if err != nil {
 		return err
 	}
@@ -169,6 +190,9 @@ type PathCommand struct {
 	ExpectedEntryID  string                  `json:"expected_entry_id,omitempty"`
 	TargetEntryID    string                  `json:"target_entry_id,omitempty"`
 	PropertyChanges  []namespaceprops.Change `json:"property_changes,omitempty"`
+	// Group, with setstat only, names the account group the entry gives its
+	// group bits to ("" for none, so every other account gets them).
+	Group *string `json:"group_id,omitempty"`
 }
 type PathResult struct {
 	Entry    PathEntry `json:"entry"`
@@ -532,8 +556,25 @@ func (t *Transaction) ApplyPathCommand(ctx context.Context, key string, command 
 			if !t.Has("admin") && old.Owner != t.Actor {
 				return nil, ErrForbidden
 			}
-			if command.Mode == nil && command.Modified == nil {
+			if command.Mode == nil && command.Modified == nil && command.Group == nil {
 				return nil, ErrState
+			}
+			if command.Group != nil {
+				// Like chgrp: an administrator may name any active group;
+				// the entry's owner only a group it belongs to.
+				if g := *command.Group; g != "" {
+					if !t.Has("admin") && !t.InGroup(g) {
+						return nil, ErrForbidden
+					}
+					var active bool
+					if err = t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM account_groups WHERE group_id=$1 AND state='active')`, g).Scan(&active); err != nil {
+						return nil, err
+					}
+					if !active {
+						return nil, ErrNotFound
+					}
+				}
+				next.Group = *command.Group
 			}
 			if command.Mode != nil {
 				next.Mode = *command.Mode

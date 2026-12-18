@@ -1,0 +1,301 @@
+{
+  "components": {
+    "parameters": {
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal. 400 invalid_account_group (label, members that are not accounts of the partner, repeated members, or a create/update without a group); 401 unauthorized; 403 permission_denied (needs admin and accounts_manage at the partner root); 404 account_group_not_found; 409 revision_conflict, path_exists (another active group has that label), idempotency_conflict (a create retry with different content) or account_group_retired."
+      }
+    },
+    "schemas": {
+      "AccountGroupCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "type": "integer"
+          },
+          "group": {
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "members": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              }
+            },
+            "required": [
+              "label",
+              "members"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "id",
+          "expected_revision"
+        ],
+        "type": "object"
+      },
+      "AccountGroupList": {
+        "additionalProperties": false,
+        "properties": {
+          "groups": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "changed_at": {
+                  "type": "string"
+                },
+                "changed_by": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "members": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "members",
+                "state",
+                "revision",
+                "changed_by",
+                "changed_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "groups",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "AccountGroupResult": {
+        "additionalProperties": false,
+        "properties": {
+          "group": {
+            "additionalProperties": false,
+            "properties": {
+              "changed_at": {
+                "type": "string"
+              },
+              "changed_by": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "members": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "members",
+              "state",
+              "revision",
+              "changed_by",
+              "changed_at"
+            ],
+            "type": "object"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "group",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. An account group is a named set of a partner's accounts (label 1 to 64 characters, unique among active groups; up to 1,000 members, each an account of the partner). A folder or file names a group with the namespace setstat command's group_id (\"\" for none); then its group mode bits apply only to the group's active members and its other bits to every other account, while its owner bits still apply to its creator and administrators pass. New entries take their folder's group; moves keep an entry's own group. Groups are created with a caller-chosen ID (a retry returns the same group), and updated or retired with the revision they replace; a retired group gives its folders' group bits to nobody. Only account managers (admin and accounts_manage at the partner root) list or change groups; an administrator may name any active group on an entry, its owner only a group it belongs to. Membership changes apply at each member's next action.",
+    "title": "freightctl account groups",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/account-groups": {
+      "get": {
+        "operationId": "listAccountGroups",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountGroupList"
+                }
+              }
+            },
+            "description": "Active groups first, at most 200"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account manager: the partner's account groups"
+      },
+      "post": {
+        "operationId": "changeAccountGroup",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountGroupCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountGroupResult"
+                }
+              }
+            },
+            "description": "Created, updated or retired; replayed:true for a retried create"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account manager: create, update or retire a group"
+      }
+    }
+  }
+}

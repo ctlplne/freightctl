@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 import { Api } from "./api";
 import { ApiError, type Entry } from "./types";
 import { operationKey } from "./crypto";
-import { accessCommand, accessWords, baseName, deleteCommand, folderAccess, itemRefusal, moveCommand, newFolderCommand, renameCommand, type PathCommandInput } from "./file-manager-plan";
+import { accessCommand, accessWords, baseName, deleteCommand, folderAccess, groupAccessWords, itemRefusal, moveCommand, newFolderCommand, renameCommand, type PathCommandInput } from "./file-manager-plan";
+import type { AccountGroup } from "./account-group-types";
 
 // A new folder in the current folder. By default only its creator may add
 // to it (mode 0750); the checkbox lets every account of the partner add
@@ -60,6 +61,9 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
     [withContents, setWithContents] = useState(false),
     [typed, setTyped] = useState(""),
     [access, setAccess] = useState<number>(0o750),
+    // null: this account cannot list groups, so the group is left as it is.
+    [groups, setGroups] = useState<AccountGroup[] | null>(null),
+    [group, setGroup] = useState(""),
     [problem, setProblem] = useState(""),
     [busy, setBusy] = useState(false);
   const keys = useRef(new Map<string, string>());
@@ -76,7 +80,14 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
       setWithContents(false);
       setTyped("");
     }
-    if (next === "access") setAccess(one?.mode !== undefined && folderAccess.some((a) => a.mode === one.mode) ? one.mode : 0o750);
+    if (next === "access") {
+      setAccess(one?.mode !== undefined && folderAccess.some((a) => a.mode === one.mode) ? one.mode : 0o750);
+      setGroup(one?.group_id ?? "");
+      setGroups(null);
+      // Only account managers may list groups; for anyone else the folder
+      // keeps its group.
+      api.accountGroups().then((g) => setGroups(g.filter((x) => x.state === "active")), () => setGroups(null));
+    }
   }
   async function run(plans: { entry: Entry; command?: PathCommandInput; problem?: string }[], verb: string) {
     setBusy(true);
@@ -96,18 +107,14 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
         const r = await api.pathCommand(p.command, key);
         keys.current.delete(meaning);
         done++;
-        out.push({
-          name: label,
-          ok: true,
-          text:
-            p.command.operation === "rename"
-              ? `Now ${r.path}.`
-              : p.command.operation === "setstat"
-                ? `${accessWords(p.command.mode)}.`
-                : p.command.operation === "remove_tree" && r.changed > 1
-                  ? `Deleted, with ${r.changed - 1} ${r.changed === 2 ? "entry" : "entries"} inside.`
-                  : "Deleted.",
-        });
+        const c = p.command;
+        let text = "Deleted.";
+        if (c.operation === "rename") text = `Now ${r.path}.`;
+        else if (c.operation === "setstat") {
+          const named = c.group_id;
+          text = `${named ? groupAccessWords(c.mode, groups?.find((g) => g.id === named)?.label ?? "the group") : accessWords(c.mode)}.`;
+        } else if (c.operation === "remove_tree" && r.changed > 1) text = `Deleted, with ${r.changed - 1} ${r.changed === 2 ? "entry" : "entries"} inside.`;
+        out.push({ name: label, ok: true, text });
       } catch (e) {
         if (!(e instanceof ApiError)) {
           out.push({ name: label, ok: false, text: "Not confirmed. Try again: the same request is replayed, not repeated." });
@@ -150,12 +157,19 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
         </form>
       )}
       {mode === "access" && (
-        <form aria-label={`Set access for ${count}`} onSubmit={(e) => { e.preventDefault(); void run(selected.map((entry) => ({ entry, ...accessCommand(entry, access) })), "Access"); }}>
+        <form aria-label={`Set access for ${count}`} onSubmit={(e) => { e.preventDefault(); void run(selected.map((entry) => ({ entry, ...accessCommand(entry, access, groups === null ? undefined : group) })), "Access"); }}>
+          {groups !== null && (
+            <label>Limit to a group<select value={group} disabled={busy} onChange={(e) => setGroup(e.target.value)}>
+              <option value="">No group: every account of this partner</option>
+              {groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+            </select></label>
+          )}
           <fieldset>
             <legend>Who may use {one ? baseName(one.path) : "these folders"}</legend>
-            {folderAccess.map((a) => (
-              <label key={a.mode} className="schedule-checkbox"><input type="radio" name="folder-access" checked={access === a.mode} disabled={busy} onChange={() => setAccess(a.mode)} />{a.words}</label>
-            ))}
+            {folderAccess.map((a) => {
+              const label = group && groups ? groupAccessWords(a.mode, groups.find((g) => g.id === group)?.label ?? "the group") : a.words;
+              return <label key={a.mode} className="schedule-checkbox"><input type="radio" name="folder-access" checked={access === a.mode} disabled={busy} onChange={() => setAccess(a.mode)} />{label}</label>;
+            })}
           </fieldset>
           <button type="submit" className="primary" disabled={busy}>Set access for {count}</button>
         </form>

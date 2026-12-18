@@ -27,6 +27,7 @@ import { asMFAEnrollment, asMFAResult, asMFAStatus, validMFACode, type MFAEnroll
 import { asForm, asFormIssue, asFormList, asFormResult, asFormSubmissionPage, asFormSubmissionResult, asFormWorkflowChoice, asPublicForm, asSubmission, asSubmissionReceipt, maxBrowserFormBytes, validFormFileName, validFormInput, type Form, type FormFragment, type FormInput, type FormIssue, type FormResult, type FormSubmissionPage, type FormSubmissionResult, type FormWorkflowChoice, type PublicForm, type Submission, type SubmissionReceipt } from "./form-types";
 import { asDelegationList, asDelegationResult, asGuest, asGuestCredential, asGuestIssue, asGuestOverview, asGuestResult, validDelegationInput, validGuestInput, type GuestCredential, type GuestDelegation, type GuestDelegationInput, type GuestInput, type GuestIssue, type GuestOverview, type InvitationFragment } from "./guest-types";
 import type { PathCommandInput } from "./file-manager-plan";
+import { asAccountGroupList, asAccountGroupResult, validGroupInput, type AccountGroup, type AccountGroupInput } from "./account-group-types";
 import { asConfigApplied, asConfigPlan, type ConfigApplied, type ConfigPlan } from "./partner-config-types";
 import { asAccountTemplateList, asAccountTemplateResult, asTemplateAccount, validTemplateInput, type AccountTemplate, type AccountTemplateInput, type TemplateAccount } from "./account-template-types";
 import { asBranding, asPublicBranding, validBrandingInput, type Branding, type BrandingInput, type PublicBranding } from "./branding-types";
@@ -965,6 +966,16 @@ export class Api {
       signal ? { signal } : {},
       (value) => asUpload(value, { id }),
     );
+  }
+  // Account groups (account managers only). Members are sent sorted.
+  async accountGroups(signal?: AbortSignal): Promise<AccountGroup[]> {
+    return this.request(`${this.prefix}/account-groups`, { method: "GET", ...(signal ? { signal } : {}) }, asAccountGroupList);
+  }
+  async saveAccountGroup(operation: "create" | "update" | "retire", id: string, expectedRevision: number, group: AccountGroupInput | null) {
+    if (!uuid(id) || (group !== null && !validGroupInput(group))) throw new ApiError("invalid_account_group", 400);
+    const body: Record<string, unknown> = { operation, id, expected_revision: expectedRevision };
+    if (group) body.group = { label: group.label, members: [...group.members].sort() };
+    return this.request(`${this.prefix}/account-groups`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, (v) => asAccountGroupResult(v, id));
   }
   // Declarative partner configuration: the file text is sent as written and
   // decoded strictly by the server; apply names the plan digest reviewed.

@@ -171,7 +171,7 @@ guards and command receipts.
   imported from one saved ZIP whose every credential signs in as its
   account, and the same list again makes nothing new.
 
-Not yet done: groups of accounts sharing several folders (each account has
-one root), delegating account creation from templates to someone who is not
+Not yet done: putting accounts made from a template into an [account
+group](account-groups.md) (each account still has one root), delegating account creation from templates to someone who is not
 an account manager, importing from a directory service, and runs on native
 Linux and Windows browsers.

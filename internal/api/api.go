@@ -346,6 +346,9 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	for _, pattern := range partnerConfigRoutes {
 		m.HandleFunc(pattern, s.partnerConfiguration)
 	}
+	for _, pattern := range accountGroupRoutes {
+		m.HandleFunc(pattern, s.accountGroups)
+	}
 	m.HandleFunc(brandingPublicRoutes[0], s.publicBranding)
 	m.HandleFunc(brandingPublicRoutes[1], s.publicBrandingLogo)
 	for _, pattern := range formRoutes {
@@ -650,6 +653,9 @@ func errorStatus(err error) (int, string) {
 		return code, message
 	}
 	if code, message, ok := partnerConfigStatus(err); ok {
+		return code, message
+	}
+	if code, message, ok := groupStatus(err); ok {
 		return code, message
 	}
 	if code, message, ok := agentStatus(err); ok {

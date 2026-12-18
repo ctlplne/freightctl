@@ -915,6 +915,12 @@
                                   },
                                   "target_entry_id": {
                                     "type": "string"
+                                  },
+                                  "group_id": {
+                                    "type": [
+                                      "null",
+                                      "string"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -1127,6 +1133,12 @@
                           },
                           "target_entry_id": {
                             "type": "string"
+                          },
+                          "group_id": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
                           }
                         },
                         "required": [
@@ -2223,6 +2235,12 @@
                                   },
                                   "target_entry_id": {
                                     "type": "string"
+                                  },
+                                  "group_id": {
+                                    "type": [
+                                      "null",
+                                      "string"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -2435,6 +2453,12 @@
                           },
                           "target_entry_id": {
                             "type": "string"
+                          },
+                          "group_id": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
                           }
                         },
                         "required": [
@@ -3206,6 +3230,12 @@
                               },
                               "target_entry_id": {
                                 "type": "string"
+                              },
+                              "group_id": {
+                                "type": [
+                                  "null",
+                                  "string"
+                                ]
                               }
                             },
                             "required": [
@@ -3418,6 +3448,12 @@
                       },
                       "target_entry_id": {
                         "type": "string"
+                      },
+                      "group_id": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
                       }
                     },
                     "required": [

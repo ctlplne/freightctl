@@ -1613,7 +1613,8 @@
         "docs/qualification/evidence/F005-sftp-exchange.json",
         "docs/qualification/evidence/F006-upload-checkpoints.json",
         "docs/qualification/evidence/F009-assistance-controls.json",
-        "docs/qualification/evidence/F010-held-intake.json"
+        "docs/qualification/evidence/F010-held-intake.json",
+        "docs/qualification/evidence/F810-account-groups.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -1750,7 +1751,8 @@
         "docs/qualification/evidence/F804-sign-in-branding.json",
         "docs/qualification/evidence/F805-batch-resume.json",
         "docs/qualification/evidence/F807-file-manager.json",
-        "docs/qualification/evidence/F809-folder-access.json"
+        "docs/qualification/evidence/F809-folder-access.json",
+        "docs/qualification/evidence/F810-account-groups.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",

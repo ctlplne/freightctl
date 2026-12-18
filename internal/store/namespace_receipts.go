@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -44,6 +45,13 @@ func (t *Transaction) pathCommandMeaning(command PathCommand) (PathCommand, stri
 	}
 	if command.Mode != nil && *command.Mode > 0777 {
 		return command, "", "", ErrState
+	}
+	if command.Group != nil {
+		g := strings.ToLower(*command.Group)
+		if command.Operation != "setstat" || (g != "" && !ValidID(g)) {
+			return command, "", "", ErrState
+		}
+		command.Group = &g
 	}
 	if command.Modified != nil {
 		normalized := command.Modified.UTC().Truncate(time.Microsecond)
