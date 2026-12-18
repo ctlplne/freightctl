@@ -120,7 +120,7 @@ call, `RenameNoReplace`; see [the engine notes](../third_party/go-smb2/FREIGHTCT
 |---|---|---|
 | 1. Trust | Read the password file and compare it to its pin. | Blocked: `smb_trust_reference_changed` |
 | 2. Sign in | SMB 3.1.1, NTLMv2, signing, then encryption from here on; mount the share. | As in the table above; `smb_encryption_refused` |
-| 3. Look first | Ask for the final name. Anything there, in any letter case, belongs to someone else. | Blocked: `smb_file_occupied` |
+| 3. Look first | Ask for the final name. If a file is there, it was renamed into place by an earlier attempt whose record was lost (a database restored from a backup taken before the rename) only if it reads back as exactly this delivery's bytes and this delivery's partial name is gone. Anything else, in any letter case, belongs to someone else. | Own file: succeeded, `reconciled: true`, nothing written; anything else: blocked `smb_file_occupied` |
 | 4. Write hidden | Remove this delivery's own partial file if an earlier attempt left one, create the partial name exclusively, write the file in 1 MiB pieces, flush it to disk, close it, then read every byte back and compare the size and SHA-256. | Retry: `smb_upload_incomplete`. Nothing is visible under the final name. |
 | 5. Promise | Commit `publishing` in PostgreSQL **before** the rename. | — |
 | 6. Rename | Rename the partial file to the final name with `ReplaceIfExists = 0`. The server refuses if any file has that name. | Ambiguous: `smb_rename_refused_file_exists` or `smb_rename_outcome_uncertain` |

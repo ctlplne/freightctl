@@ -118,9 +118,17 @@ func (s *Service) workGraphDrive(ctx context.Context, scope store.Scope, d *stor
 		}
 		return s.transition(ctx, scope, id, owner, fence, "retry", observation(otherwise))
 	}
-	// The name belongs to exactly this delivery. An item already there was
+	// The name belongs to exactly this delivery. An item there that reads
+	// back as exactly its bytes was committed by an earlier attempt whose
+	// record was lost (a database restored from a backup taken before the
+	// commit): record it rather than upload a second copy. Anything else was
 	// written by someone else; never replace it.
 	if err = client.RequireAbsent(ctx); errors.Is(err, secure.ErrGraphOccupied) {
+		if read, verr := client.VerifyFinal(ctx); verr == nil {
+			return s.reconcileReserved(ctx, scope, id, owner, fence, check, func(d *store.Delivery) json.RawMessage {
+				return graphDriveReceipt(d, spec, graphOutcome{ItemID: read.ID, ETag: read.ETag, QuickXor: read.QuickXor}, true)
+			})
+		}
 		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("graph_item_occupied"))
 	} else if err != nil {
 		return refused(err, "graph_receiver_unavailable")

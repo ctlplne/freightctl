@@ -3093,9 +3093,10 @@
       "title": "A direct delivery restored from backup blocked or went ambiguous although the receiver held its exact bytes",
       "first_failure": "With the read-back branch removed (the earlier code), a delivery whose reserved S3 key already held exactly its bytes and its own metadata, as after a restore, blocked as s3_object_occupied. Azure Blob and Cloud Storage block the same way, and WebDAV staged a second copy and went ambiguous when the non-overwriting MOVE was refused.",
       "cause": "Each object-store worker treated any object at its reserved name as someone else's without reading it back, and the WebDAV worker never looked at its final name before staging. F786 had taught only the SFTP worker to recognize its own earlier publication.",
-      "resolution": "Each worker reads back an object at its reserved name. Exactly its bytes, plus its own delivery metadata for the object stores, are recorded as a reconciled success through the publishing label reserved_destination_already_published, and nothing is written; anything else still blocks, untouched. Migration 156 lets S3, Azure Blob and Cloud Storage use that label and then accepts only a reconciled receipt.",
+      "resolution": "Each worker reads back an object at its reserved name. Exactly its bytes, plus its own delivery metadata for the object stores, are recorded as a reconciled success through the publishing label reserved_destination_already_published, and nothing is written; anything else still blocks, untouched. Migration 156 lets S3, Azure Blob and Cloud Storage use that label and then accepts only a reconciled receipt. F824 (migration 157) does the same for Microsoft Graph drives and SMB shares; SMB also requires its partial name to be gone.",
       "regression_evidence": [
-        "docs/qualification/evidence/F823-reserved-reconciliation.json"
+        "docs/qualification/evidence/F823-reserved-reconciliation.json",
+        "docs/qualification/evidence/F824-reserved-drive-reconciliation.json"
       ]
     }
   ]

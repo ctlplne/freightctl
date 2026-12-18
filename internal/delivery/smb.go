@@ -99,9 +99,20 @@ func (s *Service) workSMB(ctx context.Context, scope store.Scope, d *store.Deliv
 		return refused(err, "smb_receiver_unavailable")
 	}
 	defer client.Close()
-	// The final name belongs to exactly this delivery. A file already there
-	// was written by someone else; never replace it.
+	// The final name belongs to exactly this delivery. A file there that
+	// reads back as exactly its bytes, with this delivery's partial name gone
+	// (so its rename happened), was published by an earlier attempt whose
+	// record was lost (a database restored from a backup taken before the
+	// rename): record it rather than upload a second copy. Anything else was
+	// written by someone else; never replace it.
 	if err = client.RequireAbsent(ctx); errors.Is(err, secure.ErrSMBOccupied) {
+		if client.RequireRenamed(ctx) == nil {
+			if _, verr := client.VerifyFinal(ctx); verr == nil {
+				return s.reconcileReserved(ctx, scope, id, owner, fence, check, func(d *store.Delivery) json.RawMessage {
+					return smbReceipt(d, spec, true)
+				})
+			}
+		}
 		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("smb_file_occupied"))
 	} else if err != nil {
 		return refused(err, "smb_receiver_unavailable")

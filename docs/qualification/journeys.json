@@ -217,7 +217,8 @@
         "docs/qualification/evidence/F788-receiver-certificate-refusals.json",
         "docs/qualification/evidence/F789-changed-host-key.json",
         "docs/qualification/evidence/F792-partner-certificate-warning.json",
-        "docs/qualification/evidence/F823-reserved-reconciliation.json"
+        "docs/qualification/evidence/F823-reserved-reconciliation.json",
+        "docs/qualification/evidence/F824-reserved-drive-reconciliation.json"
       ],
       "failures": [],
       "limits": [
@@ -404,7 +405,8 @@
         "docs/qualification/evidence/F038-remote-collection.json",
         "docs/qualification/evidence/F785-upgrade-queued-work.json",
         "docs/qualification/evidence/F786-restored-schedule-no-duplicate.json",
-        "docs/qualification/evidence/F823-reserved-reconciliation.json"
+        "docs/qualification/evidence/F823-reserved-reconciliation.json",
+        "docs/qualification/evidence/F824-reserved-drive-reconciliation.json"
       ],
       "failures": [],
       "limits": [

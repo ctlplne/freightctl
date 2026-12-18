@@ -1185,7 +1185,8 @@
       "acceptance_journey": "J02",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F704-smb-delivery-samba.json"
+        "docs/qualification/evidence/F704-smb-delivery-samba.json",
+        "docs/qualification/evidence/F824-reserved-drive-reconciliation.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
@@ -1980,7 +1981,8 @@
         "docs/qualification/evidence/F773-msgraph-drive-delivery-contract.json",
         "docs/qualification/evidence/F774-msgraph-drive-collection-contract.json",
         "docs/qualification/evidence/F776-remote-collection-calendars.json",
-        "docs/qualification/evidence/F777-msgraph-upload-resume.json"
+        "docs/qualification/evidence/F777-msgraph-upload-resume.json",
+        "docs/qualification/evidence/F824-reserved-drive-reconciliation.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
@@ -2533,7 +2535,8 @@
         "docs/qualification/evidence/F773-msgraph-drive-delivery-contract.json",
         "docs/qualification/evidence/F774-msgraph-drive-collection-contract.json",
         "docs/qualification/evidence/F776-remote-collection-calendars.json",
-        "docs/qualification/evidence/F777-msgraph-upload-resume.json"
+        "docs/qualification/evidence/F777-msgraph-upload-resume.json",
+        "docs/qualification/evidence/F824-reserved-drive-reconciliation.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Automation installation and exact edition/version for observed comparison",

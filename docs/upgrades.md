@@ -59,8 +59,10 @@ Releases from F786 on recognise such a copy instead. When the reserved SFTP
 name already holds exactly the approved bytes, the worker records it as
 reconciled and sends nothing; scheduled runs keep the same identity after a
 restore ([scheduled workflows](scheduled-workflows.md#after-a-restore-from-backup)).
-From F823 the same holds for WebDAV, S3, Azure Blob and Cloud Storage
-deliveries. A file or object at the delivery's reserved name that reads
+From F823 and F824 the same holds for WebDAV, S3, Azure Blob, Cloud
+Storage, OneDrive/SharePoint (Microsoft Graph) and SMB deliveries. For
+SMB, the delivery's partial name must also be gone, which shows that its
+own rename happened. A file or object at the delivery's reserved name that reads
 back as exactly its bytes is recorded as reconciled, and nothing is sent.
 For the object stores, it must also carry this delivery's own metadata.
 Anything else at the name still blocks, untouched. PostgreSQL accepts only

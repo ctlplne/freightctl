@@ -521,7 +521,85 @@ func TestGraphDriveDeliveryContractReviewCommitLostAnswerAndOccupiedName(t *test
 	if data, ok := stored(name10); !ok || !bytes.Equal(data, tenth) {
 		t.Fatal("the retried delivery holds different bytes")
 	}
-	t.Logf("contract journey complete: %d requests across the three services", g.requests)
+
+	// 11. A restored record: the database went back to a backup taken
+	// before this delivery's commit while the drive kept the file. Its own
+	// name already holds exactly its bytes, so the first attempt the record
+	// knows of records what the drive shows (reconciled) instead of opening
+	// an upload session, and the file stays the one already there.
+	eleventh := []byte("invoice 1111;restored record\n")
+	d11, name11 := create(eleventh)
+	approve(d11, name11)
+	g.mu.Lock()
+	g.items[name11] = append([]byte(nil), eleventh...)
+	g.mu.Unlock()
+	opened1, _, _ := counts()
+	if worked, err = engine.Work(t.Context(), scope, d11.ID); err != nil || worked.State != "succeeded" || worked.Attempts != 1 {
+		t.Fatalf("restored record: %+v %v", worked, err)
+	}
+	if r = receiptOf(worked); r["item_path"] != name11 || r["reconciled"] != true || r["commit_acknowledged"] != false {
+		t.Fatalf("restored record receipt: %s", worked.Observation)
+	}
+	if opened, _, _ := counts(); opened != opened1 {
+		t.Fatal("the restored delivery opened an upload session")
+	}
+
+	// 12. PostgreSQL itself (migration 157): after the "already published"
+	// label the only success is a reconciled receipt, even through the
+	// store's journaled write. A fresh approved delivery is leased and
+	// labelled under the ordinary state, lease and fence rules; a commit
+	// acknowledgement is then refused and the reconciled receipt accepted.
+	d12, name12 := create(eleventh)
+	approve(d12, name12)
+	journal := func(change func(tx *store.Transaction, d *store.Delivery)) error {
+		t.Helper()
+		tx, err := consumer.DB.Begin(t.Context(), scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Tx.Rollback(t.Context())
+		d, err := tx.Delivery(t.Context(), d12.ID, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		previous := d.Revision
+		d.Revision++
+		change(tx, d)
+		if err = tx.SaveDelivery(t.Context(), d, previous); err != nil {
+			return err
+		}
+		return tx.Tx.Commit(t.Context())
+	}
+	if err := journal(func(tx *store.Transaction, d *store.Delivery) {
+		now, _ := tx.DatabaseTime(t.Context())
+		until := now.Add(20 * time.Second)
+		d.State, d.Fence, d.Attempts, d.LeaseOwner, d.LeaseUntil = "staging", d.Fence+1, d.Attempts+1, tx.Actor, &until
+	}); err != nil {
+		t.Fatal("lease:", err)
+	}
+	if err := journal(func(_ *store.Transaction, d *store.Delivery) {
+		d.State, d.Observation = "publishing", json.RawMessage(`{"code":"reserved_destination_already_published"}`)
+	}); err != nil {
+		t.Fatal("the reserved label was refused:", err)
+	}
+	var claimed map[string]any
+	if json.Unmarshal(worked.Observation, &claimed) != nil {
+		t.Fatal("step 11 receipt")
+	}
+	claimed["item_path"] = name12
+	claimed["commit_acknowledged"], claimed["reconciled"] = true, false
+	succeed := func(_ *store.Transaction, d *store.Delivery) {
+		d.State, d.LeaseOwner, d.LeaseUntil = "succeeded", "", nil
+		d.Observation, _ = json.Marshal(claimed)
+	}
+	if err := journal(succeed); err == nil || !strings.Contains(err.Error(), "recorded only as reconciled") {
+		t.Fatal("a commit was accepted after the reserved label:", err)
+	}
+	claimed["commit_acknowledged"], claimed["reconciled"] = false, true
+	if err := journal(succeed); err != nil {
+		t.Fatal("the reconciled receipt was refused after the reserved label:", err)
+	}
+	t.Logf("contract journey complete: %d requests across the three services; a restored record's own file reconciled without an upload session", g.requests)
 }
 
 // TestGraphDriveCollectionContractReadsNamedFilesIntoCustody registers a

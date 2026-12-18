@@ -80,9 +80,12 @@ and the item path, never the credential itself.
 ## What happens
 
 1. **Name check.** freightctl gets a token, checks that the drive answers,
-   and checks that nothing has the item path yet. A name already in use
-   blocks the delivery (`graph_item_occupied`); freightctl never replaces a
-   file.
+   and checks that nothing has the item path yet. If the path already holds
+   exactly this delivery's bytes, an earlier attempt committed them and the
+   record lost that fact (a database restored from a backup taken before
+   the commit): freightctl records a reconciled success and uploads
+   nothing. Anything else there blocks the delivery
+   (`graph_item_occupied`); freightctl never replaces a file.
 2. **Upload.** freightctl opens an upload session with
    `deferCommit: true` and `conflictBehavior: fail`, then sends the file in
    10 MiB chunks (a multiple of the 320 KiB Graph requires). The session URL
@@ -142,7 +145,7 @@ of 22 lengths around the hash's 160-bit ring edges.
 | `graph_drive_missing` | The drive is absent or not shared with the application | Check the drive ID and the site grant |
 | `graph_receiver_busy` | Throttling (429/503) that outlasted the waits above, or asked for more than 60 s | Retried later automatically |
 | `graph_upload_incomplete` | The upload broke more than six times, the session expired, or the drive named an unexpected next byte | Retried later automatically with a new session |
-| `graph_item_occupied` | Something already has this delivery's item path | Investigate; freightctl never replaces it |
+| `graph_item_occupied` | Something other than this delivery's exact bytes already has its item path (exactly its bytes there, as after a database restore, are recorded as a reconciled success with no upload) | Investigate; freightctl never replaces it |
 | `graph_commit_outcome_uncertain` | The commit's answer was lost | `delivery-reconcile` reads the item back; nothing is resent |
 | `graph_commit_refused_item_exists` | A file appeared at the name between upload and commit | Investigate; reconcile only succeeds if the item holds exactly these bytes |
 

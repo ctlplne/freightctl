@@ -839,5 +839,25 @@ func TestSMBDeliveryStockSambaEncryptedHiddenPartialNoReplaceRenameAndLostAnswer
 	if err := forge(func(map[string]any) {}); err != nil {
 		t.Fatal("the honest receipt shape was refused:", err)
 	}
-	t.Logf("stock Samba 4.21.9: SMB 3.1.1 encrypted delivery of empty, share-root and 20 MiB files; 1 broken upload retried from a fresh partial; lost rename answer reconciled read-only; a renamed file replaced before reconciliation left ambiguous; lost rename request left hidden and unclaimed; occupied and case-variant names kept; racing file kept by the no-replace rename; same bytes from someone else never claimed; swapped file left ambiguous; receiver outage retried then delivered; missing folder, missing share, read-only share, wrong password, changed password file, unencrypted server and SMB 3.0.2 server all refused; 20 MiB SHA-256 %s", secure.Digest(second))
+
+	// 9. A restored record: the database went back to a backup taken before
+	// this delivery's rename while the share kept the file. Its own name
+	// already holds exactly its bytes and its partial name is gone, so the
+	// first attempt the record knows of records what the share shows
+	// (reconciled) instead of writing a second copy.
+	ninthBytes := []byte("invoice 9119;restored record\n")
+	d9r, path9r := create(ninthBytes, definition(peer.receiver))
+	approve(d9r, path9r)
+	peer.put(path9r, ninthBytes)
+	filesBefore := len(peer.files())
+	if worked, err = engine.Work(t.Context(), scope, d9r.ID); err != nil || worked.State != "succeeded" || worked.Attempts != 1 {
+		t.Fatalf("restored record: %+v %v", worked, err)
+	}
+	if r = receiptOf(worked); r["path"] != path9r || r["reconciled"] != true || r["rename_acknowledged"] != false {
+		t.Fatalf("restored record receipt: %s", worked.Observation)
+	}
+	if data, ok := peer.file(path9r); !ok || !bytes.Equal(data, ninthBytes) || len(peer.files()) != filesBefore {
+		t.Fatal("the restored delivery wrote a second copy or a partial")
+	}
+	t.Logf("stock Samba 4.21.9: a restored record's own file reconciled without a second copy; SMB 3.1.1 encrypted delivery of empty, share-root and 20 MiB files; 1 broken upload retried from a fresh partial; lost rename answer reconciled read-only; a renamed file replaced before reconciliation left ambiguous; lost rename request left hidden and unclaimed; occupied and case-variant names kept; racing file kept by the no-replace rename; same bytes from someone else never claimed; swapped file left ambiguous; receiver outage retried then delivered; missing folder, missing share, read-only share, wrong password, changed password file, unencrypted server and SMB 3.0.2 server all refused; 20 MiB SHA-256 %s", secure.Digest(second))
 }

@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F824",
+  "observed_at": "2026-12-18",
+  "base_candidate": "7666ad2",
+  "qualification_claim": false,
+  "scope": "D190 for OneDrive/SharePoint (Microsoft Graph) and SMB deliveries (R011, R004; C-ONEDRIVE, C-SHAREPOINT, C-SMB): a delivery restored from a backup taken before its publication recognizes its own earlier publication at its reserved name.",
+  "first_failures": [
+    "After F823, Graph and SMB deliveries still treated anything at their reserved name as someone else's file (graph_item_occupied, smb_file_occupied), so a restored record blocked although the receiver held exactly its bytes."
+  ],
+  "contract": "If something is at the reserved item path, the Graph worker reads it back (QuickXorHash and the full bytes). Exactly this delivery's bytes are recorded as a reconciled success (commit_acknowledged false) through the publishing label reserved_destination_already_published, with no upload session opened. The SMB worker accepts the file at its final name only if it reads back as exactly this delivery's bytes and this delivery's partial name is gone, which shows that its own rename happened. Anything else at either name blocks, untouched. Migration 157 replaces the delivery guard of migration 156 so that Graph and SMB may enter publishing with that label, after which PostgreSQL accepts only a reconciled receipt.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16; the Microsoft Graph contract stand-in (httptest, not a vendor claim; real Microsoft 365 needs an owner-provided tenant); stock Samba 4.21.9 from Alpine's package in a task-owned container capped at 512 MiB and one CPU. No inference.",
+    "graph": "TestGraphDriveDeliveryContractReviewCommitLostAnswerAndOccupiedName, step 11: the drive already holds exactly the delivery's bytes at its item path. The first attempt succeeds as reconciled with commit_acknowledged false, and no upload session is opened. Step 12: a fresh approved delivery is leased and labelled through the ordinary state, lease and fence rules via the store's journaled write. PostgreSQL then refuses a commit acknowledgement after the label ('recorded only as reconciled') and accepts the reconciled receipt. The occupied-name step with foreign bytes still blocks.",
+    "smb": "TestSMBDeliveryStockSambaEncryptedHiddenPartialNoReplaceRenameAndLostAnswer, step 9: stock Samba already holds exactly the delivery's bytes at its final name, with no partial. The first attempt succeeds as reconciled with rename_acknowledged false, and the file and the share's file count are unchanged. The foreign-bytes and case-variant names still block.",
+    "affected": "Full store (238 s), API (358 s), CLI (291 s) and delivery suites pass on schema 157; the dev database is at 157.",
+    "red": "Without the Graph worker's read-back branch, the restored record blocked. Without migration 157's reconciled-only rule for Graph, a commit acknowledgement after the label was accepted. Without the SMB worker's read-back branch, the restored record blocked. All restored.",
+    "log": {
+      "sha256": "022f58e7e36a22b4b0d46e2c692abf6c3b2f135b31528c24f555b228fa8ef39f",
+      "bytes": 2029
+    }
+  },
+  "limits": "Graph is proven against the contract stand-in only; a real Microsoft 365 tenant is owner-provided. FTPS direct deliveries keep their receiver-contracted deduplication, and message protocols (AS1/AS2/AS3/AS4, OFTP2, PeSIT, JetStream) keep their own receipts. A receiver that removed the earlier copy and native Linux CI replay are owed."
+}
