@@ -23,6 +23,9 @@ const bundled = await build({
       api.session = session;
       window.paths = [];
       api.request = async (path, options, decode) => {
+        // The Mailed-to-you section reads its own list; this proof is about
+        // the Attention list, so it answers that read with no digests.
+        if (path.endsWith("/attention-digests")) return decode({ digests: [] });
         window.paths.push(path);
         const horizon = Number(new URL(path, "https://x").searchParams.get("horizon_seconds"));
         const kinds = ["credential_expiry","report_schedule_overdue","report_windows_missed","delivery_attention","held_files","collection_missing","arrival_missing","partner_certificate_expiry","guest_registration_requests","accounts_stopping"];

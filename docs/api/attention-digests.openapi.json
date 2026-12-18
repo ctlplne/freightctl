@@ -1,0 +1,274 @@
+{
+  "components": {
+    "parameters": {
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal. 400 invalid_attention_digest (a malformed digest ID or a non-empty body); 401 unauthorized; 404 not_found (no such digest of this account)."
+      }
+    },
+    "schemas": {
+      "AttentionDigestList": {
+        "additionalProperties": false,
+        "properties": {
+          "digests": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "digest_id": {
+                  "type": "string"
+                },
+                "every_seconds": {
+                  "type": "integer"
+                },
+                "horizon_seconds": {
+                  "type": "integer"
+                },
+                "mail_sha256": {
+                  "type": "string"
+                },
+                "next_due_at": {
+                  "type": "string"
+                },
+                "recent_runs": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "attempts": {
+                        "type": "integer"
+                      },
+                      "items": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ]
+                      },
+                      "last_error": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "last_status": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ]
+                      },
+                      "run_id": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "window_at": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "run_id",
+                      "window_at",
+                      "state",
+                      "attempts",
+                      "last_status",
+                      "last_error",
+                      "items"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "state": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "digest_id",
+                "to",
+                "mail_sha256",
+                "horizon_seconds",
+                "every_seconds",
+                "next_due_at",
+                "state",
+                "recent_runs"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "digests"
+        ],
+        "type": "object"
+      },
+      "AttentionDigestRevokeRequest": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "AttentionDigestRevoked": {
+        "additionalProperties": false,
+        "properties": {
+          "digest_id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "digest_id",
+          "state"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. An attention digest mails an account its own Attention list on a cadence, as counts only: section titles, counts and soonest times, never labels, names, IDs, paths or contents. Over HTTPS an account lists its own digests (recipient, cadence, look-ahead, next window and the five latest runs with their outcomes: queued, sent, nothing_to_report, failed, superseded) and may revoke one (an empty JSON object body); a revoked digest queues no further window and a run already queued is superseded rather than sent. Revoking an already revoked digest changes nothing. Making a digest configures the operator's mail relay by file reference, so it stays the CLI action attention-digest-create, for an administrator or connections manager; attention-digest-worker sends with the owner's own credential.",
+    "title": "freightctl attention digests",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/attention-digests": {
+      "get": {
+        "operationId": "listAttentionDigests",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttentionDigestList"
+                }
+              }
+            },
+            "description": "Own digests, newest runs first"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The calling account's own attention digests and their latest runs"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/attention-digests/{digest}/revoke": {
+      "post": {
+        "operationId": "revokeAttentionDigest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "in": "path",
+            "name": "digest",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttentionDigestRevokeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttentionDigestRevoked"
+                }
+              }
+            },
+            "description": "The digest is revoked"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Stop one of the calling account's digests"
+      }
+    }
+  }
+}

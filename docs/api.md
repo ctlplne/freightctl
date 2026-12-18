@@ -1,7 +1,7 @@
 # HTTPS API route index
 
 Everything freightctl does over HTTPS goes through one server, and
-[api/openapi.json](api/openapi.json) lists every route it serves: all 357 of
+[api/openapi.json](api/openapi.json) lists every route it serves: all 359 of
 them at this writing. Think of it as the building directory by the front door. It names every
 door, who may open it and where the detailed floor plan is kept. It is not
 typed up by hand: the server keeps a ledger of each route as it registers it,

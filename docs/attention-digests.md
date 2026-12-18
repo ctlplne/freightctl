@@ -91,6 +91,23 @@ freightctl attention-digest-revoke --tenant "$tenant" --partner "$partner" --tok
 Repeating a create with the same `digest_id` and definition answers the
 same digest. The same ID with another definition is refused.
 
+## See and stop yours
+
+Anyone can see and stop their own digests:
+
+- **Browser:** the **Attention** tab's **Mailed to you** section lists
+  each digest (recipient, how often, how far ahead it looks, the next
+  window and what the latest run came to). **Stop**, after a confirmation,
+  revokes it.
+- **HTTPS:** `GET …/attention-digests` lists the caller's own digests with
+  their five latest runs. `POST …/attention-digests/{digest}/revoke`, with
+  an empty JSON object, stops one; repeating it changes nothing.
+  [api/attention-digests.openapi.json](api/attention-digests.openapi.json)
+  has the contract.
+
+Another account's digest answers 404. Making a digest stays the CLI action
+above, because it names relay files on the operator's host.
+
 ## How the database enforces it
 
 Migration 158 adds `attention_digests` and `attention_digest_runs` under
@@ -130,10 +147,16 @@ forced row security.
   - an empty list mails nothing.
 - `TestAttentionDigestCLICreatesListsWorksAndRevokes` drives the four
   commands.
+- `TestAttentionDigestsOverHTTPS` lists and revokes over HTTPS. It covers
+  CSRF, a non-empty body, an unknown or another account's digest, and
+  repeated revocation.
+- `TestAttentionDigestNativeBrowserListsAndStops` runs in a sandboxed
+  browser. Mailed to you lists the digest, a cancelled confirmation keeps
+  it, and Stop mailing revokes exactly it, by the signed-in manager.
 
 Not yet done:
 
-- creating digests from the browser or over HTTPS (the CLI configures the
-  relay, as an operator action);
+- creating digests from the browser or over HTTPS: the CLI configures the
+  relay, as an operator action (seeing and stopping them works in both);
 - per-section choices, such as only sign-up requests;
 - runs on native Linux, owed by CI.

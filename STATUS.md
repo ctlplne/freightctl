@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F826](docs/qualification/evidence/F826-digest-surfaces.json)
+shows each person the digests that mail their Attention list and lets them
+stop one, over HTTPS and in the browser.
+
 [F825](docs/qualification/evidence/F825-attention-digests.json)
 mails an account its own Attention list on a cadence, as counts only.
 

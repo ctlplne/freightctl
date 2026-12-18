@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F826",
+  "observed_at": "2026-12-18",
+  "base_candidate": "09fa930",
+  "qualification_claim": false,
+  "scope": "F825's owed browser and HTTPS surfaces for attention digests (R006, R009, O-MONITOR): a person sees where their Attention list is mailed and what the latest run came to, and can stop it, without the CLI. Creation stays the operator's CLI action.",
+  "first_failures": [
+    "An attention digest could be listed and stopped only through the CLI, so the person it mails had no way to see or stop it.",
+    "The first browser run read 'looking day ahead' for a one-day look-ahead; it now reads '1 day'.",
+    "The in-memory Attention rendering proof (scripts/attention-browser.mjs) answered every request with an Attention list, including the new digest read, and its exact request-path check failed. It now answers the digest read with an empty list and checks only Attention requests."
+  ],
+  "contract": "GET .../attention-digests lists the caller's own digests: recipient, cadence, look-ahead, next window, state, and the five latest runs with their outcome, attempts, status, error and items. POST .../attention-digests/{digest}/revoke takes an empty JSON object and stops one of the caller's own digests. Revoking again changes nothing; another account's digest answers 404; a malformed ID or non-empty body is 400 invalid_attention_digest. Browser requests need CSRF. The Attention tab's Mailed to you section shows each digest in words ('every 4 hours, looking 1 day ahead; next \u2026', 'mailed 3 things on \u2026', 'nothing to report on \u2026', 'retrying after 2 attempts (relay_unanswered)', 'not delivered: the relay answered 550'). Stop asks for confirmation before revoking. A new contract, docs/api/attention-digests.openapi.json, was added and the route index regenerated (359 routes).",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on for HTTPS; real PostgreSQL 16; the real HTTPS API serving the embedded bundle; sandboxed Brave 159.0.8154.107; Node v26.0.0. No inference.",
+    "https": "TestAttentionDigestsOverHTTPS: the owner lists its digest, and another account lists none. Revocation without CSRF is 403, a non-empty body is 400 invalid_attention_digest, an unknown digest and another account's attempt are 404, the owner's revocation is 200, a repeat is 200, and the list shows it revoked.",
+    "browser": "TestAttentionDigestNativeBrowserListsAndStops: the signed-in manager's Attention tab lists the digest to ops@partner.example as 'every 4 hours, looking 1 day ahead' and 'not run yet', with an axe check passing. A cancelled confirmation keeps it, and Stop mailing revokes it. PostgreSQL shows exactly that digest revoked by the signed-in manager. The in-memory Attention rendering proof passes with the new section answered.",
+    "affected": "387 frontend tests pass, typecheck is clean, the bundle verifies, and API and notify unit tests pass. Every native-browser walk (18) passed earlier in this session after the account and Attention changes.",
+    "red": "With Stop revoking at once, the walk failed waiting for the confirmation; restored.",
+    "log": {
+      "sha256": "85af29b25eaa6c1c855402261c5bcf6bad47166718720d8bf6a1cb5272a50285",
+      "bytes": 1047
+    }
+  },
+  "limits": "Creation stays the CLI action that names relay files on the operator's host. A digest covers the whole Attention list, with no per-section choice. Native Linux and Windows browser runs are owed."
+}

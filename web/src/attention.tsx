@@ -3,6 +3,7 @@ import { Api } from "./api";
 import type { Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
 import type { Attention as AttentionList, AttentionKind } from "./attention-types";
+import { AttentionDigests } from "./attention-digests";
 
 const titles: Record<AttentionKind, [string, string]> = {
   credential_expiry: ["Credentials expiring", "Unrevoked credentials that stop working inside the horizon, or already stopped. Rotate or extend them before a partner is locked out."],
@@ -121,6 +122,7 @@ export function Attention({ api, session, refresh, onError }: { api: Api; sessio
           })}
         </>
       )}
+      <AttentionDigests api={api} refresh={refresh} />
     </section>
   );
 }
