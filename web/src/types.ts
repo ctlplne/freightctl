@@ -740,6 +740,9 @@ export interface Account {
   // The account's newest use stamp, renewed at most hourly at sign-in;
   // absent before its first stamp and in account command results.
   last_used_at?: string;
+  // When the partner's inactivity rule stops (or stopped) the account
+  // unless it is used; absent while the rule is off and for managers.
+  stops_at?: string;
 }
 export interface AccountCommand {
   operation: "create" | "update" | "rotate" | "revoke";
@@ -758,11 +761,14 @@ export function asAccount(value: unknown): Account {
   const event = o.changed_event_id;
   const observed = text(o, "observed_at", 64);
   const used = o.last_used_at;
+  const stops = o.stops_at;
   if (
     !["active", "expired", "revoked", "inactive"].includes(state) ||
     !Number.isFinite(Date.parse(observed)) ||
     (used !== undefined &&
       (typeof used !== "string" || used.length > 64 || !Number.isFinite(Date.parse(used)))) ||
+    (stops !== undefined &&
+      (typeof stops !== "string" || stops.length > 64 || !Number.isFinite(Date.parse(stops)))) ||
     (expiry !== null &&
       (typeof expiry !== "string" || !Number.isFinite(Date.parse(expiry)))) ||
     (event !== null && (typeof event !== "string" || !uuid(event)))
@@ -788,6 +794,7 @@ export function asAccount(value: unknown): Account {
     changed_event_id: event as string | null,
     observed_at: observed,
     ...(used !== undefined ? { last_used_at: used as string } : {}),
+    ...(stops !== undefined ? { stops_at: stops as string } : {}),
   };
 }
 export function asAccountPage(value: unknown): {

@@ -11,6 +11,8 @@ export interface InactivityRule {
   changed_by: string | null;
   changed_event_id: string | null;
   stopped_accounts: number;
+  // Live accounts the rule stops within the coming week unless used.
+  stopping_within_7_days: number;
   observed_at: string;
 }
 export interface InactivityPreview {
@@ -34,7 +36,7 @@ function exact(o: Record<string, unknown>, keys: string[]) {
 
 export function asInactivityRule(value: unknown): InactivityRule {
   const o = object(value);
-  exact(o, ["inactive_days", "enabled_at", "revision", "changed_by", "changed_event_id", "stopped_accounts", "observed_at"]);
+  exact(o, ["inactive_days", "enabled_at", "revision", "changed_by", "changed_event_id", "stopped_accounts", "stopping_within_7_days", "observed_at"]);
   const days = o.inactive_days;
   const on = days !== null;
   if (
@@ -46,7 +48,8 @@ export function asInactivityRule(value: unknown): InactivityRule {
     (o.changed_event_id !== null && !uuid(o.changed_event_id)) ||
     (o.changed_by === null) !== (o.changed_event_id === null) ||
     !count(o.stopped_accounts) ||
-    (!on && o.stopped_accounts !== 0) ||
+    !count(o.stopping_within_7_days) ||
+    (!on && (o.stopped_accounts !== 0 || o.stopping_within_7_days !== 0)) ||
     !time(o.observed_at)
   )
     throw new ApiError("invalid_server_response", 502);
@@ -83,7 +86,8 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 // The rule in words, as the Accounts tab shows it.
 export function ruleWords(rule: InactivityRule): string {
   if (rule.inactive_days === null) return "Off: accounts are never stopped for being unused.";
-  return `On since ${rule.enabled_at!.slice(0, 10)}: an account unused for ${plural(rule.inactive_days, "day", "days")} stops working until a manager reactivates it. Account managers are never stopped. ${rule.stopped_accounts === 0 ? "No account is" : plural(rule.stopped_accounts, "account is", "accounts are")} stopped now.`;
+  const soon = rule.stopping_within_7_days === 0 ? "" : ` ${plural(rule.stopping_within_7_days, "more stops", "more stop")} within 7 days unless used.`;
+  return `On since ${rule.enabled_at!.slice(0, 10)}: an account unused for ${plural(rule.inactive_days, "day", "days")} stops working until a manager reactivates it. Account managers are never stopped. ${rule.stopped_accounts === 0 ? "No account is" : plural(rule.stopped_accounts, "account is", "accounts are")} stopped now.${soon}`;
 }
 
 // What saving a rule of `days` would do, given the current rule and its
@@ -101,4 +105,11 @@ export function lastUsedWords(a: Account, now: number): string {
   if (a.last_used_at === undefined) return "Not used since use was first recorded";
   const days = Math.floor((now - Date.parse(a.last_used_at)) / 86_400_000);
   return days <= 0 ? "Last used today" : days === 1 ? "Last used yesterday" : `Last used ${days} days ago`;
+}
+
+// When the rule stops, or stopped, an account; empty while the rule is off
+// or for an account manager, whom it never stops.
+export function stopWords(a: Account): string {
+  if (a.stops_at === undefined || a.state === "revoked" || a.state === "expired") return "";
+  return a.state === "inactive" ? `Stopped on ${a.stops_at.slice(0, 10)}` : `Stops on ${a.stops_at.slice(0, 10)} unless used`;
 }

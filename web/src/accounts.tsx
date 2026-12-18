@@ -3,7 +3,7 @@ import { Api } from "./api";
 import { newAccountCredential, operationKey } from "./crypto";
 import { BulkRevoke } from "./account-bulk";
 import { InactivityRulePanel } from "./account-inactivity";
-import { asReactivation, lastUsedWords } from "./account-inactivity-types";
+import { asReactivation, lastUsedWords, stopWords } from "./account-inactivity-types";
 import {
   ApiError,
   asAccount,
@@ -299,7 +299,10 @@ export function Accounts({
                 <br />
                 <code>{a.id}</code>
                 <br />
-                <small>{lastUsedWords(a, Date.parse(a.observed_at))}</small>
+                <small>
+                  {lastUsedWords(a, Date.parse(a.observed_at))}
+                  {stopWords(a) && ` · ${stopWords(a)}`}
+                </small>
               </td>
               <td>{a.state}</td>
               <td>{a.revision}</td>

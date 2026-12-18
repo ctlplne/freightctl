@@ -5,6 +5,10 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F821](docs/qualification/evidence/F821-stop-dates.json)
+shows when the unused-accounts rule will stop each account, and how many
+stop within the week.
+
 [F820](docs/qualification/evidence/F820-config-inactivity.json)
 lets a reviewed partner configuration file set the unused-accounts rule.
 

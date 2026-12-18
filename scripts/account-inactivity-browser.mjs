@@ -63,7 +63,8 @@ try {
   summary.phase = "rule";
   await panel.getByText("On since ", { exact: false }).waitFor();
   assert.match(await panel.getByRole("status").innerText(), /an account unused for 30 days stops working until a manager reactivates it\. Account managers are never stopped\. 2 accounts are stopped now\.$/);
-  await row("Worker").getByText("Last used 40 days ago").waitFor();
+  await row("Worker").getByText("Last used 40 days ago", { exact: false }).waitFor();
+  assert.match(await row("Worker").locator("small").innerText(), /^Last used 40 days ago · Stopped on \d{4}-\d{2}-\d{2}$/);
   assert.equal(await row("Worker").locator("td").nth(2).innerText(), "inactive");
   assert.equal(await row("Dormant").locator("td").nth(2).innerText(), "inactive");
   await page.evaluate(axe.source);
@@ -75,7 +76,8 @@ try {
   summary.phase = "reactivate";
   await row("Worker").getByRole("button", { name: "Reactivate Worker" }).click();
   await notice("Worker can sign in again.").waitFor();
-  await row("Worker").getByText("Last used today").waitFor();
+  await row("Worker").getByText("Last used today", { exact: false }).waitFor();
+  assert.match(await row("Worker").locator("small").innerText(), /^Last used today · Stops on \d{4}-\d{2}-\d{2} unless used$/);
   assert.equal(await row("Worker").locator("td").nth(2).innerText(), "active");
   await panel.getByText("1 account is stopped now.", { exact: false }).waitFor();
   assert.equal(await row("Dormant").getByRole("button", { name: "Reactivate Dormant" }).count(), 1);

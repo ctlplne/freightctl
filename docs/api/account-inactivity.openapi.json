@@ -93,6 +93,9 @@
               },
               "stopped_accounts": {
                 "type": "integer"
+              },
+              "stopping_within_7_days": {
+                "type": "integer"
               }
             },
             "required": [
@@ -102,6 +105,7 @@
               "changed_by",
               "changed_event_id",
               "stopped_accounts",
+              "stopping_within_7_days",
               "observed_at"
             ],
             "type": "object"
@@ -170,6 +174,9 @@
               },
               "stopped_accounts": {
                 "type": "integer"
+              },
+              "stopping_within_7_days": {
+                "type": "integer"
               }
             },
             "required": [
@@ -179,6 +186,7 @@
               "changed_by",
               "changed_event_id",
               "stopped_accounts",
+              "stopping_within_7_days",
               "observed_at"
             ],
             "type": [
@@ -248,6 +256,12 @@
               },
               "state": {
                 "type": "string"
+              },
+              "stops_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
               }
             },
             "required": [

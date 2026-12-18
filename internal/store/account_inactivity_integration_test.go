@@ -152,8 +152,24 @@ func TestAccountInactivityStopsUnusedAccountsUntilReactivated(t *testing.T) {
 	if err != nil || worker.State != "inactive" || worker.LastUsedAt == nil || time.Since(*worker.LastUsedAt) < 39*24*time.Hour {
 		t.Fatal("stopped account state", worker, err)
 	}
+	// It stopped ten days ago: the later of its stamp and the rule's start,
+	// both forty days old, plus thirty.
+	current, _, err := f.db.AccountInactivity(ctx, f.scope, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline := *worker.LastUsedAt
+	if current.EnabledAt.After(baseline) {
+		baseline = *current.EnabledAt
+	}
+	if worker.StopsAt == nil || !worker.StopsAt.Equal(baseline.Add(30*24*time.Hour)) {
+		t.Fatal("stopped account's stop time", worker.StopsAt, worker.LastUsedAt, current.EnabledAt)
+	}
+	if deputy, err := f.db.Account(ctx, f.scope, ids["deputy"]); err != nil || deputy.StopsAt != nil || deputy.State != "active" {
+		t.Fatal("a manager has a stop time", deputy, err)
+	}
 	rule, preview, err := f.db.AccountInactivity(ctx, f.scope, 60)
-	if err != nil || rule.Stopped != 2 || preview == nil || preview.WouldStop != 0 {
+	if err != nil || rule.Stopped != 2 || rule.StoppingSoon != 0 || preview == nil || preview.WouldStop != 0 {
 		t.Fatal("stopped count and a longer preview", rule, preview, err)
 	}
 	if _, preview, err = f.db.AccountInactivity(ctx, f.scope, 7); err != nil || preview.WouldStop != 2 {
@@ -213,6 +229,17 @@ func TestAccountInactivityStopsUnusedAccountsUntilReactivated(t *testing.T) {
 	back, err := f.db.ReactivateAccount(ctx, scopeFor(hashes["deputy"]), ids["worker"])
 	if err != nil || !back.Reactivated || back.Account.State != "active" || back.Account.Revision != worker.Revision {
 		t.Fatal("reactivate", back, err)
+	}
+	if back.Account.StopsAt == nil || time.Until(*back.Account.StopsAt) < 29*24*time.Hour {
+		t.Fatal("a reactivated account's new stop time", back.Account.StopsAt)
+	}
+	// The reader was last used 25 days ago: it stops within the week.
+	age(`UPDATE account_activity SET last_used_at=clock_timestamp()-interval '25 days' WHERE actor_id=$1`, ids["reader"])
+	if rule, _, err = f.db.AccountInactivity(ctx, f.scope, 0); err != nil || rule.Stopped != 0 || rule.StoppingSoon != 1 {
+		t.Fatal("stopping within the week", rule, err)
+	}
+	if reader, err := f.db.Account(ctx, f.scope, ids["reader"]); err != nil || reader.State != "active" || reader.StopsAt == nil || time.Until(*reader.StopsAt) > 5*24*time.Hour || time.Until(*reader.StopsAt) < 4*24*time.Hour {
+		t.Fatal("the reader's stop time", reader, err)
 	}
 	var kind, by string
 	if err = admin.QueryRow(ctx, `SELECT e.kind,a.reactivated_by::text FROM account_activity a JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(a.tenant_id,a.partner_id,a.reactivated_event_id) WHERE a.actor_id=$1`, ids["worker"]).Scan(&kind, &by); err != nil || kind != "AccountReactivated" || by != ids["deputy"] {

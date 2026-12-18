@@ -1810,7 +1810,8 @@
         "docs/qualification/evidence/F779-agent-token-exchange.json",
         "docs/qualification/evidence/F780-agent-renewal.json",
         "docs/qualification/evidence/F782-person-sign-in-renewal.json",
-        "docs/qualification/evidence/F819-account-inactivity.json"
+        "docs/qualification/evidence/F819-account-inactivity.json",
+        "docs/qualification/evidence/F821-stop-dates.json"
       ],
       "remaining_details": [
         "O-NETWORK links existing evidence as implementing: the onboarding connectivity test (F022) contacts only an explicitly registered SFTP receiver under a durable intent, checks pinned host identity, key, negotiation and each directory component without listing, writing or scanning, and gives an actionable failure; the transfer canary (F661) proves the real HTTPS listener can complete a verified round trip, with alert rules. Owed: periodic monitoring of each partner endpoint (not only one-off onboarding tests), FTPS/HTTPS/AS2 endpoint tests, alerts on partner reachability, and a licensed Cerberus comparison.",
@@ -1893,7 +1894,8 @@
         "Open after F780 (resolved by F782): person sign-ins (OIDC, SAML, LDAP, RADIUS) still rotate the credential and move the authority revision at every sign-in, so approvals a federated reviewer gave stop applying at their next sign-in; extending renewal to people also needs browser-session revocation on renewal (the session guard admits a manager revoke only when authority rises, and renewed-away sessions otherwise count toward the eight-session bound).",
         "F782 (migration 149): person sign-ins (OIDC, SAML, LDAP, RADIUS) renew like token exchange agents. A sign-in with unchanged label, permissions and root keeps the authority revision, so approvals, schedules, reviews, endpoints and offers bound to it survive; a renewal records every browser session of the replaced credential as revoked, so the eight-session bound counts only live sessions. Accounts created before renewal switch it on at one rotation (which moves their authority); nothing switches it off. Proven with stock Dex/OpenLDAP, Keycloak SAML, OpenLDAP and FreeRADIUS on real PostgreSQL.",
         "Open after F782: share links, packages, guest invitations and secure forms a person creates act as their exact credential at each use, so for a person who signs in through an identity provider they stop at that person's next sign-in or account expiry (account_lifetime_seconds after the last sign-in, 900 s by default), whichever comes first; guests a person invited cannot sign in while the inviter's account is expired. Letting such links outlive the creator's sign-in needs a decided policy for links of people the provider no longer vouches for (freightctl has no deprovisioning signal). Each sign-in replaces the account's one credential, so signing in on a second device ends the first device's session.",
-        "F819 (migration 155): a partner inactivity rule stops accounts unused for 7 to 3650 days at sign-in by token, browser session and SSH key; managers are exempt; last-use stamps renew at most hourly; reactivation is an audited manager action; HTTPS, CLI and browser surfaces. Owed: a warning before an account is stopped, per-group rules, native Linux/Windows runs."
+        "F819 (migration 155): a partner inactivity rule stops accounts unused for 7 to 3650 days at sign-in by token, browser session and SSH key; managers are exempt; last-use stamps renew at most hourly; reactivation is an audited manager action; HTTPS, CLI and browser surfaces. Owed: a warning before an account is stopped, per-group rules, native Linux/Windows runs.",
+        "F821: each account reads when the unused-accounts rule stops it (stops_at), and the rule counts accounts stopping within 7 days; the Accounts tab shows both. Owed: a mailed warning before an account is stopped."
       ]
     },
     {

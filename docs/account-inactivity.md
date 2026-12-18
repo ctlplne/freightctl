@@ -50,6 +50,11 @@ reactivate everyone else cannot all be locked out at once.
 
 A stopped account is refused like an expired one (401 over HTTPS, refused
 over SFTP). Its state reads `inactive`, and `last_used_at` gives its stamp.
+While the rule is on, each account other than a manager also reads
+`stops_at`: the later of its stamp and the rule's start, plus the rule's
+days. That is when it stops unless it is used first, or when it stopped.
+The rule itself reads `stopping_within_7_days`, the live accounts that will
+stop within the coming week unless used, beside `stopped_accounts`.
 Revoked and expired accounts keep those states. Account command results
 (create, update, rotate, revoke) report the account's definition and leave
 both out.
@@ -152,6 +157,7 @@ expired and guest checks, by token and by SSH key alike.
 
 Not yet done:
 
-- warning an account, or its manager, before the rule stops it;
+- telling an account, or its manager, by mail before the rule stops it
+  (the Accounts tab shows each account's stop date and the week's count);
 - separate rules for groups or templates, and exemptions beyond managers;
 - runs on native Linux and Windows, owed by CI.

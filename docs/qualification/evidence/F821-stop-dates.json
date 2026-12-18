@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F821",
+  "observed_at": "2026-12-18",
+  "base_candidate": "8762923",
+  "qualification_claim": false,
+  "scope": "F819's stated limit of no warning before an account is stopped (H-TEMP, R009): managers see when the unused-accounts rule will stop each account, and how many stop within the coming week.",
+  "first_failures": [
+    "With the rule on, a manager could see who was stopped already but not who was about to be, so the first sign of a lapsing account was a refused sign-in."
+  ],
+  "contract": "While the partner's rule is on, every account other than an account manager reads stops_at: the later of its last-use stamp and the rule's start, plus the rule's days. This is the same expression sign-in compares with the clock, so a stops_at in the past means the account reads inactive. The rule reads stopping_within_7_days: live accounts whose stop time falls within the coming week, not counting those stopped already. Command results leave stops_at out, as they leave out last_used_at. The Accounts tab shows 'Stops on DATE unless used' or 'Stopped on DATE' beside each account's last use, and the panel adds 'N more stop within 7 days unless used'. Both contracts embedding the account were regenerated.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on for store and HTTPS; real PostgreSQL 16; the real HTTPS API serving the embedded bundle; sandboxed Brave 159.0.8154.107; Node v26.0.0. No inference.",
+    "store": "TestAccountInactivityStopsUnusedAccountsUntilReactivated now checks four things. The stopped worker's stops_at equals the later of its stamp and the rule's start, plus 30 days; the first run showed the rule's start was 0.14 s later than the stamp, and the stop time correctly followed it. A deputy manager has no stop time. A reactivated account stops thirty days ahead. With two accounts stopped, stopping_within_7_days is 0, and an account last used 25 days ago is counted as stopping within the week, active with a stop time 4 to 5 days ahead.",
+    "https": "TestAccountInactivityOverHTTPS reads the stopped worker with a stops_at in the past.",
+    "browser": "TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule reads 'Last used 40 days ago \u00b7 Stopped on DATE' for the stopped worker and 'Last used today \u00b7 Stops on DATE unless used' after reactivation. The bulk and template walks pass.",
+    "affected": "386 frontend tests pass, typecheck is clean, the bundle verifies, and the account API, CLI, contract and route-index tests pass.",
+    "red": "Without the account-manager exemption in the stop-time expression, the deputy manager read a stop time and the store test failed; restored.",
+    "log": {
+      "sha256": "c18d076b1e420d2c0d7f01f77b7062d188e64a242fc360ff84e7df944d40a686",
+      "bytes": 2213
+    }
+  },
+  "limits": "Shown in the product only: no mail warns the account or its manager. The week is fixed at seven days. Native Linux and Windows runs are owed."
+}

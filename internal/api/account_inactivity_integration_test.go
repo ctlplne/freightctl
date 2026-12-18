@@ -113,7 +113,7 @@ func TestAccountInactivityOverHTTPS(t *testing.T) {
 	browserRequest(t, server, "GET", prefix+"/identity", nil, bearer, "", 401)
 	_, raw = browserRequest(t, server, "GET", prefix+"/accounts/"+workerID, cookie, nil, "", 200)
 	var worker store.Account
-	if json.Unmarshal(raw, &worker) != nil || worker.State != "inactive" || worker.LastUsedAt == nil {
+	if json.Unmarshal(raw, &worker) != nil || worker.State != "inactive" || worker.LastUsedAt == nil || worker.StopsAt == nil || !worker.StopsAt.Before(time.Now()) {
 		t.Fatal("stopped account", string(raw))
 	}
 	browserRequest(t, server, "GET", prefix+"/account-inactivity?preview_days=6", cookie, nil, "", 400)

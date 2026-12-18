@@ -38,7 +38,10 @@ type AccountInactivity struct {
 	ChangedBy      *string    `json:"changed_by"`
 	ChangedEventID *string    `json:"changed_event_id"`
 	Stopped        int        `json:"stopped_accounts"`
-	ObservedAt     time.Time  `json:"observed_at"`
+	// StoppingSoon counts live accounts the rule will stop within
+	// SoonDays unless they are used first.
+	StoppingSoon int       `json:"stopping_within_7_days"`
+	ObservedAt   time.Time `json:"observed_at"`
 }
 
 // AccountInactivityCommand sets or turns off the rule, naming the revision
@@ -67,6 +70,16 @@ type AccountReactivation struct {
 	Account     Account `json:"account"`
 	Reactivated bool    `json:"reactivated"`
 }
+
+// stopsAtColumn is when the partner's rule stops the credentials row read
+// (NULL while the rule is off or for an account manager): the same
+// expression freightctl_account_in_use compares with the clock.
+const stopsAtColumn = `(SELECT GREATEST(x.enabled_at,(SELECT y.last_used_at FROM account_activity y WHERE (y.tenant_id,y.partner_id,y.actor_id)=(credentials.tenant_id,credentials.partner_id,credentials.actor_id)))+make_interval(days=>x.inactive_days)
+	FROM account_inactivity_policies x WHERE (x.tenant_id,x.partner_id)=(credentials.tenant_id,credentials.partner_id) AND x.inactive_days IS NOT NULL
+	 AND NOT (credentials.namespace_root='/' AND credentials.permissions @> ARRAY['admin','accounts_manage']::text[]))`
+
+// SoonDays is how far ahead the rule counts accounts about to stop.
+const SoonDays = 7
 
 // useDueColumn reads whether the authenticating credential's stamp is over
 // an hour old (or missing), for the credentials row named by c ("c." or
@@ -119,6 +132,12 @@ func (t *Transaction) inactivityRule(ctx context.Context, lock bool) (*AccountIn
 		if r.Stopped, err = t.wouldStop(ctx, *r.InactiveDays, r.EnabledAt); err != nil {
 			return nil, err
 		}
+		// Stopped within the coming week, less those stopped already.
+		var within int
+		if within, err = t.wouldStop(ctx, *r.InactiveDays-SoonDays, r.EnabledAt); err != nil {
+			return nil, err
+		}
+		r.StoppingSoon = within - r.Stopped
 	}
 	return r, t.Tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&r.ObservedAt)
 }

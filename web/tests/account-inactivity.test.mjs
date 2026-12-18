@@ -23,7 +23,7 @@ test("an account the inactivity rule stops reads as inactive with its last use (
 const r = await load("src/account-inactivity-types.ts");
 
 test("the inactivity rule is decoded exactly and put in words (internal/api TestAccountInactivityOverHTTPS)", () => {
-  const off = { inactive_days: null, enabled_at: null, revision: 0, changed_by: null, changed_event_id: null, stopped_accounts: 0, observed_at: "2026-12-18T12:00:00Z" };
+  const off = { inactive_days: null, enabled_at: null, revision: 0, changed_by: null, changed_event_id: null, stopped_accounts: 0, stopping_within_7_days: 0, observed_at: "2026-12-18T12:00:00Z" };
   const on = { ...off, inactive_days: 30, enabled_at: "2026-11-01T08:00:00Z", revision: 1, changed_by: id(7), changed_event_id: id(8), stopped_accounts: 2 };
   assert.equal(r.asInactivityRule(off).inactive_days, null);
   assert.equal(r.asInactivityRule(on).stopped_accounts, 2);
@@ -33,6 +33,8 @@ test("the inactivity rule is decoded exactly and put in words (internal/api Test
     { ...on, enabled_at: null },
     { ...off, enabled_at: "2026-11-01T08:00:00Z" },
     { ...off, stopped_accounts: 1 },
+    { ...off, stopping_within_7_days: 1 },
+    { ...on, stopping_within_7_days: -1 },
     { ...on, changed_event_id: null },
     { ...on, revision: 0 },
     { ...on, extra: true },
@@ -47,6 +49,8 @@ test("the inactivity rule is decoded exactly and put in words (internal/api Test
   assert.equal(r.ruleWords(off), "Off: accounts are never stopped for being unused.");
   assert.match(r.ruleWords(on), /^On since 2026-11-01: an account unused for 30 days stops working until a manager reactivates it\. Account managers are never stopped\. 2 accounts are stopped now\.$/);
   assert.match(r.ruleWords({ ...on, stopped_accounts: 0 }), /No account is stopped now\.$/);
+  assert.match(r.ruleWords({ ...on, stopping_within_7_days: 3 }), /2 accounts are stopped now\. 3 more stop within 7 days unless used\.$/);
+  assert.match(r.ruleWords({ ...on, stopping_within_7_days: 1 }), /1 more stops within 7 days unless used\.$/);
   assert.equal(r.previewWords(off, { inactive_days: 30, would_stop: 0 }), "Turning the rule on stops no account at once: each gets 30 days from now.");
   assert.equal(r.previewWords(on, { inactive_days: 7, would_stop: 1 }), "Saving 7 days stops 1 account at once.");
   assert.equal(r.previewWords(on, { inactive_days: 60, would_stop: 0 }), "Saving 60 days stops no account at once.");
@@ -59,4 +63,14 @@ test("an account's last use is told in whole days", () => {
   assert.equal(r.lastUsedWords({ ...a, last_used_at: "2026-12-18T09:00:00Z" }, now), "Last used today");
   assert.equal(r.lastUsedWords({ ...a, last_used_at: "2026-12-17T09:00:00Z" }, now), "Last used yesterday");
   assert.equal(r.lastUsedWords({ ...a, last_used_at: "2026-11-08T12:00:00Z" }, now), "Last used 40 days ago");
+});
+
+test("an account shows when the rule stops it, unless the rule cannot (internal/store TestAccountInactivityStopsUnusedAccountsUntilReactivated)", () => {
+  const a = { id: id(1), label: "Worker", permissions: [], namespace_root: "/", expires_at: null, revision: 1, authority_revision: 1, state: "active", changed_event_id: null, observed_at: "2026-12-18T12:00:00Z" };
+  assert.equal(r.stopWords(a), "", "rule off or a manager");
+  assert.equal(r.stopWords({ ...a, stops_at: "2027-01-17T12:00:00Z" }), "Stops on 2027-01-17 unless used");
+  assert.equal(r.stopWords({ ...a, state: "inactive", stops_at: "2026-12-08T12:00:00Z" }), "Stopped on 2026-12-08");
+  assert.equal(r.stopWords({ ...a, state: "revoked", stops_at: "2026-12-08T12:00:00Z" }), "");
+  assert.equal(types.asAccount({ ...a, stops_at: "2027-01-17T12:00:00Z" }).stops_at, "2027-01-17T12:00:00Z");
+  assert.throws(() => types.asAccount({ ...a, stops_at: "soon" }), /invalid_server_response/);
 });

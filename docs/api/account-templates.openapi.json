@@ -359,6 +359,12 @@
               },
               "state": {
                 "type": "string"
+              },
+              "stops_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
               }
             },
             "required": [

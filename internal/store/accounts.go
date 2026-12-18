@@ -55,6 +55,12 @@ type Account struct {
 	// at sign-in; absent for an account not used since stamps began, and in
 	// account command results, which report the account's definition.
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	// StopsAt is when the partner's inactivity rule stops the account
+	// unless it is used first (or stopped it, for an inactive account):
+	// the later of its stamp and the rule's start, plus the rule's days.
+	// Absent while the rule is off, for account managers, and in command
+	// results.
+	StopsAt *time.Time `json:"stops_at,omitempty"`
 	// inactive says the partner's inactivity rule stops the account (state
 	// "inactive" unless it is also revoked or expired).
 	inactive bool
@@ -142,7 +148,7 @@ func (t *Transaction) account(ctx context.Context, id string, now time.Time) (Ac
 	a := Account{ObservedAt: now}
 	d := accountDefinition{}
 	err := t.Tx.QueryRow(ctx, `SELECT actor_id::text,account_label,permissions,namespace_root,expires_at,account_revision,authority_revision,revoked_at IS NOT NULL,token_hash,account_event_id::text,renewable,
-		(SELECT y.last_used_at FROM account_activity y WHERE y.actor_id=credentials.actor_id),NOT freightctl_account_in_use(tenant_id,partner_id,actor_id) FROM credentials WHERE actor_id=$1`, id).Scan(&a.ID, &a.Label, &a.Permissions, &a.Root, &a.ExpiresAt, &a.Revision, &a.AuthorityRevision, &d.Revoked, &d.CredentialHash, &a.EventID, &a.Renewable, &a.LastUsedAt, &a.inactive)
+		(SELECT y.last_used_at FROM account_activity y WHERE y.actor_id=credentials.actor_id),NOT freightctl_account_in_use(tenant_id,partner_id,actor_id),`+stopsAtColumn+` FROM credentials WHERE actor_id=$1`, id).Scan(&a.ID, &a.Label, &a.Permissions, &a.Root, &a.ExpiresAt, &a.Revision, &a.AuthorityRevision, &d.Revoked, &d.CredentialHash, &a.EventID, &a.Renewable, &a.LastUsedAt, &a.inactive, &a.StopsAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, d, ErrNotFound
 	}
@@ -410,7 +416,7 @@ func (t *Transaction) changeAccount(ctx context.Context, key string, c AccountCo
 	// A command's event and result report the account's definition: its use
 	// stamp and whether the inactivity rule stops it are not part of it
 	// (migration 155), and the account projection checks the exact shape.
-	a.LastUsedAt, a.inactive = nil, false
+	a.LastUsedAt, a.StopsAt, a.inactive = nil, nil, false
 	if a.State == "inactive" {
 		a.State = "active"
 	}
