@@ -269,6 +269,17 @@ type oftp2Outcome struct {
 	// Encrypted contract: the sealed envelope that travelled.
 	EncryptedSize   int64  `json:"encrypted_size_bytes,omitempty"`
 	EncryptedSHA256 string `json:"encrypted_sha256,omitempty"`
+	// When the partner's TLS certificate, as the session that carried the
+	// file and brought the EERP back saw it, stops being valid (RFC 3339,
+	// UTC, seconds): the warning Attention gives before deliveries fail on
+	// it. None for an EERP read from a response kept earlier.
+	ReceiverNotAfter string `json:"receiver_certificate_not_after,omitempty"`
+}
+
+// withReceiverNotAfter records the expiry of the certificate the session saw.
+func (o oftp2Outcome) withReceiverNotAfter(notAfter time.Time) oftp2Outcome {
+	o.ReceiverNotAfter = receiverNotAfterText(notAfter)
+	return o
 }
 
 func oftp2Receipt(spec *Definition, o oftp2Outcome, reconciled bool) json.RawMessage {
@@ -278,6 +289,9 @@ func oftp2Receipt(spec *Definition, o oftp2Outcome, reconciled bool) json.RawMes
 		"cipher_suite": d.CipherSuite, "file_hash": o.FileHash, "eerp_sha256": o.EERP, "eerp_certificate_sha256": d.EERPPin,
 		"size_bytes": spec.Source.Size, "sha256": spec.Source.SHA256, "held_before_resend": o.Resent, "reconciled": reconciled,
 		"business_acceptance": "unknown"}
+	if o.ReceiverNotAfter != "" {
+		value["receiver_certificate_not_after"] = o.ReceiverNotAfter
+	}
 	if d.encrypted() {
 		// The transmitted file is the sealed envelope, whatever is inside.
 		value["encrypted_size_bytes"], value["encrypted_sha256"] = o.EncryptedSize, o.EncryptedSHA256
@@ -299,7 +313,8 @@ func historicalOFTP2Outcome(raw json.RawMessage) (oftp2Outcome, bool, error) {
 		oftp2Outcome
 		Reconciled *bool `json:"reconciled"`
 	}
-	if json.Unmarshal(raw, &h) != nil || h.Reconciled == nil || h.EERP == "" || h.FileHash == "" {
+	if json.Unmarshal(raw, &h) != nil || h.Reconciled == nil || h.EERP == "" || h.FileHash == "" ||
+		(h.ReceiverNotAfter != "" && !receiverNotAfterShape.MatchString(h.ReceiverNotAfter)) {
 		return oftp2Outcome{}, false, store.ErrState
 	}
 	return h.oftp2Outcome, *h.Reconciled, nil
@@ -550,13 +565,15 @@ type oftp2Session struct {
 	verdict eerpVerdict
 	eerp    []byte
 	err     error
+	// notAfter is when the partner's presented TLS certificate expires.
+	notAfter time.Time
 }
 
 // maxOFTP2ResponsesPerSession bounds how many responses one session keeps.
 const maxOFTP2ResponsesPerSession = 64
 
 func runOFTP2Session(ctx context.Context, spec *Definition, trust *oftp2Trust, source io.ReaderAt, check func() error, offer bool, resumeFrom int64,
-	keep func(*store.OFTPOutboundResponse) error, accept func(raw []byte) error) *oftp2Session {
+	keep func(*store.OFTPOutboundResponse) error, accept func(raw []byte, notAfter time.Time) error) *oftp2Session {
 	d := spec.OFTP2
 	result := &oftp2Session{verdict: eerpOther}
 	if err := check(); err != nil {
@@ -569,6 +586,7 @@ func runOFTP2Session(ctx context.Context, spec *Definition, trust *oftp2Trust, s
 		return result
 	}
 	defer conn.Close()
+	result.notAfter = secure.PeerCertificateNotAfter(conn)
 	cfg := oftp.InitiatorConfig{OwnCode: d.StationCode, OwnPassword: trust.oftp2Password(), PartnerCode: d.PartnerCode,
 		PartnerPassword: func([]byte) bool { return true }, BufferSize: 4096, Credit: 64, Timeout: 60 * time.Second,
 		// Offer restart: a partner that agrees can continue a cut file
@@ -606,7 +624,7 @@ func runOFTP2Session(ctx context.Context, spec *Definition, trust *oftp2Trust, s
 		switch v := verifyOFTP2Response(spec, trust, raw, time.Now()); v {
 		case eerpValid:
 			if result.verdict != eerpValid {
-				if err := accept(raw); err != nil {
+				if err := accept(raw, result.notAfter); err != nil {
 					return false, err
 				}
 				result.verdict, result.eerp = v, bytes.Clone(raw)
@@ -767,10 +785,10 @@ func (s *Service) workOFTP2(ctx context.Context, scope store.Scope, d *store.Del
 		return nil, err
 	}
 	var succeeded *store.Delivery
-	r := runOFTP2Session(ctx, spec, trust, source, check, true, 0, s.keepOFTP2Response(ctx, scope, id), func(raw []byte) error {
+	r := runOFTP2Session(ctx, spec, trust, source, check, true, 0, s.keepOFTP2Response(ctx, scope, id), func(raw []byte, notAfter time.Time) error {
 		var err error
 		succeeded, err = s.transition(ctx, scope, id, owner, fence, "succeeded",
-			oftp2Receipt(spec, trust.outcome(raw, false), false))
+			oftp2Receipt(spec, trust.outcome(raw, false).withReceiverNotAfter(notAfter), false))
 		return err
 	})
 	if succeeded != nil {
@@ -837,7 +855,7 @@ func (s *Service) observeOFTP2(ctx context.Context, scope store.Scope, d *store.
 	if earlier.Code == "oftp2_response_missing" {
 		resume = earlier.Sent
 	}
-	r := runOFTP2Session(ctx, spec, trust, source, check, true, resume, s.keepOFTP2Response(ctx, scope, d.ID), func([]byte) error { return nil })
+	r := runOFTP2Session(ctx, spec, trust, source, check, true, resume, s.keepOFTP2Response(ctx, scope, d.ID), func([]byte, time.Time) error { return nil })
 	if r.verdict != eerpValid {
 		if r.verdict == eerpOther {
 			r.verdict = verdict
@@ -848,5 +866,5 @@ func (s *Service) observeOFTP2(ctx context.Context, scope store.Scope, d *store.
 		return nil, r.err
 	}
 	resent := r.outcome != nil && r.outcome.Refused != nil && r.outcome.Refused.Reason == oftp.FileDuplicate
-	return oftp2Receipt(spec, trust.outcome(r.eerp, resent), true), nil
+	return oftp2Receipt(spec, trust.outcome(r.eerp, resent).withReceiverNotAfter(r.notAfter), true), nil
 }

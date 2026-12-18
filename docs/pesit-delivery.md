@@ -130,6 +130,10 @@ name, transfer number and stamp, the accepted file's size and SHA-256, the
 records sent, the last acknowledged checkpoint, whether it was a resend and
 whether reconciliation found it, and `business_acceptance: "unknown"`: the
 partner holds the bytes; what its applications do with them is not known.
+`receiver_certificate_not_after` says when the TLS certificate the partner's
+server presented to the connection that carried the file stops being valid
+(a UTC time to the second). It feeds the
+[partner certificate warning](receiver-certificates.md#warning-before-a-certificate-expires).
 
 ## Proof
 

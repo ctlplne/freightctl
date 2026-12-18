@@ -267,6 +267,49 @@ func TestOFTP2ReceiptRoundTrip(t *testing.T) {
 	}
 }
 
+// The expiry of the partner's TLS certificate, as the session that carried
+// the file and brought the EERP back saw it, rides in the receipt only when
+// there was one. It survives the rebuild the portable receipt compares
+// exactly, keeps every contract's receipt inside the record's 2048-octet
+// bound, and a malformed stored value is refused rather than carried.
+func TestOFTP2ReceiptCarriesThePartnerCertificateExpiryTheSessionSaw(t *testing.T) {
+	source := store.File{ID: "4b0a8c55-0000-4000-8000-000000000001", Size: 20, SHA256: strings.Repeat("d", 64)}
+	spec := oftp2Spec(t, source)
+	base := oftp2Outcome{FileHash: strings.Repeat("f", 128), EERP: strings.Repeat("e", 64)}
+	var fields map[string]any
+	if _ = json.Unmarshal(oftp2Receipt(spec, base.withReceiverNotAfter(time.Time{}), false), &fields); fields["receiver_certificate_not_after"] != nil {
+		t.Fatal("a receipt without a seen certificate named an expiry:", fields)
+	}
+	notAfter := time.Date(2027, 3, 1, 13, 0, 0, 500, time.FixedZone("CET", 3600))
+	for name, contract := range map[string]func(*OFTP2Definition){
+		"plain":      func(*OFTP2Definition) {},
+		"compressed": func(d *OFTP2Definition) { d.ReceiverContract.Payload = oftp2CompressedPayload },
+		"signed":     func(d *OFTP2Definition) { d.ReceiverContract.SignedBy = strings.Repeat("5", 64) },
+		"encrypted":  func(d *OFTP2Definition) { d.ReceiverContract.EncryptedTo = strings.Repeat("6", 64) },
+	} {
+		variant := *spec
+		d := *spec.OFTP2
+		contract(&d)
+		variant.OFTP2 = &d
+		o := base.withReceiverNotAfter(notAfter)
+		o.EnvelopeSize, o.EnvelopeSHA256 = 1<<40, strings.Repeat("7", 64)
+		o.SignedSize, o.SignedSHA256 = 1<<40, strings.Repeat("8", 64)
+		o.EncryptedSize, o.EncryptedSHA256 = 1<<40, strings.Repeat("9", 64)
+		raw := oftp2Receipt(&variant, o, true)
+		fields = nil
+		if _ = json.Unmarshal(raw, &fields); fields["receiver_certificate_not_after"] != "2027-03-01T12:00:00Z" || len(raw) > 2048 {
+			t.Fatalf("%s receipt (%d octets): %s", name, len(raw), raw)
+		}
+		outcome, reconciled, err := historicalOFTP2Outcome(raw)
+		if err != nil || !reconciled || !bytes.Equal(oftp2Receipt(&variant, outcome, reconciled), raw) {
+			t.Fatalf("%s receipt does not round trip: %v", name, err)
+		}
+		if _, _, err = historicalOFTP2Outcome([]byte(strings.Replace(string(raw), "2027-03-01T12:00:00Z", "soon", 1))); err == nil {
+			t.Fatalf("%s: a malformed stored expiry was carried", name)
+		}
+	}
+}
+
 func TestOFTP2KeepsOnlyResponsesForThisStationFromThisPartner(t *testing.T) {
 	source := store.File{ID: "4b0a8c55-0000-4000-8000-000000000001", Size: 20, SHA256: strings.Repeat("d", 64)}
 	spec := oftp2Spec(t, source)

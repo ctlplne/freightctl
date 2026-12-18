@@ -45,6 +45,9 @@ func pesitDocker(args ...string) ([]byte, error) {
 type pesitPeer struct {
 	container, address string
 	caPEM              []byte
+	// notAfter is when Waarp's TLS certificate expires, as OpenSSL reads it
+	// (RFC 3339, UTC): a day out.
+	notAfter string
 }
 
 // startPeSITReceiver runs stock Waarp Gateway 0.18.0 as a PeSIT-TLS
@@ -72,6 +75,15 @@ func startPeSITReceiver(t *testing.T, dir string, extra ...func(network string) 
 	}
 	t.Cleanup(func() { _, _ = pesitDocker("network", "rm", network) })
 	p := &pesitPeer{container: "freightctl-pesit-waarp-rx-" + id, caPEM: cert}
+	enddate, err := exec.Command("openssl", "x509", "-in", filepath.Join(dir, "waarp.pem"), "-noout", "-enddate").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	notAfter, err := time.Parse("Jan _2 15:04:05 2006 MST", strings.TrimSpace(strings.TrimPrefix(string(enddate), "notAfter=")))
+	if err != nil {
+		t.Fatalf("Waarp certificate end date %q: %v", enddate, err)
+	}
+	p.notAfter = notAfter.UTC().Format(time.RFC3339)
 	args := []string{"run", "-d", "--name", p.container, "--network", network, "--network-alias", pesitServerName,
 		"--memory", "512m", "--cpus", "1", "--pids-limit", "256", "--label", "freightctl.purpose=pesit-interoperability",
 		"-e", "FREIGHTCTL_PEER_ROLE=receiver", "-e", "FREIGHTCTL_LISTEN_NAME=" + pesitServerName, "-e", "FREIGHTCTL_SERVER_ID=WAARP",
@@ -343,6 +355,25 @@ func TestPeSITDeliveryStockWaarpConfirmedCountsRefusalAndCutSession(t *testing.T
 		r["records"].(float64) < 513 || r["sync_points"].(float64) < 32 || r["business_acceptance"] != "unknown" {
 		t.Fatalf("receipt: %v", r)
 	}
+	// The receipt records when the certificate Waarp presented to the
+	// connection that carried the file expires (a day out), and Attention
+	// warns about that partner before deliveries fail on it.
+	if r["receiver_certificate_not_after"] != peer.notAfter {
+		t.Fatalf("partner certificate expiry %v, want %s", r["receiver_certificate_not_after"], peer.notAfter)
+	}
+	attention, err := consumer.DB.Attention(t.Context(), scope, 7*24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	warned := false
+	for _, section := range attention.Sections {
+		for _, item := range section.Items {
+			warned = warned || section.Kind == "partner_certificate_expiry" && item.Label == peer.address && item.Detail == "expires_soon"
+		}
+	}
+	if !warned {
+		t.Fatalf("Attention did not warn about Waarp's certificate: %+v", attention.Sections)
+	}
 	if got := peer.kept("ledger.bin"); !bytes.Equal(got, first) {
 		t.Fatalf("Waarp kept %d bytes, want the %d accepted", len(got), len(first))
 	}
@@ -461,7 +492,8 @@ func TestPeSITDeliveryStockWaarpConfirmedCountsRefusalAndCutSession(t *testing.T
 		}
 		time.Sleep(2 * time.Second)
 	}
-	if r = observed(settled); r["reconciled"] != true || r["resent"] != true || r["sha256"] != secure.Digest(cut) {
+	// The resend's own connection saw the certificate too.
+	if r = observed(settled); r["reconciled"] != true || r["resent"] != true || r["sha256"] != secure.Digest(cut) || r["receiver_certificate_not_after"] != peer.notAfter {
 		t.Fatalf("reconciled receipt: %v", r)
 	}
 	// A paused transfer is resumed after the checkpoint Waarp held.

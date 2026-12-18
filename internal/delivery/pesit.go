@@ -113,6 +113,10 @@ type pesitOutcome struct {
 	// ResumedAt is the partner's checkpoint a resend resumed after (0:
 	// sent whole).
 	ResumedAt uint32 `json:"resumed_at_checkpoint"`
+	// When the partner's TLS certificate, as the connection that carried
+	// the file saw it, stops being valid (RFC 3339, UTC, seconds): the
+	// warning Attention gives before deliveries fail on it.
+	ReceiverNotAfter string `json:"receiver_certificate_not_after,omitempty"`
 }
 
 func pesitReceipt(spec *Definition, o pesitOutcome, reconciled bool) json.RawMessage {
@@ -121,6 +125,9 @@ func pesitReceipt(spec *Definition, o pesitOutcome, reconciled bool) json.RawMes
 		"requester_id": p.RequesterID, "server_id": p.ServerID, "file_name": p.FileName, "transfer_id": p.TransferID, "created": p.Created,
 		"size_bytes": spec.Source.Size, "sha256": spec.Source.SHA256, "records": o.Records, "sync_points": o.SyncPoints,
 		"resent": o.Resent, "resumed_at_checkpoint": o.ResumedAt, "reconciled": reconciled, "business_acceptance": "unknown"}
+	if o.ReceiverNotAfter != "" {
+		value["receiver_certificate_not_after"] = o.ReceiverNotAfter
+	}
 	result, _ := json.Marshal(value)
 	return result
 }
@@ -130,7 +137,8 @@ func historicalPeSITOutcome(raw json.RawMessage) (pesitOutcome, bool, error) {
 		pesitOutcome
 		Reconciled *bool `json:"reconciled"`
 	}
-	if json.Unmarshal(raw, &h) != nil || h.Reconciled == nil || h.Records < 1 {
+	if json.Unmarshal(raw, &h) != nil || h.Reconciled == nil || h.Records < 1 ||
+		(h.ReceiverNotAfter != "" && !receiverNotAfterShape.MatchString(h.ReceiverNotAfter)) {
 		return pesitOutcome{}, false, store.ErrState
 	}
 	return h.pesitOutcome, *h.Reconciled, nil
@@ -162,6 +170,8 @@ func readPeSITPassword(ref string) (*secure.Secret, []byte, error) {
 type pesitAttempt struct {
 	result *pesit.SendResult
 	err    error
+	// notAfter is when the partner's presented TLS certificate expires.
+	notAfter time.Time
 }
 
 func runPeSITSend(ctx context.Context, spec *Definition, password []byte, source io.ReaderAt, check func() error, restarted bool) *pesitAttempt {
@@ -176,6 +186,7 @@ func runPeSITSend(ctx context.Context, spec *Definition, password []byte, source
 		return a
 	}
 	defer conn.Close()
+	a.notAfter = secure.PeerCertificateNotAfter(conn)
 	cfg := pesit.InitiatorConfig{RequesterID: p.RequesterID, ServerID: p.ServerID, Password: password,
 		SyncIntervalKB: 64, SyncWindow: 4, Timeout: 60 * time.Second}
 	file := pesit.OutboundFile{FileName: p.FileName, FileType: uint16(p.FileType), TransferID: uint32(p.TransferID), Restarted: restarted,
@@ -233,7 +244,7 @@ func (s *Service) workPeSIT(ctx context.Context, scope store.Scope, d *store.Del
 	a := runPeSITSend(ctx, spec, value, source, check, false)
 	if a.confirmed(spec) {
 		return s.transition(ctx, scope, id, owner, fence, "succeeded",
-			pesitReceipt(spec, pesitOutcome{Records: a.result.Articles, SyncPoints: a.result.SyncPoints}, false))
+			pesitReceipt(spec, pesitOutcome{Records: a.result.Articles, SyncPoints: a.result.SyncPoints, ReceiverNotAfter: receiverNotAfterText(a.notAfter)}, false))
 	}
 	if a.err != nil && !errors.Is(a.err, pesit.ErrRefused) && !errors.Is(a.err, secure.ErrOFTPTrust) {
 		if cerr := check(); cerr != nil {
@@ -273,7 +284,8 @@ func (s *Service) observePeSIT(ctx context.Context, scope store.Scope, d *store.
 		}
 		return nil, a.err
 	}
-	return pesitReceipt(spec, pesitOutcome{Records: a.result.Articles, SyncPoints: a.result.SyncPoints, Resent: true, ResumedAt: a.result.ResumedAt}, true), nil
+	return pesitReceipt(spec, pesitOutcome{Records: a.result.Articles, SyncPoints: a.result.SyncPoints, Resent: true, ResumedAt: a.result.ResumedAt,
+		ReceiverNotAfter: receiverNotAfterText(a.notAfter)}, true), nil
 }
 
 // PeSITAcknowledgements lists the messages a partner sent freightctl's

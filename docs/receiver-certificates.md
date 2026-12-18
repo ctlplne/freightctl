@@ -27,15 +27,17 @@ reviewed destination version.
 
 ## Warning before a certificate expires
 
-- **Partners over FTPS, WebDAV, AS2, AS4 and JetStream.** Each successful
-  FTPS, WebDAV or JetStream delivery, and each AS2 or pushed AS4 delivery
-  whose signed receipt comes back on the POST's own reply (synchronous MDN
-  or receipt), records when the receiver's certificate expires
-  (`receiver_certificate_not_after`). A receipt that arrives later by
+- **Partners over FTPS, WebDAV, AS2, AS4, OFTP2, PeSIT and JetStream.**
+  Each successful FTPS, WebDAV, PeSIT or JetStream delivery, each OFTP2
+  delivery whose signed EERP comes back in a session of freightctl's own,
+  and each AS2 or pushed AS4 delivery whose signed receipt comes back on the
+  POST's own reply (synchronous MDN or receipt), records when the receiver's
+  certificate expires (`receiver_certificate_not_after`). A receipt that arrives later by
   callback records none, because the callback is not the connection that
-  showed the certificate. Neither does an AS4 message the partner pulls, or
-  a delivery that reconciliation settled by reading the receiver's copy
-  rather than sending again. The
+  showed the certificate. Neither does an AS4 message the partner pulls, a
+  delivery that reconciliation settled by reading the receiver's copy rather
+  than sending again, or an OFTP2 EERP read from a response kept from an
+  earlier session. The
   Attention list's `partner_certificate_expiry` section shows, for each
   receiver address, the certificate from your newest successful delivery that
   expires inside the horizon or already has. The shipped Prometheus rules

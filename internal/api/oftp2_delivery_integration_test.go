@@ -43,6 +43,9 @@ type oftp2Peer struct {
 	t                  *testing.T
 	container, address string
 	caPEM, signDER     []byte
+	// notAfter is when mendelson's TLS certificate expires, as OpenSSL
+	// reads it (RFC 3339, UTC): two days out.
+	notAfter string
 }
 
 func oftp2Docker(args ...string) ([]byte, error) {
@@ -111,6 +114,17 @@ func startOFTP2Peer(t *testing.T, dir string, senderSign []byte, env ...string) 
 		return out
 	}
 	p.caPEM = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: read("partner-tls.der")})
+	enddate := exec.Command("openssl", "x509", "-noout", "-enddate")
+	enddate.Stdin = bytes.NewReader(p.caPEM)
+	end, err := enddate.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	notAfter, err := time.Parse("Jan _2 15:04:05 2006 MST", strings.TrimSpace(strings.TrimPrefix(string(end), "notAfter=")))
+	if err != nil {
+		t.Fatalf("mendelson certificate end date %q: %v", end, err)
+	}
+	p.notAfter = notAfter.UTC().Format(time.RFC3339)
 	p.signDER = read("partner-sign.der")
 	out, err := oftp2Docker("port", p.container, "6619/tcp")
 	if err != nil {
@@ -411,7 +425,29 @@ func TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession(t *t
 		t.Fatalf("receipt: %s", settled.Observation)
 	}
 	exactlyOnce(first)
-	t.Logf("2 MiB suite 04: proven after %d reconciliation(s), held_before_resend=%v", tries, r["held_before_resend"])
+	// An EERP handed over in freightctl's own resend session records when
+	// the certificate mendelson presented there expires (two days out); a
+	// duplicate refusal means it came that way. Attention then warns about
+	// that partner before deliveries fail on it.
+	if v := r["receiver_certificate_not_after"]; v != nil && v != peer.notAfter || r["held_before_resend"] == true && v != peer.notAfter {
+		t.Fatalf("partner certificate expiry %v (held_before_resend=%v), want %s", v, r["held_before_resend"], peer.notAfter)
+	}
+	if r["receiver_certificate_not_after"] == peer.notAfter {
+		attention, err := consumer.DB.Attention(t.Context(), scope, 7*24*time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		warned := false
+		for _, section := range attention.Sections {
+			for _, item := range section.Items {
+				warned = warned || section.Kind == "partner_certificate_expiry" && item.Label == peer.address && item.Detail == "expires_soon"
+			}
+		}
+		if !warned {
+			t.Fatalf("Attention did not warn about mendelson's certificate: %+v", attention.Sections)
+		}
+	}
+	t.Logf("2 MiB suite 04: proven after %d reconciliation(s), held_before_resend=%v, partner certificate expiry %v", tries, r["held_before_resend"], r["receiver_certificate_not_after"])
 
 	// 3. Suite 06 (SHA-512): the EERP carries the SHA-512 of the octets.
 	second := bytes.Repeat([]byte("DESADV;9001;2026-12-04;PALLET-17;1;PAL\n"), 8000)

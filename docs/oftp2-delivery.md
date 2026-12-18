@@ -246,8 +246,15 @@ required, reviewed part of the receiver contract.
  "eerp_sha256": "<sha256 of the EERP command>",
  "eerp_certificate_sha256": "<pin>", "size_bytes": 2097160,
  "sha256": "<accepted sha256>", "held_before_resend": true,
- "reconciled": true, "business_acceptance": "unknown"}
+ "reconciled": true, "business_acceptance": "unknown",
+ "receiver_certificate_not_after": "2027-03-01T12:00:00Z"}
 ```
+
+`receiver_certificate_not_after` is when the TLS certificate the partner's
+station presented stops being valid, as the session that carried the file
+and brought the EERP back saw it. It feeds the
+[partner certificate warning](receiver-certificates.md#warning-before-a-certificate-expires).
+An EERP read from a response kept from an earlier session has none.
 
 Under the compressed contract the receipt adds `compressed_size_bytes` and
 `compressed_sha256` (the envelope that travelled), and for suites 03/04

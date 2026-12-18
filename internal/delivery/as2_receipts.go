@@ -18,9 +18,19 @@ type AS2ReceiptExport struct {
 	Receipt as2.VerifiedMDN         `json:"receipt"`
 }
 
-// receiverNotAfterShape is the receiver certificate expiry's shape in an
-// AS2 or AS4 receipt: a UTC time to the second.
+// receiverNotAfterShape is the receiver certificate expiry's shape in a
+// receipt: a UTC time to the second.
 var receiverNotAfterShape = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$`)
+
+// receiverNotAfterText is how a receipt records when the receiver's TLS
+// certificate expires: RFC 3339 in UTC to the second, or empty when no
+// certificate was seen.
+func receiverNotAfterText(notAfter time.Time) string {
+	if notAfter.IsZero() {
+		return ""
+	}
+	return notAfter.UTC().Format(time.RFC3339)
+}
 
 func (a *AS2Definition) expectedMDN(pin string) as2.ExpectedMDN {
 	return as2.ExpectedMDN{Schema: 1, OriginalMessageID: a.Message.MessageID, FinalRecipient: a.To,

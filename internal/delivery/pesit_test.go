@@ -98,6 +98,38 @@ func TestPeSITDefinitionFixesItsTransferAndReceipt(t *testing.T) {
 	}
 }
 
+// The expiry of the partner's TLS certificate, as the connection that
+// carried the file saw it, rides in the receipt only when there was one,
+// survives the rebuild the portable receipt compares exactly, and a
+// malformed stored value is refused rather than carried.
+func TestPeSITReceiptCarriesThePartnerCertificateExpiryTheConnectionSaw(t *testing.T) {
+	source := store.File{ID: secure.NewID(), Size: 3 << 20, SHA256: strings.Repeat("e", 64)}
+	spec := &Definition{Schema: 14, Filename: "ledger.bin", Source: source, PeSIT: &PeSITDefinition{PeSITRequest: *pesitRequest()}}
+	mintPeSITIdentity(spec, time.Date(2026, 12, 17, 14, 4, 10, 0, time.UTC))
+	var fields map[string]any
+	if _ = json.Unmarshal(pesitReceipt(spec, pesitOutcome{Records: 769, SyncPoints: 48, ReceiverNotAfter: receiverNotAfterText(time.Time{})}, false), &fields); fields["receiver_certificate_not_after"] != nil {
+		t.Fatal("a receipt without a seen certificate named an expiry:", fields)
+	}
+	notAfter := time.Date(2027, 3, 1, 13, 0, 0, 500, time.FixedZone("CET", 3600))
+	for _, o := range []pesitOutcome{
+		{Records: 769, SyncPoints: 48, ReceiverNotAfter: receiverNotAfterText(notAfter)},
+		{Records: 769, SyncPoints: 48, Resent: true, ResumedAt: 12, ReceiverNotAfter: receiverNotAfterText(notAfter)},
+	} {
+		raw := pesitReceipt(spec, o, o.Resent)
+		fields = nil
+		if _ = json.Unmarshal(raw, &fields); fields["receiver_certificate_not_after"] != "2027-03-01T12:00:00Z" {
+			t.Fatalf("receipt: %s", raw)
+		}
+		outcome, reconciled, err := historicalPeSITOutcome(raw)
+		if err != nil || reconciled != o.Resent || string(pesitReceipt(spec, outcome, reconciled)) != string(raw) {
+			t.Fatalf("receipt does not round trip: %s %v", raw, err)
+		}
+		if _, _, err = historicalPeSITOutcome([]byte(strings.Replace(string(raw), "2027-03-01T12:00:00Z", "2027-03-01T12:00:00.5Z", 1))); err == nil {
+			t.Fatal("a malformed stored expiry was carried")
+		}
+	}
+}
+
 func TestPeSITPasswordReferenceMustHoldOneToEightPrintableCharacters(t *testing.T) {
 	dir := t.TempDir()
 	for value, ok := range map[string]bool{"Pw.4711z\n": true, "a": true, "": false, "TooLong12": false, "with space": false, "tab\there": false} {

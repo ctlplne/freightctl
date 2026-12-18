@@ -148,4 +148,23 @@ func TestOFTP2DefinitionAndReceiptAreExactInTheDatabase(t *testing.T) {
 			t.Error("receipt admitted:", name)
 		}
 	}
+
+	// Migration 162: the receipt may say when the partner's TLS certificate,
+	// as the sending session saw it, expires, as a UTC time to the second.
+	expiry := func(v any) func(map[string]any) {
+		return func(o map[string]any) { o["receiver_certificate_not_after"] = v }
+	}
+	if !receipt(definition(nil), expiry("2027-03-01T12:00:00Z")) ||
+		!receipt(sha512, func(o map[string]any) {
+			o["cipher_suite"], o["file_hash"] = 6, strings.Repeat("5", 128)
+			expiry("2027-03-01T12:00:00Z")(o)
+		}) {
+		t.Fatal("a receipt naming the partner certificate's expiry was refused")
+	}
+	for name, v := range map[string]any{"malformed": "soon", "fractional": "2027-03-01T12:00:00.5Z", "offset": "2027-03-01T13:00:00+01:00",
+		"numeric": 1798804800, "empty": ""} {
+		if receipt(definition(nil), expiry(v)) {
+			t.Error("receipt admitted a certificate expiry:", name)
+		}
+	}
 }

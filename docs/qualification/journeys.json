@@ -226,7 +226,8 @@
         "docs/qualification/evidence/F825-attention-digests.json",
         "docs/qualification/evidence/F827-as2-receiver-certificate.json",
         "docs/qualification/evidence/F829-as4-receiver-certificate.json",
-        "docs/qualification/evidence/F830-jetstream-receiver-certificate.json"
+        "docs/qualification/evidence/F830-jetstream-receiver-certificate.json",
+        "docs/qualification/evidence/F831-oftp2-pesit-receiver-certificate.json"
       ],
       "failures": [],
       "limits": [
@@ -257,7 +258,8 @@
         "F793 extends the receiver-certificate warning to WebDAV, F822 adds accounts the unused-accounts rule stops (accounts_stopping) to Attention and its shipped alerts, and F825 mails an account's Attention list as counts only. Still owed: certificate-expiry warnings for AS2, AS4, OFTP2, PeSIT, JetStream and the object stores, whose receipts PostgreSQL checks key by key.",
         "F827: synchronous AS2 deliveries record the partner endpoint's certificate expiry and Attention warns about it. Still owed: AS4, OFTP2, PeSIT, JetStream and the object stores.",
         "F829: pushed AS4 deliveries record the partner endpoint's certificate expiry, proven against stock Holodeck behind nginx, and Attention warns about it. Still owed: OFTP2, PeSIT, JetStream and the object stores.",
-        "F830: JetStream deliveries record the NATS server's certificate expiry, proven against stock nats-server, and Attention warns about it. Still owed: OFTP2, PeSIT and the object stores."
+        "F830: JetStream deliveries record the NATS server's certificate expiry, proven against stock nats-server, and Attention warns about it. Still owed: OFTP2, PeSIT and the object stores.",
+        "F831: OFTP2 and PeSIT deliveries record the partner station's certificate expiry, proven against stock mendelson and Waarp, and Attention warns about it. Still owed: the object stores."
       ]
     },
     {

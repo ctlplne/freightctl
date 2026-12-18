@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F831",
+  "observed_at": "2026-12-18",
+  "base_candidate": "4ba942d",
+  "qualification_claim": false,
+  "scope": "J06's owed certificate warning for OFTP2 and PeSIT (P-PESIT-SEND, P-OFTP2-SEND, O-MONITOR): a delivery records when the partner station's TLS certificate expires, and Attention and the shipped alerts warn before deliveries fail on it.",
+  "first_failures": [
+    "OFTP2 and PeSIT deliveries both open TLS 1.3 sessions to the partner, but neither recorded the partner certificate's expiry, so a partner station whose certificate was about to lapse gave no warning until sessions failed."
+  ],
+  "contract": "Both workers read the leaf certificate the partner presented right after the verified TLS 1.3 handshake (secure.PeerCertificateNotAfter). A PeSIT delivery records it on the confirmed transfer-end receipt, and so does a reconciliation resend. An OFTP2 delivery records it when the signed EERP is verified in a session freightctl itself opened: the sending session, or the reconciliation session that offered the identical virtual file again. An EERP read from a response kept from an earlier session records none. Migration 162 redefines freightctl_oftp2_receipt (all four contract variants) and freightctl_pesit_receipt to admit receiver_certificate_not_after as a UTC time to the second, and keeps every other rule of migrations 134 and 141. The portable receipt rebuilds the field and still compares exactly, and a malformed stored value is refused. Attention's partner_certificate_expiry section reads OFTP2 and PeSIT destinations too.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL 16; stock Waarp Gateway 0.18.0 as a PeSIT-TLS server (task-owned image, 512 MiB, one CPU, linux/amd64 emulated) with a one-day certificate, and stock mendelson opensource OFTP2 1.1 build 53 (task-owned image) with its own two-day TLS certificate. No inference.",
+    "pesit": "TestPeSITDeliveryStockWaarpConfirmedCountsRefusalAndCutSession: the confirmed receipt records exactly Waarp's certificate end date as OpenSSL reads it. Attention, over a week, lists Waarp as expires_soon, and the cut-session resend's reconciled receipt records it too. Refusal, wrong password and blocked trust behave as before.",
+    "oftp2": "TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession: mendelson handed over the 2 MiB file's signed EERP in the second reconciliation's resend session, after refusing the duplicate (held_before_resend=true). The receipt records mendelson's certificate end date, and Attention lists the partner as expires_soon. Compressed, signed, encrypted, secure-authentication and T/F/V record deliveries all still settle.",
+    "store": "TestOFTP2DefinitionAndReceiptAreExactInTheDatabase admits the field on SHA-256 and SHA-512 receipts, and refuses malformed, fractional, offset, numeric and empty values. TestPeSITReceiptMayRecordThePartnerCertificateExpiry admits exact and resent receipts with and without it, and refuses bad shapes, another field and business acceptance. TestAttentionWarnsOfAnAS2ReceiverCertificate lists five protocols' endpoints soonest first.",
+    "unit": "TestOFTP2ReceiptCarriesThePartnerCertificateExpiryTheSessionSaw covers all four contract variants, which stay inside the 2048-octet record bound with the largest envelope fields. TestPeSITReceiptCarriesThePartnerCertificateExpiryTheConnectionSaw covers first sends and resends. Both round-trip exactly and refuse malformed stored values.",
+    "affected": "Full store (271 s), API (365 s), CLI (311 s), delivery and crypto suites pass on schema 162; the dev database is at 162. 387 frontend tests pass, the bundle verifies, and the in-memory Attention rendering proof passes.",
+    "red": "Without the PeSIT connection's expiry, the Waarp test finds none. Without the OFTP2 resend session's expiry, the mendelson test finds none on a duplicate-refused receipt. With migration 162 checking the keys of the whole receipt, both store tests refuse a receipt carrying it. With Attention not reading OFTP2 and PeSIT destinations, the five-protocol listing fails. All restored.",
+    "log": {
+      "sha256": "714f005d04ffbe3006fa5269cbcfcde6194b5bcdc506e8eac34cc04e04d042ac",
+      "bytes": 2161
+    }
+  },
+  "limits": "The object stores (S3, Azure Blob, Cloud Storage) still record no endpoint certificate expiry. Native Linux CI is owed."
+}

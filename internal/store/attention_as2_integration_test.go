@@ -13,13 +13,13 @@ import (
 
 // TestAttentionWarnsOfAnAS2ReceiverCertificate proves on real PostgreSQL
 // that the partner_certificate_expiry section reads synchronous AS2, pushed
-// AS4 and JetStream receipts as it reads FTPS and WebDAV ones: the newest
+// AS4, JetStream, OFTP2 and PeSIT receipts as it reads FTPS and WebDAV ones: the newest
 // successful delivery to an endpoint records when the endpoint's
 // certificate expires, and a date inside the horizon, or already past, is
 // listed under the endpoint's address. The delivery rows stand in for ones
 // the workers finished (cmd/freightctl TestNativeAS2HTTPDelivery and the
-// stock Holodeck and nats-server tests in internal/api prove the workers
-// record it).
+// stock Holodeck, nats-server, Mendelson and Waarp tests in internal/api
+// prove the workers record it).
 func TestAttentionWarnsOfAnAS2ReceiverCertificate(t *testing.T) {
 	f := newBrowserFixture(t)
 	ctx := f.ctx
@@ -52,7 +52,8 @@ func TestAttentionWarnsOfAnAS2ReceiverCertificate(t *testing.T) {
 		if _, err = row.Exec(ctx, `INSERT INTO delivery_intents(tenant_id,partner_id,delivery_id,actor_id,file_id,definition,definition_hash,state,revision,fence,attempts,next_at,observation,changed_event_id)
 			VALUES($1,$2,$3,$4,gen_random_uuid(),CASE $8::text WHEN 'as2' THEN jsonb_build_object('as2',jsonb_build_object('target',jsonb_build_object('address',$5::text)))
 			ELSE jsonb_build_object($8::text,jsonb_build_object('destination',jsonb_build_object('address',$5::text))) END,repeat('a',64),'succeeded',2,1,1,clock_timestamp(),
-			jsonb_build_object('code',CASE $8::text WHEN 'as2' THEN 'as2_signed_mdn_observed' WHEN 'as4' THEN 'as4_receipt_verified' ELSE 'jetstream_stream_receipt_observed' END,'receiver_certificate_not_after',$6::text),$7)`,
+			jsonb_build_object('code',CASE $8::text WHEN 'as2' THEN 'as2_signed_mdn_observed' WHEN 'as4' THEN 'as4_receipt_verified' WHEN 'oftp2' THEN 'oftp2_eerp_verified'
+			WHEN 'pesit' THEN 'pesit_trans_end_confirmed' ELSE 'jetstream_stream_receipt_observed' END,'receiver_certificate_not_after',$6::text),$7)`,
 			f.scope.Tenant, f.scope.Partner, delivery, actor, address, notAfter.UTC().Format(time.RFC3339), event, protocol); err != nil {
 			t.Fatal(err)
 		}
@@ -64,6 +65,8 @@ func TestAttentionWarnsOfAnAS2ReceiverCertificate(t *testing.T) {
 	seed("as2", "127.0.0.1:4081", time.Now().Add(400*24*time.Hour))
 	seed("as4", "127.0.0.1:4082", time.Now().Add(-time.Hour))
 	seed("jetstream", "127.0.0.1:4222", time.Now().Add(5*24*time.Hour))
+	seed("oftp2", "127.0.0.1:6619", time.Now().Add(-2*time.Hour))
+	seed("pesit", "127.0.0.1:5001", time.Now().Add(6*24*time.Hour))
 	a, err := f.db.Attention(ctx, f.scope, 7*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -74,13 +77,18 @@ func TestAttentionWarnsOfAnAS2ReceiverCertificate(t *testing.T) {
 			section = s
 		}
 	}
-	// Soonest first: the AS4 endpoint whose certificate expired an hour
-	// ago, the AS2 one expiring in two days, then the NATS server expiring
-	// in five.
-	if !section.Visible || len(section.Items) != 3 || section.Items[0].Label != "127.0.0.1:4082" || section.Items[0].Detail != "expired" ||
-		section.Items[1].Label != "127.0.0.1:4080" || section.Items[1].Detail != "expires_soon" ||
-		section.Items[2].Label != "127.0.0.1:4222" || section.Items[2].Detail != "expires_soon" {
-		t.Fatalf("AS2, AS4 and JetStream receiver certificate warnings: %+v", section)
+	// Soonest first: the OFTP2 partner whose certificate expired two hours
+	// ago, the AS4 endpoint an hour ago, the AS2 one expiring in two days,
+	// the NATS server in five and the PeSIT partner in six.
+	want := []struct{ label, detail string }{{"127.0.0.1:6619", "expired"}, {"127.0.0.1:4082", "expired"}, {"127.0.0.1:4080", "expires_soon"},
+		{"127.0.0.1:4222", "expires_soon"}, {"127.0.0.1:5001", "expires_soon"}}
+	if !section.Visible || len(section.Items) != len(want) {
+		t.Fatalf("receiver certificate warnings: %+v", section)
+	}
+	for i, w := range want {
+		if section.Items[i].Label != w.label || section.Items[i].Detail != w.detail {
+			t.Fatalf("receiver certificate warning %d: %+v, want %s %s", i, section.Items[i], w.label, w.detail)
+		}
 	}
 }
 

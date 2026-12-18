@@ -929,7 +929,8 @@
         "docs/qualification/evidence/F766-pesit-serve-reads-stock-waarp.json",
         "docs/qualification/evidence/F770-pesit-acknowledgement-stock-waarp.json",
         "docs/qualification/evidence/F771-pesit-delivery-acknowledgements.json",
-        "docs/qualification/evidence/F775-pesit-acknowledgements-browser.json"
+        "docs/qualification/evidence/F775-pesit-acknowledgements-browser.json",
+        "docs/qualification/evidence/F831-oftp2-pesit-receiver-certificate.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
@@ -2933,7 +2934,8 @@
         "docs/qualification/evidence/F749-oftp2-secure-authentication.json",
         "docs/qualification/evidence/F755-oftp2-send-records.json",
         "docs/qualification/evidence/F758-oftp2-clearing-centre-routing.json",
-        "docs/qualification/evidence/F768-ci-oftp2-as4-peer-runs.json"
+        "docs/qualification/evidence/F768-ci-oftp2-as4-peer-runs.json",
+        "docs/qualification/evidence/F831-oftp2-pesit-receiver-certificate.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison",
@@ -3202,7 +3204,8 @@
         "docs/qualification/evidence/F827-as2-receiver-certificate.json",
         "docs/qualification/evidence/F828-attention-rules-unit-test.json",
         "docs/qualification/evidence/F829-as4-receiver-certificate.json",
-        "docs/qualification/evidence/F830-jetstream-receiver-certificate.json"
+        "docs/qualification/evidence/F830-jetstream-receiver-certificate.json",
+        "docs/qualification/evidence/F831-oftp2-pesit-receiver-certificate.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison"
