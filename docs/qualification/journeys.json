@@ -227,7 +227,8 @@
         "docs/qualification/evidence/F827-as2-receiver-certificate.json",
         "docs/qualification/evidence/F829-as4-receiver-certificate.json",
         "docs/qualification/evidence/F830-jetstream-receiver-certificate.json",
-        "docs/qualification/evidence/F831-oftp2-pesit-receiver-certificate.json"
+        "docs/qualification/evidence/F831-oftp2-pesit-receiver-certificate.json",
+        "docs/qualification/evidence/F832-object-store-receiver-certificate.json"
       ],
       "failures": [],
       "limits": [
@@ -259,7 +260,8 @@
         "F827: synchronous AS2 deliveries record the partner endpoint's certificate expiry and Attention warns about it. Still owed: AS4, OFTP2, PeSIT, JetStream and the object stores.",
         "F829: pushed AS4 deliveries record the partner endpoint's certificate expiry, proven against stock Holodeck behind nginx, and Attention warns about it. Still owed: OFTP2, PeSIT, JetStream and the object stores.",
         "F830: JetStream deliveries record the NATS server's certificate expiry, proven against stock nats-server, and Attention warns about it. Still owed: OFTP2, PeSIT and the object stores.",
-        "F831: OFTP2 and PeSIT deliveries record the partner station's certificate expiry, proven against stock mendelson and Waarp, and Attention warns about it. Still owed: the object stores."
+        "F831: OFTP2 and PeSIT deliveries record the partner station's certificate expiry, proven against stock mendelson and Waarp, and Attention warns about it. Still owed: the object stores.",
+        "F832: S3, Azure Blob and Cloud Storage deliveries record their endpoint's certificate expiry, proven against stock MinIO, Azurite and Google's testbench, and Attention warns about it. Still owed: Microsoft Graph, AS1 and AS3 deliveries, and expiry warnings for freightctl's pinned partner signing and encryption certificates."
       ]
     },
     {

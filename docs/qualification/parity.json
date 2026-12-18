@@ -2413,7 +2413,8 @@
       "state": "implementing",
       "evidence": [
         "docs/qualification/evidence/F700-s3-delivery-minio.json",
-        "docs/qualification/evidence/F823-reserved-reconciliation.json"
+        "docs/qualification/evidence/F823-reserved-reconciliation.json",
+        "docs/qualification/evidence/F832-object-store-receiver-certificate.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Automation installation and exact edition/version for observed comparison",
@@ -2455,7 +2456,8 @@
       "state": "implementing",
       "evidence": [
         "docs/qualification/evidence/F701-azure-blob-delivery-azurite.json",
-        "docs/qualification/evidence/F823-reserved-reconciliation.json"
+        "docs/qualification/evidence/F823-reserved-reconciliation.json",
+        "docs/qualification/evidence/F832-object-store-receiver-certificate.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Automation installation and exact edition/version for observed comparison",
@@ -2497,7 +2499,8 @@
       "state": "implementing",
       "evidence": [
         "docs/qualification/evidence/F702-gcs-delivery-testbench.json",
-        "docs/qualification/evidence/F823-reserved-reconciliation.json"
+        "docs/qualification/evidence/F823-reserved-reconciliation.json",
+        "docs/qualification/evidence/F832-object-store-receiver-certificate.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Automation installation and exact edition/version for observed comparison",
@@ -3205,7 +3208,8 @@
         "docs/qualification/evidence/F828-attention-rules-unit-test.json",
         "docs/qualification/evidence/F829-as4-receiver-certificate.json",
         "docs/qualification/evidence/F830-jetstream-receiver-certificate.json",
-        "docs/qualification/evidence/F831-oftp2-pesit-receiver-certificate.json"
+        "docs/qualification/evidence/F831-oftp2-pesit-receiver-certificate.json",
+        "docs/qualification/evidence/F832-object-store-receiver-certificate.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison"
@@ -3501,7 +3505,8 @@
       "acceptance_journey": "J03",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F700-s3-delivery-minio.json"
+        "docs/qualification/evidence/F700-s3-delivery-minio.json",
+        "docs/qualification/evidence/F832-object-store-receiver-certificate.json"
       ],
       "qualification_blockers": [
         "Authorized SFTPGo installation and exact edition/version for observed comparison"

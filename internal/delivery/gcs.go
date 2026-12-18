@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -53,12 +54,18 @@ func gcsEffect(d *store.Delivery, spec *Definition) *store.OutboundDispatchEffec
 type gcsOutcome struct {
 	Generation string
 	Finalized  bool
+	// NotAfter is when the endpoint certificate the upload saw expires;
+	// zero for a receipt reconciled by reading the object back.
+	NotAfter time.Time
 }
 
 func gcsReceipt(d *store.Delivery, spec *Definition, o gcsOutcome, reconciled bool) json.RawMessage {
 	value := map[string]any{"code": "gcs_object_integrity_observed", "protocol": "gcs", "bucket": spec.GCS.Destination.Bucket, "object": gcsObjectName(d, spec),
 		"generation": o.Generation, "size_bytes": spec.Source.Size, "sha256": spec.Source.SHA256, "chunks": gcsChunks(spec.Source.Size),
 		"finalize_acknowledged": o.Finalized && !reconciled, "readback_matched": true, "reconciled": reconciled, "business_acceptance": "unknown"}
+	if notAfter := receiverNotAfterText(o.NotAfter); notAfter != "" {
+		value["receiver_certificate_not_after"] = notAfter
+	}
 	result, _ := json.Marshal(value)
 	return result
 }
@@ -68,11 +75,16 @@ func historicalGCSOutcome(raw json.RawMessage) (gcsOutcome, bool, error) {
 		Generation *string `json:"generation"`
 		Finalized  *bool   `json:"finalize_acknowledged"`
 		Reconcile  *bool   `json:"reconciled"`
+		NotAfter   *string `json:"receiver_certificate_not_after"`
 	}
 	if json.Unmarshal(raw, &h) != nil || h.Generation == nil || h.Finalized == nil || h.Reconcile == nil {
 		return gcsOutcome{}, false, store.ErrState
 	}
-	return gcsOutcome{Generation: *h.Generation, Finalized: *h.Finalized}, *h.Reconcile, nil
+	notAfter, ok := historicalReceiverNotAfter(h.NotAfter)
+	if !ok {
+		return gcsOutcome{}, false, store.ErrState
+	}
+	return gcsOutcome{Generation: *h.Generation, Finalized: *h.Finalized, NotAfter: notAfter}, *h.Reconcile, nil
 }
 
 func gcsClient(ctx context.Context, d *store.Delivery, spec *Definition, source *os.File, check func() error) (*secure.GCSDeliveryClient, error) {
@@ -147,7 +159,7 @@ func (s *Service) workGCS(ctx context.Context, scope store.Scope, d *store.Deliv
 	if err != nil {
 		return ambiguous("gcs_readback_uncertain")
 	}
-	return s.transition(ctx, scope, id, owner, fence, "succeeded", gcsReceipt(d, spec, gcsOutcome{Generation: read.Generation, Finalized: true}, false))
+	return s.transition(ctx, scope, id, owner, fence, "succeeded", gcsReceipt(d, spec, gcsOutcome{Generation: read.Generation, Finalized: true, NotAfter: client.PeerCertificateNotAfter()}, false))
 }
 
 // observeGCS performs only GETs of the exact object. No upload or

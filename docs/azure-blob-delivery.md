@@ -152,8 +152,15 @@ checks as step 6. No staging or commit can be reached from it.
  "blob": "acme/invoices/<id>-invoices.csv", "etag": "\"0x8DD...\"",
  "version_id": "", "size_bytes": 20971520, "sha256": "<accepted sha256>",
  "blocks": 3, "commit_acknowledged": true, "readback_matched": true,
- "reconciled": false, "business_acceptance": "unknown"}
+ "reconciled": false, "business_acceptance": "unknown",
+ "receiver_certificate_not_after": "2027-03-01T12:00:00Z"}
 ```
+
+`receiver_certificate_not_after` is when the TLS certificate the endpoint
+presented to the upload stops being valid, a UTC time to the second. It
+feeds the
+[partner certificate warning](receiver-certificates.md#warning-before-a-certificate-expires).
+A receipt reconciled by reading the object back has none.
 
 The receipt means the service stored exactly these bytes at this name. It
 does not mean anyone processed them or the business accepted them.

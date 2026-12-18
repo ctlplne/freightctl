@@ -157,6 +157,7 @@ type GCSObject struct {
 // no arbitrary method, object, bucket, delete or overwrite capability: the
 // upload is conditional on the name having no live object.
 type GCSDeliveryClient struct {
+	peerCertificateExpiry
 	ctx       context.Context
 	cancel    context.CancelFunc
 	transport *http.Transport
@@ -289,6 +290,9 @@ func (c *GCSDeliveryClient) do(ctx context.Context, method, target string, body 
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.Header.Set("Accept-Encoding", "identity")
 	response, err := c.client.Do(request)
+	if err == nil {
+		c.observe(response.TLS)
+	}
 	if err != nil {
 		stop()
 		cancel()

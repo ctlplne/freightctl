@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F832",
+  "observed_at": "2026-12-19",
+  "base_candidate": "01fa5ca",
+  "qualification_claim": false,
+  "scope": "J06's last owed protocol group for the certificate warning, the object stores (C-S3, C-S3-COMPAT, C-AZURE, C-GCS, O-MONITOR): an S3, Azure Blob or Cloud Storage delivery records when its pinned endpoint's TLS certificate expires, and Attention and the shipped alerts warn before uploads fail on it.",
+  "first_failures": [
+    "Object store deliveries pin their endpoint's CA, as self-hosted and private stores need, but recorded nothing about the endpoint certificate's expiry. An endpoint whose certificate was about to lapse gave no warning until uploads failed.",
+    "The first full API suite on schema 163 failed TestDAVCalendarWaitsForDueReadyManifestThenCollects, a WebDAV scheduled-collection test this change does not touch, with 'bounded HTTPS request failed' and a TLS handshake error. It took 24.85 s against 10 to 11 s in three passing runs alone, while other projects' tests were also loading the machine. The test client allows 10 seconds, so the likeliest cause is a load timeout that cut a connection mid-handshake. The cause is not confirmed, and the failure stays visible here and in R008."
+  ],
+  "contract": "Each object store client remembers the expiry of the leaf certificate on its newest verified TLS response, stored atomically because multipart and resumable uploads may run requests at the same time. A successful upload records it in its receipt as receiver_certificate_not_after (RFC 3339, UTC, whole seconds). A receipt reconciled by reading the object back, including the reserved-name reconciliation of migrations 156 and 157, records none. Migration 163 redefines freightctl_s3_receipt, freightctl_azure_blob_receipt and freightctl_gcs_receipt to admit that one optional key in that exact shape, and keeps every other rule of migrations 097, 098 and 099. The portable receipt rebuilds the field and still compares exactly, and a malformed stored value is refused. Attention's partner_certificate_expiry section reads S3, Azure Blob and Cloud Storage destinations, and the browser describes the section as covering deliveries over TLS.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL 16; stock MinIO and mc (Homebrew), stock Azurite (task-owned tool cache), and Google's storage testbench (task-owned tool cache). Each runs behind a task-owned OpenSSL CA with a two-day server certificate. No inference.",
+    "stock": "In each of TestS3DeliveryStockMinIOPrefixPolicyMultipartResumeAndLostCompletion, TestAzureBlobDeliveryStockAzuriteBlocksConditionalCommitAndLostAnswer and TestGCSDeliveryStockTestbenchResumableConditionalFinalizeAndLostAnswer, the first upload's receipt records exactly the end date OpenSSL reads from the endpoint's certificate. Attention, over a week, lists the endpoint as expires_soon. Multipart resume, conditional commit, lost answers and reconciliation behave as before.",
+    "store": "TestObjectStoreReceiptsMayRecordTheEndpointCertificateExpiry admits exact receipts for all three with and without the field. It refuses malformed, fractional, offset and numeric values, another field, and business acceptance. TestAttentionWarnsOfAnAS2ReceiverCertificate lists eight protocols' endpoints soonest first, and leaves out one a year away.",
+    "unit": "TestObjectStoreReceiptsCarryTheEndpointCertificateExpiryTheUploadSaw: the field appears only when a certificate was seen, normalized to UTC whole seconds, and survives the portable receipt's rebuild for all three stores. Malformed stored values are refused.",
+    "affected": "Full store (297 s), CLI (323 s), delivery and crypto suites pass on schema 163; the dev database is at 163. The API suite passes except the one load-sensitive WebDAV calendar test above, which passes three of three alone. 387 frontend tests pass, the bundle verifies, and the in-memory Attention rendering proof passes.",
+    "red": "Without the S3 upload recording the expiry, the MinIO test finds none. Without the Cloud Storage client observing TLS responses, the testbench test finds none. With migration 163 checking the keys of the whole receipt, a receipt carrying it is refused. With Attention not reading object store destinations, the listing fails. All restored.",
+    "log": {
+      "sha256": "d1efbbdcf7663c4d0ab424953b172c9062fe701a6c24998b23fe6e95bac2e0b9",
+      "bytes": 2395
+    }
+  },
+  "limits": "Microsoft Graph, AS1 and AS3 deliveries still record no certificate expiry, and neither do freightctl's own pinned partner certificates (AS2/AS4 signing and encryption). The WebDAV calendar test's intermittent failure under load is not diagnosed. Native Linux CI is owed."
+}

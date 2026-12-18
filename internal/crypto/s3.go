@@ -184,6 +184,7 @@ type S3Object struct {
 // completion is conditional on the key being absent, and the only removal it
 // can perform is aborting an unfinished upload of its own key.
 type S3DeliveryClient struct {
+	peerCertificateExpiry
 	ctx       context.Context
 	cancel    context.CancelFunc
 	transport *http.Transport
@@ -299,6 +300,9 @@ func (c *S3DeliveryClient) do(ctx context.Context, method string, object bool, q
 	request.Header.Set("Authorization", S3Signature(method, path, query, headers, c.dest.AccessKeyID, c.secret.Bytes, c.dest.Region, now))
 	request.Header.Set("Accept-Encoding", "identity")
 	response, err := c.client.Do(request)
+	if err == nil {
+		c.observe(response.TLS)
+	}
 	if err != nil {
 		stop()
 		cancel()

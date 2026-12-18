@@ -27,8 +27,9 @@ reviewed destination version.
 
 ## Warning before a certificate expires
 
-- **Partners over FTPS, WebDAV, AS2, AS4, OFTP2, PeSIT and JetStream.**
-  Each successful FTPS, WebDAV, PeSIT or JetStream delivery, each OFTP2
+- **Partners over FTPS, WebDAV, AS2, AS4, OFTP2, PeSIT, JetStream and
+  object stores.** Each successful FTPS, WebDAV, PeSIT, JetStream, S3, Azure
+  Blob or Cloud Storage delivery, each OFTP2
   delivery whose signed EERP comes back in a session of freightctl's own,
   and each AS2 or pushed AS4 delivery whose signed receipt comes back on the
   POST's own reply (synchronous MDN or receipt), records when the receiver's
@@ -37,7 +38,7 @@ reviewed destination version.
   showed the certificate. Neither does an AS4 message the partner pulls, a
   delivery that reconciliation settled by reading the receiver's copy rather
   than sending again, or an OFTP2 EERP read from a response kept from an
-  earlier session. The
+  earlier session. Microsoft Graph, AS1 and AS3 deliveries record none yet. The
   Attention list's `partner_certificate_expiry` section shows, for each
   receiver address, the certificate from your newest successful delivery that
   expires inside the horizon or already has. The shipped Prometheus rules

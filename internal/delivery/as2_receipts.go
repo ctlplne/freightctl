@@ -22,6 +22,20 @@ type AS2ReceiptExport struct {
 // receipt: a UTC time to the second.
 var receiverNotAfterShape = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$`)
 
+// historicalReceiverNotAfter reads a stored receipt's certificate expiry
+// back: absent is zero, and anything but a UTC time to the second is
+// refused rather than carried.
+func historicalReceiverNotAfter(v *string) (time.Time, bool) {
+	if v == nil {
+		return time.Time{}, true
+	}
+	if !receiverNotAfterShape.MatchString(*v) {
+		return time.Time{}, false
+	}
+	t, err := time.Parse(time.RFC3339, *v)
+	return t, err == nil
+}
+
 // receiverNotAfterText is how a receipt records when the receiver's TLS
 // certificate expires: RFC 3339 in UTC to the second, or empty when no
 // certificate was seen.

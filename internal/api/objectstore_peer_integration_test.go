@@ -7,11 +7,47 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ctlplne/freightctl/internal/store"
 )
+
+// certificateNotAfter reads when the PEM certificate at path expires, as
+// stock OpenSSL prints it, in the RFC 3339 UTC form a receipt records.
+func certificateNotAfter(t *testing.T, path string) string {
+	t.Helper()
+	enddate, err := exec.Command("openssl", "x509", "-in", path, "-noout", "-enddate").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	notAfter, err := time.Parse("Jan _2 15:04:05 2006 MST", strings.TrimSpace(strings.TrimPrefix(string(enddate), "notAfter=")))
+	if err != nil {
+		t.Fatalf("certificate end date %q: %v", enddate, err)
+	}
+	return notAfter.UTC().Format(time.RFC3339)
+}
+
+// attentionWarnsOfCertificate reports whether the caller's Attention list,
+// over a week, names address as a receiver whose certificate expires soon.
+func attentionWarnsOfCertificate(t *testing.T, db *store.Store, scope store.Scope, address string) bool {
+	t.Helper()
+	attention, err := db.Attention(t.Context(), scope, 7*24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, section := range attention.Sections {
+		for _, item := range section.Items {
+			if section.Kind == "partner_certificate_expiry" && item.Label == address && item.Detail == "expires_soon" {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 // Helpers shared by the object-storage journeys (stock MinIO, stock Azurite
 // and Google's storage testbench): a task-owned OpenSSL CA and a TCP fault

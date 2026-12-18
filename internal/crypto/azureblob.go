@@ -118,6 +118,7 @@ type AzureObject struct {
 // the commit is conditional on the name being absent, and nothing here can
 // remove a blob.
 type AzureBlobDeliveryClient struct {
+	peerCertificateExpiry
 	ctx       context.Context
 	cancel    context.CancelFunc
 	transport *http.Transport
@@ -238,6 +239,9 @@ func (c *AzureBlobDeliveryClient) do(ctx context.Context, method string, query u
 	request.Header.Set("x-ms-date", time.Now().UTC().Format(http.TimeFormat))
 	request.Header.Set("Accept-Encoding", "identity")
 	response, err := c.client.Do(request)
+	if err == nil {
+		c.observe(response.TLS)
+	}
 	if err != nil {
 		stop()
 		cancel()

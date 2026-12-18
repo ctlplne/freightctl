@@ -342,6 +342,15 @@ func TestGCSDeliveryStockTestbenchResumableConditionalFinalizeAndLostAnswer(t *t
 	if r["object"] != name1 || r["bucket"] != "partner-inbound" || r["chunks"] != float64(1) || r["finalize_acknowledged"] != true || r["reconciled"] != false || r["business_acceptance"] != "unknown" {
 		t.Fatalf("receipt: %s", worked.Observation)
 	}
+	// The receipt records when the certificate the endpoint presented to the
+	// upload expires (two days out), and Attention warns about that endpoint
+	// before uploads fail on it.
+	if want := certificateNotAfter(t, filepath.Join(peer.dir, "tls", "server.pem")); r["receiver_certificate_not_after"] != want {
+		t.Fatalf("endpoint certificate expiry %v, want %s", r["receiver_certificate_not_after"], want)
+	}
+	if !attentionWarnsOfCertificate(t, consumer.DB, scope, peer.address) {
+		t.Fatal("Attention did not warn about the endpoint's certificate")
+	}
 	data, stat := peer.object(t, name1)
 	if !stat.Exists || !bytes.Equal(data, first) || stat.Metadata["freightctl_delivery"] != d1.ID || stat.Metadata["freightctl_sha256"] != secure.Digest(first) || r["generation"] != stat.Generation {
 		t.Fatalf("operator view differs: %+v receipt generation %v", stat, r["generation"])

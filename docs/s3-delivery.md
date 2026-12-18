@@ -128,8 +128,15 @@ checks as step 6. No upload, completion or abort can be reached from it.
  "etag": "\"<etag>-3\"", "version_id": "", "size_bytes": 20971520,
  "sha256": "<accepted sha256>", "parts": 3, "parts_reused": 1,
  "complete_acknowledged": true, "readback_matched": true,
- "reconciled": false, "business_acceptance": "unknown"}
+ "reconciled": false, "business_acceptance": "unknown",
+ "receiver_certificate_not_after": "2027-03-01T12:00:00Z"}
 ```
+
+`receiver_certificate_not_after` is when the TLS certificate the endpoint
+presented to the upload stops being valid, a UTC time to the second. It
+feeds the
+[partner certificate warning](receiver-certificates.md#warning-before-a-certificate-expires).
+A receipt reconciled by reading the object back has none.
 
 The receipt means the service stored exactly these bytes at this key. It does
 not mean anyone processed them or the business accepted them. PostgreSQL

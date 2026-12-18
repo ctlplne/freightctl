@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -53,12 +54,18 @@ type azureBlobOutcome struct {
 	ETag      string
 	VersionID string
 	Committed bool
+	// NotAfter is when the endpoint certificate the upload saw expires;
+	// zero for a receipt reconciled by reading the blob back.
+	NotAfter time.Time
 }
 
 func azureBlobReceipt(d *store.Delivery, spec *Definition, o azureBlobOutcome, reconciled bool) json.RawMessage {
 	value := map[string]any{"code": "azure_blob_integrity_observed", "protocol": "azure-blob", "account": spec.AzureBlob.Destination.Account, "container": spec.AzureBlob.Destination.Container,
 		"blob": azureBlobName(d, spec), "etag": o.ETag, "version_id": o.VersionID, "size_bytes": spec.Source.Size, "sha256": spec.Source.SHA256, "blocks": azureBlocks(spec.Source.Size),
 		"commit_acknowledged": o.Committed && !reconciled, "readback_matched": true, "reconciled": reconciled, "business_acceptance": "unknown"}
+	if notAfter := receiverNotAfterText(o.NotAfter); notAfter != "" {
+		value["receiver_certificate_not_after"] = notAfter
+	}
 	result, _ := json.Marshal(value)
 	return result
 }
@@ -69,11 +76,16 @@ func historicalAzureBlobOutcome(raw json.RawMessage) (azureBlobOutcome, bool, er
 		VersionID *string `json:"version_id"`
 		Committed *bool   `json:"commit_acknowledged"`
 		Reconcile *bool   `json:"reconciled"`
+		NotAfter  *string `json:"receiver_certificate_not_after"`
 	}
 	if json.Unmarshal(raw, &h) != nil || h.ETag == nil || h.VersionID == nil || h.Committed == nil || h.Reconcile == nil {
 		return azureBlobOutcome{}, false, store.ErrState
 	}
-	return azureBlobOutcome{ETag: *h.ETag, VersionID: *h.VersionID, Committed: *h.Committed}, *h.Reconcile, nil
+	notAfter, ok := historicalReceiverNotAfter(h.NotAfter)
+	if !ok {
+		return azureBlobOutcome{}, false, store.ErrState
+	}
+	return azureBlobOutcome{ETag: *h.ETag, VersionID: *h.VersionID, Committed: *h.Committed, NotAfter: notAfter}, *h.Reconcile, nil
 }
 
 func azureBlobClient(ctx context.Context, d *store.Delivery, spec *Definition, check func() error) (*secure.AzureBlobDeliveryClient, error) {
@@ -148,7 +160,7 @@ func (s *Service) workAzureBlob(ctx context.Context, scope store.Scope, d *store
 	if err != nil || object.ETag != etag {
 		return ambiguous("azure_readback_uncertain")
 	}
-	return s.transition(ctx, scope, id, owner, fence, "succeeded", azureBlobReceipt(d, spec, azureBlobOutcome{ETag: object.ETag, VersionID: object.VersionID, Committed: true}, false))
+	return s.transition(ctx, scope, id, owner, fence, "succeeded", azureBlobReceipt(d, spec, azureBlobOutcome{ETag: object.ETag, VersionID: object.VersionID, Committed: true, NotAfter: client.PeerCertificateNotAfter()}, false))
 }
 
 // observeAzureBlob performs only HEAD and GET of the exact blob. No staging

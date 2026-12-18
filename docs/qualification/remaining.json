@@ -1427,7 +1427,8 @@
         "docs/qualification/evidence/F827-as2-receiver-certificate.json",
         "docs/qualification/evidence/F829-as4-receiver-certificate.json",
         "docs/qualification/evidence/F830-jetstream-receiver-certificate.json",
-        "docs/qualification/evidence/F831-oftp2-pesit-receiver-certificate.json"
+        "docs/qualification/evidence/F831-oftp2-pesit-receiver-certificate.json",
+        "docs/qualification/evidence/F832-object-store-receiver-certificate.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1703,7 +1704,8 @@
         "F827 (migration 159): synchronous AS2 receipts record the receiver's TLS certificate expiry, and Attention's partner_certificate_expiry and its shipped alerts cover AS2 targets. Owed: the other TLS protocols.",
         "F829 (migration 160): pushed AS4 receipts record the receiver's TLS certificate expiry, and Attention's partner_certificate_expiry and its shipped alerts cover AS4 destinations. Owed: OFTP2, PeSIT, JetStream and the object stores.",
         "F830 (migration 161): JetStream stream receipts record the NATS server's TLS certificate expiry, and Attention's partner_certificate_expiry and its shipped alerts cover JetStream destinations. Owed: OFTP2, PeSIT and the object stores.",
-        "F831 (migration 162): OFTP2 EERP receipts from freightctl's own sessions and PeSIT transfer-end receipts record the partner's TLS certificate expiry, and Attention's partner_certificate_expiry and its shipped alerts cover both. Owed: the object stores."
+        "F831 (migration 162): OFTP2 EERP receipts from freightctl's own sessions and PeSIT transfer-end receipts record the partner's TLS certificate expiry, and Attention's partner_certificate_expiry and its shipped alerts cover both. Owed: the object stores.",
+        "F832 (migration 163): S3, Azure Blob and Cloud Storage receipts record the pinned endpoint's TLS certificate expiry, and Attention's partner_certificate_expiry and its shipped alerts cover them. Owed: Microsoft Graph, AS1 and AS3, pinned partner signing and encryption certificates, and a diagnosis of TestDAVCalendarWaitsForDueReadyManifestThenCollects failing once under full-suite load ('bounded HTTPS request failed')."
       ],
       "current_item": {
         "id": "F425",

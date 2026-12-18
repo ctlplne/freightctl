@@ -351,6 +351,15 @@ func TestS3DeliveryStockMinIOPrefixPolicyMultipartResumeAndLostCompletion(t *tes
 	if r["key"] != key1 || r["parts"] != float64(1) || r["parts_reused"] != float64(0) || r["complete_acknowledged"] != true || r["reconciled"] != false || r["business_acceptance"] != "unknown" {
 		t.Fatalf("receipt: %s", worked.Observation)
 	}
+	// The receipt records when the certificate the endpoint presented to the
+	// upload expires (two days out), and Attention warns about that endpoint
+	// before uploads fail on it.
+	if want := certificateNotAfter(t, filepath.Join(peer.dir, "tls", "server.pem")); r["receiver_certificate_not_after"] != want {
+		t.Fatalf("endpoint certificate expiry %v, want %s", r["receiver_certificate_not_after"], want)
+	}
+	if !attentionWarnsOfCertificate(t, consumer.DB, scope, peer.address) {
+		t.Fatal("Attention did not warn about the endpoint's certificate")
+	}
 	data, metadata, ok := peer.object(t, key1)
 	if !ok || !bytes.Equal(data, first) || metadata["x-amz-meta-freightctl-delivery"] != d1.ID || metadata["x-amz-meta-freightctl-sha256"] != secure.Digest(first) {
 		t.Fatalf("operator view differs: ok=%v metadata=%v", ok, metadata)

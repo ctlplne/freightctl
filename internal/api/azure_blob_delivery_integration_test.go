@@ -349,6 +349,15 @@ func TestAzureBlobDeliveryStockAzuriteBlocksConditionalCommitAndLostAnswer(t *te
 	if r["blob"] != name1 || r["account"] != azureAccount || r["container"] != "partner-inbound" || r["blocks"] != float64(1) || r["commit_acknowledged"] != true || r["reconciled"] != false || r["business_acceptance"] != "unknown" {
 		t.Fatalf("receipt: %s", worked.Observation)
 	}
+	// The receipt records when the certificate the endpoint presented to the
+	// upload expires (two days out), and Attention warns about that endpoint
+	// before uploads fail on it.
+	if want := certificateNotAfter(t, filepath.Join(peer.dir, "tls", "server.pem")); r["receiver_certificate_not_after"] != want {
+		t.Fatalf("endpoint certificate expiry %v, want %s", r["receiver_certificate_not_after"], want)
+	}
+	if !attentionWarnsOfCertificate(t, consumer.DB, scope, peer.address) {
+		t.Fatal("Attention did not warn about the endpoint's certificate")
+	}
 	data, stat := peer.blob(t, name1)
 	if !stat.Exists || !bytes.Equal(data, first) || stat.BlobType != "BlockBlob" || stat.Metadata["freightctl_delivery"] != d1.ID || stat.Metadata["freightctl_sha256"] != secure.Digest(first) || r["etag"] != stat.ETag {
 		t.Fatalf("operator view differs: %+v receipt etag %v", stat, r["etag"])

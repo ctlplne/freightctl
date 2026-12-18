@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -57,12 +58,18 @@ type s3Outcome struct {
 	VersionID string
 	Reused    int64
 	Completed bool
+	// NotAfter is when the endpoint certificate the upload saw expires;
+	// zero for a receipt reconciled by reading the object back.
+	NotAfter time.Time
 }
 
 func s3Receipt(d *store.Delivery, spec *Definition, o s3Outcome, reconciled bool) json.RawMessage {
 	value := map[string]any{"code": "s3_object_integrity_observed", "protocol": "s3", "bucket": spec.S3.Destination.Bucket, "key": s3Key(d, spec), "etag": o.ETag, "version_id": o.VersionID,
 		"size_bytes": spec.Source.Size, "sha256": spec.Source.SHA256, "parts": s3Parts(spec.Source.Size), "parts_reused": o.Reused, "complete_acknowledged": o.Completed && !reconciled,
 		"readback_matched": true, "reconciled": reconciled, "business_acceptance": "unknown"}
+	if notAfter := receiverNotAfterText(o.NotAfter); notAfter != "" {
+		value["receiver_certificate_not_after"] = notAfter
+	}
 	result, _ := json.Marshal(value)
 	return result
 }
@@ -74,11 +81,16 @@ func historicalS3Outcome(raw json.RawMessage) (s3Outcome, bool, error) {
 		Reused    *int64  `json:"parts_reused"`
 		Completed *bool   `json:"complete_acknowledged"`
 		Reconcile *bool   `json:"reconciled"`
+		NotAfter  *string `json:"receiver_certificate_not_after"`
 	}
 	if json.Unmarshal(raw, &h) != nil || h.ETag == nil || h.VersionID == nil || h.Reused == nil || h.Completed == nil || h.Reconcile == nil {
 		return s3Outcome{}, false, store.ErrState
 	}
-	return s3Outcome{ETag: *h.ETag, VersionID: *h.VersionID, Reused: *h.Reused, Completed: *h.Completed}, *h.Reconcile, nil
+	notAfter, ok := historicalReceiverNotAfter(h.NotAfter)
+	if !ok {
+		return s3Outcome{}, false, store.ErrState
+	}
+	return s3Outcome{ETag: *h.ETag, VersionID: *h.VersionID, Reused: *h.Reused, Completed: *h.Completed, NotAfter: notAfter}, *h.Reconcile, nil
 }
 
 func s3Client(ctx context.Context, d *store.Delivery, spec *Definition, check func() error) (*secure.S3DeliveryClient, error) {
@@ -149,7 +161,7 @@ func (s *Service) workS3(ctx context.Context, scope store.Scope, d *store.Delive
 	if err != nil || object.ETag != etag {
 		return ambiguous("s3_readback_uncertain")
 	}
-	return s.transition(ctx, scope, id, owner, fence, "succeeded", s3Receipt(d, spec, s3Outcome{ETag: object.ETag, VersionID: object.VersionID, Reused: int64(upload.Reused), Completed: true}, false))
+	return s.transition(ctx, scope, id, owner, fence, "succeeded", s3Receipt(d, spec, s3Outcome{ETag: object.ETag, VersionID: object.VersionID, Reused: int64(upload.Reused), Completed: true, NotAfter: client.PeerCertificateNotAfter()}, false))
 }
 
 // observeS3 performs only HEAD and GET of the exact key. No upload,
