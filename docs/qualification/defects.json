@@ -3098,6 +3098,21 @@
         "docs/qualification/evidence/F823-reserved-reconciliation.json",
         "docs/qualification/evidence/F824-reserved-drive-reconciliation.json"
       ]
+    },
+    {
+      "id": "D191",
+      "severity": "Qualification integrity: the stock observability proof would fail on correct alert rules",
+      "state": "fixed locally; CI stock observability replay owed",
+      "observed_on": "2026-12-18",
+      "candidate": "87aa1a5",
+      "journey": "TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint (GOAL observability: stock Prometheus, Alertmanager and Grafana)",
+      "title": "The stock Prometheus test still expected twelve attention rules and seven sections",
+      "first_failure": "Read against the shipped files, the test required promtool to report 'SUCCESS: 12 rules found' and Prometheus to see seven visible Attention sections. The file holds sixteen rules, and the administrator's scrape sees ten sections. Pinned promtool 3.16.0 reports 16, so the CI job would fail before reaching its scrape and paging checks.",
+      "cause": "Three changes added Attention sections or alerts (partner certificates in 89a8cdbb, sign-up requests in 06fba29b, stopping accounts in a809b589), and each updated the API and store tests but not this peer test. It runs only in the CI observability job, because it needs Linux host networking, so local suites never ran it.",
+      "resolution": "The peer test expects sixteen rules and ten sections, and runs a new promtool unit test of every attention alert. A plain Go test that runs everywhere fails if any alert lacks a firing and a quiet case, so a new alert cannot slip past without a test.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F828-attention-rules-unit-test.json"
+      ]
     }
   ]
 }

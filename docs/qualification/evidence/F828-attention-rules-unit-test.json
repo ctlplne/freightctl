@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F828",
+  "observed_at": "2026-12-18",
+  "base_candidate": "87aa1a5",
+  "qualification_claim": false,
+  "scope": "The shipped attention alerts (O-MONITOR, R009): stock promtool unit tests for every rule, and the stock Prometheus peer test brought back in step with the sixteen rules and ten Attention sections.",
+  "first_failures": [
+    "Reading TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint against the rules showed it still required 'SUCCESS: 12 rules found' and seven visible Attention sections. 89a8cdbb, 06fba29b and a809b589 had raised these to sixteen rules and ten sections, so the CI stock observability job would fail on correct rules (D191).",
+    "Only the canary rules had promtool unit tests. Nothing proved an attention alert fires on the state words the database emits, or waits for its for: before firing."
+  ],
+  "contract": "deploy/prometheus/freightctl-attention.rules.test.yml is the attention rules' promtool unit test. It loads exactly the shipped rule file. Synthetic freightctl_attention_items, freightctl_attention_section_items and freightctl_attention_visible series go in, using the kind and state words the database emits. Each of the 16 alerts must stay quiet one minute before its for: has passed and fire one minute after, with exactly its labels (job, instance, severity, and kind for the hidden-section alert) and its rule's wording with the summed count filled in. A quiet partner fires nothing, a section the scrape credential cannot read warns after fifteen minutes, and trouble that clears before its for: never fires. TestAttentionAlertRulesHaveUnitTests (plain go test, no services) fails if an alert lacks a firing or quiet case, if the unit test loads other rules, or if an expected annotation drifts from the rule's own wording. The stock Prometheus peer test now expects sixteen attention rules and ten visible sections for the administrator's scrape, copies the attention rules and their unit test under their shipped names, and runs promtool test rules on it beside the canary's.",
+  "focused_green": {
+    "environment": "Shared development Mac; digest-pinned stock promtool 3.16.0 (the CI image) in a read-only container with 512 MiB and one CPU. No inference.",
+    "promtool": "check rules finds 16, 9 and 5 rules in the attention, freightctl and canary files. test rules passes the canary's 5 tests and the attention file's 4 tests with 58 alert checks.",
+    "go": "TestAttentionAlertRulesHaveUnitTests passes.",
+    "red": "A stopping-soon rule reading a state word the database never emits fails the promtool unit test at 1h11m, and so does FreightctlAccountsStopped with its for: shortened to 30m, at 1h9m. A drifted summary and a missing firing case each fail the Go check. All restored.",
+    "log": {
+      "sha256": "97300a0e03bf969025545c3aaba436695e054a6b173dec7a752df18f02c1e404",
+      "bytes": 1357
+    }
+  },
+  "limits": "The stock peer test itself (Prometheus scraping freightctl, Alertmanager paging, Grafana queries) uses Linux host networking, which Docker Desktop on this Mac does not give it. Locally it stops at Alertmanager readiness before reaching these checks, so the full run with the corrected counts is owed on the CI observability job. The unit test proves rule logic on synthetic series. That the database emits these words is proven separately, by the API test's check of the shipped rules against an actual scrape."
+}

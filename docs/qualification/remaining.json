@@ -1821,7 +1821,8 @@
         "docs/qualification/evidence/F819-account-inactivity.json",
         "docs/qualification/evidence/F821-stop-dates.json",
         "docs/qualification/evidence/F822-attention-stopping.json",
-        "docs/qualification/evidence/F825-attention-digests.json"
+        "docs/qualification/evidence/F825-attention-digests.json",
+        "docs/qualification/evidence/F828-attention-rules-unit-test.json"
       ],
       "remaining_details": [
         "O-NETWORK links existing evidence as implementing: the onboarding connectivity test (F022) contacts only an explicitly registered SFTP receiver under a durable intent, checks pinned host identity, key, negotiation and each directory component without listing, writing or scanning, and gives an actionable failure; the transfer canary (F661) proves the real HTTPS listener can complete a verified round trip, with alert rules. Owed: periodic monitoring of each partner endpoint (not only one-off onboarding tests), FTPS/HTTPS/AS2 endpoint tests, alerts on partner reachability, and a licensed Cerberus comparison.",
@@ -1907,7 +1908,8 @@
         "F819 (migration 155): a partner inactivity rule stops accounts unused for 7 to 3650 days at sign-in by token, browser session and SSH key; managers are exempt; last-use stamps renew at most hourly; reactivation is an audited manager action; HTTPS, CLI and browser surfaces. Owed: a warning before an account is stopped, per-group rules, native Linux/Windows runs.",
         "F821: each account reads when the unused-accounts rule stops it (stops_at), and the rule counts accounts stopping within 7 days; the Accounts tab shows both. Owed: a mailed warning before an account is stopped.",
         "F822: Attention lists accounts the unused-accounts rule stopped or stops inside the horizon (accounts_stopping, managers only), with Prometheus counters and two shipped alerts. Owed: mail to the account or its manager.",
-        "F825: managers' attention digests mail the count of accounts the unused-accounts rule stops or has stopped, as counts only. Owed: mailing the account itself before it is stopped."
+        "F825: managers' attention digests mail the count of accounts the unused-accounts rule stops or has stopped, as counts only. Owed: mailing the account itself before it is stopped.",
+        "F828/D191: every shipped attention alert has a stock promtool unit test (fires after its for:, not before, with its exact wording), and the stock Prometheus peer test expects sixteen rules and ten sections again. Owed: the CI observability replay, since the peer test needs Linux host networking."
       ]
     },
     {

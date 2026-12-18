@@ -62,9 +62,10 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 		t.Fatal(err)
 	}
 	write("attention.rules.yml", attentionRules)
-	// The transfer canary's rules are proven by promtool's own rule unit
-	// tests: synthetic series in, exactly the expected alerts out.
-	for _, name := range []string{"freightctl-canary.rules.yml", "freightctl-canary.rules.test.yml"} {
+	// The transfer canary's and the attention list's rules are proven by
+	// promtool's own rule unit tests: synthetic series in, exactly the
+	// expected alerts out.
+	for _, name := range []string{"freightctl-canary.rules.yml", "freightctl-canary.rules.test.yml", "freightctl-attention.rules.yml", "freightctl-attention.rules.test.yml"} {
 		raw, err := os.ReadFile("../../deploy/prometheus/" + name)
 		if err != nil {
 			t.Fatal(err)
@@ -118,7 +119,7 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 9 rules found") {
 		t.Fatalf("promtool check rules: %v\n%s", err, out)
 	}
-	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/attention.rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 12 rules found") {
+	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/attention.rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 16 rules found") {
 		t.Fatalf("promtool check attention rules: %v\n%s", err, out)
 	}
 	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/freightctl-canary.rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 5 rules found") {
@@ -128,6 +129,10 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 		t.Fatalf("promtool test canary rules: %v\n%s", err, out)
 	}
 	t.Log("stock promtool proved the transfer canary alert rules against synthetic series")
+	if out, err := docker(ctx, nil, "promtool", "test", "rules", "/work/freightctl-attention.rules.test.yml"); err != nil || !strings.Contains(string(out), "SUCCESS") || strings.Contains(string(out), "FAILED") {
+		t.Fatalf("promtool test attention rules: %v\n%s", err, out)
+	}
+	t.Log("stock promtool proved every attention alert fires after its for: and not before, against synthetic series")
 	if out, err := docker(ctx, nil, "promtool", "check", "config", "/work/prometheus.yml"); err != nil {
 		t.Fatalf("promtool check config: %v\n%s", err, out)
 	}
@@ -182,11 +187,12 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 		deps := query(`freightctl_dependency_up == 1`)
 		quota := query(`freightctl_custody_quota_bytes == ` + strconv.FormatInt(service.MaxStored, 10))
 		rulesLoaded := query(`count(ALERTS) >= 0 or vector(0)`)
+		// The administrator's credential sees all ten Attention sections.
 		// The expiring credential must reach a real rule evaluation, not
 		// only a scrape: the alert stays pending until its for: 5m elapses.
 		sections := query(`freightctl_attention_visible{job="freightctl-attention"} == 1`)
 		expiring := query(`ALERTS{alertname="FreightctlCredentialExpiring",alertstate=~"pending|firing"}`)
-		if len(up) == 1 && len(deps) == 2 && len(quota) == 1 && rulesLoaded != nil && len(sections) == 7 && len(expiring) == 1 {
+		if len(up) == 1 && len(deps) == 2 && len(quota) == 1 && rulesLoaded != nil && len(sections) == 10 && len(expiring) == 1 {
 			break
 		}
 		if time.Now().After(deadline) {

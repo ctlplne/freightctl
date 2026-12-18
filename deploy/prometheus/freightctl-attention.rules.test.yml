@@ -1,0 +1,823 @@
+{
+  "rule_files": [
+    "freightctl-attention.rules.yml"
+  ],
+  "evaluation_interval": "1m",
+  "tests": [
+    {
+      "name": "every section readable and empty: nothing fires",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"credential_expiry\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"report_schedule_overdue\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"report_windows_missed\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"delivery_attention\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"held_files\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"collection_missing\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"arrival_missing\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"partner_certificate_expiry\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"guest_registration_requests\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"accounts_stopping\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"credential_expiry\"}",
+          "values": "0x180"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"report_schedule_overdue\"}",
+          "values": "0x180"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"report_windows_missed\"}",
+          "values": "0x180"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"delivery_attention\"}",
+          "values": "0x180"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"held_files\"}",
+          "values": "0x180"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"collection_missing\"}",
+          "values": "0x180"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"arrival_missing\"}",
+          "values": "0x180"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"partner_certificate_expiry\"}",
+          "values": "0x180"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"guest_registration_requests\"}",
+          "values": "0x180"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"accounts_stopping\"}",
+          "values": "0x180"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlAttentionSectionHidden",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlExpectedFileMissing",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlExpectedFileDeadlineSoon",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlScheduledFileMissing",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlScheduledFileLate",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlCredentialExpired",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlCredentialExpiring",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlPartnerCertificateExpired",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlPartnerCertificateExpiring",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlFilesHeld",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlDeliveryAmbiguous",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlDeliveryStuck",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlReportScheduleOverdue",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlReportWindowsMissed",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlAccountsStopped",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlAccountsStoppingSoon",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "each kind of trouble raises its own alert once its for: has passed, and not before",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"credential_expiry\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"report_schedule_overdue\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"report_windows_missed\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"delivery_attention\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"held_files\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"collection_missing\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"arrival_missing\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"partner_certificate_expiry\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"guest_registration_requests\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"accounts_stopping\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"credential_expiry\"}",
+          "values": "0x9 3x170"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"report_schedule_overdue\"}",
+          "values": "0x9 2x170"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"report_windows_missed\"}",
+          "values": "0x9 1x170"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"delivery_attention\"}",
+          "values": "0x9 4x170"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"held_files\"}",
+          "values": "0x9 5x170"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"collection_missing\"}",
+          "values": "0x9 7x170"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"arrival_missing\"}",
+          "values": "0x9 7x170"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"partner_certificate_expiry\"}",
+          "values": "0x9 3x170"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"guest_registration_requests\"}",
+          "values": "0x9 2x170"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"accounts_stopping\"}",
+          "values": "0x9 4x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"accounts_stopping\",state=\"stopped\"}",
+          "values": "0x9 1x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"accounts_stopping\",state=\"stops_unless_used\"}",
+          "values": "0x9 3x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"arrival_missing\",state=\"attention\"}",
+          "values": "0x9 2x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"arrival_missing\",state=\"expired\"}",
+          "values": "0x9 1x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"arrival_missing\",state=\"late\"}",
+          "values": "0x9 2x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"arrival_missing\",state=\"missed_deadline\"}",
+          "values": "0x9 1x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"arrival_missing\",state=\"missing\"}",
+          "values": "0x9 1x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"collection_missing\",state=\"attention\"}",
+          "values": "0x9 1x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"collection_missing\",state=\"deadline_soon\"}",
+          "values": "0x9 4x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"collection_missing\",state=\"expired\"}",
+          "values": "0x9 1x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"collection_missing\",state=\"missed_deadline\"}",
+          "values": "0x9 1x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"credential_expiry\",state=\"expired\"}",
+          "values": "0x9 1x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"credential_expiry\",state=\"expires_soon\"}",
+          "values": "0x9 2x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"delivery_attention\",state=\"ambiguous\"}",
+          "values": "0x9 1x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"delivery_attention\",state=\"blocked\"}",
+          "values": "0x9 2x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"delivery_attention\",state=\"retry\"}",
+          "values": "0x9 1x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"guest_registration_requests\",state=\"waiting_for_decision\"}",
+          "values": "0x9 2x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"held_files\",state=\"held\"}",
+          "values": "0x9 5x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"partner_certificate_expiry\",state=\"expired\"}",
+          "values": "0x9 1x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"partner_certificate_expiry\",state=\"expires_soon\"}",
+          "values": "0x9 2x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"report_schedule_overdue\",state=\"no_worker_claimed\"}",
+          "values": "0x9 2x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"report_windows_missed\",state=\"missed\"}",
+          "values": "0x9 1x170"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "10m",
+          "alertname": "FreightctlExpectedFileMissing",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "12m",
+          "alertname": "FreightctlExpectedFileMissing",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "critical"
+              },
+              "exp_annotations": {
+                "summary": "3 expected partner file(s) did not arrive by the deadline",
+                "description": "A collection passed its cutoff, expired or needs a person. Open Needs attention, section Expected files not collected, then contact the partner or cancel the collection."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "14m",
+          "alertname": "FreightctlExpectedFileDeadlineSoon",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "16m",
+          "alertname": "FreightctlExpectedFileDeadlineSoon",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "info"
+              },
+              "exp_annotations": {
+                "summary": "4 expected partner file(s) not yet collected within the look-ahead window",
+                "description": "The cutoff is inside freightctl_attention_horizon_seconds and the file has not been collected. Nothing has failed yet."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "FreightctlScheduledFileMissing",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "12m",
+          "alertname": "FreightctlScheduledFileMissing",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "critical"
+              },
+              "exp_annotations": {
+                "summary": "3 calendar-expected partner file(s) missed their arrival or run cutoff",
+                "description": "missed_deadline means the cutoff passed and no worker recorded it, so check the schedule worker first. missing means no ready manifest was observed by the cutoff; expired means the file was ready but never admitted. Open Needs attention, section Scheduled files late or missing, then contact the partner."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "14m",
+          "alertname": "FreightctlScheduledFileLate",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "16m",
+          "alertname": "FreightctlScheduledFileLate",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "4 calendar-expected partner file(s) late or blocked by a failed probe",
+                "description": "late means past the late boundary and still not observed; the cutoff has not passed. attention means a probe hit a connection, host identity or manifest failure and waits for an explicit retry."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "FreightctlCredentialExpired",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "12m",
+          "alertname": "FreightctlCredentialExpired",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "critical"
+              },
+              "exp_annotations": {
+                "summary": "1 unrevoked credential(s) have expired",
+                "description": "Partners using them are now refused. Rotate the credential or revoke it if the partner is gone."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "14m",
+          "alertname": "FreightctlCredentialExpiring",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "16m",
+          "alertname": "FreightctlCredentialExpiring",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "2 credential(s) expire inside the look-ahead window",
+                "description": "Rotate them before freightctl_attention_horizon_seconds runs out, or the partner will be refused."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "FreightctlPartnerCertificateExpired",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "12m",
+          "alertname": "FreightctlPartnerCertificateExpired",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "critical"
+              },
+              "exp_annotations": {
+                "summary": "1 partner certificate(s) have expired",
+                "description": "Deliveries to these receivers now fail with receiver_certificate_expired. Ask the partner to renew the certificate; check this host's clock too."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "14m",
+          "alertname": "FreightctlPartnerCertificateExpiring",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "16m",
+          "alertname": "FreightctlPartnerCertificateExpiring",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "2 partner certificate(s) expire inside the look-ahead window",
+                "description": "Ask the partner to renew before freightctl_attention_horizon_seconds runs out, or deliveries will start failing."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "14m",
+          "alertname": "FreightctlFilesHeld",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "16m",
+          "alertname": "FreightctlFilesHeld",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "5 file(s) are held, rejected or failed by intake checks",
+                "description": "Quarantined or rejected bytes are never published. Open Needs attention, section Held files, and release, recheck or discard each one."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "FreightctlDeliveryAmbiguous",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "12m",
+          "alertname": "FreightctlDeliveryAmbiguous",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "critical"
+              },
+              "exp_annotations": {
+                "summary": "1 deliveries have an unknown outcome",
+                "description": "The receiver may or may not have the file. freightctl will not resend on its own; reconcile with the receiver, then retry or close."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "24m",
+          "alertname": "FreightctlDeliveryStuck",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "26m",
+          "alertname": "FreightctlDeliveryStuck",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "3 deliveries are blocked or waiting to retry",
+                "description": "Check the delivery status for the refusal reason (approval, binding, destination) and fix the cause before the next attempt."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "14m",
+          "alertname": "FreightctlReportScheduleOverdue",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "16m",
+          "alertname": "FreightctlReportScheduleOverdue",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "2 report schedule(s) are past due with no worker running them",
+                "description": "No report worker holds a live lease. Start or restart the activity report worker; the next poll will otherwise record missed windows."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "FreightctlReportWindowsMissed",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "12m",
+          "alertname": "FreightctlReportWindowsMissed",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "Scheduled report windows were missed inside the look-ahead window",
+                "description": "Missed windows are journaled, not silently skipped. Check why the report worker was not running and whether the missing reports must be produced by hand."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "69m",
+          "alertname": "FreightctlAccountsStopped",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "71m",
+          "alertname": "FreightctlAccountsStopped",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "1 account(s) stopped by the unused-accounts rule",
+                "description": "Their sign-ins are refused until a manager reactivates them. Open Needs attention, section Accounts stopping unless used, then reactivate the accounts still needed and revoke the rest."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "69m",
+          "alertname": "FreightctlAccountsStoppingSoon",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "71m",
+          "alertname": "FreightctlAccountsStoppingSoon",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "info"
+              },
+              "exp_annotations": {
+                "summary": "3 account(s) stop inside the look-ahead window unless used",
+                "description": "The unused-accounts rule will refuse their sign-ins at the listed time. Ask the people concerned to sign in, or let the rule stop accounts nobody needs."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "179m",
+          "alertname": "FreightctlAttentionSectionHidden",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "a section the scrape may not read warns after fifteen minutes",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"credential_expiry\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"report_schedule_overdue\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"report_windows_missed\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"delivery_attention\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"held_files\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"collection_missing\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"arrival_missing\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"partner_certificate_expiry\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"guest_registration_requests\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"accounts_stopping\"}",
+          "values": "0x180"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "14m",
+          "alertname": "FreightctlAttentionSectionHidden",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "16m",
+          "alertname": "FreightctlAttentionSectionHidden",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "warning",
+                "kind": "accounts_stopping"
+              },
+              "exp_annotations": {
+                "summary": "The attention scrape cannot read accounts_stopping",
+                "description": "The credential Prometheus uses may not read this section, so its alerts can never fire. Grant that account the section's read authority or accept the gap explicitly."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "trouble that clears before its for: never fires",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"accounts_stopping\",state=\"stops_unless_used\"}",
+          "values": "0x9 3x30 0x140"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"accounts_stopping\",state=\"stopped\"}",
+          "values": "0x9 1x30 0x140"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"held_files\",state=\"held\"}",
+          "values": "0x9 2x3 0x167"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "30m",
+          "alertname": "FreightctlAccountsStopped",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "30m",
+          "alertname": "FreightctlAccountsStoppingSoon",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "30m",
+          "alertname": "FreightctlFilesHeld",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "90m",
+          "alertname": "FreightctlAccountsStopped",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "90m",
+          "alertname": "FreightctlAccountsStoppingSoon",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "90m",
+          "alertname": "FreightctlFilesHeld",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlAccountsStopped",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlAccountsStoppingSoon",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlFilesHeld",
+          "exp_alerts": []
+        }
+      ]
+    }
+  ]
+}
