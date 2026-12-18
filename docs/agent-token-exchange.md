@@ -282,6 +282,10 @@ One configuration serves one tenant and partner.
 
 ## Limits
 
+- **Browser sessions and renewal.** A browser session opened with a credential
+  that was later renewed away stops working at once, but it is not marked
+  revoked. Until it expires (at most the browser session lifetime), it still
+  counts toward the account's eight-session bound.
 - **People still rotate.** Renewal is only for token exchange agents. A
   person's directory sign-in (OIDC, SAML, LDAP or RADIUS) still rotates their
   credential and moves their authority revision, so records bound to it,
