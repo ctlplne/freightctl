@@ -45,3 +45,23 @@ test("a digest's chosen sections are known kinds, each once, and absent means ev
   for (const bad of [[], ["no_such_section"], ["held_files", "held_files"], "held_files", [1], null])
     assert.throws(() => d.asAttentionDigestList({ digests: [{ ...digest, sections: bad }] }), /invalid_server_response/, JSON.stringify(bad));
 });
+
+test("the browser asks for exactly the CLI's digest request (internal/api TestAttentionDigestsOverHTTPS)", () => {
+  const form = {
+    digestID: id(7), to: " ops@partner.example ", everySeconds: 3600, horizonSeconds: 43200, sections: ["partner_certificate_expiry", "held_files"],
+    address: "10.0.0.25:465", serverName: "relay.corp.example", caReference: "/etc/freightctl/relay-ca.pem", caSHA256: "C".repeat(64),
+    starttls: false, user: "", passwordReference: "/etc/freightctl/ignored", passwordSHA256: "d".repeat(64), from: "freightctl@corp.example",
+  };
+  assert.deepEqual(d.digestRequest(form), {
+    digest_id: id(7), horizon_seconds: 43200, every_seconds: 3600, sections: ["held_files", "partner_certificate_expiry"],
+    mail: { address: "10.0.0.25:465", server_name: "relay.corp.example", ca_reference: "/etc/freightctl/relay-ca.pem", ca_sha256: "c".repeat(64), starttls: false,
+      user: "", password_reference: "", password_sha256: "", from: "freightctl@corp.example", to: "ops@partner.example" },
+  });
+  const signedIn = d.digestRequest({ ...form, user: "mailer", passwordSHA256: "D".repeat(64), sections: [] });
+  assert.equal(signedIn.mail.password_reference, "/etc/freightctl/ignored");
+  assert.equal(signedIn.mail.password_sha256, "d".repeat(64));
+  assert.equal("sections" in signedIn, false);
+  const made = { digest_id: id(7), to: "ops@partner.example", mail_sha256: "a".repeat(64), horizon_seconds: 43200, every_seconds: 3600, next_due_at: "2026-12-19T02:00:00Z", state: "active", recent_runs: [] };
+  assert.equal(d.asAttentionDigest(made).digest_id, id(7));
+  assert.throws(() => d.asAttentionDigest({ ...made, owner: "x" }), /invalid_server_response/);
+});

@@ -106,6 +106,25 @@ Repeating a create with the same `digest_id` and definition answers the
 same digest (the same sections in another order count as the same). The
 same ID with another definition is refused.
 
+Over HTTPS, `POST …/attention-digests` takes the same JSON, with
+`digest_id` required: choose one (any UUID) before you send, so a retry
+after a lost answer gets the same digest back instead of a second one.
+The same rule applies: only an administrator or a connections manager may
+make one, because it names relay files on the operator's host. freightctl
+stores those names and their SHA-256 pins; it does not open the files
+until the worker sends, and a file that no longer matches its pin stops
+the send. A browser session also needs its CSRF token. The answer is the
+digest as `GET …/attention-digests` lists it; 403 means the account may
+not name a relay, 400 (`invalid_attention_digest`) a request the CLI
+would refuse too, and 409 the same `digest_id` with another definition.
+
+In the browser, an administrator or connections manager uses **Mail this
+list** under **Mailed to you** on the Attention tab: the recipient, how
+often, how far ahead, the sections (none ticked means every section), and
+the operator's relay settings, the same fields as `mail` above. The form
+picks its `digest_id` when it opens, so sending it again after a lost
+answer gets the same digest back. Other accounts do not see the form.
+
 ## See and stop yours
 
 Anyone can see and stop their own digests:
@@ -120,8 +139,7 @@ Anyone can see and stop their own digests:
   [api/attention-digests.openapi.json](api/attention-digests.openapi.json)
   has the contract.
 
-Another account's digest answers 404. Making a digest stays the CLI action
-above, because it names relay files on the operator's host.
+Another account's digest answers 404.
 
 ## How the database enforces it
 
@@ -162,15 +180,18 @@ forced row security.
   - an empty list mails nothing.
 - `TestAttentionDigestCLICreatesListsWorksAndRevokes` drives the four
   commands.
-- `TestAttentionDigestsOverHTTPS` lists and revokes over HTTPS. It covers
-  CSRF, a non-empty body, an unknown or another account's digest, and
-  repeated revocation.
+- `TestAttentionDigestsOverHTTPS` lists, revokes and makes digests over
+  HTTPS. It covers CSRF, a non-empty body, an unknown or another account's
+  digest and repeated revocation; for making one, a reader (403), a
+  missing `digest_id`, an unknown field or section (400), a repeat that
+  answers the same digest, and the same ID with another cadence (409).
 - `TestAttentionDigestNativeBrowserListsAndStops` runs in a sandboxed
   browser. Mailed to you lists the digest, a cancelled confirmation keeps
-  it, and Stop mailing revokes exactly it, by the signed-in manager.
+  it, and Stop mailing revokes exactly it, by the signed-in manager. Then
+  the manager makes a third digest through **Mail this list** with two
+  sections; the database holds exactly what the form showed, owned and
+  created by that manager.
 
 Not yet done:
 
-- creating digests from the browser or over HTTPS: the CLI configures the
-  relay, as an operator action (seeing and stopping them works in both);
 - runs on native Linux, owed by CI.

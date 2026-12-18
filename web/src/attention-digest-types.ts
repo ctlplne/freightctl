@@ -2,8 +2,9 @@ import { ApiError, object } from "./types";
 import { attentionKinds, type AttentionKind } from "./attention-types";
 
 // An attention digest (docs/attention-digests.md): the account's own
-// Attention list mailed on a cadence, as counts only. Listed and revoked
-// here; making one names the operator's relay, a CLI action.
+// Attention list mailed on a cadence, as counts only. Listed, made and
+// revoked here; making one names the operator's mail relay, so only an
+// administrator or connections manager may.
 export interface DigestRun {
   run_id: string;
   window_at: string;
@@ -60,20 +61,66 @@ function asRun(v: unknown): DigestRun {
   return o as unknown as DigestRun;
 }
 
+export function asAttentionDigest(v: unknown): AttentionDigest {
+  const d = exact(v, ["digest_id", "to", "mail_sha256", "horizon_seconds", "every_seconds", "next_due_at", "state", "recent_runs"], ["sections"]);
+  if ("sections" in d) d.sections = sections(d.sections);
+  if (
+    !uuid(d.digest_id) || typeof d.to !== "string" || d.to.length > 254 || !/^[0-9a-f]{64}$/.test(String(d.mail_sha256)) ||
+    !int(d.horizon_seconds, 3600, 90 * 86400) || !int(d.every_seconds, 3600, 7 * 86400) || !time(d.next_due_at) ||
+    (d.state !== "active" && d.state !== "revoked") || !Array.isArray(d.recent_runs) || d.recent_runs.length > 5
+  )
+    bad();
+  return { ...(d as unknown as AttentionDigest), recent_runs: (d.recent_runs as unknown[]).map(asRun) };
+}
+
 export function asAttentionDigestList(value: unknown): AttentionDigest[] {
   const o = exact(value, ["digests"]);
   if (!Array.isArray(o.digests) || o.digests.length > 64) bad();
-  return (o.digests as unknown[]).map((v) => {
-    const d = exact(v, ["digest_id", "to", "mail_sha256", "horizon_seconds", "every_seconds", "next_due_at", "state", "recent_runs"], ["sections"]);
-    if ("sections" in d) d.sections = sections(d.sections);
-    if (
-      !uuid(d.digest_id) || typeof d.to !== "string" || d.to.length > 254 || !/^[0-9a-f]{64}$/.test(String(d.mail_sha256)) ||
-      !int(d.horizon_seconds, 3600, 90 * 86400) || !int(d.every_seconds, 3600, 7 * 86400) || !time(d.next_due_at) ||
-      (d.state !== "active" && d.state !== "revoked") || !Array.isArray(d.recent_runs) || d.recent_runs.length > 5
-    )
-      bad();
-    return { ...(d as unknown as AttentionDigest), recent_runs: (d.recent_runs as unknown[]).map(asRun) };
-  });
+  return (o.digests as unknown[]).map(asAttentionDigest);
+}
+
+// What the form asks for: the recipient, cadence and look-ahead, the
+// sections (none ticked means every section), and the operator's relay.
+export interface DigestForm {
+  digestID: string;
+  to: string;
+  everySeconds: number;
+  horizonSeconds: number;
+  sections: AttentionKind[];
+  address: string;
+  serverName: string;
+  caReference: string;
+  caSHA256: string;
+  starttls: boolean;
+  user: string;
+  passwordReference: string;
+  passwordSHA256: string;
+  from: string;
+}
+
+// The request POST …/attention-digests takes, exactly as
+// attention-digest-create reads it: sections in the list's order, pins in
+// lower case, and no password fields unless the relay asks for a user.
+export function digestRequest(f: DigestForm): Record<string, unknown> {
+  const user = f.user.trim();
+  return {
+    digest_id: f.digestID,
+    horizon_seconds: f.horizonSeconds,
+    every_seconds: f.everySeconds,
+    ...(f.sections.length > 0 ? { sections: attentionKinds.filter((k) => f.sections.includes(k)) } : {}),
+    mail: {
+      address: f.address.trim(),
+      server_name: f.serverName.trim(),
+      ca_reference: f.caReference.trim(),
+      ca_sha256: f.caSHA256.trim().toLowerCase(),
+      starttls: f.starttls,
+      user,
+      password_reference: user ? f.passwordReference.trim() : "",
+      password_sha256: user ? f.passwordSHA256.trim().toLowerCase() : "",
+      from: f.from.trim(),
+      to: f.to.trim(),
+    },
+  };
 }
 
 // How often, in plain words.

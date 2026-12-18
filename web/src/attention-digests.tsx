@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { Api } from "./api";
+import { AttentionDigestForm } from "./attention-digest-form";
 import { asAttentionDigestList, cadenceWords, durationWords, runWords, type AttentionDigest } from "./attention-digest-types";
 import type { AttentionKind } from "./attention-types";
 import { object } from "./types";
 
 // The account's own attention digests: where its list is mailed, how often,
-// and what the latest runs came to, with a way to stop one. Making a digest
-// names the operator's relay, so it is done with attention-digest-create.
-export function AttentionDigests({ api, refresh, sectionTitle }: { api: Api; refresh: number; sectionTitle: (kind: AttentionKind) => string }) {
+// and what the latest runs came to, with a way to stop one. An administrator
+// or connections manager can also make one here, naming the operator's mail
+// relay, as attention-digest-create does.
+export function AttentionDigests({ api, refresh, sectionTitle, canMake }: { api: Api; refresh: number; sectionTitle: (kind: AttentionKind) => string; canMake: boolean }) {
   const [digests, setDigests] = useState<AttentionDigest[] | null>(null),
     [confirming, setConfirming] = useState(""),
     [notice, setNotice] = useState(""),
@@ -37,7 +39,8 @@ export function AttentionDigests({ api, refresh, sectionTitle }: { api: Api; ref
     <section aria-labelledby="digests-title">
       <h3 id="digests-title">Mailed to you</h3>
       <p className="help">
-        An attention digest mails this list to you on a cadence, as counts only: never names, labels or file contents. An operator sets one up with attention-digest-create.
+        An attention digest mails this list to you on a cadence, as counts only: never names, labels or file contents.{" "}
+        {canMake ? "Set one up below with your operator's relay settings, or with attention-digest-create." : "An administrator or connections manager sets one up."}
       </p>
       {notice && <p role="status">{notice}</p>}
       {digests && digests.length === 0 && <p>No attention digest mails this list.</p>}
@@ -84,6 +87,16 @@ export function AttentionDigests({ api, refresh, sectionTitle }: { api: Api; ref
             ))}
           </tbody>
         </table>
+      )}
+      {canMake && (
+        <AttentionDigestForm
+          api={api}
+          sectionTitle={sectionTitle}
+          onMade={(_, message) => {
+            setNotice(message);
+            setLoads((v) => v + 1);
+          }}
+        />
       )}
     </section>
   );

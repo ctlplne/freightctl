@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/google/jsonschema-go/jsonschema"
 )
 
@@ -42,6 +43,8 @@ func TestAttentionDigestContractMatchesTypesAndRoutes(t *testing.T) {
 	update := os.Getenv("FREIGHTCTL_UPDATE_ATTENTION_DIGEST_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
 		"AttentionDigestList":          func() (*jsonschema.Schema, error) { return jsonschema.For[attentionDigestList](nil) },
+		"AttentionDigestCreateRequest": func() (*jsonschema.Schema, error) { return jsonschema.For[store.AttentionDigestInput](nil) },
+		"AttentionDigest":              func() (*jsonschema.Schema, error) { return jsonschema.For[store.AttentionDigest](nil) },
 		"AttentionDigestRevokeRequest": func() (*jsonschema.Schema, error) { return jsonschema.For[attentionDigestRevokeRequest](nil) },
 		"AttentionDigestRevoked":       func() (*jsonschema.Schema, error) { return jsonschema.For[attentionDigestRevoked](nil) },
 	} {
@@ -66,7 +69,7 @@ func TestAttentionDigestContractMatchesTypesAndRoutes(t *testing.T) {
 		}
 	}
 	if update {
-		if len(schemas) != 4 {
+		if len(schemas) != 6 {
 			t.Fatal("unexpected schema set", len(schemas))
 		}
 		var out bytes.Buffer

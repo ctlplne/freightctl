@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F846](docs/qualification/evidence/F846-digest-https-create.json)
+makes attention digests over HTTPS and from the browser, not only with the CLI.
+
 [F845](docs/qualification/evidence/F845-estate-restore-connections.json)
 restores connections with destination credentials and rebinds workflows to them.
 

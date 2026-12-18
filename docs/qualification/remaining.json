@@ -835,7 +835,8 @@
         "docs/qualification/evidence/F820-config-inactivity.json",
         "docs/qualification/evidence/F825-attention-digests.json",
         "docs/qualification/evidence/F826-digest-surfaces.json",
-        "docs/qualification/evidence/F838-digest-sections.json"
+        "docs/qualification/evidence/F838-digest-sections.json",
+        "docs/qualification/evidence/F846-digest-https-create.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -950,7 +951,8 @@
         "F820: declarative partner configuration sets the unused-accounts rule (account_inactivity.inactive_days, null for off, the field required) through plan and apply over HTTPS, the CLI and the browser view.",
         "F825 (migration 158): an inviter or manager can have their own Attention list, including sign-up requests waiting, mailed as counts only on a cadence (attention-digest-create/-worker); the request's own words are never mailed. Owed: browser and HTTPS creation, per-section choice.",
         "F826: a person sees and stops their own attention digests over HTTPS and on the Attention tab (Mailed to you); creation stays the CLI action that names the relay.",
-        "F838 (migration 165): a digest may name the Attention sections it counts and mails, fixed at creation and enforced by PostgreSQL, shown in the browser. Owed: browser and HTTPS creation (it names the operator's relay)."
+        "F838 (migration 165): a digest may name the Attention sections it counts and mails, fixed at creation and enforced by PostgreSQL, shown in the browser. Owed: browser and HTTPS creation (it names the operator's relay).",
+        "F846: attention digests can be made over HTTPS (POST …/attention-digests, the CLI's request with digest_id required) and from the Attention tab (Mail this list) by an administrator or connections manager; repeats answer the same digest, another definition under the same ID is refused; proven over real HTTPS and in a sandboxed browser with the database row checked."
       ]
     },
     {

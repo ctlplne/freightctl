@@ -122,7 +122,12 @@ export function Attention({ api, session, refresh, onError }: { api: Api; sessio
           })}
         </>
       )}
-      <AttentionDigests api={api} refresh={refresh} sectionTitle={(kind) => titles[kind][0]} />
+      <AttentionDigests
+        api={api}
+        refresh={refresh}
+        sectionTitle={(kind) => titles[kind][0]}
+        canMake={["admin", "connections_manage"].some((p) => session.identity.permissions.includes(p))}
+      />
     </section>
   );
 }

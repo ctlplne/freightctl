@@ -21,7 +21,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, listed: false, sections: false, stopped: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, listed: false, sections: false, stopped: false, made: false, accessibility: 0, external_requests: 0 };
 
 let browser;
 try {
@@ -84,6 +84,32 @@ try {
   await row.getByText("stopped", { exact: true }).waitFor();
   assert.equal(await row.getByRole("button", { name: "Stop mailing to ops@partner.example" }).count(), 0);
   summary.stopped = true;
+
+  // An administrator makes a digest with the operator's relay values.
+  summary.phase = "made";
+  await mailed.getByRole("button", { name: "Mail this list" }).click();
+  const make = mailed.getByRole("form", { name: "Mail this list" });
+  await make.getByLabel("Mail to").fill("relay-ops@partner.example");
+  await make.getByLabel("How often").selectOption({ label: "every 12 hours" });
+  await make.getByLabel("Looking ahead").selectOption({ label: "3 days" });
+  await make.getByLabel("Files held by intake checks").check();
+  await make.getByLabel("Deliveries needing a decision").check();
+  await make.getByLabel("Relay address and port").fill(config.relay.address);
+  await make.getByLabel("Name on the relay's certificate").fill(config.relay.server_name);
+  await make.getByLabel("CA file on the freightctl server").fill(config.relay.ca_reference);
+  await make.getByLabel("SHA-256 of the CA file").fill(config.relay.ca_sha256);
+  await make.getByLabel("From address").fill("freightctl@corp.example");
+  assert.equal(await make.getByLabel("Password file on the freightctl server").count(), 0);
+  const formAxe = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => v.id));
+  assert.deepEqual(formAxe, []);
+  summary.accessibility++;
+  await make.getByRole("button", { name: "Start mailing" }).click();
+  await mailed.getByRole("status").getByText("Your list will be mailed to relay-ops@partner.example every 12 hours, looking 3 days ahead.").waitFor();
+  const third = table.getByRole("row").filter({ hasText: "relay-ops@partner.example" });
+  await third.getByText("every 12 hours, looking 3 days ahead", { exact: false }).waitFor();
+  await third.getByText("Only: Deliveries needing a decision; Files held by intake checks", { exact: false }).waitFor();
+  assert.equal(await mailed.getByRole("form", { name: "Mail this list" }).count(), 0);
+  summary.made = true;
 
   assert.equal(summary.external_requests, 0);
   summary.phase = "complete";

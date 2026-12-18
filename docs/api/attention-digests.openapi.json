@@ -33,6 +33,184 @@
       }
     },
     "schemas": {
+      "AttentionDigest": {
+        "additionalProperties": false,
+        "properties": {
+          "digest_id": {
+            "type": "string"
+          },
+          "every_seconds": {
+            "type": "integer"
+          },
+          "horizon_seconds": {
+            "type": "integer"
+          },
+          "mail_sha256": {
+            "type": "string"
+          },
+          "next_due_at": {
+            "type": "string"
+          },
+          "recent_runs": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attempts": {
+                  "type": "integer"
+                },
+                "items": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "last_error": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "last_status": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "run_id": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "window_at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "run_id",
+                "window_at",
+                "state",
+                "attempts",
+                "last_status",
+                "last_error",
+                "items"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "sections": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "digest_id",
+          "to",
+          "mail_sha256",
+          "horizon_seconds",
+          "every_seconds",
+          "next_due_at",
+          "state",
+          "recent_runs"
+        ],
+        "type": "object"
+      },
+      "AttentionDigestCreateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "digest_id": {
+            "type": "string"
+          },
+          "every_seconds": {
+            "type": "integer"
+          },
+          "horizon_seconds": {
+            "type": "integer"
+          },
+          "mail": {
+            "additionalProperties": false,
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "ca_reference": {
+                "type": "string"
+              },
+              "ca_sha256": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "password_reference": {
+                "type": "string"
+              },
+              "password_sha256": {
+                "type": "string"
+              },
+              "server_name": {
+                "type": "string"
+              },
+              "starttls": {
+                "type": "boolean"
+              },
+              "to": {
+                "type": "string"
+              },
+              "user": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "address",
+              "server_name",
+              "ca_reference",
+              "ca_sha256",
+              "starttls",
+              "user",
+              "password_reference",
+              "password_sha256",
+              "from",
+              "to"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "sections": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "digest_id",
+          "mail",
+          "horizon_seconds",
+          "every_seconds"
+        ],
+        "type": "object"
+      },
       "AttentionDigestList": {
         "additionalProperties": false,
         "properties": {
@@ -224,6 +402,48 @@
           }
         ],
         "summary": "The calling account's own attention digests and their latest runs"
+      },
+      "post": {
+        "operationId": "createAttentionDigest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttentionDigestCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttentionDigest"
+                }
+              }
+            },
+            "description": "The digest, made now or by an earlier request with the same digest_id and definition"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Make an attention digest for the calling account (an administrator or connections manager); the same digest_id with another definition is refused with 409"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/attention-digests/{digest}/revoke": {

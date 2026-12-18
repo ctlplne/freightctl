@@ -71,4 +71,46 @@ func TestAttentionDigestsOverHTTPS(t *testing.T) {
 	if json.Unmarshal(raw, &list) != nil || len(list.Digests) != 1 || list.Digests[0].State != "revoked" {
 		t.Fatal("after revoke", string(raw))
 	}
+
+	// Making one over HTTPS takes the CLI's request. Only an administrator
+	// or connections manager may name a relay; the caller picks digest_id,
+	// so a retry answers the same digest and another definition under that
+	// ID is refused.
+	create := prefix + "/attention-digests"
+	input := store.AttentionDigestInput{ID: secure.NewID(), Mail: mail, HorizonSeconds: 43200, EverySeconds: 3600, Sections: []string{"partner_certificate_expiry", "held_files"}}
+	body, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	browserRequest(t, server, "POST", create, nil, other, string(body), 403)
+	browserRequest(t, server, "POST", create, cookie, map[string]string{"Origin": server.URL, "Content-Type": "application/json"}, string(body), 403)
+	for name, bad := range map[string]string{
+		"no digest_id":    strings.Replace(string(body), `"digest_id":"`+input.ID+`",`, "", 1),
+		"unknown field":   strings.Replace(string(body), `"horizon_seconds"`, `"owner":"x","horizon_seconds"`, 1),
+		"unknown section": strings.Replace(string(body), `"held_files"`, `"everything"`, 1),
+	} {
+		if bad == string(body) {
+			t.Fatal(name, "did not change the request")
+		}
+		if _, refused := browserRequest(t, server, "POST", create, cookie, write, bad, 400); !strings.Contains(string(refused), "invalid_attention_digest") {
+			t.Fatal(name, string(refused))
+		}
+	}
+	var made, again store.AttentionDigest
+	if _, raw = browserRequest(t, server, "POST", create, cookie, write, string(body), 200); json.Unmarshal(raw, &made) != nil || made.ID != input.ID ||
+		made.State != "active" || made.To != mail.To || made.HorizonSeconds != 43200 || made.EverySeconds != 3600 || strings.Join(made.Sections, ",") != "held_files,partner_certificate_expiry" {
+		t.Fatal("create", string(raw))
+	}
+	if _, raw = browserRequest(t, server, "POST", create, cookie, write, string(body), 200); json.Unmarshal(raw, &again) != nil || again.ID != made.ID || again.MailSHA256 != made.MailSHA256 {
+		t.Fatal("a repeated create made another digest", string(raw))
+	}
+	changed := strings.Replace(string(body), `"every_seconds":3600`, `"every_seconds":7200`, 1)
+	if changed == string(body) {
+		t.Fatal("the changed definition is the same")
+	}
+	browserRequest(t, server, "POST", create, cookie, write, changed, 409)
+	_, raw = browserRequest(t, server, "GET", prefix+"/attention-digests", cookie, nil, "", 200)
+	if json.Unmarshal(raw, &list) != nil || len(list.Digests) != 2 {
+		t.Fatal("after create", string(raw))
+	}
 }

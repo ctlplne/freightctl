@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F846",
+  "observed_at": "2026-12-19",
+  "base_candidate": "d36dd93",
+  "qualification_claim": false,
+  "scope": "R006 / GOAL section 9, F838's owed creation: an attention digest can be made over HTTPS and from the browser's Attention tab, not only with the CLI.",
+  "first_failures": [
+    "Attention digests could be listed and stopped over HTTPS and in the browser, but only the CLI could make one. The stated reason (it names relay files on the operator's host) also holds for notification subscriptions by mail, which HTTPS already makes under the same authority."
+  ],
+  "contract": "POST /v1/tenants/{tenant}/partners/{partner}/attention-digests takes the attention-digest-create request (at most 16 KiB, strict JSON) with digest_id required, so a retry after a lost answer returns the same digest. Only an administrator or connections manager may make one (403 otherwise); 400 invalid_attention_digest for a request the CLI would also refuse; 409 for the same digest_id with another definition; 200 with the digest as the list shows it. Browser sessions need the CSRF token. Creation stores the relay file names and SHA-256 pins without opening the files; the worker reads and checks them when it sends. The digest contract and the route index list the operation, and the contract's schemas are generated from the Go types. In the browser, Mail this list (shown only to admin or connections_manage) asks for the recipient, cadence, look-ahead, sections (none ticked means every section) and the operator's relay settings, and posts exactly that request: sections in the list's order, pins lower-cased, password fields only with a user, and a digest_id picked when the form opens. 403, 400 and 409 each get a plain message; after a 409 the form picks a new ID.",
+  "focused_green": {
+    "environment": "Shared development Mac; the real HTTPS API on real PostgreSQL; sandboxed headless Brave through Playwright for the browser walk. No inference.",
+    "integration": "TestAttentionDigestsOverHTTPS now also makes a digest over HTTPS. A read-only account is refused (403), as is a browser session without its CSRF token. A missing digest_id, an unknown field and an unknown section are refused (400 invalid_attention_digest). The manager's session makes the digest with two sections, kept in the list's order. Repeating the request answers the same digest with the same mail pin, the same ID with another cadence is refused (409), and the list then holds both digests. The earlier list, revoke and CSRF checks still hold.",
+    "browser": "TestAttentionDigestNativeBrowserListsAndStops (sandboxed headless Brave 159 through Playwright, Node 26) keeps its list, sections and stop checks, then the manager opens Mail this list, ticks two sections, picks every 12 hours and 3 days and types the relay values; no password fields appear without a user, and axe finds no WCAG 2.2 AA violation with the form open. Start mailing shows the plain confirmation and a third row with that cadence and those sections. The database holds exactly that digest, owned and created by the manager: every 43200 s, horizon 259200 s, sections delivery_attention and held_files, and a mail pin equal to the SHA-256 of the typed relay settings with the CA pin lower-cased.",
+    "unit": "web: the form builds exactly the CLI's request and a single digest answer is decoded strictly (389 web tests, typecheck, build and check-built). TestAttentionDigestContractMatchesTypesAndRoutes (the contract's new operation and its AttentionDigestCreateRequest and AttentionDigest schemas, generated from the Go types) and TestRouteIndexMatchesServedRoutes (regenerated index) pass with the rest of the API unit tests.",
+    "affected": "Full API integration suite (467 s); API unit tests; web build, typecheck, tests and check-built; vet.",
+    "red": "If the handler fills in a missing digest_id instead of refusing, an ID-less create succeeds (expected 400, got 200) and the test fails. If the form drops the chosen sections, the browser walk fails at its made phase. Restored and rebuilt.",
+    "log": {
+      "sha256": "77bea5c42b44130cc30731d19b6285780171d1acba3960f87d8e6d5d34ef0e3d",
+      "bytes": 1389
+    }
+  },
+  "limits": "Neither the API nor the browser can check relay files or pins; the worker does when it sends. Single host, one browser engine."
+}

@@ -8,12 +8,16 @@ import (
 )
 
 // Attention digests (store/attention_digests.go): an account sees its own
-// digests and may stop one. Making a digest configures the operator's mail
-// relay by file reference, so it stays a CLI action
-// (attention-digest-create), as adding a notification destination does.
+// digests and may stop one. An administrator or connections manager may
+// also make one, with the same request as attention-digest-create: like a
+// notification subscription by mail, it names the operator's relay files
+// by reference and SHA-256 pin, and only the worker reads them, when it
+// sends. The caller chooses digest_id, so a retried request answers the
+// same digest instead of making a second.
 var attentionDigestRoutes = []string{
 	"GET /v1/tenants/{tenant}/partners/{partner}/attention-digests",
 	"POST /v1/tenants/{tenant}/partners/{partner}/attention-digests/{digest}/revoke",
+	"POST /v1/tenants/{tenant}/partners/{partner}/attention-digests",
 }
 
 type attentionDigestList struct {
@@ -35,12 +39,20 @@ func (s *Server) attentionDigests(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var result any
-	if r.Pattern == attentionDigestRoutes[0] {
+	switch r.Pattern {
+	case attentionDigestRoutes[0]:
 		var list []store.AttentionDigest
 		if list, err = s.Service.DB.AttentionDigests(r.Context(), scope); err == nil {
 			result = attentionDigestList{Digests: list}
 		}
-	} else {
+	case attentionDigestRoutes[2]:
+		var in store.AttentionDigestInput
+		if boundedControlInput(w, r, 16<<10, &in) != nil || in.ID == "" {
+			err = store.ErrDigestInput
+		} else {
+			result, err = s.Service.DB.CreateAttentionDigest(r.Context(), scope, in)
+		}
+	default:
 		var in attentionDigestRevokeRequest
 		if boundedControlInput(w, r, 1<<10, &in) != nil {
 			err = store.ErrDigestInput

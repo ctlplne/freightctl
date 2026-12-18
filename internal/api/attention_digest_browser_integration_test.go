@@ -85,8 +85,11 @@ func TestAttentionDigestNativeBrowserListsAndStops(t *testing.T) {
 		t.Fatal(err)
 	}
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
+	// The walk also makes a third digest through the form, with the
+	// operator's relay values typed in as an administrator would.
+	relay := map[string]string{"address": "127.0.0.1:2526", "server_name": "relay.freightctl.test", "ca_reference": "/etc/freightctl/relay-ca.pem", "ca_sha256": strings.Repeat("E", 64)}
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
-		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "result": result})
+		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "result": result, "relay": relay})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -107,11 +110,12 @@ func TestAttentionDigestNativeBrowserListsAndStops(t *testing.T) {
 		Listed   bool   `json:"listed"`
 		Sections bool   `json:"sections"`
 		Stopped  bool   `json:"stopped"`
+		Made     bool   `json:"made"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Sections || !observed.Stopped || observed.Axe != 1 || observed.External != 0 {
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Sections || !observed.Stopped || !observed.Made || observed.Axe != 2 || observed.External != 0 {
 		t.Fatalf("native digest proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	tx, err := service.DB.Begin(ctx, manager)
@@ -123,6 +127,22 @@ func TestAttentionDigestNativeBrowserListsAndStops(t *testing.T) {
 	if err = tx.Tx.QueryRow(ctx, `SELECT d.state,e.actor_id::text FROM attention_digests d JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(d.tenant_id,d.partner_id,d.revoked_event_id) WHERE d.digest_id=$1`, d.ID).Scan(&state, &by); err != nil || state != "revoked" || by != managerID {
 		t.Fatal("the digest after the walk", state, by, err)
 	}
-	t.Logf("sandboxed %s, Node %s: the Attention tab listed the digest mailing the manager's list, a cancelled confirmation kept it, and Stop mailing revoked exactly it; %d axe check",
+	// The form made exactly the digest it showed, owned and created by the
+	// signed-in manager, with the relay values typed in (the pin in lower
+	// case) and the two chosen sections in the list's order.
+	var to, owner, creator, mailSHA string
+	var every, horizon int
+	var sections []string
+	if err = tx.Tx.QueryRow(ctx, `SELECT d.mail->>'to',d.owner_actor_id::text,e.actor_id::text,d.mail_sha256,d.every_seconds,d.horizon_seconds,d.sections
+		FROM attention_digests d JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(d.tenant_id,d.partner_id,d.created_event_id)
+		WHERE d.mail->>'to'='relay-ops@partner.example' AND d.state='active'`).Scan(&to, &owner, &creator, &mailSHA, &every, &horizon, &sections); err != nil {
+		t.Fatal("the digest the form made", err)
+	}
+	typed, _ := json.Marshal(store.NotificationMail{Address: relay["address"], ServerName: relay["server_name"], CAReference: relay["ca_reference"],
+		CASHA256: strings.ToLower(relay["ca_sha256"]), From: "freightctl@corp.example", To: "relay-ops@partner.example"})
+	if owner != managerID || creator != managerID || mailSHA != secure.Digest(typed) || every != 43200 || horizon != 259200 || strings.Join(sections, ",") != "delivery_attention,held_files" {
+		t.Fatal("the form made another digest", owner, creator, every, horizon, sections, mailSHA == secure.Digest(typed))
+	}
+	t.Logf("sandboxed %s, Node %s: the Attention tab listed the digest mailing the manager's list, a cancelled confirmation kept it, Stop mailing revoked exactly it, and the form made a third digest with two sections; %d axe checks",
 		observed.Browser, observed.Node, observed.Axe)
 }
