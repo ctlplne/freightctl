@@ -129,12 +129,20 @@ func (p *Provisioner) Label(name, subject string) string {
 // key makes one sign-in's commands idempotent. Rotating the credential
 // raises the authority revision, which ends any earlier session.
 func (p *Provisioner) Provision(ctx context.Context, subject, label string, perms []string, root, key string) (*secure.Secret, string, error) {
+	return p.ProvisionUntil(ctx, subject, label, perms, root, key, p.now().Add(p.Lifetime))
+}
+
+// ProvisionUntil is Provision with an explicit expiry, truncated down to the
+// second. An agent's token exchange passes the provider token's own expiry
+// when it comes first, so the account never outlives the token it was
+// exchanged for.
+func (p *Provisioner) ProvisionUntil(ctx context.Context, subject, label string, perms []string, root, key string, until time.Time) (*secure.Secret, string, error) {
 	id := p.AccountID(subject)
 	credential, hash, err := secure.NewAccountCredential()
 	if err != nil {
 		return nil, "", err
 	}
-	expires := p.now().Add(p.Lifetime).UTC().Truncate(time.Second)
+	expires := until.UTC().Truncate(time.Second)
 	policy := &store.AccountPolicy{Label: label, Permissions: perms, Root: root, ExpiresAt: &expires}
 	fail := func(err error) (*secure.Secret, string, error) {
 		credential.Close()

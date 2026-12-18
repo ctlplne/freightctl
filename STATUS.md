@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F779](docs/qualification/evidence/F779-agent-token-exchange.json)
+lets agents, applications and systems sign in with an access token from the
+customer's own identity provider (RFC 8693 token exchange): the delegated
+credential ends no later than the token, proven with stock Keycloak 26.8.2.
+
 [F778](docs/qualification/evidence/F778-cbc-damage-claims.json)
 corrects what decrypting an OFTP2 file can prove: padding catches some damage,
 not all, so integrity comes from TLS, signed EERPs and signed files; the

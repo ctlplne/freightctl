@@ -55,6 +55,8 @@ type Server struct {
 	laneMu                 sync.Mutex
 	lanes                  map[string]int
 	oidc                   *oidc.Handler
+	oidcExchange           *oidc.Exchanger
+	exchangeSlots          chan struct{}
 	ldap                   *ldap.Authenticator
 	radius                 *radius.Authenticator
 	saml                   *saml.Handler
@@ -77,6 +79,9 @@ type Options struct {
 	// OIDC, when set, enables directory sign-in at /v1/oidc/start and
 	// /v1/oidc/callback. Nil answers both with 404.
 	OIDC *oidc.Handler
+	// OIDCExchange, when set, enables the agent token exchange at
+	// /v1/oidc/token-exchange. Nil answers it with 404.
+	OIDCExchange *oidc.Exchanger
 	// LDAP, when set, enables directory password sign-in at
 	// /v1/ldap/sign-in. Nil answers it with 404.
 	LDAP *ldap.Authenticator
@@ -115,7 +120,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 		return nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
 	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
-		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4), uploadSlots: make(chan struct{}, uploadBodySlots), downloadSlots: make(chan struct{}, downloadRangeSlots), lanes: map[string]int{}, oidc: o.OIDC, ldap: o.LDAP, radius: o.RADIUS, saml: o.SAML}
+		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4), uploadSlots: make(chan struct{}, uploadBodySlots), downloadSlots: make(chan struct{}, downloadRangeSlots), lanes: map[string]int{}, oidc: o.OIDC, oidcExchange: o.OIDCExchange, exchangeSlots: make(chan struct{}, 4), ldap: o.LDAP, radius: o.RADIUS, saml: o.SAML}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -338,6 +343,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc("POST /v1/browser/logout", s.logoutBrowser)
 	m.HandleFunc("GET "+oidc.StartPath, s.oidcStart)
 	m.HandleFunc("GET "+oidc.CallbackPath, s.oidcCallback)
+	m.HandleFunc("POST "+oidc.ExchangePath, s.oidcTokenExchange)
 	m.HandleFunc("GET "+saml.StartPath, s.samlStart)
 	m.HandleFunc("POST "+saml.ACSPath, s.samlACS)
 	m.HandleFunc("GET "+saml.MetadataPath, s.samlMetadata)

@@ -125,3 +125,27 @@ func TestPKCEAndSealedCookie(t *testing.T) {
 		t.Fatal("EqualString")
 	}
 }
+
+func TestJWSTypeReadsTheSignedHeader(t *testing.T) {
+	key, _ := rsa.GenerateKey(rand.Reader, 2048)
+	jwks := rsaJWKS(map[string]*rsa.PublicKey{"k1": &key.PublicKey})
+	access := signRS256(t, key, `{"alg":"RS256","kid":"k1","typ":"at+jwt"}`, `{"sub":"agent"}`)
+	if _, _, err := VerifyJWS(access, jwks); err != nil || JWSType(access) != "at+jwt" {
+		t.Fatal("access token type", err, JWSType(access))
+	}
+	if got := JWSType(signRS256(t, key, `{"alg":"RS256","kid":"k1"}`, `{"sub":"x"}`)); got != "" {
+		t.Fatal("absent typ must read as empty, got", got)
+	}
+	// Changing the header to claim at+jwt breaks the signature: the
+	// issuer, not the bearer, decides what kind of token it is.
+	parts := strings.Split(signRS256(t, key, `{"alg":"RS256","kid":"k1","typ":"JWT"}`, `{"sub":"x"}`), ".")
+	forged := b64([]byte(`{"alg":"RS256","kid":"k1","typ":"at+jwt"}`)) + "." + parts[1] + "." + parts[2]
+	if _, _, err := VerifyJWS(forged, jwks); err != ErrJWS {
+		t.Fatal("a rewritten typ header must fail verification")
+	}
+	for _, bad := range []string{"", "no-dots", "!!!.x.y", b64([]byte(`{"typ":1}`)) + ".x.y"} {
+		if JWSType(bad) != "" {
+			t.Fatal("unreadable header must read as empty:", bad)
+		}
+	}
+}

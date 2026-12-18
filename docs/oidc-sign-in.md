@@ -141,3 +141,7 @@ and group changes are made with the stock `ldapmodify`. It checks:
 - No `private_key_jwt` client authentication.
 - The browser workspace has no IdP button yet. Link people to
   `/v1/oidc/start`.
+
+Agents, applications and other systems sign in without a browser: they
+exchange an access token from the same kind of IdP for a delegated account
+credential. See [agent sign-in with an identity provider token](agent-token-exchange.md).

@@ -27,6 +27,22 @@ func loadOIDC(path string, db *store.Store) (*oidc.Handler, error) {
 	return oidc.New(cfg, db)
 }
 
+// loadOIDCExchange reads the agent token exchange configuration and the
+// protected manager credential it references. A refused configuration stops
+// serve rather than silently leaving agent sign-in off.
+func loadOIDCExchange(path string, db *store.Store) (*oidc.Exchanger, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, errors.New("cannot read OIDC token exchange configuration")
+	}
+	defer f.Close()
+	cfg, err := oidc.ParseExchangeConfig(f)
+	if err != nil {
+		return nil, err
+	}
+	return oidc.NewExchanger(cfg, db)
+}
+
 // loadLDAP reads the directory sign-in configuration and the protected
 // service-account password and manager credential it references.
 func loadLDAP(path string, db *store.Store) (*ldap.Authenticator, error) {

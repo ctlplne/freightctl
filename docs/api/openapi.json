@@ -216,6 +216,23 @@
         "x-freightctl-pattern": "GET /v1/oidc/start"
       }
     },
+    "/v1/oidc/token-exchange": {
+      "post": {
+        "description": "Agent sign-in (RFC 8693 token exchange): an access token the configured identity provider signed for an approved client and this audience is the authority; it returns that agent's delegated account credential, expiring no later than the token; 404 when not configured.",
+        "operationId": "postOidcTokenExchange",
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "oidc-sign-in"
+        ],
+        "x-freightctl-contract": null,
+        "x-freightctl-pattern": "POST /v1/oidc/token-exchange"
+      }
+    },
     "/v1/radius/sign-in": {
       "post": {
         "description": "RADIUS password sign-in over RadSec: same-origin only; the RADIUS server's Access-Accept is the authority, and an Access-Challenge returns a single-use challenge token instead of a session; 404 when RADIUS is not configured.",
@@ -15215,6 +15232,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 331,
+  "x-freightctl-route-count": 332,
   "x-freightctl-schema-routes": 115
 }

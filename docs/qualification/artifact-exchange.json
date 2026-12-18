@@ -417,7 +417,7 @@
       "id": "AX08",
       "title": "External identity and optional Trust Control integration",
       "requirement": "Consume verified identities from configured sources; qualify an optional real Trust Control adapter while preserving independent core operation.",
-      "state": "planned",
+      "state": "implementing",
       "acceptance": [
         "Pin actual provider version, credential/issuer/audience/scope/delegation, expiry, rotation/revocation and outage behavior before integration claims.",
         "Use the real approved provider to refuse wrong identity/authority and test queued/active rotation, revocation and fail-closed provider outage.",
@@ -431,7 +431,8 @@
         "docs/qualification/evidence/F183-processing-output-selection.json",
         "docs/qualification/evidence/F185-producer-projection-outputs.json",
         "docs/qualification/evidence/F187-producer-output-selection-surfaces.json",
-        "docs/qualification/evidence/F189-output-policy-browser-administration.json"
+        "docs/qualification/evidence/F189-output-policy-browser-administration.json",
+        "docs/qualification/evidence/F779-agent-token-exchange.json"
       ]
     }
   ],

@@ -2,7 +2,11 @@ package api
 
 import (
 	"errors"
+	"io"
+	"mime"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -113,5 +117,101 @@ func (s *Server) oidcFailure(w http.ResponseWriter, r *http.Request, err error) 
 		code, reason = errorStatus(err)
 	}
 	s.log.WarnContext(r.Context(), "oidc_sign_in_refused", "reason", reason)
+	fail(w, code, reason)
+}
+
+// oidcTokenExchange is the agent sign-in: an RFC 8693 token exchange in
+// which the subject token, an access token the customer's identity provider
+// issued to the agent, is the only authority. The answer is an ordinary
+// account credential for the API, CLI and MCP tools, delegated by the
+// operator's approval of that client and ending no later than the token.
+// Nothing is cached: the answer carries a credential.
+func (s *Server) oidcTokenExchange(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	if s.oidcExchange == nil {
+		fail(w, 404, "oidc_token_exchange_not_configured")
+		return
+	}
+	form, ok := tokenExchangeForm(w, r)
+	if !ok {
+		fail(w, 400, "invalid_token_exchange_request")
+		return
+	}
+	select {
+	case s.exchangeSlots <- struct{}{}:
+		defer func() { <-s.exchangeSlots }()
+	default:
+		fail(w, 503, "oidc_token_exchange_busy")
+		return
+	}
+	signIn, err := s.oidcExchange.Exchange(r.Context(), form.Get("subject_token"))
+	if err != nil {
+		s.oidcExchangeFailure(w, r, err)
+		return
+	}
+	defer signIn.Credential.Close()
+	tenant, partner := s.oidcExchange.Tenant(), s.oidcExchange.Partner()
+	s.log.InfoContext(r.Context(), "oidc_token_exchange", "tenant", tenant, "partner", partner, "account", signIn.AccountID, "client", signIn.ClientID, "permissions", len(signIn.Permissions), "expires_in", signIn.ExpiresIn)
+	respond(w, 200, map[string]any{
+		"access_token": string(signIn.Credential.Bytes), "issued_token_type": oidc.TokenTypeAccess, "token_type": "Bearer", "expires_in": signIn.ExpiresIn,
+		"expires_at": signIn.ExpiresAt.UTC().Format(time.RFC3339), "tenant": tenant, "partner": partner, "account_id": signIn.AccountID,
+		"client_id": signIn.ClientID, "permissions": signIn.Permissions, "namespace_root": signIn.Root,
+	})
+}
+
+// tokenExchangeForm reads a bounded application/x-www-form-urlencoded body
+// holding exactly the RFC 8693 parameters freightctl supports, each once.
+// An Authorization header is refused: the subject token is the only
+// credential, so no second identity can ride along.
+func tokenExchangeForm(w http.ResponseWriter, r *http.Request) (url.Values, bool) {
+	media, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || media != "application/x-www-form-urlencoded" || r.Header.Get("Authorization") != "" || r.URL.RawQuery != "" {
+		return nil, false
+	}
+	for k, v := range params {
+		if k != "charset" || !strings.EqualFold(v, "utf-8") {
+			return nil, false
+		}
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, oidc.MaxSubjectToken+1024)
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		return nil, false
+	}
+	form, err := url.ParseQuery(string(body))
+	if err != nil {
+		return nil, false
+	}
+	for k, v := range form {
+		switch k {
+		case "grant_type", "subject_token", "subject_token_type", "requested_token_type":
+		default: // actor_token, audience, resource, scope: not offered
+			return nil, false
+		}
+		if len(v) != 1 {
+			return nil, false
+		}
+	}
+	tokenType, requested := form.Get("subject_token_type"), form["requested_token_type"]
+	return form, form.Get("grant_type") == oidc.GrantTokenExchange && form.Get("subject_token") != "" &&
+		(tokenType == oidc.TokenTypeAccess || tokenType == oidc.TokenTypeJWT) && (requested == nil || requested[0] == oidc.TokenTypeAccess)
+}
+
+func (s *Server) oidcExchangeFailure(w http.ResponseWriter, r *http.Request, err error) {
+	code, reason := 0, ""
+	switch {
+	case errors.Is(err, oidc.ErrToken):
+		code, reason = 401, "oidc_token_exchange_token_rejected"
+	case errors.Is(err, oidc.ErrProvider):
+		code, reason = 502, "oidc_provider_unavailable"
+	case errors.Is(err, oidc.ErrNotDelegated):
+		code, reason = 403, "oidc_token_exchange_not_delegated"
+	case errors.Is(err, oidc.ErrRevoked):
+		code, reason = 403, "account_revoked"
+	default:
+		code, reason = errorStatus(err)
+	}
+	s.log.WarnContext(r.Context(), "oidc_token_exchange_refused", "reason", reason)
 	fail(w, code, reason)
 }

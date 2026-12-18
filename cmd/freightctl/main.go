@@ -274,6 +274,7 @@ func run(args []string) error {
 	samlConfig := f.String("saml-config", "", "SAML 2.0 sign-in configuration JSON (IdP entity, SSO URL, pinned signing certificate, SP entity and ACS URL, group-to-role delegation); serve enables /v1/saml/start, /v1/saml/acs and /v1/saml/metadata with it")
 	radiusConfig := f.String("radius-config", "", "RADIUS sign-in configuration JSON (RadSec address, server name, pinned CA, client certificate and key reference, Class-to-role delegation); serve enables POST /v1/radius/sign-in and /v1/radius/sign-in/challenge with it")
 	oidcConfig := f.String("oidc-config", "", "OIDC directory sign-in configuration JSON (issuer, client, group-to-role delegation); serve enables /v1/oidc/start and /v1/oidc/callback with it")
+	oidcExchangeConfig := f.String("oidc-token-exchange-config", "", "agent sign-in configuration JSON (issuer, token profile, audience, required scope, approved clients with permissions and namespace root); serve enables POST /v1/oidc/token-exchange, which exchanges an identity provider access token for a delegated account credential")
 	mfaKeyFile := f.String("mfa-key-file", "", "protected 64-hex-digit key reference (freightctl token) that seals TOTP seeds; serve needs it for MFA enrollment and for sign-in of accounts with MFA on")
 	mfaCodeFile := f.String("mfa-code-file", "", "protected file holding a six-digit code or a recovery code, or - to read it from standard input")
 	shareID := f.String("share-id", "", "exact share link UUID")
@@ -940,6 +941,11 @@ func run(args []string) error {
 			}
 			if *oidcConfig != "" {
 				if options.OIDC, err = loadOIDC(*oidcConfig, db); err != nil {
+					return err
+				}
+			}
+			if *oidcExchangeConfig != "" {
+				if options.OIDCExchange, err = loadOIDCExchange(*oidcExchangeConfig, db); err != nil {
 					return err
 				}
 			}

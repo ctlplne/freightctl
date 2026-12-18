@@ -135,6 +135,26 @@ func VerifyJWS(token string, jwks []byte) (payload []byte, unknownKey bool, err 
 	return payload, false, nil
 }
 
+// JWSType returns the "typ" header of a compact JWS ("" when it is absent or
+// unreadable). Call it only on a token VerifyJWS accepted: the header is
+// covered by the signature, so the issuer, not the bearer, chose it. RFC 9068
+// access tokens say "at+jwt", which keeps an ID token signed by the same key
+// from passing as an access token.
+func JWSType(token string) string {
+	head, _, ok := strings.Cut(token, ".")
+	raw, err := base64.RawURLEncoding.DecodeString(head)
+	if !ok || err != nil || len(raw) > maxJWS {
+		return ""
+	}
+	var h struct {
+		Typ string `json:"typ"`
+	}
+	if json.Unmarshal(raw, &h) != nil {
+		return ""
+	}
+	return h.Typ
+}
+
 // OIDCLoginSecrets are the per-attempt random values of an authorization
 // code login: state (CSRF binding of the callback to this browser), nonce
 // (binding of the ID token to this attempt) and the PKCE verifier (binding
