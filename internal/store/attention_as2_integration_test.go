@@ -55,7 +55,7 @@ func TestAttentionWarnsOfAnAS2ReceiverCertificate(t *testing.T) {
 			ELSE jsonb_build_object($8::text,jsonb_build_object('destination',jsonb_build_object('address',$5::text))) END,repeat('a',64),'succeeded',2,1,1,clock_timestamp(),
 			jsonb_build_object('code',CASE $8::text WHEN 'as2' THEN 'as2_signed_mdn_observed' WHEN 'as4' THEN 'as4_receipt_verified' WHEN 'oftp2' THEN 'oftp2_eerp_verified'
 			WHEN 'pesit' THEN 'pesit_trans_end_confirmed' WHEN 's3' THEN 's3_object_integrity_observed' WHEN 'azure_blob' THEN 'azure_blob_integrity_observed'
-			WHEN 'gcs' THEN 'gcs_object_integrity_observed' ELSE 'jetstream_stream_receipt_observed' END,'receiver_certificate_not_after',$6::text),$7)`,
+			WHEN 'gcs' THEN 'gcs_object_integrity_observed' WHEN 'as3' THEN 'as3_signed_mdn_observed' ELSE 'jetstream_stream_receipt_observed' END,'receiver_certificate_not_after',$6::text),$7)`,
 			f.scope.Tenant, f.scope.Partner, delivery, actor, address, notAfter.UTC().Format(time.RFC3339), event, protocol); err != nil {
 			t.Fatal(err)
 		}
@@ -72,6 +72,7 @@ func TestAttentionWarnsOfAnAS2ReceiverCertificate(t *testing.T) {
 	seed("s3", "127.0.0.1:9000", time.Now().Add(-3*time.Hour))
 	seed("azure_blob", "127.0.0.1:10000", time.Now().Add(3*24*time.Hour))
 	seed("gcs", "127.0.0.1:9443", time.Now().Add(400*24*time.Hour))
+	seed("as3", "127.0.0.1:2121", time.Now().Add(4*24*time.Hour))
 	a, err := f.db.Attention(ctx, f.scope, 7*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -84,11 +85,12 @@ func TestAttentionWarnsOfAnAS2ReceiverCertificate(t *testing.T) {
 	}
 	// Soonest first: the S3 endpoint whose certificate expired three hours
 	// ago, the OFTP2 partner two hours ago, the AS4 endpoint an hour ago,
-	// the AS2 one expiring in two days, Azure Blob in three, the NATS
-	// server in five and the PeSIT partner in six. The Cloud Storage
+	// the AS2 one expiring in two days, Azure Blob in three, the AS3 partner
+	// in four, the NATS server in five and the PeSIT partner in six. The Cloud Storage
 	// endpoint, a year out, is beyond the week's horizon.
 	want := []struct{ label, detail string }{{"127.0.0.1:9000", "expired"}, {"127.0.0.1:6619", "expired"}, {"127.0.0.1:4082", "expired"},
-		{"127.0.0.1:4080", "expires_soon"}, {"127.0.0.1:10000", "expires_soon"}, {"127.0.0.1:4222", "expires_soon"}, {"127.0.0.1:5001", "expires_soon"}}
+		{"127.0.0.1:4080", "expires_soon"}, {"127.0.0.1:10000", "expires_soon"}, {"127.0.0.1:2121", "expires_soon"}, {"127.0.0.1:4222", "expires_soon"},
+		{"127.0.0.1:5001", "expires_soon"}}
 	if !section.Visible || len(section.Items) != len(want) {
 		t.Fatalf("receiver certificate warnings: %+v", section)
 	}

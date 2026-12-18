@@ -293,8 +293,12 @@ the partner may not have processed the message yet.
 The success receipt records the verified MDN (report and signature hashes,
 the MIC, the signer pin), the receipt path and the SHA-256 of the exact
 receipt bytes. It says the partner's durability and business acceptance are
-`unknown`. PostgreSQL re-derives the receipt path and refuses any other
-success receipt.
+`unknown`. When the receipt is read in the same session that stored the
+message, it also records `receiver_certificate_not_after`: when the
+partner's FTPS certificate stops being valid, a UTC time to the second, for
+the [partner certificate warning](receiver-certificates.md#warning-before-a-certificate-expires).
+A receipt collected by a later reconcile has none. PostgreSQL re-derives the
+receipt path and refuses any other success receipt.
 
 The browser review shows the exact upload path, the receipt path, the
 Message-ID, both AS3 names, every pin and the never-resent rule before

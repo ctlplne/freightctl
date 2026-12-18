@@ -378,6 +378,11 @@ func TestAS3DeliveryStockPureFTPDPartnerPulledSignedReceipt(t *testing.T) {
 		mdn["business_acceptance"] != "unknown" || mdn["signer_certificate_sha256"] != secure.Digest(read("partner-receipt.der")) {
 		t.Fatalf("receipt: %s", done.Observation)
 	}
+	// Reconciliation read the receipt back in a later session rather than
+	// the one that stored the message, so it records no certificate expiry.
+	if receipt["receiver_certificate_not_after"] != nil {
+		t.Fatalf("a reconciled AS3 receipt recorded a partner certificate expiry: %v", receipt["receiver_certificate_not_after"])
+	}
 
 	// 2. Receipts that must not complete a delivery, then the genuine one.
 	second := bytes.Repeat([]byte("ST*850*0001~BEG*00*SA*PO-2002**20261204~"), 1500)
@@ -653,6 +658,16 @@ func TestAS3DeliveryStockPureFTPDPartnerPulledSignedReceipt(t *testing.T) {
 	approve(d7, self, "/", toSelf.Destination.User)
 	if worked, err = engine.Work(ctx, scope, d7.ID); err != nil || worked.State != "succeeded" || code(worked) != "as3_signed_mdn_observed" || worked.Attempts != 1 {
 		t.Fatalf("send to a freightctl AS3 route: %+v %v", worked, err)
+	}
+	// The receipt was read in the session that stored the message, so it
+	// records when the route's FTPS certificate expires (a week out), and
+	// Attention warns about that partner address before deliveries fail.
+	var routed map[string]any
+	if json.Unmarshal(worked.Observation, &routed) != nil || routed["receiver_certificate_not_after"] != certificateNotAfter(t, path("route.crt")) {
+		t.Fatalf("AS3 partner certificate expiry %v, want %s", routed["receiver_certificate_not_after"], certificateNotAfter(t, path("route.crt")))
+	}
+	if !attentionWarnsOfCertificate(t, consumer.DB, scope, self.address) {
+		t.Fatal("Attention did not warn about the AS3 route's certificate")
 	}
 	folder := "/inbound/acme/as3-" + secure.Digest([]byte(route + "\n" + id(d7)))[:24]
 	page, err := consumer.ListPath(ctx, scope, folder, "", 10)

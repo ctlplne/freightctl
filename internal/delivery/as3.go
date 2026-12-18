@@ -234,6 +234,9 @@ func (s *Service) workAS3(ctx context.Context, scope store.Scope, d *store.Deliv
 	if err != nil {
 		return ambiguous("as3_receipt_pending")
 	}
+	if observed, err = withAS3ReceiverNotAfter(observed, receiverNotAfterText(client.PeerCertificateNotAfter())); err != nil {
+		return ambiguous("as3_receipt_pending")
+	}
 	return s.transition(ctx, scope, id, owner, fence, "succeeded", observed)
 }
 
@@ -247,6 +250,24 @@ type as3ReceiptObservation struct {
 	ReceiptPath        string          `json:"receipt_path"`
 	MDN                as2.VerifiedMDN `json:"mdn"`
 	MDNCaptureSHA256   string          `json:"mdn_capture_sha256"`
+	// When the partner's FTPS certificate, as the session that stored the
+	// message and read the receipt saw it, stops being valid (RFC 3339,
+	// UTC, seconds). It is not part of the signed receipt.
+	ReceiverNotAfter string `json:"receiver_certificate_not_after,omitempty"`
+}
+
+// withAS3ReceiverNotAfter records the partner certificate's expiry in a
+// verified receipt; an empty value leaves the receipt as it is.
+func withAS3ReceiverNotAfter(receipt json.RawMessage, notAfter string) (json.RawMessage, error) {
+	if notAfter == "" {
+		return receipt, nil
+	}
+	var o as3ReceiptObservation
+	if err := json.Unmarshal(receipt, &o); err != nil {
+		return nil, err
+	}
+	o.ReceiverNotAfter = notAfter
+	return json.Marshal(o)
 }
 
 func as3Receipt(d *store.Delivery, spec *Definition, mdn as2.VerifiedMDN, capture string) json.RawMessage {
@@ -270,7 +291,15 @@ func canonicalAS3Receipt(d *store.Delivery, spec *Definition) (json.RawMessage, 
 		m.ReceiverDurability != "unknown" || m.BusinessAcceptance != "unknown" {
 		return nil, store.ErrState
 	}
-	canonical := as3Receipt(d, spec, m, o.MDNCaptureSHA256)
+	// The partner certificate's expiry is what the session saw, not part of
+	// the signed receipt, so it is carried over once its shape is checked.
+	if o.ReceiverNotAfter != "" && !receiverNotAfterShape.MatchString(o.ReceiverNotAfter) {
+		return nil, store.ErrState
+	}
+	canonical, err := withAS3ReceiverNotAfter(as3Receipt(d, spec, m, o.MDNCaptureSHA256), o.ReceiverNotAfter)
+	if err != nil {
+		return nil, store.ErrState
+	}
 	var actual, expected any
 	if json.Unmarshal(d.Observation, &actual) != nil || json.Unmarshal(canonical, &expected) != nil || !reflect.DeepEqual(actual, expected) {
 		return nil, store.ErrState

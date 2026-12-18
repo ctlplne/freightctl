@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F834](docs/qualification/evidence/F834-as3-receiver-certificate.json)
+warns before an AS3 partner's FTPS certificate expires.
+
 [F833](docs/qualification/evidence/F833-provider-agent-loss-and-revocation.json)
 repeats a lost offer answer and revocation between notice and retrieval for
 agents signed in through stock Keycloak.

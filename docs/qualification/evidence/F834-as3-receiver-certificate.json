@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F834",
+  "observed_at": "2026-12-19",
+  "base_candidate": "9bb9f23",
+  "qualification_claim": false,
+  "scope": "J06's certificate warning for AS3 (P-AS3-SEND, O-MONITOR), the last FTPS-based delivery: an AS3 delivery whose signed receipt is read in the session that stored the message records when the partner's FTPS certificate expires, and Attention and the shipped alerts warn before deliveries fail on it.",
+  "first_failures": [
+    "FTPS deliveries recorded the partner's certificate expiry, but AS3 deliveries over the same FTPS client did not, so an AS3 partner's lapsing certificate gave no warning.",
+    "The first full CLI suite failed three remote-agent tests at build time. They build the freightctl binary, and an unrelated edit in progress (migration_copy.go) did not compile at that moment. With that edit stashed, the whole CLI package passes."
+  ],
+  "contract": "When workAS3 completes a delivery by reading the signed receipt in the same FTPS session that stored the message, it adds receiver_certificate_not_after (RFC 3339, UTC, whole seconds) from that session's verified certificate. A receipt collected later by reconciliation has none. The field is not part of the signed MDN, so canonicalAS3Receipt carries it over only in that exact shape and refuses anything else. Migration 164 redefines freightctl_as3_receipt to admit that one optional key, and keeps every other rule of migration 095. Attention's partner_certificate_expiry section reads AS3 destinations.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL 16; stock pure-ftpd 1.0.54 built nonroot in the task-owned tool cache, with a one-day partner certificate; freightctl's own AS3 route over FTPS with a seven-day development certificate. No inference.",
+    "as3": "TestAS3DeliveryStockPureFTPDPartnerPulledSignedReceipt: the first delivery to pure-ftpd completes by reconciliation and records no expiry. The delivery to freightctl's own AS3 route completes in the sending session and records exactly the route certificate's end date as OpenSSL reads it. Attention lists that address as expires_soon. Every earlier step behaves as before.",
+    "store": "TestAS3ReceiptMayRecordThePartnerCertificateExpiry admits an exact receipt with and without the field, and refuses malformed, fractional, offset and numeric values and another field. TestAttentionWarnsOfAnAS2ReceiverCertificate lists the AS3 partner among nine protocols' endpoints, soonest first.",
+    "unit": "TestAS3ReceiptCanonicalizationRefusesInventedFields: a receipt carrying the expiry round-trips exactly, and a loose or offset expiry is refused.",
+    "affected": "Full store (261 s), API (342 s), delivery and crypto suites pass on schema 164. The CLI package passes (240 s) on the AS3 state with the unrelated edit stashed. The dev database is at 164.",
+    "red": "Without the sending session's expiry, the route delivery records none. With migration 164 checking the keys of the whole receipt, a receipt carrying it is refused. With Attention not reading AS3 destinations, the listing fails. All restored.",
+    "log": {
+      "sha256": "d44f064afe3452ae11b4aa8e3ce724026de2595864ec32db9b872f834186c7f1",
+      "bytes": 1344
+    }
+  },
+  "limits": "pure-ftpd itself is reached only by reconciliation in this journey, so its own certificate's expiry is not recorded there. Microsoft Graph and AS1 deliveries still record none. Native Linux CI is owed."
+}

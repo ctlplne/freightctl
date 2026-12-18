@@ -219,6 +219,13 @@ func TestAS3ReceiptCanonicalizationRefusesInventedFields(t *testing.T) {
 	if _, err := canonicalAS3Receipt(d, spec); err != nil {
 		t.Fatal("honest receipt refused", err)
 	}
+	// The partner certificate's expiry the session saw is carried over
+	// exactly when it has the shape of a UTC time to the second.
+	withExpiry := *d
+	withExpiry.Observation, _ = withAS3ReceiverNotAfter(d.Observation, "2027-03-01T12:00:00Z")
+	if canonical, err := canonicalAS3Receipt(&withExpiry, spec); err != nil || string(canonical) != string(withExpiry.Observation) {
+		t.Fatalf("a receipt with the partner certificate's expiry did not round trip: %s %v", canonical, err)
+	}
 	for name, change := range map[string]func(map[string]any){
 		"business accepted": func(o map[string]any) { o["mdn"].(map[string]any)["business_acceptance"] = "accepted" },
 		"other MIC":         func(o map[string]any) { o["mdn"].(map[string]any)["content_mic_sha256"] = strings.Repeat("9", 64) },
@@ -230,6 +237,8 @@ func TestAS3ReceiptCanonicalizationRefusesInventedFields(t *testing.T) {
 		"other message":  func(o map[string]any) { o["message_id"] = "<x@freightctl.as3>" },
 		"other receipt":  func(o map[string]any) { o["receipt_path"] = "/inbox/forged/as3-mdn.mime" },
 		"other protocol": func(o map[string]any) { o["protocol"] = "as1-smtps" },
+		"loose expiry":   func(o map[string]any) { o["receiver_certificate_not_after"] = "soon" },
+		"offset expiry":  func(o map[string]any) { o["receiver_certificate_not_after"] = "2027-03-01T13:00:00+01:00" },
 	} {
 		var o map[string]any
 		json.Unmarshal(d.Observation, &o)
