@@ -124,8 +124,26 @@ func TestSupportBundleCarriesRealServerLogsWithoutTheirSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &custody.Service{DB: db, Disk: disk, MaxFile: 1 << 20, MaxStored: 1 << 30, NamespaceMaxEntries: 1000}
-	server := httptest.NewTLSServer(api.NewWithOptions(service, &audit.Service{DB: db}, api.Options{BrowserSessionLifetime: 10 * time.Minute, Logger: slog.New(slog.NewJSONHandler(logFile, nil))}))
+	metricsTokenFile := filepath.Join(dir, "metrics.token")
+	if err = secure.WriteToken(metricsTokenFile); err != nil {
+		t.Fatal(err)
+	}
+	metricsToken, err := secure.ReadSecret(metricsTokenFile, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer metricsToken.Close()
+	server := httptest.NewTLSServer(api.NewWithOptions(service, &audit.Service{DB: db}, api.Options{BrowserSessionLifetime: 10 * time.Minute,
+		Logger: slog.New(slog.NewJSONHandler(logFile, nil)), MetricsTokenDigest: secure.Digest(metricsToken.Bytes)}))
 	defer server.Close()
+	serveCA, err := secure.NativeProofCertificatePEM(server.Certificate().Raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caFile := filepath.Join(dir, "serve-ca.pem")
+	if err = os.WriteFile(caFile, serveCA, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	client := server.Client()
 	var last string
 	call := func(method, path, bearer string, body []byte) int {
@@ -161,6 +179,14 @@ func TestSupportBundleCarriesRealServerLogsWithoutTheirSecrets(t *testing.T) {
 	if code := call("POST", "/v1/shared/"+scope.Tenant+"/"+scope.Partner+"/registration-forms/"+secure.NewID()+"/view", "", []byte(`{"secret":"`+linkSecret+`"}`)); code != 404 {
 		t.Fatal("an unknown sign-up form answered", code)
 	}
+	// The bundle is made while serve still answers, so it also snapshots the
+	// real /metrics with the scrape token.
+	output := filepath.Join(dir, "bundle.zip")
+	var stdout bytes.Buffer
+	if err = runSupportBundle([]string{"-output", output, "-log-file", logPath, "-dsn-file", runtimeRef, "-storage", filepath.Join(dir, "custody"),
+		"-metrics-url", server.URL + "/metrics", "-metrics-token-file", metricsTokenFile, "-metrics-ca-file", caFile}, &stdout, io.Discard); err != nil {
+		t.Fatal(err)
+	}
 	server.Close()
 	if err = logFile.Close(); err != nil {
 		t.Fatal(err)
@@ -168,11 +194,6 @@ func TestSupportBundleCarriesRealServerLogsWithoutTheirSecrets(t *testing.T) {
 	raw, err := os.ReadFile(logPath)
 	if err != nil || bytes.Count(raw, []byte(`"msg":"request"`)) < 3 {
 		t.Fatalf("the server wrote no request lines: %s", raw)
-	}
-	output := filepath.Join(dir, "bundle.zip")
-	var stdout bytes.Buffer
-	if err = runSupportBundle([]string{"-output", output, "-log-file", logPath, "-dsn-file", runtimeRef, "-storage", filepath.Join(dir, "custody")}, &stdout, io.Discard); err != nil {
-		t.Fatal(err)
 	}
 	entries := readBundle(t, output)
 	log := string(entries["logs/01-serve.log"])
@@ -183,14 +204,19 @@ func TestSupportBundleCarriesRealServerLogsWithoutTheirSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	everything := log + string(entries["system.json"]) + string(entries["manifest.json"]) + stdout.String()
-	for _, secret := range []string{string(token.Bytes), wrong, linkSecret} {
+	metricsText := string(entries["metrics.txt"])
+	if !strings.Contains(metricsText, "# TYPE freightctl_http_in_flight gauge") || !strings.Contains(metricsText, "freightctl_http_requests_total") {
+		t.Fatalf("the bundle's /metrics snapshot:\n%.400s", metricsText)
+	}
+	everything := log + string(entries["system.json"]) + string(entries["manifest.json"]) + metricsText + stdout.String()
+	for _, secret := range []string{string(token.Bytes), wrong, linkSecret, string(metricsToken.Bytes)} {
 		if strings.Contains(everything, secret) || bytes.Contains(bundle, []byte(secret)) {
 			t.Fatal("a credential or link secret reached the bundle")
 		}
 	}
 	var system supportSystem
-	if json.Unmarshal(entries["system.json"], &system) != nil || system.Database == nil || system.Database.FailedCheck != "" || system.Custody == nil || system.Custody.FreeBytes <= 0 {
+	if json.Unmarshal(entries["system.json"], &system) != nil || system.Database == nil || system.Database.FailedCheck != "" || system.Custody == nil || system.Custody.FreeBytes <= 0 ||
+		system.Metrics == nil || system.Metrics.Error != "" || system.Metrics.SHA256 != secure.Digest([]byte(metricsText)) {
 		t.Fatalf("system: %s", entries["system.json"])
 	}
 }

@@ -2210,7 +2210,8 @@
         "docs/qualification/evidence/F797-support-bundle.json",
         "docs/qualification/evidence/F800-operations-runbooks.json",
         "docs/qualification/evidence/F836-listener-certificate-alerts.json",
-        "docs/qualification/evidence/F837-signed-support-bundle.json"
+        "docs/qualification/evidence/F837-signed-support-bundle.json",
+        "docs/qualification/evidence/F841-support-bundle-metrics.json"
       ],
       "remaining_details": [
         "F621 records all 17 terminal b7e4e65 workflows: 12 passed, five failed. Both Linux broad PostgreSQL and encrypted FTPS/OpenPGP steps passed on x86 and arm64; metadata restore, stock FTPS producer, Windows unit, stock peer setup, FTPS dispatch setup and known DAV D180 remain red. F623 records the later 6f9d409 batch terminal at 13 pass/four fail; final-source gates remain due.",
@@ -2309,7 +2310,8 @@
         "F797: support-bundle collects installation facts and redacted log tails into a new owner-only zip with a digest manifest (GOAL section 21 log collection with redaction). Owed: journald/Windows event log collection, signed bundles, native Linux/Windows runs; uninstall guidance and an operational runbook index remain open.",
         "F800: docs/operations.md indexes runbooks from each readiness check, refusal and Attention item, backups, capacity and an uninstall that keeps data unless explicitly deleted; a test checks its commands, flags and links. Owed: exercising uninstall on real systemd and Windows hosts.",
         "F836: the other listeners' certificates (FTPS, SMTPS, OFTP2, PeSIT, AS2, AS4) report their expiry through --metrics-file, and the shipped rules alert 14 days ahead and on expiry, proven by stock promtool unit tests. Owed: the stock Prometheus peer run on Linux CI, and pinned partner certificates.",
-        "F837: support bundles can be signed (-signing-key-file) over their manifest's exact bytes, and support-bundle-verify or stock OpenSSL checks them against a key the receiver already trusts. Owed: journald and Windows event log collection, metrics snapshots, native Linux/Windows runs."
+        "F837: support bundles can be signed (-signing-key-file) over their manifest's exact bytes, and support-bundle-verify or stock OpenSSL checks them against a key the receiver already trusts. Owed: journald and Windows event log collection, metrics snapshots, native Linux/Windows runs.",
+        "F841: support bundles can snapshot serve's /metrics (-metrics-url with the scrape token), recording why when the scrape fails. Owed: journald and Windows event log collection, native runs."
       ]
     },
     {

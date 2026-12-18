@@ -98,6 +98,16 @@ type supportSystem struct {
 	} `json:"freightctl"`
 	Database *store.Diagnosis `json:"database"`
 	Custody  *supportCustody  `json:"custody"`
+	// Metrics says whether the /metrics snapshot was taken: its host, size
+	// and SHA-256 (the entry metrics.txt), or why not.
+	Metrics *supportMetrics `json:"metrics,omitempty"`
+}
+
+type supportMetrics struct {
+	Host   string `json:"host"`
+	Bytes  int    `json:"bytes,omitempty"`
+	SHA256 string `json:"sha256,omitempty"`
+	Error  string `json:"error,omitempty"`
 }
 
 var supportName = regexp.MustCompile(`[^A-Za-z0-9._-]`)
@@ -111,6 +121,8 @@ What is inside
                  clock difference, and the custody disk's free space.
   logs/          the end of each log file the operator named, line by line.
   manifest.json  every other entry's size and SHA-256, and what was redacted.
+  metrics.txt    (when asked for) serve's /metrics at the time: counts and
+                 gauges, which never carry names, paths or secrets.
   manifest.sig   (signed bundles) the Ed25519 signature of manifest.json's
                  exact bytes, and signer-public.pem the key that made it.
                  Check it against a key you already trust, never against
@@ -141,6 +153,9 @@ func runSupportBundle(args []string, stdout, stderr io.Writer) error {
 	dsn := f.String("dsn-file", ".private/pg-runtime.dsn", "protected runtime database reference to describe; empty skips the database")
 	storage := f.String("storage", "", "custody directory whose free space to record; empty skips it")
 	signingKey := f.String("signing-key-file", "", "protected Ed25519 identity (PKCS8 PEM) that signs the manifest; empty leaves the bundle unsigned")
+	metricsURL := f.String("metrics-url", "", "https URL of serve's /metrics to snapshot into metrics.txt; empty skips it")
+	metricsToken := f.String("metrics-token-file", "", "protected bearer token reference for -metrics-url (serve's -metrics-token-file)")
+	metricsCA := f.String("metrics-ca-file", "", "PEM certificate(s) to trust for -metrics-url besides the system roots")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -150,6 +165,9 @@ func runSupportBundle(args []string, stdout, stderr io.Writer) error {
 	if _, err := os.Lstat(*output); !errors.Is(err, fs.ErrNotExist) {
 		return errors.New("support bundle output must be a new file")
 	}
+	if *metricsURL != "" && (!strings.HasPrefix(*metricsURL, "https://") || *metricsToken == "") {
+		return errors.New("support-bundle -metrics-url must be https and needs -metrics-token-file")
+	}
 	created := time.Now().UTC().Truncate(time.Second)
 	system := supportSystem{CollectedAt: created}
 	system.Freightctl.Version, system.Freightctl.Go, system.Freightctl.OS, system.Freightctl.Arch = agentBuildVersion(), runtime.Version(), runtime.GOOS, runtime.GOARCH
@@ -157,6 +175,12 @@ func runSupportBundle(args []string, stdout, stderr io.Writer) error {
 	if *dsn != "" {
 		d := store.Diagnose(context.Background(), *dsn)
 		system.Database = &d
+	}
+	// The metrics snapshot is taken now, with the other facts; a failure is
+	// recorded rather than fatal, since bundles are made when things break.
+	var metricsText []byte
+	if *metricsURL != "" {
+		metricsText, system.Metrics = snapshotMetrics(*metricsURL, *metricsToken, *metricsCA)
 	}
 	if *storage != "" {
 		c := &supportCustody{}
@@ -205,6 +229,11 @@ func runSupportBundle(args []string, stdout, stderr io.Writer) error {
 		return e.Encode(system)
 	}); err != nil {
 		return err
+	}
+	if metricsText != nil {
+		if err = add("metrics.txt", func(w io.Writer) error { _, err := w.Write(metricsText); return err }); err != nil {
+			return err
+		}
 	}
 	for i, path := range logs {
 		name := supportName.ReplaceAllString(filepath.Base(path), "_")

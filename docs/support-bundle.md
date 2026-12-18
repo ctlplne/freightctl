@@ -19,12 +19,28 @@ It reads no tenant data: no files, accounts, deliveries or events.
 | `README.txt` | what the bundle contains and what was taken out, in plain words |
 | `system.json` | freightctl's build, Go version and platform; the schema version it carries; the database's reachability, the **first startup check that fails** (the same gate `serve` and `/readyz` use: `database`, `runtime_role`, `row_security`, `schema` or `writer_isolation`), the applied schema version, the server's version and how far its clock is from this host's; the custody disk's free and total bytes |
 | `logs/NN-<name>` | the end of each log file you named, every line redacted |
+| `metrics.txt` | with `-metrics-url`: `serve`'s `/metrics` when the bundle was made, exactly as scraped (counts and gauges, which never carry names, paths or secrets) |
 | `manifest.json` | its format (`freightctl-support-bundle-v1`), each other entry's size and SHA-256, each log's source size, starting offset, line counts and what was redacted |
 | `manifest.sig`, `signer-public.pem` | signed bundles only: the Ed25519 signature of `manifest.json`'s exact bytes, and the key that made it |
 
 The database check names a failure but never copies database text, so a
 password or host in an error cannot leak through it. Pass `-dsn-file ""` to
 leave the database out and `-storage` empty to leave the disk out.
+
+To add a metrics snapshot, point the bundle at `serve`'s `/metrics` with the
+scrape token `serve` was given (`-metrics-token-file`), and the CA to trust
+if it is not a public one:
+
+```bash
+freightctl support-bundle -output .private/support.zip -log-file /var/log/freightctl/serve.log \
+  -metrics-url https://127.0.0.1:8443/metrics -metrics-token-file .private/metrics.token -metrics-ca-file .private/serve-ca.pem
+```
+
+The scrape uses verified HTTPS and follows no redirect, takes at most ten
+seconds and 4 MiB, and never puts the token in the bundle. A refused,
+unreachable or untrusted scrape does not stop the bundle: `system.json`
+records why (`metrics_status_401`, `metrics_unreachable`, ...), since bundles
+are usually made when something is already wrong.
 
 ## What is taken out of logs
 
@@ -128,5 +144,13 @@ freightctl support-bundle-verify -input support.zip -public-key-file freightctl-
   changed manifest, a swapped signer key, an added entry and an unsigned
   bundle.
 
+- `TestSupportBundleSnapshotsMetricsOrSaysWhyNot` snapshots a TLS `/metrics`
+  with its bearer token and records a wrong token (`metrics_status_401`) and
+  an untrusted server (`metrics_unreachable`) without failing the bundle.
+  With the `integration` tag,
+  `TestSupportBundleCarriesRealServerLogsWithoutTheirSecrets` snapshots the
+  real HTTPS API's `/metrics` with its scrape token, and checks that neither
+  that token nor any other secret reaches the bundle.
+
 Not yet done: collecting logs straight from journald or the Windows event
-log, and metrics snapshots in the bundle.
+log.

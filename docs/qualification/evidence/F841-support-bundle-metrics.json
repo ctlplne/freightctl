@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F841",
+  "observed_at": "2026-12-19",
+  "base_candidate": "7efad3f",
+  "qualification_claim": false,
+  "scope": "R013 / GOAL section 21, F797's owed metrics snapshot: a support bundle can carry serve's /metrics as it was when the bundle was made.",
+  "first_failures": [
+    "A support bundle held installation facts and redacted logs, but not the counters and gauges that show load, refusals and dependency state, so a helper had to ask for them separately."
+  ],
+  "contract": "support-bundle -metrics-url <https URL> -metrics-token-file <protected scrape token> [-metrics-ca-file <PEM>] fetches /metrics over verified HTTPS with the bearer token. It follows no redirect, takes at most 10 seconds and 4 MiB, and uses no proxy. The exact text is added as metrics.txt, listed in the manifest (and so covered by a signed bundle's signature). system.json records the host, size and SHA-256, or the kind of failure (metrics_status_<code>, metrics_unreachable, metrics_token_unreadable, metrics_ca_unreadable or invalid, metrics_body_unread_or_too_large). A failed scrape never stops the bundle. A plain-HTTP URL, or a URL without a token, is refused up front. The token never reaches the bundle.",
+  "focused_green": {
+    "environment": "Shared development Mac; the real HTTPS API on real PostgreSQL for the integration case. No inference.",
+    "unit": "TestSupportBundleSnapshotsMetricsOrSaysWhyNot: a TLS /metrics with a bearer check is snapshotted exactly and listed in the manifest. A wrong token gives metrics_status_401 and an untrusted server metrics_unreachable, each in a bundle that is still made. A plain-HTTP URL or a missing token is refused.",
+    "integration": "TestSupportBundleCarriesRealServerLogsWithoutTheirSecrets now snapshots the real HTTPS API's /metrics with its scrape token, including freightctl_http_in_flight and freightctl_http_requests_total. system.json's SHA-256 matches, and none of the bearer, wrong, link or metrics tokens appears anywhere in the bundle. Every earlier assertion still holds.",
+    "affected": "Full CLI integration suite (277 s), the signed bundle test, the architecture test and vet.",
+    "red": "Without the bearer header, both tests fail, and the bundle records metrics_status_401. Restored.",
+    "log": {
+      "sha256": "2cdddd56e6b5d2766fca6e21fa332e436fa010f70be2ebb294ae196b3c8f8273",
+      "bytes": 847
+    }
+  },
+  "limits": "One /metrics endpoint per bundle. Listener textfiles (--metrics-file) and certificate-report output are not collected automatically; add them as logs if wanted. journald and Windows event log collection remain owed."
+}

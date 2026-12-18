@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F841](docs/qualification/evidence/F841-support-bundle-metrics.json)
+adds a /metrics snapshot to support bundles.
+
 [F840](docs/qualification/evidence/F840-as2-pinned-certificates.json)
 covers AS2's own signing and the partner's encryption certificates in the
 certificate report.
