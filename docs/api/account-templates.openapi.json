@@ -1,0 +1,537 @@
+{
+  "components": {
+    "parameters": {
+      "key": {
+        "description": "Stable command key. The same key returns the original account.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "template": {
+        "description": "Account template UUID",
+        "in": "path",
+        "name": "template",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal. 400 invalid_account_template (label, folder, permissions or lifetime, or a label with no usable home folder name); 401 unauthorized; 403 permission_denied (needs admin and accounts_manage at the partner root; home folders also need write); 404 account_template_not_found; 409 revision_conflict, path_exists (an active template has this label, or the home folder already exists), account_template_retired or idempotency_conflict."
+      }
+    },
+    "schemas": {
+      "AccountTemplateCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "template": {
+            "additionalProperties": false,
+            "properties": {
+              "home_folders": {
+                "type": "boolean"
+              },
+              "label": {
+                "type": "string"
+              },
+              "lifetime_days": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              }
+            },
+            "required": [
+              "label",
+              "namespace_root",
+              "home_folders",
+              "permissions",
+              "lifetime_days"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "required": [
+          "operation",
+          "id",
+          "expected_revision"
+        ],
+        "type": "object"
+      },
+      "AccountTemplateList": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer"
+          },
+          "templates": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "changed_at": {
+                  "type": "string"
+                },
+                "changed_by": {
+                  "type": "string"
+                },
+                "home_folders": {
+                  "type": "boolean"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "lifetime_days": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "namespace_root": {
+                  "type": "string"
+                },
+                "permissions": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "namespace_root",
+                "home_folders",
+                "permissions",
+                "lifetime_days",
+                "state",
+                "revision",
+                "changed_by",
+                "changed_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "templates",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "AccountTemplateResult": {
+        "additionalProperties": false,
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "template": {
+            "additionalProperties": false,
+            "properties": {
+              "changed_at": {
+                "type": "string"
+              },
+              "changed_by": {
+                "type": "string"
+              },
+              "home_folders": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "lifetime_days": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "namespace_root",
+              "home_folders",
+              "permissions",
+              "lifetime_days",
+              "state",
+              "revision",
+              "changed_by",
+              "changed_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "template",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "TemplateAccountRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "credential_sha256": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "template_revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "template_revision",
+          "id",
+          "label",
+          "credential_sha256"
+        ],
+        "type": "object"
+      },
+      "TemplateAccountResult": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "additionalProperties": false,
+            "properties": {
+              "authority_revision": {
+                "type": "integer"
+              },
+              "changed_event_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "expires_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "observed_at": {
+                "type": "string"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "renewable": {
+                "type": "boolean"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "permissions",
+              "namespace_root",
+              "expires_at",
+              "revision",
+              "authority_revision",
+              "state",
+              "changed_event_id",
+              "observed_at"
+            ],
+            "type": "object"
+          },
+          "home_folder": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "template_id": {
+            "type": "string"
+          },
+          "template_revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account",
+          "replayed",
+          "template_id",
+          "template_revision"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. An account manager's approved shapes for new accounts: a label (1 to 64 characters, unique among active templates), a canonical folder, whether each account gets a new home folder of its own inside it (named from its label as lower-case letters, digits and dashes, created group-writable in the same transaction; it must not exist yet and needs write), permissions from the account permission set, and an optional lifetime of 1 to 3,650 days counted from each account's making. Templates are created with a caller-chosen ID (a retry returns the same template), updated and retired with the revision they replace; a retired template makes no more accounts and accounts already made keep their own policy. Making an account names the reviewed template revision and sends only the new credential's SHA-256; the same Idempotency-Key returns the original account. Only account managers (admin and accounts_manage at the partner root) read or use templates.",
+    "title": "freightctl account templates",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/account-templates": {
+      "get": {
+        "operationId": "listAccountTemplates",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountTemplateList"
+                }
+              }
+            },
+            "description": "Active templates first, at most 200"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account manager: the partner's account templates"
+      },
+      "post": {
+        "operationId": "changeAccountTemplate",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountTemplateCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountTemplateResult"
+                }
+              }
+            },
+            "description": "Created, updated or retired; replayed:true for a retried create"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account manager: create, update or retire one template"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/account-templates/{template}/accounts": {
+      "post": {
+        "operationId": "createAccountFromTemplate",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/template"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateAccountResult"
+                }
+              }
+            },
+            "description": "Replay of the same Idempotency-Key: the original account"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateAccountResult"
+                }
+              }
+            },
+            "description": "Made, with its home folder if the template gives one"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account manager: make one account from the reviewed revision of an active template"
+      }
+    }
+  }
+}

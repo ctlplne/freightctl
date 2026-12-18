@@ -46,6 +46,11 @@ var publicRoutes = map[string]string{
 	"POST /v1/shared/{tenant}/{partner}/forms/{form}/view":                         "Secure form questions. The form link secret in the body is the authority; it shows only this form's questions and file limits.",
 	"POST /v1/shared/{tenant}/{partner}/forms/{form}/submissions":                  "Secure form submission. The form link secret in the body is the authority; it records validated answers and one declared file.",
 	"PUT /v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file": "Secure form file bytes. The form link secret header is the authority; it accepts only the exact declared bytes of this one submission.",
+	"POST /v1/shared/{tenant}/{partner}/registration-forms/{form}/view":            "Guest sign-up form. The form link secret in the body is the authority; it shows only this form's label, permissions, guest lifetime and closing time.",
+	"POST /v1/shared/{tenant}/{partner}/registration-forms/{form}/requests":        "Guest sign-up request. The form link secret in the body is the authority; it records one request for access, which grants nothing until the form's inviter approves.",
+	"POST /v1/shared/{tenant}/{partner}/registration-requests/{request}/status":    "Guest sign-up status. The request's claim in the body is the authority; it shows only that request's decision and the invitation the claim opens.",
+	"GET /v1/shared/{tenant}/{partner}/branding":                                   "Partner branding for link pages: the name, accent colour, welcome line and logo digest the partner chose to show anyone holding a link into it. It grants nothing.",
+	"GET /v1/shared/{tenant}/{partner}/branding/logo":                              "Partner logo for link pages: the stored, re-encoded PNG, served as an image with nosniff and a sandbox policy. It grants nothing.",
 }
 
 var httpMethods = map[string]bool{"get": true, "put": true, "post": true, "delete": true, "options": true, "head": true, "patch": true, "trace": true}

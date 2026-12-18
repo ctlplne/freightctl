@@ -5,6 +5,12 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F802](docs/qualification/evidence/F802-account-templates.json)
+adds account templates: an account manager's approved folder, permissions and
+lifetime for new accounts, optionally with a new home folder for each account,
+made in the same transaction. D189 is fixed: the route index had listed the
+guest sign-up and branding link routes as needing a credential.
+
 [F801](docs/qualification/evidence/F801-file-search.json)
 adds finding files by name below a folder; a match appears only where a
 listing would show it.

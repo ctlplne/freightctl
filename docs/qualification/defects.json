@@ -3067,6 +3067,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F789-changed-host-key.json"
       ]
+    },
+    {
+      "id": "D189",
+      "severity": "API contract accuracy: public link routes documented as needing a credential",
+      "state": "fixed locally",
+      "observed_on": "2026-12-18",
+      "candidate": "5c6e066",
+      "journey": "TestEveryRouteRefusesStrangersOverHTTPS and TestRouteIndexMatchesServedRoutes (the full internal/api integration suite)",
+      "title": "The route index listed the guest sign-up and partner branding link routes as authenticated",
+      "first_failure": "The full API integration suite's stranger walk expected 401 from five routes that answer by link secret or show public branding (they answered 404 registration_form_not_found, registration_request_not_found and branding_not_set), and docs/api/openapi.json listed them as needing a credential or browser session.",
+      "cause": "F795 and F799 added the routes without adding them to the reviewed public route list from which the route index takes each route's security. Their own tests passed; the full stranger walk had not run since.",
+      "resolution": "The five routes are in the public route list with the authority each relies on. The regenerated route index shows them with no security requirement and that reason, and the stranger walk passes.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F802-account-templates.json"
+      ]
     }
   ]
 }

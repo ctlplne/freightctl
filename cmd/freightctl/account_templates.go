@@ -1,0 +1,78 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/store"
+)
+
+// runAccountTemplates is the CLI face of account templates: the same store
+// calls, so PostgreSQL re-checks every change.
+// account-template-save takes {"operation","id","expected_revision","template"}.
+// account-create-from-template takes {"template_id","template_revision","id","label"}
+// and the new account's credential from -new-token-file (made with
+// freightctl token), sending only its digest.
+func runAccountTemplates(ctx context.Context, command string, o shareCLI, newToken string, maxEntries int, stdout io.Writer) error {
+	if !store.ValidID(o.Tenant) || !store.ValidID(o.Partner) {
+		return store.ErrTemplateInput
+	}
+	token, err := secure.ReadSecret(o.Token, 64)
+	if err != nil {
+		return err
+	}
+	if len(token.Bytes) != 64 {
+		token.Close()
+		return store.ErrUnauthorized
+	}
+	scope := store.Scope{Tenant: o.Tenant, Partner: o.Partner, TokenHash: secure.Digest(token.Bytes)}
+	token.Close()
+	var change store.AccountTemplateCommand
+	var make store.TemplateAccountInput
+	switch command {
+	case "account-template-save":
+		if readRegistrationRequest(o.Input, 4<<10, &change) != nil {
+			return store.ErrTemplateInput
+		}
+	case "account-create-from-template":
+		if readRegistrationRequest(o.Input, 2<<10, &make) != nil || make.CredentialHash != "" {
+			return store.ErrTemplateInput
+		}
+		credential, err := secure.ReadSecret(newToken, 64)
+		if err != nil {
+			return errors.New("account-create-from-template needs -new-token-file with the new account's credential")
+		}
+		if len(credential.Bytes) != 64 {
+			credential.Close()
+			return store.ErrTemplateInput
+		}
+		make.CredentialHash = secure.Digest(credential.Bytes)
+		credential.Close()
+	}
+	db, err := store.Open(ctx, o.DSN)
+	if err != nil {
+		return err
+	}
+	defer db.Pool.Close()
+	var result any
+	switch command {
+	case "account-template-list":
+		var list []store.AccountTemplate
+		if list, err = db.AccountTemplates(ctx, scope); err == nil {
+			result = map[string]any{"templates": list, "limit": 200}
+		}
+	case "account-template-save":
+		result, err = db.ChangeAccountTemplate(ctx, scope, change)
+	case "account-create-from-template":
+		result, err = db.CreateAccountFromTemplate(ctx, scope, o.Key, make, maxEntries)
+	default:
+		err = store.ErrTemplateInput
+	}
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(stdout).Encode(result)
+}

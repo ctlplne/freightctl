@@ -26,6 +26,7 @@ import { asAttention } from "./attention-types";
 import { asMFAEnrollment, asMFAResult, asMFAStatus, validMFACode, type MFAEnrollment, type MFAResult, type MFAStatus } from "./mfa-types";
 import { asForm, asFormIssue, asFormList, asFormResult, asFormSubmissionPage, asFormSubmissionResult, asFormWorkflowChoice, asPublicForm, asSubmission, asSubmissionReceipt, maxBrowserFormBytes, validFormFileName, validFormInput, type Form, type FormFragment, type FormInput, type FormIssue, type FormResult, type FormSubmissionPage, type FormSubmissionResult, type FormWorkflowChoice, type PublicForm, type Submission, type SubmissionReceipt } from "./form-types";
 import { asDelegationList, asDelegationResult, asGuest, asGuestCredential, asGuestIssue, asGuestOverview, asGuestResult, validDelegationInput, validGuestInput, type GuestCredential, type GuestDelegation, type GuestDelegationInput, type GuestInput, type GuestIssue, type GuestOverview, type InvitationFragment } from "./guest-types";
+import { asAccountTemplateList, asAccountTemplateResult, asTemplateAccount, validTemplateInput, type AccountTemplate, type AccountTemplateInput, type TemplateAccount } from "./account-template-types";
 import { asBranding, asPublicBranding, validBrandingInput, type Branding, type BrandingInput, type PublicBranding } from "./branding-types";
 import {
   asPublicRegistrationForm,
@@ -349,6 +350,26 @@ export class Api {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ secret: f.secret, passcode }),
     }, (v) => asGuestCredential(v, f));
+  }
+  // Account templates (account managers only).
+  async accountTemplates(signal?: AbortSignal): Promise<AccountTemplate[]> {
+    return this.request(`${this.prefix}/account-templates`, { method: "GET", ...(signal ? { signal } : {}) }, asAccountTemplateList);
+  }
+  async saveAccountTemplate(operation: "create" | "update" | "retire", id: string, expectedRevision: number, template: AccountTemplateInput | null) {
+    if (!uuid(id) || (template !== null && !validTemplateInput(template))) throw new ApiError("invalid_account_template", 400);
+    const body: Record<string, unknown> = { operation, id, expected_revision: expectedRevision };
+    if (template) body.template = { ...template, permissions: [...template.permissions].sort() };
+    return this.request(`${this.prefix}/account-templates`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, (v) => asAccountTemplateResult(v, id));
+  }
+  // The new account's credential is made in this browser; only its digest
+  // is sent. The key makes a retry return the same account.
+  async createAccountFromTemplate(template: AccountTemplate, accountID: string, label: string, credentialSHA256: string, key: string): Promise<TemplateAccount> {
+    if (!uuid(template.id) || !uuid(accountID) || !/^[0-9a-f]{64}$/.test(credentialSHA256) || !/^[A-Za-z0-9._:-]{1,128}$/.test(key)) throw new ApiError("invalid_account_template", 400);
+    return this.request(`${this.prefix}/account-templates/${template.id}/accounts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+      body: JSON.stringify({ template_revision: template.revision, id: accountID, label, credential_sha256: credentialSHA256 }),
+    }, (v) => asTemplateAccount(v, accountID, template.id));
   }
   // Partner branding. Saving names the revision it replaces, so a lost
   // reply's retry is refused instead of applied twice.

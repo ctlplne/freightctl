@@ -1,0 +1,116 @@
+# Account templates
+
+An account template is a rubber stamp for new accounts. An account manager
+carves it once: which folder a new account opens (or a new folder of its own
+inside one, made for each account), what it may do there, and how long it
+lasts. Every account made with the stamp comes out the same, so nobody
+hand-types a permission list wrong on a busy day. A stamp grants nothing by
+itself: making an account from it is the ordinary account creation, reviewed
+by the manager and re-checked by every account guard.
+
+## What a template holds
+
+| Part | Rule |
+| --- | --- |
+| Name | 1 to 64 characters of plain text, unique among active templates |
+| Folder | a canonical folder such as `/partners`; it must exist when an account is made |
+| Home folders | optional: each account gets a new folder of its own inside the folder, named from its label as lower-case letters, digits and single dashes (`Dana Supplier (EU)` becomes `/partners/dana-supplier-eu`) |
+| Permissions | one or more of the account permissions |
+| Lifetime | optional, 1 to 3,650 days, counted from the moment each account is made |
+
+A home folder is made in the same transaction as its account, so there is
+never an account without its folder or a folder left behind by a failed
+creation. It must not exist yet: two people whose labels give the same name
+get `path_exists`, and the second needs a different label. The folder is
+group-writable (mode `0770`) so its account, which did not create it, may
+use it. Accounts whose own root covers the parent folder can reach it as
+they can any shared folder, so give such accounts a narrower root. Making
+home folders also needs the manager's own `write`.
+
+## Changing and retiring
+
+A template is created with an ID the caller chooses, so a retried create
+returns the same template. Updates and retirement name the revision they
+replace (`revision_conflict` otherwise). A retired template makes no more
+accounts; accounts already made keep their own policy, because each account
+records its own folder, permissions and expiry. Every revision is an
+immutable `AccountTemplateChanged` event.
+
+## Making an account
+
+Name the template and the **revision you reviewed**: if someone changed the
+template since, the account is refused (`revision_conflict`) instead of
+quietly getting the new shape. The new account's credential is made where
+you are (the browser or `freightctl token`) and only its SHA-256 reaches the
+server. The same `Idempotency-Key` returns the original account, even if
+the lifetime would now count from a later moment.
+
+## Where to do it
+
+**Browser.** **Accounts** has **Account templates**: the list with **Edit**
+and **Retire**, **New template** (the editor opens only when asked), and
+**New account from a template**, which shows the folder, permissions and
+lifetime the account will get, makes its credential, requires you to save
+the credential file, and only then creates the account.
+
+**HTTPS API** (see `docs/api/account-templates.openapi.json`):
+
+| Route | Who |
+| --- | --- |
+| `GET /v1/tenants/{tenant}/partners/{partner}/account-templates` | account manager |
+| `POST …/account-templates` | account manager; `{"operation":"create"|"update"|"retire","id","expected_revision","template"}` |
+| `POST …/account-templates/{template}/accounts` | account manager; `Idempotency-Key`; `{"template_revision","id","label","credential_sha256"}` |
+
+**CLI**:
+
+```bash
+freightctl account-template-save -request-file template.json
+```
+
+```bash
+freightctl account-create-from-template -request-file account.json -new-token-file .private/new.token -idempotency-key a1
+```
+
+`account-template-list` lists them. Make the new credential with
+`freightctl token -token-file .private/new.token` first.
+
+## Refusals
+
+| Code | HTTP | What to do |
+| --- | --- | --- |
+| `invalid_account_template` | 400 | fix the name, folder, permissions or lifetime; with home folders, use a label with letters or digits |
+| `permission_denied` | 403 | templates need `admin` and `accounts_manage` at the partner root; home folders also need `write` |
+| `account_template_not_found` | 404 | refresh the list |
+| `revision_conflict` | 409 | the template changed; review it again |
+| `path_exists` | 409 | another active template has that name, or the home folder already exists |
+| `account_template_retired` | 409 | choose an active template |
+
+## How the database enforces it
+
+Migration 152 adds `account_templates` under forced row-level security: only
+account managers read or write it, every change needs its exact event, a
+retired template stays retired, permissions are sorted and distinct, and
+rows are never deleted. The account itself passes the ordinary account
+guards and command receipts.
+
+## Evidence and limits
+
+- `TestAccountTemplatesCreateConsistentAccountsWithHomeFolders` (real
+  PostgreSQL): invalid templates, a reader refused, replayed creation, a
+  duplicate name, an account with exactly the template's permissions, a
+  lifetime from its making and a new `0770` home folder, a retry returning
+  the same account, an existing home folder refused, a stale revision
+  refused, a retired template refused, and raw SQL forgeries refused.
+- `TestAccountTemplateCLISavesListsAndMakesAccounts` runs the CLI.
+- `TestHomeFolderNameTable` and `web/tests/account-templates.test.mjs`
+  hold the same naming table, so the browser shows the folder the server
+  will make.
+- The `sharebrowser` tag runs
+  `TestAccountTemplateNativeBrowserMakesAPersonWithTheirOwnFolder` in a real
+  sandboxed Chromium-family browser: the manager makes a home-folder
+  template and an account from it, the person signs in with the
+  browser-made credential, lands in their own folder and uploads there.
+
+Not yet done: groups of accounts sharing several folders (each account has
+one root), delegating account creation from templates to someone who is not
+an account manager, and runs on native Linux and Windows browsers.

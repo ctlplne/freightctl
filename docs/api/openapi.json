@@ -363,6 +363,7 @@
     },
     "/v1/shared/{tenant}/{partner}/branding": {
       "get": {
+        "description": "Partner branding for link pages: the name, accent colour, welcome line and logo digest the partner chose to show anyone holding a link into it. It grants nothing.",
         "operationId": "getSharedBranding",
         "parameters": [
           {
@@ -387,14 +388,7 @@
             "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
           }
         },
-        "security": [
-          {
-            "credential": []
-          },
-          {
-            "browserSession": []
-          }
-        ],
+        "security": [],
         "tags": [
           "branding"
         ],
@@ -406,6 +400,7 @@
     },
     "/v1/shared/{tenant}/{partner}/branding/logo": {
       "get": {
+        "description": "Partner logo for link pages: the stored, re-encoded PNG, served as an image with nosniff and a sandbox policy. It grants nothing.",
         "operationId": "getSharedBrandingLogo",
         "parameters": [
           {
@@ -430,14 +425,7 @@
             "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
           }
         },
-        "security": [
-          {
-            "credential": []
-          },
-          {
-            "browserSession": []
-          }
-        ],
+        "security": [],
         "tags": [
           "branding"
         ],
@@ -780,6 +768,7 @@
     },
     "/v1/shared/{tenant}/{partner}/registration-forms/{form}/requests": {
       "post": {
+        "description": "Guest sign-up request. The form link secret in the body is the authority; it records one request for access, which grants nothing until the form's inviter approves.",
         "operationId": "postSharedRegistrationFormsFormRequests",
         "parameters": [
           {
@@ -812,14 +801,7 @@
             "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
           }
         },
-        "security": [
-          {
-            "credential": []
-          },
-          {
-            "browserSession": []
-          }
-        ],
+        "security": [],
         "tags": [
           "guest-registrations"
         ],
@@ -831,6 +813,7 @@
     },
     "/v1/shared/{tenant}/{partner}/registration-forms/{form}/view": {
       "post": {
+        "description": "Guest sign-up form. The form link secret in the body is the authority; it shows only this form's label, permissions, guest lifetime and closing time.",
         "operationId": "postSharedRegistrationFormsFormView",
         "parameters": [
           {
@@ -863,14 +846,7 @@
             "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
           }
         },
-        "security": [
-          {
-            "credential": []
-          },
-          {
-            "browserSession": []
-          }
-        ],
+        "security": [],
         "tags": [
           "guest-registrations"
         ],
@@ -882,6 +858,7 @@
     },
     "/v1/shared/{tenant}/{partner}/registration-requests/{request}/status": {
       "post": {
+        "description": "Guest sign-up status. The request's claim in the body is the authority; it shows only that request's decision and the invitation the claim opens.",
         "operationId": "postSharedRegistrationRequestsRequestStatus",
         "parameters": [
           {
@@ -914,14 +891,7 @@
             "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
           }
         },
-        "security": [
-          {
-            "credential": []
-          },
-          {
-            "browserSession": []
-          }
-        ],
+        "security": [],
         "tags": [
           "guest-registrations"
         ],
@@ -1027,6 +997,141 @@
           "shares.openapi.json"
         ],
         "x-freightctl-pattern": "GET /v1/shared/{tenant}/{partner}/{share}/retrievals/{retrieval}"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/account-templates": {
+      "get": {
+        "operationId": "getAccountTemplates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "account-templates"
+        ],
+        "x-freightctl-contract": [
+          "account-templates.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/account-templates"
+      },
+      "post": {
+        "operationId": "postAccountTemplates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "account-templates"
+        ],
+        "x-freightctl-contract": [
+          "account-templates.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/account-templates"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/account-templates/{template}/accounts": {
+      "post": {
+        "operationId": "postAccountTemplatesTemplateAccounts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "template",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "account-templates"
+        ],
+        "x-freightctl-contract": [
+          "account-templates.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/account-templates/{template}/accounts"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/accounts": {
@@ -15835,6 +15940,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 345,
-  "x-freightctl-schema-routes": 127
+  "x-freightctl-route-count": 348,
+  "x-freightctl-schema-routes": 130
 }

@@ -167,10 +167,13 @@ func TestNativeAS3FTPSReceive(t *testing.T) {
 		<-exited
 	})
 	lines := bufio.NewScanner(stdout)
-	if !lines.Scan() || !strings.Contains(lines.Text(), "listening on") {
+	listening := lines.Scan() && strings.Contains(lines.Text(), "listening on")
+	// Start the exit waiter before any failure: the cleanup above waits for
+	// it, so failing first would leave the test hung instead of failed.
+	go func() { io.Copy(io.Discard, stdout); exited <- daemon.Wait() }()
+	if !listening {
 		t.Fatalf("daemon did not report its listener: %q", lines.Text())
 	}
-	go func() { io.Copy(io.Discard, stdout); exited <- daemon.Wait() }()
 	address := strings.Fields(lines.Text())[5]
 
 	// The partner's FTP client. Stock curl built on OpenSSL resumes the

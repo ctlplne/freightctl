@@ -35,6 +35,7 @@ import { parseInvitationFragment } from "./guest-types";
 import { BatchUpload } from "./batch-upload";
 import { FileSearch } from "./file-search";
 import { BrandingSettings, brandingMessages } from "./branding";
+import { AccountTemplates, templateMessages } from "./account-templates";
 import { applyAccent, type Branding } from "./branding-types";
 import { GuestSignUp, GuestSignUpRequest, registrationMessages } from "./guest-registration";
 import { parseRegistrationFragment, parseRequestFragment } from "./guest-registration-types";
@@ -103,6 +104,7 @@ const messages: Record<string, string> = {
   ...guestMessages,
   ...registrationMessages,
   ...brandingMessages,
+  ...templateMessages,
   ...formMessages,
   invalid_attention_horizon:
     "Choose a look-ahead of one hour to 90 days in whole seconds.",
@@ -1603,6 +1605,18 @@ function App() {
                 session={session}
                 refresh={refresh}
                 onError={reportError}
+              />
+            )}
+            {tab === "accounts" && session && (
+              <AccountTemplates
+                api={api}
+                session={session}
+                onError={reportError}
+                onNotice={(message) => {
+                  setError("");
+                  setNotice(message);
+                }}
+                onCreated={() => setRefresh((v) => v + 1)}
               />
             )}
             {tab === "accounts" && session && (

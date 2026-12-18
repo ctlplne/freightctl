@@ -14,7 +14,7 @@ import (
 func arrivalAttention(t *testing.T, f *fixture, scope store.Scope, horizon time.Duration) store.AttentionSection {
 	t.Helper()
 	a, err := f.s.Custody.DB.Attention(f.ctx, scope, horizon)
-	if err != nil || len(a.Sections) != 7 {
+	if err != nil || len(a.Sections) != 9 {
 		t.Fatalf("attention: %+v %v", a, err)
 	}
 	if s := a.Sections[6]; s.Kind == "arrival_missing" {
