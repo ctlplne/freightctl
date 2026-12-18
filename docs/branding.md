@@ -59,6 +59,17 @@ the logo, with the current logo and **Remove the logo**. The accent takes
 over primary buttons through CSS custom properties set from script, which
 the page's `style-src 'self'` policy permits.
 
+**The partner's sign-in page.** The plain sign-in page cannot know which
+partner you belong to until you type its IDs, so it cannot show a sign.
+**Partner branding** therefore shows a **Sign-in link for this partner**
+(`https://<server>/#sign-in=<tenant>/<partner>`) with **Copy sign-in link**.
+Opening it shows the ordinary sign-in form with both workspace IDs filled in
+and the partner's sign above it, in its accent. The two IDs are not
+secrets and the link grants nothing: the part after `#` never reaches the
+server, the sign comes from the same public branding route link pages use,
+and each person still signs in with their own credential file. A partner
+with no branding gets the same form with the IDs filled in and no sign.
+
 **HTTPS API** (see `docs/api/branding.openapi.json`):
 
 | Route | Who |
@@ -104,9 +115,13 @@ freightctl branding-set -request-file branding.json -logo-file logo.png
   `TestPartnerBrandingNativeBrowserSetsShowsAndRemovesTheSign` in a real
   sandboxed Chromium-family browser: a pale colour is refused in the page,
   the manager's branding reaches the workspace and a stranger's sign-up page
-  (logo loaded, buttons in the accent), removing the logo takes it off, and
-  three axe checks pass.
+  (logo loaded, buttons in the accent), the partner's sign-in link opens
+  the sign-in form with both IDs filled in, the sign and an accent-coloured
+  **Connect**, and its credential signs in; removing the logo takes it
+  off, and four axe checks pass.
+- `web/tests/branding.test.mjs` checks that a sign-in link carries exactly
+  the two lower-case workspace IDs and nothing else.
 
-Not yet done: branding the sign-in page (it does not know the partner
-until you type it), a dark-mode accent, logos in other formats, and runs on
-native Linux and Windows browsers (owed by CI).
+Not yet done: a dark-mode accent, logos in other formats, branding the
+directory (OIDC, SAML, LDAP, RADIUS) sign-in buttons per partner, and runs
+on native Linux and Windows browsers (owed by CI).

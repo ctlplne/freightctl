@@ -98,3 +98,19 @@ export function applyAccent(accent: string | null): void {
   root.setProperty("--accent", accent);
   root.setProperty("--accent-hover", darker);
 }
+
+// A partner's sign-in page: the ordinary sign-in form with the partner's
+// workspace IDs filled in and its public branding above it. The IDs are not
+// secrets and the link grants nothing; the credential file still signs in.
+export interface SignInFragment {
+  tenant: string;
+  partner: string;
+}
+export function parseSignInFragment(hash: string): SignInFragment | null {
+  const m = /^#sign-in=([0-9a-f-]{36})\/([0-9a-f-]{36})$/.exec(hash);
+  if (!m || !uuid(m[1]!) || !uuid(m[2]!)) return null;
+  return { tenant: m[1]!, partner: m[2]! };
+}
+export function signInLink(origin: string, tenant: string, partner: string): string {
+  return `${origin}/#sign-in=${tenant}/${partner}`;
+}

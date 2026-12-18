@@ -34,9 +34,9 @@ import {
 import { parseInvitationFragment } from "./guest-types";
 import { BatchUpload } from "./batch-upload";
 import { FileSearch } from "./file-search";
-import { BrandingSettings, brandingMessages } from "./branding";
+import { BrandingSettings, PartnerBrand, brandingMessages } from "./branding";
 import { AccountTemplates, templateMessages } from "./account-templates";
-import { applyAccent, type Branding } from "./branding-types";
+import { applyAccent, parseSignInFragment, type Branding, type SignInFragment } from "./branding-types";
 import { GuestSignUp, GuestSignUpRequest, registrationMessages } from "./guest-registration";
 import { parseRegistrationFragment, parseRequestFragment } from "./guest-registration-types";
 import { FormSubmit, SecureForms, formMessages, formsAllowed } from "./forms";
@@ -212,11 +212,11 @@ function Badge({ state }: { state: string }) {
   );
 }
 
-function App() {
+function App({ signIn }: { signIn: SignInFragment | null }) {
   const [session, setSession] = useState<Session | null>(null),
     [starting, setStarting] = useState(true);
-  const [tenant, setTenant] = useState(""),
-    [partner, setPartner] = useState(""),
+  const [tenant, setTenant] = useState(signIn?.tenant ?? ""),
+    [partner, setPartner] = useState(signIn?.partner ?? ""),
     [credential, setCredential] = useState<File | null>(null),
     [mfaNeeded, setMfaNeeded] = useState(false),
     [mfaCode, setMfaCode] = useState("");
@@ -1105,12 +1105,13 @@ function App() {
           <p role="status">Checking your browser session…</p>
         ) : !session ? (
           <section className="login-card">
+            {signIn && <PartnerBrand tenant={signIn.tenant} partner={signIn.partner} />}
             <p className="eyebrow">YOUR SERVER. YOUR FILES.</p>
             <h1>Connect to your workspace</h1>
             <p>
-              Your administrator provides two workspace IDs and an enrolled
-              credential file. Your server checks access before each file
-              action.
+              {signIn
+                ? "Your sign-in link filled in the two workspace IDs. Choose the enrolled credential file your administrator gave you. Your server checks access before each file action."
+                : "Your administrator provides two workspace IDs and an enrolled credential file. Your server checks access before each file action."}
             </p>
             <form onSubmit={(e) => void login(e)}>
               <WorkspaceReference
@@ -2456,11 +2457,12 @@ const invitationFragment = parseInvitationFragment(window.location.hash);
 const formFragment = parseFormFragment(window.location.hash);
 const registrationFragment = parseRegistrationFragment(window.location.hash);
 const requestFragment = parseRequestFragment(window.location.hash);
+const signInFragment = parseSignInFragment(window.location.hash);
 // Pasting a link into a tab that already shows freightctl changes only the
 // fragment, which loads nothing by itself: reload so that link's page opens.
 window.addEventListener("hashchange", () => {
   const h = window.location.hash;
-  if (parseShareFragment(h) || parsePackageFragment(h) || parseInvitationFragment(h) || parseFormFragment(h) || parseRegistrationFragment(h) || parseRequestFragment(h)) window.location.reload();
+  if (parseShareFragment(h) || parsePackageFragment(h) || parseInvitationFragment(h) || parseFormFragment(h) || parseRegistrationFragment(h) || parseRequestFragment(h) || parseSignInFragment(h)) window.location.reload();
 });
 if (root)
   createRoot(root).render(
@@ -2477,6 +2479,6 @@ if (root)
     ) : requestFragment ? (
       <GuestSignUpRequest fragment={requestFragment} />
     ) : (
-      <App />
+      <App signIn={signInFragment} />
     ),
   );

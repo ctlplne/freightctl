@@ -134,6 +134,8 @@ func TestPartnerBrandingNativeBrowserSetsShowsAndRemovesTheSign(t *testing.T) {
 		Pale        bool   `json:"pale_refused"`
 		Workspace   string `json:"workspace_accent"`
 		Page        string `json:"page_accent"`
+		SignIn      string `json:"signin_accent"`
+		SignedIn    bool   `json:"signed_in"`
 		LogoWidth   int    `json:"logo_width"`
 		LogoRemoved bool   `json:"logo_removed"`
 		Axe         int    `json:"accessibility"`
@@ -141,7 +143,7 @@ func TestPartnerBrandingNativeBrowserSetsShowsAndRemovesTheSign(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Pale || observed.LogoWidth != 64 || !observed.LogoRemoved ||
-		observed.Workspace != "rgb(122, 31, 92)" || observed.Page != "rgb(122, 31, 92)" || observed.Axe != 3 || observed.External != 0 {
+		observed.Workspace != "rgb(122, 31, 92)" || observed.Page != "rgb(122, 31, 92)" || observed.SignIn != "rgb(122, 31, 92)" || !observed.SignedIn || observed.Axe != 4 || observed.External != 0 {
 		t.Fatalf("native branding proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	tx, err := service.DB.Begin(ctx, scope)
@@ -166,6 +168,6 @@ func TestPartnerBrandingNativeBrowserSetsShowsAndRemovesTheSign(t *testing.T) {
 	if strings.Join(history, ",") != want {
 		t.Fatalf("branding history %v, want %s", history, want)
 	}
-	t.Logf("sandboxed %s, Node %s: a pale accent was refused in the page; the manager's branding with a 64-pixel PNG took the workspace and a stranger's sign-up page to %s; removing the logo took it off; %d axe checks",
+	t.Logf("sandboxed %s, Node %s: a pale accent was refused in the page; the manager's branding with a 64-pixel PNG took the workspace, a stranger's sign-up page and the partner's sign-in page to %s; the sign-in link filled in both IDs and its credential signed in; removing the logo took it off; %d axe checks",
 		observed.Browser, observed.Node, observed.Page, observed.Axe)
 }

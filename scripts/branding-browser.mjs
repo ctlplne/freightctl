@@ -25,7 +25,7 @@ assert.ok(config.signup_link.startsWith(origin.origin + "/#register="));
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, pale_refused: false, workspace_accent: "", page_accent: "", logo_width: 0, logo_removed: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, pale_refused: false, workspace_accent: "", page_accent: "", signin_accent: "", signed_in: false, logo_width: 0, logo_removed: false, accessibility: 0, external_requests: 0 };
 const accentRGB = "rgb(122, 31, 92)";
 
 async function accessible(page, label) {
@@ -108,6 +108,27 @@ try {
   summary.page_accent = await background(stranger.getByRole("button", { name: "Send request" }));
   assert.equal(summary.page_accent, accentRGB);
   await accessible(stranger, "branded sign-up page");
+
+  summary.phase = "sign-in-page";
+  // The partner's sign-in link opens the ordinary sign-in form with both
+  // workspace IDs filled in and the partner's sign above it; the credential
+  // file still signs in.
+  const link = await settings.getByLabel("Sign-in link for this partner").inputValue();
+  assert.equal(link, `${origin.origin}/#sign-in=${config.tenant}/${config.partner}`);
+  const person = await (await isolated(browser)).newPage();
+  await person.goto(link);
+  const card = person.getByRole("region", { name: "Who you are exchanging with" });
+  await card.getByText("Acme Logistics", { exact: true }).waitFor();
+  await card.locator("img").waitFor();
+  assert.equal(await person.getByLabel("Tenant ID").inputValue(), config.tenant);
+  assert.equal(await person.getByLabel("Partner ID").inputValue(), config.partner);
+  summary.signin_accent = await background(person.getByRole("button", { name: "Connect" }));
+  assert.equal(summary.signin_accent, accentRGB);
+  await accessible(person, "branded sign-in page");
+  await person.getByLabel("Account credential file").setInputFiles(config.manager_credential);
+  await person.getByRole("button", { name: "Connect" }).click();
+  await person.getByRole("heading", { name: "Files", exact: true }).waitFor();
+  summary.signed_in = true;
 
   summary.phase = "remove-logo";
   await brand.getByLabel("Remove the logo").check();

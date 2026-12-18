@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F804",
+  "observed_at": "2026-12-18",
+  "base_candidate": "dfecc1c",
+  "qualification_claim": false,
+  "scope": "GOAL.md section 9 'branded portals' (H-PORTAL): the sign-in page, which F799 left unbranded because it cannot know the partner before its IDs are typed.",
+  "first_failures": [
+    "F799 branded every link page and the signed-in workspace, but a partner's people still met the plain sign-in page and had to type two workspace IDs by hand."
+  ],
+  "contract": "Partner branding shows a sign-in link https://<server>/#sign-in=<tenant>/<partner> with a copy button. The fragment (two lower-case UUIDs, nothing else) is parsed in the browser and never reaches the server; it fills in both workspace IDs of the ordinary sign-in form and shows the partner's public sign (the same public branding route link pages use) above it, with primary buttons in the partner's accent. The link grants nothing: each person still signs in with their own credential file. Pasting the link into an open freightctl tab reloads it like other link fragments.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16; the real HTTPS API serving the embedded UI; sandboxed Brave 159.0.8154.107 through Playwright; Node v26.0.0. No inference.",
+    "browser": "TestPartnerBrandingNativeBrowserSetsShowsAndRemovesTheSign PASS with a new sign-in-page phase: the settings show the exact link; a fresh browser context opening it sees the partner's name and logo, both IDs filled in, Connect in rgb(122, 31, 92), passes a fourth axe check, and signs in with the credential file.",
+    "unit": "web/tests/branding.test.mjs: the link round-trips and fragments with a missing, extra, upper-case or malformed ID, or a different name, are ignored.",
+    "red": "Without the sign on the sign-in page, the walk failed at the sign-in-page phase waiting for the partner's name; restored.",
+    "affected": "The account template, account import, guest sign-up and J04 browser walks pass through the default sign-in page and link fragments; 370 frontend tests pass, typecheck is clean and the bundle verifies.",
+    "log": {
+      "sha256": "f3a00ffd14d17b07548426760bfd0822f2450112e7b6eacd1c9cf3ed7af3ff30",
+      "bytes": 2640
+    }
+  },
+  "limits": "One link per partner, not per person. Directory sign-in buttons (OIDC, SAML, LDAP, RADIUS) are not branded per partner. Native Linux and Windows browser runs and a licensed comparison are owed."
+}

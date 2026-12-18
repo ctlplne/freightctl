@@ -5,7 +5,7 @@ async function load(entry) {
   const bundle = await build({ entryPoints: [entry], absWorkingDir: new URL("..", import.meta.url).pathname, bundle: true, write: false, format: "esm", target: "es2022" });
   return import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
 }
-const { accentContrast, asBranding, asPublicBranding, brandingLogoURL, validBrandingInput } = await load("src/branding-types.ts");
+const { accentContrast, asBranding, asPublicBranding, brandingLogoURL, parseSignInFragment, signInLink, validBrandingInput } = await load("src/branding-types.ts");
 const id = (n) => n.toString(16).padStart(8, "0") + "-3333-4333-8333-333333333333";
 const sha = "ab".repeat(32);
 
@@ -37,4 +37,13 @@ test("the logo address stays on this origin and changes with the logo", () => {
   assert.equal(brandingLogoURL(id(1), id(2), sha), `/v1/shared/${id(1)}/${id(2)}/branding/logo?v=${sha}`);
   assert.equal(brandingLogoURL("https://evil.example", id(2), sha), "");
   assert.equal(brandingLogoURL(id(1), id(2), "../x"), "");
+});
+
+test("a partner sign-in link carries only the two workspace IDs and round-trips", () => {
+  const tenant = "3f2c8a10-5d4e-4b7a-9c1d-2e6f7a8b9c0d", partner = "7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d";
+  const link = signInLink("https://files.example.test", tenant, partner);
+  assert.equal(link, `https://files.example.test/#sign-in=${tenant}/${partner}`);
+  assert.deepEqual(parseSignInFragment(new URL(link).hash), { tenant, partner });
+  for (const bad of ["#sign-in=" + tenant, `#sign-in=${tenant}/${partner}/extra`, `#sign-in=${tenant.toUpperCase()}/${partner}`, `#signin=${tenant}/${partner}`, `#sign-in=${tenant}/not-a-uuid-not-a-uuid-not-a-uuid-1234`, ""])
+    assert.equal(parseSignInFragment(bad), null, bad);
 });

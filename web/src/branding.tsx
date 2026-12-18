@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Api } from "./api";
 import { ApiError, type Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
-import { accentContrast, applyAccent, brandingLogoURL, minAccentContrast, validBrandingInput, type Branding, type PublicBranding } from "./branding-types";
+import { accentContrast, applyAccent, brandingLogoURL, minAccentContrast, signInLink, validBrandingInput, type Branding, type PublicBranding } from "./branding-types";
 
 export const brandingMessages: Record<string, string> = {
   invalid_branding: "That branding was not valid. Use a name of 1 to 64 characters, a colour like #176249, a message of at most 500 characters, and a PNG logo of at most 64 KiB and 16 to 512 pixels on each side.",
@@ -131,6 +131,11 @@ export function BrandingSettings({ api, session, onError, onNotice, onSaved }: {
         <button type="submit" className="primary" disabled={busy || !valid}>{current ? "Save branding" : "Set branding"}</button>
       </form>
       {current && <p className="help">Revision {current.revision}, changed {current.changed_at}.</p>}
+      <label>Sign-in link for this partner<input readOnly value={signInLink(window.location.origin, tenant, partner)} onFocus={(e) => e.currentTarget.select()} spellCheck={false} /></label>
+      <p className="help">
+        Give this link to the people who sign in to this partner: it opens the sign-in page with the workspace IDs filled in and this branding on top. It is not a secret and grants nothing; each person still needs their own credential file.{" "}
+        <button type="button" className="quiet" onClick={() => void navigator.clipboard.writeText(signInLink(window.location.origin, tenant, partner)).then(() => onNotice("Copied the sign-in link."), () => onNotice("Copying was not allowed here; select the link and copy it."))}>Copy sign-in link</button>
+      </p>
     </section>
   );
 }
