@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F854",
+  "observed_at": "2026-12-19",
+  "base_candidate": "ef3e731",
+  "qualification_claim": false,
+  "scope": "R009, the first slice of F819 to F825's owed warning before an account is stopped: where an account's stop notice goes.",
+  "first_failures": [
+    "The unused-accounts rule could only warn an account's managers (Accounts tab, Attention, digests); an account had no address at which the person behind it could be told."
+  ],
+  "contract": "Migration 167 adds account_notice_addresses under forced row security: one optional address per account, with a revision. The runtime reads and writes only as an account manager or as that account; another account gets 403 and an unknown account 404. Each change names the revision it replaces (0 for none yet); repeating the change that made the current revision answers replayed; a stale revision is refused (409); an empty address clears it and keeps the revision. The address is checked strictly in Go and structurally in SQL, at most 254 bytes. The event AccountNoticeAddressChanged carries only the account, the revision and the address's SHA-256, and a guard trigger refuses any row change without that exact event by the same account. Over HTTPS: GET and POST \u2026/accounts/{account}/notice-address (contract docs/api/account-notices.openapi.json); CLI: account-notice-status and account-notice-set. Nothing is mailed yet.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL (fresh per-test databases and the development database at schema 167), the real HTTPS API, the native CLI entry point. No inference.",
+    "store": "TestAccountNoticeAddressBelongsToTheAccountAndItsManagers: the manager sets Alice's address, and a repeat is replayed. Alice reads it, is refused a stale revision, and changes it. Bob can neither read nor set hers but can set his own. A malformed address, a header injection, clearing what was never set and a bad ID are refused by name, and an unknown account is not found. Clearing keeps revision 3. The journal holds 4 events with the SHA-256 of each address and no address text. An update without its exact event is refused by the database.",
+    "integration": "TestAccountNoticeAddressOverHTTPS (CSRF, manager, self, another account, a stale revision as 409, three malformed bodies as 400 invalid_account_notice, an unknown account as 404, clearing) and TestAccountNoticeCLISetsAndReads (stale revision, manager set and replay, own status and clear, another account refused).",
+    "unit": "TestAccountNoticeContractMatchesTypesAndRoutes and the regenerated route index; API and CLI unit tests.",
+    "affected": "Full store (171 s), API (246 s) and CLI (241 s) integration suites at schema 167; vet.",
+    "log": {
+      "sha256": "6f1992bf480315fc01f569f6d3bbe69b2ab936ff3ccf9a9f8bc16159ca4746fd",
+      "bytes": 1052
+    }
+  },
+  "limits": "Only where the notice goes: freightctl does not mail it yet, and the browser cannot set the address yet. Both are the next slices."
+}

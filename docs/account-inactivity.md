@@ -112,15 +112,41 @@ is answered as it is, with `reactivated: false`, so a retry or a second
 manager changes nothing. A revoked account cannot be reactivated
 (`operation_state_conflict`).
 
+## Where the stop notice goes
+
+An account may carry one mail address for the notice that the rule will
+stop it, like a forwarding address written on its folder. An account
+manager sets any account's address and an account its own; another
+account is refused. Each change names the revision it replaces (0 for an
+account that never had one), and repeating the change that made the
+current revision answers it again (`replayed: true`). An empty address
+clears it and keeps the revision.
+
+```sh
+freightctl account-notice-set --tenant "$tenant" --partner "$partner" --token-file manager.token \
+  --account-id "$id" --notice-address ops@partner.example --expected-revision 0
+freightctl account-notice-status --tenant "$tenant" --partner "$partner" --token-file manager.token --account-id "$id"
+```
+
+Over HTTPS: `GET` and `POST …/accounts/{account}/notice-address`, the
+second with `{"address": "…", "expected_revision": 0}`
+([api/account-notices.openapi.json](api/account-notices.openapi.json)).
+Migration 167 keeps the address in its own table under forced row
+security. Its event, `AccountNoticeAddressChanged`, carries only the
+address's SHA-256, so the journal never holds the address, and the
+database refuses a change without that exact event. freightctl does not
+mail the notice yet; the address is where it will go.
+
 ## Refusals
 
 | Code | Status | Meaning |
 | --- | --- | --- |
 | `invalid_account_inactivity` | 400 | days outside 7 to 3650, a missing field, or a malformed preview |
 | `invalid_account_command` | 400 | a malformed account ID or a non-empty reactivation body |
-| `permission_denied` | 403 | only account managers read or change the rule or reactivate |
+| `permission_denied` | 403 | only account managers read or change the rule, reactivate, or reach another account's notice address |
 | `not_found` | 404 | no such account in this partner |
-| `revision_conflict` | 409 | the rule changed since you read it; read it again |
+| `invalid_account_notice` | 400 | a malformed notice address or account ID, or clearing an address never set |
+| `revision_conflict` | 409 | the rule or the notice address changed since you read it; read it again |
 | `operation_state_conflict` | 409 | the account is revoked |
 
 ## How the database enforces it
@@ -168,8 +194,10 @@ expired and guest checks, by token and by SSH key alike.
 
 Not yet done:
 
-- telling the account itself by mail before the rule stops it. Its
-  managers see each stop date on the Accounts tab and in Attention, and
-  can have that mailed as an [attention digest](attention-digests.md);
+- mailing the notice to the account's address before the rule stops it
+  (the address can be set; its managers see each stop date on the
+  Accounts tab and in Attention, and can have that mailed as an
+  [attention digest](attention-digests.md));
+- setting the notice address from the browser;
 - separate rules for groups or templates, and exemptions beyond managers;
 - runs on native Linux and Windows, owed by CI.

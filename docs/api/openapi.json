@@ -1535,6 +1535,106 @@
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/accounts/{account}/mfa/reset"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/accounts/{account}/notice-address": {
+      "get": {
+        "operationId": "getAccountsAccountNoticeAddress",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "accounts"
+        ],
+        "x-freightctl-contract": [
+          "account-notices.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/accounts/{account}/notice-address"
+      },
+      "post": {
+        "operationId": "postAccountsAccountNoticeAddress",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "accounts"
+        ],
+        "x-freightctl-contract": [
+          "account-notices.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/accounts/{account}/notice-address"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/accounts/{account}/reactivate": {
       "post": {
         "operationId": "postAccountsAccountReactivate",
@@ -16558,6 +16658,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 362,
-  "x-freightctl-schema-routes": 144
+  "x-freightctl-route-count": 364,
+  "x-freightctl-schema-routes": 146
 }
