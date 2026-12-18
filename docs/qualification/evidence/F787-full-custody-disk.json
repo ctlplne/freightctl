@@ -18,7 +18,7 @@
       "bytes": 1256
     },
     "unit": "TestFullStorageIsNamedAndNeverReopensTheHandle (ENOSPC and EDQUOT named, handle kept, other errors unchanged, no double wrapping); TestStaleStorageHandleReopensOnlyTheSameStorage unchanged; TestStorageRefusalsAnswerTheRFC959Replies (452 for a full disk, 552 for the quota, wrapped errors kept); TestFullStorageAnswersAFixedReason (SFTP fixed message, no path leak). All 353 frontend tests pass, and check-built verifies the rebuilt bundle with the new browser message.",
-    "affected": "go vet and unit tests for internal/custody, internal/api, internal/ftpsd and internal/sftpd; the custody package also compiles for Windows (a compile check only)."
+    "affected": "go vet and unit tests for the custody, HTTPS API, FTP server and SFTP server packages; the custody package also compiles for Windows (a compile check only)."
   },
   "limits": "macOS only: a Linux run needs a small mounted filesystem in CI, and Windows is compile-checked only. No FTPS or SFTP client was run against a full disk; their replies are unit-tested. There is no early warning before the disk fills (free-space attention or metrics). The database and the custody filesystem are separate here; a full database volume is not covered."
 }

@@ -19,3 +19,8 @@ fb76c4cbc4fb25ba3bf993ef7d5b8bb8daadc354:cmd/freightctl/as2_preparation_integrat
 # element identifier, not a credential. Bound to the one commit, file, rule
 # and line.
 ce7785eaee4da08fe0ef0e855774e3c1e3b8fe26:internal/crypto/testdata/holodeck-8.1.1-push.mime:generic-api-key:6
+# F787: prose in an evidence record listing Go package paths ("internal/api,
+# internal/ftpsd") matched generic-api-key; it names packages, not a
+# credential, and a later commit rewords it. Bound to the one commit, file,
+# rule and line.
+67c7d59189a5543951233152c8b7b87465a81031:docs/qualification/evidence/F787-full-custody-disk.json:generic-api-key:21
