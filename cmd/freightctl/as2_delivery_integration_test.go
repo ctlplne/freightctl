@@ -461,8 +461,9 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 				t.Fatal("worker did not consume exactly one fenced AS2 request")
 			}
 			var observed struct {
-				Code string `json:"code"`
-				MDN  struct {
+				Code             string `json:"code"`
+				ReceiverNotAfter string `json:"receiver_certificate_not_after"`
+				MDN              struct {
 					Disposition string `json:"disposition"`
 					MIC         string `json:"content_mic_sha256"`
 					Durability  string `json:"receiver_durability"`
@@ -503,6 +504,17 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 			}
 			if worked.State != wantState || observed.Code != wantCode {
 				t.Fatalf("delivery recorded state %q and observation %q", worked.State, observed.Code)
+			}
+			// A signed receipt on the POST's own reply records when the
+			// certificate the AS2 endpoint presented expires, so Attention can
+			// warn before deliveries fail on it. Anything else (no verified
+			// receipt, or one still to come by callback) records none.
+			if observed.Code == "as2_signed_mdn_observed" {
+				if want := peer.Certificate().NotAfter.UTC().Format(time.RFC3339); observed.ReceiverNotAfter != want {
+					t.Fatalf("receiver certificate expiry %q, want %q", observed.ReceiverNotAfter, want)
+				}
+			} else if observed.ReceiverNotAfter != "" {
+				t.Fatal("a delivery without a synchronous signed receipt recorded a receiver certificate", observed.ReceiverNotAfter)
 			}
 			if kind == "rollover-previous-expired" {
 				capture := readAS2Fixture(t, filepath.Join(dir, kind+"-peer-capture.mime"))

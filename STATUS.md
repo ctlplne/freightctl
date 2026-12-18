@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F827](docs/qualification/evidence/F827-as2-receiver-certificate.json)
+warns before an AS2 partner's TLS certificate expires, as for FTPS and WebDAV.
+
 [F826](docs/qualification/evidence/F826-digest-surfaces.json)
 shows each person the digests that mail their Attention list and lets them
 stop one, over HTTPS and in the browser.

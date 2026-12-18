@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F827",
+  "observed_at": "2026-12-18",
+  "base_candidate": "a91f912",
+  "qualification_claim": false,
+  "scope": "J06's owed certificate warning for the other delivery protocols, for AS2 (P-AS2-SEND, O-MONITOR): a synchronous AS2 delivery records when the partner endpoint's TLS certificate expires, and Attention and the shipped alerts warn before deliveries fail on it.",
+  "first_failures": [
+    "Only FTPS and WebDAV deliveries recorded the receiver's certificate expiry, so an AS2 partner whose HTTPS certificate was about to expire gave no warning until deliveries failed.",
+    "The first AS2 test assertion expected the expiry only on successful deliveries. Signed warning and negative receipts also arrive on the POST's own reply and legitimately record it; the assertion now follows the receipt, not the delivery state."
+  ],
+  "contract": "The AS2 POST keeps the NotAfter of the certificate the endpoint presented on its verified TLS connection. When a signed MDN is captured from that reply, the receipt observation carries receiver_certificate_not_after (RFC 3339, UTC, whole seconds). An asynchronous receipt that arrives later by callback records none, because the callback is not that connection. Migration 159 redefines freightctl_as2_mdn_observation to allow that one optional key in that exact shape and keeps every other MDN rule of migration 082. The receipt export carries the field over only after checking its shape, since it is not part of the signed report. Attention's partner_certificate_expiry section reads AS2 targets beside FTPS and WebDAV destinations, so the shipped FreightctlPartnerCertificateExpiring and FreightctlPartnerCertificateExpired alerts cover AS2 partners, and the browser names AS2 in the section's explanation.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16; stock OpenSSL 4.1.1 for the AS2 peer's CMS work behind an httptest TLS endpoint; race detector on for the store tests. No inference.",
+    "as2": "TestNativeAS2HTTPDelivery covers its 14 cases: positive, trust retry, wrong MIC, warning, lost reply, redirect, capture full, four asynchronous variants and three contracted replays. Every signed receipt on the POST's own reply records exactly the endpoint certificate's NotAfter (2084-01-29T16:00:00Z), and every other outcome records none. The callback, rollover, enveloped-data, negative-callback, inbound, MDN verification, encryption, message rollover, preparation and custody tests (10 in all) pass. The receipt export still recovers the exact signed capture.",
+    "attention": "TestAttentionWarnsOfAnAS2ReceiverCertificate: a succeeded AS2 delivery whose target's certificate expires in two days is listed under that address as expires_soon within a seven-day horizon, and one expiring in 400 days is not.",
+    "validator": "TestAS2ReceiptMayRecordTheReceiverCertificateExpiry: an otherwise valid positive receipt validates with and without the field. A malformed, fractional or numeric expiry, or another unknown field, is refused.",
+    "affected": "Full store (230 s), API (331 s), CLI (277 s), delivery and notify suites pass on schema 159; the dev database is at 159. 387 frontend tests pass, the bundle verifies, and the in-memory Attention rendering proof passes.",
+    "red": "With the Attention query not reading AS2 targets, the expiring AS2 certificate was not listed. With migration 159 not allowing the key, the receipt with the expiry was refused. Both restored.",
+    "log": {
+      "sha256": "bbf66d4b460ef0a21049b9d4d38af0a53d4380e3024a9d7e78d58a3ff3c3dfaf",
+      "bytes": 1589
+    }
+  },
+  "limits": "Synchronous AS2 receipts only. AS4, OFTP2, PeSIT, JetStream and the object stores still record no receiver certificate expiry. The test endpoint's certificate is httptest's, so listing is proven at the store level with a seeded receipt. Native Linux CI is owed."
+}

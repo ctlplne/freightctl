@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"regexp"
 	"time"
 
 	"github.com/ctlplne/freightctl/internal/as2"
@@ -17,12 +18,15 @@ type AS2ReceiptExport struct {
 	Receipt as2.VerifiedMDN         `json:"receipt"`
 }
 
+// as2NotAfter is the receiver certificate expiry's shape in a receipt.
+var as2NotAfter = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$`)
+
 func (a *AS2Definition) expectedMDN(pin string) as2.ExpectedMDN {
 	return as2.ExpectedMDN{Schema: 1, OriginalMessageID: a.Message.MessageID, FinalRecipient: a.To,
 		ContentMIC: a.Message.SignedEntitySHA256, SignerPin: pin}
 }
 
-func (s *Service) captureAS2Reply(ctx context.Context, scope store.Scope, id, owner string, fence int64, contentType string, body []byte, certificates as2ReceiptCertificates) (*store.Delivery, error) {
+func (s *Service) captureAS2Reply(ctx context.Context, scope store.Scope, id, owner string, fence int64, contentType string, body []byte, certificates as2ReceiptCertificates, receiverNotAfter time.Time) (*store.Delivery, error) {
 	t, d, spec, err := s.begin(ctx, scope, id, true)
 	if err != nil {
 		return nil, err
@@ -51,8 +55,12 @@ func (s *Service) captureAS2Reply(ctx context.Context, scope store.Scope, id, ow
 		if proof.Disposition == "processed" {
 			next = "succeeded"
 		}
-		obs, err = json.Marshal(as2ReceiptObservation{Code: "as2_signed_mdn_observed", PreparedID: spec.AS2.Message.PreparedID,
-			EnvelopeSHA256: spec.AS2.Message.EnvelopeSHA256, MDN: proof})
+		o := as2ReceiptObservation{Code: "as2_signed_mdn_observed", PreparedID: spec.AS2.Message.PreparedID,
+			EnvelopeSHA256: spec.AS2.Message.EnvelopeSHA256, MDN: proof}
+		if !receiverNotAfter.IsZero() {
+			o.ReceiverNotAfter = receiverNotAfter.UTC().Format(time.RFC3339)
+		}
+		obs, err = json.Marshal(o)
 		if err != nil {
 			return nil, err
 		}
@@ -155,11 +163,14 @@ func (s *Service) ExportAS2Receipt(ctx context.Context, scope store.Scope, ref R
 	}
 	var recorded as2ReceiptObservation
 	if json.Unmarshal(evidence.Observation, &recorded) != nil ||
-		(recorded.CallbackSHA256 != "" && !as2SHA256.MatchString(recorded.CallbackSHA256)) {
+		(recorded.CallbackSHA256 != "" && !as2SHA256.MatchString(recorded.CallbackSHA256)) ||
+		(recorded.ReceiverNotAfter != "" && !as2NotAfter.MatchString(recorded.ReceiverNotAfter)) {
 		return nil, store.ErrState
 	}
+	// The receiver's certificate expiry is what the POST saw, not part of
+	// the signed receipt, so it is carried over once its shape is checked.
 	expected := as2ReceiptObservation{Code: "as2_signed_mdn_observed", PreparedID: spec.AS2.Message.PreparedID,
-		EnvelopeSHA256: spec.AS2.Message.EnvelopeSHA256, MDN: proof, CallbackSHA256: recorded.CallbackSHA256}
+		EnvelopeSHA256: spec.AS2.Message.EnvelopeSHA256, MDN: proof, CallbackSHA256: recorded.CallbackSHA256, ReceiverNotAfter: recorded.ReceiverNotAfter}
 	if recorded != expected {
 		return nil, store.ErrState
 	}

@@ -156,6 +156,10 @@ type as2ReceiptObservation struct {
 	EnvelopeSHA256 string          `json:"envelope_sha256"`
 	MDN            as2.VerifiedMDN `json:"mdn"`
 	CallbackSHA256 string          `json:"callback_request_sha256,omitempty"`
+	// ReceiverNotAfter is when the receiver's TLS certificate, as the
+	// synchronous POST saw it, stops being valid (RFC 3339, UTC, seconds):
+	// the warning Attention gives before deliveries fail on it.
+	ReceiverNotAfter string `json:"receiver_certificate_not_after,omitempty"`
 }
 
 func canonicalAS2Receipt(d *store.Delivery, spec *AS2Definition) (json.RawMessage, error) {
@@ -235,5 +239,5 @@ func (s *Service) workAS2(ctx context.Context, scope store.Scope, d *store.Deliv
 	if spec.ReceiptURL != "" {
 		return s.transition(ctx, scope, d.ID, owner, fence, "ambiguous", observation("as2_async_receipt_pending"))
 	}
-	return s.captureAS2Reply(ctx, scope, d.ID, owner, fence, contentType, body, certificates)
+	return s.captureAS2Reply(ctx, scope, d.ID, owner, fence, contentType, body, certificates, post.PeerCertificateNotAfter())
 }

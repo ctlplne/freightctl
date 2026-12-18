@@ -91,7 +91,15 @@ type AS2Post struct {
 	transport *http.Transport
 	check     func() error
 	attempted atomic.Bool
+	// notAfter is when the receiver's presented certificate stops being
+	// valid, from the POST's verified TLS connection; zero before it.
+	notAfter time.Time
 }
+
+// PeerCertificateNotAfter is when the AS2 receiver's certificate, as its
+// endpoint presented it to the POST, stops being valid; zero before a
+// response arrived.
+func (p *AS2Post) PeerCertificateNotAfter() time.Time { return p.notAfter }
 
 func NewAS2Post(r AS2PostRequest, check func() error) (*AS2Post, error) {
 	if !r.Valid() || check == nil {
@@ -160,6 +168,9 @@ func (p *AS2Post) Post(ctx context.Context, envelope []byte, maxReceipt int64) (
 		return "", nil, ErrAS2HTTPS
 	}
 	defer response.Body.Close()
+	if response.TLS != nil && len(response.TLS.PeerCertificates) > 0 {
+		p.notAfter = response.TLS.PeerCertificates[0].NotAfter
+	}
 	types := response.Header.Values("Content-Type")
 	version := response.Header.Values("AS2-Version")
 	encoding := response.Header.Values("Content-Encoding")

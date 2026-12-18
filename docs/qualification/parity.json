@@ -602,7 +602,8 @@
         "docs/qualification/evidence/F586-as2-stock-mendelson-receipt.json",
         "docs/qualification/evidence/F593-as2-stock-outbound-async-mdn.json",
         "docs/qualification/evidence/F594-as2-stock-negative-mdn-refusal.json",
-        "docs/qualification/evidence/F583-as2-contracted-replay.json"
+        "docs/qualification/evidence/F583-as2-contracted-replay.json",
+        "docs/qualification/evidence/F827-as2-receiver-certificate.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -3196,7 +3197,8 @@
         "docs/qualification/evidence/F797-support-bundle.json",
         "docs/qualification/evidence/F800-operations-runbooks.json",
         "docs/qualification/evidence/F825-attention-digests.json",
-        "docs/qualification/evidence/F826-digest-surfaces.json"
+        "docs/qualification/evidence/F826-digest-surfaces.json",
+        "docs/qualification/evidence/F827-as2-receiver-certificate.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison"
