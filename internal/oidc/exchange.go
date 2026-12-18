@@ -286,7 +286,9 @@ type AgentSignIn struct {
 
 // Exchange verifies the provider token and provisions the agent's account.
 // Each exchange rotates the agent's one credential, which ends the previous
-// one at once; the account, and everything it owns, stays the same.
+// one at once. The account and its files stay the same, but like every
+// rotation it raises the authority revision, so records frozen to the old
+// authority (endpoint registrations, offered views, approvals) stop applying.
 func (e *Exchanger) Exchange(ctx context.Context, token string) (*AgentSignIn, error) {
 	if token == "" || len(token) > MaxSubjectToken {
 		return nil, ErrToken

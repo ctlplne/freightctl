@@ -80,8 +80,9 @@ grants forwarding or execution rights.
    - **Label.** The label is `oidc-agent <client_id>`.
    - **First exchange** creates the account.
    - **Later exchanges** update its policy and rotate its credential. Rotation
-     ends the previous credential at once, but the account and everything it
-     owns stay the same.
+     ends the previous credential at once. The account and the files it owns
+     stay the same, but its *authority revision* rises, as it does after any
+     credential rotation (see the limits below).
    - **Expiry.** The credential expires at `credential_lifetime_seconds` from
      now, or at the token's `exp`, whichever comes first. A token with less
      than 5 seconds left is refused.
@@ -242,6 +243,17 @@ One configuration serves one tenant and partner.
 
 ## Limits
 
+- **Authority-bound records do not survive a re-exchange.** freightctl
+  freezes some records to the exact authority an account had when they were
+  made. Exchange endpoint registrations that name the agent, exchange offers
+  waiting for it, and approvals it gave all work this way. Every credential
+  rotation raises the authority revision, and every exchange is a rotation.
+  So these records stop applying at the agent's next exchange, typically
+  within the provider's token lifetime, just as they do after any rotation or
+  a person's next directory sign-in. Files the agent owns are not affected.
+  Until a renewal that keeps an unchanged delegation's authority exists, an
+  exchange through an endpoint must finish within one credential's lifetime,
+  or the endpoint must be registered again.
 - **One credential per agent.** Each exchange replaces the agent's previous
   credential. Replicas that share one client end each other's credential, so
   give each replica its own client.
