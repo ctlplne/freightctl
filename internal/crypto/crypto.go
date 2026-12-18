@@ -147,6 +147,13 @@ func FillRandom(b []byte) {
 
 // Development certificate generation is explicit; production must enroll a trusted identity.
 func DevCertificate(certPath, keyPath string) error {
+	return DevCertificateValid(certPath, keyPath, time.Now().Add(-time.Minute), time.Now().Add(7*24*time.Hour))
+}
+
+// DevCertificateValid is DevCertificate with an explicit validity window, so
+// a test receiver can present a certificate that has expired or is not yet
+// valid and the sender's refusal can be shown to name that cause.
+func DevCertificateValid(certPath, keyPath string, notBefore, notAfter time.Time) error {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return err
@@ -155,7 +162,7 @@ func DevCertificate(certPath, keyPath string) error {
 	if err != nil {
 		return err
 	}
-	template := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "freightctl loopback development"}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(7 * 24 * time.Hour), IPAddresses: []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")}, DNSNames: []string{"localhost"}, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, BasicConstraintsValid: true}
+	template := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "freightctl loopback development"}, NotBefore: notBefore, NotAfter: notAfter, IPAddresses: []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")}, DNSNames: []string{"localhost"}, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, BasicConstraintsValid: true}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {
 		return err

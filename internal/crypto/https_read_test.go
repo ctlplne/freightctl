@@ -3,6 +3,7 @@ package crypto
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -184,8 +185,52 @@ func TestHTTPSReadNeverFollowsRedirectOrAcceptsWrongTLSIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer wrong.Close()
-	if _, err = wrong.Get(t.Context(), "/redirect"); !errors.Is(err, ErrHTTPSRead) || outsideHits.Load() != 0 {
-		t.Fatal("wrong TLS identity was accepted")
+	if _, err = wrong.Get(t.Context(), "/redirect"); !errors.Is(err, ErrHTTPSRead) || !errors.Is(err, ErrPeerCertificateNameMismatch) || outsideHits.Load() != 0 {
+		t.Fatal("wrong TLS identity was accepted or not named", err)
+	}
+}
+
+// A partner whose certificate expired is refused with that cause named,
+// before any credential is sent.
+func TestHTTPSReadNamesAnExpiredPartnerCertificate(t *testing.T) {
+	dir := t.TempDir()
+	cert, key := filepath.Join(dir, "expired.pem"), filepath.Join(dir, "expired.key")
+	if err := DevCertificateValid(cert, key, time.Now().Add(-48*time.Hour), time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	pair, err := tls.LoadX509KeyPair(cert, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hits atomic.Int64
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
+	server.Config.ErrorLog = log.New(io.Discard, "", 0)
+	server.TLS = &tls.Config{Certificates: []tls.Certificate{pair}}
+	server.StartTLS()
+	defer server.Close()
+	ca, err := os.ReadFile(cert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := bytes.Repeat([]byte("e"), 64)
+	d := HTTPSReadDestination{Address: strings.TrimPrefix(server.URL, "https://"), ServerName: "localhost", CAFile: filepath.Join(dir, "ca.pem"), CASHA256: Digest(ca), TokenFile: filepath.Join(dir, "token"), TokenSHA256: Digest(token)}
+	for p, data := range map[string][]byte{d.CAFile: ca, d.TokenFile: token} {
+		f, err := protectedfs.CreateExclusive(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, writeErr := f.Write(data)
+		if err = errors.Join(writeErr, f.Sync(), f.Close()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	client, err := NewHTTPSReadClient(t.Context(), d, func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if _, err = client.Get(t.Context(), "/file"); !errors.Is(err, ErrHTTPSRead) || !errors.Is(err, ErrPeerCertificateExpired) || hits.Load() != 0 {
+		t.Fatal("an expired partner certificate was accepted or not named", err)
 	}
 }
 

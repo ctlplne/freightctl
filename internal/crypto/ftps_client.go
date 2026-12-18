@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -240,6 +241,9 @@ func (t *FTPSClientTransport) SecureControl() error {
 	}
 	client := tls.Client(conn, cfg)
 	if err := client.HandshakeContext(t.ctx); err != nil {
+		if named := peerRefusal(err); named != nil {
+			return fmt.Errorf("%w: %w", ErrFTPSClient, named)
+		}
 		return ErrFTPSClient
 	}
 	s := client.ConnectionState()

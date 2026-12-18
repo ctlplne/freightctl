@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F788",
+  "observed_at": "2026-12-18",
+  "base_candidate": "d5b0eb3",
+  "qualification_claim": false,
+  "scope": "J06 'diagnose ... an expired certificate': an FTPS or WebDAV delivery whose partner certificate is expired (or not yet valid), from another authority than the pinned one, or for another name records that cause instead of a generic connection failure.",
+  "first_failures": [
+    "D187: the FTPS client collapsed every TLS handshake failure into ErrFTPSClient, and the delivery recorded receiver_connection_failed. The HTTPS client used by WebDAV collapsed them into ErrHTTPSRead, and the delivery recorded dav_stage_absence_unconfirmed. An expired partner certificate looked like a network outage. Red: with the named refusals dropped in the FTPS client, TestGovernedFTPSNamesAnExpiredOrUntrustedReceiverCertificate records receiver_connection_failed for both the expired and the untrusted receiver."
+  ],
+  "contract": "internal/crypto names three partner certificate refusals from Go's verifier: ErrPeerCertificateExpired (x509.Expired, which covers expired and not yet valid), ErrPeerCertificateUntrusted (an unknown authority) and ErrPeerCertificateNameMismatch (a host name mismatch). The FTPS control handshake and the HTTPS read client join the named refusal to their generic error; every other failure stays generic, so no partner-side detail reaches the record. ftpsclient keeps only the named refusals. The FTPS and WebDAV deliveries record receiver_certificate_expired, receiver_certificate_untrusted or receiver_certificate_name_mismatch and wait in retry. DevCertificateValid gives a development certificate an explicit validity window, so tests can present an expired one.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16; a real freightctl FTPS receiver (explicit and implicit) on loopback presenting the test certificate; real TLS 1.3 handshakes. No inference.",
+    "journey": "TestGovernedFTPSNamesAnExpiredOrUntrustedReceiverCertificate PASS, in four cases. In explicit and implicit mode, a receiver whose certificate expired an hour ago gives retry with receiver_certificate_expired, and a destination pinning another authority gives retry with receiver_certificate_untrusted. After independent dispatch approval, the receiver holds no file in any case.",
+    "log": {
+      "sha256": "faae3e1e15de591b5f687b48393b3713745f51e89d2b033dca7f4c81f2151c4e",
+      "bytes": 1650
+    },
+    "unit": "TestPeerRefusalNamesTheCertificateCause uses real handshakes: an expired, a not-yet-valid, another-authority and another-name certificate are each named, while a valid certificate and a refused connection are not. TestHTTPSReadNamesAnExpiredPartnerCertificate shows the HTTPS client naming an expired certificate before any request reaches the server; TestHTTPSReadNeverFollowsRedirectOrAcceptsWrongTLSIdentity now also requires the name mismatch to be named. TestReceiverRefusalNamesTheCertificateCause covers each code, wrapped or joined.",
+    "affected": "TestGovernedFTPSActualServiceStandInRequiresIndependentApprovalAndExactReadback and the loopback WebDAV delivery tests (custody, lost MOVE reply, worker slot) pass unchanged; go vet for crypto, ftpsclient, delivery and the workflow integration tag; the architecture test (crypto imports stay in internal/crypto)."
+  },
+  "limits": "WebDAV maps the same errors but is not exercised end to end against an expired certificate. AS2, AS4, OFTP2, PeSIT, S3, Azure, GCS and Graph deliveries keep their own codes. There is no early warning before freightctl's own server certificate or a partner's pinned certificate expires. One macOS host."
+}

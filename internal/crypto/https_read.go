@@ -373,6 +373,11 @@ func (c *HTTPSReadClient) request(ctx context.Context, method, target string, bo
 		if op.Err() != nil {
 			return nil, op.Err()
 		}
+		// Name a refusal of the partner's certificate (expired, another
+		// authority, another name); everything else stays generic.
+		if named := peerRefusal(err); named != nil {
+			return nil, errors.Join(ErrHTTPSRead, named)
+		}
 		return nil, ErrHTTPSRead
 	}
 	if err = c.check(); err != nil {

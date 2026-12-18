@@ -75,6 +75,17 @@ func (c *Client) check() error {
 }
 func (c *Client) Close() error { return c.transport.Close() }
 
+// ftpsFailure keeps a named refusal of the partner's certificate (expired or
+// not yet valid, another authority, another name), so the delivery can say
+// why. Every other dial or handshake failure stays the generic
+// ErrFTPSClient, as before.
+func ftpsFailure(err error) error {
+	if secure.PeerRefusal(err) {
+		return err
+	}
+	return secure.ErrFTPSClient
+}
+
 // New authenticates only after verified TLS, then requires encrypted data and
 // binary bytes. There is no plaintext, CCC, active-mode or arbitrary command API.
 func New(ctx context.Context, d secure.FTPSDestination, guard func() error) (result *Client, err error) {
@@ -96,7 +107,7 @@ func New(ctx context.Context, d secure.FTPSDestination, guard func() error) (res
 	phase = "transport"
 	t, err := secure.DialFTPSClient(ctx, d)
 	if err != nil {
-		return nil, secure.ErrFTPSClient
+		return nil, ftpsFailure(err)
 	}
 	c := &Client{transport: t, reader: bufio.NewReaderSize(t, 4096), ctx: ctx, guard: guard}
 	ok := false
@@ -126,7 +137,7 @@ func New(ctx context.Context, d secure.FTPSDestination, guard func() error) (res
 		}
 		phase = "control-tls"
 		if err = t.SecureControl(); err != nil {
-			return nil, secure.ErrFTPSClient
+			return nil, ftpsFailure(err)
 		}
 	}
 	phase = "username"

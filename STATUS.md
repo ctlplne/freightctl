@@ -5,6 +5,11 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F788](docs/qualification/evidence/F788-receiver-certificate-refusals.json)
+says why an FTPS or WebDAV partner was refused (D187): an expired, untrusted
+or wrong-name certificate is recorded as such instead of looking like a
+network outage ([refused partner certificates](docs/receiver-certificates.md)).
+
 [F787](docs/qualification/evidence/F787-full-custody-disk.json)
 names a full custody disk instead of reporting a generic outage (D186):
 uploads get 507 storage_full (FTP 452), keep their confirmed position, and

@@ -62,6 +62,13 @@ func (c *replyLossConn) Write(b []byte) (int, error) {
 
 func governedFTPSReceiver(t *testing.T, implicit bool) (*fixture, delivery.FTPSDefinition, *replyLossListener) {
 	t.Helper()
+	return governedFTPSReceiverValid(t, implicit, time.Now().Add(-time.Minute), time.Now().Add(7*24*time.Hour))
+}
+
+// governedFTPSReceiverValid is governedFTPSReceiver presenting a certificate
+// valid only between notBefore and notAfter.
+func governedFTPSReceiverValid(t *testing.T, implicit bool, notBefore, notAfter time.Time) (*fixture, delivery.FTPSDefinition, *replyLossListener) {
+	t.Helper()
 	r := setup(t)
 	r.s.Custody.NamespaceMaxEntries = 100
 	for _, dir := range []string{"/stage", "/inbox"} {
@@ -71,7 +78,7 @@ func governedFTPSReceiver(t *testing.T, implicit bool) (*fixture, delivery.FTPSD
 	}
 	dir := t.TempDir()
 	cert, key := filepath.Join(dir, "receiver.pem"), filepath.Join(dir, "receiver.key")
-	if err := secure.DevCertificate(cert, key); err != nil {
+	if err := secure.DevCertificateValid(cert, key, notBefore, notAfter); err != nil {
 		t.Fatal(err)
 	}
 	identity, err := secure.LoadFTPSIdentity(cert, key)

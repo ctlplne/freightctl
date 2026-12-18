@@ -3,6 +3,7 @@ package delivery
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path"
@@ -184,7 +185,7 @@ func ftpsReceipt(d *store.Delivery, spec *Definition, reconciled bool) json.RawM
 func (s *Service) workFTPS(ctx context.Context, scope store.Scope, d *store.Delivery, spec *Definition, owner string, fence int64, check func() error, source *os.File) (*store.Delivery, error) {
 	client, err := ftpsclient.New(ctx, spec.FTPS.Destination, check)
 	if err != nil {
-		return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation("receiver_connection_failed"))
+		return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation(receiverRefusal(err)))
 	}
 	defer client.Close()
 	d, err = s.transition(ctx, scope, d.ID, owner, fence, "publishing", observation("ftps_write_intent_committed"))
@@ -221,4 +222,21 @@ func observeFTPS(ctx context.Context, d *store.Delivery, spec *Definition, check
 	// Retrieval has no file-mutating command. Missing/mismatched bytes leave the
 	// old outcome ambiguous; even matching bytes do not invent an RNTO reply.
 	return client.RetrieveToStage(finalPath(d, spec), io.Discard, spec.Source.Size, spec.Source.SHA256)
+}
+
+// receiverRefusal names why the receiver could not be reached safely: the
+// partner's certificate expired (or is not yet valid), is from another
+// authority than the pinned one, or names another server. Anything else is
+// a connection failure. The delivery retries in every case, since a renewed
+// certificate or a fixed network lets the next attempt through.
+func receiverRefusal(err error) string {
+	switch {
+	case errors.Is(err, secure.ErrPeerCertificateExpired):
+		return "receiver_certificate_expired"
+	case errors.Is(err, secure.ErrPeerCertificateUntrusted):
+		return "receiver_certificate_untrusted"
+	case errors.Is(err, secure.ErrPeerCertificateNameMismatch):
+		return "receiver_certificate_name_mismatch"
+	}
+	return "receiver_connection_failed"
 }

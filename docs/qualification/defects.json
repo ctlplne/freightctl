@@ -3037,6 +3037,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F787-full-custody-disk.json"
       ]
+    },
+    {
+      "id": "D187",
+      "severity": "Product diagnosability: an expired partner certificate reported as a connection failure",
+      "state": "fixed locally; native Linux replay owed",
+      "observed_on": "2026-12-18",
+      "candidate": "d5b0eb3",
+      "journey": "TestGovernedFTPSNamesAnExpiredOrUntrustedReceiverCertificate (J06: diagnose an expired certificate)",
+      "title": "A refused partner certificate was recorded as receiver_connection_failed",
+      "first_failure": "An FTPS delivery to a receiver whose certificate had expired, or whose authority was not the pinned one, recorded receiver_connection_failed, the same as a network outage.",
+      "cause": "The FTPS and HTTPS transports collapsed every TLS handshake failure into one generic error before the delivery could see why.",
+      "resolution": "The crypto boundary names expired, untrusted and wrong-name certificates. The transports keep those named refusals, and FTPS and WebDAV deliveries record receiver_certificate_expired, _untrusted or _name_mismatch in retry. Everything else stays generic.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F788-receiver-certificate-refusals.json"
+      ]
     }
   ]
 }

@@ -1,0 +1,65 @@
+# When a partner's certificate is refused
+
+Before freightctl sends a file over FTPS or WebDAV, it checks the partner's
+TLS certificate against the authority and server name pinned in the
+destination. If the check fails, nothing is sent: no credential and no bytes.
+Until now every such refusal looked like a dropped connection, so an
+operator could not tell an expired certificate from a network outage. Think
+of a courier who finds the shop door locked. "Locked" should say why: the
+shop's licence expired, it is a different shop, or the sign shows another
+name.
+
+## What the delivery records
+
+| Observation code | What it means | What to do |
+|---|---|---|
+| `receiver_certificate_expired` | The partner's certificate is outside its validity period: it expired or is not yet valid. | Ask the partner to renew it. Also check this host's clock, because a wrong clock looks the same. |
+| `receiver_certificate_untrusted` | The certificate is not issued by the authority the destination pins. | If the partner changed its CA, confirm the new CA with them out of band, then register a new destination version that pins it. |
+| `receiver_certificate_name_mismatch` | The certificate is valid but names a different server. | Check the destination's server name, or ask the partner which name the certificate carries. |
+| `receiver_connection_failed` (FTPS) or `dav_stage_absence_unconfirmed` (WebDAV) | Any other failure before the first byte, for example the network or the service. | Check reachability and the partner's service. |
+
+In each case the delivery waits in `retry`. A renewed certificate, a fixed
+clock or a restored network lets the next attempt through. A delivery never
+switches to another authority or name by itself: that change needs a new,
+reviewed destination version.
+
+## How it works
+
+The TLS verifier reports why a chain failed:
+- an expired or not-yet-valid certificate;
+- an unknown authority;
+- a host name mismatch.
+
+The cryptographic boundary turns those three into named errors. The FTPS
+client and the HTTPS client used by WebDAV keep only those, and the delivery
+maps them to the codes above. Every other failure stays generic, so no detail
+from the partner's side reaches the record.
+
+## Proof
+
+- **FTPS, end to end.**
+  `TestGovernedFTPSNamesAnExpiredOrUntrustedReceiverCertificate` (tag
+  `integration`) delivers to a real freightctl FTPS receiver, explicit and
+  implicit, in two cases:
+  - a certificate that expired an hour ago gives `receiver_certificate_expired`;
+  - a destination pinning another authority gives
+    `receiver_certificate_untrusted`.
+
+  Each case is `retry`, and the receiver holds nothing. Without the named
+  refusals, both cases record `receiver_connection_failed`.
+- **The handshakes.** `TestPeerRefusalNamesTheCertificateCause` performs real
+  TLS handshakes:
+  - expired, not yet valid, another authority and another name are each named;
+  - a valid certificate and a refused connection are not.
+- **The HTTPS client.** `TestHTTPSReadNamesAnExpiredPartnerCertificate` and the
+  wrong-name case show the HTTPS client naming the cause before it sends any
+  credential.
+- **WebDAV delivery.** It maps the same errors. The loopback WebDAV delivery
+  tests pass unchanged, but an end-to-end WebDAV run against an expired
+  certificate is still owed.
+
+Not covered yet:
+- AS2, AS4, OFTP2, PeSIT, S3, Azure, GCS and Microsoft Graph deliveries, which
+  keep their own failure codes.
+- A warning before freightctl's own server certificate or a partner's pinned
+  certificate expires.

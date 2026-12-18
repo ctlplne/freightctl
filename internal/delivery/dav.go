@@ -72,6 +72,11 @@ func (s *Service) workDAV(ctx context.Context, scope store.Scope, d *store.Deliv
 		if errors.Is(err, secure.ErrDAVStageOccupied) {
 			return s.transition(ctx, scope, d.ID, owner, fence, "blocked", observation("dav_stage_occupied"))
 		}
+		// The first request carries the TLS handshake: say when the
+		// partner's certificate was refused, not that the stage is unknown.
+		if secure.PeerRefusal(err) {
+			return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation(receiverRefusal(err)))
+		}
 		return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation("dav_stage_absence_unconfirmed"))
 	}
 	d, err = s.transition(ctx, scope, d.ID, owner, fence, "publishing", observation("dav_write_intent_committed"))
