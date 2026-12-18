@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "F822",
+  "observed_at": "2026-12-18",
+  "base_candidate": "9b0f546",
+  "qualification_claim": false,
+  "scope": "F819/F821's owed warning before the unused-accounts rule stops an account (H-TEMP, R009), delivered through the existing Attention list, its Prometheus counters and the shipped alert rules.",
+  "first_failures": [
+    "Stop dates were visible only on the Accounts tab, so nothing a manager or an alarm already watches said that a partner's people were about to be refused at sign-in.",
+    "The first red check passed: the deputy manager's sign-in had renewed its stamp, so the test could not see a missing manager exemption. The test now ages the manager again before reading Attention.",
+    "The first HTTPS metrics run failed because the reader's zero-gauge count still assumed nine sections."
+  ],
+  "contract": "Attention gains a tenth section, accounts_stopping, listed last so the other sections keep their positions. Visible to account managers only, it lists live accounts other than account managers whose stop time is inside the horizon, soonest first. The stop time is the same expression sign-in compares with the clock. Each item is detail stopped (refused already) or stops_unless_used, at the stop time, labelled with the account's label. The browser titles it 'Accounts stopping unless used'. freightctl_attention_* gauges include the section automatically, and deploy/prometheus/freightctl-attention.rules.yml ships FreightctlAccountsStopped (warning) and FreightctlAccountsStoppingSoon (info). Every count of attention sections in the tests moved from 9 to 10. The GitHub-only artifact-exchange walk still expected 7 sections and had no titles for the two sections added since; it now expects 10 with all titles, though it cannot run on this machine.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on for store and HTTPS; real PostgreSQL 16; the real HTTPS API; sandboxed Brave 159.0.8154.107 for the rendering walk; Node v26.0.0. No inference.",
+    "store": "TestAccountInactivityStopsUnusedAccountsUntilReactivated reads Attention on real PostgreSQL. Forty days in, a day's horizon lists exactly the two stopped accounts and not the deputy manager, whose stamp was aged just as long. After reactivation, a week's horizon lists the reader due in four to five days as stops_unless_used, at its stops_at and with its label. A day's horizon does not list it, and a non-manager sees the section hidden. TestAttentionListsExpiringCredentialsOverdueAndMissedReportsByPermission passes with ten sections.",
+    "https": "TestAttentionHTTPSFiltersSectionsByCallerPermission and TestAttentionMetricsCountByStateUnderCallerPermission pass with ten sections. A reader's scrape carries twenty zero gauges and no counts. The shipped rules, including the two new alerts, name only exported families and kind or state words the database emits.",
+    "workflow_cli": "TestAttentionListsCollectionsThatMissedOrApproachTheirCutoff, TestAttentionFollowsAScheduledArrivalFromLateToMissing and TestActivityReportCLIRecountsScopedEventsAgainstHistory pass with ten sections.",
+    "browser": "scripts/attention-browser.mjs in sandboxed Brave renders the new section's stopped item with its label. The attention web tests decode both new detail words.",
+    "affected": "386 frontend tests pass, typecheck is clean, the bundle verifies, and API and store unit tests pass.",
+    "red": "Without the account-manager exemption in the attention query, the deputy manager was listed and the store test failed; restored.",
+    "log": {
+      "sha256": "f523a085084df191cb420337d5bd9cc880e38870a8be96d9e6d1f7833ff48839",
+      "bytes": 1569
+    }
+  },
+  "limits": "In-product list and alerts only: no mail reaches the account or its manager. The artifact-exchange walk's count fix is unverified until its GitHub Linux x86_64 job runs. Native Linux and Windows runs are owed."
+}

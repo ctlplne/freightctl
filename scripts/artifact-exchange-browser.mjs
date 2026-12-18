@@ -1810,7 +1810,7 @@ try {
   const attentionReply = await attentionResponse;
   assert.equal(attentionReply.status(), 200);
   const attention = await attentionReply.json();
-  assert.equal(attention.sections.length, 7);
+  assert.equal(attention.sections.length, 10);
   const attentionRegion = auditor.page.getByRole("region", { name: "Operational attention", exact: true });
   await attentionRegion.getByText("Observed at").waitFor();
   const sectionTitles = {
@@ -1821,6 +1821,9 @@ try {
     held_files: "Files held by intake checks",
     collection_missing: "Expected files not collected",
     arrival_missing: "Scheduled files late or missing",
+    partner_certificate_expiry: "Partner certificates expiring",
+    guest_registration_requests: "Sign-up requests waiting for you",
+    accounts_stopping: "Accounts stopping unless used",
   };
   for (const section of attention.sections) {
     const region = attentionRegion.getByRole("region", { name: sectionTitles[section.kind], exact: true });

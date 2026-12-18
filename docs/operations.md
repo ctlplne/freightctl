@@ -42,6 +42,7 @@ test checks that every one exists.
 | An agent stops checking in | the remote agent's host, network or service stopped | `freightctl agent-status`; on the host, check its service manager. See [remote agents](agents.md). |
 | The canary fails | the whole path is broken even if readiness is green | Read its `failed_stage` and `refusal`; see [transfer canary](transfer-canary.md). |
 | Attention lists `guest_registration_requests` | people asked for guest access and are waiting | Approve or decline them under **Guests** ([guest sign-up](guest-sign-up.md)). |
+| Attention lists `accounts_stopping` | the unused-accounts rule stops these accounts soon, or already did | Ask whether each is still needed: reactivate those that are and revoke the rest under **Accounts** ([unused accounts](account-inactivity.md)). |
 
 ## Backups and restore
 

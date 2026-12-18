@@ -25,7 +25,7 @@ const bundled = await build({
       api.request = async (path, options, decode) => {
         window.paths.push(path);
         const horizon = Number(new URL(path, "https://x").searchParams.get("horizon_seconds"));
-        const kinds = ["credential_expiry","report_schedule_overdue","report_windows_missed","delivery_attention","held_files","collection_missing","arrival_missing","partner_certificate_expiry","guest_registration_requests"];
+        const kinds = ["credential_expiry","report_schedule_overdue","report_windows_missed","delivery_attention","held_files","collection_missing","arrival_missing","partner_certificate_expiry","guest_registration_requests","accounts_stopping"];
         const body = { observed_at: "2026-12-03T10:00:00.123456Z", horizon_seconds: horizon,
           sections: kinds.map((kind) => ({ kind, visible: kind !== "held_files", items: [], truncated: false })) };
         body.sections[0].items = [{ resource_id: id(5), label: "<b>Expiring partner</b>", at: "2026-12-03T12:00:00Z", detail: "expires_soon" }];
@@ -35,6 +35,7 @@ const bundled = await build({
         body.sections[6].items = [{ resource_id: id(9), label: "Daily settlement", at: "2026-12-03T09:45:00Z", detail: "missing after 4 probe(s)" }];
         body.sections[7].items = [{ resource_id: id(10), label: "127.0.0.1:2990", at: "2026-12-06T10:00:00Z", detail: "expires_soon" }];
         body.sections[8].items = [{ resource_id: id(11), label: "Dana Supplier", at: "2026-12-10T10:00:00Z", detail: "waiting_for_decision" }];
+        body.sections[9].items = [{ resource_id: id(12), label: "Dormant supplier", at: "2026-12-01T10:00:00Z", detail: "stopped" }];
         if (window.corrupt) body.sections[4].items = [{ resource_id: id(7), at: "2026-12-03T09:00:00Z", detail: "held:needs_review" }];
         return decode(body);
       };
@@ -78,6 +79,9 @@ try {
   await scheduled.getByText("Daily settlement").waitFor();
   await list.getByRole("region", { name: "Partner certificates expiring" }).getByText("127.0.0.1:2990").waitFor();
   await list.getByRole("region", { name: "Sign-up requests waiting for you" }).getByText("Dana Supplier").waitFor();
+  const stopping = list.getByRole("region", { name: "Accounts stopping unless used" });
+  await stopping.getByText("Dormant supplier").waitFor();
+  await stopping.getByText("stopped", { exact: true }).waitFor();
   const held = list.getByRole("region", { name: "Files held by intake checks" });
   await held.getByText("Not shown to you", { exact: false }).waitFor();
   assert.equal(await held.locator("table").count(), 0);

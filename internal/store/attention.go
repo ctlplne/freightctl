@@ -202,6 +202,26 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 		 ORDER BY expires_at,request_id LIMIT $4`, now, t.Actor, manager); err != nil {
 		return nil, err
 	}
+	// Accounts the partner's unused-accounts rule stops inside the horizon
+	// unless they are used first, or has stopped already (migration 155):
+	// the warning before a partner's people are refused at sign-in. The stop
+	// time is the same expression sign-in compares with the clock. Account
+	// managers are never stopped, so they are never listed. Visible to
+	// account managers, who reactivate or revoke. Listed last, so earlier
+	// sections keep their positions.
+	if err = read("accounts_stopping", manager,
+		`WITH s AS (
+		  SELECT c.actor_id,c.account_label,GREATEST(x.enabled_at,y.last_used_at)+make_interval(days=>x.inactive_days) AS stops
+		  FROM credentials c
+		  JOIN account_inactivity_policies x ON (x.tenant_id,x.partner_id)=(c.tenant_id,c.partner_id) AND x.inactive_days IS NOT NULL
+		  LEFT JOIN account_activity y ON (y.tenant_id,y.partner_id,y.actor_id)=(c.tenant_id,c.partner_id,c.actor_id)
+		  WHERE c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>$1::timestamptz)
+		   AND NOT (c.namespace_root='/' AND c.permissions @> ARRAY['admin','accounts_manage']::text[]))
+		 SELECT actor_id::text,account_label,stops,CASE WHEN stops<=$1::timestamptz THEN 'stopped' ELSE 'stops_unless_used' END FROM s
+		 WHERE stops<=$1::timestamptz+$2::bigint*interval '1 second'
+		 ORDER BY stops,actor_id LIMIT $3`, now, int64(horizon/time.Second)); err != nil {
+		return nil, err
+	}
 	if err = t.Reauthorize(ctx); err != nil {
 		return nil, err
 	}

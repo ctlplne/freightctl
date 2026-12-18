@@ -168,6 +168,22 @@ func TestAccountInactivityStopsUnusedAccountsUntilReactivated(t *testing.T) {
 	if deputy, err := f.db.Account(ctx, f.scope, ids["deputy"]); err != nil || deputy.StopsAt != nil || deputy.State != "active" {
 		t.Fatal("a manager has a stop time", deputy, err)
 	}
+	// Attention lists both stopped accounts, at their stop times, and
+	// never the manager the rule cannot stop, even one unused as long (its
+	// sign-in above renewed its stamp, so it is aged again here).
+	age(`UPDATE account_activity SET last_used_at=clock_timestamp()-interval '40 days' WHERE actor_id=$1`, ids["deputy"])
+	stopping := func(s Scope, horizon time.Duration) AttentionSection {
+		t.Helper()
+		a, err := f.db.Attention(ctx, s, horizon)
+		if err != nil || len(a.Sections) != 10 || a.Sections[9].Kind != "accounts_stopping" {
+			t.Fatal("attention", a, err)
+		}
+		return a.Sections[9]
+	}
+	if sec := stopping(f.scope, 24*time.Hour); !sec.Visible || len(sec.Items) != 2 || sec.Items[0].Detail != "stopped" || sec.Items[1].Detail != "stopped" ||
+		(sec.Items[0].ResourceID != ids["worker"] && sec.Items[1].ResourceID != ids["worker"]) || (sec.Items[0].ResourceID != ids["reader"] && sec.Items[1].ResourceID != ids["reader"]) {
+		t.Fatal("stopped accounts in attention", sec)
+	}
 	rule, preview, err := f.db.AccountInactivity(ctx, f.scope, 60)
 	if err != nil || rule.Stopped != 2 || rule.StoppingSoon != 0 || preview == nil || preview.WouldStop != 0 {
 		t.Fatal("stopped count and a longer preview", rule, preview, err)
@@ -238,8 +254,21 @@ func TestAccountInactivityStopsUnusedAccountsUntilReactivated(t *testing.T) {
 	if rule, _, err = f.db.AccountInactivity(ctx, f.scope, 0); err != nil || rule.Stopped != 0 || rule.StoppingSoon != 1 {
 		t.Fatal("stopping within the week", rule, err)
 	}
-	if reader, err := f.db.Account(ctx, f.scope, ids["reader"]); err != nil || reader.State != "active" || reader.StopsAt == nil || time.Until(*reader.StopsAt) > 5*24*time.Hour || time.Until(*reader.StopsAt) < 4*24*time.Hour {
+	reader, err := f.db.Account(ctx, f.scope, ids["reader"])
+	if err != nil || reader.State != "active" || reader.StopsAt == nil || time.Until(*reader.StopsAt) > 5*24*time.Hour || time.Until(*reader.StopsAt) < 4*24*time.Hour {
 		t.Fatal("the reader's stop time", reader, err)
+	}
+	// Within a week's horizon it is listed as stopping, at its stop time;
+	// within a day's it is not; a non-manager cannot see the section.
+	if sec := stopping(f.scope, 7*24*time.Hour); !sec.Visible || len(sec.Items) != 1 || sec.Items[0].ResourceID != ids["reader"] || sec.Items[0].Detail != "stops_unless_used" ||
+		sec.Items[0].Label != "reader" || !sec.Items[0].At.Equal(reader.StopsAt.UTC()) {
+		t.Fatal("stopping accounts in attention", sec, reader.StopsAt)
+	}
+	if sec := stopping(f.scope, 24*time.Hour); len(sec.Items) != 0 {
+		t.Fatal("a day's horizon listed a stop five days out", sec)
+	}
+	if sec := stopping(scopeFor(workerHash), 24*time.Hour); sec.Visible || len(sec.Items) != 0 {
+		t.Fatal("a non-manager saw accounts stopping", sec)
 	}
 	var kind, by string
 	if err = admin.QueryRow(ctx, `SELECT e.kind,a.reactivated_by::text FROM account_activity a JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(a.tenant_id,a.partner_id,a.reactivated_event_id) WHERE a.actor_id=$1`, ids["worker"]).Scan(&kind, &by); err != nil || kind != "AccountReactivated" || by != ids["deputy"] {

@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F822](docs/qualification/evidence/F822-attention-stopping.json)
+puts accounts about to be stopped on the Attention list and its alerts.
+
 [F821](docs/qualification/evidence/F821-stop-dates.json)
 shows when the unused-accounts rule will stop each account, and how many
 stop within the week.

@@ -142,6 +142,26 @@
             "summary": "Scheduled report windows were missed inside the look-ahead window",
             "description": "Missed windows are journaled, not silently skipped. Check why the report worker was not running and whether the missing reports must be produced by hand."
           }
+        },
+        {
+          "alert": "FreightctlAccountsStopped",
+          "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"accounts_stopping\",state=\"stopped\"}) > 0",
+          "for": "1h",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "{{ $value }} account(s) stopped by the unused-accounts rule",
+            "description": "Their sign-ins are refused until a manager reactivates them. Open Needs attention, section Accounts stopping unless used, then reactivate the accounts still needed and revoke the rest."
+          }
+        },
+        {
+          "alert": "FreightctlAccountsStoppingSoon",
+          "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"accounts_stopping\",state=\"stops_unless_used\"}) > 0",
+          "for": "1h",
+          "labels": {"severity": "info"},
+          "annotations": {
+            "summary": "{{ $value }} account(s) stop inside the look-ahead window unless used",
+            "description": "The unused-accounts rule will refuse their sign-ins at the listed time. Ask the people concerned to sign in, or let the rule stop accounts nobody needs."
+          }
         }
       ]
     }
