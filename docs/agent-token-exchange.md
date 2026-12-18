@@ -335,6 +335,9 @@ Keycloak 26.8.2 (pinned by digest) on real PostgreSQL:
     retrieving;
   - both keep their authority revision, and the exact bytes arrive;
   - the recipient cannot forward the sender's artifact.
+- **MCP tools.** The recipient's exchanged credential opens a stock MCP Go SDK
+  session whose incoming discovery matches the API ([F781](qualification/evidence/F781-agent-mcp-session.json)),
+  while a credential it renewed away cannot open one.
 - **Renewal during an upload.** An upload in progress during re-exchange is
   refused and leaves nothing behind.
 - **Key rotation.** A provider key rotation keeps both new and queued tokens

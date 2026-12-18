@@ -28,6 +28,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/oidc"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // The agent sign-in journey. Stock Keycloak 26.8.2, pinned by digest, is the
@@ -552,6 +553,34 @@ func TestAgentTokenExchangeThroughStockKeycloak(t *testing.T) {
 	if get(billingRenewed.AccessToken, "/exchange-endpoints/"+toBilling.Endpoint.ID+"/incoming", &incoming) != 200 || len(incoming.Exchanges) != 1 || incoming.Exchanges[0].ID != offer.Exchange.ID {
 		t.Fatal("the recipient did not discover the offer waiting across its renewal")
 	}
+	// The same agent through the stock MCP Go SDK: its exchanged credential
+	// is an ordinary bearer credential for MCP tools as well, and the one it
+	// renewed away cannot even open a session.
+	mcpSession := func(credential string) (*mcp.ClientSession, error) {
+		client := mcp.NewClient(&mcp.Implementation{Name: "freightctl-keycloak-agent", Version: "1"}, &mcp.ClientOptions{Capabilities: &mcp.ClientCapabilities{}})
+		httpClient := *plain
+		httpClient.Transport = mcpCredentialTransport{next: plain.Transport, token: secure.ProtectBytes([]byte(credential)), origin: api.URL}
+		httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		return client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: prefix + "/mcp", HTTPClient: &httpClient, MaxRetries: -1}, &mcp.ClientSessionOptions{ProtocolVersion: mcpProtocolVersion})
+	}
+	if stale, err := mcpSession(billing.AccessToken); err == nil {
+		stale.Close()
+		t.Fatal("a renewed-away credential opened an MCP session")
+	}
+	tools, err := mcpSession(billingRenewed.AccessToken)
+	if err != nil {
+		t.Fatal("stock MCP session with the exchanged credential:", err)
+	}
+	discovered, err := tools.CallTool(ctx, &mcp.CallToolParams{Name: "freightctl.incoming_exchanges", Arguments: map[string]any{"endpoint_id": toBilling.Endpoint.ID}})
+	if err != nil || discovered == nil || discovered.IsError {
+		t.Fatal("stock MCP incoming discovery refused:", err)
+	}
+	var viaMCP store.ArtifactExchangePage
+	mcpDecodeResult(t, discovered, &viaMCP)
+	if len(viaMCP.Exchanges) != 1 || viaMCP.Exchanges[0].ID != offer.Exchange.ID {
+		t.Fatal("stock MCP discovery differs from the API")
+	}
+	tools.Close()
 	if status, got := call(billingRenewed.AccessToken, http.MethodGet, prefix+"/exchanges/"+offer.Exchange.ID+"/file", nil, 0, ""); status != 200 || !bytes.Equal(got, order) {
 		t.Fatalf("the recipient's retrieval of exact bytes after renewal: %d", status)
 	}

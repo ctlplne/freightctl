@@ -2508,7 +2508,8 @@
         "docs/qualification/evidence/F739-notifications-browser.json",
         "docs/qualification/evidence/F742-notifications-by-mail.json",
         "docs/qualification/evidence/F779-agent-token-exchange.json",
-        "docs/qualification/evidence/F780-agent-renewal.json"
+        "docs/qualification/evidence/F780-agent-renewal.json",
+        "docs/qualification/evidence/F781-agent-mcp-session.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -2732,7 +2733,8 @@
         "F742 adds notification by mail (migration 125): one recipient through a pinned relay with implicit TLS or STARTTLS and AUTH PLAIN, metadata-only plain text with the notification id as Message-ID; a stock nginx/Python relay delivered two and refused one (550, failed). SFTPGo email actions translate into mail drafts.",
         "F779 lets agents, applications and systems sign in with their own identity provider's access token (RFC 8693 token exchange) instead of an operator-copied credential, with Trust Control absent; proven with stock Keycloak 26.8.2. AX08 moves to implementing; AX-J03 (real Trust Control) is unchanged.",
         "F779 limit: each agent token exchange rotates the agent's credential and raises its authority revision, so exchange endpoint registrations, waiting offers and approvals frozen to the agent's previous authority stop applying at its next exchange (typically within the provider's token lifetime). AX08's ordinary-provider exchange needs a renewal that preserves authority when the delegation is unchanged, or a governed rebind.",
-        "F780 resolves the F779 limit for agents: two Keycloak-signed-in agents exchange an artifact and a separately authorized reply through endpoints registered before both renew, with exact bytes and onward forwarding refused (AX08 ordinary-provider exchange, Trust Control absent). Process kills, response loss and revocation between notification and retrieval are not yet repeated for provider-identity agents."
+        "F780 resolves the F779 limit for agents: two Keycloak-signed-in agents exchange an artifact and a separately authorized reply through endpoints registered before both renew, with exact bytes and onward forwarding refused (AX08 ordinary-provider exchange, Trust Control absent). Process kills, response loss and revocation between notification and retrieval are not yet repeated for provider-identity agents.",
+        "F781: an agent signed in through Keycloak uses its exchanged credential with the stock MCP Go SDK (incoming discovery matches the API); a renewed-away credential cannot open an MCP session."
       ],
       "current_item": {
         "id": "F425",

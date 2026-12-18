@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F781",
+  "observed_at": "2026-12-18",
+  "base_candidate": "64a942d",
+  "qualification_claim": false,
+  "scope": "AX07 shared surfaces for provider-identity agents: an agent signed in through its identity provider uses its exchanged credential with the stock MCP Go SDK, through the same MCP tools and authority as every other caller.",
+  "first_failures": [
+    "Before F781 the agent sign-in journey exercised the exchanged credential through stock curl and the HTTPS API only; nothing showed an AI agent's MCP tool session accepting it, or refusing a credential the agent had renewed away."
+  ],
+  "contract": "The MCP endpoint (POST /v1/tenants/{tenant}/partners/{partner}/mcp) authenticates the same bearer account credential as the HTTPS API, so a credential from POST /v1/oidc/token-exchange opens a Streamable HTTP MCP session with exactly the agent's delegated authority, and its tool results match the API. A credential the agent renewed away cannot open a session. No product code changed.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64); real PostgreSQL 16.15 with 148 migrations; stock Keycloak 26.8.2 (quay.io/keycloak/keycloak@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3) capped at 1 GiB and one CPU; stock curl; the stock MCP Go SDK (github.com/modelcontextprotocol/go-sdk) pinned in go.mod. No Trust Control, no inference.",
+    "journey": "TestAgentTokenExchangeThroughStockKeycloak PASS (116.2 s, -race): in the agent exchange step, after the recipient agent renews, the stock MCP Go SDK client fails to open a session with its renewed-away credential, opens one with the exchanged credential, and freightctl.incoming_exchanges returns exactly the offer waiting across the renewal, the same page the HTTPS API returned. All other steps pass unchanged.",
+    "log": {
+      "sha256": "90dd1cca459dcab27b6182cb22bb607a71a5458a356bfaab22668d8310643214",
+      "bytes": 1341
+    },
+    "unit": "No product change; the MCP authority boundary keeps its existing unit and stock-client coverage (TestMCPStockClientExchangeUsesOrdinaryAuthorityAndSeparateReply).",
+    "affected": "go vet for internal/api under integration,keycloakpeer; gofmt."
+  },
+  "limits": "One read-only discovery tool call; offer, retrieval descriptors and onward tools for provider-identity agents are covered through the HTTPS API, not repeated over MCP. Stock Keycloak in development mode on loopback; the owner has not named the approved provider. No inference ran: a deterministic test client stands in for an AI agent."
+}
