@@ -306,10 +306,10 @@ One configuration serves one tenant and partner.
   owner's decision.
 - **No Trust Control.** This is the ordinary-provider path; an optional Trust
   Control adapter remains a separate, unqualified integration.
-- **No process kills for provider agents yet.** The Keycloak proof runs the
-  server in the test process, so it restarts nothing. Actual process kills
-  during an exchange are proven for ordinary accounts (AX-J01), but not yet
-  repeated with provider-signed-in agents.
+- **Development-mode Keycloak, one host.** The process kills below run a
+  real `freightctl serve` killed with SIGKILL on this machine, against
+  Keycloak in development mode; they say nothing about the owner's
+  production provider or a multi-host deployment.
 
 ## Proof
 
@@ -354,6 +354,17 @@ Keycloak 26.8.2 (pinned by digest) on real PostgreSQL:
   back, not a second offer, and the same key with another meaning is
   refused (`409`). The recipient sees the offer once
   ([F833](qualification/evidence/F833-provider-agent-loss-and-revocation.json)).
+- **Process kills.** A real `freightctl serve` process on the same
+  database and custody root, given the same agent sign-in file with
+  `--oidc-token-exchange-config`, serves the agents. The sender signs in
+  through it and offers; the committed answer is lost on the way back and
+  the process is killed (SIGKILL). After a restart the same request under
+  the same key returns the original exchange, and the recipient's
+  credential from before the kill finds it once. After a second kill it
+  retrieves the exact bytes. Signing in again through the restarted
+  process renews the sender under the same authority and ends its old
+  credential. Retrying under a new key instead makes a second offer, so
+  keep the key ([F850](qualification/evidence/F850-provider-agent-process-kills.json)).
 - **Revocation between notice and retrieval.** The recipient sees the offer,
   then the operator revokes it before it retrieves. Its retrieval is refused
   (`401`), it cannot exchange a new identity (`account_revoked`), and the

@@ -444,7 +444,8 @@
         "docs/qualification/evidence/F780-agent-renewal.json",
         "docs/qualification/evidence/F781-agent-mcp-session.json",
         "docs/qualification/evidence/F782-person-sign-in-renewal.json",
-        "docs/qualification/evidence/F833-provider-agent-loss-and-revocation.json"
+        "docs/qualification/evidence/F833-provider-agent-loss-and-revocation.json",
+        "docs/qualification/evidence/F850-provider-agent-process-kills.json"
       ]
     }
   ],

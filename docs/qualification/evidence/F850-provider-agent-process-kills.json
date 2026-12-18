@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F850",
+  "observed_at": "2026-12-19",
+  "base_candidate": "29bfdd6",
+  "qualification_claim": false,
+  "scope": "AX08 provider-identity robustness with AX04/AX05/AX06, F833's owed process kills: a real freightctl process serving agents signed in through stock Keycloak is killed during an exchange, as AX-J01 shows for ordinary accounts.",
+  "first_failures": [
+    "F833 repeated response loss and revocation for provider-signed-in agents, but its server ran inside the test process, so nothing was ever killed or restarted for those agents."
+  ],
+  "contract": "No product change. TestAgentTokenExchangeThroughStockKeycloak gains a step before its revocation step. It builds the native binary and starts freightctl serve on the test's own database and custody root, with the same exchange limits and the same agent sign-in configuration as a file (--oidc-token-exchange-config). The sender agent (orders) signs in through that process with a fresh Keycloak token and offers an order to the recipient agent (billing) through a proxy that lets the offer commit and then drops its answer. The process is killed with SIGKILL and restarted. The same request under the same idempotency key returns 200, replayed, with the original exchange ID, and the recipient's credential from before any kill finds the offer exactly once. After a second kill and restart it retrieves the exact bytes. A fresh sign-in through the restarted process renews the sender with the same account and authority revision, and the renewed-away credential is refused (401). Three distinct process instances serve the step. The fixture now also reports its database references and custody root to tests that run a real process.",
+  "focused_green": {
+    "environment": "Shared development Mac; stock Keycloak 26.8.2 in development mode (pinned by digest, 1 GiB, one CPU) in Docker; real PostgreSQL in a fresh per-test database; the native freightctl binary built by the test; Go HTTP clients. No inference.",
+    "integration": "The whole Keycloak journey passes in 106 s with the new step: 2 kills, 3 instances. The lost offer is replayed after the restart, found once, and retrieved with the recipient's pre-kill credential after the second kill. Every earlier step still holds, including key rotation, expiry, loss, revocation, withdrawal, disabled client and outage.",
+    "affected": "Full API integration suite after the fixture change (256 s); vet with the keycloakpeer tag.",
+    "red": "Retrying the killed offer under a new key instead makes a second offer (201, replayed=false), and the step fails. Restored.",
+    "log": {
+      "sha256": "96a353f1e16a20dd9490da490d850487676bbc49d0494802a0485d75c43f3f8c",
+      "bytes": 2162
+    }
+  },
+  "limits": "Keycloak in development mode is not the owner's approved production provider, so this is not provider qualification. One host; the killed process and the in-process API share the machine. Trust Control stays absent and unqualified."
+}

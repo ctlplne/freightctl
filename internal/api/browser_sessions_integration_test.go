@@ -73,6 +73,17 @@ func browserAdminReference(t *testing.T, service *custody.Service) string {
 
 func browserAPI(t *testing.T, lifetime time.Duration, exchangeSettings ...custody.ExchangeSettings) (*custody.Service, store.Scope, *secure.Secret, *httptest.Server) {
 	t.Helper()
+	s, scope, credential, server, _ := browserAPIWithReferences(t, lifetime, exchangeSettings...)
+	return s, scope, credential, server
+}
+
+// browserFixtureReferences are the fixture database's protected owner and
+// runtime references and its custody root, for a test that also runs a
+// real freightctl process against the same state.
+type browserFixtureReferences struct{ Admin, Runtime, Storage string }
+
+func browserAPIWithReferences(t *testing.T, lifetime time.Duration, exchangeSettings ...custody.ExchangeSettings) (*custody.Service, store.Scope, *secure.Secret, *httptest.Server, browserFixtureReferences) {
+	t.Helper()
 	ctx := context.Background()
 	adminRef, runtimeRef := os.Getenv("FREIGHTCTL_TEST_ADMIN_FILE"), os.Getenv("FREIGHTCTL_TEST_RUNTIME_FILE")
 	if adminRef == "" || runtimeRef == "" {
@@ -139,7 +150,8 @@ func browserAPI(t *testing.T, lifetime time.Duration, exchangeSettings ...custod
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Pool.Close)
-	disk, err := custody.Open(filepath.Join(t.TempDir(), "custody"))
+	storage := filepath.Join(t.TempDir(), "custody")
+	disk, err := custody.Open(storage)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +165,7 @@ func browserAPI(t *testing.T, lifetime time.Duration, exchangeSettings ...custod
 	server := httptest.NewTLSServer(NewWithBrowserLifetime(s, nil, false, lifetime))
 	t.Cleanup(server.Close)
 	server.Client().Timeout = 10 * time.Second
-	return s, scope, credential, server
+	return s, scope, credential, server, browserFixtureReferences{Admin: refs[0], Runtime: refs[1], Storage: storage}
 }
 
 func browserRequest(t *testing.T, server *httptest.Server, method, path string, cookie *http.Cookie, headers map[string]string, body string, expected int) (*http.Response, []byte) {

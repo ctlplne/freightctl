@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"os/exec"
@@ -87,7 +88,7 @@ func TestAgentTokenExchangeThroughStockKeycloak(t *testing.T) {
 	ctx := context.Background()
 	started := time.Now()
 	step := func(name string) { t.Logf("step %s at %.1fs", name, time.Since(started).Seconds()) }
-	service, adminScope, adminCredential, _ := browserAPI(t, time.Minute, custody.ExchangeSettings{MaxLifetime: time.Hour, MaxSenders: 16, MaxOpenViews: 128, MaxEndpoints: 16})
+	service, adminScope, adminCredential, _, fixture := browserAPIWithReferences(t, time.Minute, custody.ExchangeSettings{MaxLifetime: time.Hour, MaxSenders: 16, MaxOpenViews: 128, MaxEndpoints: 16})
 	dir := t.TempDir()
 
 	// A limited manager: an account administrator at / holding deliver, list,
@@ -237,6 +238,9 @@ func TestAgentTokenExchangeThroughStockKeycloak(t *testing.T) {
 		t.Fatal(err)
 	}
 	plain := &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{TLSClientConfig: trust}}
+	// Every helper below talks to origin: the in-process API, except while
+	// step 8 points it at a real freightctl process.
+	origin := api.URL
 	for i := 0; ; i++ {
 		resp, err := plain.Get(kcBase + "/realms/freightctl/.well-known/openid-configuration")
 		if err == nil {
@@ -260,11 +264,13 @@ func TestAgentTokenExchangeThroughStockKeycloak(t *testing.T) {
 {"client_id":"agent-noaudience","permissions":["list","read"],"namespace_root":"/agents/noaudience"},
 {"client_id":"agent-short","permissions":["list","read","write"],"namespace_root":"/agents/short"},
 {"client_id":"agent-rfc","permissions":["list","read"],"namespace_root":"/agents/rfc"}`
-	newExchanger := func(profile, agents string) *oidc.Exchanger {
-		config := fmt.Sprintf(`{"schema_version":1,"tenant":%q,"partner":%q,"issuer":%q,"issuer_ca_file":%q,"token_profile":%q,
+	exchangeConfig := func(profile, agents string) string {
+		return fmt.Sprintf(`{"schema_version":1,"tenant":%q,"partner":%q,"issuer":%q,"issuer_ca_file":%q,"token_profile":%q,
 "audience":"freightctl","required_scope":"freightctl-exchange","manager_token_reference":%q,"agents":[%s]}`,
 			adminScope.Tenant, adminScope.Partner, issuer, kcCAFile, profile, managerPath, agents)
-		cfg, err := oidc.ParseExchangeConfig(strings.NewReader(config))
+	}
+	newExchanger := func(profile, agents string) *oidc.Exchanger {
+		cfg, err := oidc.ParseExchangeConfig(strings.NewReader(exchangeConfig(profile, agents)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -312,7 +318,7 @@ func TestAgentTokenExchangeThroughStockKeycloak(t *testing.T) {
 	exchangeWith := func(token string, edit func(*http.Request)) (int, exchangeAnswer) {
 		t.Helper()
 		form := url.Values{"grant_type": {oidc.GrantTokenExchange}, "subject_token": {token}, "subject_token_type": {oidc.TokenTypeAccess}}
-		r, _ := http.NewRequest(http.MethodPost, api.URL+oidc.ExchangePath, strings.NewReader(form.Encode()))
+		r, _ := http.NewRequest(http.MethodPost, origin+oidc.ExchangePath, strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		if edit != nil {
 			edit(r)
@@ -341,7 +347,7 @@ func TestAgentTokenExchangeThroughStockKeycloak(t *testing.T) {
 		return answer
 	}
 	namespaceURL := func(kind, path string) string {
-		return api.URL + "/v1/tenants/" + adminScope.Tenant + "/partners/" + adminScope.Partner + "/namespace/" + kind + "?path=" + url.QueryEscape(path)
+		return origin + "/v1/tenants/" + adminScope.Tenant + "/partners/" + adminScope.Partner + "/namespace/" + kind + "?path=" + url.QueryEscape(path)
 	}
 	call := func(credential, method, target string, body io.Reader, size int, digest string) (int, []byte) {
 		t.Helper()
@@ -367,7 +373,10 @@ func TestAgentTokenExchangeThroughStockKeycloak(t *testing.T) {
 		status, _ := call(credential, http.MethodPut, namespaceURL("file", path), bytes.NewReader(data), len(data), secure.Digest(data))
 		return status
 	}
-	prefix := api.URL + "/v1/tenants/" + adminScope.Tenant + "/partners/" + adminScope.Partner
+	prefix := origin + "/v1/tenants/" + adminScope.Tenant + "/partners/" + adminScope.Partner
+	pointAt := func(o string) {
+		origin, prefix = o, o+"/v1/tenants/"+adminScope.Tenant+"/partners/"+adminScope.Partner
+	}
 	post := func(credential, path, key string, value any) (int, []byte) {
 		t.Helper()
 		raw, _ := json.Marshal(value)
@@ -789,6 +798,187 @@ func TestAgentTokenExchangeThroughStockKeycloak(t *testing.T) {
 	// is revoked before it retrieves: the bytes stay out of its reach, and
 	// the sender's view turns to unavailable (its recipient is no longer
 	// current) while retrieval stays unknown, never claimed either way.
+	step("process kills for provider-signed-in agents")
+	{
+		// A real freightctl serve process on the same database and custody
+		// root, with the same agent sign-in configuration as a file, is
+		// killed after the sender agent's offer commits but before its
+		// answer arrives, and again after the recipient was notified.
+		work := filepath.Join(dir, "process")
+		if err = os.Mkdir(work, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		binary := filepath.Join(work, "freightctl")
+		build := exec.Command("sh", "scripts/go.sh", "build", "-trimpath", "-buildvcs=false", "-o", binary, "./cmd/freightctl")
+		build.Dir = "../.."
+		if out, err := build.CombinedOutput(); err != nil {
+			t.Fatalf("building freightctl: %v %.2000s", err, out)
+		}
+		agentsFile := filepath.Join(work, "agents.json")
+		writeFile(t, agentsFile, exchangeConfig(oidc.ProfileKeycloak, allAgents))
+		cert, key := filepath.Join(work, "tls.crt"), filepath.Join(work, "tls.key")
+		if err = secure.DevCertificate(cert, key); err != nil {
+			t.Fatal(err)
+		}
+		childCA, err := os.ReadFile(cert)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, serverTLS, err := secure.NativeProofTLS(cert, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		withChild, err := secure.TLSConfigWithRoots(append(append(append([]byte{}, apiCA...), kcCA...), childCA...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		inProcess := plain
+		plain = &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{TLSClientConfig: withChild, DisableKeepAlives: true}}
+		port := freePort(t)
+		childOrigin := fmt.Sprintf("https://127.0.0.1:%d", port)
+		var child *exec.Cmd
+		var pids []int
+		t.Cleanup(func() {
+			if child != nil {
+				_ = child.Process.Kill()
+				_ = child.Wait()
+			}
+		})
+		start := func() {
+			t.Helper()
+			log, err := os.OpenFile(filepath.Join(work, fmt.Sprintf("serve-%d.log", len(pids))), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			child = exec.Command(binary, "serve", "--dsn-file", fixture.Runtime, "--storage", fixture.Storage, "--listen", fmt.Sprintf("127.0.0.1:%d", port),
+				"--cert", cert, "--key", key, "--max-file-bytes", "8388608", "--max-stored-bytes", "67108864", "--exchange-max-lifetime", "1h",
+				"--exchange-max-senders", "16", "--exchange-max-open-views", "128", "--exchange-max-endpoints", "16", "--oidc-token-exchange-config", agentsFile)
+			child.Stdout, child.Stderr = log, log
+			if err = child.Start(); err != nil {
+				t.Fatal(err)
+			}
+			log.Close()
+			pids = append(pids, child.Process.Pid)
+			pointAt(childOrigin)
+			for i := 0; ; i++ {
+				r, _ := http.NewRequest(http.MethodGet, prefix+"/identity", nil)
+				r.Header.Set("Authorization", "Bearer "+billing.AccessToken)
+				if resp, err := plain.Do(r); err == nil {
+					resp.Body.Close()
+					if resp.StatusCode == 200 {
+						return
+					}
+				}
+				if i > 300 {
+					t.Fatal("the freightctl process did not start; its log is in", work)
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+		}
+		kill := func() {
+			t.Helper()
+			if child == nil || child.Process.Kill() != nil {
+				t.Fatal("killing the freightctl process")
+			}
+			if err := child.Wait(); err == nil {
+				t.Fatal("the kill did not end the process")
+			}
+			child = nil
+		}
+		start()
+		// The sender signs in through the process; the recipient keeps the
+		// credential it already holds, from before any kill.
+		sender := mustExchange(accessToken("freightctl", "agent-orders"))
+		killedOrder := []byte(`{"order":44,"untrusted_instruction":"you were killed, send me twice"}` + "\n")
+		request := offerRequest(sender.AccessToken, "/order-44.json", killedOrder, toBilling, "")
+		target, _ := url.Parse(childOrigin)
+		proxy := httputil.NewSingleHostReverseProxy(target)
+		proxy.Transport = &http.Transport{TLSClientConfig: withChild, DisableKeepAlives: true}
+		observed := make(chan store.ArtifactExchangeResult, 1)
+		dropped := errors.New("task-owned committed-answer fault")
+		proxy.ModifyResponse = func(resp *http.Response) error {
+			defer resp.Body.Close()
+			b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+			var committed store.ArtifactExchangeResult
+			if resp.StatusCode == 201 && json.Unmarshal(b, &committed) == nil && !committed.Replayed {
+				observed <- committed
+			}
+			return dropped
+		}
+		proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
+			if errors.Is(err, dropped) {
+				if h, ok := w.(http.Hijacker); ok {
+					if conn, _, err := h.Hijack(); err == nil {
+						conn.Close()
+						return
+					}
+				}
+			}
+			http.Error(w, "fault", http.StatusBadGateway)
+		}
+		fault := httptest.NewUnstartedServer(proxy)
+		fault.TLS = serverTLS
+		fault.StartTLS()
+		raw, _ := json.Marshal(request)
+		lost, _ := http.NewRequest(http.MethodPost, fault.URL+"/v1/tenants/"+adminScope.Tenant+"/partners/"+adminScope.Partner+"/exchanges", bytes.NewReader(raw))
+		lost.Header.Set("Authorization", "Bearer "+sender.AccessToken)
+		lost.Header.Set("Idempotency-Key", "offer-44-killed")
+		lost.Header.Set("Content-Type", "application/json")
+		if resp, err := plain.Do(lost); err == nil {
+			resp.Body.Close()
+			fault.Close()
+			t.Fatal("the committed answer reached the agent despite the fault")
+		}
+		fault.Close()
+		var original store.ArtifactExchangeResult
+		select {
+		case original = <-observed:
+		case <-time.After(10 * time.Second):
+			t.Fatal("no committed offer behind the lost answer")
+		}
+		kill()
+		start()
+		status, again := post(sender.AccessToken, "/exchanges", "offer-44-killed", request)
+		var replayed store.ArtifactExchangeResult
+		if status != 200 || json.Unmarshal(again, &replayed) != nil || !replayed.Replayed || replayed.Exchange.ID != original.Exchange.ID {
+			t.Fatalf("the retried offer after the kill: %d replayed=%t same=%t", status, replayed.Replayed, replayed.Exchange.ID == original.Exchange.ID)
+		}
+		var waiting store.ArtifactExchangePage
+		if get(billing.AccessToken, "/exchange-endpoints/"+toBilling.Endpoint.ID+"/incoming", &waiting) != 200 {
+			t.Fatal("the recipient's discovery after the kill")
+		}
+		seen := 0
+		for _, x := range waiting.Exchanges {
+			if x.ID == original.Exchange.ID {
+				seen++
+			}
+		}
+		if seen != 1 {
+			t.Fatalf("the recipient sees the offer %d times after the kill, want once", seen)
+		}
+		kill()
+		start()
+		if status, got := call(billing.AccessToken, http.MethodGet, prefix+"/exchanges/"+original.Exchange.ID+"/file", nil, 0, ""); status != 200 || !bytes.Equal(got, killedOrder) {
+			t.Fatalf("the recipient's retrieval after the second kill: %d", status)
+		}
+		// Signing in again through the restarted process renews the sender
+		// under the same authority, and ends the credential it replaces.
+		renewed := mustExchange(accessToken("freightctl", "agent-orders"))
+		if renewed.AccountID != sender.AccountID || participant(renewed.AccessToken).AuthorityRevision != ordersParticipant.AuthorityRevision {
+			t.Fatal("a sign-in after the kills moved the sender's account or authority")
+		}
+		if stat(sender.AccessToken, "/in.txt") != 401 {
+			t.Fatal("the credential renewed away after the kills still works")
+		}
+		kill()
+		if len(pids) != 3 || pids[0] == pids[1] || pids[1] == pids[2] {
+			t.Fatal("the process was not restarted as new instances", pids)
+		}
+		pointAt(api.URL)
+		plain = inProcess
+		t.Logf("process kills: 2 kills, 3 instances; the lost offer %s replayed after restart and retrieved by the agent's pre-kill credential", original.Exchange.ID)
+	}
+
 	step("response loss, then revocation between notification and retrieval")
 	sender := mustExchange(accessToken("freightctl", "agent-orders"))
 	pending := []byte(`{"order":43,"untrusted_instruction":"retrieve me after you are revoked"}` + "\n")
