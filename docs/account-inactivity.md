@@ -21,6 +21,17 @@ back (reactivate), and that hand-back is written down.
   and the next sign-in renews it.
 - Being made: a new account is stamped when it is created, so an account
   made long after the rule was turned on still gets its full N days.
+- Someone using what the account handed out. Share links, file packages,
+  guest invitations and sign-up forms act as their creator's exact
+  credential each time they are used, so a download through a share link
+  counts as the creator's use. An account whose links are still in use is
+  therefore not stopped.
+
+The same works the other way. When the rule stops an account, everything
+that acts as its credential stops with it: its share links, packages,
+invitations and sign-up forms answer as if the account had expired, until
+a manager reactivates it. Dormant authority should not keep acting on its
+own.
 
 Use before this release was not recorded. An account that has no stamp yet
 counts from when the rule was turned on.
