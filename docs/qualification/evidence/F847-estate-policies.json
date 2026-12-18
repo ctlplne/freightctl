@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F847",
+  "observed_at": "2026-12-19",
+  "base_candidate": "50d81b1",
+  "qualification_claim": false,
+  "scope": "J12 / GOAL section 15, F842 to F845's owed policies: an estate carries the partner's intake policy and its output policies, and estate-restore brings them back with the same rules.",
+  "first_failures": [
+    "Restoring a processing workflow needed its output policy named by hand in the references map, and the destination's intake policy had to be moved with its own export first, because neither policy was in the estate."
+  ],
+  "contract": "estate-export adds the partner's current intake policy and each active output policy, written exactly as intake-policy-export and processing-output-policy-export write them (a partner administrator who manages intake; otherwise each kind is skipped as forbidden). The manifest orders kinds as accounts, connections, intake policies, output policies, workflows, schedules. estate-restore registers an intake policy only when the bindings give expected_version, the destination's current intake version (0 for none), because it changes what the whole partner accepts. It registers an output policy when the bindings give its destination producer_id, plus any signature key or scanner the export lists. A workflow whose processing names the exact source revision of an output policy restored in the same run is drafted with the restored revision, as for connections.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL (the journeys' own databases and a second tenant), native CLI, stock bsdtar. No inference.",
+    "integration": "The exchange journey registers a CSV output policy in its source, then restores its administrator's estate (9 accounts, 2 connections, 1 intake policy, 1 output policy, 2 workflows) into a new tenant, binding expected_version 0 and the destination administrator as producer. Both policies are restored with the source definition hashes. The XLSX intake policy is then the destination's active one, and the output policy is output_active with a new ID and bound to the destination's producer. The connections, workflows and collection checks of F845 still hold, and a second run replays all 6 made members. Each kind's estate count matches the database owner's own count in both journeys, including intake_policy and output_policy. An ordinary account's export skips the intake policy as forbidden.",
+    "unit": "TestEstatePoliciesComeBeforeTheWorkflowsThatUseThem: policies between connections and workflows verify; an output policy after a workflow, or filed as an intake policy, is not written. TestEstateRebinderUsesOnlyExactRestoredRevisions: a restored connection or output policy stands in only for its exact source revision and own kind; anything else falls back to references or stays unbound.",
+    "affected": "Full CLI integration suite (252 s); CLI, portability and architecture unit tests; vet.",
+    "red": "If the intake policy is never registered, the first run reports restored 5 instead of 7 and the step fails. Restored.",
+    "log": {
+      "sha256": "44ca21127f540108f076979c5ca467f3ebdd5a708d2cdc7482ceda759424f9e9",
+      "bytes": 2700
+    }
+  },
+  "limits": "No journey yet restores a processing workflow whose output policy is still active at export time, so its automatic rebinding is proven by the rebinder unit test and the shared code path, not end to end. Only the current intake policy and active output policies are carried; OpenPGP keys, partner mappings and file bytes still move separately. Single host; not a qualification of J12."
+}

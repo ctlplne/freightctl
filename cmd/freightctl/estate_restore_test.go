@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
 // A binding fills exactly the fields the export says the destination must
@@ -46,5 +47,36 @@ func TestBindFieldsFillsOnlyWhatTheExportAsksFor(t *testing.T) {
 	if err := bindFields(store.AccountCommand{ID: "x"}, crossing, map[string]json.RawMessage{"account_id.inner": json.RawMessage(`1`)}, &store.AccountCommand{}); err == nil ||
 		!strings.Contains(err.Error(), "crosses a value") {
 		t.Errorf("a binding through a recorded value: %v", err)
+	}
+}
+
+// A restored connection or output policy stands in only for the exact
+// source revision it came from and only for its own kind; anything else
+// falls back to the bindings file's references, or stays unbound.
+func TestEstateRebinderUsesOnlyExactRestoredRevisions(t *testing.T) {
+	ref := func(c byte, v int) workflow.Reference {
+		return workflow.Reference{ID: strings.Repeat(string(c), 8) + "-1111-4111-8111-111111111111", Version: v, Hash: strings.Repeat(string(c), 64)}
+	}
+	connection, output, key := ref('a', 2), ref('b', 1), ref('c', 1)
+	restoredConnection, restoredOutput, boundKey := ref('1', 1), ref('2', 1), ref('3', 1)
+	bind := estateRebinder(map[workflow.Reference]workflow.Reference{connection: restoredConnection}, map[workflow.Reference]workflow.Reference{output: restoredOutput},
+		map[string]workflow.Reference{key.ID: boundKey})
+	for name, c := range map[string]struct {
+		kind   string
+		source workflow.Reference
+		want   workflow.Reference
+		ok     bool
+	}{
+		"restored connection":            {"connection", connection, restoredConnection, true},
+		"restored output policy":         {"processing_output_policy", output, restoredOutput, true},
+		"bound key":                      {"public_encryption_key", key, boundKey, true},
+		"another revision of connection": {"connection", ref('a', 1), workflow.Reference{}, false},
+		"output policy as a connection":  {"connection", output, workflow.Reference{}, false},
+		"connection as an output policy": {"processing_output_policy", connection, workflow.Reference{}, false},
+		"unknown":                        {"connection", ref('d', 1), workflow.Reference{}, false},
+	} {
+		if got, ok := bind(c.kind, c.source); ok != c.ok || got != c.want {
+			t.Errorf("%s: %+v %v", name, got, ok)
+		}
 	}
 }

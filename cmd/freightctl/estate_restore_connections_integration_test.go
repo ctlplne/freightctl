@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/ctlplne/freightctl/internal/checks"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/portability"
@@ -29,15 +30,32 @@ import (
 // references in the bindings file, and a second run replays everything.
 // Once the destination approves the restored collection workflow, it
 // collects a file from the destination's own folder through the restored
-// connection.
-func qualifyEstateRestoreConnections(t *testing.T, ctx context.Context, service *custody.Service, ownerDSN, runtimeDSN, storage, administrator, hostPub string,
+// connection. The source's intake policy and an output policy come back
+// too, with the same rules, once the destination binds the intake version
+// it replaces and the output policy's producer.
+func qualifyEstateRestoreConnections(t *testing.T, ctx context.Context, service *custody.Service, source store.Scope, ownerDSN, runtimeDSN, storage, administrator, hostPub string,
 	command func(string, string, ...string) ([]byte, error), requestFile func(any) string) {
 	t.Helper()
 	dir := privateCLIDirectory(t)
+	// An output policy in the source, so the estate carries one.
+	sourceIdentity, err := service.DB.Identity(ctx, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	csv, err := checks.Normalize(checks.Policy{Schema: 1, Kind: "csv", Columns: []checks.Column{{Name: "account", Type: "text", Required: true, MaxBytes: 32}},
+		MaxBytes: 8192, MaxRows: 4, MaxRecordBytes: 1024, TimeoutSeconds: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	policies := &checks.Service{Custody: service}
+	if _, err = policies.RegisterOutputPolicy(ctx, source, "estate-source-output-policy", checks.OutputPolicyRequest{Producer: sourceIdentity.Actor, Definition: csv}); err != nil {
+		t.Fatal("source output policy", err)
+	}
 	archive := filepath.Join(dir, "estate.tar")
 	raw, err := command(administrator, "estate-export", "--output", archive)
 	var exported estateExportReceipt
-	if err != nil || json.Unmarshal(raw, &exported) != nil || exported.Kinds["connection"] < 2 || exported.Kinds["workflow"] < 2 {
+	if err != nil || json.Unmarshal(raw, &exported) != nil || exported.Kinds["connection"] < 2 || exported.Kinds["workflow"] < 2 ||
+		exported.Kinds["intake_policy"] != 1 || exported.Kinds["output_policy"] != 1 {
 		t.Fatalf("source estate export: %v %s", err, raw)
 	}
 	extract := func(name string) []byte {
@@ -116,6 +134,32 @@ func qualifyEstateRestoreConnections(t *testing.T, ctx context.Context, service 
 				"local.configuration_sha256": value(profile.ConfigurationHash), "local.root_fingerprint": value(profile.RootFingerprint)}
 		default:
 			t.Fatalf("unexpected connection protocol %q", c.Protocol)
+		}
+	}
+	// The destination has no intake policy yet (version 0), and its own
+	// administrator produces the output policy's records.
+	destinationIdentity, err := service.DB.Identity(ctx, destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var intakeSource, outputSource workflow.Reference
+	var intakeName, outputName string
+	for _, m := range manifest.Members {
+		switch m.Kind {
+		case "intake_policy":
+			var p checks.PortableIntakePolicy
+			if err = json.Unmarshal(extract(m.Name), &p); err != nil {
+				t.Fatal(err)
+			}
+			intakeSource, intakeName = p.Source, m.Name
+			bindings.Members[m.Name] = map[string]json.RawMessage{"expected_version": value(0)}
+		case "output_policy":
+			var p checks.PortableOutputPolicy
+			if err = json.Unmarshal(extract(m.Name), &p); err != nil {
+				t.Fatal(err)
+			}
+			outputSource, outputName = p.Source, m.Name
+			bindings.Members[m.Name] = map[string]json.RawMessage{"producer_id": value(destinationIdentity.Actor)}
 		}
 	}
 	data, err := json.Marshal(bindings)
@@ -204,8 +248,26 @@ func qualifyEstateRestoreConnections(t *testing.T, ctx context.Context, service 
 		}
 		workflows++
 	}
-	if report.Counts["refused"] != 0 || report.Counts["restored"] != len(sources)+workflows || workflows < 2 {
+	if report.Counts["refused"] != 0 || report.Counts["restored"] != len(sources)+workflows+2 || workflows < 2 {
 		t.Fatalf("first run counts %v", report.Counts)
+	}
+	// The policies came back with the source's exact rules: the same
+	// definition hash, the intake policy now current in the destination and
+	// the output policy bound to the destination's producer.
+	if o := first[intakeName]; o.Outcome != "restored" || o.Destination == nil || o.Destination.Hash != intakeSource.Hash {
+		t.Fatalf("intake policy: %+v", o)
+	}
+	current, err := policies.Policy(ctx, destination)
+	if err != nil || current.Hash != intakeSource.Hash || current.State != "active" {
+		t.Fatal("the destination's current intake policy is not the restored one", err)
+	}
+	o := first[outputName]
+	if o.Outcome != "restored" || o.Destination == nil || o.Destination.Hash != outputSource.Hash || o.Destination.ID == outputSource.ID {
+		t.Fatalf("output policy: %+v", o)
+	}
+	policyView, err := policies.OutputPolicy(ctx, destination, o.Destination.ID, o.Destination.Version)
+	if err != nil || policyView.Policy.State != "output_active" || policyView.Binding == nil || policyView.Binding.Producer.Actor != destinationIdentity.Actor {
+		t.Fatal("the restored output policy is not bound to the destination's producer", err)
 	}
 	again, report := restore()
 	for name, o := range first {

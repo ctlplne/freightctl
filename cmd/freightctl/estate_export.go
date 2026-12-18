@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/checks"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/portability"
@@ -31,7 +32,8 @@ type estateExportReceipt struct {
 
 // runEstateExport gathers every portable resource the account may read into
 // one archive: each account, the newest active revision of each connection,
-// the newest approved revision of each workflow and the newest revision of
+// the partner's current intake policy, each active output policy, the
+// newest approved revision of each workflow and the newest revision of
 // each schedule, exactly as its own portable export writes it (and records,
 // with a preparation event per resource). Members go in dependency order,
 // so a restore meets every connection before the workflows that use it. A
@@ -125,6 +127,47 @@ func runEstateExport(ctx context.Context, dsn, token, tenant, partner, output st
 			}
 		}
 		if after = page.Next; after == "" {
+			break
+		}
+	}
+	// The partner's current intake policy, if it has one, and its active
+	// output policies. Exporting them needs a partner administrator: a
+	// first refusal names the kind as skipped.
+	policies := &checks.Service{Custody: accounts}
+	if current, err := policies.Policy(ctx, scope); err == nil {
+		ref := workflow.Reference{ID: current.ID, Version: current.Version, Hash: current.Hash}
+		if err = add("intake_policy", "intake-policies/"+ref.ID+"-v"+strconv.Itoa(ref.Version)+".json", ref, func(w io.Writer) error {
+			_, err := policies.PreparePortableIntakePolicy(ctx, scope, ref, w)
+			return err
+		}); err != nil && !forbidden("intake_policy", "", err) {
+			return err
+		}
+	} else if !errors.Is(err, store.ErrNotFound) && !forbidden("intake_policy", "", err) {
+		return err
+	}
+	for after := ""; ; {
+		page, err := policies.OutputPolicies(ctx, scope, after, 100)
+		if err != nil {
+			if forbidden("output_policy", after, err) {
+				break
+			}
+			return err
+		}
+		closed := false
+		for i, p := range page.Policies {
+			ref := workflow.Reference{ID: p.ID, Version: p.Version, Hash: p.Hash}
+			if err = add("output_policy", "output-policies/"+ref.ID+"-v"+strconv.Itoa(ref.Version)+".json", ref, func(w io.Writer) error {
+				_, err := policies.PreparePortableOutputPolicy(ctx, scope, ref, w)
+				return err
+			}); err != nil {
+				if i == 0 && forbidden("output_policy", after, err) {
+					closed = true
+					break
+				}
+				return err
+			}
+		}
+		if after = page.Next; closed || after == "" {
 			break
 		}
 	}

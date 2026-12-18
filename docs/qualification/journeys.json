@@ -486,7 +486,8 @@
         "docs/qualification/evidence/F842-estate-export.json",
         "docs/qualification/evidence/F843-estate-approved-workflows.json",
         "docs/qualification/evidence/F844-estate-restore.json",
-        "docs/qualification/evidence/F845-estate-restore-connections.json"
+        "docs/qualification/evidence/F845-estate-restore-connections.json",
+        "docs/qualification/evidence/F847-estate-policies.json"
       ],
       "failures": [],
       "limits": [
@@ -495,7 +496,8 @@
         "F842 adds estate-export: one USTAR archive with a checksummed manifest of every account, connection, workflow and schedule the caller may read, each byte-identical to its single export, verified offline by estate-verify and by stock tar and SHA-256; forbidden kinds are named as skipped. Files, partner mappings and policies are not in it, and restore is still per resource with manual rebinding.",
         "F843 (D192): the estate holds the newest approved revision of every workflow, not only schedulable ones; each kind's count is checked against the database owner's own count, and members are in dependency order.",
         "F844 adds estate-restore, the restore exercise for an estate archive: bound accounts, connections, rebound workflow drafts and, after destination approval, schedule drafts, made in dependency order through the ordinary commands with replay-safe keys and nothing approved. Wrong bindings or a changed archive are refused before anything is made. Files, partner mappings and policies still move separately, and connection restore has no real-peer journey yet.",
-        "F845: estate-restore registered an SFTP and a local-folder connection with destination credentials, pointed both restored workflows at them with no references, and the approved restored collector captured a file from the destination folder; no live SFTP delivery ran after restore."
+        "F845: estate-restore registered an SFTP and a local-folder connection with destination credentials, pointed both restored workflows at them with no references, and the approved restored collector captured a file from the destination folder; no live SFTP delivery ran after restore.",
+        "F847: the estate carries the current intake policy and active output policies, restored with the same rules when the destination binds the intake version it replaces and the output producer; output-policy rebinding of a workflow is unit-proven only."
       ]
     }
   ]

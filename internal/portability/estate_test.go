@@ -103,3 +103,37 @@ func TestEstateArchiveVerifiesOnlyAsWritten(t *testing.T) {
 		t.Fatal("a body that differs from its manifest entry was written")
 	}
 }
+
+// Policies sit between connections and workflows: a policy after a
+// workflow, or under another kind's folder, is not written.
+func TestEstatePoliciesComeBeforeTheWorkflowsThatUseThem(t *testing.T) {
+	m, bodies := estateFixture(t)
+	policy := []byte(`{"profile":"freightctl-portable-output-policy-v1"}` + "\n")
+	intake := []byte(`{"profile":"freightctl-portable-intake-policy-v1"}` + "\n")
+	member := func(name, kind string, body []byte) EstateMember {
+		return EstateMember{Name: name, Kind: kind, Source: json.RawMessage(`{"id":"x"}`), Size: len(body), SHA256: secure.Digest(body)}
+	}
+	in := member("intake-policies/55555555-5555-4555-8555-555555555555-v2.json", "intake_policy", intake)
+	out := member("output-policies/66666666-6666-4666-8666-666666666666-v1.json", "output_policy", policy)
+	ordered := m
+	ordered.Members = []EstateMember{m.Members[0], in, out, m.Members[1]}
+	var buf bytes.Buffer
+	if _, err := WriteEstate(&buf, ordered, [][]byte{bodies[0], intake, policy, bodies[1]}); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := VerifyEstate(bytes.NewReader(buf.Bytes())); err != nil || len(report.Manifest.Members) != 4 {
+		t.Fatal("policies in order did not verify", err)
+	}
+	late := m
+	late.Members = []EstateMember{m.Members[0], m.Members[1], out}
+	if _, err := WriteEstate(&bytes.Buffer{}, late, [][]byte{bodies[0], bodies[1], policy}); !errors.Is(err, ErrEstate) {
+		t.Fatal("an output policy after a workflow was written")
+	}
+	misfiled := m
+	wrong := out
+	wrong.Kind = "intake_policy"
+	misfiled.Members = []EstateMember{m.Members[0], wrong, m.Members[1]}
+	if _, err := WriteEstate(&bytes.Buffer{}, misfiled, [][]byte{bodies[0], policy, bodies[1]}); !errors.Is(err, ErrEstate) {
+		t.Fatal("an output policy filed as an intake policy was written")
+	}
+}

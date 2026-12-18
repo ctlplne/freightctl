@@ -174,11 +174,15 @@ func bindFields(template any, required []string, values map[string]json.RawMessa
 type estateMember struct {
 	account    *custody.PortableAccount
 	connection *workflow.PortableConnection
+	intake     *checks.PortableIntakePolicy
+	output     *checks.PortableOutputPolicy
 	workflow   *workflow.PortableWorkflow
 	schedule   *workflow.PortableSchedule
 	accountCmd store.AccountCommand
 	tokenFile  string
 	register   workflow.ConnectionRequest
+	intakeReq  checks.PolicyRequest
+	outputReq  checks.OutputPolicyRequest
 	bound      bool
 }
 
@@ -226,6 +230,36 @@ func decodeEstateMember(manifest portability.EstateManifest, m portability.Estat
 		if profile != workflow.PortableConnectionProfile {
 			return nil, portability.ErrEstate
 		}
+	case "intake_policy":
+		// The export asks for expected_version (the destination's current
+		// intake version, 0 for none) on purpose: replacing what a whole
+		// partner accepts is never implied.
+		out.intake = &checks.PortableIntakePolicy{}
+		if err := decodeStrict(body, out.intake); err != nil || out.intake.Profile != checks.PortableIntakePolicyProfile {
+			return nil, portability.ErrEstate
+		}
+		p := out.intake
+		profile, tenant, partner, source = p.Profile, p.SourceTenant, p.SourcePartner, p.Source
+		if bound {
+			if err := bindFields(p.Registration, p.RequiredBindings, values, &out.intakeReq); err != nil {
+				return nil, fmt.Errorf("%s: %w", m.Name, err)
+			}
+			if out.intakeReq.ExpectedVersion < 0 {
+				return nil, fmt.Errorf("%s: expected_version must name the destination's current intake version: %w", m.Name, workflow.ErrInput)
+			}
+		}
+	case "output_policy":
+		out.output = &checks.PortableOutputPolicy{}
+		if err := decodeStrict(body, out.output); err != nil || out.output.Profile != checks.PortableOutputPolicyProfile {
+			return nil, portability.ErrEstate
+		}
+		p := out.output
+		profile, tenant, partner, source = p.Profile, p.SourceTenant, p.SourcePartner, p.Source
+		if bound {
+			if err := bindFields(p.Registration, p.RequiredBindings, values, &out.outputReq); err != nil {
+				return nil, fmt.Errorf("%s: %w", m.Name, err)
+			}
+		}
 	case "workflow", "schedule":
 		if bound {
 			return nil, fmt.Errorf("%s: workflows and schedules are rebound through references, not member bindings: %w", m.Name, workflow.ErrInput)
@@ -255,6 +289,24 @@ func decodeEstateMember(manifest portability.EstateManifest, m portability.Estat
 	return out, nil
 }
 
+// estateRebinder says what stands in for a workflow's source reference in
+// the destination: the connection or output policy this run restored from
+// exactly that source revision, else the bindings file's reference for that
+// source ID, else nothing (the workflow stays unbound). A connection
+// restored from another revision of the same ID is never substituted.
+func estateRebinder(connections, outputs map[workflow.Reference]workflow.Reference, references map[string]workflow.Reference) func(string, workflow.Reference) (workflow.Reference, bool) {
+	return func(kind string, source workflow.Reference) (workflow.Reference, bool) {
+		if to, ok := connections[source]; ok && kind == "connection" {
+			return to, true
+		}
+		if to, ok := outputs[source]; ok && kind == "processing_output_policy" {
+			return to, true
+		}
+		to, ok := references[source.ID]
+		return to, ok
+	}
+}
+
 // estateRestoreKey names a member's ordinary command for idempotency: the
 // same archive restored again replays what the first run made.
 func estateRestoreKey(archive, name string) string {
@@ -264,8 +316,10 @@ func estateRestoreKey(archive, name string) string {
 // runEstateRestore rebuilds an estate archive in the destination through
 // the ordinary commands, in dependency order: account-create for each
 // bound account, connection-register for each bound connection,
-// workflow-draft for each workflow whose references all resolve
-// (connections restored in the same run are used automatically), and
+// intake-policy-register and processing-output-policy-register for each
+// bound policy, workflow-draft for each workflow whose references all
+// resolve (connections and output policies restored in the same run are
+// used automatically), and
 // workflow-schedule-draft for each schedule whose workflow is approved in
 // the destination. Nothing is approved or activated: every workflow and
 // schedule lands as a draft for the destination's own review. A first
@@ -348,7 +402,9 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 
 	report := estateRestoreReport{Profile: estateRestoreProfile, Estate: bindings.Estate, Counts: map[string]int{}, Members: []estateRestoreOutcome{}}
 	connections := map[workflow.Reference]workflow.Reference{}
+	outputs := map[workflow.Reference]workflow.Reference{}
 	workflows := map[workflow.Reference]workflow.Reference{}
+	policies := &checks.Service{Custody: c}
 	if _, err = archive.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
@@ -411,14 +467,45 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 			destination := workflow.Reference{ID: view.ID, Version: view.Version, Hash: view.Hash}
 			outcome.Destination = &destination
 			connections[member.connection.Source] = destination
+		case member.intake != nil:
+			if !member.bound {
+				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.intake.RequiredBindings, ", ")
+				break
+			}
+			result, err := policies.Register(ctx, scope, key, member.intakeReq)
+			var policy store.Configuration
+			if err == nil {
+				err = json.Unmarshal(result.Resource, &policy)
+			}
+			if err != nil {
+				refuse(err)
+				break
+			}
+			made(result.Replayed)
+			outcome.Destination = &workflow.Reference{ID: policy.ID, Version: policy.Version, Hash: policy.Hash}
+		case member.output != nil:
+			if !member.bound {
+				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.output.RequiredBindings, ", ")
+				break
+			}
+			result, err := policies.RegisterOutputPolicy(ctx, scope, key, member.outputReq)
+			var record checks.OutputPolicyRecord
+			if err == nil {
+				err = json.Unmarshal(result.Resource, &record)
+			}
+			if err == nil && record.Policy == nil {
+				err = store.ErrState
+			}
+			if err != nil {
+				refuse(err)
+				break
+			}
+			made(result.Replayed)
+			destination := workflow.Reference{ID: record.Policy.ID, Version: record.Policy.Version, Hash: record.Policy.Hash}
+			outcome.Destination = &destination
+			outputs[member.output.Source] = destination
 		case member.workflow != nil:
-			draft, missing, err := member.workflow.RebindDraft(func(kind string, source workflow.Reference) (workflow.Reference, bool) {
-				if to, ok := connections[source]; ok && kind == "connection" {
-					return to, true
-				}
-				to, ok := bindings.References[source.ID]
-				return to, ok
-			})
+			draft, missing, err := member.workflow.RebindDraft(estateRebinder(connections, outputs, bindings.References))
 			if err != nil {
 				refuse(err)
 				break

@@ -70,10 +70,12 @@ func qualifyEstateExport(t *testing.T, ctx context.Context, service *custody.Ser
 	}
 	defer owner.Close(ctx)
 	for kind, query := range map[string]string{
-		"account":    `SELECT count(*) FROM credentials WHERE tenant_id=$1 AND partner_id=$2 AND $3::uuid IS NOT NULL`,
-		"connection": `SELECT count(DISTINCT connection_id) FROM connection_revisions WHERE tenant_id=$1 AND partner_id=$2 AND actor_id=$3 AND state='active'`,
-		"workflow":   `SELECT count(DISTINCT workflow_id) FROM workflow_revisions WHERE tenant_id=$1 AND partner_id=$2 AND actor_id=$3 AND state='approved'`,
-		"schedule":   `SELECT count(DISTINCT schedule_id) FROM workflow_schedules WHERE tenant_id=$1 AND partner_id=$2 AND actor_id=$3`,
+		"account":       `SELECT count(*) FROM credentials WHERE tenant_id=$1 AND partner_id=$2 AND $3::uuid IS NOT NULL`,
+		"connection":    `SELECT count(DISTINCT connection_id) FROM connection_revisions WHERE tenant_id=$1 AND partner_id=$2 AND actor_id=$3 AND state='active'`,
+		"workflow":      `SELECT count(DISTINCT workflow_id) FROM workflow_revisions WHERE tenant_id=$1 AND partner_id=$2 AND actor_id=$3 AND state='approved'`,
+		"schedule":      `SELECT count(DISTINCT schedule_id) FROM workflow_schedules WHERE tenant_id=$1 AND partner_id=$2 AND actor_id=$3`,
+		"intake_policy": `SELECT count(*) FROM intake_policies WHERE tenant_id=$1 AND partner_id=$2 AND state='active' AND $3::uuid IS NOT NULL`,
+		"output_policy": `SELECT count(*) FROM intake_policies WHERE tenant_id=$1 AND partner_id=$2 AND state='output_active' AND $3::uuid IS NOT NULL`,
 	} {
 		var n int
 		if err = owner.QueryRow(ctx, query, scope.Tenant, scope.Partner, identity.Actor).Scan(&n); err != nil || receipt.Kinds[kind] != n {

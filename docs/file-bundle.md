@@ -397,15 +397,17 @@ values and their hashes stay with the source.
 Each export above takes one resource you name. `estate-export` takes
 them all, each written exactly as its own export command writes it,
 into one tar archive: every account, the newest active revision of
-each connection, the newest approved revision of each workflow (the one
-in use, whatever its source) and the newest revision of each schedule.
+each connection, the partner's current intake policy, each active output
+policy, the newest approved revision of each workflow (the one in use,
+whatever its source) and the newest revision of each schedule.
 Unapproved workflow drafts are left out; export one with
 `workflow-export` if you want it. Think of a moving box with a packing
 list taped on top: `manifest.json` comes first and names each member's
 kind, source ID and version, size and SHA-256, then the members follow
 in that order. Kinds come in dependency order (accounts, connections,
-workflows, schedules), so whoever unpacks meets each connection before
-the workflows that use it.
+intake policies, output policies, workflows, schedules), so whoever
+unpacks meets each connection and policy before the workflows that use
+it.
 
 ```sh
 umask 077
@@ -430,21 +432,22 @@ recorded as a preparation event, as a single export is.
 The archive holds only what the calling account could read when it ran.
 A kind the account may not list appears under `skipped` with reason
 `forbidden` rather than failing the export: accounts need an account
-manager, and connections, workflows and schedules need a workflow
-permission (manage, approve or execute) and are only the calling
-account's own. If authority changes part way through a kind, the
-export fails instead of handing over half of it. File bytes, partner mappings
-and processing and intake policies are not in the archive; export them
-with the commands above. Credential values and their hashes stay with
-the source, as in each single export.
+manager, policies a partner administrator who manages intake, and
+connections, workflows and schedules need a workflow permission (manage,
+approve or execute) and are only the calling account's own. If authority
+changes part way through a kind, the export fails instead of handing over
+half of it. File bytes, partner mappings and OpenPGP keys are not in the
+archive; export them with the commands above. Credential values and their
+hashes stay with the source, as in each single export.
 
 ## Restore an estate in another workspace
 
 `estate-restore` rebuilds an estate archive in the destination through
 the same commands you would run by hand, in the archive's order:
 `account-create` for accounts, `connection-register` for connections,
-`workflow-draft` for workflows and `workflow-schedule-draft` for
-schedules. It never approves or activates anything. Every workflow and
+`intake-policy-register` and `processing-output-policy-register` for
+policies, `workflow-draft` for workflows and `workflow-schedule-draft`
+for schedules. It never approves or activates anything. Every workflow and
 schedule arrives as a draft that the destination reviews and approves
 itself, like furniture delivered to the right rooms but not plugged in
 until someone checks it.
@@ -467,7 +470,9 @@ policy or an OpenPGP key. A protected bindings file holds them:
     },
     "connections/<source connection ID>-v<version>.json": {
       "host_public_file": "<path>", "key_file": "<path>", "key_public_file": "<path>"
-    }
+    },
+    "intake-policies/<source policy ID>-v<version>.json": {"expected_version": 0},
+    "output-policies/<source policy ID>-v<version>.json": {"producer_id": "<destination account ID>"}
   },
   "references": {
     "<source output policy ID>": {"id": "<destination ID>", "version": 1, "hash": "<definition hash>"}
@@ -482,7 +487,14 @@ widen a permission the source recorded. A member with no entry is left
 out and reported `unbound`. Workflows take no member entry. A connection
 restored in the same run replaces the exact source revision it came
 from automatically, and `references`, keyed by source ID, covers the
-rest. A token file holds a fresh 64-byte token, as for `account-create`.
+rest. A token file holds a fresh 64-byte token, as
+for `account-create`. An intake policy asks for `expected_version`, the
+destination's current intake version (0 when it has none), because
+registering it changes what the whole destination partner accepts; leave
+it out and the destination keeps its own. An output policy asks for the
+destination account that produces its records, and a workflow whose
+processing names that exact source policy is pointed at the restored one
+automatically, as for connections.
 For an SFTP connection, bind the same receiver's host public key and a
 new client key, then compare the restored connection's host fingerprint
 (`connection-status`) with the member's `source_ssh_host_fingerprint`.
