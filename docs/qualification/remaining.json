@@ -1433,7 +1433,8 @@
         "docs/qualification/evidence/F830-jetstream-receiver-certificate.json",
         "docs/qualification/evidence/F831-oftp2-pesit-receiver-certificate.json",
         "docs/qualification/evidence/F832-object-store-receiver-certificate.json",
-        "docs/qualification/evidence/F834-as3-receiver-certificate.json"
+        "docs/qualification/evidence/F834-as3-receiver-certificate.json",
+        "docs/qualification/evidence/F839-pinned-certificate-report.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1711,7 +1712,8 @@
         "F830 (migration 161): JetStream stream receipts record the NATS server's TLS certificate expiry, and Attention's partner_certificate_expiry and its shipped alerts cover JetStream destinations. Owed: OFTP2, PeSIT and the object stores.",
         "F831 (migration 162): OFTP2 EERP receipts from freightctl's own sessions and PeSIT transfer-end receipts record the partner's TLS certificate expiry, and Attention's partner_certificate_expiry and its shipped alerts cover both. Owed: the object stores.",
         "F832 (migration 163): S3, Azure Blob and Cloud Storage receipts record the pinned endpoint's TLS certificate expiry, and Attention's partner_certificate_expiry and its shipped alerts cover them. Owed: Microsoft Graph, AS1 and AS3, pinned partner signing and encryption certificates, and a diagnosis of TestDAVCalendarWaitsForDueReadyManifestThenCollects failing once under full-suite load ('bounded HTTPS request failed').",
-        "F834 (migration 164): AS3 receipts read in the sending session record the partner's FTPS certificate expiry, and Attention covers AS3 destinations. Owed: Microsoft Graph, AS1, and pinned partner signing and encryption certificates."
+        "F834 (migration 164): AS3 receipts read in the sending session record the partner's FTPS certificate expiry, and Attention covers AS3 destinations. Owed: Microsoft Graph, AS1, and pinned partner signing and encryption certificates.",
+        "F839: freightctl certificate-report lists every certificate the caller's recent delivery definitions pin, with expiry and state, and its -metrics-file feeds the shipped pinned-certificate alerts. Owed: AS2 preparation certificates, and the stock Prometheus peer run on CI."
       ],
       "current_item": {
         "id": "F425",
@@ -2088,7 +2090,8 @@
         "F785: scripts/qualify-upgrade-queued-work.py upgrades the F779 release (schema 147) to this tree (149) with outbound SFTP deliveries queued, killed mid-delivery, uncertain and in draft. Rows are preserved and old tokens keep working; every delivery is finished exactly once through leases, fences, ambiguity and read-only reconcile. The pre-upgrade backup restores for the old release without a duplicate (docs/upgrades.md). Owed: other work types across upgrades, mixed-version and rolling multi-host upgrades, online backup consistency, large estates and native Linux CI.",
         "F786 (D185): a schedule resumed from a restored backup no longer sends a file again. Scheduled run IDs derive from tenant, partner, schedule family and file revision, and step delivery IDs from run and step. The SFTP worker records an exact copy at its reserved name as reconciled. Owed: protocols beyond SFTP and FTPS's contracted deduplication, a receiver that removed the earlier copy, hand-made runs after the backup, and Linux CI.",
         "F823 (D190, migration 156): a direct WebDAV, S3, Azure Blob or Cloud Storage delivery restored from a backup taken before its publication recognizes its own earlier publication at its reserved name (exact bytes, plus its own metadata for the object stores) and records it as reconciled instead of blocking, going ambiguous or sending again. Owed: SMB, Graph, FTPS direct and message protocols; a receiver that removed the earlier copy; native Linux CI.",
-        "F824 (migration 157): Microsoft Graph and SMB deliveries also reconcile a restored record's own earlier publication. Owed: FTPS direct and message protocols keep their contracted handling; a receiver that removed the earlier copy; native Linux CI."
+        "F824 (migration 157): Microsoft Graph and SMB deliveries also reconcile a restored record's own earlier publication. Owed: FTPS direct and message protocols keep their contracted handling; a receiver that removed the earlier copy; native Linux CI.",
+        "CI note 2026-12-19 (deferred to FINISH under S003, not security): on a809b589 the 'Native Windows and macOS unit checks' windows-amd64 job sat in 'Native Windows architecture and Go unit checks' for hours (the previous push's took three minutes). The step runs go test -timeout=0 ./..., so a test hanging on Windows holds the job until GitHub's six-hour limit. Owed: a bounded go test timeout on that step and finding the hanging test from its log."
       ]
     },
     {

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F839",
+  "observed_at": "2026-12-19",
+  "base_candidate": "480f049",
+  "qualification_claim": false,
+  "scope": "J06/F788's last owed certificate warning (P-AS2-SEND, P-AS4-SEND, P-OFTP2-SEND, P-AS3-SEND, O-MONITOR): the certificates delivery definitions pin by reference and SHA-256 (partner receipt-signing, EERP and encryption certificates, and our own signing certificates) are reported with their expiry, and shipped alerts warn before signatures and receipts stop verifying.",
+  "first_failures": [
+    "Only TLS certificates were warned about. Certificates that definitions pin for signing, receipts and encryption had no expiry warning, so a lapsed partner receipt-signing certificate surfaced only as deliveries going ambiguous."
+  ],
+  "contract": "store.RecentDeliveryDefinitions returns the caller's own deliveries whose state changed within since (1h to 400 days, at most 10000, newest first). It needs the authority of Attention's partner_certificate_expiry section: root, read and deliver. freightctl certificate-report walks each definition for every <role>_certificate_reference with its <role>_certificate_sha256 pin beside it, named by protocol block (for example as4/receiver). It reads each referenced file the way a worker does (secure.PinnedCertificateFacts: protected reference, bounded, hashing to its pin, PEM or DER). It lists each certificate once with role, reference, pin, subject, expiry, delivery count, last use and a state (ok, expires_soon, expired, reference_changed, unreadable), soonest expiry first. -metrics-file replaces a textfile atomically with freightctl_pinned_certificate_expiry_timestamp_seconds{role,certificate_sha256=<first 16 hex>} per readable certificate and freightctl_pinned_certificates_readable. deploy/prometheus/freightctl-certificates.rules.yml ships FreightctlPinnedCertificateExpiring (14 days, 1h), FreightctlPinnedCertificateExpired (critical) and FreightctlPinnedCertificateUnreadable (1h). Its promtool unit test runs in the stock Prometheus peer test, and the API test routes its severities.",
+  "focused_green": {
+    "environment": "Shared development Mac; the real PostgreSQL development database with a freshly provisioned tenant; development certificates in protected references; digest-pinned stock promtool 3.16.0. No inference.",
+    "report": "TestCertificateReportReadsEveryCertificateRecentDeliveriesPin seeds six deliveries. As their owner, the report lists four certificates in this order: oftp2/eerp expired, as4/receiver expires_soon (used by two deliveries, with subject and expiry), as2/receipt_signer ok, and as3/recipient reference_changed (its file was renewed without re-pinning). It leaves out a 40-day-old delivery's certificate. The textfile holds the three readable expiries and readable 0, and a read-and-list account is refused.",
+    "unit": "TestPinnedReferencesFindEveryPinnedCertificateInADefinition finds pinned references at any depth, including arrays, and skips unpinned or malformed ones and plain text. TestPinnedCertificateMetricsTextfile checks the exact gauge lines and mode 0644, and the writer's output passes stock promtool check metrics.",
+    "rules": "promtool check rules finds 3 rules, and test rules passes 10 checks: quiet when far away and readable, a warning after an hour inside 14 days, silence and a page once expired, and an unreadable warning after an hour.",
+    "affected": "Full store (326 s), API (420 s) and CLI (340 s) integration suites, the architecture test, unit tests and vet pass.",
+    "red": "Without the pin check, the changed file reads as ok. Without the deliver authority, a reader gets a report. Without the > 0 bound, the expiring rule fires past expiry. All restored.",
+    "log": {
+      "sha256": "410af5b1fd005c2be906d84c5bbccfd5c62395e6b3ea2cc6a6bc73c9047db5e1",
+      "bytes": 1161
+    }
+  },
+  "limits": "The report covers what delivery definitions pin. AS2's own signing and encryption certificates are pinned in its separate preparation record and are not listed yet. It reads the caller's own recent deliveries, so an operator runs it per account that delivers. The stock Prometheus peer run needs Linux host networking, so it is owed on CI."
+}

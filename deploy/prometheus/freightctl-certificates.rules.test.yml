@@ -1,0 +1,138 @@
+{
+  "rule_files": [
+    "freightctl-certificates.rules.yml"
+  ],
+  "evaluation_interval": "1m",
+  "tests": [
+    {
+      "name": "pinned certificates far from expiry, all readable: nothing fires",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_pinned_certificate_expiry_timestamp_seconds{certificate_sha256=\"0123456789abcdef\",instance=\"files-1:9100\",job=\"node\",role=\"as4/receiver\"}",
+          "values": "8640000x240"
+        },
+        {
+          "series": "freightctl_pinned_certificates_readable{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "1x240"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "240m",
+          "alertname": "FreightctlPinnedCertificateExpiring",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "240m",
+          "alertname": "FreightctlPinnedCertificateExpired",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "240m",
+          "alertname": "FreightctlPinnedCertificateUnreadable",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "a pinned certificate warns an hour into its last 14 days, then pages once expired",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_pinned_certificate_expiry_timestamp_seconds{certificate_sha256=\"0123456789abcdef\",instance=\"files-1:9100\",job=\"node\",role=\"as4/receiver\"}",
+          "values": "10800x240"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "59m",
+          "alertname": "FreightctlPinnedCertificateExpiring",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "61m",
+          "alertname": "FreightctlPinnedCertificateExpiring",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "instance": "files-1:9100",
+                "job": "node",
+                "role": "as4/receiver",
+                "certificate_sha256": "0123456789abcdef",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "A certificate deliveries pin expires within 14 days (as4/receiver, pin 0123456789abcdef)",
+                "description": "After it expires, the signatures or receipts it checks stop verifying. Get the renewed certificate, put it in place and re-pin the delivery definitions that name it; freightctl certificate-report lists each one with its reference."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "179m",
+          "alertname": "FreightctlPinnedCertificateExpired",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "182m",
+          "alertname": "FreightctlPinnedCertificateExpired",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "instance": "files-1:9100",
+                "job": "node",
+                "role": "as4/receiver",
+                "certificate_sha256": "0123456789abcdef",
+                "severity": "critical"
+              },
+              "exp_annotations": {
+                "summary": "A certificate deliveries pin has expired (as4/receiver, pin 0123456789abcdef)",
+                "description": "Deliveries that rely on it can no longer verify signatures or receipts with it. Install the renewed certificate and re-pin the definitions that name it."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "182m",
+          "alertname": "FreightctlPinnedCertificateExpiring",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "a certificate that no longer reads or matches its pin warns after an hour",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_pinned_certificates_readable{instance=\"files-1:9100\",job=\"node\"}",
+          "values": "0x120"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "59m",
+          "alertname": "FreightctlPinnedCertificateUnreadable",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "61m",
+          "alertname": "FreightctlPinnedCertificateUnreadable",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "instance": "files-1:9100",
+                "job": "node",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "A certificate recent deliveries pin no longer reads or matches its pin",
+                "description": "Its file was moved, made unreadable or replaced without re-pinning, so the deliveries that need it stop. freightctl certificate-report names it as unreadable or reference_changed."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

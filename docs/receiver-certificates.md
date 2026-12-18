@@ -66,6 +66,35 @@ reviewed destination version.
     --metrics-file /var/lib/node_exporter/textfile/freightctl-ftps.prom
   ```
 
+- **Certificates deliveries pin.** AS1, AS3, AS4, OFTP2 and the AS2 receipt
+  signer name certificates by protected reference and SHA-256: a partner's
+  receipt-signing, EERP or encryption certificate, or one of your own signing
+  certificates. When one expires, the signatures or receipts it checks stop
+  verifying. `freightctl certificate-report` reads every certificate your
+  recent deliveries (default the last 30 days) pin, the way a delivery worker
+  does, and lists each once, soonest expiry first. It gives the role (for
+  example `as4/receiver`), the reference, the pin, the subject, the expiry,
+  how many deliveries use it and a state: `ok`, `expires_soon` (inside
+  `-expiring-within`, 14 days by default), `expired`, `reference_changed` (the
+  file no longer matches its pin) or `unreadable`. It needs the same
+  authority as the Attention section: a root account that may read and
+  deliver, and it sees only its own deliveries. With `-metrics-file` it also
+  writes `freightctl_pinned_certificate_expiry_timestamp_seconds{role,certificate_sha256}`
+  (the pin's first 16 hex digits) and `freightctl_pinned_certificates_readable`
+  for node_exporter's textfile collector. Run it from a timer;
+  `deploy/prometheus/freightctl-certificates.rules.yml` raises
+  `FreightctlPinnedCertificateExpiring`, `FreightctlPinnedCertificateExpired`
+  and `FreightctlPinnedCertificateUnreadable`.
+
+  ```sh
+  freightctl certificate-report -tenant "$TENANT" -partner "$PARTNER" -token-file .private/operator.token \
+    -metrics-file /var/lib/node_exporter/textfile/freightctl-pinned.prom
+  ```
+
+  AS2's own signing and encryption certificates are pinned in its separate
+  preparation, not in the delivery definition, so the report does not list
+  them yet.
+
 ## How it works
 
 The TLS verifier reports why a chain failed:

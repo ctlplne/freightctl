@@ -66,7 +66,7 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 	// promtool's own rule unit tests: synthetic series in, exactly the
 	// expected alerts out.
 	for _, name := range []string{"freightctl-canary.rules.yml", "freightctl-canary.rules.test.yml", "freightctl-attention.rules.yml", "freightctl-attention.rules.test.yml",
-		"freightctl-alerts.rules.yml", "freightctl-alerts.rules.test.yml"} {
+		"freightctl-alerts.rules.yml", "freightctl-alerts.rules.test.yml", "freightctl-certificates.rules.yml", "freightctl-certificates.rules.test.yml"} {
 		raw, err := os.ReadFile("../../deploy/prometheus/" + name)
 		if err != nil {
 			t.Fatal(err)
@@ -138,6 +138,13 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 		t.Fatalf("promtool test certificate rules: %v\n%s", err, out)
 	}
 	t.Log("stock promtool proved the certificate alerts for serve and for listeners writing --metrics-file")
+	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/freightctl-certificates.rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 3 rules found") {
+		t.Fatalf("promtool check pinned certificate rules: %v\n%s", err, out)
+	}
+	if out, err := docker(ctx, nil, "promtool", "test", "rules", "/work/freightctl-certificates.rules.test.yml"); err != nil || !strings.Contains(string(out), "SUCCESS") || strings.Contains(string(out), "FAILED") {
+		t.Fatalf("promtool test pinned certificate rules: %v\n%s", err, out)
+	}
+	t.Log("stock promtool proved the pinned certificate alerts that read certificate-report's textfile")
 	if out, err := docker(ctx, nil, "promtool", "check", "config", "/work/prometheus.yml"); err != nil {
 		t.Fatalf("promtool check config: %v\n%s", err, out)
 	}
