@@ -275,6 +275,8 @@ One configuration serves one tenant and partner.
 | 403 | `account_revoked` | An operator revoked this agent's account in freightctl. |
 | 403 | `permission_denied` | An approval grants more than the manager credential holds; no account was created or changed. |
 | 404 | `oidc_token_exchange_not_configured` | Start serve with `--oidc-token-exchange-config`. |
+| 404 | `not_found` | The agent's `namespace_root` folder does not exist. Create it (mode `0770` if the agent writes) before the agent's first exchange. |
+| 409 | `revision_conflict` | Two exchanges for the same agent raced; retry once. Replicas sharing a client should each get their own client. |
 | 502 | `oidc_provider_unavailable` | freightctl cannot read the IdP's discovery document or keys. Check the IdP and the trusted CA. |
 | 503 | `oidc_token_exchange_busy` | Retry shortly. |
 
