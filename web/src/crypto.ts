@@ -103,3 +103,35 @@ export function newAccountCredential(): {
     entropy.fill(0);
   }
 }
+
+// Sign-up proof of work (internal/api/signup_proof.go): find a nonce that
+// makes SHA-256 over the form, a ten-minute window, the request's key and
+// contents, and the nonce start with signupProofBits zero bits. Each field
+// is a netstring (byte length, colon, bytes, comma). The search yields to
+// the page every few thousand tries so it stays responsive.
+export const signupProofBits = 16;
+export function signupProofMessage(fields: string[]): Uint8Array {
+  const encoder = new TextEncoder();
+  let text = "";
+  for (const f of ["freightctl-signup-proof-v1", ...fields]) text += `${encoder.encode(f).length}:${f},`;
+  return encoder.encode(text);
+}
+function zeroBits(digest: Uint8Array): number {
+  let bits = 0;
+  for (const b of digest) {
+    if (b === 0) {
+      bits += 8;
+      continue;
+    }
+    return bits + Math.clz32(b) - 24;
+  }
+  return bits;
+}
+export async function signupProof(form: string, key: string, input: { name: string; email: string; organization: string; message: string }, now = Date.now()): Promise<{ proof_window: number; proof_nonce: string }> {
+  const window = Math.floor(now / 1000 / 600);
+  for (let n = 0; ; n++) {
+    const nonce = n.toString(36);
+    if (zeroBits(sha256(signupProofMessage([form, String(window), key, input.name, input.email, input.organization, input.message, nonce]))) >= signupProofBits) return { proof_window: window, proof_nonce: nonce };
+    if (n % 4096 === 4095) await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}

@@ -133,8 +133,21 @@ func TestGuestRegistrationOverHTTPSWithStockCurl(t *testing.T) {
 	}
 	ask := registrationSubmitRequest{Secret: issue.Secret, Key: "dana-1", Name: "Dana Supplier", Email: "dana@supplier.example", Organization: "Supplier Ltd",
 		Message: "Monthly invoices for the Acme account.\nThank you."}
+	// A request without its proof of work, or with a proof made for
+	// different content, is refused before any database work.
+	if body, code = post("ask-unproven.json", formPath+"/requests", ask); code != "400" || !strings.Contains(body, "registration_proof_invalid") {
+		t.Fatalf("an unproven request answered %s %s", code, body)
+	}
+	borrowed := ask
+	solveSignupProof(time.Now(), issue.Form.ID, &borrowed)
+	borrowed.Message = "A different message the proof was not made for."
+	if body, code = post("ask-borrowed.json", formPath+"/requests", borrowed); code != "400" || !strings.Contains(body, "registration_proof_invalid") {
+		t.Fatalf("a borrowed proof answered %s %s", code, body)
+	}
+	solveSignupProof(time.Now(), issue.Form.ID, &ask)
 	badAsk := ask
 	badAsk.Key, badAsk.Email = "dana-bad", "Dana <dana@supplier.example>"
+	solveSignupProof(time.Now(), issue.Form.ID, &badAsk)
 	if body, code = post("ask-bad.json", formPath+"/requests", badAsk); code != "400" || !strings.Contains(body, "invalid_registration") {
 		t.Fatalf("a display-name email answered %s %s", code, body)
 	}
@@ -220,6 +233,7 @@ func TestGuestRegistrationOverHTTPSWithStockCurl(t *testing.T) {
 
 	// A second stranger is declined by an account manager.
 	other := registrationSubmitRequest{Secret: issue.Secret, Key: "eve-1", Name: "Eve Unknown", Email: "eve@unknown.example"}
+	solveSignupProof(time.Now(), issue.Form.ID, &other)
 	body, code = post("eve.json", formPath+"/requests", other)
 	var eve GuestRegistrationClaim
 	if code != "201" || json.Unmarshal([]byte(body), &eve) != nil {
@@ -238,6 +252,7 @@ func TestGuestRegistrationOverHTTPSWithStockCurl(t *testing.T) {
 		t.Fatalf("a closed form answered %s %s", code, body)
 	}
 	late := registrationSubmitRequest{Secret: issue.Secret, Key: "finn-1", Name: "Finn Late", Email: "finn@late.example"}
+	solveSignupProof(time.Now(), issue.Form.ID, &late)
 	if body, code = post("late.json", formPath+"/requests", late); code != "410" || !strings.Contains(body, "registration_form_closed") {
 		t.Fatalf("a closed form took a request: %s %s", code, body)
 	}

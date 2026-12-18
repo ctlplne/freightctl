@@ -64,6 +64,18 @@ A retry after a lost reply is safe: the same client key with the same
 details returns the same request (without the claim, which is not stored);
 the same key with different details is refused as a conflict.
 
+**A small proof of work.** Anyone holding the link can reach the form, so
+each request carries a proof that its sender spent a little computing on
+exactly that request: a nonce that makes SHA-256 over the form, a
+ten-minute window, the request's own key and contents, and the nonce start
+with 16 zero bits. The browser finds one in about a second before sending
+(each field is a netstring, so no field can pass for another). The server
+checks it with one hash before any database work and refuses a missing,
+stale or borrowed proof (`registration_proof_invalid`). It needs no secret:
+a proof made for one request is useless for any other, so a script pays
+the same cost for every request it sends. A retry of the same request in
+the same window sends the same proof.
+
 ## Approving
 
 The form's inviter approves. In one transaction freightctl:
@@ -152,6 +164,7 @@ such as `curl`.
 | `registration_request_not_found` | 404 | check the whole request link was copied |
 | `registration_request_decided` | 409 | it was already approved or declined |
 | `registration_form_closed` | 410 | the form is closed or expired; ask for a new link |
+| `registration_proof_invalid` | 400 | the request's proof of work is missing, stale or was made for other contents; the browser makes a new one when it sends again |
 | `registration_form_full` | 410 | the form took every request it allows; ask for a new link |
 | `registration_form_unavailable` | 410 | the inviter's authority or delegation changed; ask for a new link |
 | `registration_request_expired` | 410 | nobody decided within 7 days; ask again |
@@ -204,7 +217,8 @@ Not yet done:
 
 - freightctl sending the passcode or telling the inviter about a new
   request by email (the inviter checks the Guests tab or Attention);
-- anti-automation for public forms beyond the link secret, the request cap
-  and the shared request slots (for example a proof-of-work or CAPTCHA);
+- anti-automation beyond the link secret, the request cap, the shared
+  request slots and the 16-bit proof of work (for example a difficulty
+  that rises under load, or a CAPTCHA);
 - runs on native Linux and Windows browsers, owed by CI;
 - a side-by-side comparison with a licensed product's self-registration.

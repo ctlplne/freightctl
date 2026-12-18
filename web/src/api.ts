@@ -1,4 +1,4 @@
-import { operationKey, digestBytes } from "./crypto";
+import { operationKey, digestBytes, signupProof } from "./crypto";
 import { asNotificationList, asNotificationRevoke, asNotificationStatus, type NotificationStatus, type NotificationSubscription } from "./notification-types";
 import {
   auditHistorySessionStamp,
@@ -442,10 +442,13 @@ export class Api {
   }
   async submitGuestRegistration(f: RegistrationFragment, key: string, input: RegistrationInput): Promise<RegistrationClaim> {
     if (!/^[A-Za-z0-9._:-]{1,128}$/.test(key) || !validRegistrationInput(input)) throw new ApiError("invalid_registration", 400);
+    // The proof of work binds this exact request; a retry with the same key
+    // and contents in the same window sends the same proof.
+    const proof = await signupProof(f.form, key, input);
     return this.request(`/v1/shared/${f.tenant}/${f.partner}/registration-forms/${f.form}/requests`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ secret: f.secret, key, name: input.name, email: input.email, organization: input.organization, message: input.message }),
+      body: JSON.stringify({ secret: f.secret, key, name: input.name, email: input.email, organization: input.organization, message: input.message, ...proof }),
     }, (v) => asRegistrationClaim(v, f.form));
   }
   async guestRegistrationStatus(f: RequestFragment, signal?: AbortSignal): Promise<RegistrationStatus> {

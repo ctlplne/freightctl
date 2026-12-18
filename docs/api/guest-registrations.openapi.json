@@ -996,6 +996,12 @@
           "organization": {
             "type": "string"
           },
+          "proof_nonce": {
+            "type": "string"
+          },
+          "proof_window": {
+            "type": "integer"
+          },
           "secret": {
             "type": "string"
           }
@@ -1006,7 +1012,9 @@
           "name",
           "email",
           "organization",
-          "message"
+          "message",
+          "proof_window",
+          "proof_nonce"
         ],
         "type": "object"
       },

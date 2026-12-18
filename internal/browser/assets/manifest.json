@@ -67,7 +67,7 @@
     },
     {
       "path": "web/src/api.ts",
-      "sha256": "96bb0bcb47ba0c4da52d79aae63edf8aa67a1181e061bfd4cb12814fca5fb2b0"
+      "sha256": "0e2c8c89fa9c68c3c822054bd4a69ed93d7989d78b55215a59feb6c94fa12f79"
     },
     {
       "path": "web/src/app.tsx",
@@ -227,7 +227,7 @@
     },
     {
       "path": "web/src/crypto.ts",
-      "sha256": "686f8faccec9014855a955b985b65c5092b74ccdff8d2007289faee90fddc4ba"
+      "sha256": "37bb6673e40a4b582c88d89c53ab43b4dee56adb5ad7c3568f935cd01569f2ff"
     },
     {
       "path": "web/src/file-manager-plan.ts",
@@ -542,8 +542,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "c185631f5470979e3e26f0f8bd6511efeb372a089d96ef6c2df5360206d1bbe7",
-      "size": 1301036
+      "sha256": "bfc1ef494ad11549b7765537fa94619de5d27a0e7723a912412f59046b076b36",
+      "size": 1301591
     },
     {
       "name": "app.js.LEGAL.txt",
@@ -552,7 +552,7 @@
     },
     {
       "name": "hash-worker.js",
-      "sha256": "81d6b6c3e5cf381545c25cddf243d7421f2d261d077d0f23f557c8ad5a0a834c",
+      "sha256": "10f21677cb2e42ff85eed4b090d138957aacc4c4dd35a0a422c464905b6c87d9",
       "size": 6165
     },
     {

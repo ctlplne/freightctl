@@ -2188,7 +2188,8 @@
         "docs/qualification/evidence/F795-guest-sign-up.json",
         "docs/qualification/evidence/F796-signup-attention.json",
         "docs/qualification/evidence/F814-bulk-revoke.json",
-        "docs/qualification/evidence/F815-bulk-expiry.json"
+        "docs/qualification/evidence/F815-bulk-expiry.json",
+        "docs/qualification/evidence/F816-signup-proof.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Transfer installation and exact edition/version for observed comparison"

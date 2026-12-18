@@ -825,7 +825,8 @@
         "docs/qualification/evidence/F812-template-groups.json",
         "docs/qualification/evidence/F813-sftp-login-names.json",
         "docs/qualification/evidence/F814-bulk-revoke.json",
-        "docs/qualification/evidence/F815-bulk-expiry.json"
+        "docs/qualification/evidence/F815-bulk-expiry.json",
+        "docs/qualification/evidence/F816-signup-proof.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -932,7 +933,8 @@
         "F812 (migration 154): account templates name an account group; every account made from one, singly or by import, joins it in the same transaction, and a retired group stops the template. Owed: several groups per template, native Linux/Windows browser runs.",
         "F813: SFTP login names are listed and set once by account managers over HTTPS, the CLI and the browser (J07 alias management). Owed: native Linux/Windows browser runs.",
         "F814: the Accounts tab revokes several accounts in one confirmed action, each bound to the revision the list showed, never the signed-in account. Owed: bulk permission and expiry changes, native Linux/Windows browser runs.",
-        "F815: the Accounts tab gives several accounts one expiry date (or none) in one action, each an ordinary update with its own policy at its listed revision. Owed: bulk permission changes, native Linux/Windows browser runs."
+        "F815: the Accounts tab gives several accounts one expiry date (or none) in one action, each an ordinary update with its own policy at its listed revision. Owed: bulk permission changes, native Linux/Windows browser runs.",
+        "F816: public guest sign-up requests carry a 16-bit proof of work bound to the form, a ten-minute window and the request itself, checked before any database work (registration_proof_invalid). Still owed from F795: email notice to the inviter, difficulty under load or a CAPTCHA, native Linux/Windows browser runs."
       ]
     },
     {

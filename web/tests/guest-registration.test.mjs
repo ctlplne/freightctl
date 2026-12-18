@@ -193,10 +193,29 @@ test("the browser checks details the way the server does before sending", async 
   await visitor.api.viewGuestRegistration(fragment);
   const got = await visitor.api.submitGuestRegistration(fragment, "key-1", ok);
   assert.equal(got.claim, claim);
-  assert.deepEqual(JSON.parse(visitor.calls[1].options.body), { secret, key: "key-1", ...ok });
+  // The request carries a proof of work for exactly this request.
+  const sent = JSON.parse(visitor.calls[1].options.body);
+  const { proof_window, proof_nonce, ...plain } = sent;
+  assert.deepEqual(plain, { secret, key: "key-1", ...ok });
+  assert.ok(Number.isSafeInteger(proof_window) && /^[0-9a-z]{1,32}$/.test(proof_nonce));
   assert.equal(visitor.calls[1].path, `/v1/shared/${tenant}/${partner}/registration-forms/${formID}/requests`);
   await assert.rejects(visitor.api.submitGuestRegistration(fragment, "key-2", { ...ok, email: "nope" }), /invalid_registration/);
   await visitor.api.guestRegistrationStatus({ tenant, partner, request: requestID, claim });
   assert.deepEqual(JSON.parse(visitor.calls[2].options.body), { claim });
   for (const call of visitor.calls) assert.ok(!call.path.includes(secret) && !call.path.includes(claim), "a secret appeared in a URL path");
+});
+
+test("the sign-up proof hashes exactly the server's bytes and meets its difficulty (internal/api TestSignupProofBindsTheFormWindowKeyAndContents)", async () => {
+  const c = await load("src/crypto.ts");
+  const { createHash } = await import("node:crypto");
+  const form = "3f2c8a10-5d4e-4b7a-9c1d-2e6f7a8b9c0d";
+  const message = c.signupProofMessage([form, "2970000", "dana-1", "Dana Süpplier", "dana@supplier.example", "Supplier Ltd", "Monthly invoices <for> Acme.\nThank you.", "z9"]);
+  assert.equal(createHash("sha256").update(message).digest("hex"), "5af22662d36a4f818c0cf3c584db6093dab7c21f048cf66a3606f207a263cda6");
+  const input = { name: "Dana", email: "dana@supplier.example", organization: "", message: "" };
+  const now = 1_782_000_000_000;
+  const proof = await c.signupProof(form, "dana-1", input, now);
+  assert.equal(proof.proof_window, Math.floor(now / 1000 / 600));
+  assert.match(proof.proof_nonce, /^[0-9a-z]{1,32}$/);
+  const digest = createHash("sha256").update(c.signupProofMessage([form, String(proof.proof_window), "dana-1", input.name, input.email, input.organization, input.message, proof.proof_nonce])).digest();
+  assert.ok(digest[0] === 0 && digest[1] === 0, "fewer than 16 leading zero bits");
 });

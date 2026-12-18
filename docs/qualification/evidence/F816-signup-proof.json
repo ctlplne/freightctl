@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F816",
+  "observed_at": "2026-12-18",
+  "base_candidate": "9ce8d66",
+  "qualification_claim": false,
+  "scope": "F795's owed anti-automation for public guest sign-up forms (H-TEMP, GOAL.md section 9 self-service registration): a proof of work bound to each request, checked before any database work.",
+  "first_failures": [
+    "A public sign-up form was protected only by its link secret, its request cap and the shared request slots; a script holding the link could send requests as fast as the slots allowed at no computing cost."
+  ],
+  "contract": "Each POST .../registration-forms/{form}/requests carries proof_window and proof_nonce. SHA-256 over netstrings of 'freightctl-signup-proof-v1', the form, the ten-minute window, the request's key, name, email, organization, message and the nonce must start with 16 zero bits. The window must be the server's current one or one either side, and the nonce 1 to 32 lowercase base-36 characters. The server checks it with one hash before decoding the link secret into a scope or touching the database, and refuses a missing, stale or borrowed proof with 400 registration_proof_invalid. No secret is involved: the proof is bound to its request, so it cannot be reused for another. The browser's submit computes the proof itself, yielding every 4,096 tries, and a retry with the same key and contents in the same window sends the same proof. The guest-registrations contract was regenerated.",
+  "focused_green": {
+    "environment": "Shared development Mac (go1.27.5 darwin/arm64), race detector on; real PostgreSQL 16; the real HTTPS API; stock curl; sandboxed Brave 159.0.8154.107; Node v26.0.0. No inference.",
+    "unit": "TestSignupProofBindsTheFormWindowKeyAndContents: the Go message digest equals a shared vector with non-ASCII text and markup characters. Leading zero bits are counted exactly. A solved proof passes now and one window later but not three windows later. Another name, message, key, nonce or form invalidates it. web/tests/guest-registration.test.mjs hashes the same vector, finds a 16-bit proof, and sends it with each request.",
+    "https": "TestGuestRegistrationOverHTTPSWithStockCurl: an unproven request and a request whose proof was made for different content are both refused with registration_proof_invalid before anything is stored. All earlier refusals, approvals, declines and the closed-form refusal still answer as before with proofs attached.",
+    "browser": "TestGuestRegistrationNativeBrowserPublishesAsksApprovesAndDeclines passes with the browser computing real proofs for both strangers' requests; the branding walk's sign-up page passes too.",
+    "red": "With the server not checking the proof, an unproven request was accepted (201) and the HTTPS test failed; restored.",
+    "affected": "381 frontend tests pass, typecheck is clean, the bundle verifies, and the route index is unchanged.",
+    "log": {
+      "sha256": "09cf0a5f0a653da06664530b949b1e4792bdd7b21410bb9d5af57fc6690aa527",
+      "bytes": 1755
+    }
+  },
+  "limits": "A fixed 16-bit difficulty: a deterrent that raises the cost of automated requests, not a barrier to a determined sender with many machines. Difficulty does not rise under load, and there is no CAPTCHA. Native Linux and Windows browser runs are owed."
+}

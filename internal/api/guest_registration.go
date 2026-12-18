@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/ctlplne/freightctl/internal/store"
 )
@@ -39,6 +40,10 @@ type registrationSubmitRequest struct {
 	Email        string `json:"email"`
 	Organization string `json:"organization"`
 	Message      string `json:"message"`
+	// ProofWindow and ProofNonce are the sign-up proof of work
+	// (signup_proof.go), checked before any database work.
+	ProofWindow int64  `json:"proof_window"`
+	ProofNonce  string `json:"proof_nonce"`
 }
 
 type registrationStatusRequest struct {
@@ -151,6 +156,10 @@ func (s *Server) submitGuestRegistration(w http.ResponseWriter, r *http.Request)
 	var in registrationSubmitRequest
 	if boundedControlInput(w, r, 8<<10, &in) != nil {
 		failure(w, store.ErrRegistrationInput)
+		return
+	}
+	if !validSignupProof(time.Now(), r.PathValue("form"), in) {
+		fail(w, 400, "registration_proof_invalid")
 		return
 	}
 	scope, err := s.Service.GuestRegistrationScope(r.Context(), r.PathValue("tenant"), r.PathValue("partner"), r.PathValue("form"), in.Secret)
