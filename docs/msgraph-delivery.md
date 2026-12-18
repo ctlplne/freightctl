@@ -127,7 +127,11 @@ and the item path, never the credential itself.
    size, QuickXorHash) and its full content from the drive's own host
    through the download URL Graph gives, accepted only on the pinned host.
    Success needs the exact size, the QuickXorHash freightctl computed from
-   custody, and the SHA-256 of every byte.
+   custody, and the SHA-256 of every byte. The receipt also records when
+   the Graph API host's certificate expires
+   (`receiver_certificate_not_after`), so Attention and the shipped alerts
+   can warn before it lapses ([receiver certificates](receiver-certificates.md)).
+   A reconciled success records none: it saw that certificate on no upload.
 
 QuickXorHash is Microsoft's file checksum. It is not cryptographic (anyone
 can make two files with one value), so freightctl uses it only to recognise

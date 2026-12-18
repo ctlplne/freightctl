@@ -221,6 +221,9 @@ type graphPeer struct {
 // has no arbitrary method, path, drive, delete or overwrite capability:
 // every write names this path with conflictBehavior=fail.
 type GraphDriveDeliveryClient struct {
+	// The Graph API host's certificate on the newest verified answer, for
+	// the delivery's receipt.
+	peerCertificateExpiry
 	ctx      context.Context
 	cancel   context.CancelFunc
 	graph    graphPeer
@@ -392,6 +395,9 @@ func (c *GraphDriveDeliveryClient) send(ctx context.Context, p graphPeer, method
 	}
 	request.Header.Set("Accept-Encoding", "identity")
 	response, err := p.client.Do(request)
+	if err == nil && p.client == c.graph.client {
+		c.observe(response.TLS)
+	}
 	if err != nil {
 		stop()
 		cancel()

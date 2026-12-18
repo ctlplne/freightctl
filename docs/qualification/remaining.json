@@ -1451,7 +1451,8 @@
         "docs/qualification/evidence/F832-object-store-receiver-certificate.json",
         "docs/qualification/evidence/F834-as3-receiver-certificate.json",
         "docs/qualification/evidence/F839-pinned-certificate-report.json",
-        "docs/qualification/evidence/F840-as2-pinned-certificates.json"
+        "docs/qualification/evidence/F840-as2-pinned-certificates.json",
+        "docs/qualification/evidence/F851-graph-receiver-certificate.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1731,7 +1732,8 @@
         "F832 (migration 163): S3, Azure Blob and Cloud Storage receipts record the pinned endpoint's TLS certificate expiry, and Attention's partner_certificate_expiry and its shipped alerts cover them. Owed: Microsoft Graph, AS1 and AS3, pinned partner signing and encryption certificates, and a diagnosis of TestDAVCalendarWaitsForDueReadyManifestThenCollects failing once under full-suite load ('bounded HTTPS request failed').",
         "F834 (migration 164): AS3 receipts read in the sending session record the partner's FTPS certificate expiry, and Attention covers AS3 destinations. Owed: Microsoft Graph, AS1, and pinned partner signing and encryption certificates.",
         "F839: freightctl certificate-report lists every certificate the caller's recent delivery definitions pin, with expiry and state, and its -metrics-file feeds the shipped pinned-certificate alerts. Owed: AS2 preparation certificates, and the stock Prometheus peer run on CI.",
-        "F840: certificate-report lists AS2's own signing and the partner's encryption certificate pins (recorded without a file) and reads them when the operator supplies the files with -certificate-file."
+        "F840: certificate-report lists AS2's own signing and the partner's encryption certificate pins (recorded without a file) and reads them when the operator supplies the files with -certificate-file.",
+        "F851 (migration 166): Microsoft Graph deliveries record the Graph API host's certificate expiry in their receipt (not on a reconciled one), and Attention warns about it; proven against the contract fake with stock OpenSSL. Owed: AS1, and a real Microsoft 365 tenant."
       ],
       "current_item": {
         "id": "F425",

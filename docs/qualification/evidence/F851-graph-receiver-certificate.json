@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F851",
+  "observed_at": "2026-12-19",
+  "base_candidate": "cd687fb",
+  "qualification_claim": false,
+  "scope": "J06 / R008, owed since F832: a OneDrive or SharePoint delivery records when the Graph API host's certificate expires, so Attention and the shipped alerts warn before uploads fail.",
+  "first_failures": [
+    "Microsoft Graph deliveries pin their services' CA but recorded nothing about when the Graph API host's certificate expires, unlike every other TLS delivery since F832."
+  ],
+  "contract": "The Graph delivery client remembers the leaf certificate expiry on its newest verified answer from the Graph API host (not the token or content hosts), safely across concurrent requests. A committed upload's receipt records it as receiver_certificate_not_after, a UTC time to the second. A receipt reconciled by reading the item back records none. Migration 166 lets the Graph receipt carry that one optional key, never on a reconciled receipt, and keeps every other rule of migration 145. Attention's partner_certificate_expiry section reads Graph destinations by their Graph API address. AS1 still records none: its receipt arrives later by mail.",
+  "focused_green": {
+    "environment": "Shared development Mac; the Graph contract fake behind real TLS (httptest's certificate as the pinned CA) on real PostgreSQL at schema 166; stock OpenSSL. No inference.",
+    "integration": "TestGraphDriveDeliveryContractReviewCommitLostAnswerAndOccupiedName's first 25 MiB upload records receiver_certificate_not_after equal to the end date stock OpenSSL reads from the pinned certificate (2084-01-29T16:00:00Z). The read-only reconciliation after a lost commit answer records none. Every earlier check of the journey still holds (93 requests across the three services). TestObjectStoreReceiptsMayRecordTheEndpointCertificateExpiry now covers the Graph validator: an exact receipt passes with or without the expiry; malformed, fractional, offset and numeric expiries, another field, a business acceptance, and an expiry on a reconciled receipt are refused.",
+    "unit": "Delivery, crypto and architecture unit tests.",
+    "affected": "Full store (172 s) and API (255 s) integration suites at schema 166; vet.",
+    "red": "Without the client's observation, the receipt carries no expiry and the journey fails (expected 2084-01-29T16:00:00Z). Restored.",
+    "log": {
+      "sha256": "90397b7a60246280fc9115c41e4af13082f642baf0a850de71907558a8394c25",
+      "bytes": 1517
+    }
+  },
+  "limits": "Proven against the Graph contract fake only; a real Microsoft 365 tenant is owner-provided. AS1 records no receiver certificate yet."
+}

@@ -11,10 +11,11 @@ import (
 )
 
 // TestObjectStoreReceiptsMayRecordTheEndpointCertificateExpiry proves
-// migration 163's validators: an otherwise exact S3, Azure Blob or Cloud
-// Storage receipt may carry receiver_certificate_not_after as a UTC time to
-// the second and nothing else in that field, and still validates without
-// it.
+// migration 163's and 166's validators: an otherwise exact S3, Azure Blob,
+// Cloud Storage or OneDrive/SharePoint receipt may carry
+// receiver_certificate_not_after as a UTC time to the second and nothing
+// else in that field, and still validates without it. A Graph receipt
+// reconciled by reading the item back may not carry it.
 func TestObjectStoreReceiptsMayRecordTheEndpointCertificateExpiry(t *testing.T) {
 	f := newBrowserFixture(t)
 	sum := strings.Repeat("d", 64)
@@ -36,6 +37,11 @@ func TestObjectStoreReceiptsMayRecordTheEndpointCertificateExpiry(t *testing.T) 
 			map[string]any{"code": "azure_blob_integrity_observed", "protocol": "azure-blob", "account": "acme", "container": "files", "blob": name, "etag": `"0x1"`,
 				"version_id": "", "size_bytes": 12, "sha256": sum, "blocks": 1, "commit_acknowledged": true, "readback_matched": true, "reconciled": false,
 				"business_acceptance": "unknown"}},
+		{"freightctl_graph_drive_receipt",
+			map[string]any{"filename": "invoices.csv", "source": source, "graph_drive": map[string]any{"folder": "invoices", "destination": map[string]any{"drive_id": "b!drive"}}},
+			map[string]any{"code": "msgraph_drive_integrity_observed", "protocol": "msgraph-drive", "drive_id": "b!drive", "item_path": name, "item_id": "01ITEM", "etag": `"{1},1"`,
+				"quickxor": strings.Repeat("A", 27) + "=", "size_bytes": 12, "sha256": sum, "chunks": 1, "commit_acknowledged": true, "readback_matched": true,
+				"reconciled": false, "business_acceptance": "unknown"}},
 		{"freightctl_gcs_receipt",
 			map[string]any{"filename": "invoices.csv", "source": source, "gcs": map[string]any{"prefix": "invoices", "destination": map[string]any{"bucket": "files"}}},
 			map[string]any{"code": "gcs_object_integrity_observed", "protocol": "gcs", "bucket": "files", "object": name, "generation": "1702900000000000",
@@ -73,6 +79,16 @@ func TestObjectStoreReceiptsMayRecordTheEndpointCertificateExpiry(t *testing.T) 
 		} {
 			if valid(extra) {
 				t.Errorf("%s admitted %s", c.function, what)
+			}
+		}
+		if c.function == "freightctl_graph_drive_receipt" {
+			reconciled := map[string]any{"reconciled": true, "commit_acknowledged": false}
+			if !valid(reconciled) {
+				t.Fatal("a reconciled Graph receipt without an expiry was refused")
+			}
+			reconciled["receiver_certificate_not_after"] = "2027-03-01T12:00:00Z"
+			if valid(reconciled) {
+				t.Error("a reconciled Graph receipt recorded a certificate it saw on no upload")
 			}
 		}
 	}

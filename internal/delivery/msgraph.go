@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -60,6 +61,9 @@ type graphOutcome struct {
 	ETag      string
 	QuickXor  string
 	Committed bool
+	// NotAfter is when the Graph API host's certificate the upload saw
+	// expires; zero for a receipt reconciled by reading the item back.
+	NotAfter time.Time
 }
 
 func graphDriveReceipt(d *store.Delivery, spec *Definition, o graphOutcome, reconciled bool) json.RawMessage {
@@ -67,6 +71,9 @@ func graphDriveReceipt(d *store.Delivery, spec *Definition, o graphOutcome, reco
 		"item_path": graphItemPath(d, spec), "item_id": o.ItemID, "etag": o.ETag, "quickxor": o.QuickXor, "size_bytes": spec.Source.Size, "sha256": spec.Source.SHA256,
 		"chunks": graphChunks(spec.Source.Size), "commit_acknowledged": o.Committed && !reconciled, "readback_matched": true, "reconciled": reconciled,
 		"business_acceptance": "unknown"}
+	if notAfter := receiverNotAfterText(o.NotAfter); notAfter != "" && !reconciled {
+		value["receiver_certificate_not_after"] = notAfter
+	}
 	result, _ := json.Marshal(value)
 	return result
 }
@@ -78,11 +85,16 @@ func historicalGraphOutcome(raw json.RawMessage) (graphOutcome, bool, error) {
 		QuickXor  *string `json:"quickxor"`
 		Committed *bool   `json:"commit_acknowledged"`
 		Reconcile *bool   `json:"reconciled"`
+		NotAfter  *string `json:"receiver_certificate_not_after"`
 	}
 	if json.Unmarshal(raw, &h) != nil || h.ItemID == nil || h.ETag == nil || h.QuickXor == nil || h.Committed == nil || h.Reconcile == nil {
 		return graphOutcome{}, false, store.ErrState
 	}
-	return graphOutcome{ItemID: *h.ItemID, ETag: *h.ETag, QuickXor: *h.QuickXor, Committed: *h.Committed}, *h.Reconcile, nil
+	notAfter, ok := historicalReceiverNotAfter(h.NotAfter)
+	if !ok {
+		return graphOutcome{}, false, store.ErrState
+	}
+	return graphOutcome{ItemID: *h.ItemID, ETag: *h.ETag, QuickXor: *h.QuickXor, Committed: *h.Committed, NotAfter: notAfter}, *h.Reconcile, nil
 }
 
 func graphDriveClient(ctx context.Context, d *store.Delivery, spec *Definition, source *os.File, check func() error) (*secure.GraphDriveDeliveryClient, error) {
@@ -159,7 +171,7 @@ func (s *Service) workGraphDrive(ctx context.Context, scope store.Scope, d *stor
 	if err != nil || read.ID != committed.ID {
 		return ambiguous("graph_readback_uncertain")
 	}
-	return s.transition(ctx, scope, id, owner, fence, "succeeded", graphDriveReceipt(d, spec, graphOutcome{ItemID: read.ID, ETag: read.ETag, QuickXor: read.QuickXor, Committed: true}, false))
+	return s.transition(ctx, scope, id, owner, fence, "succeeded", graphDriveReceipt(d, spec, graphOutcome{ItemID: read.ID, ETag: read.ETag, QuickXor: read.QuickXor, Committed: true, NotAfter: client.PeerCertificateNotAfter()}, false))
 }
 
 // observeGraphDrive performs only GETs of the exact item and its content.

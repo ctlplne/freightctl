@@ -346,6 +346,11 @@ func TestGraphDriveDeliveryContractReviewCommitLostAnswerAndOccupiedName(t *test
 	if r["item_path"] != name1 || r["chunks"] != float64(3) || r["commit_acknowledged"] != true || r["reconciled"] != false || r["quickxor"] != secure.QuickXorBase64(q) || r["business_acceptance"] != "unknown" {
 		t.Fatalf("receipt: %s", worked.Observation)
 	}
+	// The receipt records when the Graph API host's certificate expires,
+	// exactly as stock OpenSSL reads it from the pinned certificate.
+	if want := certificateNotAfter(t, fx.destination().CAFile); r["receiver_certificate_not_after"] != want {
+		t.Fatalf("receipt certificate expiry %v, OpenSSL reads %s", r["receiver_certificate_not_after"], want)
+	}
 	if data, ok := stored(name1); !ok || !bytes.Equal(data, first) {
 		t.Fatal("the drive holds different bytes")
 	}
@@ -383,6 +388,9 @@ func TestGraphDriveDeliveryContractReviewCommitLostAnswerAndOccupiedName(t *test
 	}
 	if r = receiptOf(reconciled); r["reconciled"] != true || r["commit_acknowledged"] != false {
 		t.Fatalf("reconciliation invented an acknowledgement: %s", reconciled.Observation)
+	}
+	if _, ok := r["receiver_certificate_not_after"]; ok {
+		t.Fatalf("a read-only reconciliation recorded a certificate it saw on no upload: %s", reconciled.Observation)
 	}
 	g.mu.Lock()
 	if len(g.sessions) != sessions {
