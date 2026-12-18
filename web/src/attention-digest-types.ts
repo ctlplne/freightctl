@@ -1,4 +1,5 @@
 import { ApiError, object } from "./types";
+import { attentionKinds, type AttentionKind } from "./attention-types";
 
 // An attention digest (docs/attention-digests.md): the account's own
 // Attention list mailed on a cadence, as counts only. Listed and revoked
@@ -18,6 +19,8 @@ export interface AttentionDigest {
   mail_sha256: string;
   horizon_seconds: number;
   every_seconds: number;
+  // The only sections it mails, in the list's order; absent means all.
+  sections?: AttentionKind[];
   next_due_at: string;
   state: "active" | "revoked";
   recent_runs: DigestRun[];
@@ -29,10 +32,18 @@ const bad = (): never => {
 const uuid = (v: unknown) => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 const time = (v: unknown) => typeof v === "string" && v.length <= 64 && Number.isFinite(Date.parse(v));
 const int = (v: unknown, lo: number, hi: number) => typeof v === "number" && Number.isSafeInteger(v) && v >= lo && v <= hi;
-function exact(v: unknown, keys: string[]): Record<string, unknown> {
+function exact(v: unknown, keys: string[], optional: string[] = []): Record<string, unknown> {
   const o = object(v);
-  if (Object.keys(o).sort().join() !== [...keys].sort().join()) bad();
+  const present = Object.keys(o).filter((k) => !optional.includes(k));
+  if (present.sort().join() !== [...keys].sort().join() || Object.keys(o).some((k) => !keys.includes(k) && !optional.includes(k))) bad();
   return o;
+}
+
+// A digest's chosen sections: known kinds, each once, at most all of them.
+function sections(v: unknown): AttentionKind[] {
+  if (!Array.isArray(v) || v.length < 1 || v.length > attentionKinds.length || new Set(v).size !== v.length || v.some((k) => !(attentionKinds as readonly unknown[]).includes(k)))
+    bad();
+  return v as AttentionKind[];
 }
 
 function asRun(v: unknown): DigestRun {
@@ -53,7 +64,8 @@ export function asAttentionDigestList(value: unknown): AttentionDigest[] {
   const o = exact(value, ["digests"]);
   if (!Array.isArray(o.digests) || o.digests.length > 64) bad();
   return (o.digests as unknown[]).map((v) => {
-    const d = exact(v, ["digest_id", "to", "mail_sha256", "horizon_seconds", "every_seconds", "next_due_at", "state", "recent_runs"]);
+    const d = exact(v, ["digest_id", "to", "mail_sha256", "horizon_seconds", "every_seconds", "next_due_at", "state", "recent_runs"], ["sections"]);
+    if ("sections" in d) d.sections = sections(d.sections);
     if (
       !uuid(d.digest_id) || typeof d.to !== "string" || d.to.length > 254 || !/^[0-9a-f]{64}$/.test(String(d.mail_sha256)) ||
       !int(d.horizon_seconds, 3600, 90 * 86400) || !int(d.every_seconds, 3600, 7 * 86400) || !time(d.next_due_at) ||

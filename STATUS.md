@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F838](docs/qualification/evidence/F838-digest-sections.json)
+lets an attention digest mail only the sections it names.
+
 [F837](docs/qualification/evidence/F837-signed-support-bundle.json)
 signs support bundles so their receiver can verify them with a trusted key.
 

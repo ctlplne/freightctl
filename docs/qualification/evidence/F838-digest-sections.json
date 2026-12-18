@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F838",
+  "observed_at": "2026-12-19",
+  "base_candidate": "d99c89b",
+  "qualification_claim": false,
+  "scope": "R006's owed per-section choice for attention digests (F825/F826): a digest may name the Attention sections it counts and mails.",
+  "first_failures": [
+    "A digest always counted and mailed every section its account could read, so someone who only cared about expiring certificates or held files got every other count too.",
+    "The first browser walk, after a digest was stopped, found the cell's text was 'stopped' followed by the sections line, so the exact match failed. A stopped digest mails nothing, so the sections line now shows only for active digests, with each line in its own element.",
+    "The first database test's crafted INSERT left PostgreSQL unable to infer a parameter type (42P08). That was a fault in the test SQL, fixed with explicit casts."
+  ],
+  "contract": "Migration 165 adds attention_digests.sections text[]. NULL means every readable section. Otherwise it holds 1 to 10 known Attention section kinds, each once, enforced by an immutable check function. The creation guard binds the choice into the AttentionDigestCreated payload, and the definition-immutability check covers it. CreateAttentionDigest refuses unknown or repeated kinds and keeps the choice in the Attention list's order. A replay with the same set in another order answers the same digest, and the same ID with another choice is a conflict. The digest list (HTTPS contract regenerated) and the claimed job carry the sections. The worker keeps only the chosen sections before counting, so a window where only other sections hold anything has nothing to report. The message begins 'This digest counts only: ...' with the sections' titles. The browser's Mailed to you table shows 'Only: <titles>' or 'Every section you can read'.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL 16 in fresh per-test databases; a sandboxed Brave 159.0.8154.107 driven by Node v26 for the browser walk. No inference.",
+    "store": "TestAttentionDigestNamesTheSectionsItMails refuses unknown, repeated and too many sections. It stores a choice in list order and answers a reordered replay with the same digest, while another choice under the same ID is a conflict. A digest without a choice lists none, and listing and worker jobs carry the sections. As the owner, the database refuses changing a digest's sections (23514), a creation event that leaves the choice out (23514), and unknown sections (23514).",
+    "notify": "TestDigestNamingSectionsCountsOnlyThose: chosen sections are kept in order, the original is untouched, only chosen items are counted, an empty choice-only window has nothing to report, and the message names the chosen sections without the others.",
+    "browser": "TestAttentionDigestNativeBrowserListsAndStops: one digest shows 'Every section you can read', another 'Only: Files held by intake checks; Partner certificates expiring'. The axe check finds no violations, and Stop still revokes exactly the first.",
+    "affected": "Full store (293 s), API (378 s), CLI (309 s) and notify suites pass on schema 165; the dev database is at 165. 388 frontend tests pass, the bundle verifies, and the in-memory Attention rendering proof passes.",
+    "red": "Without the guard binding the choice to the event, the correct creation is refused. Without the worker filtering, every section is kept. Both fail the tests and are restored.",
+    "log": {
+      "sha256": "fbef7f7b8d09d74bc47c2182a7968ff4aa2669931ac306046c866fb9d26328a0",
+      "bytes": 1206
+    }
+  },
+  "limits": "The choice is fixed at creation; changing it means stopping the digest and making another. Creating digests stays a CLI action because it names the relay. Native Linux CI is owed."
+}

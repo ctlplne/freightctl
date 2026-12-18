@@ -106,6 +106,15 @@
                     "array"
                   ]
                 },
+                "sections": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
                 "state": {
                   "type": "string"
                 },

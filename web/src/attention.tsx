@@ -122,7 +122,7 @@ export function Attention({ api, session, refresh, onError }: { api: Api; sessio
           })}
         </>
       )}
-      <AttentionDigests api={api} refresh={refresh} />
+      <AttentionDigests api={api} refresh={refresh} sectionTitle={(kind) => titles[kind][0]} />
     </section>
   );
 }

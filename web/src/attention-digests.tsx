@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Api } from "./api";
 import { asAttentionDigestList, cadenceWords, durationWords, runWords, type AttentionDigest } from "./attention-digest-types";
+import type { AttentionKind } from "./attention-types";
 import { object } from "./types";
 
 // The account's own attention digests: where its list is mailed, how often,
 // and what the latest runs came to, with a way to stop one. Making a digest
 // names the operator's relay, so it is done with attention-digest-create.
-export function AttentionDigests({ api, refresh }: { api: Api; refresh: number }) {
+export function AttentionDigests({ api, refresh, sectionTitle }: { api: Api; refresh: number; sectionTitle: (kind: AttentionKind) => string }) {
   const [digests, setDigests] = useState<AttentionDigest[] | null>(null),
     [confirming, setConfirming] = useState(""),
     [notice, setNotice] = useState(""),
@@ -55,7 +56,15 @@ export function AttentionDigests({ api, refresh }: { api: Api; refresh: number }
               <tr key={d.digest_id}>
                 <td>{d.to}</td>
                 <td>
-                  {d.state === "revoked" ? "stopped" : `${cadenceWords(d.every_seconds)}, looking ${durationWords(d.horizon_seconds)} ahead; next ${d.next_due_at.slice(0, 16).replace("T", " ")} UTC`}
+                  {d.state === "revoked" ? (
+                    "stopped"
+                  ) : (
+                    <>
+                      <span>{`${cadenceWords(d.every_seconds)}, looking ${durationWords(d.horizon_seconds)} ahead; next ${d.next_due_at.slice(0, 16).replace("T", " ")} UTC`}</span>
+                      <br />
+                      <span>{d.sections ? `Only: ${d.sections.map(sectionTitle).join("; ")}` : "Every section you can read"}</span>
+                    </>
+                  )}
                 </td>
                 <td>{d.recent_runs[0] ? runWords(d.recent_runs[0]) : "not run yet"}</td>
                 <td>

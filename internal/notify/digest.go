@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"mime"
 	"mime/quotedprintable"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/ctlplne/freightctl/internal/store"
@@ -35,6 +37,22 @@ var digestTitles = map[string]string{
 	"partner_certificate_expiry":  "Partner certificates expiring",
 	"guest_registration_requests": "Sign-up requests waiting for you",
 	"accounts_stopping":           "Accounts stopping unless used",
+}
+
+// chosenSections keeps only the sections a digest names, in the list's
+// order; a digest that names none keeps every section.
+func chosenSections(a *store.Attention, kinds []string) *store.Attention {
+	if len(kinds) == 0 {
+		return a
+	}
+	kept := *a
+	kept.Sections = nil
+	for _, s := range a.Sections {
+		if slices.Contains(kinds, s.Kind) {
+			kept.Sections = append(kept.Sections, s)
+		}
+	}
+	return &kept
 }
 
 // digestLines counts the readable sections' items. A truncated section
@@ -72,6 +90,17 @@ func digestMessage(m *store.NotificationMail, j *store.AttentionDigestJob, a *st
 	var body bytes.Buffer
 	qp := quotedprintable.NewWriter(&body)
 	fmt.Fprintf(qp, "Your freightctl Attention list, as your account sees it at %s, looking %s ahead:\r\n\r\n", a.ObservedAt.UTC().Format(time.RFC3339), time.Duration(a.Horizon)*time.Second)
+	if len(j.Sections) > 0 {
+		titles := make([]string, 0, len(j.Sections))
+		for _, kind := range j.Sections {
+			if title, ok := digestTitles[kind]; ok {
+				titles = append(titles, title)
+			} else {
+				titles = append(titles, kind)
+			}
+		}
+		fmt.Fprintf(qp, "This digest counts only: %s.\r\n\r\n", strings.Join(titles, "; "))
+	}
 	for _, l := range lines {
 		fmt.Fprintf(qp, "%s\r\n", l)
 	}
@@ -147,6 +176,9 @@ func (w *DigestWorker) Once(ctx context.Context) (*DigestResult, error) {
 		}
 		o := store.AttentionDigestOutcome{}
 		a, err := w.DB.Attention(ctx, w.Scope, time.Duration(j.HorizonSeconds)*time.Second)
+		if err == nil {
+			a = chosenSections(a, j.Sections)
+		}
 		if err != nil {
 			o = w.retry(j, "attention_unavailable")
 		} else if _, total, _ := digestLines(a); total == 0 {

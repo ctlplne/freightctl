@@ -36,3 +36,12 @@ test("attention digests are decoded exactly and their runs put in words (interna
   assert.equal(d.runWords({ ...run, state: "failed", last_status: 550, items: null }), "not delivered: the relay answered 550");
   assert.match(d.runWords({ ...run, state: "superseded", attempts: 0, last_status: null, items: null }), /^skipped/);
 });
+
+test("a digest's chosen sections are known kinds, each once, and absent means every section (internal/store TestAttentionDigestNamesTheSectionsItMails)", () => {
+  const digest = { digest_id: id(1), to: "ops@partner.example", mail_sha256: "a".repeat(64), horizon_seconds: 86400, every_seconds: 14400, next_due_at: "2026-12-19T02:00:00Z", state: "active", recent_runs: [] };
+  assert.equal(d.asAttentionDigestList({ digests: [digest] })[0].sections, undefined);
+  const chosen = d.asAttentionDigestList({ digests: [{ ...digest, sections: ["held_files", "partner_certificate_expiry"] }] })[0];
+  assert.deepEqual(chosen.sections, ["held_files", "partner_certificate_expiry"]);
+  for (const bad of [[], ["no_such_section"], ["held_files", "held_files"], "held_files", [1], null])
+    assert.throws(() => d.asAttentionDigestList({ digests: [{ ...digest, sections: bad }] }), /invalid_server_response/, JSON.stringify(bad));
+});

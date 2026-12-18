@@ -77,6 +77,13 @@ func TestAttentionDigestNativeBrowserListsAndStops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A second digest names the only sections it mails; the row says so.
+	certs := *mail
+	certs.To = "certs@partner.example"
+	if _, err = service.DB.CreateAttentionDigest(ctx, manager, store.AttentionDigestInput{ID: secure.NewID(), Mail: &certs, HorizonSeconds: 604800, EverySeconds: 86400,
+		Sections: []string{"partner_certificate_expiry", "held_files"}}); err != nil {
+		t.Fatal(err)
+	}
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
 		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "result": result})
@@ -98,12 +105,13 @@ func TestAttentionDigestNativeBrowserListsAndStops(t *testing.T) {
 		Browser  string `json:"browser"`
 		Node     string `json:"node"`
 		Listed   bool   `json:"listed"`
+		Sections bool   `json:"sections"`
 		Stopped  bool   `json:"stopped"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Stopped || observed.Axe != 1 || observed.External != 0 {
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Sections || !observed.Stopped || observed.Axe != 1 || observed.External != 0 {
 		t.Fatalf("native digest proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	tx, err := service.DB.Begin(ctx, manager)

@@ -21,7 +21,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, listed: false, stopped: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, listed: false, sections: false, stopped: false, accessibility: 0, external_requests: 0 };
 
 let browser;
 try {
@@ -61,7 +61,13 @@ try {
   const row = table.locator("tr", { hasText: "ops@partner.example" });
   await row.waitFor();
   await row.getByText("every 4 hours, looking 1 day ahead", { exact: false }).waitFor();
+  await row.getByText("Every section you can read", { exact: false }).waitFor();
   await row.getByText("not run yet").waitFor();
+  // A digest that names its sections lists them by their Attention titles,
+  // in the list's order.
+  const chosen = table.locator("tr", { hasText: "certs@partner.example" });
+  await chosen.getByText("Only: Files held by intake checks; Partner certificates expiring", { exact: false }).waitFor();
+  summary.sections = true;
   await page.evaluate(axe.source);
   const a = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => v.id));
   assert.deepEqual(a, [], "attention digests accessibility");

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -37,6 +38,36 @@ type AttentionDigestInput struct {
 	Mail           *NotificationMail `json:"mail"`
 	HorizonSeconds int               `json:"horizon_seconds"`
 	EverySeconds   int               `json:"every_seconds"`
+	// Sections, when given, are the only Attention sections the digest
+	// counts and mails; none means every section the account can read.
+	Sections []string `json:"sections,omitempty"`
+}
+
+// AttentionSectionKinds are the Attention list's sections in the order it
+// lists them; a digest's chosen sections are kept in this order.
+var AttentionSectionKinds = []string{"credential_expiry", "report_schedule_overdue", "report_windows_missed", "delivery_attention", "held_files",
+	"collection_missing", "arrival_missing", "partner_certificate_expiry", "guest_registration_requests", "accounts_stopping"}
+
+// digestSections checks a digest's chosen sections (known, not repeated)
+// and puts them in the Attention list's order; none stays none.
+func digestSections(chosen []string) ([]string, bool) {
+	if len(chosen) == 0 {
+		return nil, true
+	}
+	seen := map[string]bool{}
+	for _, kind := range chosen {
+		if seen[kind] || !slices.Contains(AttentionSectionKinds, kind) {
+			return nil, false
+		}
+		seen[kind] = true
+	}
+	ordered := make([]string, 0, len(chosen))
+	for _, kind := range AttentionSectionKinds {
+		if seen[kind] {
+			ordered = append(ordered, kind)
+		}
+	}
+	return ordered, true
 }
 
 type AttentionDigestRun struct {
@@ -51,14 +82,16 @@ type AttentionDigestRun struct {
 
 // AttentionDigest is one digest as its owner sees it, with its latest runs.
 type AttentionDigest struct {
-	ID             string               `json:"digest_id"`
-	To             string               `json:"to"`
-	MailSHA256     string               `json:"mail_sha256"`
-	HorizonSeconds int                  `json:"horizon_seconds"`
-	EverySeconds   int                  `json:"every_seconds"`
-	NextDueAt      time.Time            `json:"next_due_at"`
-	State          string               `json:"state"`
-	Runs           []AttentionDigestRun `json:"recent_runs"`
+	ID             string `json:"digest_id"`
+	To             string `json:"to"`
+	MailSHA256     string `json:"mail_sha256"`
+	HorizonSeconds int    `json:"horizon_seconds"`
+	EverySeconds   int    `json:"every_seconds"`
+	// Sections are the only sections it mails; empty means all it can read.
+	Sections  []string             `json:"sections,omitempty"`
+	NextDueAt time.Time            `json:"next_due_at"`
+	State     string               `json:"state"`
+	Runs      []AttentionDigestRun `json:"recent_runs"`
 }
 
 // AttentionDigestJob is one claimed run: its window, the relay to send
@@ -72,7 +105,9 @@ type AttentionDigestJob struct {
 	Fence          int64
 	Mail           *NotificationMail
 	HorizonSeconds int
-	Superseded     bool
+	// Sections, when any, are the only Attention sections this run counts.
+	Sections   []string
+	Superseded bool
 }
 
 // AttentionDigestOutcome is what one claim of a run ended in: sent (the
@@ -91,7 +126,8 @@ type AttentionDigestOutcome struct {
 // so only an administrator or a connections manager may. Repeating the
 // same request answers the digest again.
 func (s *Store) CreateAttentionDigest(ctx context.Context, scope Scope, in AttentionDigestInput) (*AttentionDigest, error) {
-	if !ValidID(in.ID) || !ValidNotificationMail(in.Mail) || in.HorizonSeconds < MinDigestHorizon || in.HorizonSeconds > MaxDigestHorizon ||
+	sections, ok := digestSections(in.Sections)
+	if !ok || !ValidID(in.ID) || !ValidNotificationMail(in.Mail) || in.HorizonSeconds < MinDigestHorizon || in.HorizonSeconds > MaxDigestHorizon ||
 		in.EverySeconds < MinDigestEvery || in.EverySeconds > MaxDigestEvery {
 		return nil, ErrDigestInput
 	}
@@ -112,9 +148,10 @@ func (s *Store) CreateAttentionDigest(ctx context.Context, scope Scope, in Atten
 	}
 	var owner, sha string
 	var horizon, every int
-	err = t.Tx.QueryRow(ctx, `SELECT owner_actor_id::text,mail_sha256,horizon_seconds,every_seconds FROM attention_digests WHERE digest_id=$1`, in.ID).Scan(&owner, &sha, &horizon, &every)
+	var stored []string
+	err = t.Tx.QueryRow(ctx, `SELECT owner_actor_id::text,mail_sha256,horizon_seconds,every_seconds,sections FROM attention_digests WHERE digest_id=$1`, in.ID).Scan(&owner, &sha, &horizon, &every, &stored)
 	if err == nil {
-		if owner != t.Actor || sha != digest || horizon != in.HorizonSeconds || every != in.EverySeconds {
+		if owner != t.Actor || sha != digest || horizon != in.HorizonSeconds || every != in.EverySeconds || !slices.Equal(stored, sections) {
 			return nil, ErrConflict
 		}
 		d, err := t.attentionDigest(ctx, in.ID)
@@ -126,12 +163,16 @@ func (s *Store) CreateAttentionDigest(ctx context.Context, scope Scope, in Atten
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
-	event, err := t.Append(ctx, "AttentionDigestCreated", in.ID, map[string]any{"digest_id": in.ID, "horizon_seconds": in.HorizonSeconds, "every_seconds": in.EverySeconds, "mail_sha256": digest})
+	payload := map[string]any{"digest_id": in.ID, "horizon_seconds": in.HorizonSeconds, "every_seconds": in.EverySeconds, "mail_sha256": digest}
+	if sections != nil {
+		payload["sections"] = sections
+	}
+	event, err := t.Append(ctx, "AttentionDigestCreated", in.ID, payload)
 	if err != nil {
 		return nil, err
 	}
-	if _, err = t.Tx.Exec(ctx, `INSERT INTO attention_digests(tenant_id,partner_id,digest_id,owner_actor_id,mail,mail_sha256,horizon_seconds,every_seconds,next_due_at,state,created_event_id)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,clock_timestamp(),'active',$9)`, t.Scope.Tenant, t.Scope.Partner, in.ID, t.Actor, mail, digest, in.HorizonSeconds, in.EverySeconds, event); err != nil {
+	if _, err = t.Tx.Exec(ctx, `INSERT INTO attention_digests(tenant_id,partner_id,digest_id,owner_actor_id,mail,mail_sha256,horizon_seconds,every_seconds,next_due_at,state,created_event_id,sections)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,clock_timestamp(),'active',$9,$10)`, t.Scope.Tenant, t.Scope.Partner, in.ID, t.Actor, mail, digest, in.HorizonSeconds, in.EverySeconds, event, sections); err != nil {
 		return nil, constraintError(err)
 	}
 	d, err := t.attentionDigest(ctx, in.ID)
@@ -143,8 +184,8 @@ func (s *Store) CreateAttentionDigest(ctx context.Context, scope Scope, in Atten
 
 func (t *Transaction) attentionDigest(ctx context.Context, id string) (*AttentionDigest, error) {
 	d := &AttentionDigest{Runs: []AttentionDigestRun{}}
-	err := t.Tx.QueryRow(ctx, `SELECT digest_id::text,mail->>'to',mail_sha256,horizon_seconds,every_seconds,next_due_at,state FROM attention_digests WHERE digest_id=$1 AND owner_actor_id=$2`, id, t.Actor).
-		Scan(&d.ID, &d.To, &d.MailSHA256, &d.HorizonSeconds, &d.EverySeconds, &d.NextDueAt, &d.State)
+	err := t.Tx.QueryRow(ctx, `SELECT digest_id::text,mail->>'to',mail_sha256,horizon_seconds,every_seconds,sections,next_due_at,state FROM attention_digests WHERE digest_id=$1 AND owner_actor_id=$2`, id, t.Actor).
+		Scan(&d.ID, &d.To, &d.MailSHA256, &d.HorizonSeconds, &d.EverySeconds, &d.Sections, &d.NextDueAt, &d.State)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -298,12 +339,12 @@ func (s *Store) ClaimAttentionDigest(ctx context.Context, scope Scope, lease tim
 	defer t.Tx.Rollback(ctx)
 	j := &AttentionDigestJob{}
 	var mail []byte
-	err = t.Tx.QueryRow(ctx, `SELECT r.run_id::text,r.digest_id::text,r.window_at,r.attempts,r.fence,d.mail,d.horizon_seconds,
+	err = t.Tx.QueryRow(ctx, `SELECT r.run_id::text,r.digest_id::text,r.window_at,r.attempts,r.fence,d.mail,d.horizon_seconds,d.sections,
 		d.state<>'active' OR EXISTS(SELECT 1 FROM attention_digest_runs n WHERE n.digest_id=r.digest_id AND n.window_at>r.window_at)
 		FROM attention_digest_runs r JOIN attention_digests d USING(tenant_id,partner_id,digest_id)
 		WHERE d.owner_actor_id=$1 AND r.state='queued' AND r.next_attempt_at<=clock_timestamp() AND (r.lease_until IS NULL OR r.lease_until<=clock_timestamp())
 		ORDER BY r.next_attempt_at,r.window_at LIMIT 1 FOR UPDATE OF r SKIP LOCKED`, t.Actor).
-		Scan(&j.RunID, &j.DigestID, &j.WindowAt, &j.Attempts, &j.Fence, &mail, &j.HorizonSeconds, &j.Superseded)
+		Scan(&j.RunID, &j.DigestID, &j.WindowAt, &j.Attempts, &j.Fence, &mail, &j.HorizonSeconds, &j.Sections, &j.Superseded)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

@@ -31,6 +31,11 @@ counts only: never names, labels, paths or file contents.
 
 - Only sections your own account may read are counted, as on the Attention
   tab, and empty sections are left out.
+- A digest may name the only sections it counts, for example just expiring
+  partner certificates and held files. The message then begins "This digest
+  counts only: ..." and leaves every other section out, and a window in which
+  only other sections hold anything has nothing to report. A digest that
+  names none counts every section its account can read.
 - A section holding more than the 20 items Attention lists says "or more".
 - The Message-ID is the run, the same on every attempt, so a mailbox can
   spot a repeat after a lost reply.
@@ -88,8 +93,18 @@ freightctl attention-digest-list   --tenant "$tenant" --partner "$partner" --tok
 freightctl attention-digest-revoke --tenant "$tenant" --partner "$partner" --token-file manager.token --digest-id "$id"
 ```
 
+Add `"sections": ["partner_certificate_expiry", "held_files"]` to mail
+only those sections. Names are the Attention section kinds
+(`credential_expiry`, `report_schedule_overdue`, `report_windows_missed`,
+`delivery_attention`, `held_files`, `collection_missing`, `arrival_missing`,
+`partner_certificate_expiry`, `guest_registration_requests`,
+`accounts_stopping`), each once. They are kept in the list's order, and the
+database refuses any other choice. A digest's sections are part of its
+definition and never change; stop it and make another to choose again.
+
 Repeating a create with the same `digest_id` and definition answers the
-same digest. The same ID with another definition is refused.
+same digest (the same sections in another order count as the same). The
+same ID with another definition is refused.
 
 ## See and stop yours
 
@@ -97,7 +112,7 @@ Anyone can see and stop their own digests:
 
 - **Browser:** the **Attention** tab's **Mailed to you** section lists
   each digest (recipient, how often, how far ahead it looks, the next
-  window and what the latest run came to). **Stop**, after a confirmation,
+  window, which sections it mails and what the latest run came to). **Stop**, after a confirmation,
   revokes it.
 - **HTTPS:** `GET …/attention-digests` lists the caller's own digests with
   their five latest runs. `POST …/attention-digests/{digest}/revoke`, with
@@ -158,5 +173,4 @@ Not yet done:
 
 - creating digests from the browser or over HTTPS: the CLI configures the
   relay, as an operator action (seeing and stopping them works in both);
-- per-section choices, such as only sign-up requests;
 - runs on native Linux, owed by CI.
