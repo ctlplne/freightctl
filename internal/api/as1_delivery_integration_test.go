@@ -447,6 +447,21 @@ func TestAS1DeliveryIndependentApprovalLostReplyAndSignedReceiptReconcile(t *tes
 	if err != nil || worked.State != "ambiguous" || code(worked) != "as1_receipt_pending" || worked.Attempts != 1 {
 		t.Fatalf("send: %+v %v", worked, err)
 	}
+	// The handoff keeps when the partner mail server's certificate expires,
+	// as stock openssl reads it, until the receipt can record it.
+	enddate, err := exec.CommandContext(ctx, "openssl", "x509", "-in", path("mx.pem"), "-noout", "-enddate").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mxExpiry, err := time.Parse("Jan _2 15:04:05 2006 MST", strings.TrimSpace(strings.TrimPrefix(string(enddate), "notAfter=")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mxNotAfter := mxExpiry.UTC().Format(time.RFC3339)
+	var pending map[string]any
+	if json.Unmarshal(worked.Observation, &pending) != nil || pending["receiver_certificate_not_after"] != mxNotAfter {
+		t.Fatalf("the handoff did not keep the mail server's certificate expiry %s: %s", mxNotAfter, worked.Observation)
+	}
 	got := peer.messages(t)
 	if len(got) != 1 || !bytes.Contains(got[0], []byte("Message-ID: "+id(d1))) || !bytes.Contains(got[0], []byte("Disposition-Notification-To: <edi@files.example.net>")) {
 		t.Fatalf("partner server holds %d messages", len(got))
@@ -477,10 +492,28 @@ func TestAS1DeliveryIndependentApprovalLostReplyAndSignedReceiptReconcile(t *tes
 	var receipt map[string]any
 	json.Unmarshal(done.Observation, &receipt)
 	mdn, _ := receipt["mdn"].(map[string]any)
-	if receipt["code"] != "as1_signed_mdn_observed" || receipt["message_id"] != id(d1) || receipt["sha256"] != secure.Digest(first) ||
+	if receipt["code"] != "as1_signed_mdn_observed" || receipt["message_id"] != id(d1) || receipt["sha256"] != secure.Digest(first) || receipt["receiver_certificate_not_after"] != mxNotAfter ||
 		mdn["content_mic_sha256"] != secure.Digest(entity) || mdn["disposition"] != "processed" || mdn["business_acceptance"] != "unknown" ||
 		mdn["signer_certificate_sha256"] != secure.Digest(read("partner-receipt.der")) {
 		t.Fatalf("receipt: %s", done.Observation)
+	}
+
+	// Attention lists the partner's mail server, whose certificate expires
+	// within two days, from this receipt.
+	attention, err := consumer.DB.Attention(ctx, scope, 48*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := false
+	for _, section := range attention.Sections {
+		for _, item := range section.Items {
+			if section.Kind == "partner_certificate_expiry" && item.Label == peer.address && item.Detail == "expires_soon" && item.At.Equal(mxExpiry) {
+				listed = true
+			}
+		}
+	}
+	if !listed {
+		t.Fatalf("Attention does not list the AS1 partner's certificate expiry: %+v", attention.Sections)
 	}
 
 	// 2. The partner's 250 is lost after its server stored the message. The

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F894",
+  "observed_at": "2026-12-19",
+  "base_candidate": "9238190",
+  "qualification_claim": false,
+  "scope": "R008 (F851 owed AS1) and journey 6 (an expired certificate): AS1 deliveries record when the partner mail server's certificate expires, so Attention and the shipped alerts warn before handoffs fail.",
+  "first_failures": [
+    "AS1 deliveries recorded no receiver certificate expiry: the receipt arrives later by mail, and the certificate seen at the handoff was not kept until then."
+  ],
+  "contract": "The AS1 handoff keeps receiver_certificate_not_after (the presented certificate's end, UTC to the second) on the waiting delivery (as1_receipt_pending); the signed receipt that completes it records the same field (migration 175 lets freightctl_as1_receipt accept it, every other rule of 094 unchanged); the canonical receipt re-derives it exactly; Attention's partner_certificate_expiry lists AS1 destinations by address.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; stock nginx terminating TLS 1.3 in front of stock Python smtpd; stock OpenSSL as the partner's AS1 system; stock curl returning the receipt. No inference.",
+    "journey": "TestAS1DeliveryIndependentApprovalLostReplyAndSignedReceiptReconcile (as1peer): after the handoff the waiting delivery holds the mail server certificate's end date exactly as stock openssl x509 -enddate reads it; the partner's signed receipt completes the delivery with the same date; Attention lists the partner's mail server address as expires_soon for a two-day horizon. Unit tests: the canonical receipt keeps the date and refuses a non-UTC one; the pending observation reads back only a UTC time to the second.",
+    "affected": "delivery, mailsend, store and architecture unit tests; store (216 s), CLI (289 s) and API (547 s; 1514 answers, 396 operation/status pairs, 179 operations, 537 replays over 74 operations, no contract, UTC or replay issues) integration suites.",
+    "red": "Without migration 175's allowance the database refuses the receipt and the delivery never completes; without carrying the date the receipt lacks it; without AS1 in Attention the partner is not listed. Restored.",
+    "log": {
+      "sha256": "c9342582d2f40ed3d5708cfdf487d91db7eac5a204a93359b84d642677dc83c7",
+      "bytes": 7358
+    }
+  },
+  "limits": "The date is the certificate seen at the handoff; a receipt for a delivery handed off before migration 175 records none. Native Linux CI and a real Microsoft 365 tenant (R008) remain owed."
+}

@@ -135,9 +135,23 @@ func TestAS1ReceiptCanonicalizationRefusesInventedFields(t *testing.T) {
 	mdn := as2.VerifiedMDN{Profile: as2.DispositionProfile, Disposition: "processed", MessageIDSHA256: secure.Digest([]byte(as1MessageID(d, spec))),
 		ContentMIC: stored.SignedEntitySHA256, ContentMICStatus: "matched", SignerSHA256: stored.ReceiptSignerCertificateSHA256,
 		ReportSHA256: strings.Repeat("2", 64), SignatureSHA256: strings.Repeat("3", 64), ReceiverDurability: "unknown", BusinessAcceptance: "unknown"}
-	d.Observation = as1Receipt(d, spec, mdn, strings.Repeat("4", 64))
+	d.Observation = as1Receipt(d, spec, mdn, strings.Repeat("4", 64), "")
 	if _, err := canonicalAS1Receipt(d, spec); err != nil {
 		t.Fatal("honest receipt refused", err)
+	}
+	// The handoff's certificate expiry (migration 175) is kept exactly, as
+	// the pending delivery held it; only a UTC time to the second.
+	withExpiry := *d
+	withExpiry.Observation = as1Receipt(d, spec, mdn, strings.Repeat("4", 64), "2026-12-20T11:00:00Z")
+	if got, err := canonicalAS1Receipt(&withExpiry, spec); err != nil || !strings.Contains(string(got), `"receiver_certificate_not_after":"2026-12-20T11:00:00Z"`) {
+		t.Fatal("a receipt with the handoff's certificate expiry", string(got), err)
+	}
+	pending := &store.Delivery{State: "ambiguous", Observation: as1Pending(time.Date(2026, 12, 20, 11, 0, 0, 0, time.FixedZone("IST", 19800)))}
+	if got := as1HandoffNotAfter(pending); got != "2026-12-20T05:30:00Z" {
+		t.Fatal("the pending delivery's expiry", got)
+	}
+	if got := as1HandoffNotAfter(&store.Delivery{State: "ambiguous", Observation: as1Pending(time.Time{})}); got != "" {
+		t.Fatal("an unknown expiry", got)
 	}
 	for name, change := range map[string]func(map[string]any){
 		"business accepted": func(o map[string]any) { o["mdn"].(map[string]any)["business_acceptance"] = "accepted" },
@@ -148,6 +162,7 @@ func TestAS1ReceiptCanonicalizationRefusesInventedFields(t *testing.T) {
 		"failed":        func(o map[string]any) { o["mdn"].(map[string]any)["disposition"] = "failed" },
 		"extra field":   func(o map[string]any) { o["consumer_processing"] = "done" },
 		"other message": func(o map[string]any) { o["message_id"] = "<x@files.example.net>" },
+		"local time":    func(o map[string]any) { o["receiver_certificate_not_after"] = "2026-12-20T11:00:00+05:30" },
 	} {
 		var o map[string]any
 		json.Unmarshal(d.Observation, &o)

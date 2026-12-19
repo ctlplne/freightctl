@@ -289,9 +289,37 @@ func (s *Service) workAS1(ctx context.Context, scope store.Scope, d *store.Deliv
 		return ambiguous("as1_message_reply_unconfirmed")
 	}
 	// The partner's server queued the message. Delivery is complete only when
-	// the partner's signed receipt arrives and is reconciled.
-	return ambiguous("as1_receipt_pending")
+	// the partner's signed receipt arrives and is reconciled. The expiry of
+	// the certificate that server presented is kept until then, for the
+	// receipt to record.
+	return s.transition(ctx, scope, id, owner, fence, "ambiguous", as1Pending(conn.PeerCertificateNotAfter()))
 }
+
+// as1Pending is the waiting delivery's observation: the receipt is pending,
+// and, when known, when the partner mail server's certificate expires.
+func as1Pending(notAfter time.Time) json.RawMessage {
+	o := map[string]string{"code": "as1_receipt_pending"}
+	if text := receiverNotAfterText(notAfter); text != "" {
+		o["receiver_certificate_not_after"] = text
+	}
+	b, _ := json.Marshal(o)
+	return b
+}
+
+// as1HandoffNotAfter reads that expiry back from a waiting delivery, or ""
+// when it is absent or not a UTC time to the second.
+func as1HandoffNotAfter(d *store.Delivery) string {
+	var o struct {
+		Code     string `json:"code"`
+		NotAfter string `json:"receiver_certificate_not_after"`
+	}
+	if d.State != "ambiguous" || json.Unmarshal(d.Observation, &o) != nil || o.Code != "as1_receipt_pending" || !as1NotAfter.MatchString(o.NotAfter) {
+		return ""
+	}
+	return o.NotAfter
+}
+
+var as1NotAfter = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$`)
 
 type as1ReceiptObservation struct {
 	Code               string          `json:"code"`
@@ -302,11 +330,15 @@ type as1ReceiptObservation struct {
 	SignedEntitySHA256 string          `json:"signed_entity_sha256"`
 	MDN                as2.VerifiedMDN `json:"mdn"`
 	MDNCaptureSHA256   string          `json:"mdn_capture_sha256"`
+	// ReceiverNotAfter is when the certificate the partner's mail server
+	// presented at the handoff expires (migration 175).
+	ReceiverNotAfter string `json:"receiver_certificate_not_after,omitempty"`
 }
 
-func as1Receipt(d *store.Delivery, spec *Definition, mdn as2.VerifiedMDN, capture string) json.RawMessage {
+func as1Receipt(d *store.Delivery, spec *Definition, mdn as2.VerifiedMDN, capture, notAfter string) json.RawMessage {
 	result, _ := json.Marshal(as1ReceiptObservation{Code: "as1_signed_mdn_observed", Protocol: "as1-smtps", MessageID: as1MessageID(d, spec),
-		SizeBytes: spec.Source.Size, SHA256: spec.Source.SHA256, SignedEntitySHA256: spec.AS1.SignedEntitySHA256, MDN: mdn, MDNCaptureSHA256: capture})
+		SizeBytes: spec.Source.Size, SHA256: spec.Source.SHA256, SignedEntitySHA256: spec.AS1.SignedEntitySHA256, MDN: mdn, MDNCaptureSHA256: capture,
+		ReceiverNotAfter: notAfter})
 	return result
 }
 
@@ -324,7 +356,10 @@ func canonicalAS1Receipt(d *store.Delivery, spec *Definition) (json.RawMessage, 
 		m.ReceiverDurability != "unknown" || m.BusinessAcceptance != "unknown" {
 		return nil, store.ErrState
 	}
-	canonical := as1Receipt(d, spec, m, o.MDNCaptureSHA256)
+	if o.ReceiverNotAfter != "" && !as1NotAfter.MatchString(o.ReceiverNotAfter) {
+		return nil, store.ErrState
+	}
+	canonical := as1Receipt(d, spec, m, o.MDNCaptureSHA256, o.ReceiverNotAfter)
 	var actual, expected any
 	if json.Unmarshal(d.Observation, &actual) != nil || json.Unmarshal(canonical, &expected) != nil || !reflect.DeepEqual(actual, expected) {
 		return nil, store.ErrState
@@ -365,7 +400,7 @@ func (s *Service) observeAS1(ctx context.Context, scope store.Scope, d *store.De
 	if mdn.Disposition != "processed" || mdn.ContentMICStatus != "matched" || mdn.ErrorCode != "" {
 		return nil, as2.ErrMDN
 	}
-	return as1Receipt(d, spec, mdn, f.SHA256), nil
+	return as1Receipt(d, spec, mdn, f.SHA256, as1HandoffNotAfter(d)), nil
 }
 
 // as1EntityDigest reads the accepted bytes once to fix the signed entity's

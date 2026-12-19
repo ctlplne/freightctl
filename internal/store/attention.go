@@ -182,11 +182,11 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 		  SELECT DISTINCT ON (address) delivery_id,address,not_after FROM (
 		   SELECT d.delivery_id,coalesce(d.definition->'ftps'->'destination'->>'address',d.definition->'dav'->'destination'->>'address',d.definition->'as2'->'target'->>'address',d.definition->'as4'->'destination'->>'address',d.definition->'jetstream'->'destination'->>'address',d.definition->'oftp2'->'destination'->>'address',d.definition->'pesit'->'destination'->>'address',
 		     d.definition->'s3'->'destination'->>'address',d.definition->'azure_blob'->'destination'->>'address',d.definition->'gcs'->'destination'->>'address',
-		     d.definition->'as3'->'destination'->>'address',d.definition->'graph_drive'->'destination'->>'address') AS address,
+		     d.definition->'as3'->'destination'->>'address',d.definition->'graph_drive'->'destination'->>'address',d.definition->'as1'->'destination'->>'address') AS address,
 		    (d.observation->>'receiver_certificate_not_after')::timestamptz AS not_after,e.happened_at
 		   FROM delivery_intents d JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(d.tenant_id,d.partner_id,d.changed_event_id)
 		   WHERE d.actor_id=$1 AND d.state='succeeded' AND (d.definition ? 'ftps' OR d.definition ? 'dav' OR d.definition ? 'as2' OR d.definition ? 'as4' OR d.definition ? 'jetstream' OR d.definition ? 'oftp2' OR d.definition ? 'pesit'
-		    OR d.definition ? 's3' OR d.definition ? 'azure_blob' OR d.definition ? 'gcs' OR d.definition ? 'as3' OR d.definition ? 'graph_drive')
+		    OR d.definition ? 's3' OR d.definition ? 'azure_blob' OR d.definition ? 'gcs' OR d.definition ? 'as3' OR d.definition ? 'graph_drive' OR d.definition ? 'as1')
 		    AND d.observation->>'receiver_certificate_not_after' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$') r
 		  ORDER BY address,happened_at DESC,delivery_id)
 		 SELECT delivery_id::text,address,not_after,CASE WHEN not_after<=$2::timestamptz THEN 'expired' ELSE 'expires_soon' END

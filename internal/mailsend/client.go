@@ -185,6 +185,12 @@ func Dial(ctx context.Context, d Destination) (*Conn, error) {
 }
 
 // ehlo sends EHLO and returns the extension lines the server offered.
+// PeerCertificateNotAfter is when the certificate the server presented on
+// this verified TLS session stops being valid.
+func (c *Conn) PeerCertificateNotAfter() time.Time {
+	return secure.PeerCertificateNotAfter(c.raw)
+}
+
 func (c *Conn) ehlo(ctx context.Context, hello string) ([]string, error) {
 	c.deadline(ctx, commandTimeout)
 	if err := c.text.PrintfLine("EHLO %s", hello); err != nil {

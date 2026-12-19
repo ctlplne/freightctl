@@ -27,7 +27,7 @@ reviewed destination version.
 
 ## Warning before a certificate expires
 
-- **Partners over FTPS, AS3, WebDAV, AS2, AS4, OFTP2, PeSIT, JetStream,
+- **Partners over FTPS, AS1, AS3, WebDAV, AS2, AS4, OFTP2, PeSIT, JetStream,
   object stores and OneDrive/SharePoint.** Each successful FTPS, WebDAV,
   PeSIT, JetStream, S3, Azure Blob, Cloud Storage or Microsoft Graph upload
   (the Graph API host's certificate), each AS3 delivery whose signed receipt is
@@ -40,9 +40,9 @@ reviewed destination version.
   showed the certificate. Neither does an AS4 message the partner pulls, a
   delivery that reconciliation settled by reading the receiver's copy rather
   than sending again, or an OFTP2 EERP read from a response kept from an
-  earlier session. AS1 deliveries record none yet: the partner's receipt
-  arrives later by mail, so the mail server's certificate seen at the
-  handoff would have to be kept until then. The
+  earlier session. An AS1 delivery keeps the expiry of the certificate the
+  partner's mail server presented at the handoff while it waits, and its
+  signed receipt, which arrives later by mail, records it (migration 175). The
   Attention list's `partner_certificate_expiry` section shows, for each
   receiver address, the certificate from your newest successful delivery that
   expires inside the horizon or already has. The shipped Prometheus rules
@@ -145,6 +145,11 @@ from the partner's side reaches the record.
   same cases at the protocol level, and that neither a non-SSH listener nor
   the pinned key is reported as a changed key. `scripts/qualify-deliveries.py` expects the same code
   against its stock OpenSSH daemon.
+- **AS1.** In `TestAS1DeliveryIndependentApprovalLostReplyAndSignedReceiptReconcile`
+  (tags `integration as1peer`), the waiting delivery and then the partner's
+  signed receipt carry the end date of the stock mail server's certificate,
+  exactly as stock `openssl x509 -enddate` reads it, and Attention lists the
+  partner's mail server for a two-day horizon.
 - **The expiry warning.** `TestGovernedFTPSWarnsBeforeTheReceiverCertificateExpires`
   delivers to a receiver whose certificate expires in three days. The receipt
   records the exact expiry, and Attention lists that receiver for a seven-day
