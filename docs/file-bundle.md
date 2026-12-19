@@ -549,6 +549,19 @@ Accounts need an account manager, and connections need the right to
 register them. Workflows and schedules become that account's own
 drafts.
 
+A restore is only finished when the restored work actually runs. The
+encrypted-delivery proof (`TestEstateRestoreRebindsEncryptionKeys`) goes
+end to end with a stock OpenSSH server standing in for the partner. That
+server trusts only the destination's new client key, never the source's.
+The restore binds that key and the server's host key, rebinds the
+workflow to the restored connection and the restored OpenPGP key, and is
+then approved with `workflow-approve`. `workflow-run` and `workflow-work`
+then send a file. The server receives one file, named
+`<delivery ID>-settlement.pgp` like every SFTP delivery, in one session
+logged with the destination key's fingerprint. The partner's stock GnuPG
+opens it to the exact bytes with its integrity check (`GOODMDC`) intact.
+Before the approval the same run is refused.
+
 ## Preserve evidence of an artifact exchange
 
 Get the exchange ID and request hash from the ordinary authorized

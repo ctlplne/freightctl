@@ -1,4 +1,4 @@
-//go:build integration
+//go:build integration && (linux || darwin)
 
 package main
 
@@ -6,9 +6,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/ctlplne/freightctl/internal/checks"
@@ -27,6 +32,11 @@ import (
 // bindings file. The restored key holds the same public packets, and a
 // second run replays everything. The source's intake policy was revoked, so
 // the estate carries none: a restore never revives a stopped policy.
+//
+// Then the restore has to work, not just look right: approved in the
+// destination, the restored workflow sends a file to a stock OpenSSH
+// receiver that authorizes only the destination's own key (the source's is
+// refused), and the partner's stock GnuPG opens it to the same bytes.
 func TestEstateRestoreRebindsEncryptionKeys(t *testing.T) {
 	ctx := context.Background()
 	adminRef, runtimeRef, pgpDir := os.Getenv("FREIGHTCTL_TEST_ADMIN_FILE"), os.Getenv("FREIGHTCTL_TEST_RUNTIME_FILE"), os.Getenv("FREIGHTCTL_TEST_PGP_DIR")
@@ -87,14 +97,18 @@ func TestEstateRestoreRebindsEncryptionKeys(t *testing.T) {
 	if err != nil || json.Unmarshal(registered.Resource, &sourceKey) != nil {
 		t.Fatal("source key", err)
 	}
-	host, hostPub, client, clientPub := filepath.Join(dir, "host"), filepath.Join(dir, "host.pub"), filepath.Join(dir, "client"), filepath.Join(dir, "client.pub")
-	for _, pair := range [][2]string{{host, hostPub}, {client, clientPub}} {
+	// The partner's stock SFTP server knows only the destination's new
+	// client key: the source's own key is never authorized there.
+	client, clientPub := filepath.Join(dir, "client"), filepath.Join(dir, "client.pub")
+	newClient, newClientPub := filepath.Join(dir, "destination-client"), filepath.Join(dir, "destination-client.pub")
+	for _, pair := range [][2]string{{client, clientPub}, {newClient, newClientPub}} {
 		if err = secure.GenerateSSHHostIdentity(pair[0], pair[1]); err != nil {
 			t.Fatal(err)
 		}
 	}
-	connected, err := flows.RegisterConnection(ctx, source, "estate-source-connection", workflow.ConnectionRequest{Address: "127.0.0.1:9", User: "receiver", Directory: "/inbox",
-		HostPublicFile: hostPub, KeyFile: client, KeyPublicFile: clientPub})
+	receiver := startStockSFTPReceiver(t, ctx, newClientPub)
+	connected, err := flows.RegisterConnection(ctx, source, "estate-source-connection", workflow.ConnectionRequest{Address: receiver.address, User: receiver.user,
+		Directory: receiver.inbox, HostPublicFile: receiver.hostPublic, KeyFile: client, KeyPublicFile: clientPub})
 	var connection workflow.ConnectionView
 	if err != nil || json.Unmarshal(connected.Resource, &connection) != nil {
 		t.Fatal("source connection", err)
@@ -151,10 +165,6 @@ func TestEstateRestoreRebindsEncryptionKeys(t *testing.T) {
 	if json.Unmarshal(empty.Bytes(), &emptyReceipt) != nil || emptyReceipt.Members != 1 || emptyReceipt.Kinds["account"] != 1 {
 		t.Fatalf("empty estate %s", empty.Bytes())
 	}
-	newClient, newClientPub := filepath.Join(dir, "destination-client"), filepath.Join(dir, "destination-client.pub")
-	if err = secure.GenerateSSHHostIdentity(newClient, newClientPub); err != nil {
-		t.Fatal(err)
-	}
 	value := func(v any) json.RawMessage {
 		b, _ := json.Marshal(v)
 		return b
@@ -168,7 +178,7 @@ func TestEstateRestoreRebindsEncryptionKeys(t *testing.T) {
 			bindings.Members[m.Name] = map[string]json.RawMessage{"expected_version": value(0)}
 		case "connection":
 			connectionName = m.Name
-			bindings.Members[m.Name] = map[string]json.RawMessage{"host_public_file": value(hostPub), "key_file": value(newClient), "key_public_file": value(newClientPub)}
+			bindings.Members[m.Name] = map[string]json.RawMessage{"host_public_file": value(receiver.hostPublic), "key_file": value(newClient), "key_public_file": value(newClientPub)}
 		case "workflow":
 			workflowName = m.Name
 		}
@@ -221,5 +231,83 @@ func TestEstateRestoreRebindsEncryptionKeys(t *testing.T) {
 			t.Fatalf("%s was not replayed: %+v", name, again[name])
 		}
 	}
-	t.Logf("estate restore rebound an encrypted SFTP workflow to the restored connection and OpenPGP key %s with no references; second run replayed %d members", restoredKey.Fingerprint, len(again))
+
+	// The restored workflow delivers: approved in the destination, run on
+	// a file there, it encrypts to the restored key and sends through the
+	// restored connection with the destination's own key.
+	disk, err = custody.Open(storage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer disk.Close()
+	cust := &custody.Service{DB: db, Disk: disk, MaxFile: 1 << 20, MaxStored: 16 << 20}
+	payload := []byte("account\nA-100\nA-200\n")
+	file, _, err := cust.Accept(ctx, destination, "estate-delivery-file", int64(len(payload)), secure.Digest(payload), bytes.NewReader(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cli := func(name string, extra ...string) ([]byte, error) {
+		t.Helper()
+		out, err := os.OpenFile(filepath.Join(t.TempDir(), "result.json"), os.O_CREATE|os.O_RDWR, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		previous := os.Stdout
+		os.Stdout = out
+		defer func() { os.Stdout = previous; out.Close() }()
+		err = run(append([]string{name, "-dsn-file", runtimeRef, "-token-file", destinationToken, "-tenant", destination.Tenant, "-partner", destination.Partner,
+			"-storage", storage, "-max-file-bytes", "1048576"}, extra...))
+		if _, e := out.Seek(0, 0); e != nil {
+			t.Fatal(e)
+		}
+		raw, e := io.ReadAll(io.LimitReader(out, (32<<10)+1))
+		if e != nil || len(raw) > 32<<10 {
+			t.Fatal("CLI result unbounded")
+		}
+		return raw, err
+	}
+	ref := *flow.Destination
+	runRequest := filepath.Join(dir, "run.json")
+	if data, _ = json.Marshal(workflow.RunRequest{Workflow: ref, FileID: file.ID}); os.WriteFile(runRequest, data, 0o600) != nil {
+		t.Fatal("run request")
+	}
+	if _, err = cli("workflow-run", "-request-file", runRequest, "-idempotency-key", "estate-delivery-unapproved"); !errors.Is(err, store.ErrState) {
+		t.Fatal("a restored workflow ran before the destination approved it", err)
+	}
+	if _, err = cli("workflow-approve", "-workflow-id", ref.ID, "-version", strconv.Itoa(ref.Version), "-definition-hash", ref.Hash, "-expected-revision", "1",
+		"-idempotency-key", "estate-delivery-approve"); err != nil {
+		t.Fatal("destination approval", err)
+	}
+	raw, err = cli("workflow-run", "-request-file", runRequest, "-idempotency-key", "estate-delivery-run")
+	var started workflow.Result
+	var runRecord store.WorkflowRun
+	if err != nil || json.Unmarshal(raw, &started) != nil || json.Unmarshal(started.Resource, &runRecord) != nil {
+		t.Fatalf("run the restored workflow: %v %s", err, raw)
+	}
+	raw, err = cli("workflow-work", "-run-id", runRecord.ID, "-idempotency-key", "estate-delivery-work")
+	var work workflow.WorkResult
+	if err != nil || json.Unmarshal(raw, &work) != nil || work.Status == nil || work.Dispatch.DeliveryID == "" {
+		t.Fatalf("work the restored workflow: %v %s", err, raw)
+	}
+	// The receiver holds exactly one file, named by the delivery as every
+	// SFTP delivery is (<delivery>-<filename>), so retries never collide.
+	entries, err := os.ReadDir(receiver.inbox)
+	if err != nil || len(entries) != 1 || entries[0].Name() != work.Dispatch.DeliveryID+"-settlement.pgp" {
+		t.Fatalf("the stock receiver's inbox: %v %v; run %s/%s", entries, err, work.Status.ObservedState, work.Status.ObservedReason)
+	}
+	cipher, err := os.ReadFile(filepath.Join(receiver.inbox, entries[0].Name()))
+	if err != nil || bytes.Contains(cipher, payload) {
+		t.Fatalf("the stock receiver holds no encrypted settlement (%v); run %s/%s", err, work.Status.ObservedState, work.Status.ObservedReason)
+	}
+	plain, status := stockGnuPGDecrypt(t, pgpDir, "recipient", cipher)
+	if !bytes.Equal(plain, payload) || !strings.Contains(status, "DECRYPTION_OKAY") || !strings.Contains(status, "GOODMDC") {
+		t.Fatal("the partner's GnuPG did not open the exact bytes with an intact integrity check", status)
+	}
+	accepted, destinationKey := receiver.acceptedKeys(t), fingerprint(t, ctx, newClientPub)
+	if len(accepted) == 0 || slices.ContainsFunc(accepted, func(k string) bool { return k != destinationKey }) {
+		t.Fatal("the receiver accepted a key other than the destination's", accepted, destinationKey)
+	}
+	t.Logf("estate restore rebound an encrypted SFTP workflow to the restored connection and OpenPGP key %s with no references; second run replayed %d members; "+
+		"approved in the destination, it delivered %d encrypted bytes to stock OpenSSH with the destination's own key (%d session(s)), and stock GnuPG opened them to the exact %d bytes (run %s/%s)",
+		restoredKey.Fingerprint, len(again), len(cipher), len(accepted), len(payload), work.Status.ObservedState, work.Status.ObservedReason)
 }

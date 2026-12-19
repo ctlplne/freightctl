@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F858](docs/qualification/evidence/F858-estate-restore-delivery.json)
+proves a restored estate delivers: encrypted, to a stock SFTP server, with the new deployment's own key.
+
 [F857](docs/qualification/evidence/F857-stop-notice-outcomes.json)
 shows managers what became of each stop notice.
 

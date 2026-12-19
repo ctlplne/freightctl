@@ -492,7 +492,8 @@
         "docs/qualification/evidence/F844-estate-restore.json",
         "docs/qualification/evidence/F845-estate-restore-connections.json",
         "docs/qualification/evidence/F847-estate-policies.json",
-        "docs/qualification/evidence/F848-estate-openpgp-keys.json"
+        "docs/qualification/evidence/F848-estate-openpgp-keys.json",
+        "docs/qualification/evidence/F858-estate-restore-delivery.json"
       ],
       "failures": [],
       "limits": [
@@ -503,7 +504,8 @@
         "F844 adds estate-restore, the restore exercise for an estate archive: bound accounts, connections, rebound workflow drafts and, after destination approval, schedule drafts, made in dependency order through the ordinary commands with replay-safe keys and nothing approved. Wrong bindings or a changed archive are refused before anything is made. Files, partner mappings and policies still move separately, and connection restore has no real-peer journey yet.",
         "F845: estate-restore registered an SFTP and a local-folder connection with destination credentials, pointed both restored workflows at them with no references, and the approved restored collector captured a file from the destination folder; no live SFTP delivery ran after restore.",
         "F847: the estate carries the current intake policy and active output policies, restored with the same rules when the destination binds the intake version it replaces and the output producer; output-policy rebinding of a workflow is unit-proven only.",
-        "F848: OpenPGP public keys are in the estate; a restored encrypted SFTP workflow is drafted with the restored connection and key with no references (no encrypted delivery after restore yet). D193: only an active intake policy is carried, and an empty workspace exports."
+        "F848: OpenPGP public keys are in the estate; a restored encrypted SFTP workflow is drafted with the restored connection and key with no references (no encrypted delivery after restore yet). D193: only an active intake policy is carried, and an empty workspace exports.",
+        "F858: the restore now has to work. The restored encrypted SFTP workflow, approved in the destination, delivered to a stock OpenSSH receiver that trusts only the destination's new client key, and stock GnuPG opened it to the exact bytes (GOODMDC). Owed: file bytes in the estate, an end-to-end processing restore with an active output policy."
       ]
     }
   ]

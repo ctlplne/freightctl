@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F858",
+  "observed_at": "2026-12-19",
+  "base_candidate": "e95a609",
+  "qualification_claim": false,
+  "scope": "J12 (export and recover with ordinary tools): a restored estate has to work. The restored encrypted SFTP workflow delivers to a stock receiver with the destination's own key, and the partner's stock GnuPG opens the delivery.",
+  "first_failures": [
+    "Through F848 the estate journeys stopped at the restored draft. No restored workflow had been approved and run, no live SFTP delivery and no encrypted delivery had followed a restore, and the restored SFTP connection pointed at a closed port."
+  ],
+  "contract": "The source workflow encrypts to the partner's OpenPGP key (from the independent GnuPG fixture) and delivers through an SFTP connection to a task-owned stock OpenSSH sshd. The source registered that connection with its own client key. The receiver's authorized_keys holds only the destination's new client key. estate-export, then estate-restore with bindings for the receiver's host key and the destination's client key, rebinds the workflow to the restored connection and key. The restored workflow is refused by workflow-run until workflow-approve approves it in the destination. workflow-work then encrypts and sends a file accepted into the destination's custody.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL (fresh per-test tenants); the CLI's own entry point for workflow-run, workflow-approve and workflow-work; stock OpenSSH 10.5p1 sshd on loopback as the current unprivileged account (StrictModes on, internal-sftp only, VERBOSE log); the native macOS GnuPG backend of the independent fixture. No inference.",
+    "journey": "TestEstateRestoreRebindsEncryptionKeys: the restore's existing checks still hold, and a second run replays 4 members. Before the destination's approval the run is refused (ErrState). After approval the run succeeds (all integrity receipts observed). The receiver's inbox holds exactly one file, <delivery ID>-settlement.pgp, 167 bytes that do not contain the plain text. sshd logged one accepted session, by the destination key's SHA-256 fingerprint as ssh-keygen prints it. The fixture's GnuPG recipient opened it to the exact 20 bytes with DECRYPTION_OKAY and GOODMDC.",
+    "affected": "Full CLI integration suite (246 s) with the GnuPG fixture; vet for every build tag set the package uses and for Linux. A Windows vet of the integration tag stops at an existing SIGSTOP use in agent_jobs_integration_test.go; CI builds no integration tests for Windows, so that is not a regression.",
+    "red": "With the bindings pointing at the source's own client key, the receiver accepts no session, nothing arrives, the run stays in delivery_in_progress, and the test fails at the inbox check. Restored.",
+    "log": {
+      "sha256": "eef1c1790d75f67d3241e030e1715714c2d9208eeb2f18d1f9a0be7af77e10cf",
+      "bytes": 960
+    }
+  },
+  "limits": "One host, loopback receiver, macOS GnuPG backend; the docker GnuPG backend and Linux sshd run in CI. File bytes are still not part of the estate. A processing restore with an active output policy has not yet been run end to end after restore."
+}
