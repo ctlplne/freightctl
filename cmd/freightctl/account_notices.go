@@ -60,6 +60,8 @@ func runAccountNoticeSettings(command string, args []string, stdout, stderr io.W
 	request := f.String("request-file", "", "settings JSON (account-notice-settings-set): lead_days and mail (on) or both null (off), and expected_revision")
 	poll := f.Duration("poll", time.Minute, "account-notice-worker: wait between passes (1s to 1h)")
 	once := f.Bool("once", false, "account-notice-worker: queue due notices, work them, then exit")
+	after := f.String("after", "", "account-stop-notices: the last notice of the previous page (its next)")
+	limit := f.Int("limit", 25, "account-stop-notices: how many notices, newest first (1 to 100)")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -106,6 +108,12 @@ func runAccountNoticeSettings(command string, args []string, stdout, stderr io.W
 			return store.ErrNoticeInput
 		}
 		out, err := db.SetAccountNoticeSettings(ctx, scope, in)
+		if err != nil {
+			return err
+		}
+		return print(out)
+	case "account-stop-notices":
+		out, err := db.AccountStopNotices(ctx, scope, *after, *limit)
 		if err != nil {
 			return err
 		}

@@ -122,4 +122,13 @@ func TestAccountNoticeCLISetsAndReads(t *testing.T) {
 	if _, err = run(readerToken, "account-notice-worker", "-once"); !errors.Is(err, store.ErrForbidden) {
 		t.Fatal("a reader ran the notice worker", err)
 	}
+	if out, err := run(adminToken, "account-stop-notices", "-limit", "10"); err != nil || strings.TrimSpace(out) != "{\n  \"notices\": []\n}" {
+		t.Fatal("no notices yet", err, out)
+	}
+	if _, err = run(adminToken, "account-stop-notices", "-limit", "0"); !errors.Is(err, store.ErrNoticeInput) {
+		t.Fatal("a zero-length page", err)
+	}
+	if _, err = run(readerToken, "account-stop-notices"); !errors.Is(err, store.ErrForbidden) {
+		t.Fatal("a reader read the notices", err)
+	}
 }

@@ -103,6 +103,18 @@ func TestAccountNoticeAddressOverHTTPS(t *testing.T) {
 		t.Fatal("turn off", string(raw))
 	}
 
+	// What became of each notice: account managers only, a page at a time.
+	notices := prefix + "/account-stop-notices"
+	if _, raw := browserRequest(t, server, "GET", notices, cookie, nil, "", 200); string(raw) != `{"notices":[]}`+"\n" && string(raw) != `{"notices":[]}` {
+		t.Fatal("no notices yet", string(raw))
+	}
+	browserRequest(t, server, "GET", notices, nil, asBob, "", 403)
+	for _, bad := range []string{"?limit=0", "?limit=101", "?limit=x", "?after=" + secure.NewID(), "?after=x"} {
+		if _, raw := browserRequest(t, server, "GET", notices+bad, cookie, nil, "", 400); !strings.Contains(string(raw), "invalid_account_notice") {
+			t.Fatal("a bad notice page", bad, string(raw))
+		}
+	}
+
 	var cleared store.AccountNoticeResult
 	if _, raw := browserRequest(t, server, "POST", path, cookie, write, `{"address":"","expected_revision":2}`, 200); json.Unmarshal(raw, &cleared) != nil ||
 		cleared.Notice.Revision != 3 || cleared.Notice.Address != "" {

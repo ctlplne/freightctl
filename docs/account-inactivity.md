@@ -178,6 +178,29 @@ account was used since it was queued, whose address changed, or that can
 no longer sign in is `superseded` and not mailed. Account managers are
 never stopped, so they get no notice.
 
+### See what became of each notice
+
+Like a post office's receipts for registered letters, account managers can
+read every notice, newest first: whose it was, the stop date, and what
+happened. **Sent** means the relay accepted it (250). **Not delivered**
+means the relay refused it, so check that account's address, or never
+answered in eight tries, so check the relay with your operator. **Trying
+again at …** names the next attempt. **Not sent** means it was no longer
+needed: the account was used, its address changed, or it can no longer
+sign in. **Waiting to be mailed** is the worker's next pass. The errors are
+closed codes (`relay_refused`, `relay_unanswered`), never the relay's own
+words, and the list never shows the address.
+
+```sh
+freightctl account-stop-notices --tenant "$tenant" --partner "$partner" --token-file manager.token --limit 25
+freightctl account-stop-notices --tenant "$tenant" --partner "$partner" --token-file manager.token --after "$next"
+```
+
+In the browser it is the **Recent stop notices** table under **Mail stop
+notices**, ten at a time, with **Show older notices**. Over HTTPS it is
+`GET …/account-stop-notices?limit=25&after=…`, whose `next` names the last
+notice on the page when older ones follow.
+
 Migration 168 keeps the settings and the notices under forced row
 security, visible only to account managers. The database itself
 recomputes the account's stop date and current address before it queues
@@ -193,7 +216,7 @@ and its exact event. Events carry the address's SHA-256, never the address.
 | `invalid_account_command` | 400 | a malformed account ID or a non-empty reactivation body |
 | `permission_denied` | 403 | only account managers read or change the rule, reactivate, or reach another account's notice address |
 | `not_found` | 404 | no such account in this partner |
-| `invalid_account_notice` | 400 | a malformed notice address or account ID, clearing an address never set, or notice settings with days outside 1 to 30 or a relay with a fixed recipient |
+| `invalid_account_notice` | 400 | a malformed notice address or account ID, clearing an address never set, notice settings with days outside 1 to 30 or a relay with a fixed recipient, or a notice page whose `after` is not this partner's notice or whose `limit` is outside 1 to 100 |
 | `revision_conflict` | 409 | the rule, the notice address or the notice settings changed since you read them; read them again |
 | `operation_state_conflict` | 409 | the account is revoked |
 
@@ -237,10 +260,14 @@ expired and guest checks, by token and by SSH key alike.
 - `TestAccountNoticeAddressBelongsToTheAccountAndItsManagers`,
   `TestAccountNoticeAddressOverHTTPS` and `TestAccountNoticeCLISetsAndReads`
   cover the notice address, and the last two the notice settings. `TestAccountStopNoticesQueueOncePerStopAndSupersedeWhenUsed`
-  covers queueing, claiming, superseding and the database's refusals.
+  covers queueing, claiming, superseding, the listing's pages and the
+  database's refusals.
   `TestAccountStopNoticesByMailThroughAStockRelay` (build tag
   `securemailpeer`) mails a notice through stock nginx and a Python
   standard-library SMTP sink, and records a refused one as failed.
+  `TestStopNoticesNativeBrowserShowWhatBecameOfEach` (sandboxed
+  Chromium-family browser) reads twelve notices ten at a time, newest
+  first, with each outcome in words, and must change nothing.
 - `TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule`
   (sandboxed Chromium-family browser) shows a rule that stopped two
   accounts, reactivates one, previews 7 days (one stop) and refuses 6,

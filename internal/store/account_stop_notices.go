@@ -58,7 +58,8 @@ type AccountStopNoticeJob struct {
 }
 
 // AccountStopNoticeOutcome is what one claim ended in: sent, queued (retry
-// at RetryAt), failed or superseded.
+// at RetryAt), failed or superseded. Error is a closed code, relay_refused
+// or relay_unanswered, never the relay's own words.
 type AccountStopNoticeOutcome struct {
 	State   string
 	Status  *int
@@ -336,7 +337,7 @@ func (s *Store) FinishAccountStopNotice(ctx context.Context, scope Scope, j *Acc
 	default:
 		return ErrNoticeInput
 	}
-	if o.Error != nil && (len(*o.Error) > 256 || *o.Error == "") || (o.State == "queued") != (o.RetryAt != nil) {
+	if o.Error != nil && *o.Error != "relay_refused" && *o.Error != "relay_unanswered" || (o.State == "queued") != (o.RetryAt != nil) {
 		return ErrNoticeInput
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -360,4 +361,91 @@ func (s *Store) FinishAccountStopNotice(ctx context.Context, scope Scope, j *Acc
 		return ErrConflict
 	}
 	return t.Tx.Commit(ctx)
+}
+
+// AccountStopNotice is one stop notice as account managers see it: whose,
+// for which stop date, and how mailing it went. LastError is a closed code
+// (relay_refused, relay_unanswered), never the relay's own words, and the
+// address itself is not shown here.
+type AccountStopNotice struct {
+	NoticeID      string     `json:"notice_id"`
+	AccountID     string     `json:"account_id"`
+	Label         string     `json:"label"`
+	StopsAt       time.Time  `json:"stops_at"`
+	QueuedAt      time.Time  `json:"queued_at"`
+	State         string     `json:"state"`
+	Attempts      int        `json:"attempts"`
+	NextAttemptAt *time.Time `json:"next_attempt_at,omitempty"`
+	LastStatus    *int       `json:"last_status,omitempty"`
+	LastError     *string    `json:"last_error,omitempty"`
+}
+
+// AccountStopNoticePage is one page of notices, newest first. Next names
+// the last notice on it when older ones follow.
+type AccountStopNoticePage struct {
+	Notices []AccountStopNotice `json:"notices"`
+	Next    string              `json:"next,omitempty"`
+}
+
+// AccountStopNotices lists the partner's stop notices to an account
+// manager, newest first, limit (1 to 100) at a time after the notice named
+// by after. An after that is not one of this partner's notices is refused.
+func (s *Store) AccountStopNotices(ctx context.Context, scope Scope, after string, limit int) (*AccountStopNoticePage, error) {
+	if (after != "" && !ValidID(after)) || limit < 1 || limit > 100 {
+		return nil, ErrNoticeInput
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = t.requireAccountManager(); err != nil {
+		return nil, err
+	}
+	if after != "" {
+		var known bool
+		if err = t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM account_stop_notices WHERE notice_id=$1)`, after).Scan(&known); err != nil {
+			return nil, err
+		}
+		if !known {
+			return nil, ErrNoticeInput
+		}
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT n.notice_id::text,n.actor_id::text,c.account_label,n.stops_at,n.created_at,n.state,n.attempts,
+		CASE WHEN n.state='queued' THEN n.next_attempt_at END,n.last_status,n.last_error
+		FROM account_stop_notices n JOIN credentials c ON (c.tenant_id,c.partner_id,c.actor_id)=(n.tenant_id,n.partner_id,n.actor_id)
+		WHERE ($1='' OR (n.created_at,n.notice_id)<(SELECT a.created_at,a.notice_id FROM account_stop_notices a WHERE a.notice_id=nullif($1,'')::uuid))
+		ORDER BY n.created_at DESC,n.notice_id DESC LIMIT $2`, after, limit+1)
+	if err != nil {
+		return nil, err
+	}
+	page := &AccountStopNoticePage{Notices: []AccountStopNotice{}}
+	for rows.Next() {
+		var n AccountStopNotice
+		if err = rows.Scan(&n.NoticeID, &n.AccountID, &n.Label, &n.StopsAt, &n.QueuedAt, &n.State, &n.Attempts, &n.NextAttemptAt, &n.LastStatus, &n.LastError); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		n.StopsAt, n.QueuedAt = n.StopsAt.UTC(), n.QueuedAt.UTC()
+		if n.NextAttemptAt != nil {
+			at := n.NextAttemptAt.UTC()
+			n.NextAttemptAt = &at
+		}
+		page.Notices = append(page.Notices, n)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	if len(page.Notices) > limit {
+		page.Next = page.Notices[limit-1].NoticeID
+		page.Notices = page.Notices[:limit]
+	}
+	if err = t.Reauthorize(ctx); err != nil {
+		return nil, err
+	}
+	return page, t.Tx.Commit(ctx)
 }

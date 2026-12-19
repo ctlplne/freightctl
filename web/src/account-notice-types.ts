@@ -106,3 +106,63 @@ export function noticeSettingsRequest(leadDays: number | null, relay: RelayForm 
     },
   };
 }
+
+// One stop notice as account managers see it (GET …/account-stop-notices).
+export interface StopNotice {
+  notice_id: string;
+  account_id: string;
+  label: string;
+  stops_at: string;
+  queued_at: string;
+  state: "queued" | "sent" | "failed" | "superseded";
+  attempts: number;
+  next_attempt_at?: string;
+  last_status?: number;
+  last_error?: "relay_refused" | "relay_unanswered";
+}
+const instant = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(v) && !Number.isNaN(Date.parse(v));
+function asStopNotice(v: unknown): StopNotice {
+  const o = exact(v, ["notice_id", "account_id", "label", "stops_at", "queued_at", "state", "attempts"], ["next_attempt_at", "last_status", "last_error"]);
+  if (
+    !uuid(o.notice_id) ||
+    !uuid(o.account_id) ||
+    typeof o.label !== "string" ||
+    o.label.length > 128 ||
+    !instant(o.stops_at) ||
+    !instant(o.queued_at) ||
+    !["queued", "sent", "failed", "superseded"].includes(o.state as string) ||
+    !count(o.attempts) ||
+    (o.attempts as number) > 8 ||
+    ("next_attempt_at" in o) !== (o.state === "queued") ||
+    ("next_attempt_at" in o && !instant(o.next_attempt_at)) ||
+    ("last_status" in o && (!Number.isSafeInteger(o.last_status) || (o.last_status as number) < 100 || (o.last_status as number) > 599)) ||
+    ("last_error" in o && o.last_error !== "relay_refused" && o.last_error !== "relay_unanswered")
+  )
+    bad();
+  return o as unknown as StopNotice;
+}
+export function asStopNoticePage(v: unknown): { notices: StopNotice[]; next?: string } {
+  const o = exact(v, ["notices"], ["next"]);
+  if (!Array.isArray(o.notices) || o.notices.length > 100 || ("next" in o && !uuid(o.next))) bad();
+  return { notices: (o.notices as unknown[]).map(asStopNotice), ...("next" in o ? { next: o.next as string } : {}) };
+}
+
+const minute = (iso: string) => iso.slice(0, 16).replace("T", " ") + " UTC";
+
+// What happened to one notice, in words a manager can act on.
+export function stopNoticeWords(n: StopNotice): string {
+  switch (n.state) {
+    case "sent":
+      return `Sent: the relay accepted it${n.last_status ? ` (${n.last_status})` : ""}.`;
+    case "failed":
+      return n.last_error === "relay_refused"
+        ? `Not delivered: the relay refused it${n.last_status ? ` (${n.last_status})` : ""}. Check the account's notice address.`
+        : "Not delivered: the relay did not answer after 8 tries. Check the relay with your operator.";
+    case "superseded":
+      return "Not sent: the account was used since, its address changed, or it can no longer sign in.";
+    default:
+      return n.attempts === 0
+        ? "Waiting to be mailed."
+        : `Trying again at ${minute(n.next_attempt_at ?? "")}: the relay did not answer (attempt ${n.attempts} of 8).`;
+  }
+}

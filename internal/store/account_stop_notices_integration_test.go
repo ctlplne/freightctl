@@ -140,6 +140,10 @@ func TestAccountStopNoticesQueueOncePerStopAndSupersedeWhenUsed(t *testing.T) {
 	if err != nil || j.AccountID != bob || !j.Superseded || j.Mail != nil {
 		t.Fatalf("claim after use: %+v %v", j, err)
 	}
+	words := "550 5.1.1 <bob@partner.example> unknown"
+	if err = f.db.FinishAccountStopNotice(ctx, f.scope, j, AccountStopNoticeOutcome{State: "failed", Error: &words}); !errors.Is(err, ErrNoticeInput) {
+		t.Fatal("a relay's own words were recorded", err)
+	}
 	if err = f.db.FinishAccountStopNotice(ctx, f.scope, j, AccountStopNoticeOutcome{State: "superseded"}); err != nil {
 		t.Fatal(err)
 	}
@@ -151,6 +155,34 @@ func TestAccountStopNoticesQueueOncePerStopAndSupersedeWhenUsed(t *testing.T) {
 	if err = admin.QueryRow(ctx, `SELECT count(*) FROM events WHERE tenant_id=$1 AND kind LIKE 'AccountStopNotice%' AND payload::text LIKE '%partner.example%'`, f.scope.Tenant).
 		Scan(&events); err != nil || events != 0 {
 		t.Fatal("an event carries an address", events, err)
+	}
+
+	// Account managers read each notice's outcome, newest first, a page at
+	// a time; nobody else does, and a page names only this partner's
+	// notices.
+	first, err := f.db.AccountStopNotices(ctx, f.scope, "", 1)
+	if err != nil || len(first.Notices) != 1 || first.Next == "" || first.Notices[0].AccountID != bob || first.Notices[0].Label != "Account b" ||
+		first.Notices[0].State != "superseded" || first.Notices[0].Attempts != 0 || first.Notices[0].NextAttemptAt != nil || first.Notices[0].LastError != nil {
+		t.Fatalf("first page: %+v %v", first, err)
+	}
+	rest, err := f.db.AccountStopNotices(ctx, f.scope, first.Next, 100)
+	if err != nil || len(rest.Notices) != 1 || rest.Next != "" {
+		t.Fatalf("second page: %+v %v", rest, err)
+	}
+	if n := rest.Notices[0]; n.AccountID != alice || n.State != "sent" || n.Attempts != 1 || n.LastStatus == nil || *n.LastStatus != 250 || n.NextAttemptAt != nil ||
+		n.StopsAt.Location() != time.UTC || n.StopsAt.Before(time.Now().Add(4*24*time.Hour)) || n.StopsAt.After(time.Now().Add(6*24*time.Hour)) || !n.QueuedAt.Before(first.Notices[0].QueuedAt) {
+		t.Fatalf("Alice's notice: %+v", n)
+	}
+	if _, err = f.db.AccountStopNotices(ctx, carolScope, "", 10); !errors.Is(err, ErrForbidden) {
+		t.Fatal("an ordinary account read the notices", err)
+	}
+	for _, bad := range []struct {
+		after string
+		limit int
+	}{{secure.NewID(), 10}, {"x", 10}, {"", 0}, {"", 101}} {
+		if _, err = f.db.AccountStopNotices(ctx, f.scope, bad.after, bad.limit); !errors.Is(err, ErrNoticeInput) {
+			t.Fatal("a bad page request was answered", bad, err)
+		}
 	}
 
 	// The database itself refuses a notice outside the window, even with

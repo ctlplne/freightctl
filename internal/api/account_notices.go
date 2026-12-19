@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/ctlplne/freightctl/internal/store"
 )
@@ -12,12 +13,14 @@ import (
 // account its own; each change names the revision it replaces. Notice
 // settings (store/account_stop_notices.go) turn the mailed notices on or
 // off for the partner, as an account manager; the relay is named by file
-// reference and pin, as for attention digests.
+// reference and pin, as for attention digests. Account managers also read
+// what became of each mailed notice, newest first, a page at a time.
 var accountNoticeRoutes = []string{
 	"GET /v1/tenants/{tenant}/partners/{partner}/accounts/{account}/notice-address",
 	"POST /v1/tenants/{tenant}/partners/{partner}/accounts/{account}/notice-address",
 	"GET /v1/tenants/{tenant}/partners/{partner}/account-notice-settings",
 	"POST /v1/tenants/{tenant}/partners/{partner}/account-notice-settings",
+	"GET /v1/tenants/{tenant}/partners/{partner}/account-stop-notices",
 }
 
 // accountNoticeRequest sets (or, with an empty address, clears) the
@@ -47,6 +50,16 @@ func (s *Server) accountNotices(w http.ResponseWriter, r *http.Request) {
 		}
 	case accountNoticeRoutes[2]:
 		result, err = s.Service.DB.AccountNoticeSettingsStatus(r.Context(), scope)
+	case accountNoticeRoutes[4]:
+		limit := 25
+		if value := r.URL.Query().Get("limit"); value != "" {
+			if limit, err = strconv.Atoi(value); err != nil {
+				err = store.ErrNoticeInput
+			}
+		}
+		if err == nil {
+			result, err = s.Service.DB.AccountStopNotices(r.Context(), scope, r.URL.Query().Get("after"), limit)
+		}
 	default:
 		var in store.AccountNoticeSettingsCommand
 		if boundedControlInput(w, r, 16<<10, &in) != nil {

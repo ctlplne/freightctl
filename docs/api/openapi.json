@@ -1251,6 +1251,49 @@
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/account-notice-settings"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/account-stop-notices": {
+      "get": {
+        "operationId": "getAccountStopNotices",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "account-stop-notices"
+        ],
+        "x-freightctl-contract": [
+          "account-notices.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/account-stop-notices"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/account-templates": {
       "get": {
         "operationId": "getAccountTemplates",
@@ -16742,6 +16785,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 366,
-  "x-freightctl-schema-routes": 148
+  "x-freightctl-route-count": 367,
+  "x-freightctl-schema-routes": 149
 }

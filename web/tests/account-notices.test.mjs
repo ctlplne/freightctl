@@ -34,3 +34,25 @@ test("turning notices on sends the relay without a recipient; off sends nulls", 
   assert.equal(signedIn.mail.password_sha256, "e".repeat(64));
   assert.deepEqual(n.noticeSettingsRequest(null, null, 4), { lead_days: null, mail: null, expected_revision: 4 });
 });
+
+test("stop notices are decoded exactly and said in words (internal/api TestStopNoticesNativeBrowserShowWhatBecameOfEach)", () => {
+  const base = { notice_id: id, account_id: id, label: "Worker", stops_at: "2026-12-24T05:12:33.123456Z", queued_at: "2026-12-19T05:12:33Z", state: "sent", attempts: 1, last_status: 250 };
+  const page = n.asStopNoticePage({ notices: [base], next: id });
+  assert.equal(page.next, id);
+  assert.equal(n.stopNoticeWords(page.notices[0]), "Sent: the relay accepted it (250).");
+  assert.equal(n.stopNoticeWords({ ...base, state: "failed", last_status: 550, last_error: "relay_refused" }), "Not delivered: the relay refused it (550). Check the account's notice address.");
+  assert.equal(n.stopNoticeWords({ ...base, state: "failed", last_status: undefined, last_error: "relay_unanswered", attempts: 8 }), "Not delivered: the relay did not answer after 8 tries. Check the relay with your operator.");
+  assert.equal(n.stopNoticeWords({ ...base, state: "superseded", attempts: 0 }), "Not sent: the account was used since, its address changed, or it can no longer sign in.");
+  assert.equal(n.stopNoticeWords({ ...base, state: "queued", attempts: 0, next_attempt_at: "2026-12-19T05:12:33Z" }), "Waiting to be mailed.");
+  assert.equal(n.stopNoticeWords({ ...base, state: "queued", attempts: 2, next_attempt_at: "2026-12-19T05:40:00.5Z", last_error: "relay_unanswered" }),
+    "Trying again at 2026-12-19 05:40 UTC: the relay did not answer (attempt 2 of 8).");
+  assert.deepEqual(n.asStopNoticePage({ notices: [] }), { notices: [] });
+  const queued = { ...base, state: "queued", attempts: 0, next_attempt_at: "2026-12-19T05:12:33Z" };
+  delete queued.last_status;
+  n.asStopNoticePage({ notices: [queued] });
+  for (const bad of [{ ...base, state: "lost" }, { ...base, last_error: "550 5.1.1 <a@b.example> unknown" }, { ...base, attempts: 9 }, { ...base, stops_at: "2026-12-24" },
+    { ...base, next_attempt_at: "2026-12-19T05:12:33Z" }, { ...queued, next_attempt_at: undefined }, { ...base, address: "a@b.example" }, { ...base, last_status: 99 }])
+    assert.throws(() => n.asStopNoticePage({ notices: [JSON.parse(JSON.stringify(bad))] }), /invalid_server_response/, JSON.stringify(bad).slice(0, 120));
+  assert.throws(() => n.asStopNoticePage({ notices: [], next: "x" }), /invalid_server_response/);
+  assert.throws(() => n.asStopNoticePage({ notices: [], more: true }), /invalid_server_response/);
+});

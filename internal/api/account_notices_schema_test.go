@@ -48,6 +48,7 @@ func TestAccountNoticeContractMatchesTypesAndRoutes(t *testing.T) {
 		"AccountNoticeSettings":        func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountNoticeSettings](nil) },
 		"AccountNoticeSettingsCommand": func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountNoticeSettingsCommand](nil) },
 		"AccountNoticeSettingsResult":  func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountNoticeSettingsResult](nil) },
+		"AccountStopNoticePage":        func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountStopNoticePage](nil) },
 	} {
 		schema, err := build()
 		if err != nil {
@@ -70,7 +71,7 @@ func TestAccountNoticeContractMatchesTypesAndRoutes(t *testing.T) {
 		}
 	}
 	if update {
-		if len(schemas) != 7 {
+		if len(schemas) != 8 {
 			t.Fatal("unexpected schema set", len(schemas))
 		}
 		var out bytes.Buffer

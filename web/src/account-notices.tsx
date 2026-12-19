@@ -5,11 +5,14 @@ import {
   asAccountNoticeResult,
   asNoticeSettings,
   asNoticeSettingsResult,
+  asStopNoticePage,
   emptyRelay,
   noticeSettingsRequest,
+  stopNoticeWords,
   type AccountNotice,
   type NoticeSettings,
   type RelayForm,
+  type StopNotice,
 } from "./account-notice-types";
 import { ApiError } from "./types";
 
@@ -203,6 +206,77 @@ export function NoticeSettingsPanel({ api, onNotice }: { api: Api; onNotice: (m:
           </form>
         )
       )}
+      <StopNoticeList api={api} />
     </section>
+  );
+}
+
+// What became of each stop notice, newest first, ten at a time: like the
+// post office's receipts for registered letters.
+function StopNoticeList({ api }: { api: Api }) {
+  const [notices, setNotices] = useState<StopNotice[] | null>(null),
+    [next, setNext] = useState(""),
+    [problem, setProblem] = useState(""),
+    [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api
+      .request(`${api.prefix}/account-stop-notices?limit=10`, {}, asStopNoticePage)
+      .then((p) => {
+        if (!live) return;
+        setNotices(p.notices);
+        setNext(p.next ?? "");
+      })
+      .catch(() => live && setProblem("The stop notices could not be read."));
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  async function older() {
+    setBusy(true);
+    setProblem("");
+    try {
+      const p = await api.request(`${api.prefix}/account-stop-notices?limit=10&after=${encodeURIComponent(next)}`, {}, asStopNoticePage);
+      setNotices((n) => [...(n ?? []), ...p.notices]);
+      setNext(p.next ?? "");
+    } catch {
+      setProblem("Older stop notices could not be read. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      {problem && <p role="alert">{problem}</p>}
+      {notices !== null &&
+        (notices.length === 0 ? (
+          <p>No stop notices yet.</p>
+        ) : (
+          <table>
+            <caption>Recent stop notices</caption>
+            <thead>
+              <tr>
+                <th scope="col">Account</th>
+                <th scope="col">Stops on</th>
+                <th scope="col">What happened</th>
+              </tr>
+            </thead>
+            <tbody>
+              {notices.map((n) => (
+                <tr key={n.notice_id}>
+                  <td>{n.label || "Unlabeled account"}</td>
+                  <td>{n.stops_at.slice(0, 10)}</td>
+                  <td>{stopNoticeWords(n)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ))}
+      {next && (
+        <button type="button" disabled={busy} onClick={() => void older()}>
+          Show older notices
+        </button>
+      )}
+    </>
   );
 }

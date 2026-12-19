@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F857",
+  "observed_at": "2026-12-19",
+  "base_candidate": "9f902da",
+  "qualification_claim": false,
+  "scope": "R009 after F856: account managers see what became of each mailed stop notice.",
+  "first_failures": [
+    "After F855 and F856 a manager could turn stop notices on but could not see whether any was sent, refused or never needed; the outcome lived only in the database and its events."
+  ],
+  "contract": "store.AccountStopNotices lists the partner's notices to account managers, newest first, 1 to 100 at a time after a named notice. Each entry carries the account's label, stop date, queued time, state, attempts, the next attempt while queued, the relay's last status and a closed error code. An after that is not this partner's notice, or a limit outside 1 to 100, is refused, and ordinary accounts are refused. FinishAccountStopNotice now accepts only the closed codes relay_refused and relay_unanswered, so a relay's own words (which can carry the address) are never recorded. GET \u2026/account-stop-notices (limit default 25, after) and account-stop-notices (--limit, --after) serve the list. The browser shows Recent stop notices under Mail stop notices, ten at a time with Show older notices, each outcome in words with the next action, and its decoder refuses unknown states, codes or fields.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL (fresh per-test databases); the real HTTPS API serving the embedded UI; sandboxed Brave 159 (Chromium) driven by Playwright; Node 26; stock nginx with a Python SMTP sink for the relay journey. No inference.",
+    "store": "TestAccountStopNoticesQueueOncePerStopAndSupersedeWhenUsed now also refuses recording a relay's own words as the error. A page of one gives Bob's superseded notice (no attempts, no next attempt, no error) and names it as next. The next page gives Alice's sent notice (one attempt, 250, stop date in UTC four to six days ahead, queued earlier) and nothing after. An ordinary account is refused, and an unknown or malformed after, a limit of 0 and a limit of 101 are refused.",
+    "https_cli": "TestAccountNoticeAddressOverHTTPS reads an empty list as a manager, is refused for an ordinary account (403), and refuses five bad pages (400 invalid_account_notice). TestAccountNoticeCLISetsAndReads reads an empty list and refuses a zero-length page and a reader.",
+    "browser": "TestStopNoticesNativeBrowserShowWhatBecameOfEach: twelve accounts the 30-day rule stops in five days carry notice addresses. The worker's store calls record one notice sent (250), one refused (550), one retrying in ten minutes and one no longer needed (its address removed, so its claim is superseded), and leave eight waiting. The manager sees ten rows, then twelve after Show older notices, and the button goes. The eight newest are the waiting ones, and each outcome is said in words with its next action. An axe check passes, there are no external requests, and the AccountNotice and AccountStopNotice events are unchanged.",
+    "web": "395 web tests, including exact decoding of the list (unknown state, a relay's words as the error, nine attempts, a date without time, a next attempt on a finished notice or none on a queued one, an address field, a status of 99, a bad next and an unknown field are all refused) and the words for each outcome; typecheck; check-built.",
+    "affected": "Full store (174 s), API (251 s) and CLI (246 s) integration suites; the stock-relay journey TestAccountStopNoticesByMailThroughAStockRelay; the browser walks that open Accounts (bulk revoke, account groups, account import, account templates, partner branding, partner configuration, SFTP login names, inactivity); the notice contract and route index regenerated; vet.",
+    "red": "With the list in oldest-first order, the store test fails on the first page. Without the closed-code check, a relay's own words are recorded and the store test fails. With the browser dropping after when paging, the walk fails at older. All restored; the rebuilt bundle is byte-identical to the green one.",
+    "log": {
+      "sha256": "122c1e551575673a398e0edb28c18695ad81d12b3bcba8f384438af714cd0f79",
+      "bytes": 3218
+    }
+  },
+  "limits": "Read-only: a manager cannot resend or cancel a notice from the list. Failed notices are not yet raised in Attention. Proven in one Chromium-family browser on macOS."
+}

@@ -29,7 +29,7 @@
             }
           }
         },
-        "description": "Named refusal. 400 invalid_account_notice (a malformed account ID or address, clearing an address that was never set, or settings with days outside 1 to 30, a relay with a fixed recipient, or turning off what was never on); 401 unauthorized; 403 forbidden (another account's address unless an account manager, or settings without one); 404 not_found (no such account); 409 revision conflict."
+        "description": "Named refusal. 400 invalid_account_notice (a malformed account ID or address, clearing an address that was never set, or settings with days outside 1 to 30, a relay with a fixed recipient, turning off what was never on, or a notice page whose after is not this partner's notice or whose limit is outside 1 to 100); 401 unauthorized; 403 forbidden (another account's address unless an account manager, or settings or notices without one); 404 not_found (no such account); 409 revision conflict."
       }
     },
     "schemas": {
@@ -330,6 +330,78 @@
         ],
         "type": "object"
       },
+      "AccountStopNoticePage": {
+        "additionalProperties": false,
+        "properties": {
+          "next": {
+            "type": "string"
+          },
+          "notices": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "account_id": {
+                  "type": "string"
+                },
+                "attempts": {
+                  "type": "integer"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "last_error": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "last_status": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "next_attempt_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "notice_id": {
+                  "type": "string"
+                },
+                "queued_at": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "stops_at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "notice_id",
+                "account_id",
+                "label",
+                "stops_at",
+                "queued_at",
+                "state",
+                "attempts"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "notices"
+        ],
+        "type": "object"
+      },
       "Error": {
         "properties": {
           "error": {
@@ -351,7 +423,7 @@
     }
   },
   "info": {
-    "description": "Structural interface. An account may carry one mail address where its stop notice goes: the warning that the partner's unused-accounts rule will stop it. An account manager reads and sets any account's address, and an account its own; another account gets 403. A change names the revision it replaces (0 for an account that never had one); repeating the change that made the current revision answers it again with replayed true, and a stale revision is refused with 409. An empty address clears it and keeps the revision. The event journal records only the address's SHA-256. Account managers also read and set the partner's notice settings: lead_days (1 to 30) and the operator's relay (the attention-digest mail block with an empty to) turn mailed stop notices on, and both null turn them off; a change names the revision it replaces, and an identical repeat answers replayed. The relay is named by file reference and SHA-256 pin, which only account-notice-worker opens, when it sends.",
+    "description": "Structural interface. An account may carry one mail address where its stop notice goes: the warning that the partner's unused-accounts rule will stop it. An account manager reads and sets any account's address, and an account its own; another account gets 403. A change names the revision it replaces (0 for an account that never had one); repeating the change that made the current revision answers it again with replayed true, and a stale revision is refused with 409. An empty address clears it and keeps the revision. The event journal records only the address's SHA-256. Account managers also read and set the partner's notice settings: lead_days (1 to 30) and the operator's relay (the attention-digest mail block with an empty to) turn mailed stop notices on, and both null turn them off; a change names the revision it replaces, and an identical repeat answers replayed. The relay is named by file reference and SHA-256 pin, which only account-notice-worker opens, when it sends. Account managers read what became of each mailed notice: GET …/account-stop-notices lists them newest first, limit (1 to 100, default 25) at a time after the notice named by after, with the account's label, the stop date, the state (queued, sent, failed or superseded), the attempts, the next attempt while queued, the relay's last status code and a closed error code (relay_refused or relay_unanswered), never the relay's words or the address.",
     "title": "freightctl account notice addresses",
     "version": "1"
   },
@@ -431,6 +503,62 @@
           }
         ],
         "summary": "Turn mailed stop notices on or off for the partner"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/account-stop-notices": {
+      "get": {
+        "operationId": "listAccountStopNotices",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "description": "The last notice of the previous page (its next)",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many notices to return",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStopNoticePage"
+                }
+              }
+            },
+            "description": "One page of notices, newest first; next names the last one when older notices follow"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "What became of each stop notice"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/accounts/{account}/notice-address": {

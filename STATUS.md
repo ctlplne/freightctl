@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F857](docs/qualification/evidence/F857-stop-notice-outcomes.json)
+shows managers what became of each stop notice.
+
 [F856](docs/qualification/evidence/F856-account-notices-browser.json)
 lets a manager turn stop notices on, and an account set where its notice goes, from the browser.
 

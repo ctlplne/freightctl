@@ -1865,7 +1865,8 @@
         "docs/qualification/evidence/F828-attention-rules-unit-test.json",
         "docs/qualification/evidence/F854-account-notice-address.json",
         "docs/qualification/evidence/F855-account-stop-notices.json",
-        "docs/qualification/evidence/F856-account-notices-browser.json"
+        "docs/qualification/evidence/F856-account-notices-browser.json",
+        "docs/qualification/evidence/F857-stop-notice-outcomes.json"
       ],
       "remaining_details": [
         "O-NETWORK links existing evidence as implementing: the onboarding connectivity test (F022) contacts only an explicitly registered SFTP receiver under a durable intent, checks pinned host identity, key, negotiation and each directory component without listing, writing or scanning, and gives an actionable failure; the transfer canary (F661) proves the real HTTPS listener can complete a verified round trip, with alert rules. Owed: periodic monitoring of each partner endpoint (not only one-off onboarding tests), FTPS/HTTPS/AS2 endpoint tests, alerts on partner reachability, and a licensed Cerberus comparison.",
@@ -1955,7 +1956,8 @@
         "F828/D191: every shipped attention alert has a stock promtool unit test (fires after its for:, not before, with its exact wording), and the stock Prometheus peer test expects sixteen rules and ten sections again. Owed: the CI observability replay, since the peer test needs Linux host networking.",
         "F854 (migration 167): an account may carry a stop notice address, set by an account manager or the account itself over HTTPS and the CLI, revision-guarded, with only its SHA-256 in the journal and the database refusing unproven changes. Owed: mailing the notice before the rule stops the account, and setting the address in the browser.",
         "F855 (migration 168): stop notices are mailed. An account manager turns them on (lead days and the operator's relay), and the worker mails each account's notice address once per stop date through the relay, superseding notices for accounts used since; proven through stock nginx and an SMTP sink. Owed: turning notices on and setting addresses in the browser, HTTPS settings, per-group rules.",
-        "F856: the notice address and the notice settings are set from the browser (Sign-in security for one's own address; Accounts for any account's and for turning notices on or off) and over HTTPS (…/account-notice-settings), proven in a native browser walk with PostgreSQL checks. Owed: a view of each notice's outcome, per-group rules."
+        "F856: the notice address and the notice settings are set from the browser (Sign-in security for one's own address; Accounts for any account's and for turning notices on or off) and over HTTPS (…/account-notice-settings), proven in a native browser walk with PostgreSQL checks. Owed: a view of each notice's outcome, per-group rules.",
+        "F857: account managers read what became of each stop notice (sent, refused, retrying, not needed, waiting), newest first, from the browser, HTTPS and the CLI; notice errors are closed codes. Owed: raising failed notices in Attention, per-group rules."
       ]
     },
     {
