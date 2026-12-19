@@ -1,7 +1,7 @@
 # HTTPS API route index
 
 Everything freightctl does over HTTPS goes through one server, and
-[api/openapi.json](api/openapi.json) lists every route it serves: all 359 of
+[api/openapi.json](api/openapi.json) lists every route it serves: all 365 of
 them at this writing. Think of it as the building directory by the front door. It names every
 door, who may open it and where the detailed floor plan is kept. It is not
 typed up by hand: the server keeps a ledger of each route as it registers it,
@@ -77,11 +77,33 @@ After adding or changing a route, regenerate the index and review the diff:
 FREIGHTCTL_UPDATE_ROUTE_INDEX=1 sh scripts/go.sh test ./internal/api -run TestRouteIndexMatchesServedRoutes -count=1
 ```
 
+## Checked by an outside referee
+
+freightctl's own tests compare each contract with the Go types and the
+served routes, which is like the author marking their own homework.
+`scripts/validate-api-contracts.py` also hands every file in `docs/api/`
+to the python-openapi project's stock validator. That validator checks
+each one is a correct OpenAPI 3.1 document: every `$ref` resolves, every
+path parameter is declared, and every schema is valid JSON Schema. The
+tool and its whole dependency closure are pinned by version and wheel hash
+in `scripts/api-contract-validator.requirements.txt`, and the core CI job
+runs it:
+
+```sh
+python3 -m venv .cache/freightctl-openapi-venv
+.cache/freightctl-openapi-venv/bin/pip install --require-hashes --no-deps \
+  --only-binary=:all: -r scripts/api-contract-validator.requirements.txt
+.cache/freightctl-openapi-venv/bin/python scripts/validate-api-contracts.py
+```
+
+It prints `OK` or `FAIL` per contract and exits non-zero on any failure.
+Its first run found that the notifications contract pointed its refusal
+at a missing `Error` schema and described retention refusals the
+notifications routes never send. Both were fixed.
+
 ## Not yet done
 
-- Request and response schemas for the 186 routes whose contract is `null`.
+- Request and response schemas for the 216 routes whose contract is `null`.
 - Proof that each command's idempotency key replays its original result is
   per feature (in each feature's tests), not one generic walk.
-- Validation with an independent OpenAPI 3.1 validator. None is installed
-  here, and none was downloaded.
 - A side-by-side comparison with a licensed MOVEit Transfer REST API.

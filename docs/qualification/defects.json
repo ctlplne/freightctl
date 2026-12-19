@@ -3143,6 +3143,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F848-estate-openpgp-keys.json"
       ]
+    },
+    {
+      "id": "D194",
+      "severity": "Interface: a published HTTPS contract could not be resolved by a standard client generator and described the wrong refusals",
+      "state": "fixed locally",
+      "observed_on": "2026-12-19",
+      "candidate": "e5b7e20",
+      "journey": "scripts/validate-api-contracts.py (R003 independent OpenAPI validation)",
+      "title": "notifications.openapi.json referenced a missing Error schema and copied the retention contract's refusals",
+      "first_failure": "openapi-spec-validator 0.9.0: '/components/schemas/Error' does not exist within the notifications contract. Its Refusal also listed invalid_retention_command, legal_hold_active and retention_period_active, which the notifications routes never return.",
+      "cause": "The contract was written from another feature's file; freightctl's own contract test compares only the named Go schemas and the routes, and never resolves references or reads refusal text.",
+      "resolution": "The contract defines Error and names the codes the routes really return. Every contract now passes the stock validator, which core CI runs from a hash-pinned install, so an unresolvable reference fails the build.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F861-openapi-validation.json"
+      ]
     }
   ]
 }

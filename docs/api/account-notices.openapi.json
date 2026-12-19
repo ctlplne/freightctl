@@ -29,7 +29,7 @@
             }
           }
         },
-        "description": "Named refusal. 400 invalid_account_notice (a malformed account ID or address, clearing an address that was never set, or settings with days outside 1 to 30, a relay with a fixed recipient, turning off what was never on, or a notice page whose after is not this partner's notice or whose limit is outside 1 to 100); 401 unauthorized; 403 forbidden (another account's address unless an account manager, or settings or notices without one); 404 not_found (no such account); 409 revision conflict."
+        "description": "Named refusal. 400 invalid_account_notice (a malformed account ID or address, clearing an address that was never set, or settings with days outside 1 to 30, a relay with a fixed recipient, turning off what was never on, or a notice page whose after is not this partner's notice or whose limit is outside 1 to 100); 401 unauthorized; 403 permission_denied (another account's address unless an account manager, or settings or notices without one); 404 not_found (no such account); 409 revision_conflict (the address or the settings changed since the revision you named; read them again)."
       }
     },
     "schemas": {

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F861",
+  "observed_at": "2026-12-19",
+  "base_candidate": "e5b7e20",
+  "qualification_claim": false,
+  "scope": "R003: independent OpenAPI validation of every published HTTPS contract (docs/api/*.json), owed since F674.",
+  "first_failures": [
+    "The first run of the stock validator failed notifications.openapi.json: its Refusal response pointed at #/components/schemas/Error, which the file never defined, and its text described retention refusals (legal holds, retention periods) that the notifications routes never send. freightctl's own contract test compares only the named Go schemas and routes, so it never resolved that reference."
+  ],
+  "contract": "scripts/validate-api-contracts.py hands each docs/api/*.json to openapi-spec-validator 0.9.0 (openapi-schema-validator 0.9.0, jsonschema 4.26.0). It requires OpenAPI 3.1, prints OK or FAIL per contract and exits non-zero on any failure. scripts/api-contract-validator.requirements.txt pins the tool's whole closure of 20 packages by exact version and wheel hash, for CPython 3.12 manylinux x86_64 and CPython 3.15 macOS arm64; the four compiled packages carry every wheel PyPI publishes for those targets. The core CI job installs it with --require-hashes --no-deps --only-binary=:all: and runs it. The notifications contract now defines Error and names its real refusals: 400 invalid_notification_subscription, 401 unauthorized, 403 permission_denied, 404 not_found and 409 idempotency_conflict. The attention-digest and account-notice contracts now name the server's actual codes (permission_denied, idempotency_conflict, revision_conflict) where they said forbidden or conflict.",
+  "focused_green": {
+    "environment": "Development Mac with the hash-pinned tool in a task-owned venv (.cache/freightctl-openapi-venv). A throwaway python:3.12-slim container on linux/amd64 reproduces the CI path and was removed afterwards. No inference.",
+    "validation": "33 of 33 contracts valid, 514 operations, on both CPython 3.15 macOS arm64 and CPython 3.12 Linux x86_64, from the hash-pinned install.",
+    "affected": "API unit tests, including the notification, attention-digest, account-notice and route-index contract tests; actionlint over every workflow; records checks.",
+    "red": "The validator's own first run, before the fix, fails notifications.openapi.json on the unresolvable reference and exits 1, so the gate catches exactly this class of fault.",
+    "log": {
+      "sha256": "47d42c93f78de67d6f17589b0ab22965c017acca457641007736e750ef66f2ae",
+      "bytes": 5940
+    }
+  },
+  "limits": "Structural validation only: it checks the documents, not that the server's bodies match them (the per-feature schema tests and HTTPS walks do that). 216 of 365 routes still have no body contract. The MOVEit comparison remains owed."
+}

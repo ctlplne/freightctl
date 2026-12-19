@@ -77,6 +77,12 @@ jobs:
           npm --prefix web test
           npm --prefix web run typecheck
           npm --prefix web run check-built
+      - name: Independent OpenAPI validation of every published contract
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/freightctl-openapi-validator"
+          "$RUNNER_TEMP/freightctl-openapi-validator/bin/pip" install --disable-pip-version-check --require-hashes --no-deps --only-binary=:all: -r scripts/api-contract-validator.requirements.txt
+          "$RUNNER_TEMP/freightctl-openapi-validator/bin/python" scripts/validate-api-contracts.py
       - name: JavaScript dependency audit
         if: ${{ !cancelled() }}
         run: npm --prefix web --cache "$GITHUB_WORKSPACE/.cache/freightctl-npm" audit

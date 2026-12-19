@@ -197,7 +197,7 @@
     },
     "responses": {
       "Refusal": {
-        "description": "Named refusal. 400 invalid_retention_command; 401 unauthorized; 403 permission_denied; 404 not_found; 409 legal_hold_active, retention_period_active, file_in_use_<reason>, revision_conflict, idempotency_conflict or operation_state_conflict; 410 file_bytes_deleted; 503 deletion_incomplete_retry (resend the same key to resume).",
+        "description": "Named refusal. 400 invalid_notification_subscription (a malformed subscription, a request that sets its own state or endpoint digest, or an unknown field); 401 unauthorized; 403 permission_denied (subscribing needs admin, or connections_manage with list); 404 not_found (no such subscription visible to this account); 409 idempotency_conflict (the same subscription ID with a different owner, folder, filter or channel).",
         "content": {
           "application/json": {
             "schema": {
@@ -669,6 +669,17 @@
           "filename_regex"
         ],
         "additionalProperties": false
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
       }
     }
   }

@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F861](docs/qualification/evidence/F861-openapi-validation.json)
+checks every published API contract with a stock OpenAPI validator in CI.
+
 [F860](docs/qualification/evidence/F860-stop-notices-attention.json)
 puts accounts whose stop notice bounced in Attention, digests and an alert.
 

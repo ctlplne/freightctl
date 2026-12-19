@@ -29,7 +29,7 @@
             }
           }
         },
-        "description": "Named refusal. 400 invalid_attention_digest (a malformed digest ID, a non-empty revoke body, or a create request the CLI would also refuse); 401 unauthorized; 403 forbidden (making a digest without admin or connections_manage); 404 not_found (no such digest of this account); 409 conflict (the same digest_id with another definition)."
+        "description": "Named refusal. 400 invalid_attention_digest (a malformed digest ID, a non-empty revoke body, or a create request the CLI would also refuse); 401 unauthorized; 403 permission_denied (making a digest without admin or connections_manage); 404 not_found (no such digest of this account); 409 idempotency_conflict (the same digest_id with another definition)."
       }
     },
     "schemas": {
