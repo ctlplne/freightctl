@@ -685,9 +685,24 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 	if out, err := exec.CommandContext(ctx, binary, append([]string{"notification-subscribe", "--request-file", path("subscription.json")}, managerSelectors...)...).CombinedOutput(); err != nil {
 		t.Fatalf("subscribe: %v %s", err, out)
 	}
-	hostKeyFile := path("freightctl-host")
-	if out, err := exec.CommandContext(ctx, binary, "ssh-host-keygen", "--ssh-host-key-file", hostKeyFile).CombinedOutput(); err != nil {
-		t.Fatalf("host key: %v %s", err, out)
+	// Host-key transition: freightctl answers with SFTPGo's own host keys,
+	// copied into owner-only files, so the partner's existing pins match.
+	keys := map[string][]byte{}
+	for _, name := range []string{"id_ed25519", "id_ecdsa", "id_rsa"} {
+		private, err := exec.CommandContext(ctx, "docker", "exec", container, "cat", "/var/lib/sftpgo/"+name).Output()
+		if err != nil {
+			t.Fatal("SFTPGo host key", name, err)
+		}
+		if err = os.WriteFile(path("sftpgo-"+name), private, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if keys[name], err = exec.CommandContext(ctx, "docker", "exec", container, "cat", "/var/lib/sftpgo/"+name+".pub").Output(); err != nil {
+			t.Fatal("SFTPGo host public key", name, err)
+		}
+	}
+	hostKeyFile := path("sftpgo-id_ed25519")
+	if err := os.WriteFile(hostKeyFile+".pub", keys["id_ed25519"], 0o600); err != nil {
+		t.Fatal(err)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -696,6 +711,7 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 	sftpListen := ln.Addr().String()
 	ln.Close()
 	daemon := exec.Command(binary, "serve-sftp", "--dsn-file", runtimeRef, "--storage", storage, "--listen", sftpListen, "--ssh-host-key-file", hostKeyFile,
+		"--ssh-transition-host-key-file", path("sftpgo-id_ecdsa"), "--ssh-transition-host-key-file", path("sftpgo-id_rsa"),
 		"--max-file-bytes", "8388608", "--max-stored-bytes", "1073741824", "--sftp-login-alias-scope", scope.Tenant+"/"+scope.Partner)
 	daemonLog, _ := os.Create(path("serve-sftp.log"))
 	daemon.Stdout, daemon.Stderr = daemonLog, daemonLog
@@ -717,6 +733,42 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 	freightHost, _ := os.ReadFile(hostKeyFile + ".pub")
 	_, fport, _ := strings.Cut(sftpListen, ":")
 	os.WriteFile(path("known_hosts_freightctl"), []byte("[127.0.0.1]:"+fport+" "+string(freightHost)), 0o600)
+	// The listener names the keys it serves: SFTPGo's three, by fingerprint.
+	var want []string
+	for _, name := range []string{"id_ed25519", "id_ecdsa", "id_rsa"} {
+		fingerprint, err := exec.CommandContext(ctx, "ssh-keygen", "-lf", path("sftpgo-"+name)).Output()
+		f := strings.Fields(string(fingerprint))
+		if err != nil || len(f) < 2 {
+			t.Fatal(name, err)
+		}
+		want = append(want, f[1])
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		served, _ := os.ReadFile(path("serve-sftp.log"))
+		missing := ""
+		for _, f := range want {
+			if !strings.Contains(string(served), f) {
+				missing = f
+			}
+		}
+		if missing == "" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("freightctl did not name SFTPGo's host key %s: %s", missing, served)
+		}
+	}
+	// A partner that pinned SFTPGo's ECDSA or RSA key, and asks for that
+	// type, finds the same key at freightctl.
+	for name, algorithm := range map[string]string{"id_ecdsa": "ecdsa-sha2-nistp256", "id_rsa": "rsa-sha2-512"} {
+		os.WriteFile(path("known_hosts_"+name), []byte("[127.0.0.1]:"+fport+" "+string(keys[name])), 0o600)
+		os.WriteFile(path("batch-pin"), []byte("ls invoices\n"), 0o600)
+		if out, err := exec.CommandContext(ctx, "sftp", "-q", "-b", path("batch-pin"), "-i", path("client"), "-P", fport,
+			"-o", "UserKnownHostsFile="+path("known_hosts_"+name), "-o", "StrictHostKeyChecking=yes", "-o", "HostKeyAlgorithms="+algorithm,
+			"-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "acme@127.0.0.1").CombinedOutput(); err != nil || !strings.Contains(string(out), "2026-11.csv") {
+			t.Fatalf("a partner pinned to SFTPGo's %s: %v %s", name, err, out)
+		}
+	}
 	os.WriteFile(path("local/2027-02.csv"), []byte("invoice;amount\n4001;1.00\n"), 0o600)
 	os.WriteFile(path("batch-freightctl"), []byte("ls invoices\nget invoices/scan.bin "+path("from-freightctl.bin")+"\nput "+path("local/2027-02.csv")+" invoices/2027-02.csv\n"), 0o600)
 	sout, err := exec.CommandContext(ctx, "sftp", "-q", "-b", path("batch-freightctl"), "-i", path("client"), "-P", fport,

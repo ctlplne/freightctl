@@ -29,7 +29,12 @@ type SSHPrincipal struct {
 	AuthorityRevision                   int64
 }
 type SSHOptions struct {
-	HostKeyFile             string
+	HostKeyFile string
+	// TransitionHostKeyFiles are an earlier server's other host keys, served
+	// beside the Ed25519 host key while partners move: an ECDSA P-256 key
+	// and an RSA key of 3072 to 8192 bits, at most one of each, so a client
+	// that pinned either still finds it (docs/sftpgo-migration.md).
+	TransitionHostKeyFiles  []string
 	MaxConnections          int
 	SessionLimit, IdleLimit time.Duration
 	// Nil preserves the subsystem-only default. A configured selector parses
@@ -93,6 +98,60 @@ func publicPolicy(key ssh.PublicKey) error {
 	}
 	return errors.New("SSH public key violates the configured algorithm policy")
 }
+
+// transitionHostKeys reads an earlier server's other host keys. Each must
+// meet the same policy as account keys and be ECDSA P-256 or RSA; an SSH
+// server shows one key per type, so each type appears at most once and
+// Ed25519 stays the host key itself.
+func transitionHostKeys(files []string) ([]ssh.Signer, error) {
+	if len(files) > 2 {
+		return nil, errors.New("at most two SSH transition host keys: one ECDSA P-256 and one RSA")
+	}
+	seen := map[string]bool{}
+	signers := make([]ssh.Signer, 0, len(files))
+	for _, file := range files {
+		secret, err := ReadSecret(file, 16384)
+		if err != nil {
+			return nil, err
+		}
+		signer, err := ssh.ParsePrivateKey(secret.Bytes)
+		secret.Close()
+		if err != nil {
+			return nil, errors.New("cannot parse an SSH transition host key")
+		}
+		kind := signer.PublicKey().Type()
+		if kind != ssh.KeyAlgoECDSA256 && kind != ssh.KeyAlgoRSA || publicPolicy(signer.PublicKey()) != nil {
+			return nil, errors.New("an SSH transition host key must be ECDSA P-256 or RSA of 3072 to 8192 bits")
+		}
+		if seen[kind] {
+			return nil, errors.New("only one SSH transition host key of each type")
+		}
+		seen[kind] = true
+		signers = append(signers, signer)
+	}
+	return signers, nil
+}
+
+// HostKeyFingerprints names the SHA-256 fingerprints of the host key and any
+// transition keys, so an operator can compare them with the old server's.
+func HostKeyFingerprints(options SSHOptions) ([]string, error) {
+	files := append([]string{options.HostKeyFile}, options.TransitionHostKeyFiles...)
+	out := make([]string, 0, len(files))
+	for _, file := range files {
+		secret, err := ReadSecret(file, 16384)
+		if err != nil {
+			return nil, err
+		}
+		signer, err := ssh.ParsePrivateKey(secret.Bytes)
+		secret.Close()
+		if err != nil {
+			return nil, errors.New("cannot parse an SSH host key")
+		}
+		out = append(out, signer.PublicKey().Type()+" "+ssh.FingerprintSHA256(signer.PublicKey()))
+	}
+	return out, nil
+}
+
 func ReadSSHPublic(path string) (SSHPublic, error) {
 	st, err := os.Lstat(path)
 	if err != nil || !st.Mode().IsRegular() || st.Size() < 1 || st.Size() > 16384 {
@@ -194,6 +253,10 @@ func ServeSFTP(ctx context.Context, listener net.Listener, options SSHOptions, a
 	if signer.PublicKey().Type() != ssh.KeyAlgoED25519 {
 		return errors.New("initial SSH host identity policy requires Ed25519")
 	}
+	transition, err := transitionHostKeys(options.TransitionHostKeyFiles)
+	if err != nil {
+		return err
+	}
 	if options.MaxConnections < 1 || options.MaxConnections > 1024 {
 		return errors.New("invalid SSH connection budget")
 	}
@@ -206,6 +269,9 @@ func ServeSFTP(ctx context.Context, listener net.Listener, options SSHOptions, a
 	algorithms := ssh.SupportedAlgorithms()
 	config := &ssh.ServerConfig{Config: ssh.Config{KeyExchanges: algorithms.KeyExchanges, Ciphers: algorithms.Ciphers, MACs: algorithms.MACs}, MaxAuthTries: 3, PublicKeyAuthAlgorithms: algorithms.PublicKeyAuths, ServerVersion: "SSH-2.0-freightctl"}
 	config.AddHostKey(signer)
+	for _, key := range transition {
+		config.AddHostKey(key)
+	}
 	config.PublicKeyCallback = func(metadata ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
 		if len(metadata.User()) > 128 {
 			return nil, errors.New("SSH identity denied")

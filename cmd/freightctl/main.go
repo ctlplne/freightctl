@@ -330,6 +330,8 @@ func run(args []string) error {
 	exchangeViews := f.Int("exchange-max-open-views", 128, "maximum unexpired receive views per sender, 1 to 10000")
 	exchangeEndpoints := f.Int("exchange-max-endpoints", 1000, "maximum registered receive endpoint IDs per partner, 1 to 10000")
 	sshHost := f.String("ssh-host-key-file", ".private/ssh-host.key", "protected Ed25519 SSH host identity reference")
+	var sshTransition repeatedFlag
+	f.Var(&sshTransition, "ssh-transition-host-key-file", "an earlier server's ECDSA P-256 or RSA host key to keep serving while partners move (repeatable, one per type)")
 	sshPublic := f.String("ssh-public-file", "", "public SSH key reference; host-keygen defaults to host reference plus .pub")
 	sshKeyID := f.String("ssh-key-id", "", "registered key UUID to revoke")
 	sshConnections := f.Int("ssh-max-connections", 16, "maximum concurrent SSH connections")
@@ -923,7 +925,14 @@ func run(args []string) error {
 		stop, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 		fmt.Println("freightctl SFTP custody listening on", *listen, "(integrity-only; not production qualified)")
-		sshOptions := secure.SSHOptions{HostKeyFile: *sshHost, MaxConnections: *sshConnections, SessionLimit: *sshSession, IdleLimit: *sshIdle}
+		sshOptions := secure.SSHOptions{HostKeyFile: *sshHost, TransitionHostKeyFiles: sshTransition, MaxConnections: *sshConnections, SessionLimit: *sshSession, IdleLimit: *sshIdle}
+		// Name the host keys served, so an operator can compare them with
+		// the keys partners pinned for the old server.
+		if fingerprints, err := secure.HostKeyFingerprints(sshOptions); err == nil {
+			for _, fingerprint := range fingerprints {
+				fmt.Println("freightctl SFTP host key", fingerprint)
+			}
+		}
 		if *legacySCP {
 			sshOptions.LegacySCP = service.LegacySCP
 		}
@@ -1157,4 +1166,16 @@ func newSpanExporter(endpoint, caFile string) (*otlp.Exporter, error) {
 		}
 	}
 	return otlp.New(endpoint, "freightctl", &http.Client{Transport: &http.Transport{TLSClientConfig: tlsConfig, Proxy: nil, MaxIdleConns: 2, IdleConnTimeout: 30 * time.Second}})
+}
+
+// repeatedFlag collects a flag given more than once, in order.
+type repeatedFlag []string
+
+func (r *repeatedFlag) String() string { return strings.Join(*r, ",") }
+func (r *repeatedFlag) Set(value string) error {
+	if value == "" {
+		return errors.New("an empty value")
+	}
+	*r = append(*r, value)
+	return nil
 }

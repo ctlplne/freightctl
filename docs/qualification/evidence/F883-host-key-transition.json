@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F883",
+  "observed_at": "2026-12-19",
+  "base_candidate": "0fdf066",
+  "qualification_claim": false,
+  "scope": "GOAL \u00a715 and J07: host-key transition. freightctl's SFTP listener can answer with an earlier server's host keys, so partners' pinned clients see no host key change at cut-over.",
+  "first_failures": [
+    "The SFTP listener served one Ed25519 host key of its own, so after a cut-over every partner client that had pinned the old server's key stopped with a host key changed warning; the migration doc said the host key changes for the partner."
+  ],
+  "contract": "serve-sftp takes the old server's Ed25519 key as --ssh-host-key-file and up to two --ssh-transition-host-key-file keys: one ECDSA P-256 and one RSA of 3072 to 8192 bits, the policy freightctl applies to account keys. An SSH server shows one key per type and each client asks for a type it already knows for the address, so every pinned key keeps matching. A weaker key, a second key of a type, an Ed25519 transition key or more than two are refused before anything is served. The listener prints each served key's type and SHA-256 fingerprint for comparison with the old server's.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; stock SFTPGo v2.7.6 (pinned image), stock OpenSSH sftp and ssh-keygen. No inference.",
+    "journey": "TestMigrationCopiesAndComparesAStockSFTPGoEstate copies SFTPGo's id_ed25519, id_ecdsa (P-256) and id_rsa (3072 bits) into owner-only files, starts serve-sftp with them, finds all three fingerprints in its start lines, and connects with stock sftp pinned to SFTPGo's Ed25519 key (the partner's migrated sign-in and transfers), then to its ECDSA key alone and its RSA key alone with StrictHostKeyChecking=yes. TestSSHServesTransitionHostKeysByType shows each requested type presents exactly its key and refuses an RSA 2048, an ECDSA P-384, an Ed25519 transition key, two keys of one type and three keys.",
+    "affected": "Full CLI integration suite (368 s); internal/crypto, CLI and architecture unit tests.",
+    "red": "Not adding the transition keys to the server makes a client asking for ECDSA find no common host key type, in the unit test and with stock sftp pinned to SFTPGo's ECDSA key. Restored.",
+    "log": {
+      "sha256": "f97ca44e1483ed8a2f64fa7567dadbd88ecd0212298ad475b5e4b188bf8e7b3e",
+      "bytes": 915
+    }
+  },
+  "limits": "No hostkeys-00@openssh.com announcement of a future key: replacing the old keys later is an ordinary, agreed host key change. Proven on loopback, where the listener is restricted today."
+}

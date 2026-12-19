@@ -297,7 +297,8 @@
         "docs/qualification/evidence/F849-migration-waves-view.json",
         "docs/qualification/evidence/F878-migration-comparisons.json",
         "docs/qualification/evidence/F881-migration-freeze.json",
-        "docs/qualification/evidence/F882-pause-and-drain.json"
+        "docs/qualification/evidence/F882-pause-and-drain.json",
+        "docs/qualification/evidence/F883-host-key-transition.json"
       ],
       "failures": [],
       "limits": [
@@ -307,7 +308,8 @@
         "F849: where each migration wave stands (copied, in effect, rolled back; counts, digests and step times) is readable over HTTPS and on the browser's Migration tab, newest first in pages. Owed: the browser for planning, comparison, cut-over and rollback (CLI-only, since they sign in to the incumbent), and a non-loopback production profile.",
         "F878: each comparison of a wave is filed with its differing files and shown on the Migration tab and over HTTPS; a cut-over needs a filed identical cut-over comparison. Owed: running comparison, cut-over and rollback from the browser (incumbent credentials stay on the operator's host today), and a non-loopback production profile.",
         "F881: freeze windows stop cut-overs while in force (PostgreSQL-enforced; rollbacks allowed), declared and cancelled by account managers from the CLI, HTTPS or browser. Owed: pause and drain of a partner's traffic before a cut-over.",
-        "F882: pause and drain: account managers pause the partner's schedules and agent schedules, watch a drain count across every account until nothing is in flight, and resume; proven in store, workflow, HTTPS and native browser tests."
+        "F882: pause and drain: account managers pause the partner's schedules and agent schedules, watch a drain count across every account until nothing is in flight, and resume; proven in store, workflow, HTTPS and native browser tests.",
+        "F883: freightctl's SFTP answers with the old server's host keys (Ed25519, ECDSA P-256, RSA ≥3072), proven with SFTPGo's own keys and stock sftp pinned to each; usernames (F813) and client keys (F730) already carry over."
       ]
     },
     {

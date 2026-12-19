@@ -381,8 +381,10 @@ freightctl migration-import-sftpgo-accounts --tenant "$tenant_id" --partner "$pa
   must still verify. The full login `<tenant>.<partner>.<account>`
   (`sftp_login` in the report) keeps working. An alias is set once by an
   account manager, one per account, and cannot be repointed or removed by
-  the runtime role. Only the server's address and host key change for the
-  partner.
+  the runtime role. Only the server's address changes for the partner;
+  served with the old server's host keys
+  ([Keep the old server's host keys](#keep-the-old-servers-host-keys)), the
+  key partners pinned stays the same too.
 - Each account gets a new 64-character token in `--token-dir` (a new 0700
   folder). Passwords are never migrated.
 - Disabled users are skipped. Per-folder permissions below the root,
@@ -395,6 +397,39 @@ Then copy each user's files **with its own new token** into its own root
 (`--target /`), so the account owns them, and compare, cut over and roll
 back as above with that same token. freightctl has no way to give an
 existing file to another account: whoever stores a file owns it.
+
+## Keep the old server's host keys
+
+Partners' SFTP clients remember the old server's host key, like a doorman
+who knows the building's face. If the same address suddenly shows another
+key, every client stops with a "host key changed" warning, and each partner
+must be told to accept the new one. To move without that, freightctl can
+answer with the old server's own host keys.
+
+Copy SFTPGo's private host keys (`/var/lib/sftpgo/id_ed25519`,
+`id_ecdsa` and `id_rsa` on its host) into protected files on the freightctl
+host (owner-only, mode 0600), then give the Ed25519 key as the host key and
+the others as transition keys:
+
+```sh
+umask 077
+freightctl serve-sftp … --ssh-host-key-file .private/sftpgo-id_ed25519 \
+  --ssh-transition-host-key-file .private/sftpgo-id_ecdsa \
+  --ssh-transition-host-key-file .private/sftpgo-id_rsa
+ssh-keyscan -p "$port" 127.0.0.1 | ssh-keygen -lf -   # compare with the old server's
+```
+
+The host key stays Ed25519. A transition key may be ECDSA P-256 or RSA of
+3072 to 8192 bits, at most one of each type: an SSH server shows one key
+per type, and each client picks a type it already knows for the address, so
+every pinned key keeps matching. Weaker keys (RSA under 3072 bits) and a
+second key of a type are refused at start. Once the address points at
+freightctl, partners connect with the pins they already have. Replacing the
+old keys later is an ordinary host key change, agreed with each partner.
+
+`TestMigrationCopiesAndComparesAStockSFTPGoEstate` serves SFTPGo's own three
+host keys from freightctl and connects with stock `sftp` pinned to SFTPGo's
+Ed25519 key, then to its ECDSA key alone and its RSA key alone.
 
 ## Translate upload hooks into notifications
 

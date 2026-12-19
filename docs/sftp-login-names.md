@@ -30,7 +30,9 @@ lock is unchanged: the account's own registered key must still verify.
   working everywhere.
 
 [Importing SFTPGo users](sftpgo-migration.md) sets each user's old username
-as its name automatically.
+as its name automatically. To keep the old server's host keys too, so
+partners' clients see no host key change, see
+[Keep the old server's host keys](sftpgo-migration.md#keep-the-old-servers-host-keys).
 
 ## Where to do it
 
