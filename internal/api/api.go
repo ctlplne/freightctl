@@ -309,9 +309,9 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/audit/activity/schedules/{schedule}/{action}", s.setActivityReportScheduleState)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/audit/activity/schedules/{schedule}/result", s.getActivityReportScheduleResult)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/identity", s.identity)
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/accounts", s.accounts)
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/accounts/{account}", s.accounts)
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/accounts/commands", s.accounts)
+	for _, pattern := range accountRoutes {
+		m.HandleFunc(pattern, s.accounts)
+	}
 	for _, pattern := range agentRoutes {
 		m.HandleFunc(pattern, s.agents)
 	}
@@ -431,22 +431,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	} {
 		m.HandleFunc(pattern, s.assistance)
 	}
-	for _, pattern := range []string{
-		"POST /v1/tenants/{tenant}/partners/{partner}/workflows/validate",
-		"POST /v1/tenants/{tenant}/partners/{partner}/workflows/drafts",
-		"GET /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}",
-		"POST /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}/approve",
-		"POST /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}/revoke",
-		"GET /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}/diff",
-		"GET /v1/tenants/{tenant}/partners/{partner}/connections/{connection}/{version}",
-		"POST /v1/tenants/{tenant}/partners/{partner}/connections/{connection}/{version}/revoke",
-		"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs",
-		"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/preview",
-		"GET /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}",
-		"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/work",
-		"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/refresh",
-		"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/cancel",
-	} {
+	for _, pattern := range workflowRoutes {
 		m.HandleFunc(pattern, s.workflow)
 	}
 	for _, pattern := range []string{

@@ -31,6 +31,27 @@ func workflowVersion(r *http.Request) (int, error) {
 	}
 	return v, nil
 }
+
+// workflowRoutes is the one list the mux registers for typed workflows,
+// their connections and their runs, and the contract test compares
+// against docs/api/workflows.openapi.json.
+var workflowRoutes = []string{
+	"POST /v1/tenants/{tenant}/partners/{partner}/workflows/validate",
+	"POST /v1/tenants/{tenant}/partners/{partner}/workflows/drafts",
+	"GET /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}",
+	"POST /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}/approve",
+	"POST /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}/revoke",
+	"GET /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}/diff",
+	"GET /v1/tenants/{tenant}/partners/{partner}/connections/{connection}/{version}",
+	"POST /v1/tenants/{tenant}/partners/{partner}/connections/{connection}/{version}/revoke",
+	"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs",
+	"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/preview",
+	"GET /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}",
+	"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/work",
+	"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/refresh",
+	"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/cancel",
+}
+
 func (s *Server) workflow(w http.ResponseWriter, r *http.Request) {
 	identity, err := scope(r)
 	if err != nil {

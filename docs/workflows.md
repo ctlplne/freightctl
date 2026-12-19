@@ -166,7 +166,7 @@ An uncertain first delivery blocks the second step. Use the existing read-only `
 
 ## HTTPS routes and evidence
 
-All routes use the existing tenant/partner prefix, scoped bearer token and TLS. Mutations require `Idempotency-Key`; decisions use `{"definition_hash":"HASH","expected_revision":N}`.
+All routes use the existing tenant/partner prefix, scoped bearer token and TLS. Mutations require `Idempotency-Key`; decisions use `{"definition_hash":"HASH","expected_revision":N}`. Every request and response body below is described in [api/workflows.openapi.json](api/workflows.openapi.json), generated from the Go types the server uses.
 
 | Route | Effect |
 | --- | --- |

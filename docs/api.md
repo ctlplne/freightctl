@@ -101,9 +101,17 @@ Its first run found that the notifications contract pointed its refusal
 at a missing `Error` schema and described retention refusals the
 notifications routes never send. Both were fixed.
 
+Contracts are generated from the Go types the server uses, so they
+cannot drift without a test failing. Two shapes contain themselves (a
+routing `Condition` holds conditions, and a routing `ProgramNode` holds
+nodes), which the generator cannot follow. Those two are written by hand
+in [api/workflows.openapi.json](api/workflows.openapi.json), and
+`TestWorkflowContractMatchesTypesAndRoutes` checks that their property
+names are exactly the Go fields.
+
 ## Not yet done
 
-- Request and response schemas for the 216 routes whose contract is `null`.
+- Request and response schemas for the 199 routes whose contract is `null`.
 - Proof that each command's idempotency key replays its original result is
   per feature (in each feature's tests), not one generic walk.
 - A side-by-side comparison with a licensed MOVEit Transfer REST API.

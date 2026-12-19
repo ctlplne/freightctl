@@ -1466,7 +1466,9 @@
         "tags": [
           "accounts"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "accounts.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/accounts"
       }
     },
@@ -1507,7 +1509,9 @@
         "tags": [
           "accounts"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "accounts.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/accounts/commands"
       }
     },
@@ -1556,7 +1560,9 @@
         "tags": [
           "accounts"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "accounts.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/accounts/{account}"
       }
     },
@@ -5006,7 +5012,9 @@
         "tags": [
           "connections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflows.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/connections/{connection}/{version}"
       }
     },
@@ -5063,7 +5071,9 @@
         "tags": [
           "connections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflows.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/connections/{connection}/{version}/revoke"
       }
     },
@@ -15480,7 +15490,9 @@
         "tags": [
           "workflow-runs"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflows.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs"
       }
     },
@@ -15521,7 +15533,9 @@
         "tags": [
           "workflow-runs"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflows.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/preview"
       }
     },
@@ -15570,7 +15584,9 @@
         "tags": [
           "workflow-runs"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflows.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}"
       }
     },
@@ -15619,7 +15635,9 @@
         "tags": [
           "workflow-runs"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflows.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/cancel"
       }
     },
@@ -15668,7 +15686,9 @@
         "tags": [
           "workflow-runs"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflows.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/refresh"
       }
     },
@@ -15717,7 +15737,9 @@
         "tags": [
           "workflow-runs"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflows.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/work"
       }
     },
@@ -16501,7 +16523,9 @@
         "tags": [
           "workflows"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflows.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflows/drafts"
       }
     },
@@ -16542,7 +16566,9 @@
         "tags": [
           "workflows"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflows.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflows/validate"
       }
     },
@@ -16599,7 +16625,9 @@
         "tags": [
           "workflows"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflows.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}"
       }
     },
@@ -16656,7 +16684,9 @@
         "tags": [
           "workflows"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflows.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}/approve"
       }
     },
@@ -16713,7 +16743,9 @@
         "tags": [
           "workflows"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflows.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}/diff"
       }
     },
@@ -16770,7 +16802,9 @@
         "tags": [
           "workflows"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflows.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}/revoke"
       }
     }
@@ -16786,5 +16820,5 @@
     }
   ],
   "x-freightctl-route-count": 367,
-  "x-freightctl-schema-routes": 149
+  "x-freightctl-schema-routes": 166
 }

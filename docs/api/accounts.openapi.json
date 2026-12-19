@@ -1,0 +1,543 @@
+{
+  "components": {
+    "parameters": {
+      "account": {
+        "description": "Account UUID",
+        "in": "path",
+        "name": "account",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "key": {
+        "description": "Stable command key. The same key and body returns the original result.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal. 400 invalid_account_command (a malformed account ID, command or policy, a page outside 1 to 100, or a search outside 1 to 64 characters); 401 unauthorized; 403 permission_denied (not an account manager); 404 not_found (no such account); 409 path_exists (create for an ID already used), revision_conflict (the account changed since the revision you named), operation_state_conflict (revoked, or rotating or renewing to the same credential) or idempotency_conflict (the same key with a different body); 413 evidence_bound_exceeded (the partner already has 10,000 accounts)."
+      }
+    },
+    "schemas": {
+      "Account": {
+        "additionalProperties": false,
+        "properties": {
+          "authority_revision": {
+            "type": "integer"
+          },
+          "changed_event_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "namespace_root": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "renewable": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "stops_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "permissions",
+          "namespace_root",
+          "expires_at",
+          "revision",
+          "authority_revision",
+          "state",
+          "changed_event_id",
+          "observed_at"
+        ],
+        "type": "object"
+      },
+      "AccountCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "credential_sha256": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": "integer"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "policy": {
+            "additionalProperties": false,
+            "properties": {
+              "expires_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              }
+            },
+            "required": [
+              "label",
+              "permissions",
+              "namespace_root",
+              "expires_at"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "renewable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation",
+          "account_id",
+          "expected_revision"
+        ],
+        "type": "object"
+      },
+      "AccountPage": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "authority_revision": {
+                  "type": "integer"
+                },
+                "changed_event_id": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "expires_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "last_used_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "namespace_root": {
+                  "type": "string"
+                },
+                "observed_at": {
+                  "type": "string"
+                },
+                "permissions": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "renewable": {
+                  "type": "boolean"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "stops_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "permissions",
+                "namespace_root",
+                "expires_at",
+                "revision",
+                "authority_revision",
+                "state",
+                "changed_event_id",
+                "observed_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accounts"
+        ],
+        "type": "object"
+      },
+      "AccountResult": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "additionalProperties": false,
+            "properties": {
+              "authority_revision": {
+                "type": "integer"
+              },
+              "changed_event_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "expires_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "last_used_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "observed_at": {
+                "type": "string"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "renewable": {
+                "type": "boolean"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "stops_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "permissions",
+              "namespace_root",
+              "expires_at",
+              "revision",
+              "authority_revision",
+              "state",
+              "changed_event_id",
+              "observed_at"
+            ],
+            "type": "object"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "account",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. An account is one key ring: a credential, the folder it may reach (namespace_root) and what it may do there (permissions). Account managers list or search the partner's accounts, read one, and change one by command. The caller makes the credential itself and sends only its SHA-256 (credential_sha256), so the plain credential never reaches the server or its journal. Commands: create (expected_revision 0, a policy and a credential digest), update (a new policy), rotate (a new credential digest; the authority revision moves, so nothing bound to the old credential carries over), renew (a renewable account's new credential and expiry, keeping its authority) and revoke. Every command names the revision it replaces and carries an Idempotency-Key: repeating the same key and body answers the original result with replayed true, while the same key with a different body is refused. Results report the account's definition; reads also report its last use and, while the partner's unused-accounts rule is on, when it stops unless used.",
+    "title": "freightctl accounts",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/accounts": {
+      "get": {
+        "operationId": "listAccounts",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "description": "The last account ID of the previous page (its next)",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many accounts (1 to 100)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "1 to 64 characters: a label containing it (case ignored) or an ID starting with it",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountPage"
+                }
+              }
+            },
+            "description": "One page of accounts; next names the last one when more follow"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "List or search the partner's accounts, in ID order"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/accounts/commands": {
+      "post": {
+        "operationId": "changeAccount",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountResult"
+                }
+              }
+            },
+            "description": "The account as changed, or the original result of the same key and body (replayed)"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Create, update, rotate, renew or revoke one account"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/accounts/{account}": {
+      "get": {
+        "operationId": "getAccount",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/account"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            },
+            "description": "The account, with its last use and stop date when known"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read one account"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
+}

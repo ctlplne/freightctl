@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F862",
+  "observed_at": "2026-12-19",
+  "base_candidate": "e1ee3b9",
+  "qualification_claim": false,
+  "scope": "R003: request and response body contracts for the accounts routes (3) and the typed workflow, connection and run routes (14), which the route index listed with a null contract.",
+  "first_failures": [
+    "Generating the workflow schemas failed: workflow.Condition and workflow.ProgramNode contain themselves, so the schema generator reports a cycle and no contract could be derived for drafts, validation or diffs."
+  ],
+  "contract": "docs/api/accounts.openapi.json and docs/api/workflows.openapi.json describe every body as the Go types the server decodes and returns (store.AccountCommand, Account, AccountPage, AccountResult; workflow.PreviewRequest, DraftRequest, RunRequest, Decision, Preview, Result, RunPreview, RunView, WorkResult, ConnectionView, Difference and store.Configuration). They also give the Idempotency-Key header, path and query parameters and bounds, and the refusal codes the server really sends. The two recursive shapes are hand-written schemas reached by $ref, and their property names are checked against the Go fields. The routes now come from one list each (accountRoutes, workflowRoutes), which the mux registers and the contract tests compare with the documented paths. The route index picks the contracts up, and 199 of 365 routes remain null.",
+  "focused_green": {
+    "environment": "Development Mac; Go contract tests; the hash-pinned stock openapi-spec-validator from F861; real PostgreSQL and HTTPS for the API suite. No inference.",
+    "contracts": "TestAccountContractMatchesTypesAndRoutes and TestWorkflowContractMatchesTypesAndRoutes pass without regeneration, as does TestRouteIndexMatchesServedRoutes. The stock validator reports 35 of 35 contracts valid with 531 operations, resolving the recursive references.",
+    "affected": "Full API integration suite (260 s), including TestEveryRouteRefusesStrangersOverHTTPS and the account and workflow HTTPS journeys over the re-registered routes; API unit tests.",
+    "red": "Renaming RunRequest's file_id JSON field makes the contract test fail (RunRequest drifted from its Go type). Removing not from the hand-written Condition schema makes it fail with the property lists side by side. Both restored.",
+    "log": {
+      "sha256": "7ad15100e0b2afec19e7166575e4c25bcb4657d4a160063a327781188a2e96c4",
+      "bytes": 3033
+    }
+  },
+  "limits": "Structure only: the per-feature tests and HTTPS walks prove behavior. Result.resource stays an untyped JSON value, the changed record as its read returns it. 199 routes still have no body contract."
+}
