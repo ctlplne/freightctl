@@ -64,10 +64,12 @@ type EstateReport struct {
 }
 
 var (
-	estateKinds = map[string]string{"account": "accounts/", "connection": "connections/", "intake_policy": "intake-policies/", "output_policy": "output-policies/",
-		"pgp_key": "openpgp-keys/", "workflow": "workflows/", "schedule": "schedules/"}
-	estateOrder = map[string]int{"account": 0, "connection": 1, "intake_policy": 2, "output_policy": 3, "pgp_key": 4, "workflow": 5, "schedule": 6}
-	estateName  = regexp.MustCompile(`^(accounts|connections|intake-policies|output-policies|openpgp-keys|workflows|schedules)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json$`)
+	// Account groups come right after accounts: a group's members are
+	// accounts, so a restore makes the accounts first.
+	estateKinds = map[string]string{"account": "accounts/", "account_group": "account-groups/", "connection": "connections/", "intake_policy": "intake-policies/",
+		"output_policy": "output-policies/", "pgp_key": "openpgp-keys/", "workflow": "workflows/", "schedule": "schedules/"}
+	estateOrder = map[string]int{"account": 0, "account_group": 1, "connection": 2, "intake_policy": 3, "output_policy": 4, "pgp_key": 5, "workflow": 6, "schedule": 7}
+	estateName  = regexp.MustCompile(`^(accounts|account-groups|connections|intake-policies|output-policies|openpgp-keys|workflows|schedules)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json$`)
 	sha256Shape = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 

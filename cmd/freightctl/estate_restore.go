@@ -54,7 +54,11 @@ type estateRestoreOutcome struct {
 	Outcome     string              `json:"outcome"`
 	Destination *workflow.Reference `json:"destination,omitempty"`
 	AccountID   string              `json:"account_id,omitempty"`
-	Detail      string              `json:"detail,omitempty"`
+	// An account group's new ID, and the source accounts of its members
+	// this run did not restore, which the group therefore leaves out.
+	GroupID        string   `json:"group_id,omitempty"`
+	MembersLeftOut []string `json:"members_left_out,omitempty"`
+	Detail         string   `json:"detail,omitempty"`
 }
 
 type estateRestoreReport struct {
@@ -173,6 +177,8 @@ func bindFields(template any, required []string, values map[string]json.RawMessa
 // and bound to the destination's values.
 type estateMember struct {
 	account    *custody.PortableAccount
+	group      *custody.PortableAccountGroup
+	groupCmd   store.AccountGroupCommand
 	connection *workflow.PortableConnection
 	intake     *checks.PortableIntakePolicy
 	output     *checks.PortableOutputPolicy
@@ -216,6 +222,26 @@ func decodeEstateMember(manifest portability.EstateManifest, m portability.Estat
 		}
 		if profile != custody.PortableAccountProfile {
 			return nil, portability.ErrEstate
+		}
+	case "account_group":
+		out.group = &custody.PortableAccountGroup{}
+		if err := decodeStrict(body, out.group); err != nil || out.group.Profile != custody.PortableAccountGroupProfile {
+			return nil, portability.ErrEstate
+		}
+		p := out.group
+		profile, tenant, partner, source = p.Profile, p.SourceTenant, p.SourcePartner, p.Source
+		if bound {
+			if err := bindFields(p.Registration, p.RequiredBindings, values, &out.groupCmd); err != nil {
+				return nil, fmt.Errorf("%s: %w", m.Name, err)
+			}
+			if out.groupCmd.Operation != "create" || !store.ValidID(out.groupCmd.ID) || out.groupCmd.Group == nil || len(out.groupCmd.Group.Members) != 0 {
+				return nil, fmt.Errorf("%s: %w", m.Name, workflow.ErrInput)
+			}
+		}
+		for _, a := range p.SourceMembers {
+			if !store.ValidID(a) {
+				return nil, portability.ErrEstate
+			}
 		}
 	case "connection":
 		out.connection = &workflow.PortableConnection{}
@@ -343,7 +369,9 @@ func estateRestoreKey(archive, name string) string {
 
 // runEstateRestore rebuilds an estate archive in the destination through
 // the ordinary commands, in dependency order: account-create for each
-// bound account, connection-register for each bound connection,
+// bound account, account-group-save for each bound group (with the members
+// whose accounts this run restored), connection-register for each bound
+// connection,
 // intake-policy-register, processing-output-policy-register and
 // pgp-key-register for each bound policy or key, workflow-draft for each
 // workflow whose references all resolve (connections, output policies,
@@ -433,6 +461,9 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 	connections := map[workflow.Reference]workflow.Reference{}
 	outputs := map[workflow.Reference]workflow.Reference{}
 	intakes := map[workflow.Reference]workflow.Reference{}
+	// The destination account each source account was restored as, for
+	// account groups' members.
+	restoredAccounts := map[string]string{}
 	keys := map[workflow.Reference]workflow.Reference{}
 	workflows := map[workflow.Reference]workflow.Reference{}
 	policies := &checks.Service{Custody: c}
@@ -480,6 +511,32 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 			}
 			made(result.Replayed)
 			outcome.AccountID = result.Account.ID
+			restoredAccounts[member.account.Source.ID] = result.Account.ID
+		case member.group != nil:
+			if !member.bound {
+				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.group.RequiredBindings, ", ")
+				break
+			}
+			// Each member keeps its place only if this run restored its
+			// account: the new group names the destination account.
+			cmd := member.groupCmd
+			in := *cmd.Group
+			in.Members = []string{}
+			for _, a := range member.group.SourceMembers {
+				if to, ok := restoredAccounts[a]; ok {
+					in.Members = append(in.Members, to)
+				} else {
+					outcome.MembersLeftOut = append(outcome.MembersLeftOut, a)
+				}
+			}
+			cmd.Group = &in
+			result, err := db.ChangeAccountGroup(ctx, scope, cmd)
+			if err != nil {
+				refuse(err)
+				break
+			}
+			made(result.Replayed)
+			outcome.GroupID = result.Group.ID
 		case member.connection != nil:
 			if !member.bound {
 				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.connection.RequiredBindings, ", ")

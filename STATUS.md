@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F914](docs/qualification/evidence/F914-estate-account-groups.json)
+carries account groups in the estate.
+
 [F913](docs/qualification/evidence/F913-estate-folders.json)
 brings folders back with estate files, with their owners and modes.
 

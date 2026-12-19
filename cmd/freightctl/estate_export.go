@@ -31,7 +31,8 @@ type estateExportReceipt struct {
 }
 
 // runEstateExport gathers every portable resource the account may read into
-// one archive: each account, the newest active revision of each connection,
+// one archive: each account, each active account group, the newest active
+// revision of each connection,
 // the partner's current intake policy, each active output policy and
 // OpenPGP public key, the newest approved revision of each workflow and the
 // newest revision of
@@ -108,6 +109,27 @@ func runEstateExport(ctx context.Context, dsn, token, tenant, partner, output st
 		}
 		if after = page.Next; after == "" {
 			break
+		}
+	}
+	// Each active account group, with its members as this workspace's
+	// account IDs. Listing groups needs an account manager; a retired group
+	// gives access to nobody and is left out.
+	if groups, err := db.AccountGroups(ctx, scope); err != nil {
+		if !forbidden("account_group", "", err) {
+			return err
+		}
+	} else {
+		for _, g := range groups {
+			if g.State != "active" {
+				continue
+			}
+			ref := custody.AccountGroupExportReference{ID: g.ID, Revision: g.Revision}
+			if err = add("account_group", "account-groups/"+g.ID+".json", ref, func(w io.Writer) error {
+				_, err := accounts.PreparePortableAccountGroup(ctx, scope, ref, w)
+				return err
+			}); err != nil {
+				return err
+			}
 		}
 	}
 	for after := ""; ; {

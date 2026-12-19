@@ -526,7 +526,8 @@
         "docs/qualification/evidence/F909-estate-owners-and-modes.json",
         "docs/qualification/evidence/F911-estate-output-rebinding.json",
         "docs/qualification/evidence/F912-estate-intake-rebinding.json",
-        "docs/qualification/evidence/F913-estate-folders.json"
+        "docs/qualification/evidence/F913-estate-folders.json",
+        "docs/qualification/evidence/F914-estate-account-groups.json"
       ],
       "failures": [],
       "limits": [
@@ -547,7 +548,8 @@
         "F909: estate-files-restore gives restored files their recorded mode and, with --accounts <the estate-restore report>, their owners' destination accounts (an administrator's setstat owner_id, rechecked by migration 177). Folders' metadata, account groups and deleted paths' histories are not carried.",
         "F911: a records-processing setup (intake policy, producer-bound output policy, approved workflow) moves with the estate alone: the restore points the workflow at the output policy it registered, with no references entry, and the approved workflow's released output is byte-equal to the source's. A workflow checked against an intake policy revision still needs a reference.",
         "F912: a workflow whose output check names the source's current intake policy revision is pointed at the restored revision too, with no references entry, and runs byte-equal in the destination. A workflow checked against an older, retired intake revision still needs a reference.",
-        "F913: v2 estate file bundles list every folder with its owner and mode; the restore makes missing (and empty) folders and applies modes and mapped owners deepest first. Account groups and deleted paths' histories are not carried."
+        "F913: v2 estate file bundles list every folder with its owner and mode; the restore makes missing (and empty) folders and applies modes and mapped owners deepest first. Account groups and deleted paths' histories are not carried.",
+        "F914: the estate carries active account groups; estate-restore recreates each bound group with the members whose accounts it restored and lists the rest. Entries' groups in file bundles are not carried yet."
       ]
     }
   ]

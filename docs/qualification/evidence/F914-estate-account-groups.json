@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F914",
+  "observed_at": "2026-12-20",
+  "base_candidate": "16fdbae",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J12 (F909/F913's limit 'account groups are not carried'): the estate carries account groups and restores them with the members whose accounts it restored.",
+  "first_failures": [
+    "estate-export carried accounts but not account groups, so a moved workspace lost every group, and with it the group access of every folder that names one."
+  ],
+  "contract": "estate-export adds each active account group (freightctl-portable-account-group-v1: label, the source's member account IDs, a create command without ID or members, required binding id) after the accounts, recording a PortableAccountGroupExportPrepared event; an account that may not list groups names account_group as skipped. A group changed or retired between listing and export is refused. estate-restore, after the accounts, creates each bound group with its new ID and, as members, the destination accounts this run restored for the source members; the rest are reported in members_left_out and the new ID in group_id. A rerun replays the group; its label must be free among active groups.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 177 and custody; stock tar. No inference.",
+    "journey": "TestEstateFilesBringOwnersAndModesBack: the source's Team group holds alice and carol; estate-restore binds alice's account and the group's new ID only, so the destination's Team group is active with alice's new account alone and the report lists carol in members_left_out; a second estate-restore replays both.",
+    "regression": "All estate, bundle and portable CLI tests pass; TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload passes with an ordinary account's export naming account_group among the forbidden kinds; unit tests of cmd, portability, store and custody pass.",
+    "red": "With the member mapping dropped, the restored group leaves alice out and the journey fails.",
+    "log": {
+      "sha256": "b96f68c34af42a05ebe5e0b0978af77bceda03a795e4965756a62a5bf5d3a310",
+      "bytes": 1210
+    }
+  },
+  "limits": "Entries' own groups are not yet carried in estate file bundles; a group whose label is taken in the destination is refused rather than merged; members are mapped only through accounts restored in the same run."
+}

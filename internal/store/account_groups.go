@@ -265,3 +265,27 @@ func (t *Transaction) joinGroup(ctx context.Context, group, account string) erro
 	_, err = t.Tx.Exec(ctx, `UPDATE account_groups SET members=$2::uuid[],revision=$3,changed_by=$4,changed_event_id=$5 WHERE group_id=$1`, g.ID, g.Members, g.Revision, t.Actor, event)
 	return err
 }
+
+// AccountGroupForExport reads one active group at exactly the revision an
+// export lists, for an account manager: its label and its members as this
+// workspace's account IDs. A group changed or retired since the listing is
+// refused, so an export never mixes two revisions of one group.
+func (t *Transaction) AccountGroupForExport(ctx context.Context, id string, revision int64) (*AccountGroup, error) {
+	if !ValidID(id) || revision < 1 {
+		return nil, ErrGroupInput
+	}
+	if err := t.requireAccountManager(); err != nil {
+		return nil, err
+	}
+	g, err := scanGroup(t.Tx.QueryRow(ctx, `SELECT `+groupColumns+` WHERE g.group_id=$1`, strings.ToLower(id)))
+	if err != nil {
+		return nil, err
+	}
+	if g.State != "active" {
+		return nil, ErrGroupRetired
+	}
+	if g.Revision != revision {
+		return nil, ErrRevision
+	}
+	return g, nil
+}

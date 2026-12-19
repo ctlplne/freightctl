@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -95,6 +96,12 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 	}
 	aliceID, alice, _ := account(source, "alice", "list", "read", "write")
 	carolID, carol, _ := account(source, "carol", "list", "read", "write")
+	// alice and carol work together as the Team group.
+	teamID := secure.NewID()
+	if _, err = db.ChangeAccountGroup(ctx, source, store.AccountGroupCommand{Operation: "create", ID: teamID,
+		Group: &store.AccountGroupInput{Label: "Team", Members: []string{aliceID, carolID}}}); err != nil {
+		t.Fatal(err)
+	}
 	open := uint32(0o777)
 	if _, err = service.PathCommand(ctx, source, "owners-team", store.PathCommand{Operation: "mkdir", Path: "/team", Mode: &open}); err != nil {
 		t.Fatal(err)
@@ -143,16 +150,21 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 	if err = json.Unmarshal(listed, &manifest); err != nil {
 		t.Fatal(err)
 	}
-	aliceMember := ""
+	aliceMember, teamMember := "", ""
 	for _, m := range manifest.Members {
 		var ref custody.AccountExportReference
 		if m.Kind == "account" && json.Unmarshal(m.Source, &ref) == nil && ref.ID == aliceID {
 			aliceMember = m.Name
 		}
+		var group custody.AccountGroupExportReference
+		if m.Kind == "account_group" && json.Unmarshal(m.Source, &group) == nil && group.ID == teamID {
+			teamMember = m.Name
+		}
 	}
-	if aliceMember == "" {
-		t.Fatalf("alice's account is not in the estate: %s", listed)
+	if aliceMember == "" || teamMember == "" {
+		t.Fatalf("alice's account or the Team group is not in the estate: %s", listed)
 	}
+	newTeamID := secure.NewID()
 	newAliceToken := filepath.Join(dir, "new-alice.token")
 	if err = secure.WriteToken(newAliceToken); err != nil {
 		t.Fatal(err)
@@ -167,7 +179,8 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 	}
 	bindings, err := json.Marshal(estateBindings{Schema: 1, Estate: exported.SHA256, References: map[string]workflow.Reference{},
 		Members: map[string]map[string]json.RawMessage{aliceMember: {"account_id": value(newAliceID), "policy.namespace_root": value("/"),
-			"policy.permissions": value([]string{"list", "read", "write"}), "--new-token-file": value(newAliceToken)}}})
+			"policy.permissions": value([]string{"list", "read", "write"}), "--new-token-file": value(newAliceToken)},
+			teamMember: {"id": value(newTeamID)}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,12 +200,32 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 	if err = json.Unmarshal(buf.Bytes(), &accounts); err != nil {
 		t.Fatal(err)
 	}
-	restoredAlice := false
+	restoredAlice, restoredTeam := false, false
 	for _, m := range accounts.Members {
 		restoredAlice = restoredAlice || m.Name == aliceMember && m.Outcome == "restored" && m.AccountID == newAliceID
+		// carol was not brought over, so the group leaves her out.
+		restoredTeam = restoredTeam || m.Name == teamMember && m.Outcome == "restored" && m.GroupID == newTeamID && slices.Equal(m.MembersLeftOut, []string{carolID})
 	}
-	if !restoredAlice {
-		t.Fatalf("estate-restore did not make alice's new account: %s", buf.Bytes())
+	if !restoredAlice || !restoredTeam {
+		t.Fatalf("estate-restore did not make alice's new account and the Team group: %s", buf.Bytes())
+	}
+	groups, err := db.AccountGroups(ctx, destination)
+	if err != nil || len(groups) != 1 || groups[0].ID != newTeamID || groups[0].Label != "Team" || groups[0].State != "active" || !slices.Equal(groups[0].Members, []string{newAliceID}) {
+		t.Fatalf("the destination's groups: %+v %v", groups, err)
+	}
+	// Running it again replays the account and the group.
+	var replay bytes.Buffer
+	if err = runEstateRestore(append(selectors(destination, destinationToken), "-input", archive, "-bindings-file", bindingsFile), &replay); err != nil {
+		t.Fatalf("estate-restore again: %v %s", err, replay.Bytes())
+	}
+	var replayed estateRestoreReport
+	if err = json.Unmarshal(replay.Bytes(), &replayed); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range replayed.Members {
+		if (m.Name == aliceMember || m.Name == teamMember) && m.Outcome != "replayed" {
+			t.Fatalf("a second estate-restore did not replay %s: %+v", m.Name, m)
+		}
 	}
 	newAlice := store.Scope{Tenant: destination.Tenant, Partner: destination.Partner, TokenHash: hashOf(newAliceToken)}
 

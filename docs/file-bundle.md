@@ -576,8 +576,9 @@ values and their hashes stay with the source.
 
 Each export above takes one resource you name. `estate-export` takes
 them all, each written exactly as its own export command writes it,
-into one tar archive: every account, the newest active revision of
-each connection, the partner's intake policy if one is in force, each
+into one tar archive: every account, each active account group (its
+label and its members as the source's account IDs), the newest active
+revision of each connection, the partner's intake policy if one is in force, each
 active output policy and OpenPGP public key, the newest approved revision
 of each workflow (the one in use, whatever its source) and the newest
 revision of each schedule. A retired or revoked intake policy is left
@@ -586,10 +587,11 @@ Unapproved workflow drafts are left out; export one with
 `workflow-export` if you want it. Think of a moving box with a packing
 list taped on top: `manifest.json` comes first and names each member's
 kind, source ID and version, size and SHA-256, then the members follow
-in that order. Kinds come in dependency order (accounts, connections,
-intake policies, output policies, OpenPGP keys, workflows, schedules), so
-whoever unpacks meets each connection, policy and key before the
-workflows that use it.
+in that order. Kinds come in dependency order (accounts, account groups,
+connections, intake policies, output policies, OpenPGP keys, workflows,
+schedules), so whoever unpacks meets each account before the groups it
+belongs to, and each connection, policy and key before the workflows
+that use it.
 
 ```sh
 umask 077
@@ -652,6 +654,7 @@ policy or an OpenPGP key. A protected bindings file holds them:
       "policy.permissions": ["list", "read"],
       "--new-token-file": ".private/clerk.token"
     },
+    "account-groups/<source group ID>.json": {"id": "<new group ID>"},
     "connections/<source connection ID>-v<version>.json": {
       "host_public_file": "<path>", "key_file": "<path>", "key_public_file": "<path>"
     },
@@ -673,7 +676,13 @@ out and reported `unbound`. Workflows take no member entry. A connection
 restored in the same run replaces the exact source revision it came
 from automatically, and `references`, keyed by source ID, covers the
 rest. A token file holds a fresh 64-byte token, as
-for `account-create`. An intake policy asks for `expected_version`, the
+for `account-create`. An account group asks only for its new `id`. Its
+members are the accounts this run restored, each as its new destination
+account, like a team list where everyone who moved keeps their place;
+the source accounts it could not map (not bound, so not brought) are
+listed in the group's `members_left_out` and get nothing, and its new ID
+is in `group_id`. The group's label must be free among the destination's
+active groups. An intake policy asks for `expected_version`, the
 destination's current intake version (0 when it has none), because
 registering it changes what the whole destination partner accepts; leave
 it out and the destination keeps its own. An output policy asks for the
