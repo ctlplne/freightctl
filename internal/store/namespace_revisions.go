@@ -55,6 +55,11 @@ func (t *Transaction) EntryRevisions(ctx context.Context, e *PathEntry, limit in
 	if err = rows.Err(); err != nil {
 		return nil, false, err
 	}
+	// Only the newest publication can be the current one: a revision
+	// published at this path again later is current there, not here.
+	for i := 1; i < len(out); i++ {
+		out[i].Current = false
+	}
 	truncated := len(out) > limit
 	if truncated {
 		out = out[:limit]

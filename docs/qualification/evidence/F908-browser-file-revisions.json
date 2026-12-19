@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F908",
+  "observed_at": "2026-12-19",
+  "base_candidate": "64f7e4d",
+  "qualification_claim": false,
+  "scope": "GOAL §9 human file exchange and §18 file revision identities in the browser: see a file's revisions and download an earlier one.",
+  "first_failures": [
+    "The browser had no view of a file's earlier revisions (F906 made them readable over HTTPS and the CLI only)."
+  ],
+  "contract": "With exactly one file selected, Files offers Revisions…, which reads GET .../namespace/revisions for that path and lists each revision newest first with its UTC publication time, state (Current, Earlier, or Earlier; bytes deleted under retention), size, SHA-256 and publishing account; each revision whose bytes still exist links to GET .../files/{revision} under the session. The decoder accepts only that file's history: newest first, strictly falling entry revisions, at most one current and only the newest, well-formed IDs, digests and UTC times. The store now marks only the newest publication current.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL and custody; Brave with axe-core. No inference.",
+    "browser": "TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes seeds a second revision of /work/a.csv; the walk opens Revisions…, sees Current and Earlier rows, fetches the earlier revision in the page under the session and gets its exact original bytes, and the new axe audit is clean (5 audits), before the existing rename, move, delete and access steps.",
+    "web": "410 web tests, including the history decoder's refusals (another path, a folder, newest-last order, two current, a repeated entry revision, bad digests, times, IDs and sizes, more than 100).",
+    "https": "TestFileRevisionHistoryOverHTTPS still passes with the newest-only current rule.",
+    "red": "With the Revisions… control disabled the walk fails at its revisions phase. Restored; the rebuilt bundle verifies.",
+    "log": {
+      "sha256": "1fb8494510e9d594805b08dca0a5bd5635c2643c283301c80d41fab4c45daf60",
+      "bytes": 43017
+    }
+  },
+  "limits": "Account IDs are shown shortened, not as account names. No revert-to-this-revision action; an earlier revision is downloaded, then uploaded again if wanted."
+}

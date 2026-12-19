@@ -65,6 +65,13 @@ freightctl namespace-revisions --tenant "$TENANT" --partner "$PARTNER" \
   --path /reports/q.csv
 ```
 
+In the browser, select one file in **Files** and choose **Revisions…**: a
+table lists each revision with its publication time (UTC), state
+(`Current`, `Earlier`, or `Earlier; bytes deleted under retention`), size,
+SHA-256 and publishing account. Each revision whose bytes still exist has
+its own **Download** link, which fetches exactly that revision under your
+session.
+
 Each revision shows its revision ID, size, SHA-256, when it was published
 and by which account, and whether it is the current one. Revisions whose
 bytes retention deleted stay listed with `bytes_deleted: true`, so the

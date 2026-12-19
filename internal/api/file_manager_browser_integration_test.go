@@ -16,6 +16,7 @@ import (
 
 	"github.com/ctlplne/freightctl/internal/audit"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -87,6 +88,16 @@ func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
 		}
 		fileIDs[name] = stored.ID
 	}
+	// A second revision of a.csv, so the walk can list and download both.
+	first, err := service.StatPath(ctx, scope, "/work/a.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := []byte("name,value\na.csv,2\n")
+	if _, _, err = service.AcceptAt(ctx, scope, "files-a-second", int64(len(second)), secure.Digest(second), bytes.NewReader(second),
+		custody.UploadTarget{Path: "/work/a.csv", ExpectedRevision: &first.Revision}); err != nil {
+		t.Fatal(err)
+	}
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
 		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "result": result})
@@ -115,12 +126,13 @@ func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
 		Deleted  int    `json:"deleted"`
 		Tree     bool   `json:"tree_deleted"`
 		Access   bool   `json:"access_set"`
+		Versions int    `json:"revisions"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Folder || !observed.Renamed || observed.Moved != 2 || !observed.Dragged ||
-		observed.Refused != 1 || observed.Deleted != 1 || !observed.Tree || !observed.Access || observed.Axe != 4 || observed.External != 0 {
+		observed.Refused != 1 || observed.Deleted != 1 || !observed.Tree || !observed.Access || observed.Versions != 2 || observed.Axe != 5 || observed.External != 0 {
 		t.Fatalf("native file manager proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	tx, err := service.DB.Begin(ctx, scope)

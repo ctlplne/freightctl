@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F908](docs/qualification/evidence/F908-browser-file-revisions.json)
+shows a file's revisions in the browser.
+
 [F907](docs/qualification/evidence/F907-estate-file-history.json)
 carries each file's revision history in estate bundles.
 

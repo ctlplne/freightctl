@@ -87,7 +87,7 @@
     },
     {
       "path": "web/src/api.ts",
-      "sha256": "0e2c8c89fa9c68c3c822054bd4a69ed93d7989d78b55215a59feb6c94fa12f79"
+      "sha256": "945c05bb81e87e6261c0789fb956d836cdc79ab0085f0681d56eaae03d9a9642"
     },
     {
       "path": "web/src/app.tsx",
@@ -267,7 +267,15 @@
     },
     {
       "path": "web/src/file-manager.tsx",
-      "sha256": "5a52adc7edaf5cea5a941191e2997d21890002b65c51efc69aecf8988e0bbdc3"
+      "sha256": "ef67a95e42a099065647dddb99fd729027831209fdc30b1effd5b16e2c29e744"
+    },
+    {
+      "path": "web/src/file-revisions-types.ts",
+      "sha256": "0fb46a9d96b04cdad6db4f281ebe4d405931c81cb46b4c6ddabe9a8a0b417b60"
+    },
+    {
+      "path": "web/src/file-revisions.tsx",
+      "sha256": "972dad829070df450fb780510982fdc75042df3c61b330eb09ab6d4777e0268f"
     },
     {
       "path": "web/src/file-search.tsx",
@@ -614,8 +622,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "4c37aa5741447a8da3593ec6d2d6ff85c1384122a4aadad353c268536c742e91",
-      "size": 1372816
+      "sha256": "744cc77b9c7374f8529920d1b04103e8dc622f8ebbf820ff650eee1a11d694b6",
+      "size": 1376407
     },
     {
       "name": "app.js.LEGAL.txt",

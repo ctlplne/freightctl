@@ -76,6 +76,7 @@ import {
   type CheckView,
   type RecoveryDecision,
 } from "./types";
+import { asFileRevisionHistory, type FileRevisionHistory } from "./file-revisions-types";
 
 export class Api {
   session: Session | null = null;
@@ -1038,6 +1039,15 @@ export class Api {
         if (e.path !== want) throw new ApiError("invalid_server_response", 502);
         return e;
       },
+    );
+  }
+  // Every revision published at one file's path, newest first.
+  revisions(path: string, signal?: AbortSignal): Promise<FileRevisionHistory> {
+    const want = path.normalize("NFC");
+    return this.request(
+      `${this.prefix}/namespace/revisions?${new URLSearchParams({ path: want })}`,
+      signal ? { signal } : {},
+      (value) => asFileRevisionHistory(value, want),
     );
   }
   uploads(after = "", signal?: AbortSignal) {

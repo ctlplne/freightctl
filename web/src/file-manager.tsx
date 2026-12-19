@@ -5,6 +5,7 @@ import { operationKey } from "./crypto";
 import { accessCommand, accessWords, baseName, deleteCommand, folderAccess, groupAccessWords, itemRefusal, moveCommand, newFolderCommand, renameCommand, type PathCommandInput } from "./file-manager-plan";
 import type { AccountGroup } from "./account-group-types";
 import { FolderPicker } from "./folder-picker";
+import { FileRevisions } from "./file-revisions";
 
 // A new folder in the current folder. By default only its creator may add
 // to it (mode 0750); the checkbox lets every account of the partner add
@@ -44,7 +45,7 @@ export function NewFolder({ api, folder, onDone, onNotice }: { api: Api; folder:
   );
 }
 
-type Mode = "rename" | "move" | "delete" | "access" | null;
+type Mode = "rename" | "move" | "delete" | "access" | "revisions" | null;
 interface ItemResult {
   name: string;
   ok: boolean;
@@ -146,6 +147,7 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
         <button type="button" disabled={busy || !one} onClick={() => open("rename")}>Rename…</button>
         <button type="button" disabled={busy} onClick={() => open("move")}>Move…</button>
         <button type="button" disabled={busy || folders.length !== selected.length} onClick={() => open("access")}>Access…</button>
+        <button type="button" disabled={busy || !one || one.kind !== "file"} onClick={() => open("revisions")}>Revisions…</button>
         <button type="button" className="secondary" disabled={busy} onClick={() => open("delete")}>Delete…</button>
         <button type="button" className="quiet" disabled={busy} onClick={() => { setMode(null); setResults([]); onClear(); }}>Clear selection</button>
       </div>
@@ -181,6 +183,7 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
           <button type="submit" className="primary" disabled={busy}>Set access for {count}</button>
         </form>
       )}
+      {mode === "revisions" && one && one.kind === "file" && <FileRevisions api={api} entry={one} />}
       {mode === "delete" && (
         <div role="group" aria-label={`Delete ${count}`}>
           <p>

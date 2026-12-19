@@ -23,7 +23,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, folder_made: false, renamed: false, moved: 0, dragged: false, refused_by_item: 0, deleted: 0, tree_deleted: false, access_set: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, folder_made: false, renamed: false, moved: 0, dragged: false, refused_by_item: 0, deleted: 0, tree_deleted: false, access_set: false, revisions: 0, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -77,6 +77,28 @@ try {
   await page.getByText("Made the folder /work/reports.").waitFor();
   await listing.getByRole("button", { name: "reports folder" }).waitFor();
   summary.folder_made = true;
+
+  summary.phase = "revisions";
+  // a.csv was uploaded twice: both revisions are listed, newest first, and
+  // the earlier one downloads with its own bytes under this session.
+  await listing.getByLabel("Select a.csv", { exact: true }).check();
+  const chosen = page.getByRole("region", { name: "Selected items" });
+  await chosen.getByRole("button", { name: "Revisions…" }).click();
+  const revisions = chosen.getByRole("table", { name: "Revisions of a.csv" });
+  await revisions.getByRole("cell", { name: "Current", exact: true }).waitFor();
+  const rows = revisions.locator("tbody tr");
+  assert.equal(await rows.count(), 2);
+  assert.equal(await rows.nth(1).getByRole("cell", { name: "Earlier", exact: true }).count(), 1);
+  const earlier = rows.nth(1).getByRole("link", { name: /^Download the revision of a\.csv published / });
+  const [status, text] = await page.evaluate(async (href) => {
+    const r = await fetch(href, { credentials: "same-origin" });
+    return [r.status, await r.text()];
+  }, await earlier.getAttribute("href"));
+  assert.equal(status, 200);
+  assert.equal(text, "name,value\na.csv,1\n");
+  await accessible(page, "with a file's revisions open");
+  summary.revisions = await rows.count();
+  await listing.getByLabel("Select a.csv", { exact: true }).uncheck();
 
   summary.phase = "rename";
   await listing.getByLabel("Select a.csv", { exact: true }).check();
