@@ -31,7 +31,10 @@ type pinnedCertificate struct {
 	NotAfter   time.Time `json:"not_after,omitzero"`
 	State      string    `json:"state"`
 	Deliveries int       `json:"deliveries"`
-	LastUsedAt time.Time `json:"last_used_at"`
+	// Preparations counts AS2 messages prepared, not yet necessarily
+	// sent, that pin this certificate.
+	Preparations int       `json:"preparations,omitempty"`
+	LastUsedAt   time.Time `json:"last_used_at"`
 }
 
 var pinShape = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -115,20 +118,36 @@ func runCertificateReport(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// AS2 messages prepared but perhaps not sent yet pin certificates too;
+	// their definitions are read as an "as2" block, as a delivery's.
+	prepared, err := db.RecentAS2Preparations(ctx, scope, *since, *limit)
+	if err != nil {
+		return err
+	}
 	found := map[[3]string]*pinnedCertificate{}
-	for _, u := range uses {
-		for _, p := range pinnedReferences(u.Definition) {
+	count := func(u store.DeliveryDefinitionUse, definition json.RawMessage, preparation bool) {
+		for _, p := range pinnedReferences(definition) {
 			key := [3]string{p.Role, p.Reference, p.SHA256}
 			c := found[key]
 			if c == nil {
 				c = &pinnedCertificate{Role: p.Role, Reference: p.Reference, SHA256: p.SHA256}
 				found[key] = c
 			}
-			c.Deliveries++
+			if preparation {
+				c.Preparations++
+			} else {
+				c.Deliveries++
+			}
 			if u.ChangedAt.After(c.LastUsedAt) {
 				c.LastUsedAt = u.ChangedAt.UTC()
 			}
 		}
+	}
+	for _, u := range uses {
+		count(u, u.Definition, false)
+	}
+	for _, u := range prepared {
+		count(u, json.RawMessage(`{"as2":`+string(u.Definition)+`}`), true)
 	}
 	// Supplied files are matched to recorded pins by their SHA-256.
 	byPin := map[string]string{}
@@ -183,7 +202,7 @@ func runCertificateReport(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 	}
-	return json.NewEncoder(stdout).Encode(map[string]any{"observed_at": now.UTC(), "since_seconds": int64(*since / time.Second), "deliveries": len(uses), "certificates": report})
+	return json.NewEncoder(stdout).Encode(map[string]any{"observed_at": now.UTC(), "since_seconds": int64(*since / time.Second), "deliveries": len(uses), "as2_preparations": len(prepared), "certificates": report})
 }
 
 // writePinnedCertificateMetrics replaces path atomically, readable by

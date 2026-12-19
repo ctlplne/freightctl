@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F896",
+  "observed_at": "2026-12-19",
+  "base_candidate": "3ea4891",
+  "qualification_claim": false,
+  "scope": "R008 (F839 owed AS2 preparation certificates): certificate-report also reads the certificates AS2 preparations pin.",
+  "first_failures": [
+    "certificate-report read only recent delivery definitions, so a certificate pinned by an AS2 message prepared but not yet sent was never reported, though it matters before any delivery names it."
+  ],
+  "contract": "RecentAS2Preparations lists the caller's own AS2 preparations within -since (same root read+deliver authority as deliveries); certificate-report reads each preparation's exact definition as an as2 block, counts preparations separately from deliveries per certificate (preparations) and in total (as2_preparations), and matches supplied -certificate-file pins as before.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL. No inference.",
+    "journey": "TestCertificateReportReadsEveryCertificateRecentDeliveriesPin: two recent preparations and one older than the window; the report counts two preparations, the AS2 signing certificate shows one delivery and two preparations, a recipient certificate only a preparation pins is listed as reference_not_recorded with one preparation and, given its file, as expires_soon with its subject; the textfile counts three certificates without a reference.",
+    "affected": "store, CLI and architecture unit tests; CLI integration suite (273 s).",
+    "red": "Not reading the preparations' certificates leaves the preparation-only certificate out of the report. Restored.",
+    "log": {
+      "sha256": "c98c996dd05a90256197df47c526f0e31e9543234b0788094df974a92114799a",
+      "bytes": 891
+    }
+  },
+  "limits": "Preparations pin certificates by SHA-256 only, so their files must be supplied with -certificate-file to read expiry, as for AS2 deliveries. The stock Prometheus peer run on CI remains owed."
+}

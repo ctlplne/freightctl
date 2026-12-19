@@ -75,9 +75,12 @@ reviewed destination version.
   certificates. When one expires, the signatures or receipts it checks stop
   verifying. `freightctl certificate-report` reads every certificate your
   recent deliveries (default the last 30 days) pin, the way a delivery worker
-  does, and lists each once, soonest expiry first. It gives the role (for
-  example `as4/receiver`), the reference, the pin, the subject, the expiry,
-  how many deliveries use it and a state: `ok`, `expires_soon` (inside
+  does, and every certificate your recent AS2 preparations pin (a prepared
+  message is sent later, so its certificates matter before any delivery
+  names them), and lists each once, soonest expiry first. It gives the role
+  (for example `as4/receiver`), the reference, the pin, the subject, the
+  expiry, how many deliveries and how many AS2 preparations use it and a
+  state: `ok`, `expires_soon` (inside
   `-expiring-within`, 14 days by default), `expired`, `reference_changed` (the
   file no longer matches its pin) or `unreadable`. It needs the same
   authority as the Attention section: a root account that may read and

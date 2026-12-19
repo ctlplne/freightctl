@@ -1521,7 +1521,8 @@
         "docs/qualification/evidence/F851-graph-receiver-certificate.json",
         "docs/qualification/evidence/F887-presented-host-key.json",
         "docs/qualification/evidence/F888-attention-delivery-reasons.json",
-        "docs/qualification/evidence/F894-as1-receiver-certificate.json"
+        "docs/qualification/evidence/F894-as1-receiver-certificate.json",
+        "docs/qualification/evidence/F896-certificate-report-as2-preparations.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1805,7 +1806,8 @@
         "F851 (migration 166): Microsoft Graph deliveries record the Graph API host's certificate expiry in their receipt (not on a reconciled one), and Attention warns about it; proven against the contract fake with stock OpenSSL. Owed: AS1, and a real Microsoft 365 tenant.",
         "F887 (D202): a refused SFTP host key names the key the partner's server showed (presented_host_key, as ssh-keygen -l prints it), a pin whose type the server no longer offers is a changed host key rather than a connection failure, and run timelines say why each delivery moment happened. Proven against stock sshd. Owed: the same reason in Attention's delivery section.",
         "F888: Attention's delivery section names each waiting delivery's closed reason code (for example retry after 2 attempt(s): receiver_host_key_changed), in the browser, over HTTPS and the CLI, closing F887's owed item.",
-        "F894 (migration 175): AS1 deliveries keep the partner mail server certificate's expiry from the handoff and record it on the signed receipt, and Attention lists AS1 destinations; proven with stock nginx/Python smtpd, OpenSSL and curl. Owed: a real Microsoft 365 tenant; native Linux CI."
+        "F894 (migration 175): AS1 deliveries keep the partner mail server certificate's expiry from the handoff and record it on the signed receipt, and Attention lists AS1 destinations; proven with stock nginx/Python smtpd, OpenSSL and curl. Owed: a real Microsoft 365 tenant; native Linux CI.",
+        "F896: certificate-report also reads the certificates recent AS2 preparations pin, counting preparations beside deliveries, closing F839's owed AS2 preparation certificates. Owed: the stock Prometheus peer run on CI."
       ],
       "current_item": {
         "id": "F425",
