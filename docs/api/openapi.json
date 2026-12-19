@@ -15920,7 +15920,9 @@
         "tags": [
           "workflow-schedule-arrivals"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-schedules.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-arrivals/{occurrence}"
       }
     },
@@ -15969,7 +15971,9 @@
         "tags": [
           "workflow-schedule-arrivals"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-schedules.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-arrivals/{occurrence}/admit"
       }
     },
@@ -16018,7 +16022,9 @@
         "tags": [
           "workflow-schedule-arrivals"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-schedules.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-arrivals/{occurrence}/cancel"
       }
     },
@@ -16067,7 +16073,9 @@
         "tags": [
           "workflow-schedule-arrivals"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-schedules.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-arrivals/{occurrence}/probe"
       }
     },
@@ -16116,7 +16124,9 @@
         "tags": [
           "workflow-schedule-occurrences"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-schedules.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-occurrences/{occurrence}"
       }
     },
@@ -16157,7 +16167,9 @@
         "tags": [
           "workflow-schedule-workflows"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-schedules.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-workflows"
       }
     },
@@ -16198,7 +16210,9 @@
         "tags": [
           "workflow-schedules"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-schedules.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedules"
       }
     },
@@ -16239,7 +16253,9 @@
         "tags": [
           "workflow-schedules"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-schedules.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/drafts"
       }
     },
@@ -16280,7 +16296,9 @@
         "tags": [
           "workflow-schedules"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-schedules.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/preview"
       }
     },
@@ -16329,7 +16347,9 @@
         "tags": [
           "workflow-schedules"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-schedules.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/history"
       }
     },
@@ -16386,7 +16406,9 @@
         "tags": [
           "workflow-schedules"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-schedules.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}"
       }
     },
@@ -16443,7 +16465,9 @@
         "tags": [
           "workflow-schedules"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-schedules.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}/activate"
       }
     },
@@ -16500,7 +16524,9 @@
         "tags": [
           "workflow-schedules"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-schedules.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}/revoke"
       }
     },
@@ -16557,7 +16583,9 @@
         "tags": [
           "workflow-schedules"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-schedules.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}/suspend"
       }
     },
@@ -16614,7 +16642,9 @@
         "tags": [
           "workflow-schedules"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-schedules.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}/tick"
       }
     },
@@ -16952,5 +16982,5 @@
     }
   ],
   "x-freightctl-route-count": 367,
-  "x-freightctl-schema-routes": 232
+  "x-freightctl-schema-routes": 247
 }

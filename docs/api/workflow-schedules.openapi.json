@@ -1,0 +1,3473 @@
+{
+  "components": {
+    "parameters": {
+      "key": {
+        "description": "Stable command key. The same key and body returns the original result.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "occurrence": {
+        "description": "Occurrence UUID",
+        "in": "path",
+        "name": "occurrence",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "schedule": {
+        "description": "Schedule UUID",
+        "in": "path",
+        "name": "schedule",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "version": {
+        "description": "Revision number, from 1",
+        "in": "path",
+        "name": "version",
+        "required": true,
+        "schema": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal, as {\"error\": code}. 400 invalid_workflow_schedule or invalid_schedule_arrival (a malformed selection, draft, tick, decision, ID, revision number or limit); 401 unauthorized; 403 permission_denied; 404 not_found; 409 revision_conflict, operation_state_conflict, idempotency_conflict (the same key with a different body), schedule_authority_or_deadline_required or arrival_authority_or_probe_required; 413 evidence_bound_exceeded (including a page outside 1 to 100 or an unknown after)."
+      }
+    },
+    "schemas": {
+      "CollectionWorkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "definition_hash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "definition_hash"
+        ],
+        "type": "object"
+      },
+      "Decision": {
+        "additionalProperties": false,
+        "properties": {
+          "definition_hash": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "definition_hash",
+          "expected_revision"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "Result": {
+        "additionalProperties": false,
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "resource": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "resource",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "SchedulableWorkflowPage": {
+        "additionalProperties": false,
+        "properties": {
+          "next": {
+            "type": "string"
+          },
+          "workflows": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "hash": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "processing": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "profile": {
+                      "type": "string"
+                    },
+                    "task": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "definition": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "columns": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "conversion": {
+                                    "type": "string"
+                                  },
+                                  "empty": {
+                                    "type": "string"
+                                  },
+                                  "missing": {
+                                    "type": "string"
+                                  },
+                                  "null": {
+                                    "type": "string"
+                                  },
+                                  "source": {
+                                    "type": "string"
+                                  },
+                                  "target": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "source",
+                                  "target",
+                                  "conversion",
+                                  "missing",
+                                  "null",
+                                  "empty"
+                                ],
+                                "type": "object"
+                              },
+                              "type": [
+                                "null",
+                                "array"
+                              ]
+                            },
+                            "engine": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "max_bytes": {
+                              "type": "integer"
+                            },
+                            "max_record_bytes": {
+                              "type": "integer"
+                            },
+                            "max_rows": {
+                              "type": "integer"
+                            },
+                            "output_kind": {
+                              "type": "string"
+                            },
+                            "schema_version": {
+                              "type": "integer"
+                            },
+                            "source_policy_hash": {
+                              "type": "string"
+                            },
+                            "timeout_seconds": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "schema_version",
+                            "kind",
+                            "engine",
+                            "source_policy_hash",
+                            "output_kind",
+                            "columns",
+                            "max_bytes",
+                            "max_record_bytes",
+                            "max_rows",
+                            "timeout_seconds"
+                          ],
+                          "type": "object"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "output_policy": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "hash": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "version",
+                            "hash"
+                          ],
+                          "type": "object"
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "target_path": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "definition",
+                        "output_policy",
+                        "target_path",
+                        "reason"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "profile",
+                    "task"
+                  ],
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                },
+                "source": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "completion_contract": {
+                      "type": "string"
+                    },
+                    "connection": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "hash": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version",
+                        "hash"
+                      ],
+                      "type": "object"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "manifest": {
+                      "type": "string"
+                    },
+                    "max_file_bytes": {
+                      "type": "integer"
+                    },
+                    "max_files": {
+                      "type": "integer"
+                    },
+                    "max_total_bytes": {
+                      "type": "integer"
+                    },
+                    "target_directory": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "connection",
+                    "manifest",
+                    "target_directory",
+                    "completion_contract",
+                    "max_files",
+                    "max_file_bytes",
+                    "max_total_bytes"
+                  ],
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                },
+                "version": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "version",
+                "hash",
+                "name"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "workflows"
+        ],
+        "type": "object"
+      },
+      "ScheduleArrivalView": {
+        "additionalProperties": false,
+        "properties": {
+          "arrival": {
+            "additionalProperties": false,
+            "properties": {
+              "collection_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "definition": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "definition_hash": {
+                "type": "string"
+              },
+              "fence": {
+                "type": "integer"
+              },
+              "lease_owner": {
+                "type": "string"
+              },
+              "lease_until": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "manifest": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "manifest_hash": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "next_probe_at": {
+                "type": "string"
+              },
+              "observed_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "occurrence_id": {
+                "type": "string"
+              },
+              "probes": {
+                "type": "integer"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "schedule_id": {
+                "type": "string"
+              },
+              "schedule_version": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "occurrence_id",
+              "schedule_id",
+              "schedule_version",
+              "definition",
+              "definition_hash",
+              "state",
+              "revision",
+              "fence",
+              "probes",
+              "lease_owner",
+              "lease_until",
+              "next_probe_at",
+              "observed_at",
+              "manifest",
+              "manifest_hash",
+              "collection_id",
+              "reason"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "arrival_timeliness": {
+            "type": "string"
+          },
+          "collection": {
+            "additionalProperties": false,
+            "properties": {
+              "business_acceptance": {
+                "type": "string"
+              },
+              "current_authority": {
+                "type": "boolean"
+              },
+              "inputs": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "capture_fence": {
+                      "type": "integer"
+                    },
+                    "capture_owner": {
+                      "type": "string"
+                    },
+                    "file_id": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "first_job_id": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "input_identity": {
+                      "type": "string"
+                    },
+                    "object_id": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "run_id": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "sha256": {
+                      "type": "string"
+                    },
+                    "size_bytes": {
+                      "type": "integer"
+                    },
+                    "source_identity": {
+                      "type": "string"
+                    },
+                    "source_name": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "target_path": {
+                      "type": "string"
+                    },
+                    "workflow_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "first_job_id",
+                    "workflow_id",
+                    "source_identity",
+                    "input_identity",
+                    "source_name",
+                    "size_bytes",
+                    "sha256",
+                    "target_path",
+                    "object_id",
+                    "state",
+                    "revision",
+                    "capture_fence",
+                    "capture_owner",
+                    "file_id",
+                    "run_id"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "job": {
+                "additionalProperties": false,
+                "properties": {
+                  "attempts": {
+                    "type": "integer"
+                  },
+                  "captured": {
+                    "type": "boolean"
+                  },
+                  "created_at": {
+                    "type": "string"
+                  },
+                  "deadline_at": {
+                    "type": "string"
+                  },
+                  "definition": {
+                    "items": {
+                      "maximum": 255,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "definition_hash": {
+                    "type": "string"
+                  },
+                  "fence": {
+                    "type": "integer"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "lease_owner": {
+                    "type": "string"
+                  },
+                  "lease_until": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "manifest": {
+                    "items": {
+                      "maximum": 255,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "manifest_hash": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "next_at": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "revision": {
+                    "type": "integer"
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "workflow_hash": {
+                    "type": "string"
+                  },
+                  "workflow_id": {
+                    "type": "string"
+                  },
+                  "workflow_version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "workflow_id",
+                  "workflow_version",
+                  "workflow_hash",
+                  "definition",
+                  "definition_hash",
+                  "state",
+                  "captured",
+                  "revision",
+                  "fence",
+                  "attempts",
+                  "lease_owner",
+                  "lease_until",
+                  "next_at",
+                  "created_at",
+                  "deadline_at",
+                  "manifest",
+                  "manifest_hash",
+                  "reason"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "local_states": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "input_id": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "input_id",
+                    "state"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "observed_state": {
+                "type": "string"
+              },
+              "replacements": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "current_run_id": {
+                      "type": "string"
+                    },
+                    "handoff_id": {
+                      "type": "string"
+                    },
+                    "input_id": {
+                      "type": "string"
+                    },
+                    "job_id": {
+                      "type": "string"
+                    },
+                    "original_run_id": {
+                      "type": "string"
+                    },
+                    "source_run_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "input_id",
+                    "job_id",
+                    "original_run_id",
+                    "current_run_id",
+                    "handoff_id",
+                    "source_run_id"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              }
+            },
+            "required": [
+              "job",
+              "inputs",
+              "current_authority",
+              "observed_state",
+              "business_acceptance",
+              "local_states"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "current_authority": {
+            "type": "boolean"
+          },
+          "observed_state": {
+            "type": "string"
+          },
+          "probe_due": {
+            "type": "boolean"
+          },
+          "schedule": {
+            "additionalProperties": false,
+            "properties": {
+              "approval_authority": {
+                "type": "integer"
+              },
+              "changed_event_id": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "definition": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "definition_hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "next_due": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "name",
+              "definition_hash",
+              "state",
+              "revision",
+              "approval_authority",
+              "next_due",
+              "created_at",
+              "changed_event_id",
+              "definition"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "required": [
+          "arrival",
+          "schedule",
+          "current_authority",
+          "observed_state",
+          "arrival_timeliness",
+          "probe_due"
+        ],
+        "type": "object"
+      },
+      "ScheduleDraftRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "definition_hash": {
+            "type": "string"
+          },
+          "expected_version": {
+            "type": "integer"
+          },
+          "schedule_id": {
+            "type": "string"
+          },
+          "selection": {
+            "additionalProperties": false,
+            "properties": {
+              "arrival": {
+                "additionalProperties": false,
+                "properties": {
+                  "arrival_deadline_seconds": {
+                    "type": "integer"
+                  },
+                  "late_after_seconds": {
+                    "type": "integer"
+                  },
+                  "poll_interval_seconds": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "late_after_seconds",
+                  "arrival_deadline_seconds",
+                  "poll_interval_seconds"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "calendar": {
+                "additionalProperties": false,
+                "properties": {
+                  "ends_at": {
+                    "type": "string"
+                  },
+                  "fold_policy": {
+                    "type": "string"
+                  },
+                  "gap_policy": {
+                    "type": "string"
+                  },
+                  "holidays": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "local_times": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "starts_at": {
+                    "type": "string"
+                  },
+                  "time_zone": {
+                    "type": "string"
+                  },
+                  "weekdays": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  }
+                },
+                "required": [
+                  "time_zone",
+                  "starts_at",
+                  "ends_at",
+                  "local_times",
+                  "weekdays",
+                  "holidays",
+                  "gap_policy",
+                  "fold_policy"
+                ],
+                "type": "object"
+              },
+              "execution_deadline_seconds": {
+                "type": "integer"
+              },
+              "expected_authority_revision": {
+                "type": "integer"
+              },
+              "late_start_grace_seconds": {
+                "type": "integer"
+              },
+              "max_active_runs": {
+                "type": "integer"
+              },
+              "max_catch_up": {
+                "type": "integer"
+              },
+              "max_files_per_occurrence": {
+                "type": "integer"
+              },
+              "missed_run_policy": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "source": {
+                "additionalProperties": false,
+                "properties": {
+                  "directory": {
+                    "type": "string"
+                  },
+                  "filename_pattern": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "recursive": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "directory",
+                  "filename_pattern",
+                  "recursive"
+                ],
+                "type": "object"
+              },
+              "workflow": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "name",
+              "workflow",
+              "source",
+              "calendar",
+              "missed_run_policy",
+              "max_catch_up",
+              "max_active_runs",
+              "max_files_per_occurrence",
+              "execution_deadline_seconds",
+              "late_start_grace_seconds",
+              "expected_authority_revision"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "expected_version",
+          "selection",
+          "definition_hash"
+        ],
+        "type": "object"
+      },
+      "ScheduleHistory": {
+        "additionalProperties": false,
+        "properties": {
+          "next": {
+            "type": "string"
+          },
+          "occurrences": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "deadline_at": {
+                  "type": "string"
+                },
+                "due_at": {
+                  "type": "string"
+                },
+                "event_id": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "input_count": {
+                  "type": "integer"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "schedule_id": {
+                  "type": "string"
+                },
+                "schedule_version": {
+                  "type": "integer"
+                },
+                "skipped_until": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "schedule_id",
+                "schedule_version",
+                "due_at",
+                "deadline_at",
+                "kind",
+                "skipped_until",
+                "input_count",
+                "event_id"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "occurrences"
+        ],
+        "type": "object"
+      },
+      "ScheduleOccurrenceView": {
+        "additionalProperties": false,
+        "properties": {
+          "arrival": {
+            "additionalProperties": false,
+            "properties": {
+              "collection_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "definition": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "definition_hash": {
+                "type": "string"
+              },
+              "fence": {
+                "type": "integer"
+              },
+              "lease_owner": {
+                "type": "string"
+              },
+              "lease_until": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "manifest": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "manifest_hash": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "next_probe_at": {
+                "type": "string"
+              },
+              "observed_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "occurrence_id": {
+                "type": "string"
+              },
+              "probes": {
+                "type": "integer"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "schedule_id": {
+                "type": "string"
+              },
+              "schedule_version": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "occurrence_id",
+              "schedule_id",
+              "schedule_version",
+              "definition",
+              "definition_hash",
+              "state",
+              "revision",
+              "fence",
+              "probes",
+              "lease_owner",
+              "lease_until",
+              "next_probe_at",
+              "observed_at",
+              "manifest",
+              "manifest_hash",
+              "collection_id",
+              "reason"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "deadline_at": {
+            "type": "string"
+          },
+          "due_at": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "input_count": {
+            "type": "integer"
+          },
+          "inputs": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "event_id": {
+                  "type": "string"
+                },
+                "file_id": {
+                  "type": "string"
+                },
+                "occurrence_id": {
+                  "type": "string"
+                },
+                "run_id": {
+                  "type": "string"
+                },
+                "schedule_id": {
+                  "type": "string"
+                },
+                "schedule_version": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "schedule_id",
+                "schedule_version",
+                "occurrence_id",
+                "file_id",
+                "run_id",
+                "event_id"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "schedule_id": {
+            "type": "string"
+          },
+          "schedule_version": {
+            "type": "integer"
+          },
+          "skipped_until": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "schedule_id",
+          "schedule_version",
+          "due_at",
+          "deadline_at",
+          "kind",
+          "skipped_until",
+          "input_count",
+          "event_id",
+          "inputs"
+        ],
+        "type": "object"
+      },
+      "SchedulePage": {
+        "additionalProperties": false,
+        "properties": {
+          "next": {
+            "type": "string"
+          },
+          "schedules": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "active_version": {
+                  "type": "integer"
+                },
+                "approval_authority": {
+                  "type": "integer"
+                },
+                "changed_event_id": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "definition_hash": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "next_due": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "version",
+                "name",
+                "definition_hash",
+                "state",
+                "revision",
+                "approval_authority",
+                "next_due",
+                "created_at",
+                "changed_event_id",
+                "active_version"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "schedules"
+        ],
+        "type": "object"
+      },
+      "SchedulePreview": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_required": {
+            "type": "boolean"
+          },
+          "definition": {
+            "additionalProperties": false,
+            "properties": {
+              "authority_revision": {
+                "type": "integer"
+              },
+              "calendar": {
+                "additionalProperties": false,
+                "properties": {
+                  "ends_at": {
+                    "type": "string"
+                  },
+                  "fold_policy": {
+                    "type": "string"
+                  },
+                  "gap_policy": {
+                    "type": "string"
+                  },
+                  "holidays": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "local_times": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "offset_rules": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "abbreviation": {
+                          "type": "string"
+                        },
+                        "from": {
+                          "type": "string"
+                        },
+                        "offset_seconds": {
+                          "type": "integer"
+                        },
+                        "until": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "until",
+                        "offset_seconds",
+                        "abbreviation"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "starts_at": {
+                    "type": "string"
+                  },
+                  "time_zone": {
+                    "type": "string"
+                  },
+                  "weekdays": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  }
+                },
+                "required": [
+                  "time_zone",
+                  "starts_at",
+                  "ends_at",
+                  "local_times",
+                  "weekdays",
+                  "holidays",
+                  "gap_policy",
+                  "fold_policy",
+                  "offset_rules"
+                ],
+                "type": "object"
+              },
+              "collection": {
+                "additionalProperties": false,
+                "properties": {
+                  "arrival": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "arrival_deadline_seconds": {
+                        "type": "integer"
+                      },
+                      "late_after_seconds": {
+                        "type": "integer"
+                      },
+                      "poll_interval_seconds": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "late_after_seconds",
+                      "arrival_deadline_seconds",
+                      "poll_interval_seconds"
+                    ],
+                    "type": "object"
+                  },
+                  "source": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "completion_contract": {
+                        "type": "string"
+                      },
+                      "connection": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "hash": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version",
+                          "hash"
+                        ],
+                        "type": "object"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "manifest": {
+                        "type": "string"
+                      },
+                      "max_file_bytes": {
+                        "type": "integer"
+                      },
+                      "max_files": {
+                        "type": "integer"
+                      },
+                      "max_total_bytes": {
+                        "type": "integer"
+                      },
+                      "target_directory": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "connection",
+                      "manifest",
+                      "target_directory",
+                      "completion_contract",
+                      "max_files",
+                      "max_file_bytes",
+                      "max_total_bytes"
+                    ],
+                    "type": "object"
+                  },
+                  "source_connection": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "address": {
+                        "type": "string"
+                      },
+                      "dav": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "authentication": {
+                            "type": "string"
+                          },
+                          "ca_reference_sha256": {
+                            "type": "string"
+                          },
+                          "ca_sha256": {
+                            "type": "string"
+                          },
+                          "password_reference_sha256": {
+                            "type": "string"
+                          },
+                          "profile": {
+                            "type": "string"
+                          },
+                          "read_only": {
+                            "type": "boolean"
+                          },
+                          "server_name": {
+                            "type": "string"
+                          },
+                          "token_reference_sha256": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "profile",
+                          "server_name",
+                          "ca_sha256",
+                          "ca_reference_sha256",
+                          "read_only"
+                        ],
+                        "type": [
+                          "null",
+                          "object"
+                        ]
+                      },
+                      "definition_hash": {
+                        "type": "string"
+                      },
+                      "directory": {
+                        "type": "string"
+                      },
+                      "ftps": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "ca_reference_sha256": {
+                            "type": "string"
+                          },
+                          "ca_sha256": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string"
+                          },
+                          "password_reference_sha256": {
+                            "type": "string"
+                          },
+                          "receiver_contract": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "document_sha256": {
+                                "type": "string"
+                              },
+                              "duplicates": {
+                                "type": "string"
+                              },
+                              "receipt": {
+                                "type": "string"
+                              },
+                              "rename": {
+                                "type": "string"
+                              },
+                              "schema_version": {
+                                "type": "integer"
+                              },
+                              "staging_visibility": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "schema_version",
+                              "document_sha256",
+                              "staging_visibility",
+                              "rename",
+                              "duplicates",
+                              "receipt"
+                            ],
+                            "type": "object"
+                          },
+                          "server_name": {
+                            "type": "string"
+                          },
+                          "staging_directory": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "mode",
+                          "server_name",
+                          "ca_sha256",
+                          "ca_reference_sha256",
+                          "password_reference_sha256",
+                          "staging_directory",
+                          "receiver_contract"
+                        ],
+                        "type": [
+                          "null",
+                          "object"
+                        ]
+                      },
+                      "graph_drive": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "ca_reference_sha256": {
+                            "type": "string"
+                          },
+                          "ca_sha256": {
+                            "type": "string"
+                          },
+                          "client_id": {
+                            "type": "string"
+                          },
+                          "content_address": {
+                            "type": "string"
+                          },
+                          "content_server_name": {
+                            "type": "string"
+                          },
+                          "credential_reference_sha256": {
+                            "type": "string"
+                          },
+                          "credential_sha256": {
+                            "type": "string"
+                          },
+                          "drive_id": {
+                            "type": "string"
+                          },
+                          "profile": {
+                            "type": "string"
+                          },
+                          "read_only": {
+                            "type": "boolean"
+                          },
+                          "server_name": {
+                            "type": "string"
+                          },
+                          "tenant_id": {
+                            "type": "string"
+                          },
+                          "token_address": {
+                            "type": "string"
+                          },
+                          "token_server_name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "profile",
+                          "server_name",
+                          "token_address",
+                          "token_server_name",
+                          "content_address",
+                          "content_server_name",
+                          "ca_sha256",
+                          "ca_reference_sha256",
+                          "credential_reference_sha256",
+                          "credential_sha256",
+                          "tenant_id",
+                          "client_id",
+                          "drive_id",
+                          "read_only"
+                        ],
+                        "type": [
+                          "null",
+                          "object"
+                        ]
+                      },
+                      "host_fingerprint": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "key_fingerprint": {
+                        "type": "string"
+                      },
+                      "local": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "configuration_sha256": {
+                            "type": "string"
+                          },
+                          "profile": {
+                            "type": "string"
+                          },
+                          "read_only": {
+                            "type": "boolean"
+                          },
+                          "root_fingerprint": {
+                            "type": "string"
+                          },
+                          "root_reference_sha256": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "profile",
+                          "root_reference_sha256",
+                          "configuration_sha256",
+                          "root_fingerprint",
+                          "read_only"
+                        ],
+                        "type": [
+                          "null",
+                          "object"
+                        ]
+                      },
+                      "protocol": {
+                        "type": "string"
+                      },
+                      "revision": {
+                        "type": "integer"
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "user": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "definition_hash",
+                      "state",
+                      "revision",
+                      "address",
+                      "user",
+                      "directory",
+                      "host_fingerprint",
+                      "key_fingerprint"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "source",
+                  "source_connection",
+                  "arrival"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "effects": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "address": {
+                      "type": "string"
+                    },
+                    "connection": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "hash": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version",
+                        "hash"
+                      ],
+                      "type": "object"
+                    },
+                    "directory": {
+                      "type": "string"
+                    },
+                    "encryption": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "key": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "hash": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "version",
+                            "hash"
+                          ],
+                          "type": "object"
+                        },
+                        "profile": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "profile"
+                      ],
+                      "type": [
+                        "null",
+                        "object"
+                      ]
+                    },
+                    "encryption_fingerprint": {
+                      "type": "string"
+                    },
+                    "final_name_pattern": {
+                      "type": "string"
+                    },
+                    "ftps": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "ca_reference_sha256": {
+                          "type": "string"
+                        },
+                        "ca_sha256": {
+                          "type": "string"
+                        },
+                        "mode": {
+                          "type": "string"
+                        },
+                        "password_reference_sha256": {
+                          "type": "string"
+                        },
+                        "receiver_contract": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "document_sha256": {
+                              "type": "string"
+                            },
+                            "duplicates": {
+                              "type": "string"
+                            },
+                            "receipt": {
+                              "type": "string"
+                            },
+                            "rename": {
+                              "type": "string"
+                            },
+                            "schema_version": {
+                              "type": "integer"
+                            },
+                            "staging_visibility": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "schema_version",
+                            "document_sha256",
+                            "staging_visibility",
+                            "rename",
+                            "duplicates",
+                            "receipt"
+                          ],
+                          "type": "object"
+                        },
+                        "server_name": {
+                          "type": "string"
+                        },
+                        "staging_directory": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "server_name",
+                        "ca_sha256",
+                        "ca_reference_sha256",
+                        "password_reference_sha256",
+                        "staging_directory",
+                        "receiver_contract"
+                      ],
+                      "type": [
+                        "null",
+                        "object"
+                      ]
+                    },
+                    "host_fingerprint": {
+                      "type": "string"
+                    },
+                    "protocol": {
+                      "type": "string"
+                    },
+                    "recipient_fingerprint": {
+                      "type": "string"
+                    },
+                    "step_id": {
+                      "type": "string"
+                    },
+                    "user": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "step_id",
+                    "connection",
+                    "address",
+                    "directory",
+                    "final_name_pattern",
+                    "host_fingerprint"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "execution_deadline_seconds": {
+                "type": "integer"
+              },
+              "late_start_grace_seconds": {
+                "type": "integer"
+              },
+              "max_active_runs": {
+                "type": "integer"
+              },
+              "max_catch_up": {
+                "type": "integer"
+              },
+              "max_files_per_occurrence": {
+                "type": "integer"
+              },
+              "missed_run_policy": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "processing": {
+                "additionalProperties": false,
+                "properties": {
+                  "profile": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "definition": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "columns": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "conversion": {
+                                  "type": "string"
+                                },
+                                "empty": {
+                                  "type": "string"
+                                },
+                                "missing": {
+                                  "type": "string"
+                                },
+                                "null": {
+                                  "type": "string"
+                                },
+                                "source": {
+                                  "type": "string"
+                                },
+                                "target": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "source",
+                                "target",
+                                "conversion",
+                                "missing",
+                                "null",
+                                "empty"
+                              ],
+                              "type": "object"
+                            },
+                            "type": [
+                              "null",
+                              "array"
+                            ]
+                          },
+                          "engine": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "max_bytes": {
+                            "type": "integer"
+                          },
+                          "max_record_bytes": {
+                            "type": "integer"
+                          },
+                          "max_rows": {
+                            "type": "integer"
+                          },
+                          "output_kind": {
+                            "type": "string"
+                          },
+                          "schema_version": {
+                            "type": "integer"
+                          },
+                          "source_policy_hash": {
+                            "type": "string"
+                          },
+                          "timeout_seconds": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "schema_version",
+                          "kind",
+                          "engine",
+                          "source_policy_hash",
+                          "output_kind",
+                          "columns",
+                          "max_bytes",
+                          "max_record_bytes",
+                          "max_rows",
+                          "timeout_seconds"
+                        ],
+                        "type": "object"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "output_policy": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "hash": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version",
+                          "hash"
+                        ],
+                        "type": "object"
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "target_path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "definition",
+                      "output_policy",
+                      "target_path",
+                      "reason"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "profile",
+                  "task"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "schema_version": {
+                "type": "integer"
+              },
+              "source": {
+                "additionalProperties": false,
+                "properties": {
+                  "directory": {
+                    "type": "string"
+                  },
+                  "filename_pattern": {
+                    "type": "string"
+                  },
+                  "filename_regex": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "recursive": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "directory",
+                  "filename_pattern",
+                  "recursive",
+                  "filename_regex"
+                ],
+                "type": "object"
+              },
+              "storage_id": {
+                "type": "string"
+              },
+              "workflow": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "schema_version",
+              "name",
+              "workflow",
+              "source",
+              "calendar",
+              "missed_run_policy",
+              "max_catch_up",
+              "max_active_runs",
+              "max_files_per_occurrence",
+              "execution_deadline_seconds",
+              "late_start_grace_seconds",
+              "authority_revision",
+              "storage_id",
+              "namespace_root",
+              "effects"
+            ],
+            "type": "object"
+          },
+          "definition_hash": {
+            "type": "string"
+          },
+          "effects": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "connection": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "hash": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "version",
+                    "hash"
+                  ],
+                  "type": "object"
+                },
+                "directory": {
+                  "type": "string"
+                },
+                "encryption": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "key": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "hash": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version",
+                        "hash"
+                      ],
+                      "type": "object"
+                    },
+                    "profile": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "profile"
+                  ],
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                },
+                "encryption_fingerprint": {
+                  "type": "string"
+                },
+                "final_name_pattern": {
+                  "type": "string"
+                },
+                "ftps": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ca_reference_sha256": {
+                      "type": "string"
+                    },
+                    "ca_sha256": {
+                      "type": "string"
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "password_reference_sha256": {
+                      "type": "string"
+                    },
+                    "receiver_contract": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "document_sha256": {
+                          "type": "string"
+                        },
+                        "duplicates": {
+                          "type": "string"
+                        },
+                        "receipt": {
+                          "type": "string"
+                        },
+                        "rename": {
+                          "type": "string"
+                        },
+                        "schema_version": {
+                          "type": "integer"
+                        },
+                        "staging_visibility": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "schema_version",
+                        "document_sha256",
+                        "staging_visibility",
+                        "rename",
+                        "duplicates",
+                        "receipt"
+                      ],
+                      "type": "object"
+                    },
+                    "server_name": {
+                      "type": "string"
+                    },
+                    "staging_directory": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "server_name",
+                    "ca_sha256",
+                    "ca_reference_sha256",
+                    "password_reference_sha256",
+                    "staging_directory",
+                    "receiver_contract"
+                  ],
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                },
+                "host_fingerprint": {
+                  "type": "string"
+                },
+                "protocol": {
+                  "type": "string"
+                },
+                "recipient_fingerprint": {
+                  "type": "string"
+                },
+                "step_id": {
+                  "type": "string"
+                },
+                "user": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "step_id",
+                "connection",
+                "address",
+                "directory",
+                "final_name_pattern",
+                "host_fingerprint"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "external_contact": {
+            "type": "boolean"
+          },
+          "first_due": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "latest_due": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "upcoming": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "abbreviation": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string"
+                },
+                "local_time": {
+                  "type": "string"
+                },
+                "offset_seconds": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "at",
+                "local_time",
+                "offset_seconds",
+                "abbreviation"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "definition",
+          "definition_hash",
+          "first_due",
+          "latest_due",
+          "upcoming",
+          "effects",
+          "external_contact",
+          "approval_required"
+        ],
+        "type": "object"
+      },
+      "ScheduleSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "arrival": {
+            "additionalProperties": false,
+            "properties": {
+              "arrival_deadline_seconds": {
+                "type": "integer"
+              },
+              "late_after_seconds": {
+                "type": "integer"
+              },
+              "poll_interval_seconds": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "late_after_seconds",
+              "arrival_deadline_seconds",
+              "poll_interval_seconds"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "calendar": {
+            "additionalProperties": false,
+            "properties": {
+              "ends_at": {
+                "type": "string"
+              },
+              "fold_policy": {
+                "type": "string"
+              },
+              "gap_policy": {
+                "type": "string"
+              },
+              "holidays": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "local_times": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "starts_at": {
+                "type": "string"
+              },
+              "time_zone": {
+                "type": "string"
+              },
+              "weekdays": {
+                "items": {
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              }
+            },
+            "required": [
+              "time_zone",
+              "starts_at",
+              "ends_at",
+              "local_times",
+              "weekdays",
+              "holidays",
+              "gap_policy",
+              "fold_policy"
+            ],
+            "type": "object"
+          },
+          "execution_deadline_seconds": {
+            "type": "integer"
+          },
+          "expected_authority_revision": {
+            "type": "integer"
+          },
+          "late_start_grace_seconds": {
+            "type": "integer"
+          },
+          "max_active_runs": {
+            "type": "integer"
+          },
+          "max_catch_up": {
+            "type": "integer"
+          },
+          "max_files_per_occurrence": {
+            "type": "integer"
+          },
+          "missed_run_policy": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "additionalProperties": false,
+            "properties": {
+              "directory": {
+                "type": "string"
+              },
+              "filename_pattern": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "recursive": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "directory",
+              "filename_pattern",
+              "recursive"
+            ],
+            "type": "object"
+          },
+          "workflow": {
+            "additionalProperties": false,
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "hash"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "workflow",
+          "source",
+          "calendar",
+          "missed_run_policy",
+          "max_catch_up",
+          "max_active_runs",
+          "max_files_per_occurrence",
+          "execution_deadline_seconds",
+          "late_start_grace_seconds",
+          "expected_authority_revision"
+        ],
+        "type": "object"
+      },
+      "ScheduleTickRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit"
+        ],
+        "type": "object"
+      },
+      "ScheduleView": {
+        "additionalProperties": false,
+        "properties": {
+          "active_runs": {
+            "type": "integer"
+          },
+          "current_authority": {
+            "type": "boolean"
+          },
+          "pending_arrivals": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "pending_runs": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "schedule": {
+            "additionalProperties": false,
+            "properties": {
+              "approval_authority": {
+                "type": "integer"
+              },
+              "changed_event_id": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "definition": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "definition_hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "next_due": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "name",
+              "definition_hash",
+              "state",
+              "revision",
+              "approval_authority",
+              "next_due",
+              "created_at",
+              "changed_event_id",
+              "definition"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "upcoming": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "abbreviation": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string"
+                },
+                "local_time": {
+                  "type": "string"
+                },
+                "offset_seconds": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "at",
+                "local_time",
+                "offset_seconds",
+                "abbreviation"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "schedule",
+          "upcoming",
+          "pending_runs",
+          "active_runs",
+          "current_authority"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. A schedule is a timetable for an approved workflow: its clock rules (time zone, weekdays, holidays, what to do with a missing or repeated local time) are frozen into each revision, so a daylight-saving change can never silently move a run. Each occurrence is claimed once per schedule family; a window nobody ran is recorded as missed and never backfilled. An expected arrival is the partner's side of a timetable: freightctl looks for the file, reports it late or missing past its boundary, and admits it into its workflow only on a person's decision. Every command carries an Idempotency-Key and every decision names the revision it replaces.",
+    "title": "freightctl workflow schedules and expected arrivals",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-schedule-arrivals/{occurrence}": {
+      "get": {
+        "operationId": "getScheduleArrival",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/occurrence"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleArrivalView"
+                }
+              }
+            },
+            "description": "The expected arrival and its probes"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Whether a calendar-expected partner file arrived, is late or is missing"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-schedule-arrivals/{occurrence}/admit": {
+      "post": {
+        "operationId": "admitScheduleArrival",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/occurrence"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The admitted arrival"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Admit the found file into its workflow by the arrival's hash and revision"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-schedule-arrivals/{occurrence}/cancel": {
+      "post": {
+        "operationId": "cancelScheduleArrival",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/occurrence"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The cancelled arrival"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Stop waiting for this expected file"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-schedule-arrivals/{occurrence}/probe": {
+      "post": {
+        "operationId": "probeScheduleArrival",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/occurrence"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionWorkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The arrival after the probe"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Look for the expected file now"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-schedule-occurrences/{occurrence}": {
+      "get": {
+        "operationId": "getScheduleOccurrence",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/occurrence"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleOccurrenceView"
+                }
+              }
+            },
+            "description": "The occurrence"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "One occurrence: when it was due, what it selected and what it started"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-schedule-workflows": {
+      "get": {
+        "operationId": "listSchedulableWorkflows",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "description": "The last ID of the previous page (its next)",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many (1 to 100)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchedulableWorkflowPage"
+                }
+              }
+            },
+            "description": "One page of workflows"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Approved workflows a schedule may run"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-schedules": {
+      "get": {
+        "operationId": "listSchedules",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "description": "The last ID of the previous page (its next)",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many (1 to 100)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchedulePage"
+                }
+              }
+            },
+            "description": "One page of schedules"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "List the account's schedules, a page at a time"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-schedules/drafts": {
+      "post": {
+        "operationId": "draftSchedule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The draft, or the original result of the same key and body"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Record a schedule as a new draft revision"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-schedules/preview": {
+      "post": {
+        "operationId": "previewSchedule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchedulePreview"
+                }
+              }
+            },
+            "description": "The occurrences and selections the schedule would make"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Preview a schedule's next occurrences and files, changing nothing"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/history": {
+      "get": {
+        "operationId": "getScheduleHistory",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/schedule"
+          },
+          {
+            "description": "The last ID of the previous page (its next)",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many (1 to 100)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleHistory"
+                }
+              }
+            },
+            "description": "One page of occurrences"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "A schedule's occurrences, newest first, a page at a time"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}": {
+      "get": {
+        "operationId": "getSchedule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/schedule"
+          },
+          {
+            "$ref": "#/components/parameters/version"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleView"
+                }
+              }
+            },
+            "description": "The schedule revision"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read one schedule revision and its next occurrence"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}/activate": {
+      "post": {
+        "operationId": "activateSchedule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/schedule"
+          },
+          {
+            "$ref": "#/components/parameters/version"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The active schedule"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Activate an approved schedule revision"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}/revoke": {
+      "post": {
+        "operationId": "revokeSchedule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/schedule"
+          },
+          {
+            "$ref": "#/components/parameters/version"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The revoked schedule"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Revoke a schedule revision"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}/suspend": {
+      "post": {
+        "operationId": "suspendSchedule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/schedule"
+          },
+          {
+            "$ref": "#/components/parameters/version"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The suspended schedule"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Suspend a schedule; missed windows are recorded, never backfilled"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}/tick": {
+      "post": {
+        "operationId": "tickSchedule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/schedule"
+          },
+          {
+            "$ref": "#/components/parameters/version"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleTickRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The occurrence as claimed and run"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Claim and run the schedule's due occurrence now"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
+}

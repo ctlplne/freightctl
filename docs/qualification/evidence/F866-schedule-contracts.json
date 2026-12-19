@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F866",
+  "observed_at": "2026-12-19",
+  "base_candidate": "895b50c",
+  "qualification_claim": false,
+  "scope": "R003: body contracts for workflow schedules and calendar-expected arrivals (15 routes).",
+  "first_failures": [
+    "The 15 schedule and arrival routes had no contract. Their registrations were single lines plus two action loops, so no single list named them."
+  ],
+  "contract": "scheduleRoutes pairs each route with its handler (schedule or arrival) and action. The mux registers exactly that table, and the contract test compares its patterns with docs/api/workflow-schedules.openapi.json. The contract gives each body as the Go type the workflow service uses (13 generated schemas) and the paging bounds. It notes that a page outside 1 to 100 or an unknown after answers 413 evidence_bound_exceeded.",
+  "focused_green": {
+    "environment": "Development Mac; Go contract tests; the hash-pinned stock openapi-spec-validator; real PostgreSQL and HTTPS. No inference.",
+    "contracts": "TestScheduleContractMatchesTypesAndRoutes and TestRouteIndexMatchesServedRoutes pass without regeneration. The stock validator reports 40 of 40 contracts valid with 610 operations. 120 operations remain null.",
+    "affected": "Full API integration suite (251 s) over the re-registered routes, including TestEveryRouteRefusesStrangersOverHTTPS and the schedule and arrival journeys; API unit tests.",
+    "red": "Renaming ScheduleTickRequest's limit JSON field makes the schedule contract test fail (ScheduleTickRequest drifted from its Go type). Restored.",
+    "log": {
+      "sha256": "47a27542e49f97c669f54e2567affe8b67398368aa86eda9ddf30ce6de7c14d9",
+      "bytes": 2636
+    }
+  },
+  "limits": "Structure only; behavior is proven by the schedule and arrival journeys."
+}

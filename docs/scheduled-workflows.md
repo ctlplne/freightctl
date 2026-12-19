@@ -107,7 +107,7 @@ without staging anything. Two mutations each fail the test:
 
 ## Interfaces and isolation
 
-The authenticated API uses the existing tenant/partner prefix:
+The authenticated API uses the existing tenant/partner prefix, with every request and response body in [api/workflow-schedules.openapi.json](api/workflow-schedules.openapi.json):
 
 - `GET /workflow-schedule-workflows`
 - `GET /workflow-schedules`

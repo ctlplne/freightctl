@@ -359,7 +359,8 @@
         "docs/qualification/evidence/F862-account-workflow-contracts.json",
         "docs/qualification/evidence/F863-file-contracts.json",
         "docs/qualification/evidence/F864-check-contracts.json",
-        "docs/qualification/evidence/F865-collection-contracts.json"
+        "docs/qualification/evidence/F865-collection-contracts.json",
+        "docs/qualification/evidence/F866-schedule-contracts.json"
       ],
       "remaining_details": [
         "F005/F006 verify bounded inbound and durable ticket resume. F007 adds a local-only approved outbound SFTP profile against a stock receiver. Finish ordinary-operator onboarding, API/browser parity, production network policy, broader protocols/clients/enterprise peers, larger files and independent business receipts. No complete journey is qualified.",
@@ -432,7 +433,8 @@
         "F862: body contracts for accounts (3 routes) and typed workflows, connections and runs (14 routes), generated from the Go types; the recursive routing shapes are hand-written and checked field by field. 35 contracts pass the stock validator. Owed: body contracts for the 199 routes still null, and the MOVEit comparison.",
         "F863: body contracts for folders and files by path, whole-file upload and read, resumable sessions and their tus 1.0 face, generated from the Go types (the write answers are now a named type). 37 contracts pass the stock validator. Owed: body contracts for 184 of 367 operations, and the MOVEit comparison.",
         "F864: body contracts for intake policies, checks, releases, signatures, rechecks, scanners and OpenPGP keys (21 routes). 38 contracts pass the stock validator. Owed: body contracts for 163 of 367 operations, and the MOVEit comparison.",
-        "F865: body contracts for workflow collections, routing and hand-offs (28 routes), registered from one route table. 39 contracts pass the stock validator. Owed: body contracts for 135 of 367 operations, and the MOVEit comparison."
+        "F865: body contracts for workflow collections, routing and hand-offs (28 routes), registered from one route table. 39 contracts pass the stock validator. Owed: body contracts for 135 of 367 operations, and the MOVEit comparison.",
+        "F866: body contracts for workflow schedules and expected arrivals (15 routes), registered from one route table. 40 contracts pass the stock validator. Owed: body contracts for 120 of 367 operations, and the MOVEit comparison."
       ],
       "current_item": {
         "id": "F425",

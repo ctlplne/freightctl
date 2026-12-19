@@ -36,6 +36,8 @@ Every mutating command has an idempotency key. Keep the original body and key af
 
 The tenant/partner API prefix is `/v1/tenants/{tenant}/partners/{partner}`. Arrival and source details remain private to the owning account. Ordinary account, workflow, file, source and namespace checks still apply.
 
+The arrival routes, with their bodies, are in [api/workflow-schedules.openapi.json](api/workflow-schedules.openapi.json).
+
 | Method and suffix | Effect |
 | --- | --- |
 | `GET /workflow-schedule-arrivals/{occurrence}` | Read the exact binding, probe history, timeliness and linked collection. |

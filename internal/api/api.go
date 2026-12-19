@@ -206,10 +206,16 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 		m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-releases/{release}/"+action, s.onboardingReleaseAction(action))
 	}
 
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-workflows", s.schedule("workflows"))
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/connections/provisioning/commands", s.connectionProvisionCommand)
 	for _, choice := range []string{"sources", "recipients", "assignments"} {
 		m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/connections/provisioning/"+choice, s.connectionProvisionChoices(choice))
+	}
+	for _, c := range scheduleRoutes {
+		if c.kind == "arrival" {
+			m.HandleFunc(c.pattern, s.scheduleArrival(c.action))
+		} else {
+			m.HandleFunc(c.pattern, s.schedule(c.action))
+		}
 	}
 	for _, c := range collectionRoutes {
 		switch c.kind {
@@ -220,20 +226,6 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 		default:
 			m.HandleFunc(c.pattern, s.collectionHandoff(c.action))
 		}
-	}
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/preview", s.schedule("preview"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/drafts", s.schedule("draft"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedules", s.schedule("list"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}", s.schedule("status"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/history", s.schedule("history"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-occurrences/{occurrence}", s.schedule("occurrence"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-arrivals/{occurrence}", s.scheduleArrival("status"))
-	for _, action := range []string{"probe", "admit", "cancel"} {
-		m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-arrivals/{occurrence}/"+action, s.scheduleArrival(action))
-	}
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}/tick", s.schedule("tick"))
-	for _, action := range []string{"activate", "suspend", "revoke"} {
-		m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}/"+action, s.schedule(action))
 	}
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy", s.outboundApproval("policy"))
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy", s.outboundApproval("policy-change"))

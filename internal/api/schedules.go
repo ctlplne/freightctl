@@ -7,6 +7,28 @@ import (
 	"strconv"
 )
 
+// scheduleRoutes pairs each workflow-schedule and scheduled-arrival route
+// with its handler and action. The mux registers exactly these, and the
+// contract test compares the patterns against
+// docs/api/workflow-schedules.openapi.json.
+var scheduleRoutes = []struct{ pattern, kind, action string }{
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-workflows", "schedule", "workflows"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/preview", "schedule", "preview"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/drafts", "schedule", "draft"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedules", "schedule", "list"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}", "schedule", "status"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/history", "schedule", "history"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-occurrences/{occurrence}", "schedule", "occurrence"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-arrivals/{occurrence}", "arrival", "status"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}/tick", "schedule", "tick"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-arrivals/{occurrence}/probe", "arrival", "probe"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-arrivals/{occurrence}/admit", "arrival", "admit"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-arrivals/{occurrence}/cancel", "arrival", "cancel"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}/activate", "schedule", "activate"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}/suspend", "schedule", "suspend"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/{schedule}/{version}/revoke", "schedule", "revoke"},
+}
+
 func (s *Server) schedule(action string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		identity, e := scope(r)
