@@ -363,7 +363,8 @@
         "docs/qualification/evidence/F866-schedule-contracts.json",
         "docs/qualification/evidence/F867-onboarding-plan-contracts.json",
         "docs/qualification/evidence/F868-onboarding-flow-contracts.json",
-        "docs/qualification/evidence/F869-agent-contracts.json"
+        "docs/qualification/evidence/F869-agent-contracts.json",
+        "docs/qualification/evidence/F870-dispatch-contracts.json"
       ],
       "remaining_details": [
         "F005/F006 verify bounded inbound and durable ticket resume. F007 adds a local-only approved outbound SFTP profile against a stock receiver. Finish ordinary-operator onboarding, API/browser parity, production network policy, broader protocols/clients/enterprise peers, larger files and independent business receipts. No complete journey is qualified.",
@@ -440,7 +441,8 @@
         "F866: body contracts for workflow schedules and expected arrivals (15 routes), registered from one route table. 40 contracts pass the stock validator. Owed: body contracts for 120 of 367 operations, and the MOVEit comparison.",
         "F867: body contracts for onboarding plans, probes, test exchanges and the exchange review (13 routes). 41 contracts pass the stock validator. Owed: body contracts for 107 of 367 operations, and the MOVEit comparison.",
         "F868: body contracts for onboarding observations, hand-offs, releases, production runs and approvals (35 routes), registered from one route table. 42 contracts pass the stock validator. Owed: body contracts for 72 of 367 operations (agents and agent jobs, AI jobs, outbound dispatch, processing proposals, sign-in and platform routes), and the MOVEit comparison.",
-        "F869: body contracts for remote agents, agent jobs, job schedules and the one-time enrollment claim (21 operations); the lease answer and renewal body are now named types with unchanged JSON. 43 contracts pass the stock validator. Owed: body contracts for 51 of 367 operations, and the MOVEit comparison."
+        "F869: body contracts for remote agents, agent jobs, job schedules and the one-time enrollment claim (21 operations); the lease answer and renewal body are now named types with unchanged JSON. 43 contracts pass the stock validator. Owed: body contracts for 51 of 367 operations, and the MOVEit comparison.",
+        "F870: body contracts for outbound dispatch approvals, reviews, delivery reads and PeSIT acknowledgements (11 routes). 44 contracts pass the stock validator. Owed: body contracts for 40 of 367 operations, and the MOVEit comparison."
       ],
       "current_item": {
         "id": "F425",

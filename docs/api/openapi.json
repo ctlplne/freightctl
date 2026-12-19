@@ -10856,7 +10856,9 @@
         "tags": [
           "outbound-deliveries"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "outbound-dispatch.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}"
       }
     },
@@ -10905,7 +10907,9 @@
         "tags": [
           "outbound-deliveries"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "outbound-dispatch.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/acknowledgements"
       }
     },
@@ -10946,7 +10950,9 @@
         "tags": [
           "outbound-dispatch-policy"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "outbound-dispatch.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy"
       },
       "post": {
@@ -10985,7 +10991,9 @@
         "tags": [
           "outbound-dispatch-policy"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "outbound-dispatch.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy"
       }
     },
@@ -11026,7 +11034,9 @@
         "tags": [
           "outbound-dispatch-reviews"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "outbound-dispatch.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews"
       },
       "post": {
@@ -11065,7 +11075,9 @@
         "tags": [
           "outbound-dispatch-reviews"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "outbound-dispatch.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews"
       }
     },
@@ -11106,7 +11118,9 @@
         "tags": [
           "outbound-dispatch-reviews"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "outbound-dispatch.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/preview"
       }
     },
@@ -11155,7 +11169,9 @@
         "tags": [
           "outbound-dispatch-reviews"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "outbound-dispatch.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/{review}"
       }
     },
@@ -11204,7 +11220,9 @@
         "tags": [
           "outbound-dispatch-reviews"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "outbound-dispatch.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/{review}/approve"
       }
     },
@@ -11253,7 +11271,9 @@
         "tags": [
           "outbound-dispatch-reviews"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "outbound-dispatch.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/{review}/reject"
       }
     },
@@ -11302,7 +11322,9 @@
         "tags": [
           "outbound-dispatch-reviews"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "outbound-dispatch.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/{review}/withdraw"
       }
     },
@@ -17120,5 +17142,5 @@
     }
   ],
   "x-freightctl-route-count": 367,
-  "x-freightctl-schema-routes": 316
+  "x-freightctl-schema-routes": 327
 }

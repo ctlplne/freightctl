@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F870",
+  "observed_at": "2026-12-19",
+  "base_candidate": "72e29e6",
+  "qualification_claim": false,
+  "scope": "R003: body contracts for outbound dispatch approvals: the policy, reviews, delivery reads and PeSIT acknowledgements (11 routes).",
+  "first_failures": [
+    "The 11 dispatch routes had no contract. The acknowledgement read answered with an untyped map, and the registrations were single lines plus an action loop."
+  ],
+  "contract": "outboundDispatchRoutes pairs each route with its action. The mux registers exactly that table, and the contract test compares it with docs/api/outbound-dispatch.openapi.json, which gives each body as the Go type the delivery and store services use (11 schemas). The acknowledgement answer is now the named dispatchAcknowledgements, with the same JSON: an empty list rather than null when there are none.",
+  "focused_green": {
+    "environment": "Development Mac; Go contract tests; the hash-pinned stock openapi-spec-validator; real PostgreSQL and HTTPS. No inference.",
+    "contracts": "TestDispatchContractMatchesTypesAndRoutes and TestRouteIndexMatchesServedRoutes pass without regeneration. The index changed only in the contract links and count (316 to 327). The stock validator reports 44 of 44 contracts valid with 690 operations. 40 operations remain null.",
+    "affected": "Full API integration suite (compiled integration binary, 254 s wall clock), including the dispatch approval and PeSIT acknowledgement journeys and TestEveryRouteRefusesStrangersOverHTTPS; API unit tests.",
+    "red": "Renaming DispatchDecision's definition_hash JSON field makes the contract test fail (DispatchDecision drifted from its Go type). Restored.",
+    "log": {
+      "sha256": "86433ca93396cb68a771fbb42f52e7114f1a1f4cb788c9c22ff14c0e6016810d",
+      "bytes": 2796
+    }
+  },
+  "limits": "Structure only; behavior is proven by the dispatch approval journeys and browser walk."
+}

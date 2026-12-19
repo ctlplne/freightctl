@@ -10,6 +10,30 @@ import (
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
+// outboundDispatchRoutes pairs each outbound dispatch policy, review and
+// delivery route with its action. The mux registers exactly these, and the
+// contract test compares the patterns against
+// docs/api/outbound-dispatch.openapi.json.
+var outboundDispatchRoutes = []struct{ pattern, action string }{
+	{"GET /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy", "policy"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy", "policy-change"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}", "delivery"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/acknowledgements", "acknowledgements"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/preview", "preview"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews", "list"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews", "propose"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/{review}", "status"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/{review}/approve", "approve"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/{review}/reject", "reject"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/{review}/withdraw", "withdraw"},
+}
+
+// dispatchAcknowledgements lists the PeSIT acknowledgements a delivery
+// received, oldest first; none is an empty list.
+type dispatchAcknowledgements struct {
+	Acknowledgements []store.PeSITMessage `json:"acknowledgements"`
+}
+
 func (s *Server) outboundApproval(action string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		identity, err := scope(r)
@@ -37,7 +61,7 @@ func (s *Server) outboundApproval(action string) http.HandlerFunc {
 				if acks == nil {
 					acks = []store.PeSITMessage{}
 				}
-				out = map[string]any{"acknowledgements": acks}
+				out = dispatchAcknowledgements{Acknowledgements: acks}
 			}
 		case "preview":
 			var x delivery.DispatchSelection

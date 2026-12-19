@@ -192,6 +192,9 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	for _, choice := range []string{"sources", "recipients", "assignments"} {
 		m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/connections/provisioning/"+choice, s.connectionProvisionChoices(choice))
 	}
+	for _, c := range outboundDispatchRoutes {
+		m.HandleFunc(c.pattern, s.outboundApproval(c.action))
+	}
 	for _, c := range onboardingFlowRoutes {
 		switch c.kind {
 		case "observation":
@@ -220,17 +223,6 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 		default:
 			m.HandleFunc(c.pattern, s.collectionHandoff(c.action))
 		}
-	}
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy", s.outboundApproval("policy"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy", s.outboundApproval("policy-change"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}", s.outboundApproval("delivery"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/acknowledgements", s.outboundApproval("acknowledgements"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/preview", s.outboundApproval("preview"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews", s.outboundApproval("list"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews", s.outboundApproval("propose"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/{review}", s.outboundApproval("status"))
-	for _, action := range []string{"approve", "reject", "withdraw"} {
-		m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/{review}/"+action, s.outboundApproval(action))
 	}
 	m.HandleFunc(onboardingPlanRoutes[8], s.onboardingTestPreview)
 	m.HandleFunc(onboardingPlanRoutes[9], s.onboardingTests)

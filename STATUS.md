@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F870](docs/qualification/evidence/F870-dispatch-contracts.json)
+publishes body contracts for outbound dispatch approvals.
+
 [F869](docs/qualification/evidence/F869-agent-contracts.json)
 publishes body contracts for remote agents and their jobs.
 

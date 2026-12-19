@@ -45,7 +45,7 @@ An uncertain send may already have published the final file. Withdrawing permiss
 
 ## Interfaces and bounds
 
-The authenticated API uses the ordinary tenant/partner prefix:
+The authenticated API uses the ordinary tenant/partner prefix, with request and response bodies in [api/outbound-dispatch.openapi.json](api/outbound-dispatch.openapi.json):
 
 - `GET|POST /outbound-dispatch-policy`
 - `GET /outbound-deliveries/DELIVERY_ID`
