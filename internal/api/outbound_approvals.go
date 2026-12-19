@@ -19,6 +19,7 @@ var outboundDispatchRoutes = []struct{ pattern, action string }{
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy", "policy-change"},
 	{"GET /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}", "delivery"},
 	{"GET /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/acknowledgements", "acknowledgements"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/cancel", "delivery-cancel"},
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/preview", "preview"},
 	{"GET /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews", "list"},
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews", "propose"},
@@ -26,6 +27,16 @@ var outboundDispatchRoutes = []struct{ pattern, action string }{
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/{review}/approve", "approve"},
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/{review}/reject", "reject"},
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/{review}/withdraw", "withdraw"},
+}
+
+// deliveryCancelled answers a cancellation with the delivery's state and
+// revision after it, never its definition: the stored delivery names the
+// server's key files, which a caller has no need to see.
+type deliveryCancelled struct {
+	ID       string `json:"id"`
+	State    string `json:"state"`
+	Revision int64  `json:"revision"`
+	Replayed bool   `json:"replayed"`
 }
 
 // dispatchAcknowledgements lists the PeSIT acknowledgements a delivery
@@ -62,6 +73,19 @@ func (s *Server) outboundApproval(action string) http.HandlerFunc {
 					acks = []store.PeSITMessage{}
 				}
 				out = dispatchAcknowledgements{Acknowledgements: acks}
+			}
+		case "delivery-cancel":
+			// Stop one delivery before it is delivered, exactly as the CLI's
+			// delivery-cancel does: the same command, rules and journal.
+			// Like recalling a parcel still at the depot: a delivery that
+			// is publishing or uncertain is refused, because the receiver
+			// may already hold it.
+			var x delivery.DispatchDecision
+			if err = workflowInput(w, r, &x); err == nil {
+				var done *delivery.Result
+				if done, err = service.Command(r.Context(), identity, r.PathValue("delivery"), r.Header.Get("Idempotency-Key"), "cancel", x.Hash, x.Revision); err == nil {
+					out = deliveryCancelled{ID: done.Delivery.ID, State: done.Delivery.State, Revision: done.Delivery.Revision, Replayed: done.Replayed}
+				}
 			}
 		case "preview":
 			var x delivery.DispatchSelection

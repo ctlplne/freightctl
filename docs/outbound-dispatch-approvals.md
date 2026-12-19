@@ -49,6 +49,7 @@ The authenticated API uses the ordinary tenant/partner prefix, with request and 
 
 - `GET|POST /outbound-dispatch-policy`
 - `GET /outbound-deliveries/DELIVERY_ID`
+- `POST /outbound-deliveries/DELIVERY_ID/cancel` with `definition_hash` and `expected_revision`: the HTTPS face of `delivery-cancel` (see [outbound SFTP](protocols/outbound-sftp.md#cancel-while-it-stages)). It needs the same `read`, `deliver`, `admin` and `connections_manage` at the root and answers only the delivery's `id`, `state`, `revision` and `replayed`, never its definition, which names the server's key files.
 - `POST /outbound-dispatch-reviews/preview`
 - `GET|POST /outbound-dispatch-reviews`
 - `GET /outbound-dispatch-reviews/REVIEW_ID`

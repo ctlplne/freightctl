@@ -48,6 +48,7 @@ func TestDispatchContractMatchesTypesAndRoutes(t *testing.T) {
 	conditionRef := &jsonschema.ForOptions{}
 	update := os.Getenv("FREIGHTCTL_UPDATE_DISPATCH_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
+		"DeliveryCancelled":        func() (*jsonschema.Schema, error) { return contractFor[deliveryCancelled](conditionRef) },
 		"DispatchAcknowledgements": func() (*jsonschema.Schema, error) { return contractFor[dispatchAcknowledgements](conditionRef) },
 		"DispatchDecision":         func() (*jsonschema.Schema, error) { return contractFor[delivery.DispatchDecision](conditionRef) },
 		"DispatchDeliveryView":     func() (*jsonschema.Schema, error) { return contractFor[delivery.DispatchDeliveryView](conditionRef) },
@@ -81,7 +82,7 @@ func TestDispatchContractMatchesTypesAndRoutes(t *testing.T) {
 		}
 	}
 	if update {
-		if len(schemas) != 12 {
+		if len(schemas) != 13 {
 			t.Fatal("unexpected schema set", len(schemas))
 		}
 		var out bytes.Buffer

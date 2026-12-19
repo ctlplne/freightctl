@@ -85,6 +85,30 @@
       }
     },
     "schemas": {
+      "DeliveryCancelled": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "revision",
+          "replayed"
+        ],
+        "type": "object"
+      },
       "DispatchAcknowledgements": {
         "additionalProperties": false,
         "properties": {
@@ -4906,6 +4930,51 @@
           }
         },
         "summary": "The PeSIT acknowledgements a delivery received"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/cancel": {
+      "post": {
+        "operationId": "cancelOutboundDelivery",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/delivery"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryCancelled"
+                }
+              }
+            },
+            "description": "The delivery's state and revision after its cancellation; replayed for a retry with the same key"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Cancel a delivery before it is delivered: a draft, queued, retrying or staging delivery becomes cancelled; one that is publishing or uncertain is refused (operation_state_conflict). Needs read, deliver, admin and connections_manage at the root, as delivery-cancel does."
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy": {
