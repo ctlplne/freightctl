@@ -236,7 +236,8 @@
         "docs/qualification/evidence/F834-as3-receiver-certificate.json",
         "docs/qualification/evidence/F836-listener-certificate-alerts.json",
         "docs/qualification/evidence/F839-pinned-certificate-report.json",
-        "docs/qualification/evidence/F851-graph-receiver-certificate.json"
+        "docs/qualification/evidence/F851-graph-receiver-certificate.json",
+        "docs/qualification/evidence/F887-presented-host-key.json"
       ],
       "failures": [],
       "limits": [
@@ -273,7 +274,8 @@
         "F834: AS3 deliveries whose receipt is read in the sending session record the partner's FTPS certificate expiry, and Attention warns about it. Still owed: Microsoft Graph and AS1, and expiry warnings for pinned partner signing and encryption certificates.",
         "F836: freightctl's own listener certificates are warned about. serve on /metrics, and FTPS, SMTPS, OFTP2, PeSIT, AS2 and AS4 listeners through a --metrics-file textfile, with shipped FreightctlCertificateExpiring/Expired alerts proven by stock promtool. Still owed: pinned partner signing and encryption certificates.",
         "F839: certificates delivery definitions pin (partner receipt-signing, EERP and encryption certificates, our own signing certificates) are reported by certificate-report and alerted on through its textfile. Still owed: AS2's own preparation certificates, Microsoft Graph and AS1 TLS endpoints.",
-        "F851 (migration 166): OneDrive/SharePoint deliveries record the Graph API host's certificate expiry, read by Attention and the shipped alerts; a reconciled receipt records none. Still owed: AS1, whose receipt arrives later by mail."
+        "F851 (migration 166): OneDrive/SharePoint deliveries record the Graph API host's certificate expiry, read by Attention and the shipped alerts; a reconciled receipt records none. Still owed: AS1, whose receipt arrives later by mail.",
+        "F887 (D202): a changed SFTP host identity is named with the key the partner's server showed and is no longer mistaken for a network failure when the key type changed; the operator compares the fingerprint with the partner and pins it only through a new reviewed destination version."
       ]
     },
     {

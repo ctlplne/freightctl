@@ -98,6 +98,39 @@ func pinnedHostAlgorithms(host SSHPublic) ([]string, error) {
 	}
 }
 
+// scanHostKey reads the host key an SSH server shows, as type and SHA-256
+// fingerprint, and stops at the host key check, before any sign-in, as
+// ssh-keyscan does: one bounded connection to the pinned address that
+// sends nothing but the key exchange. It answers "" when no key is read.
+func scanHostKey(ctx context.Context, address string, deadline time.Time) string {
+	dialer := net.Dialer{Timeout: 5 * time.Second, Deadline: deadline}
+	raw, err := dialer.DialContext(ctx, "tcp", address)
+	if err != nil {
+		return ""
+	}
+	defer raw.Close()
+	if limit := time.Now().Add(15 * time.Second); limit.Before(deadline) {
+		deadline = limit
+	}
+	_ = raw.SetDeadline(deadline)
+	a := ssh.SupportedAlgorithms()
+	shown := make(chan string, 1)
+	_, _, _, _ = ssh.NewClientConn(raw, address, &ssh.ClientConfig{Config: ssh.Config{KeyExchanges: a.KeyExchanges, Ciphers: a.Ciphers, MACs: a.MACs},
+		User: "host-key-scan", HostKeyAlgorithms: a.HostKeys, HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
+			select {
+			case shown <- k.Type() + " " + ssh.FingerprintSHA256(k):
+			default:
+			}
+			return errors.New("host key read; no sign-in")
+		}})
+	select {
+	case key := <-shown:
+		return key
+	default:
+		return ""
+	}
+}
+
 // DialSFTP uses only the explicit key and pinned host wire. No SSH config, agent,
 // password, DNS, command execution or forwarding is consulted.
 func DialSFTP(ctx context.Context, d SSHDestination) (io.ReadWriteCloser, error) {
@@ -148,19 +181,38 @@ func DialSFTP(ctx context.Context, d SSHDestination) (io.ReadWriteCloser, error)
 		return nil, err
 	}
 	// The callback runs on the handshake's goroutine; the flag tells the
-	// refusal of a different host key apart from any other failure.
+	// refusal of a different host key apart from any other failure, and
+	// presented keeps the key that was shown instead.
 	var hostRefused atomic.Bool
+	presented := make(chan string, 1)
 	cfg := &ssh.ClientConfig{Config: ssh.Config{KeyExchanges: a.KeyExchanges, Ciphers: a.Ciphers, MACs: a.MACs}, User: d.User, Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)}, HostKeyAlgorithms: hostAlgorithms, HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
 		if publicPolicy(k) != nil || !bytes.Equal(k.Marshal(), d.Host.Wire) {
 			hostRefused.Store(true)
+			select {
+			case presented <- k.Type() + " " + ssh.FingerprintSHA256(k):
+			default:
+			}
 			return errors.New("receiver host identity differs")
 		}
 		return nil
 	}}
 	connection, channels, requests, err := ssh.NewClientConn(wrapped, d.Address, cfg)
 	if err != nil {
-		if hostRefused.Load() {
-			return nil, ErrPeerHostKeyChanged
+		var negotiation *ssh.AlgorithmNegotiationError
+		switch {
+		case hostRefused.Load():
+			changed := &PeerHostKeyChanged{}
+			select {
+			case changed.Presented = <-presented:
+			default:
+			}
+			return nil, changed
+		case errors.As(err, &negotiation) && negotiation.What == "host key":
+			// The receiver no longer offers the pinned key's type at all,
+			// for example an RSA pin and a server rebuilt with Ed25519
+			// only: its host key changed too. One more handshake, which
+			// accepts any type, reads the key it shows now.
+			return nil, &PeerHostKeyChanged{Presented: scanHostKey(ctx, d.Address, deadline)}
 		}
 		return nil, errors.New("receiver identity or SSH negotiation failed")
 	}

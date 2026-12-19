@@ -86,7 +86,7 @@ export function timelineWords(e: RunTimelineEntry): string {
     case "reconciliation":
       return `${part(e.subject)} reconciliation: ${state}${reason}`;
     default:
-      return `${part(e.subject)} delivery ${state}${e.attempts ? ` (attempt ${e.attempts})` : ""}`;
+      return `${part(e.subject)} delivery ${state}${e.reason ? `: ${words(e.reason)}` : ""}${e.attempts ? ` (attempt ${e.attempts})` : ""}`;
   }
 }
 

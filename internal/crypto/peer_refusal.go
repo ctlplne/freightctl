@@ -27,6 +27,21 @@ var (
 	ErrPeerHostKeyChanged = errors.New("the receiver presented a host key other than the pinned one")
 )
 
+// PeerHostKeyChanged is ErrPeerHostKeyChanged with the key the receiver
+// showed instead, by type and SHA-256 fingerprint as ssh-keygen -l prints
+// it, so an operator can read it to the partner and compare. Presented is
+// empty when no key could be read. errors.Is(err, ErrPeerHostKeyChanged)
+// holds for it.
+type PeerHostKeyChanged struct{ Presented string }
+
+func (e *PeerHostKeyChanged) Error() string {
+	if e == nil || e.Presented == "" {
+		return ErrPeerHostKeyChanged.Error()
+	}
+	return ErrPeerHostKeyChanged.Error() + "; it showed " + e.Presented
+}
+func (e *PeerHostKeyChanged) Unwrap() error { return ErrPeerHostKeyChanged }
+
 // peerRefusal names a TLS handshake failure caused by the partner's
 // certificate, or returns nil for any other failure. Go's verifier reports
 // both an expired and a not-yet-valid certificate as x509.Expired.

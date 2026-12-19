@@ -45,6 +45,10 @@ test("each moment is put in plain words", () => {
   assert.equal(m.timelineWords(queued), "Run queued (scheduled)");
   assert.equal(m.timelineWords(bound), "Step 1 bound to its delivery");
   assert.equal(m.timelineWords(staging), "Step 1 delivery staging (attempt 1)");
+  assert.equal(
+    m.timelineWords({ at: "", event: "delivery", subject: "step 1", state: "retry", reason: "receiver_host_key_changed", attempts: 2 }),
+    "Step 1 delivery retry: receiver host key changed (attempt 2)",
+  );
   assert.equal(m.timelineWords({ at: "", event: "check", subject: "source", state: "held" }), "Source file check: held");
   assert.equal(m.timelineAt(accepted), "2026-12-19 20:59:58 UTC");
   assert.equal(m.expectedWords(timeline.expected), "Expected 2026-12-19 21:00:00 UTC, deadline 2026-12-19 21:10:00 UTC");

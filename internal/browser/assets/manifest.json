@@ -531,7 +531,7 @@
     },
     {
       "path": "web/src/run-timeline-types.ts",
-      "sha256": "24a10d8aebd8188ed8c0e5976d20a5bf16cedd31a96f8a274042a5859935230c"
+      "sha256": "9a78a175744bf62e3ca2ad042f948f6d62b5a79959848526377c069e4aaf29ed"
     },
     {
       "path": "web/src/run-timeline.tsx",
@@ -606,8 +606,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "e9016979f65a3bec226642f7805079c85ab68c09a8c3cfc8b011f25ed7f61029",
-      "size": 1362748
+      "sha256": "706dcbff3b0ab7342e387412f1acb4ced86078752c916af9d98f3fb7ca0809cd",
+      "size": 1362782
     },
     {
       "name": "app.js.LEGAL.txt",

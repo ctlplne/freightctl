@@ -17,7 +17,7 @@ name.
 | `receiver_certificate_expired` | The partner's certificate is outside its validity period: it expired or is not yet valid. | Ask the partner to renew it. Also check this host's clock, because a wrong clock looks the same. |
 | `receiver_certificate_untrusted` | The certificate is not issued by the authority the destination pins. | If the partner changed its CA, confirm the new CA with them out of band, then register a new destination version that pins it. |
 | `receiver_certificate_name_mismatch` | The certificate is valid but names a different server. | Check the destination's server name, or ask the partner which name the certificate carries. |
-| `receiver_host_key_changed` (SFTP) | The SFTP server presented a host key other than the pinned one: the partner rebuilt its server, or something else answers at that address. | Confirm the new key with the partner out of band, then register a new destination version that pins it. |
+| `receiver_host_key_changed` (SFTP) | The SFTP server presented a host key other than the pinned one, or no longer offers the pinned key's type at all (an RSA pin and a server rebuilt with Ed25519 only): the partner rebuilt its server, or something else answers at that address. The delivery's observation names the key it was shown as `presented_host_key`, for example `ssh-ed25519 SHA256:…`, as `ssh-keygen -l` prints it. | Read `presented_host_key` to the partner and compare it with the fingerprint they give you by another route (phone, signed mail). Only if they match, register a new destination version that pins the partner's key. |
 | `receiver_connection_failed` (FTPS, SFTP) or `dav_stage_absence_unconfirmed` (WebDAV) | Any other failure before the first byte, for example the network or the service. | Check reachability and the partner's service. |
 
 In each case the delivery waits in `retry`. A renewed certificate, a fixed
@@ -136,8 +136,14 @@ from the partner's side reaches the record.
   credential.
 - **SFTP, end to end.** In `TestRemoteSFTPStorageStockOpenSSHIdentityBytesOutageAndRecovery`
   (tags `integration sshpeer`), stock OpenSSH with a host key other than the
-  pinned one gives `receiver_host_key_changed`. No session authenticates and
-  nothing is written. `scripts/qualify-deliveries.py` expects the same code
+  pinned one gives `receiver_host_key_changed`, and so does an RSA pin against
+  its Ed25519-only server. Each names the server's key exactly as stock
+  `ssh-keygen -l` prints it. No session authenticates and nothing is written.
+  When the pinned type is not offered, freightctl reads the server's key with
+  one more handshake that stops at the host key, before any sign-in, as
+  `ssh-keyscan` does. `TestSFTPClientNamesTheHostKeyItWasShown` checks the
+  same cases at the protocol level, and that neither a non-SSH listener nor
+  the pinned key is reported as a changed key. `scripts/qualify-deliveries.py` expects the same code
   against its stock OpenSSH daemon.
 - **The expiry warning.** `TestGovernedFTPSWarnsBeforeTheReceiverCertificateExpires`
   delivers to a receiver whose certificate expires in three days. The receipt

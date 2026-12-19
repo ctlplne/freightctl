@@ -56,7 +56,7 @@ func TestRunTimelineFromExpectedArrivalToOutcome(t *testing.T) {
 		t.Fatalf("outcome %+v truncated %v", view.Outcome, view.Truncated)
 	}
 	seen := map[string]bool{}
-	var deliveries []string
+	var deliveries, reasons []string
 	for i, entry := range view.Entries {
 		if i > 0 && entry.At.Before(view.Entries[i-1].At) {
 			t.Fatalf("entry %d is out of time order", i)
@@ -67,6 +67,7 @@ func TestRunTimelineFromExpectedArrivalToOutcome(t *testing.T) {
 		seen[entry.Event+"/"+entry.Subject+"/"+entry.State] = true
 		if entry.Event == "delivery" && entry.Subject == "step 1" {
 			deliveries = append(deliveries, entry.State)
+			reasons = append(reasons, entry.Reason)
 		}
 	}
 	for _, want := range []string{"accepted/source/", "run/run/queued", "run/run/succeeded", "step_bound/step 1/", "delivery/step 1/succeeded"} {
@@ -74,8 +75,10 @@ func TestRunTimelineFromExpectedArrivalToOutcome(t *testing.T) {
 			t.Fatalf("the timeline lacks %s: %+v", want, view.Entries)
 		}
 	}
-	if len(deliveries) < 3 || deliveries[len(deliveries)-1] != "succeeded" {
-		t.Fatalf("delivery states %v", deliveries)
+	// Each delivery moment says why, by its observation's closed code: the
+	// success is the receiver's observed integrity.
+	if len(deliveries) < 3 || deliveries[len(deliveries)-1] != "succeeded" || reasons[len(reasons)-1] != "remote_file_integrity_observed" {
+		t.Fatalf("delivery states %v, reasons %v", deliveries, reasons)
 	}
 
 	// Another account of the partner, without workflow permissions, cannot
@@ -99,6 +102,6 @@ func TestRunTimelineFromExpectedArrivalToOutcome(t *testing.T) {
 	if _, e = f.s.RunTimeline(f.ctx, f.scope, secure.NewID()); !errors.Is(e, store.ErrNotFound) {
 		t.Fatal("an unknown run", e)
 	}
-	t.Logf("a scheduled stock-SFTP delivery read back as %d timeline entries from its expected arrival to %s (%s); delivery states %v",
-		len(view.Entries), view.Outcome.State, view.Outcome.Reason, deliveries)
+	t.Logf("a scheduled stock-SFTP delivery read back as %d timeline entries from its expected arrival to %s (%s); delivery states %v, reasons %v",
+		len(view.Entries), view.Outcome.State, view.Outcome.Reason, deliveries, reasons)
 }

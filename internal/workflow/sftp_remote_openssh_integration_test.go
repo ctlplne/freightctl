@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -150,22 +151,43 @@ func TestRemoteSFTPStorageStockOpenSSHIdentityBytesOutageAndRecovery(t *testing.
 		requireAbsent(t, stage(p, d, 1))
 	})
 
-	// A server presenting a key other than the pinned one gets nothing.
-	t.Run("host-identity", func(t *testing.T) {
-		p := start(t)
-		other := filepath.Join(filepath.Dir(p.r.directory), "other-host")
-		mixedReceiverCommand(t, p.f, "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", other)
-		d := queueRemoteSFTP(t, p.f, p.s, p.r, direct(p), other+".pub", p.file, "identity")
-		approveRemoteSFTP(t, p.f, p.s, d, p.reviewer, p.account)
-		before := remoteTree(t, p.r.directory)
-		out, err := p.s.Work(p.f.ctx, p.f.scope, d.ID)
-		if err != nil || out.State != "retry" || observationCode(t, out) != "receiver_host_key_changed" {
-			t.Fatal("unpinned host key", out.State, observationCode(t, out), err)
+	// A server presenting a key other than the pinned one gets nothing, and
+	// the refusal names the key it showed, as stock ssh-keygen -l prints it,
+	// for the operator to compare with the partner. A pin of a type the
+	// server no longer offers at all (RSA, against its Ed25519 key) is the
+	// same change, not a connection failure.
+	shown := func(t *testing.T, p *peer) string {
+		t.Helper()
+		out, err := exec.CommandContext(p.f.ctx, "ssh-keygen", "-lf", p.host).Output()
+		f := strings.Fields(string(out))
+		if err != nil || len(f) < 3 || f[len(f)-1] != "(ED25519)" {
+			t.Fatalf("ssh-keygen -l on the receiver's host key: %v %s", err, out)
 		}
-		if remoteTree(t, p.r.directory) != before || p.r.sessions(t) != 0 {
-			t.Fatal("a server with the wrong host key authenticated or received bytes")
-		}
-	})
+		return "ssh-ed25519 " + f[1]
+	}
+	for name, kind := range map[string][]string{"host-identity": {"-t", "ed25519"}, "host-key-type": {"-t", "rsa", "-b", "3072"}} {
+		t.Run(name, func(t *testing.T) {
+			p := start(t)
+			other := filepath.Join(filepath.Dir(p.r.directory), "other-host")
+			mixedReceiverCommand(t, p.f, "ssh-keygen", append(append([]string{"-q"}, kind...), "-N", "", "-f", other)...)
+			d := queueRemoteSFTP(t, p.f, p.s, p.r, direct(p), other+".pub", p.file, name)
+			approveRemoteSFTP(t, p.f, p.s, d, p.reviewer, p.account)
+			before := remoteTree(t, p.r.directory)
+			out, err := p.s.Work(p.f.ctx, p.f.scope, d.ID)
+			if err != nil || out.State != "retry" || observationCode(t, out) != "receiver_host_key_changed" {
+				t.Fatal("unpinned host key", out.State, observationCode(t, out), err)
+			}
+			var observed struct {
+				Presented string `json:"presented_host_key"`
+			}
+			if json.Unmarshal(out.Observation, &observed) != nil || observed.Presented != shown(t, p) {
+				t.Fatalf("the refusal named %q, the receiver shows %q", observed.Presented, shown(t, p))
+			}
+			if remoteTree(t, p.r.directory) != before || p.r.sessions(t) != 0 {
+				t.Fatal("a server with the wrong host key authenticated or received bytes")
+			}
+		})
+	}
 
 	// The connection drops in the middle of the upload. Nothing was published,
 	// so the delivery retries; the next attempt stages under a new fence name

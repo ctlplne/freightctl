@@ -1512,7 +1512,8 @@
         "docs/qualification/evidence/F834-as3-receiver-certificate.json",
         "docs/qualification/evidence/F839-pinned-certificate-report.json",
         "docs/qualification/evidence/F840-as2-pinned-certificates.json",
-        "docs/qualification/evidence/F851-graph-receiver-certificate.json"
+        "docs/qualification/evidence/F851-graph-receiver-certificate.json",
+        "docs/qualification/evidence/F887-presented-host-key.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1793,7 +1794,8 @@
         "F834 (migration 164): AS3 receipts read in the sending session record the partner's FTPS certificate expiry, and Attention covers AS3 destinations. Owed: Microsoft Graph, AS1, and pinned partner signing and encryption certificates.",
         "F839: freightctl certificate-report lists every certificate the caller's recent delivery definitions pin, with expiry and state, and its -metrics-file feeds the shipped pinned-certificate alerts. Owed: AS2 preparation certificates, and the stock Prometheus peer run on CI.",
         "F840: certificate-report lists AS2's own signing and the partner's encryption certificate pins (recorded without a file) and reads them when the operator supplies the files with -certificate-file.",
-        "F851 (migration 166): Microsoft Graph deliveries record the Graph API host's certificate expiry in their receipt (not on a reconciled one), and Attention warns about it; proven against the contract fake with stock OpenSSL. Owed: AS1, and a real Microsoft 365 tenant."
+        "F851 (migration 166): Microsoft Graph deliveries record the Graph API host's certificate expiry in their receipt (not on a reconciled one), and Attention warns about it; proven against the contract fake with stock OpenSSL. Owed: AS1, and a real Microsoft 365 tenant.",
+        "F887 (D202): a refused SFTP host key names the key the partner's server showed (presented_host_key, as ssh-keygen -l prints it), a pin whose type the server no longer offers is a changed host key rather than a connection failure, and run timelines say why each delivery moment happened. Proven against stock sshd. Owed: the same reason in Attention's delivery section."
       ],
       "current_item": {
         "id": "F425",

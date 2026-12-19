@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F887",
+  "observed_at": "2026-12-19",
+  "base_candidate": "9b0e40a",
+  "qualification_claim": false,
+  "scope": "Journey 6 (diagnose a changed host identity) for SFTP deliveries: name the key a partner's server showed, classify a server that no longer offers the pinned key type as a changed host key, and let a run's timeline say why each delivery moment happened.",
+  "first_failures": [
+    "receiver_host_key_changed said only that the key differed; the operator could not read the new key's fingerprint to the partner.",
+    "D202: a pin whose type the server no longer offered (an RSA pin against a server rebuilt with Ed25519 only) was reported as receiver_connection_failed, pointing the operator at the network.",
+    "A run's timeline gave delivery moments no reason, so a retrying step did not say why."
+  ],
+  "contract": "A refused SFTP host key returns PeerHostKeyChanged (errors.Is ErrPeerHostKeyChanged) with the presented key as type and SHA-256 fingerprint; when the pinned type is not offered, one more handshake accepting any type reads the server's key and stops at the host key check, before any sign-in. The delivery's retry observation carries presented_host_key (checked against 'type SHA256:<43 base64>'). Run timeline delivery entries carry their observation's closed code as the reason, and the browser shows it (for example 'Step 1 delivery retry: receiver host key changed (attempt 2)').",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; stock OpenSSH sshd/internal-sftp and ssh-keygen; pinned stock SFTPGo for the migration copy. No inference.",
+    "journey": "TestRemoteSFTPStorageStockOpenSSHIdentityBytesOutageAndRecovery (sshpeer): a different Ed25519 pin and an RSA 3072 pin against stock sshd's Ed25519 key both retry with receiver_host_key_changed and presented_host_key equal to stock ssh-keygen -l's fingerprint of the server key; no session authenticates and nothing is written. TestSFTPClientNamesTheHostKeyItWasShown: another key of the pinned type (one connection), an Ed25519-only server with an RSA pin and an RSA-only server with an Ed25519 pin (two connections each) name the shown key, no refused server sees a sign-in attempt, and neither a non-SSH listener nor the pinned key is reported as changed. TestRunTimelineFromExpectedArrivalToOutcome: delivery reasons read claimed, atomic_publication_pending and remote_file_integrity_observed.",
+    "affected": "internal/crypto and internal/delivery unit tests; store (231 s) and workflow (800 s) integration suites; the HTTPS processing tests that read the timeline; the stock SFTPGo migration journey (its copy dials the same way); web typecheck, bundle and unit tests.",
+    "red": "Without the negotiation case the RSA pin is reported as receiver_connection_failed again (stock and unit); without the field the refusal names no key; without the delivery reason the timeline's delivery reasons are empty. Restored.",
+    "log": {
+      "sha256": "e8b04997ed1e803538e8c33ae202aafc05c89539d8ebb085b8eda228cbe6fd12",
+      "bytes": 53826
+    }
+  },
+  "limits": "The fingerprint is for comparison with the partner by another route; pinning still needs a new, reviewed destination version, and freightctl never pins the shown key itself. Attention's delivery section still says only the state and attempts; the reason shows in the run timeline, delivery status and HTTPS. Only SFTP deliveries and the SFTP migration copy, whose error names the shown key."
+}

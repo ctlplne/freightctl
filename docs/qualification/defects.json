@@ -3263,6 +3263,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F886-host-key-announcement.json"
       ]
+    },
+    {
+      "id": "D202",
+      "severity": "Diagnosis: a changed SFTP host key was reported as a network failure",
+      "state": "fixed locally",
+      "observed_on": "2026-12-19",
+      "candidate": "9b0e40a",
+      "journey": "TestRemoteSFTPStorageStockOpenSSHIdentityBytesOutageAndRecovery/host-key-type (J06, GOAL §5 item 6)",
+      "title": "A pin whose type the partner's server no longer offered gave receiver_connection_failed",
+      "first_failure": "An SFTP delivery pinned to an RSA 3072 host key, against stock sshd rebuilt with an Ed25519 key only, retried with receiver_connection_failed, whose guidance is to check reachability.",
+      "cause": "The client offers only the pinned key's algorithms, so key exchange fails before any host key is shown; only a shown-and-refused key was classified as changed.",
+      "resolution": "A host key algorithm negotiation failure is a changed host key too; one handshake that accepts any type reads the server's key, stopping before sign-in, and the refusal names it.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F887-presented-host-key.json"
+      ]
     }
   ]
 }

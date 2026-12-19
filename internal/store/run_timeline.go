@@ -105,8 +105,11 @@ func (t *Transaction) RunTimeline(ctx context.Context, runID string) (*RunTimeli
 		kinds = append(kinds, kind)
 	}
 	// A check event names its file in the payload rather than as its
-	// resource, so it is found by kind from the file's arrival on.
-	rows, err = t.Tx.Query(ctx, `SELECT happened_at,kind,resource_id::text,coalesce(payload->>'state',''),coalesce(payload->>'reason',payload->>'code',''),
+	// resource, so it is found by kind from the file's arrival on. A
+	// delivery's reason is its observation's closed code, such as
+	// receiver_host_key_changed, so a waiting step says why.
+	rows, err = t.Tx.Query(ctx, `SELECT happened_at,kind,resource_id::text,coalesce(payload->>'state',''),
+		coalesce(payload->>'reason',payload->>'code',CASE WHEN kind='DeliveryTransitioned' AND payload->'observation'->>'code'~'^[a-z0-9_]{1,80}$' THEN payload->'observation'->>'code' END,''),
 		coalesce((payload->>'attempts')::int,0),coalesce((payload->>'ordinal')::int,0),event_id
 		FROM events WHERE resource_id=ANY($1::uuid[]) AND kind=ANY($2::text[])
 		UNION ALL

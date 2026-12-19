@@ -527,6 +527,22 @@ func observation(code string) json.RawMessage {
 	b, _ := json.Marshal(map[string]string{"code": code})
 	return b
 }
+
+// presentedHostKey is a host key as type and SHA-256 fingerprint, the way
+// ssh-keygen -l names it: "ssh-ed25519 SHA256:" and 43 base64 characters.
+var presentedHostKey = regexp.MustCompile(`^[a-z0-9@.-]{1,64} SHA256:[A-Za-z0-9+/]{43}$`)
+
+// hostKeyChangedObservation names the key the receiver showed instead of
+// the pinned one, so the operator can compare it with the partner's word
+// before pinning anything. A key that could not be read is left out.
+func hostKeyChangedObservation(presented string) json.RawMessage {
+	o := map[string]string{"code": "receiver_host_key_changed"}
+	if presentedHostKey.MatchString(presented) {
+		o["presented_host_key"] = presented
+	}
+	b, _ := json.Marshal(o)
+	return b
+}
 func (s *Service) Claim(ctx context.Context, scope store.Scope, id, owner string) (*store.Delivery, *Definition, error) {
 	if !store.ValidID(owner) {
 		return nil, nil, ErrInput

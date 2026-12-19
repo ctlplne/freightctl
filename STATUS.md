@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F887](docs/qualification/evidence/F887-presented-host-key.json)
+names the host key a partner's SFTP server showed when it is not the pinned one.
+
 [F886](docs/qualification/evidence/F886-host-key-announcement.json)
 announces the next SFTP host key so OpenSSH clients learn it before a rotation.
 

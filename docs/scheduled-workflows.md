@@ -59,7 +59,8 @@ A run's **timeline** tells its story in order, like a parcel's tracking
 page: when the file was expected (for a scheduled run, its occurrence's
 due time and deadline), when the source file was accepted and checked,
 each change of the run, each step's binding to its delivery and every
-delivery state with its attempt, encryption and reconciliation, and last
+delivery state with its attempt and reason (for example
+`retry: receiver host key changed`), encryption and reconciliation, and last
 the outcome the run observed, such as `succeeded` with every integrity
 receipt observed. It shows only what happened, to which part, its state
 and reason, never a payload, path or credential, with times in UTC. The
