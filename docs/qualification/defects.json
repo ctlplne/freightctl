@@ -3293,6 +3293,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F889-group-inactivity.json"
       ]
+    },
+    {
+      "id": "D204",
+      "severity": "Diagnosis: a full database volume was an unnamed failure",
+      "state": "fixed locally",
+      "observed_on": "2026-12-19",
+      "candidate": "8fb5db6",
+      "journey": "TestFullDatabaseVolumeRefusesByNameAndRecoversWithoutRestart (J06, GOAL §5 item 6)",
+      "title": "An upload refused by a full PostgreSQL data volume answered 503 operation_unavailable",
+      "first_failure": "With stock PostgreSQL's data volume full, the first upload that needed the database to grow answered 503 operation_unavailable, the catch-all for unexpected failures.",
+      "cause": "Only a full custody disk was classified; PostgreSQL's disk_full (53100) fell through to the default answer.",
+      "resolution": "A full database is named at every boundary: HTTPS 507 database_storage_full, FTP 452 and SFTP with fixed reasons, and the CLI with what to do.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F891-database-full.json"
+      ]
     }
   ]
 }

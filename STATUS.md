@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F891](docs/qualification/evidence/F891-database-full.json)
+names a full database volume and recovers without restart.
+
 [F890](docs/qualification/evidence/F890-config-group-inactivity.json)
 sets a group's unused-accounts rule from a partner configuration file.
 

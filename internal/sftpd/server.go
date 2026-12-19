@@ -113,6 +113,10 @@ func (h *handler) transferError(err error) error {
 // the filesystem's own error names internal storage paths.
 var errStorageFull = errors.New("custody storage is full; retry after space is freed")
 
+// errDatabaseFull is the reply when PostgreSQL's disk is full, so the file
+// could not be recorded and was not accepted.
+var errDatabaseFull = errors.New("the freightctl database's storage is full; retry after space is freed")
+
 func protocolError(err error) error {
 	if err == nil {
 		return nil
@@ -120,6 +124,8 @@ func protocolError(err error) error {
 	switch {
 	case errors.Is(err, custody.ErrStorageFull):
 		return errStorageFull
+	case store.IsDatabaseFull(err):
+		return errDatabaseFull
 	case errors.Is(err, store.ErrUnauthorized), errors.Is(err, store.ErrForbidden):
 		return sftp.ErrSSHFxPermissionDenied
 	case errors.Is(err, store.ErrNotFound):

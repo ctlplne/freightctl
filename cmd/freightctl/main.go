@@ -34,6 +34,10 @@ import (
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
+		if store.IsDatabaseFull(err) {
+			// PostgreSQL's own text names internal files; say what to do.
+			err = errors.New("the database's storage is full, so nothing was recorded: free space on the PostgreSQL data volume or add storage, then retry")
+		}
 		fmt.Fprintln(os.Stderr, "freightctl:", err)
 		os.Exit(exitStatus(err))
 	}

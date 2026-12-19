@@ -87,3 +87,38 @@ Not shown yet:
 - A Linux run, which needs a small mounted filesystem in CI.
 - An FTPS or SFTP client on a full disk.
 - Free-space gauges on Windows.
+
+## When the database's storage is full
+
+freightctl keeps two things for every file: the bytes, on the custody disk
+above, and the record of them, in PostgreSQL. If the disk under
+PostgreSQL's data fills up, the record cannot be written, so the file is not
+accepted either, just as a full custody disk turns the bytes away. Writes
+that still fit into pages PostgreSQL already has go on succeeding; the
+first one that needs the database to grow is refused:
+
+| Interface | What the client sees |
+| --- | --- |
+| HTTPS, browser | `507` with `{"error": "database_storage_full"}` |
+| FTP, FTPS | `452` "insufficient storage space in system: the freightctl database is full and the file was not accepted; retry after space is freed" |
+| SFTP | a failure whose message says the freightctl database's storage is full |
+| CLI | "the database's storage is full, so nothing was recorded: free space on the PostgreSQL data volume or add storage, then retry" |
+
+Nothing is acknowledged that was not recorded, and reads keep working.
+PostgreSQL's own message, which names its internal files, is never passed
+on. Free space on the PostgreSQL data volume or add storage, then retry the
+same request with the same key; freightctl and PostgreSQL need no restart.
+Watch the volume with your database monitoring: freightctl's readiness check
+reads, so it stays green while writes are refused. Keep the write-ahead log
+on its own volume, or with enough headroom: a full write-ahead log makes
+PostgreSQL stop, which readiness reports as `database`.
+
+`TestFullDatabaseVolumeRefusesByNameAndRecoversWithoutRestart` (tags
+`integration dbfullpeer`) runs stock PostgreSQL in its own container with its
+data on a 160 MiB volume and its write-ahead log on another, fills the data
+volume under a running server, and uploads until the first upload needs the
+database to grow. That upload is refused with `507 database_storage_full`
+and not recorded, reads continue, and after the filler is dropped the same
+keyed upload is accepted and reads back exactly. Without the classification
+the same upload answers `503 operation_unavailable`. Unit tests pin the FTP
+and SFTP answers and check that PostgreSQL's file names do not leak.

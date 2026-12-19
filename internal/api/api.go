@@ -655,6 +655,10 @@ func errorStatus(err error) (int, string) {
 		return 507, "storage_quota_reached"
 	case errors.Is(err, custody.ErrStorageFull):
 		return 507, "storage_full"
+	case store.IsDatabaseFull(err):
+		// PostgreSQL's data disk is full: nothing was recorded, so nothing
+		// is acknowledged; the same request succeeds once space is freed.
+		return 507, "database_storage_full"
 	default:
 		return 503, "operation_unavailable"
 	}

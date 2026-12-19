@@ -49,6 +49,8 @@ func publicError(err error) error {
 	switch {
 	case errors.Is(err, custody.ErrStorageFull):
 		return storageReply{code: 452, text: "insufficient storage space in system; nothing past the last confirmed position was kept; retry after space is freed"}
+	case store.IsDatabaseFull(err):
+		return storageReply{code: 452, text: "insufficient storage space in system: the freightctl database is full and the file was not accepted; retry after space is freed"}
 	case errors.Is(err, custody.ErrCapacity):
 		return storageReply{code: 552, text: "exceeded storage allocation"}
 	case errors.Is(err, store.ErrNotFound):

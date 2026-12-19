@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F891",
+  "observed_at": "2026-12-19",
+  "base_candidate": "8fb5db6",
+  "qualification_claim": false,
+  "scope": "R004 (F787 owed a full database volume) and journey 6 (a full disk): name a full PostgreSQL data volume at every boundary and recover without restart.",
+  "first_failures": [
+    "D204: an upload refused because PostgreSQL's data volume was full answered 503 operation_unavailable, which names no cause and points nowhere."
+  ],
+  "contract": "store.IsDatabaseFull names PostgreSQL's disk_full (SQLSTATE 53100) however it is wrapped. HTTPS answers 507 database_storage_full (documented in docs/api.md's shared refusals); FTP and FTPS 452 with a fixed reason; SFTP a failure with a fixed reason; the CLI a line saying what to do. PostgreSQL's own text, which names internal files, is never passed on. Nothing is acknowledged that was not recorded; reads continue; the same keyed request succeeds once space returns, with no restart.",
+  "focused_green": {
+    "environment": "Development Mac; stock PostgreSQL 16.15 (pinned image) in a task-owned container with its data on a 160 MiB tmpfs and its write-ahead log on another. No inference.",
+    "journey": "TestFullDatabaseVolumeRefusesByNameAndRecoversWithoutRestart (dbfullpeer): with the data volume filled under a running server, 14 uploads fitted into existing pages and the next, needing the database to grow, was refused with 507 database_storage_full under the published contract and not recorded; reads continued; after the filler was dropped the same keyed upload was accepted and read back exactly. Unit tests pin the classifier (only 53100, through wrapping), the FTP 452 and the SFTP reason, with no PostgreSQL file name leaking.",
+    "affected": "store, sftpd, ftpsd, api, CLI and architecture unit tests; CLI (296 s) and API (1514 answers, 396 operation/status pairs, 179 operations, 537 replays over 74 operations, no contract, UTC or replay issues) integration suites.",
+    "red": "Without the HTTPS classification the same upload answers 503 operation_unavailable. Restored.",
+    "log": {
+      "sha256": "c4263b82c29280674b752b44914cd59d64238658a9c1e9337a2c655f6884e5dc",
+      "bytes": 5612
+    }
+  },
+  "limits": "Readiness stays green while writes are refused (it reads), so the volume needs the database's own monitoring; a full write-ahead log stops PostgreSQL and shows as database unavailable. Not run on Linux CI or with FTP and SFTP clients against a full volume."
+}
