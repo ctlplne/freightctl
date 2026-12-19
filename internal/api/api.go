@@ -207,37 +207,19 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	}
 
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-schedule-workflows", s.schedule("workflows"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-collection-connections", s.collection("connections"))
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/connections/provisioning/commands", s.connectionProvisionCommand)
 	for _, choice := range []string{"sources", "recipients", "assignments"} {
 		m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/connections/provisioning/"+choice, s.connectionProvisionChoices(choice))
 	}
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-collection-workflows", s.collection("workflows"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/preview", s.collection("preview"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections", s.collection("start"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections", s.collection("list"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}", s.collection("status"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/preview", s.collectionRouting("preview"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/preview", s.collectionHandoff("preview"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs", s.collectionHandoff("history"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/receipts/{receipt}/result", s.collectionHandoff("receipt"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/proposals", s.collectionHandoff("propose"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/{handoff}", s.collectionHandoff("status"))
-	for _, action := range []string{"approve", "cancel", "execute"} {
-		m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/{handoff}/"+action, s.collectionHandoff(action))
-	}
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/inputs/{input}/preview", s.collectionRouting("input-preview"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/proposals", s.collectionRouting("propose"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing", s.collectionRouting("history"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/current", s.collectionRouting("current"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/receipts/{receipt}/result", s.collectionRouting("receipt"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/{routing}/details", s.collectionRouting("details"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/{routing}", s.collectionRouting("status"))
-	for _, action := range []string{"approve", "revoke", "withdraw"} {
-		m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/{routing}/"+action, s.collectionRouting(action))
-	}
-	for _, action := range []string{"work", "refresh", "cancel"} {
-		m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/"+action, s.collection(action))
+	for _, c := range collectionRoutes {
+		switch c.kind {
+		case "collection":
+			m.HandleFunc(c.pattern, s.collection(c.action))
+		case "routing":
+			m.HandleFunc(c.pattern, s.collectionRouting(c.action))
+		default:
+			m.HandleFunc(c.pattern, s.collectionHandoff(c.action))
+		}
 	}
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/preview", s.schedule("preview"))
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/workflow-schedules/drafts", s.schedule("draft"))

@@ -14081,7 +14081,9 @@
         "tags": [
           "workflow-collection-connections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-collection-connections"
       }
     },
@@ -14122,7 +14124,9 @@
         "tags": [
           "workflow-collection-workflows"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-collection-workflows"
       }
     },
@@ -14163,7 +14167,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections"
       },
       "post": {
@@ -14202,7 +14208,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections"
       }
     },
@@ -14243,7 +14251,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/preview"
       }
     },
@@ -14292,7 +14302,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}"
       }
     },
@@ -14341,7 +14353,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/cancel"
       }
     },
@@ -14390,7 +14404,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs"
       }
     },
@@ -14439,7 +14455,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/preview"
       }
     },
@@ -14488,7 +14506,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/proposals"
       }
     },
@@ -14545,7 +14565,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/receipts/{receipt}/result"
       }
     },
@@ -14602,7 +14624,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/{handoff}"
       }
     },
@@ -14659,7 +14683,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/{handoff}/approve"
       }
     },
@@ -14716,7 +14742,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/{handoff}/cancel"
       }
     },
@@ -14773,7 +14801,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/{handoff}/execute"
       }
     },
@@ -14881,7 +14911,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/refresh"
       }
     },
@@ -14930,7 +14962,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing"
       }
     },
@@ -14979,7 +15013,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/current"
       }
     },
@@ -15036,7 +15072,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/inputs/{input}/preview"
       }
     },
@@ -15085,7 +15123,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/preview"
       }
     },
@@ -15134,7 +15174,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/proposals"
       }
     },
@@ -15191,7 +15233,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/receipts/{receipt}/result"
       }
     },
@@ -15248,7 +15292,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/{routing}"
       }
     },
@@ -15305,7 +15351,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/{routing}/approve"
       }
     },
@@ -15362,7 +15410,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/{routing}/details"
       }
     },
@@ -15419,7 +15469,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/{routing}/revoke"
       }
     },
@@ -15476,7 +15528,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/{routing}/withdraw"
       }
     },
@@ -15525,7 +15579,9 @@
         "tags": [
           "workflow-collections"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "workflow-collections.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/work"
       }
     },
@@ -16896,5 +16952,5 @@
     }
   ],
   "x-freightctl-route-count": 367,
-  "x-freightctl-schema-routes": 204
+  "x-freightctl-schema-routes": 232
 }

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F865",
+  "observed_at": "2026-12-19",
+  "base_candidate": "a004c56",
+  "qualification_claim": false,
+  "scope": "R003: body contracts for workflow collections, collection routing and collection hand-offs (28 routes).",
+  "first_failures": [
+    "The 28 collection routes had no contract. Their registrations were scattered across single lines and three action loops in api.go, so no single list said which routes exist."
+  ],
+  "contract": "collectionRoutes pairs each route with its handler (collection, routing or hand-off) and action. The mux registers exactly that table, and the contract test compares its patterns with docs/api/workflow-collections.openapi.json. The contract gives each body as the Go type the workflow service uses (22 generated schemas), the routing program's recursive Condition and ProgramNode as the same hand-written schemas as the workflows contract, checked field by field, and the paging bounds. It notes that a collection page outside 1 to 100 answers 413 evidence_bound_exceeded rather than 400. The exchange-source read keeps its own contract.",
+  "focused_green": {
+    "environment": "Development Mac; Go contract tests; the hash-pinned stock openapi-spec-validator; real PostgreSQL and HTTPS. No inference.",
+    "contracts": "TestCollectionContractMatchesTypesAndRoutes and TestRouteIndexMatchesServedRoutes pass without regeneration (the index was unchanged by the table refactor). The stock validator reports 39 of 39 contracts valid with 595 operations. 135 operations remain null.",
+    "affected": "Full API integration suite (270 s) over the re-registered routes, including TestEveryRouteRefusesStrangersOverHTTPS; the workflow package's collection, routing and hand-off integration tests; API unit tests. One workflow test, TestFTPSCollectionRoutesStockSFTPAndEncryptedFTPSWithSeparateConsent, cannot run here: it needs the container-image GnuPG fixture that CI prepares, and the workflow package is unchanged by this item.",
+    "red": "Renaming CollectionWorkRequest's definition_hash JSON field makes the collection contract test fail (CollectionWorkRequest drifted from its Go type). Restored.",
+    "log": {
+      "sha256": "fb82eee0473ab15227600543be281d1fd5c32bc6834892a8d4ef9ef32ec941ea",
+      "bytes": 3089
+    }
+  },
+  "limits": "Structure only; behavior is proven by the collection journeys and their browser walks."
+}

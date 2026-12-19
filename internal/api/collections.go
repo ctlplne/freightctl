@@ -8,6 +8,42 @@ import (
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
+// collectionRoutes pairs each workflow-collection route with its handler
+// (collection, routing or handoff) and action. The mux registers exactly
+// these, and the contract test compares the patterns against
+// docs/api/workflow-collections.openapi.json. The exchange-source read has
+// its own contract and registration.
+var collectionRoutes = []struct{ pattern, kind, action string }{
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-collection-connections", "collection", "connections"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-collection-workflows", "collection", "workflows"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/preview", "collection", "preview"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections", "collection", "start"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections", "collection", "list"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}", "collection", "status"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/preview", "routing", "preview"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/preview", "handoff", "preview"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs", "handoff", "history"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/receipts/{receipt}/result", "handoff", "receipt"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/proposals", "handoff", "propose"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/{handoff}", "handoff", "status"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/inputs/{input}/preview", "routing", "input-preview"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/proposals", "routing", "propose"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing", "routing", "history"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/current", "routing", "current"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/receipts/{receipt}/result", "routing", "receipt"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/{routing}/details", "routing", "details"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/{routing}", "routing", "status"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/{handoff}/approve", "handoff", "approve"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/{handoff}/cancel", "handoff", "cancel"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/handoffs/{handoff}/execute", "handoff", "execute"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/{routing}/approve", "routing", "approve"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/{routing}/revoke", "routing", "revoke"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/routing/{routing}/withdraw", "routing", "withdraw"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/work", "collection", "work"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/refresh", "collection", "refresh"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/workflow-collections/{collection}/cancel", "collection", "cancel"},
+}
+
 func (s *Server) collection(action string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		identity, e := scope(r)

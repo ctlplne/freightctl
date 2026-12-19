@@ -83,6 +83,8 @@ Primary protocol/peer inputs:[HTTP Basic](https://www.rfc-editor.org/rfc/rfc7617
 
 ## Collection workflow
 
+Every collection, routing and hand-off route, with its request and response bodies, is in [api/workflow-collections.openapi.json](api/workflow-collections.openapi.json).
+
 For separately approved routing changes to an existing captured batch, see [captured routing authorization](captured-routing-authorization.md). Selected backend contracts now pass in temporary PostgreSQL databases; browser controls, retained upgrade and stock-source/receiver qualification remain pending.
 
 Open **Collections** to prepare an ordinary versioned workflow with a remote input. Select a registered source connection, ready-manifest name, existing virtual target folder and file/byte limits. Add outgoing SFTP steps if needed; zero outgoing steps means local collection only. Preview shows the pinned source identity, local paths and all receiver effects without contacting a peer.
