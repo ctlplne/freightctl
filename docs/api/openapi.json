@@ -4107,7 +4107,9 @@
         "tags": [
           "checks"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/checks"
       }
     },
@@ -4156,7 +4158,9 @@
         "tags": [
           "checks"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/checks/{file}"
       }
     },
@@ -4358,7 +4362,9 @@
         "tags": [
           "checks"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/recheck-preview"
       }
     },
@@ -4407,7 +4413,9 @@
         "tags": [
           "checks"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/checks/{file}/rechecks"
       },
       "post": {
@@ -4454,7 +4462,9 @@
         "tags": [
           "checks"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/rechecks"
       }
     },
@@ -4503,7 +4513,9 @@
         "tags": [
           "checks"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/recover"
       }
     },
@@ -4552,7 +4564,9 @@
         "tags": [
           "checks"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/release"
       }
     },
@@ -4601,7 +4615,9 @@
         "tags": [
           "checks"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/run"
       }
     },
@@ -4650,7 +4666,9 @@
         "tags": [
           "checks"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/checks/{file}/signature"
       },
       "put": {
@@ -4697,7 +4715,9 @@
         "tags": [
           "checks"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "PUT /v1/tenants/{tenant}/partners/{partner}/checks/{file}/signature"
       }
     },
@@ -7217,7 +7237,9 @@
         "tags": [
           "intake-policy"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/intake-policy"
       },
       "post": {
@@ -7256,7 +7278,9 @@
         "tags": [
           "intake-policy"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/intake-policy"
       }
     },
@@ -7297,7 +7321,9 @@
         "tags": [
           "intake-policy"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/intake-policy/revoke"
       }
     },
@@ -11641,7 +11667,9 @@
         "tags": [
           "pgp-keys"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/pgp-keys"
       }
     },
@@ -11698,7 +11726,9 @@
         "tags": [
           "pgp-keys"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/pgp-keys/{key}/{version}"
       }
     },
@@ -11755,7 +11785,9 @@
         "tags": [
           "pgp-keys"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/pgp-keys/{key}/{version}/revoke"
       }
     },
@@ -12868,7 +12900,9 @@
         "tags": [
           "rechecks"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/rechecks/{recheck}"
       }
     },
@@ -12917,7 +12951,9 @@
         "tags": [
           "rechecks"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/rechecks/{recheck}/copy"
       }
     },
@@ -12966,7 +13002,9 @@
         "tags": [
           "rechecks"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/rechecks/{recheck}/decide"
       }
     },
@@ -13236,7 +13274,9 @@
         "tags": [
           "scanners"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/scanners/{scanner}/{version}"
       }
     },
@@ -13293,7 +13333,9 @@
         "tags": [
           "scanners"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "checks.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/scanners/{scanner}/{version}/revoke"
       }
     },
@@ -16854,5 +16896,5 @@
     }
   ],
   "x-freightctl-route-count": 367,
-  "x-freightctl-schema-routes": 183
+  "x-freightctl-schema-routes": 204
 }

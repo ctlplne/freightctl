@@ -389,35 +389,14 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc("POST "+ldap.SignInPath, s.ldapSignIn)
 	m.HandleFunc("POST "+radius.SignInPath, s.radiusSignIn)
 	m.HandleFunc("POST "+radius.ChallengePath, s.radiusChallenge)
-	for _, pattern := range []string{
-		"GET /v1/tenants/{tenant}/partners/{partner}/intake-policy",
-		"POST /v1/tenants/{tenant}/partners/{partner}/intake-policy",
-		"POST /v1/tenants/{tenant}/partners/{partner}/intake-policy/revoke",
-		"GET /v1/tenants/{tenant}/partners/{partner}/checks/{file}",
-		"GET /v1/tenants/{tenant}/partners/{partner}/checks",
-		"GET /v1/tenants/{tenant}/partners/{partner}/scanners/{scanner}/{version}",
-		"POST /v1/tenants/{tenant}/partners/{partner}/scanners/{scanner}/{version}/revoke",
-		"POST /v1/tenants/{tenant}/partners/{partner}/pgp-keys",
-		"GET /v1/tenants/{tenant}/partners/{partner}/pgp-keys/{key}/{version}",
-		"POST /v1/tenants/{tenant}/partners/{partner}/pgp-keys/{key}/{version}/revoke",
-		"PUT /v1/tenants/{tenant}/partners/{partner}/checks/{file}/signature",
-		"GET /v1/tenants/{tenant}/partners/{partner}/checks/{file}/signature",
-		"POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/run",
-		"POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/recover",
-		"POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/release",
-		"POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/recheck-preview",
+	for _, pattern := range append(append([]string{}, checkRoutes...),
 		"POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/projection-preview",
 		"POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/projections",
 		"GET /v1/tenants/{tenant}/partners/{partner}/projections/{projection}",
 		"POST /v1/tenants/{tenant}/partners/{partner}/projections/{projection}/decide",
 		"POST /v1/tenants/{tenant}/partners/{partner}/projections/{projection}/start",
 		"POST /v1/tenants/{tenant}/partners/{partner}/projections/{projection}/work",
-		"POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/rechecks",
-		"GET /v1/tenants/{tenant}/partners/{partner}/checks/{file}/rechecks",
-		"GET /v1/tenants/{tenant}/partners/{partner}/rechecks/{recheck}",
-		"POST /v1/tenants/{tenant}/partners/{partner}/rechecks/{recheck}/decide",
-		"POST /v1/tenants/{tenant}/partners/{partner}/rechecks/{recheck}/copy",
-	} {
+	) {
 		m.HandleFunc(pattern, s.checks)
 	}
 	for _, pattern := range []string{

@@ -1,0 +1,3998 @@
+{
+  "components": {
+    "parameters": {
+      "file": {
+        "description": "File revision UUID",
+        "in": "path",
+        "name": "file",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "key": {
+        "description": "Stable command key. The same key and body returns the original result.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "pgpkey": {
+        "description": "OpenPGP key UUID",
+        "in": "path",
+        "name": "key",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "recheck": {
+        "description": "Recheck UUID",
+        "in": "path",
+        "name": "recheck",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "scanner": {
+        "description": "Scanner UUID",
+        "in": "path",
+        "name": "scanner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "version": {
+        "description": "Revision number, from 1",
+        "in": "path",
+        "name": "version",
+        "required": true,
+        "schema": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal, as {\"error\": code}. 400 invalid_check_request (a malformed policy, decision, plan, key, signature, header, revision number or page, or a body sent to run or copy); 401 unauthorized; 403 permission_denied; 404 not_found; 409 revision_conflict (the check, policy or recheck changed since the revision you named), operation_state_conflict (for example releasing a file whose checks did not pass) or idempotency_conflict (the same key with a different body); 413 evidence_bound_exceeded."
+      }
+    },
+    "schemas": {
+      "Configuration": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_authority": {
+            "type": "integer"
+          },
+          "definition": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "definition_hash": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "definition",
+          "definition_hash",
+          "state",
+          "revision",
+          "approval_authority"
+        ],
+        "type": "object"
+      },
+      "Decision": {
+        "additionalProperties": false,
+        "properties": {
+          "definition_hash": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "definition_hash",
+          "expected_revision"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "PGPKeyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "type": "integer"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "public_key": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "purpose": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version",
+          "fingerprint",
+          "public_key"
+        ],
+        "type": "object"
+      },
+      "PGPKeyView": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "definition_hash": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "key_version": {
+            "type": "integer"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "recipient": {
+            "additionalProperties": false,
+            "properties": {
+              "encryption_algorithm": {
+                "type": "string"
+              },
+              "encryption_fingerprint": {
+                "type": "string"
+              },
+              "profiles": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              }
+            },
+            "required": [
+              "encryption_fingerprint",
+              "encryption_algorithm",
+              "profiles"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "valid_until": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "definition_hash",
+          "state",
+          "revision",
+          "fingerprint",
+          "algorithm",
+          "key_version",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "Page": {
+        "additionalProperties": false,
+        "properties": {
+          "checks": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "file_id": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file_id",
+                "state",
+                "revision",
+                "code"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "checks"
+        ],
+        "type": "object"
+      },
+      "PolicyDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "definition_hash": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": "integer"
+          },
+          "expected_version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "definition_hash",
+          "expected_version",
+          "expected_revision"
+        ],
+        "type": "object"
+      },
+      "PolicyRecheckDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "definition_hash": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": "integer"
+          },
+          "operation": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "definition_hash",
+          "expected_revision"
+        ],
+        "type": "object"
+      },
+      "PolicyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "definition": {
+            "additionalProperties": false,
+            "properties": {
+              "columns": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "max_bytes": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "padding": {
+                      "type": "string"
+                    },
+                    "precision": {
+                      "type": "integer"
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "scale": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "width_bytes": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "type",
+                    "required",
+                    "max_bytes"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "kind": {
+                "type": "string"
+              },
+              "max_bytes": {
+                "type": "integer"
+              },
+              "max_record_bytes": {
+                "type": "integer"
+              },
+              "max_rows": {
+                "type": "integer"
+              },
+              "scanner": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "schema_version": {
+                "type": "integer"
+              },
+              "signature": {
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "hash": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "hash"
+                    ],
+                    "type": "object"
+                  },
+                  "max_age_seconds": {
+                    "maximum": 4294967295,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "key"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "timeout_seconds": {
+                "type": "integer"
+              },
+              "xlsx": {
+                "additionalProperties": false,
+                "properties": {
+                  "date_mode": {
+                    "type": "string"
+                  },
+                  "max_directory_bytes": {
+                    "type": "integer"
+                  },
+                  "max_expanded_bytes": {
+                    "type": "integer"
+                  },
+                  "max_expansion_ratio": {
+                    "maximum": 4294967295,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "max_part_bytes": {
+                    "type": "integer"
+                  },
+                  "max_parts": {
+                    "type": "integer"
+                  },
+                  "max_shared_bytes": {
+                    "type": "integer"
+                  },
+                  "max_shared_strings": {
+                    "type": "integer"
+                  },
+                  "sheet": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sheet",
+                  "date_mode",
+                  "max_parts",
+                  "max_directory_bytes",
+                  "max_part_bytes",
+                  "max_expanded_bytes",
+                  "max_expansion_ratio",
+                  "max_shared_strings",
+                  "max_shared_bytes"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "xml": {
+                "additionalProperties": false,
+                "properties": {
+                  "namespace": {
+                    "type": "string"
+                  },
+                  "record": {
+                    "type": "string"
+                  },
+                  "root": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "root",
+                  "record",
+                  "namespace"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              }
+            },
+            "required": [
+              "schema_version",
+              "kind",
+              "columns",
+              "max_bytes",
+              "max_rows",
+              "max_record_bytes",
+              "timeout_seconds"
+            ],
+            "type": "object"
+          },
+          "expected_version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version",
+          "definition"
+        ],
+        "type": "object"
+      },
+      "RecheckOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "signature_mode": {
+            "type": "string"
+          },
+          "target_path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_path",
+          "signature_mode",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "RecheckPage": {
+        "additionalProperties": false,
+        "properties": {
+          "next": {
+            "type": "string"
+          },
+          "rechecks": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "definition": {
+                  "items": {
+                    "maximum": 255,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "definition_hash": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "new_file_id": {
+                  "type": "string"
+                },
+                "result": {
+                  "items": {
+                    "maximum": 255,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "source_file_id": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "source_file_id",
+                "definition",
+                "definition_hash",
+                "state",
+                "revision",
+                "new_file_id",
+                "result"
+              ],
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "rechecks"
+        ],
+        "type": "object"
+      },
+      "RecheckPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "current_policy": {
+            "additionalProperties": false,
+            "properties": {
+              "definition": {
+                "additionalProperties": false,
+                "properties": {
+                  "columns": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "max_bytes": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "padding": {
+                          "type": "string"
+                        },
+                        "precision": {
+                          "type": "integer"
+                        },
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "scale": {
+                          "type": "integer"
+                        },
+                        "type": {
+                          "type": "string"
+                        },
+                        "width_bytes": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "type",
+                        "required",
+                        "max_bytes"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "max_bytes": {
+                    "type": "integer"
+                  },
+                  "max_record_bytes": {
+                    "type": "integer"
+                  },
+                  "max_rows": {
+                    "type": "integer"
+                  },
+                  "scanner": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "hash": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "hash"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  },
+                  "signature": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "key": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "hash": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version",
+                          "hash"
+                        ],
+                        "type": "object"
+                      },
+                      "max_age_seconds": {
+                        "maximum": 4294967295,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "timeout_seconds": {
+                    "type": "integer"
+                  },
+                  "xlsx": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "date_mode": {
+                        "type": "string"
+                      },
+                      "max_directory_bytes": {
+                        "type": "integer"
+                      },
+                      "max_expanded_bytes": {
+                        "type": "integer"
+                      },
+                      "max_expansion_ratio": {
+                        "maximum": 4294967295,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "max_part_bytes": {
+                        "type": "integer"
+                      },
+                      "max_parts": {
+                        "type": "integer"
+                      },
+                      "max_shared_bytes": {
+                        "type": "integer"
+                      },
+                      "max_shared_strings": {
+                        "type": "integer"
+                      },
+                      "sheet": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "sheet",
+                      "date_mode",
+                      "max_parts",
+                      "max_directory_bytes",
+                      "max_part_bytes",
+                      "max_expanded_bytes",
+                      "max_expansion_ratio",
+                      "max_shared_strings",
+                      "max_shared_bytes"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "xml": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "namespace": {
+                        "type": "string"
+                      },
+                      "record": {
+                        "type": "string"
+                      },
+                      "root": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "root",
+                      "record",
+                      "namespace"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "kind",
+                  "columns",
+                  "max_bytes",
+                  "max_rows",
+                  "max_record_bytes",
+                  "timeout_seconds"
+                ],
+                "type": "object"
+              },
+              "reference": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reference",
+              "state",
+              "definition"
+            ],
+            "type": "object"
+          },
+          "effects": {
+            "type": "string"
+          },
+          "plan": {
+            "additionalProperties": false,
+            "properties": {
+              "authority_revision": {
+                "type": "integer"
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "policy": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "signature_mode": {
+                "type": "string"
+              },
+              "source": {
+                "additionalProperties": false,
+                "properties": {
+                  "check": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "attempts": {
+                        "type": "integer"
+                      },
+                      "binding": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "authority_revision": {
+                            "type": "integer"
+                          },
+                          "file": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "accepted_event_id": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "policy": {
+                                "type": "string"
+                              },
+                              "sha256": {
+                                "type": "string"
+                              },
+                              "size_bytes": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "size_bytes",
+                              "sha256",
+                              "policy",
+                              "accepted_event_id"
+                            ],
+                            "type": "object"
+                          },
+                          "namespace_root": {
+                            "type": "string"
+                          },
+                          "parent_id": {
+                            "type": "string"
+                          },
+                          "parent_revision": {
+                            "type": "integer"
+                          },
+                          "storage_id": {
+                            "type": "string"
+                          },
+                          "target": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "expected_entry_id": {
+                                "type": "string"
+                              },
+                              "expected_file_id": {
+                                "type": "string"
+                              },
+                              "expected_revision": {
+                                "type": [
+                                  "null",
+                                  "integer"
+                                ]
+                              },
+                              "file_id": {
+                                "type": "string"
+                              },
+                              "group_id": {
+                                "type": [
+                                  "null",
+                                  "string"
+                                ]
+                              },
+                              "mode": {
+                                "maximum": 4294967295,
+                                "minimum": 0,
+                                "type": [
+                                  "null",
+                                  "integer"
+                                ]
+                              },
+                              "modified_at": {
+                                "type": [
+                                  "null",
+                                  "string"
+                                ]
+                              },
+                              "operation": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "property_changes": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "operation": {
+                                      "type": "string"
+                                    },
+                                    "property_xml": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "operation",
+                                    "property_xml"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": [
+                                  "null",
+                                  "array"
+                                ]
+                              },
+                              "replace": {
+                                "type": "boolean"
+                              },
+                              "target": {
+                                "type": "string"
+                              },
+                              "target_entry_id": {
+                                "type": "string"
+                              },
+                              "target_revision": {
+                                "type": [
+                                  "null",
+                                  "integer"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "operation",
+                              "path"
+                            ],
+                            "type": [
+                              "null",
+                              "object"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "file",
+                          "storage_id",
+                          "namespace_root",
+                          "authority_revision",
+                          "parent_id",
+                          "parent_revision",
+                          "target"
+                        ],
+                        "type": "object"
+                      },
+                      "code": {
+                        "type": "string"
+                      },
+                      "lease_until": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "policy_hash": {
+                        "type": "string"
+                      },
+                      "policy_id": {
+                        "type": "string"
+                      },
+                      "policy_version": {
+                        "type": "integer"
+                      },
+                      "report_hash": {
+                        "type": "string"
+                      },
+                      "revision": {
+                        "type": "integer"
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "worker_id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "policy_id",
+                      "policy_version",
+                      "policy_hash",
+                      "state",
+                      "revision",
+                      "attempts",
+                      "code",
+                      "report_hash",
+                      "binding"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "file": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "accepted_event_id": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "policy": {
+                        "type": "string"
+                      },
+                      "sha256": {
+                        "type": "string"
+                      },
+                      "size_bytes": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "size_bytes",
+                      "sha256",
+                      "policy",
+                      "accepted_event_id"
+                    ],
+                    "type": "object"
+                  },
+                  "signature": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "attached_event_id": {
+                        "type": "string"
+                      },
+                      "data_sha256": {
+                        "type": "string"
+                      },
+                      "file_id": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "hash": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version",
+                          "hash"
+                        ],
+                        "type": "object"
+                      },
+                      "object_id": {
+                        "type": "string"
+                      },
+                      "policy_hash": {
+                        "type": "string"
+                      },
+                      "sha256": {
+                        "type": "string"
+                      },
+                      "size_bytes": {
+                        "type": "integer"
+                      },
+                      "storage_id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "file_id",
+                      "object_id",
+                      "storage_id",
+                      "size_bytes",
+                      "sha256",
+                      "data_sha256",
+                      "policy_hash",
+                      "key"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              },
+              "storage_id": {
+                "type": "string"
+              },
+              "target": {
+                "additionalProperties": false,
+                "properties": {
+                  "command": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "expected_entry_id": {
+                        "type": "string"
+                      },
+                      "expected_file_id": {
+                        "type": "string"
+                      },
+                      "expected_revision": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ]
+                      },
+                      "file_id": {
+                        "type": "string"
+                      },
+                      "group_id": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "mode": {
+                        "maximum": 4294967295,
+                        "minimum": 0,
+                        "type": [
+                          "null",
+                          "integer"
+                        ]
+                      },
+                      "modified_at": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string"
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "property_changes": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "operation": {
+                              "type": "string"
+                            },
+                            "property_xml": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "operation",
+                            "property_xml"
+                          ],
+                          "type": "object"
+                        },
+                        "type": [
+                          "null",
+                          "array"
+                        ]
+                      },
+                      "replace": {
+                        "type": "boolean"
+                      },
+                      "target": {
+                        "type": "string"
+                      },
+                      "target_entry_id": {
+                        "type": "string"
+                      },
+                      "target_revision": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "operation",
+                      "path"
+                    ],
+                    "type": "object"
+                  },
+                  "entry_id": {
+                    "type": "string"
+                  },
+                  "entry_revision": {
+                    "type": "integer"
+                  },
+                  "parent_id": {
+                    "type": "string"
+                  },
+                  "parent_revision": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "command",
+                  "parent_id",
+                  "parent_revision",
+                  "entry_id",
+                  "entry_revision"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              }
+            },
+            "required": [
+              "source",
+              "policy",
+              "namespace_root",
+              "authority_revision",
+              "storage_id",
+              "signature_mode",
+              "reason"
+            ],
+            "type": "object"
+          },
+          "previous_policy": {
+            "additionalProperties": false,
+            "properties": {
+              "definition": {
+                "additionalProperties": false,
+                "properties": {
+                  "columns": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "max_bytes": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "padding": {
+                          "type": "string"
+                        },
+                        "precision": {
+                          "type": "integer"
+                        },
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "scale": {
+                          "type": "integer"
+                        },
+                        "type": {
+                          "type": "string"
+                        },
+                        "width_bytes": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "type",
+                        "required",
+                        "max_bytes"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "max_bytes": {
+                    "type": "integer"
+                  },
+                  "max_record_bytes": {
+                    "type": "integer"
+                  },
+                  "max_rows": {
+                    "type": "integer"
+                  },
+                  "scanner": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "hash": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "hash"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  },
+                  "signature": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "key": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "hash": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version",
+                          "hash"
+                        ],
+                        "type": "object"
+                      },
+                      "max_age_seconds": {
+                        "maximum": 4294967295,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "timeout_seconds": {
+                    "type": "integer"
+                  },
+                  "xlsx": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "date_mode": {
+                        "type": "string"
+                      },
+                      "max_directory_bytes": {
+                        "type": "integer"
+                      },
+                      "max_expanded_bytes": {
+                        "type": "integer"
+                      },
+                      "max_expansion_ratio": {
+                        "maximum": 4294967295,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "max_part_bytes": {
+                        "type": "integer"
+                      },
+                      "max_parts": {
+                        "type": "integer"
+                      },
+                      "max_shared_bytes": {
+                        "type": "integer"
+                      },
+                      "max_shared_strings": {
+                        "type": "integer"
+                      },
+                      "sheet": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "sheet",
+                      "date_mode",
+                      "max_parts",
+                      "max_directory_bytes",
+                      "max_part_bytes",
+                      "max_expanded_bytes",
+                      "max_expansion_ratio",
+                      "max_shared_strings",
+                      "max_shared_bytes"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "xml": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "namespace": {
+                        "type": "string"
+                      },
+                      "record": {
+                        "type": "string"
+                      },
+                      "root": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "root",
+                      "record",
+                      "namespace"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "kind",
+                  "columns",
+                  "max_bytes",
+                  "max_rows",
+                  "max_record_bytes",
+                  "timeout_seconds"
+                ],
+                "type": "object"
+              },
+              "reference": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reference",
+              "state",
+              "definition"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "required": [
+          "plan",
+          "current_policy",
+          "effects"
+        ],
+        "type": "object"
+      },
+      "RecheckProposal": {
+        "additionalProperties": false,
+        "properties": {
+          "plan": {
+            "additionalProperties": false,
+            "properties": {
+              "authority_revision": {
+                "type": "integer"
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "policy": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "signature_mode": {
+                "type": "string"
+              },
+              "source": {
+                "additionalProperties": false,
+                "properties": {
+                  "check": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "attempts": {
+                        "type": "integer"
+                      },
+                      "binding": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "authority_revision": {
+                            "type": "integer"
+                          },
+                          "file": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "accepted_event_id": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "policy": {
+                                "type": "string"
+                              },
+                              "sha256": {
+                                "type": "string"
+                              },
+                              "size_bytes": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "size_bytes",
+                              "sha256",
+                              "policy",
+                              "accepted_event_id"
+                            ],
+                            "type": "object"
+                          },
+                          "namespace_root": {
+                            "type": "string"
+                          },
+                          "parent_id": {
+                            "type": "string"
+                          },
+                          "parent_revision": {
+                            "type": "integer"
+                          },
+                          "storage_id": {
+                            "type": "string"
+                          },
+                          "target": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "expected_entry_id": {
+                                "type": "string"
+                              },
+                              "expected_file_id": {
+                                "type": "string"
+                              },
+                              "expected_revision": {
+                                "type": [
+                                  "null",
+                                  "integer"
+                                ]
+                              },
+                              "file_id": {
+                                "type": "string"
+                              },
+                              "group_id": {
+                                "type": [
+                                  "null",
+                                  "string"
+                                ]
+                              },
+                              "mode": {
+                                "maximum": 4294967295,
+                                "minimum": 0,
+                                "type": [
+                                  "null",
+                                  "integer"
+                                ]
+                              },
+                              "modified_at": {
+                                "type": [
+                                  "null",
+                                  "string"
+                                ]
+                              },
+                              "operation": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "property_changes": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "operation": {
+                                      "type": "string"
+                                    },
+                                    "property_xml": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "operation",
+                                    "property_xml"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": [
+                                  "null",
+                                  "array"
+                                ]
+                              },
+                              "replace": {
+                                "type": "boolean"
+                              },
+                              "target": {
+                                "type": "string"
+                              },
+                              "target_entry_id": {
+                                "type": "string"
+                              },
+                              "target_revision": {
+                                "type": [
+                                  "null",
+                                  "integer"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "operation",
+                              "path"
+                            ],
+                            "type": [
+                              "null",
+                              "object"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "file",
+                          "storage_id",
+                          "namespace_root",
+                          "authority_revision",
+                          "parent_id",
+                          "parent_revision",
+                          "target"
+                        ],
+                        "type": "object"
+                      },
+                      "code": {
+                        "type": "string"
+                      },
+                      "lease_until": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "policy_hash": {
+                        "type": "string"
+                      },
+                      "policy_id": {
+                        "type": "string"
+                      },
+                      "policy_version": {
+                        "type": "integer"
+                      },
+                      "report_hash": {
+                        "type": "string"
+                      },
+                      "revision": {
+                        "type": "integer"
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "worker_id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "policy_id",
+                      "policy_version",
+                      "policy_hash",
+                      "state",
+                      "revision",
+                      "attempts",
+                      "code",
+                      "report_hash",
+                      "binding"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "file": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "accepted_event_id": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "policy": {
+                        "type": "string"
+                      },
+                      "sha256": {
+                        "type": "string"
+                      },
+                      "size_bytes": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "size_bytes",
+                      "sha256",
+                      "policy",
+                      "accepted_event_id"
+                    ],
+                    "type": "object"
+                  },
+                  "signature": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "attached_event_id": {
+                        "type": "string"
+                      },
+                      "data_sha256": {
+                        "type": "string"
+                      },
+                      "file_id": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "hash": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version",
+                          "hash"
+                        ],
+                        "type": "object"
+                      },
+                      "object_id": {
+                        "type": "string"
+                      },
+                      "policy_hash": {
+                        "type": "string"
+                      },
+                      "sha256": {
+                        "type": "string"
+                      },
+                      "size_bytes": {
+                        "type": "integer"
+                      },
+                      "storage_id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "file_id",
+                      "object_id",
+                      "storage_id",
+                      "size_bytes",
+                      "sha256",
+                      "data_sha256",
+                      "policy_hash",
+                      "key"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              },
+              "storage_id": {
+                "type": "string"
+              },
+              "target": {
+                "additionalProperties": false,
+                "properties": {
+                  "command": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "expected_entry_id": {
+                        "type": "string"
+                      },
+                      "expected_file_id": {
+                        "type": "string"
+                      },
+                      "expected_revision": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ]
+                      },
+                      "file_id": {
+                        "type": "string"
+                      },
+                      "group_id": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "mode": {
+                        "maximum": 4294967295,
+                        "minimum": 0,
+                        "type": [
+                          "null",
+                          "integer"
+                        ]
+                      },
+                      "modified_at": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string"
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "property_changes": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "operation": {
+                              "type": "string"
+                            },
+                            "property_xml": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "operation",
+                            "property_xml"
+                          ],
+                          "type": "object"
+                        },
+                        "type": [
+                          "null",
+                          "array"
+                        ]
+                      },
+                      "replace": {
+                        "type": "boolean"
+                      },
+                      "target": {
+                        "type": "string"
+                      },
+                      "target_entry_id": {
+                        "type": "string"
+                      },
+                      "target_revision": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "operation",
+                      "path"
+                    ],
+                    "type": "object"
+                  },
+                  "entry_id": {
+                    "type": "string"
+                  },
+                  "entry_revision": {
+                    "type": "integer"
+                  },
+                  "parent_id": {
+                    "type": "string"
+                  },
+                  "parent_revision": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "command",
+                  "parent_id",
+                  "parent_revision",
+                  "entry_id",
+                  "entry_revision"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              }
+            },
+            "required": [
+              "source",
+              "policy",
+              "namespace_root",
+              "authority_revision",
+              "storage_id",
+              "signature_mode",
+              "reason"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "type": "object"
+      },
+      "RecheckView": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "previous_policy": {
+            "additionalProperties": false,
+            "properties": {
+              "definition": {
+                "additionalProperties": false,
+                "properties": {
+                  "columns": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "max_bytes": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "padding": {
+                          "type": "string"
+                        },
+                        "precision": {
+                          "type": "integer"
+                        },
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "scale": {
+                          "type": "integer"
+                        },
+                        "type": {
+                          "type": "string"
+                        },
+                        "width_bytes": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "type",
+                        "required",
+                        "max_bytes"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "max_bytes": {
+                    "type": "integer"
+                  },
+                  "max_record_bytes": {
+                    "type": "integer"
+                  },
+                  "max_rows": {
+                    "type": "integer"
+                  },
+                  "scanner": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "hash": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "hash"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  },
+                  "signature": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "key": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "hash": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version",
+                          "hash"
+                        ],
+                        "type": "object"
+                      },
+                      "max_age_seconds": {
+                        "maximum": 4294967295,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "timeout_seconds": {
+                    "type": "integer"
+                  },
+                  "xlsx": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "date_mode": {
+                        "type": "string"
+                      },
+                      "max_directory_bytes": {
+                        "type": "integer"
+                      },
+                      "max_expanded_bytes": {
+                        "type": "integer"
+                      },
+                      "max_expansion_ratio": {
+                        "maximum": 4294967295,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "max_part_bytes": {
+                        "type": "integer"
+                      },
+                      "max_parts": {
+                        "type": "integer"
+                      },
+                      "max_shared_bytes": {
+                        "type": "integer"
+                      },
+                      "max_shared_strings": {
+                        "type": "integer"
+                      },
+                      "sheet": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "sheet",
+                      "date_mode",
+                      "max_parts",
+                      "max_directory_bytes",
+                      "max_part_bytes",
+                      "max_expanded_bytes",
+                      "max_expansion_ratio",
+                      "max_shared_strings",
+                      "max_shared_bytes"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "xml": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "namespace": {
+                        "type": "string"
+                      },
+                      "record": {
+                        "type": "string"
+                      },
+                      "root": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "root",
+                      "record",
+                      "namespace"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "kind",
+                  "columns",
+                  "max_bytes",
+                  "max_rows",
+                  "max_record_bytes",
+                  "timeout_seconds"
+                ],
+                "type": "object"
+              },
+              "reference": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reference",
+              "state",
+              "definition"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "recheck": {
+            "additionalProperties": false,
+            "properties": {
+              "definition": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "definition_hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "new_file_id": {
+                "type": "string"
+              },
+              "result": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "source_file_id": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "source_file_id",
+              "definition",
+              "definition_hash",
+              "state",
+              "revision",
+              "new_file_id",
+              "result"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "selected_policy": {
+            "additionalProperties": false,
+            "properties": {
+              "definition": {
+                "additionalProperties": false,
+                "properties": {
+                  "columns": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "max_bytes": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "padding": {
+                          "type": "string"
+                        },
+                        "precision": {
+                          "type": "integer"
+                        },
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "scale": {
+                          "type": "integer"
+                        },
+                        "type": {
+                          "type": "string"
+                        },
+                        "width_bytes": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "type",
+                        "required",
+                        "max_bytes"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "max_bytes": {
+                    "type": "integer"
+                  },
+                  "max_record_bytes": {
+                    "type": "integer"
+                  },
+                  "max_rows": {
+                    "type": "integer"
+                  },
+                  "scanner": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "hash": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "hash"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  },
+                  "signature": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "key": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "hash": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version",
+                          "hash"
+                        ],
+                        "type": "object"
+                      },
+                      "max_age_seconds": {
+                        "maximum": 4294967295,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "timeout_seconds": {
+                    "type": "integer"
+                  },
+                  "xlsx": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "date_mode": {
+                        "type": "string"
+                      },
+                      "max_directory_bytes": {
+                        "type": "integer"
+                      },
+                      "max_expanded_bytes": {
+                        "type": "integer"
+                      },
+                      "max_expansion_ratio": {
+                        "maximum": 4294967295,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "max_part_bytes": {
+                        "type": "integer"
+                      },
+                      "max_parts": {
+                        "type": "integer"
+                      },
+                      "max_shared_bytes": {
+                        "type": "integer"
+                      },
+                      "max_shared_strings": {
+                        "type": "integer"
+                      },
+                      "sheet": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "sheet",
+                      "date_mode",
+                      "max_parts",
+                      "max_directory_bytes",
+                      "max_part_bytes",
+                      "max_expanded_bytes",
+                      "max_expansion_ratio",
+                      "max_shared_strings",
+                      "max_shared_bytes"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "xml": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "namespace": {
+                        "type": "string"
+                      },
+                      "record": {
+                        "type": "string"
+                      },
+                      "root": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "root",
+                      "record",
+                      "namespace"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "kind",
+                  "columns",
+                  "max_bytes",
+                  "max_rows",
+                  "max_record_bytes",
+                  "timeout_seconds"
+                ],
+                "type": "object"
+              },
+              "reference": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reference",
+              "state",
+              "definition"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "recheck",
+          "current",
+          "code"
+        ],
+        "type": "object"
+      },
+      "RecoveryDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_lease_until": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": "integer"
+          },
+          "expected_worker_id": {
+            "type": "string"
+          },
+          "policy_hash": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "expected_worker_id",
+          "expected_lease_until",
+          "sha256",
+          "policy_hash"
+        ],
+        "type": "object"
+      },
+      "ReleaseDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "type": "integer"
+          },
+          "policy_hash": {
+            "type": "string"
+          },
+          "report_hash": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha256",
+          "policy_hash",
+          "report_hash",
+          "expected_revision"
+        ],
+        "type": "object"
+      },
+      "Result": {
+        "additionalProperties": false,
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "resource": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "resource",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "ScannerView": {
+        "additionalProperties": false,
+        "properties": {
+          "configuration_sha256": {
+            "type": "string"
+          },
+          "definition_hash": {
+            "type": "string"
+          },
+          "expected_engine": {
+            "additionalProperties": false,
+            "properties": {
+              "database_date": {
+                "type": "string"
+              },
+              "database_version": {
+                "type": "integer"
+              },
+              "engine_version": {
+                "type": "string"
+              },
+              "service_tag": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "max_bytes": {
+            "type": "integer"
+          },
+          "max_result_age_seconds": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "timeout_seconds": {
+            "type": "integer"
+          },
+          "valid_until": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "definition_hash",
+          "state",
+          "revision",
+          "kind",
+          "expected_engine",
+          "configuration_sha256",
+          "valid_until",
+          "max_bytes",
+          "timeout_seconds",
+          "max_result_age_seconds"
+        ],
+        "type": "object"
+      },
+      "View": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "additionalProperties": false,
+            "properties": {
+              "attempts": {
+                "type": "integer"
+              },
+              "binding": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "code": {
+                "type": "string"
+              },
+              "file_id": {
+                "type": "string"
+              },
+              "lease_until": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "policy_hash": {
+                "type": "string"
+              },
+              "policy_id": {
+                "type": "string"
+              },
+              "policy_version": {
+                "type": "integer"
+              },
+              "report": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "report_hash": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "worker_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "file_id",
+              "policy_id",
+              "policy_version",
+              "policy_hash",
+              "binding",
+              "state",
+              "revision",
+              "attempts",
+              "worker_id",
+              "lease_until",
+              "report",
+              "report_hash",
+              "code"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "recovery": {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "decision": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected_lease_until": {
+                    "type": "string"
+                  },
+                  "expected_revision": {
+                    "type": "integer"
+                  },
+                  "expected_worker_id": {
+                    "type": "string"
+                  },
+                  "policy_hash": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "expected_revision",
+                  "expected_worker_id",
+                  "expected_lease_until",
+                  "sha256",
+                  "policy_hash"
+                ],
+                "type": "object"
+              },
+              "eligible": {
+                "type": "boolean"
+              },
+              "observed_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "observed_at",
+              "eligible",
+              "code",
+              "decision"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "requirements": {
+            "additionalProperties": false,
+            "properties": {
+              "scanner_required": {
+                "type": "boolean"
+              },
+              "signature_required": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "signature_required",
+              "scanner_required"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "signature": {
+            "additionalProperties": false,
+            "properties": {
+              "attached_event_id": {
+                "type": "string"
+              },
+              "data_sha256": {
+                "type": "string"
+              },
+              "file_id": {
+                "type": "string"
+              },
+              "key": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "object_id": {
+                "type": "string"
+              },
+              "policy_hash": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "file_id",
+              "object_id",
+              "storage_id",
+              "size_bytes",
+              "sha256",
+              "data_sha256",
+              "policy_hash",
+              "key"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "required": [
+          "check",
+          "current"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. Intake checks are the customs desk: a file that arrives under an intake policy is held until its checks pass, and a person releases it by naming its exact bytes, policy and report, so a release can never apply to different bytes. A scanner or OpenPGP key is a registered revision named by ID and version, read without secrets and revoked by its hash. A recheck reruns a file's checks under the current policy: previewed first, proposed, decided by a person, and only then copied as a new passed file; the original stays untouched. Every command carries an Idempotency-Key, and run and copy take an empty body. Result.resource is the changed record itself, as the matching read returns it.",
+    "title": "freightctl intake checks, scanners, OpenPGP keys, signatures and rechecks",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/checks": {
+      "get": {
+        "operationId": "listChecks",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "description": "The last ID of the previous page (its next)",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many (1 to 100)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            },
+            "description": "One page of checked files"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "List files and their check states, a page at a time"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/checks/{file}": {
+      "get": {
+        "operationId": "getCheck",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/file"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/View"
+                }
+              }
+            },
+            "description": "The file's check"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read one file's check: its policy, state, report and evidence"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/checks/{file}/recheck-preview": {
+      "post": {
+        "operationId": "previewRecheck",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/file"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecheckOptions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecheckPreview"
+                }
+              }
+            },
+            "description": "What a recheck would do"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Preview re-running a file's checks under the current policy, changing nothing"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/checks/{file}/rechecks": {
+      "get": {
+        "operationId": "listRechecks",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/file"
+          },
+          {
+            "description": "The last ID of the previous page (its next)",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many (1 to 100)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecheckPage"
+                }
+              }
+            },
+            "description": "One page of rechecks"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "List a file's rechecks, a page at a time"
+      },
+      "post": {
+        "operationId": "proposeRecheck",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/file"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecheckProposal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The proposed recheck"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Propose the recheck a preview returned, for a person to decide"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/checks/{file}/recover": {
+      "post": {
+        "operationId": "recoverCheck",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/file"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The recovered check"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Recover a check that stopped part-way, by its revision"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/checks/{file}/release": {
+      "post": {
+        "operationId": "releaseCheck",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/file"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The released file"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Release a held file by its exact bytes, policy and report"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/checks/{file}/run": {
+      "post": {
+        "operationId": "runCheck",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/file"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The check as run"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Run the file's checks now (empty body)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/checks/{file}/signature": {
+      "get": {
+        "operationId": "getSignature",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/file"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pgp-signature": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The detached signature bytes",
+            "headers": {
+              "X-Content-SHA256": {
+                "description": "SHA-256 of the signature bytes",
+                "schema": {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read the file's attached signature"
+      },
+      "put": {
+        "description": "The signature binds to the exact file bytes (X-Data-SHA256), the intake policy (X-Policy-Hash) and the check revision (If-Check-Revision), so it cannot be moved to other bytes or a later policy.",
+        "operationId": "attachSignature",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/file"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          },
+          {
+            "description": "The check revision this signature answers (from 1)",
+            "in": "header",
+            "name": "If-Check-Revision",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "SHA-256 of the signed file",
+            "in": "header",
+            "name": "X-Data-SHA256",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The intake policy's definition hash",
+            "in": "header",
+            "name": "X-Policy-Hash",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/pgp-signature": {
+              "schema": {
+                "format": "binary",
+                "maxLength": 32768,
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The check with its signature attached"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Attach a detached OpenPGP signature to a file awaiting one"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/intake-policy": {
+      "get": {
+        "operationId": "getIntakePolicy",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Configuration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The current policy revision, or null when the partner has none"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read the partner's current intake policy"
+      },
+      "post": {
+        "operationId": "registerIntakePolicy",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The new policy revision"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Register a new intake policy revision, replacing the version named"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/intake-policy/revoke": {
+      "post": {
+        "operationId": "revokeIntakePolicy",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The revoked policy"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Stop the current intake policy by its hash, version and revision"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/pgp-keys": {
+      "post": {
+        "operationId": "registerPGPKey",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PGPKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The registered key"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Register a partner's OpenPGP public key for verification or encryption"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/pgp-keys/{key}/{version}": {
+      "get": {
+        "operationId": "getPGPKey",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/pgpkey"
+          },
+          {
+            "$ref": "#/components/parameters/version"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PGPKeyView"
+                }
+              }
+            },
+            "description": "The key, its fingerprint, purpose and state"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read one OpenPGP key revision"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/pgp-keys/{key}/{version}/revoke": {
+      "post": {
+        "operationId": "revokePGPKey",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/pgpkey"
+          },
+          {
+            "$ref": "#/components/parameters/version"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The revoked key"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Revoke one OpenPGP key revision"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/rechecks/{recheck}": {
+      "get": {
+        "operationId": "getRecheck",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/recheck"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecheckView"
+                }
+              }
+            },
+            "description": "The recheck, its plan and its decision"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read one recheck"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/rechecks/{recheck}/copy": {
+      "post": {
+        "operationId": "copyRecheck",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/recheck"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The copy"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Make the approved recheck's passed copy of the file (empty body)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/rechecks/{recheck}/decide": {
+      "post": {
+        "operationId": "decideRecheck",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/recheck"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyRecheckDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The decided recheck"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Approve or decline a proposed recheck by its hash and revision"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/scanners/{scanner}/{version}": {
+      "get": {
+        "operationId": "getScanner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/scanner"
+          },
+          {
+            "$ref": "#/components/parameters/version"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScannerView"
+                }
+              }
+            },
+            "description": "The scanner, its endpoint and its trust references"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read one malware scanner revision"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/scanners/{scanner}/{version}/revoke": {
+      "post": {
+        "operationId": "revokeScanner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/scanner"
+          },
+          {
+            "$ref": "#/components/parameters/version"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The revoked scanner"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Revoke one scanner revision"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
+}

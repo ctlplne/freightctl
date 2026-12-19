@@ -12,6 +12,40 @@ import (
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
+// checkRoutes are the intake-check, scanner, OpenPGP key, signature and
+// recheck routes the contract test compares against
+// docs/api/checks.openapi.json. Record projections and processing-contract
+// selection keep their own contracts.
+var checkRoutes = []string{
+	"GET /v1/tenants/{tenant}/partners/{partner}/intake-policy",
+	"POST /v1/tenants/{tenant}/partners/{partner}/intake-policy",
+	"POST /v1/tenants/{tenant}/partners/{partner}/intake-policy/revoke",
+	"GET /v1/tenants/{tenant}/partners/{partner}/checks/{file}",
+	"GET /v1/tenants/{tenant}/partners/{partner}/checks",
+	"GET /v1/tenants/{tenant}/partners/{partner}/scanners/{scanner}/{version}",
+	"POST /v1/tenants/{tenant}/partners/{partner}/scanners/{scanner}/{version}/revoke",
+	"POST /v1/tenants/{tenant}/partners/{partner}/pgp-keys",
+	"GET /v1/tenants/{tenant}/partners/{partner}/pgp-keys/{key}/{version}",
+	"POST /v1/tenants/{tenant}/partners/{partner}/pgp-keys/{key}/{version}/revoke",
+	"PUT /v1/tenants/{tenant}/partners/{partner}/checks/{file}/signature",
+	"GET /v1/tenants/{tenant}/partners/{partner}/checks/{file}/signature",
+	"POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/run",
+	"POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/recover",
+	"POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/release",
+	"POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/recheck-preview",
+	"POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/rechecks",
+	"GET /v1/tenants/{tenant}/partners/{partner}/checks/{file}/rechecks",
+	"GET /v1/tenants/{tenant}/partners/{partner}/rechecks/{recheck}",
+	"POST /v1/tenants/{tenant}/partners/{partner}/rechecks/{recheck}/decide",
+	"POST /v1/tenants/{tenant}/partners/{partner}/rechecks/{recheck}/copy",
+}
+
+// recheckProposal is the body of POST …/checks/{file}/rechecks: the plan a
+// recheck preview returned, unchanged.
+type recheckProposal struct {
+	Plan checks.RecheckPlan `json:"plan"`
+}
+
 func (s *Server) checks(w http.ResponseWriter, r *http.Request) {
 	scope, err := scope(r)
 	if err != nil {
@@ -156,9 +190,7 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) {
 			result, err = s.Checks.PreviewRecheck(r.Context(), scope, r.PathValue("file"), request)
 		}
 	case "POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/rechecks":
-		var request struct {
-			Plan checks.RecheckPlan `json:"plan"`
-		}
+		var request recheckProposal
 		if err = workflowInput(w, r, &request); err == nil {
 			if request.Plan.Source.File.ID != r.PathValue("file") {
 				err = checks.ErrInput

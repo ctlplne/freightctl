@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F864",
+  "observed_at": "2026-12-19",
+  "base_candidate": "cf1fefd",
+  "qualification_claim": false,
+  "scope": "R003: body contracts for intake policies, checks, releases, signatures, rechecks, scanners and OpenPGP keys (21 routes).",
+  "first_failures": [
+    "The route index listed these 21 routes with a null contract. The recheck proposal decoded into an anonymous struct, so no schema could be derived from it, and nothing said that reading a partner with no intake policy answers null."
+  ],
+  "contract": "docs/api/checks.openapi.json describes each body as the Go type the checks service uses: PolicyRequest, PolicyDecision, ReleaseDecision, RecoveryDecision, RecheckOptions, PolicyRecheckDecision, PGPKeyRequest, workflow.Decision; Result, View, Page, RecheckPreview, RecheckPage, RecheckView, ScannerView, PGPKeyView and store.Configuration. The recheck proposal is now the named recheckProposal. GET intake-policy may answer null. The signature PUT takes application/pgp-signature bound by If-Check-Revision, X-Data-SHA256 and X-Policy-Hash, and run and copy take empty bodies; all refusals are as sent. checkRoutes feeds the mux and the contract test, while projection and processing-contract routes keep their own contracts.",
+  "focused_green": {
+    "environment": "Development Mac; Go contract tests; the hash-pinned stock openapi-spec-validator; real PostgreSQL and HTTPS. No inference.",
+    "contracts": "TestCheckContractMatchesTypesAndRoutes and TestRouteIndexMatchesServedRoutes pass without regeneration. The stock validator reports 38 of 38 contracts valid with 567 operations. 163 operations remain null.",
+    "affected": "Full API integration suite (254 s) over the re-registered routes, including TestEveryRouteRefusesStrangersOverHTTPS and the intake, release, signature and recheck journeys; API unit tests.",
+    "red": "Renaming ReleaseDecision's policy_hash JSON field makes the check contract test fail (ReleaseDecision drifted from its Go type). Restored.",
+    "log": {
+      "sha256": "14627fcd37677de457ff0888729702a2aabaf39c142cd4ff68567260fbaecd95",
+      "bytes": 2522
+    }
+  },
+  "limits": "Structure only; behavior is proven by the intake and recheck journeys. Result.resource stays an untyped JSON value."
+}

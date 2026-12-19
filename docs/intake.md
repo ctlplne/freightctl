@@ -58,6 +58,8 @@ There is one current intake policy per partner. Registering the next exact versi
 
 ## Inspect, check and release
 
+Every HTTPS route below, with its request and response bodies, is in [api/checks.openapi.json](api/checks.openapi.json).
+
 `check-list --check-limit 50 --check-after LAST_FILE_ID` returns bounded actor-private summaries. Use its `next` cursor for another page. SFTP operators can match the held target path to its immutable file ID. `check-status --file-id FILE_ID` shows the binding, state, report and whether its authority/resource metadata is current. The flag does not hash the stored bytes on every metadata read.
 
 `check-run --file-id FILE_ID --idempotency-key KEY` requires `read` and `check_run`. It verifies the storage UUID, accepted length/hash, actor authority, mount, target parent/revision and exact current policy. It then persists a worker identity and attempt before parsing. The response is an attempt receipt; inspect `check-status` for the verdict. A repeated key returns the same attempt without parsing again. A fresh key may retry a failed or expired attempt, up to three total. Rejected content needs a new revision; no force-clean operation exists.
