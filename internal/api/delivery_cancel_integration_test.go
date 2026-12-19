@@ -17,11 +17,12 @@ import (
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
-// TestOutboundDeliveryCancelOverHTTPS stops direct SFTP deliveries before
-// they are delivered through POST outbound-deliveries/{delivery}/cancel,
-// the HTTPS face of delivery-cancel. A queued delivery and a draft one are
-// cancelled (state cancelled, one revision later), and a retry with the
-// same key replays. An account without delivery management is refused
+// TestOutboundDeliveryCancelOverHTTPS cancels direct SFTP deliveries
+// through POST outbound-deliveries/{delivery}/cancel, the HTTPS face of
+// delivery-cancel. A queued delivery and a draft one are cancelled (state
+// cancelled, one revision later), and a retry with the same key replays. A
+// delivery left publishing is refused; one left ambiguous is cancelled and
+// cannot be queued again. An account without delivery management is refused
 // (permission_denied), so are a stale revision (revision_conflict), an
 // unknown delivery (not_found), a malformed body and a second cancellation
 // under a new key (operation_state_conflict). The answer names the
@@ -129,5 +130,80 @@ func TestOutboundDeliveryCancelOverHTTPS(t *testing.T) {
 		dropped.State != "cancelled" || dropped.Revision != draft.Revision+1 {
 		t.Fatal("cancel a draft delivery", dropped)
 	}
-	t.Logf("a queued and a draft SFTP delivery cancelled over HTTPS; retry replayed; limited account, stale revision, unknown delivery, malformed body and a second cancellation refused by name")
+	// What a worker can leave behind: one delivery stopped while publishing
+	// and one whose publication outcome is uncertain. Each step is a
+	// journaled, fenced transition the database checks, as a worker's is.
+	advance := func(d *store.Delivery, steps ...string) *store.Delivery {
+		t.Helper()
+		return advanceDelivery(t, service.DB, scope, d, steps...)
+	}
+	approve := func(d *store.Delivery) *store.Delivery {
+		t.Helper()
+		r, err := engine.Command(ctx, scope, d.ID, "cancel-https-approve-"+d.ID[:8], "approve", d.DefinitionHash, d.Revision)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Delivery
+	}
+	// Publishing: the receiver may be taking the file right now, and only
+	// an observation can say, so the cancellation is refused.
+	publishing := advance(approve(create("publishing.csv")), "staging", "publishing")
+	refused(cancel(admin.Bytes, "cancel-https-publishing", publishing.ID, delivery.DispatchDecision{Hash: publishing.DefinitionHash, Revision: publishing.Revision}, 409), "operation_state_conflict")
+	// Ambiguous: the outcome is uncertain. Cancelling ends the record and
+	// every retry or reconciliation of it, as delivery-cancel does, without
+	// pretending the file was not delivered.
+	uncertain := advance(approve(create("uncertain.csv")), "staging", "publishing", "ambiguous")
+	var ended deliveryCancelled
+	if json.Unmarshal(cancel(admin.Bytes, "cancel-https-ambiguous", uncertain.ID, delivery.DispatchDecision{Hash: uncertain.DefinitionHash, Revision: uncertain.Revision}, 200), &ended) != nil ||
+		ended.State != "cancelled" || ended.Revision != uncertain.Revision+1 {
+		t.Fatal("cancel an ambiguous delivery", ended)
+	}
+	if _, err = engine.Command(ctx, scope, uncertain.ID, "cancel-https-retry-after", "retry", uncertain.DefinitionHash, ended.Revision); err == nil {
+		t.Fatal("a cancelled ambiguous delivery was queued again")
+	}
+	t.Logf("a queued, a draft and an ambiguous SFTP delivery cancelled over HTTPS; retry replayed; a publishing delivery, limited account, stale revision, unknown delivery, malformed body and a second cancellation refused by name")
+}
+
+// advanceDelivery moves a delivery through worker states the way a worker
+// does: each step is one journaled, fenced transition the database checks.
+// Staging takes a lease and an attempt; ambiguous gives the lease up with
+// an uncertain publication outcome.
+func advanceDelivery(t *testing.T, db *store.Store, scope store.Scope, d *store.Delivery, steps ...string) *store.Delivery {
+	t.Helper()
+	ctx := t.Context()
+	for _, next := range steps {
+		tx, err := db.Begin(ctx, scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := tx.Delivery(ctx, d.ID, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		previous := got.Revision
+		got.Revision++
+		got.State = next
+		switch next {
+		case "staging":
+			now, err := tx.DatabaseTime(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			until := now.Add(30 * time.Second)
+			got.LeaseUntil, got.LeaseOwner = &until, secure.NewID()
+			got.Fence++
+			got.Attempts++
+		case "ambiguous":
+			got.LeaseUntil, got.LeaseOwner = nil, ""
+			got.Observation = json.RawMessage(`{"code":"publication_outcome_uncertain"}`)
+		}
+		if err = tx.SaveDelivery(ctx, got, previous); err != nil {
+			t.Fatal(next, err)
+		}
+		if err = tx.Tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		d = got
+	}
+	return d
 }

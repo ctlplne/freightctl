@@ -87,10 +87,21 @@ func TestDeliveryCancelNativeBrowser(t *testing.T) {
 	if err != nil || queued.Delivery.State != "queued" {
 		t.Fatal("approve", err, queued)
 	}
+	// A second delivery whose last attempt left its outcome uncertain.
+	second, err := engine.Create(ctx, scope, "browser-cancel-create-uncertain", delivery.Request{FileID: file.ID, Address: "127.0.0.1:9", User: "receiver", Directory: "/inbox",
+		Filename: "uncertain.csv", HostPublicFile: hostPub, KeyFile: key, KeyPublicFile: keyPub})
+	if err != nil {
+		t.Fatal(err)
+	}
+	approvedSecond, err := engine.Command(ctx, scope, second.Delivery.ID, "browser-cancel-approve-uncertain", "approve", second.Delivery.DefinitionHash, second.Delivery.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uncertain := advanceDelivery(t, service.DB, scope, approvedSecond.Delivery, "staging", "publishing", "ambiguous")
 
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
-		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "delivery": queued.Delivery.ID, "result": result})
+		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "delivery": queued.Delivery.ID, "ambiguous_delivery": uncertain.ID, "result": result})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -111,12 +122,13 @@ func TestDeliveryCancelNativeBrowser(t *testing.T) {
 		Inspected bool   `json:"inspected"`
 		Cancelled bool   `json:"cancelled"`
 		Gone      bool   `json:"control_gone"`
+		Uncertain bool   `json:"ambiguous_cancelled"`
 		Axe       int    `json:"accessibility"`
 		External  int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Inspected || !observed.Cancelled || !observed.Gone ||
-		observed.Axe != 3 || observed.External != 0 {
+		!observed.Uncertain || observed.Axe != 4 || observed.External != 0 {
 		t.Fatalf("native delivery cancellation proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	status, err := engine.Status(ctx, scope, queued.Delivery.ID)
@@ -136,6 +148,9 @@ func TestDeliveryCancelNativeBrowser(t *testing.T) {
 	if err = tx.Tx.QueryRow(ctx, `SELECT e.actor_id::text FROM delivery_intents d JOIN events e ON e.event_id=d.changed_event_id WHERE d.delivery_id=$1`, queued.Delivery.ID).Scan(&by); err != nil || by != administrator.Actor {
 		t.Fatal("the cancellation's journal event is not the administrator's", by, err)
 	}
-	t.Logf("sandboxed %s, Node %s: an administrator inspected a queued SFTP delivery, reviewed and confirmed its cancellation, and saw it cancelled with the control gone; %d axe checks",
+	if ended, err := engine.Status(ctx, scope, uncertain.ID); err != nil || ended.State != "cancelled" || ended.Revision != uncertain.Revision+1 {
+		t.Fatal("the ambiguous delivery is not cancelled", err, ended)
+	}
+	t.Logf("sandboxed %s, Node %s: an administrator inspected a queued SFTP delivery, reviewed and confirmed its cancellation, and saw it cancelled with the control gone; an ambiguous one was cancelled after a review that says the receiver may already hold the file; %d axe checks",
 		observed.Browser, observed.Node, observed.Axe)
 }

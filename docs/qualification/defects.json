@@ -3323,6 +3323,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F915-estate-entry-groups.json"
       ]
+    },
+    {
+      "id": "D206",
+      "severity": "Documentation and interface: a cancellation rule was stated wrongly",
+      "state": "fixed locally",
+      "observed_on": "2026-12-20",
+      "candidate": "17efe1d",
+      "journey": "TestDeliveryCancelNativeBrowser and TestOutboundDeliveryCancelOverHTTPS (J03, GOAL §16)",
+      "title": "The HTTPS and browser delivery cancellation said an uncertain delivery is refused",
+      "first_failure": "Found in review before any push: F916's contract summary and F917's review text said a delivery whose last attempt is uncertain is refused, and the browser hid the control for it, while the delivery command accepts an ambiguous delivery, as delivery-cancel's documentation says.",
+      "cause": "The new wording followed workflow-run cancellation, which refuses an ambiguous step, instead of the direct delivery command it wraps.",
+      "resolution": "The contract, docs, evidence and browser now say and do what the command does: an ambiguous delivery can be cancelled, with a review that says the receiver may already hold the file and that cancelling undoes nothing; a publishing one is refused. Both cases are proven over HTTPS and the ambiguous one in the browser.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F918-cancel-uncertain-delivery.json"
+      ]
     }
   ]
 }

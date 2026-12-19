@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F918",
+  "observed_at": "2026-12-20",
+  "base_candidate": "17efe1d",
+  "qualification_claim": false,
+  "scope": "GOAL §16 cancellation, uncertain outcomes and honest wording (D206): the HTTPS and browser faces of delivery cancellation say and do what delivery-cancel does for an ambiguous delivery.",
+  "first_failures": [
+    "D206: F916's contract summary and F917's review said a delivery whose last attempt is uncertain is refused, and the browser hid the control for it; the delivery command (and delivery-cancel, as documented) accepts an ambiguous delivery and ends its record without undoing a possible delivery. No test proved either behavior."
+  ],
+  "contract": "Cancelling accepts draft, queued, retry, staging and ambiguous deliveries and refuses a publishing one (operation_state_conflict). For an ambiguous delivery the browser's review says the receiver may already hold the file and that cancelling ends its record and every retry or reconciliation without undoing a delivery; the contract summary, docs and F916's evidence text say the same.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 177; Brave 159 with axe-core; nothing listens at the deliveries' address. No inference.",
+    "https": "TestOutboundDeliveryCancelOverHTTPS now also moves real SFTP deliveries through journaled, fenced worker transitions: one left publishing is refused (operation_state_conflict); one left ambiguous is cancelled one revision later and cannot be queued again.",
+    "browser": "TestDeliveryCancelNativeBrowser adds an ambiguous delivery: the administrator inspects it, the review names the uncertainty (may already hold the file; does not undo a delivery), passes axe, and confirming cancels it; PostgreSQL agrees.",
+    "web": "412 web tests (ambiguous is cancellable; publishing, blocked, cancelled and succeeded are not); the rebuilt bundle verifies; 51 contracts validate.",
+    "red": "With the browser hiding cancel for ambiguous deliveries again, the walk fails at its ambiguous phase.",
+    "log": {
+      "sha256": "96fbe12ab612853bfc46fbe136c1c5680ebe8301c3f0a0f0ecada7516234d2d5",
+      "bytes": 1348
+    }
+  },
+  "limits": "The ambiguous and publishing states are reached through the worker's own journaled transitions, not a real interrupted transfer; workflow runs keep refusing to cancel an ambiguous step (only an observation settles a run's step)."
+}

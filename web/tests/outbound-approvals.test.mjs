@@ -1864,8 +1864,8 @@ test("PeSIT acknowledgements are shown as the partner's words and refuse unsafe 
 
 test("a delivery is cancelled only before anything is delivered, and the answer names only it", () => {
   const view = (state) => ({ state });
-  for (const s of ["draft", "queued", "retry", "staging"]) assert.equal(cancellableDeliveryOf(view(s)), true, s);
-  for (const s of ["publishing", "ambiguous", "blocked", "cancelled", "succeeded"]) assert.equal(cancellableDeliveryOf(view(s)), false, s);
+  for (const s of ["draft", "queued", "retry", "staging", "ambiguous"]) assert.equal(cancellableDeliveryOf(view(s)), true, s);
+  for (const s of ["publishing", "blocked", "cancelled", "succeeded"]) assert.equal(cancellableDeliveryOf(view(s)), false, s);
   const id = "11111111-1111-4111-8111-111111111111";
   assert.deepEqual(asDeliveryCancelledOf({ id, state: "cancelled", revision: 4, replayed: false }, id, 3), { id, state: "cancelled", revision: 4, replayed: false });
   assert.equal(asDeliveryCancelledOf({ id, state: "cancelled", revision: 4, replayed: true }, id, 3).replayed, true);

@@ -4974,7 +4974,7 @@
             "$ref": "#/components/responses/Refusal"
           }
         },
-        "summary": "Cancel a delivery before it is delivered: a draft, queued, retrying or staging delivery becomes cancelled; one that is publishing or uncertain is refused (operation_state_conflict). Needs read, deliver, admin and connections_manage at the root, as delivery-cancel does."
+        "summary": "Cancel a delivery: a draft, queued, retrying, staging or ambiguous delivery becomes cancelled; a publishing one is refused (operation_state_conflict). Cancelling an ambiguous delivery ends its record and every recovery of it without undoing a delivery the receiver may already hold. Needs read, deliver, admin and connections_manage at the root, as delivery-cancel does."
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy": {

@@ -2862,11 +2862,13 @@ export function asPeSITAcknowledgements(v: unknown): PeSITAcknowledgement[] {
   });
 }
 
-// A delivery that can still be called back, like a parcel still at the
-// depot: nothing is delivered yet. One being published or uncertain may
-// already be with the receiver, and one that ended cannot be cancelled.
+// A delivery that can be cancelled, as delivery-cancel allows: one not yet
+// delivered (draft, queued, retrying or staging), like a parcel still at
+// the depot, or one whose last attempt is uncertain (ambiguous), whose
+// record cancelling ends without undoing what the receiver may hold. One
+// being published right now, or that ended, cannot be cancelled.
 export function cancellableDelivery(v: DispatchView): boolean {
-  return ["draft", "queued", "retry", "staging"].includes(v.state);
+  return ["draft", "queued", "retry", "staging", "ambiguous"].includes(v.state);
 }
 
 // The answer to POST .../outbound-deliveries/{id}/cancel: only the

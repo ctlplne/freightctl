@@ -1267,10 +1267,10 @@ export function OutboundDispatchApprovals({
                 Cancel delivery <code>{pending.delivery.id}</code> at revision{" "}
                 {pending.delivery.revision} (definition SHA-256{" "}
                 <code>{pending.delivery.definition_hash}</code>), now{" "}
-                {pending.delivery.state}. Like recalling a parcel still at the
-                depot: it stops for good and nothing more is sent. If it has
-                started publishing since, or its last attempt is uncertain, the
-                receiver may already hold it and the cancellation is refused.
+                {pending.delivery.state}.{" "}
+                {pending.delivery.state === "ambiguous"
+                  ? "Its last attempt is uncertain: the receiver may already hold the file. Cancelling ends this delivery's record and every retry or reconciliation of it; it does not undo a delivery that happened. Check with the receiver, or reconcile it first, if you need to know."
+                  : "Like recalling a parcel still at the depot: it stops for good and nothing more is sent. If it has started publishing since, the receiver may already hold it and the cancellation is refused."}{" "}
                 The source file stays in custody.
               </p>
             </>

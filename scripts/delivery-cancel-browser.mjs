@@ -20,11 +20,11 @@ assert.equal(origin.protocol, "https:");
 assert.equal(origin.hostname, "127.0.0.1");
 const info = await lstat(config.credential);
 assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 && info.size === 64);
-assert.match(config.delivery, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+for (const id of [config.delivery, config.ambiguous_delivery]) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, inspected: false, cancelled: false, control_gone: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, inspected: false, cancelled: false, control_gone: false, ambiguous_cancelled: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -94,6 +94,23 @@ try {
   assert.equal(await approvals.getByRole("button", { name: "Review cancelling this delivery" }).count(), 0);
   summary.control_gone = true;
   await accessible(page, "after the cancellation");
+
+  summary.phase = "ambiguous";
+  // An uncertain delivery may already be with the receiver: the review
+  // says so, and cancelling ends its record without undoing anything.
+  await approvals.getByLabel("Outbound delivery ID").fill(config.ambiguous_delivery);
+  await approvals.getByRole("button", { name: "Inspect outbound delivery" }).click();
+  await approvals.getByRole("heading", { name: "Outbound delivery: ambiguous", exact: true }).waitFor();
+  await approvals.getByRole("button", { name: "Review cancelling this delivery" }).click();
+  await dialog.waitFor();
+  const words = await dialog.innerText();
+  assert.match(words, /may already hold the file/);
+  assert.match(words, /does not undo a delivery/);
+  await accessible(page, "reviewing the cancellation of an uncertain delivery");
+  await dialog.getByRole("button", { name: "Confirm exact decision" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await approvals.getByRole("heading", { name: "Outbound delivery: cancelled", exact: true }).waitFor();
+  summary.ambiguous_cancelled = true;
 
   assert.equal(summary.external_requests, 0);
   summary.phase = "complete";

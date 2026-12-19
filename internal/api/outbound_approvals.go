@@ -75,11 +75,12 @@ func (s *Server) outboundApproval(action string) http.HandlerFunc {
 				out = dispatchAcknowledgements{Acknowledgements: acks}
 			}
 		case "delivery-cancel":
-			// Stop one delivery before it is delivered, exactly as the CLI's
-			// delivery-cancel does: the same command, rules and journal.
-			// Like recalling a parcel still at the depot: a delivery that
-			// is publishing or uncertain is refused, because the receiver
-			// may already hold it.
+			// Cancel one delivery exactly as the CLI's delivery-cancel does:
+			// the same command, rules and journal. Like recalling a parcel
+			// still at the depot, a draft, queued, retrying or staging one
+			// stops before anything is delivered. An ambiguous one is
+			// cancelled too, which ends its record without undoing what the
+			// receiver may hold; one being published is refused.
 			var x delivery.DispatchDecision
 			if err = workflowInput(w, r, &x); err == nil {
 				var done *delivery.Result
