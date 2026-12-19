@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F901](docs/qualification/evidence/F901-cancel-while-staging.json)
+cancels a delivery or a run while it stages, before anything is delivered.
+
 [F900](docs/qualification/evidence/F900-honest-stop-reasons.json)
 reports why a stopped delivery attempt or an interrupted isolation check stopped.
 

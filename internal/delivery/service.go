@@ -483,8 +483,22 @@ func (s *Service) Command(ctx context.Context, scope store.Scope, id, key, actio
 	if err = t.FileAccessible(ctx, d.FileID); err != nil {
 		return nil, err
 	}
-	if d.Revision != revision || d.DefinitionHash != hash {
+	if d.DefinitionHash != hash {
 		return nil, store.ErrRevision
+	}
+	if d.Revision != revision {
+		// While an attempt stages, its worker renews the lease every five
+		// seconds and each renewal is a revision. A cancel aimed at that
+		// same attempt is still current; any other change makes it stale.
+		renewed := false
+		if action == "cancel" && d.State == "staging" {
+			if renewed, err = t.DeliveryStagedSince(ctx, d.ID, revision, d.Revision, d.Fence); err != nil {
+				return nil, err
+			}
+		}
+		if !renewed {
+			return nil, store.ErrRevision
+		}
 	}
 	switch action {
 	case "approve":
@@ -497,10 +511,16 @@ func (s *Service) Command(ctx context.Context, scope store.Scope, id, key, actio
 			return nil, err
 		}
 	case "cancel":
-		if d.State != "draft" && d.State != "queued" && d.State != "retry" && d.State != "ambiguous" {
+		switch d.State {
+		case "draft", "queued", "retry", "ambiguous":
+			d.State = "cancelled"
+		case "staging":
+			if err = CancelWhileStaging(ctx, t, d, "cancelled_while_staging"); err != nil {
+				return nil, err
+			}
+		default:
 			return nil, store.ErrState
 		}
-		d.State = "cancelled"
 	}
 	previous := d.Revision
 	d.Revision++
@@ -523,6 +543,33 @@ func (s *Service) storage(spec *Definition) error {
 	return s.Custody.Disk.CheckIdentity()
 }
 func clearLease(d *store.Delivery) { d.LeaseOwner = ""; d.LeaseUntil = nil }
+
+// CancelWhileStaging cancels a staging delivery in memory; the caller
+// journals it. Staging means a worker may be writing to a stage name, or
+// uploading parts, that the receiver does not treat as delivered: every
+// protocol records its publication intent before the step that delivers.
+// So the cancellation is honest. It clears the lease, so the worker's next
+// lease check or renewal is refused and it stops before that intent; the
+// fence and attempt count stay. An AS2 contracted replay is refused, as by
+// migration 176's guard: its receiver contract decides how an unconfirmed
+// send ends. code names who cancelled. Call it before raising the revision.
+func CancelWhileStaging(ctx context.Context, t *store.Transaction, d *store.Delivery, code string) error {
+	var spec Definition
+	if d.State != "staging" || json.Unmarshal(d.Definition, &spec) != nil {
+		return store.ErrState
+	}
+	replay, err := as2ReplayAuthorized(ctx, t, d, &spec)
+	if err != nil {
+		return err
+	}
+	if replay {
+		return store.ErrState
+	}
+	d.State = "cancelled"
+	clearLease(d)
+	d.Observation = observation(code)
+	return nil
+}
 func observation(code string) json.RawMessage {
 	b, _ := json.Marshal(map[string]string{"code": code})
 	return b

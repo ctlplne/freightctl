@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "F901",
+  "observed_at": "2026-12-19",
+  "base_candidate": "b535cc9",
+  "qualification_claim": false,
+  "scope": "GOAL §16 cancellation and R004 active cancellation: cancel a delivery, directly or through its run, while it stages.",
+  "first_failures": [
+    "delivery-cancel and a run's cancel refused a staging delivery ('operation does not match the current resource state'), so an operator could not stop a long transfer before it was delivered.",
+    "A direct cancel needed the delivery's newest revision, which the worker's lease renewal advances every five seconds."
+  ],
+  "contract": "Migration 176 lets a staging delivery become cancelled with its lease cleared, its fence and attempt count kept and the code cancelled_while_staging (direct) or workflow_cancelled_while_staging (run); cancelled is final. Publishing and ambiguous deliveries and AS2 contracted replays stay uncancellable. The worker's next lease check or renewal is refused and it stops before its publication intent, reporting the refusal. A direct cancel aimed at an older revision is accepted only when every transition since kept the same attempt staging under the same fence. The partial stage stays at the receiver for its cleanup.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; stock OpenSSH sshd and internal-sftp; real delivery-work and delivery-cancel processes. No inference.",
+    "stock": "TestCancelledWhileStagingNeverReachesTheStockReceiver freezes a delivery-work process 64 KiB into a 4 MiB stage and cancels with delivery-cancel; resumed, it exits with 'resource revision changed' and no receipt, the receiver never gets the final name, only the partial stage remains, and a later worker is refused without staging again.",
+    "held": "TestCancelWhileStagingStopsTheAttemptBeforeItPublishes holds attempts on a silent receiver: the direct cancel with a revision one renewal old is accepted and the attempt stops 4.8 s later with the fence refusal; a cancel aimed at the pre-claim queued revision is refused; the database refuses a cancellation that keeps the lease or names another reason; a run's cancel cancels its staging step (workflow_cancelled_while_staging) and the attempt stops 4.9 s later with the binding refusal.",
+    "suites": "Store suite 232 s. Workflow suite 886 s with only the five FTPS tests that need the pinned independent AEAD recipient image. API suite 511 s: 1514 answers, contract checks clean. CLI suite 385 s after migrating the shared development database to schema 176; before that, its 35 tests that use that database refused the older schema, as designed.",
+    "reds": [
+      "Without migration 176's rule the database refuses the cancel (SQLSTATE 23514).",
+      "Without its code requirement a forged cancellation reason is accepted; the test catches it.",
+      "With the revision compared strictly, the renewed revision is refused.",
+      "With the old run rule the run's cancel is refused; with the old delivery rule the stock receiver test's delivery-cancel is refused.",
+      "The guard's lease clause cannot be shown alone: the table's own check (a lease exactly while staging or publishing) independently refuses a cancelled intent that keeps its lease."
+    ],
+    "log": {
+      "sha256": "9bab6c21a123cff2884c2e8351a4100e92819dbfa0516a253fe9fd1ba4d05929",
+      "bytes": 17820
+    }
+  },
+  "limits": "The browser has no run or delivery cancel control yet. A publishing step cannot be cancelled (by design); the receiver's partial stage, unfinished multipart uploads or uncommitted blocks are left for the receiver's own cleanup."
+}

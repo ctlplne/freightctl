@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"reflect"
 
+	"github.com/ctlplne/freightctl/internal/delivery"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -170,8 +171,21 @@ func (s *Service) Cancel(ctx context.Context, scope store.Scope, id, key string,
 			unfinished = true
 		}
 		switch d.State {
-		case "staging", "publishing", "ambiguous":
+		case "publishing", "ambiguous":
+			// The receiver may already hold the file; only an observation
+			// can settle this step.
 			return nil, store.ErrState
+		case "staging":
+			// A worker may be writing this step's stage; nothing is
+			// delivered yet, and clearing its lease stops it before it is.
+			previous := d.Revision
+			if err = delivery.CancelWhileStaging(ctx, t, d, "workflow_cancelled_while_staging"); err != nil {
+				return nil, err
+			}
+			d.Revision++
+			if err = t.SaveDelivery(ctx, d, previous); err != nil {
+				return nil, err
+			}
 		case "draft", "queued", "retry":
 			previous := d.Revision
 			d.Revision++

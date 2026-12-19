@@ -92,6 +92,24 @@ func (t *Transaction) DeliveryObservationSlot(ctx context.Context) error {
 	return ErrLimit
 }
 
+// DeliveryStagedSince says whether every transition of this actor's
+// delivery from revision through current left it staging under fence:
+// the same attempt, only renewed. A staging attempt renews its lease every
+// five seconds and each renewal is a revision, so a command aimed at that
+// attempt asks this rather than insisting on the newest revision. A
+// missing revision, another state or another fence anywhere in between
+// (a publication intent, a takeover) answers false.
+func (t *Transaction) DeliveryStagedSince(ctx context.Context, id string, revision, current, fence int64) (bool, error) {
+	if !ValidID(id) || revision < 1 || revision > current {
+		return false, nil
+	}
+	var seen, other int64
+	err := t.Tx.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE payload->>'state' IS DISTINCT FROM 'staging' OR (payload->>'fence')::bigint IS DISTINCT FROM $7) FROM events
+ WHERE tenant_id=$1 AND partner_id=$2 AND actor_id=$3 AND resource_id=$4 AND kind='DeliveryTransitioned' AND (payload->>'revision')::bigint BETWEEN $5 AND $6`,
+		t.Scope.Tenant, t.Scope.Partner, t.Actor, id, revision, current, fence).Scan(&seen, &other)
+	return err == nil && seen == current-revision+1 && other == 0, err
+}
+
 func (t *Transaction) Delivery(ctx context.Context, id string, lock bool) (*Delivery, error) {
 	if !ValidID(id) {
 		return nil, ErrNotFound
