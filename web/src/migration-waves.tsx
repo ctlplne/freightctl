@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Api } from "./api";
 import { WaveComparisons } from "./migration-comparisons";
+import { FreezeWindows } from "./migration-freeze";
 import { asMigrationWavePage, waveCountWords, waveStateWords, type MigrationWave } from "./migration-wave-types";
 
 // The account's own migration waves, newest first. A wave moves one old
@@ -8,7 +9,7 @@ import { asMigrationWavePage, waveCountWords, waveStateWords, type MigrationWave
 // over and rolls back with the migration commands, because each step signs
 // in to the old server. This page shows where each wave stands and, for a
 // chosen wave, every comparison those commands recorded.
-export function MigrationWaves({ api, refresh }: { api: Api; refresh: number }) {
+export function MigrationWaves({ api, refresh, manager = false }: { api: Api; refresh: number; manager?: boolean }) {
   const [waves, setWaves] = useState<MigrationWave[] | null>(null),
     [next, setNext] = useState(""),
     [notice, setNotice] = useState(""),
@@ -51,6 +52,7 @@ export function MigrationWaves({ api, refresh }: { api: Api; refresh: number }) 
         old server and the copy compare identical, and can be rolled back. The operator runs those steps with the migration commands; this list shows where each
         of your waves stands.
       </p>
+      <FreezeWindows api={api} manager={manager} refresh={refresh} />
       {notice && <p role="status">{notice}</p>}
       {waves && waves.length === 0 && <p>You have no migration waves.</p>}
       {waves && waves.length > 0 && (

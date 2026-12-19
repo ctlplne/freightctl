@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F881](docs/qualification/evidence/F881-migration-freeze.json)
+adds migration freeze windows: no cut-over while one is in force.
+
 [F880](docs/qualification/evidence/F880-refusal-codes.json)
 documents every refusal code the server can send and checks it (D200).
 

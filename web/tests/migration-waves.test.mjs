@@ -95,3 +95,35 @@ test("times labelled UTC are converted from whatever offset the server answered 
   assert.equal(m.waveStateWords({ ...copied, recorded_at: "2026-12-20T02:30:00+05:30" }), "copied on 2026-12-19 21:00 UTC; not in effect until it is cut over");
   assert.equal(m.comparisonTitle({ ...check, checked_at: "2026-12-19T16:02:00-05:00" }), "Checked on 2026-12-19 21:02 UTC");
 });
+
+const inForce = {
+  window_id: id(21), starts_at: "2026-12-19T20:00:00Z", ends_at: "2026-12-19T22:00:00Z", reason: "month-end close", state: "in_force",
+  declared_by: id(31), declared_at: "2026-12-19T19:59:00.5Z",
+};
+const cancelledWindow = { ...inForce, window_id: id(22), state: "cancelled", cancelled_by: id(31), cancelled_at: "2026-12-19T21:00:00Z" };
+
+test("freeze windows are decoded exactly: only a cancelled one names who ended it (internal/api TestMigrationFreezeWindowsOverHTTPS)", () => {
+  const page = m.asMigrationFreezePage({ windows: [inForce, cancelledWindow], next: id(22) });
+  assert.equal(page.windows.length, 2);
+  assert.equal(m.asMigrationFreezeWindow({ ...inForce, replayed: true }).replayed, true);
+  for (const bad of [
+    { ...inForce, extra: 1 },
+    { ...inForce, state: "paused" },
+    { ...inForce, ends_at: "2026-12-19T19:00:00Z" },
+    { ...inForce, cancelled_at: "2026-12-19T21:00:00Z", cancelled_by: id(31) },
+    { ...cancelledWindow, cancelled_at: undefined },
+    { ...inForce, reason: "a\nb" },
+    { ...inForce, replayed: false },
+  ])
+    assert.throws(() => m.asMigrationFreezeWindow(JSON.parse(JSON.stringify(bad))), /invalid_server_response/, JSON.stringify(bad).slice(0, 80));
+});
+
+test("a freeze window is put in plain words, and form times are read as UTC", () => {
+  assert.equal(m.freezeWords(inForce), "In force until 2026-12-19 22:00 UTC: no wave is cut over until then");
+  assert.equal(m.freezeWords({ ...inForce, state: "upcoming" }), "Starts 2026-12-19 20:00 UTC, ends 2026-12-19 22:00 UTC");
+  assert.equal(m.freezeWords({ ...inForce, state: "ended" }), "Ended 2026-12-19 22:00 UTC");
+  assert.equal(m.freezeWords(cancelledWindow), "Cancelled 2026-12-19 21:00 UTC; it would have run until 2026-12-19 22:00 UTC");
+  assert.equal(m.utcFromLocalInput("2026-12-28T00:00"), "2026-12-28T00:00:00Z");
+  assert.equal(m.utcFromLocalInput("2026-12-28"), "");
+  assert.equal(m.utcFromLocalInput("2026-13-28T00:00"), "");
+});

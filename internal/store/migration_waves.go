@@ -188,6 +188,13 @@ func (s *Store) CutOverMigrationWave(ctx context.Context, scope Scope, id, compa
 		return nil, ErrMigrationWaveInput
 	}
 	return s.changeMigrationWave(ctx, scope, id, "copied", func(t *Transaction) (*MigrationWave, error) {
+		// A freeze window in force refuses the cut-over by name; PostgreSQL
+		// refuses it too (migration 172).
+		if frozen, err := t.migrationFreezeInForce(ctx); err != nil {
+			return nil, err
+		} else if frozen != nil {
+			return nil, &MigrationFrozenError{Window: *frozen}
+		}
 		event, err := t.Append(ctx, "MigrationWaveCutOver", id, map[string]string{"wave_id": id, "comparison_sha256": comparisonSHA256})
 		if err != nil {
 			return nil, err

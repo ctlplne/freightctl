@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/ctlplne/freightctl/internal/store"
 )
@@ -21,6 +22,17 @@ var migrationWaveRoutes = []string{
 	"GET /v1/tenants/{tenant}/partners/{partner}/migration-waves/{wave}",
 	"GET /v1/tenants/{tenant}/partners/{partner}/migration-waves/{wave}/comparisons",
 	"GET /v1/tenants/{tenant}/partners/{partner}/migration-waves/{wave}/comparisons/{comparison}",
+	"GET /v1/tenants/{tenant}/partners/{partner}/migration-freeze-windows",
+	"POST /v1/tenants/{tenant}/partners/{partner}/migration-freeze-windows",
+	"POST /v1/tenants/{tenant}/partners/{partner}/migration-freeze-windows/{window}/cancel",
+}
+
+// migrationFreezeRequest declares a freeze window: whole seconds in UTC,
+// at most 90 days, with a reason people will read.
+type migrationFreezeRequest struct {
+	StartsAt time.Time `json:"starts_at"`
+	EndsAt   time.Time `json:"ends_at"`
+	Reason   string    `json:"reason"`
 }
 
 func (s *Server) migrationWaves(w http.ResponseWriter, r *http.Request) {
@@ -57,11 +69,40 @@ func (s *Server) migrationWaves(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			result, err = s.Service.DB.MigrationComparisons(r.Context(), scope, r.PathValue("wave"), query.Get("after"), limit)
 		}
-	default:
+	case migrationWaveRoutes[3]:
 		after, limit := number("after", 0, store.ErrMigrationComparisonInput), number("limit", 100, store.ErrMigrationComparisonInput)
 		if err == nil {
 			result, err = s.Service.DB.MigrationComparisonDifferences(r.Context(), scope, r.PathValue("wave"), r.PathValue("comparison"), after, limit)
 		}
+	case migrationWaveRoutes[4]:
+		limit := number("limit", 25, store.ErrMigrationFreezeInput)
+		if err == nil {
+			result, err = s.Service.DB.MigrationFreezeWindows(r.Context(), scope, query.Get("after"), limit)
+		}
+	default:
+		// Declaring and cancelling are commands: each carries an
+		// Idempotency-Key, and a repeat answers the first result.
+		key, _, valid := tusHeader(r, "Idempotency-Key")
+		if !valid || !store.ValidBrowserOperationKey(key) {
+			fail(w, 400, "invalid_migration_freeze")
+			return
+		}
+		var window *store.MigrationFreezeWindow
+		if r.Pattern == migrationWaveRoutes[5] {
+			var request migrationFreezeRequest
+			if boundedControlInput(w, r, 4<<10, &request) != nil {
+				fail(w, 400, "invalid_migration_freeze")
+				return
+			}
+			window, err = s.Service.DB.DeclareMigrationFreeze(r.Context(), scope, key, request.StartsAt, request.EndsAt, request.Reason)
+			if err == nil && !window.Replayed {
+				respond(w, 201, window)
+				return
+			}
+		} else {
+			window, err = s.Service.DB.CancelMigrationFreeze(r.Context(), scope, r.PathValue("window"))
+		}
+		result = window
 	}
 	if err != nil {
 		failure(w, err)
@@ -78,6 +119,12 @@ func migrationWaveStatus(err error) (int, string, bool) {
 	}
 	if errors.Is(err, store.ErrMigrationComparisonInput) {
 		return 400, "invalid_migration_comparison", true
+	}
+	if errors.Is(err, store.ErrMigrationFreezeInput) {
+		return 400, "invalid_migration_freeze", true
+	}
+	if errors.Is(err, store.ErrMigrationFrozen) {
+		return 409, "migration_frozen", true
 	}
 	return 0, "", false
 }

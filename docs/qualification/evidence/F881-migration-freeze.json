@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F881",
+  "observed_at": "2026-12-19",
+  "base_candidate": "2158469",
+  "qualification_claim": false,
+  "scope": "GOAL \u00a715 and J07: migration freeze windows. While one is in force no wave of the partner is cut over; rollbacks stay allowed.",
+  "first_failures": [
+    "GOAL \u00a715 asks for freeze windows during migration, and nothing could stop a cut-over during a business freeze: any copying account could cut a wave over at any time."
+  ],
+  "contract": "Migration 172 adds migration_freeze_windows: partner-wide, readable by every account of the partner (the cut-over check runs as the copying account), declared and cancelled only by account managers, each act bound to its exact MigrationFreezeDeclared or MigrationFreezeCancelled event, never edited or deleted. A window is whole UTC seconds, ends after it starts and in the future, lasts at most 90 days, and has a one-line reason of at most 500 bytes. Its ID derives from the partner and the declaration key, so a repeat replays and other dates or reason under the same key conflict. The wave guard refuses a cut-over while a window is in force; the store refuses it first by name (MigrationFrozenError, 409 migration_frozen). Rollbacks, copies and comparisons continue. CLI: migration-freeze-declare, -cancel and -list. HTTPS: GET and POST \u2026/migration-freeze-windows and POST \u2026/{window}/cancel (400 invalid_migration_freeze, 403 for non-managers, 409 operation_state_conflict when cancelling an ended window). Browser: the Migration tab shows the windows and a notice while cut-overs are frozen; account managers declare and cancel there.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; stock SFTPGo v2.7.6 (pinned image); Brave 159 (Chromium) in its sandbox. No inference.",
+    "journey": "TestMigrationCopiesAndComparesAStockSFTPGoEstate: with a window in force migration-cutover-sftp is refused naming its end and reason, the wave stays copied, and once the window is cancelled the cut-over goes ahead. TestMigrationFreezeWindowsRefuseCutOvers: only managers declare or cancel; bounds, replay and conflict; a named refusal and a PostgreSQL refusal when the store's check is bypassed; a rollback during the freeze; an upcoming window does not block; an ended window cannot be cancelled; edits, removals and forged windows from an administrator session refused. TestMigrationFreezeWindowsOverHTTPS: declare, replay, conflict, six malformed requests, paging, an ordinary account refused changes, cancellation from a browser session. TestMigrationWavesNativeBrowserList: the operator sees the freeze notice and the window with no controls; the manager declares another window through the form and cancels the one in force; 3 axe checks.",
+    "affected": "Full store integration suite (211 s), full CLI integration suite (461 s), full API integration suite (438 s) with the contract, UTC, replay and refusal checks, 400 web unit tests, 49 contracts valid under the stock OpenAPI validator, the row-level security recheck (143 tables).",
+    "red": "Removing the freeze check from the wave guard lets the bypassing session cut a wave over during the freeze; removing the store's check makes the refusal an anonymous conflict instead of naming the window. Each failed at its own assertion and was restored.",
+    "log": {
+      "sha256": "dc40b51a27a1efd6d5d6676cfe3ec46747ef161c7ac0e4a9e5f188593b4a7d19",
+      "bytes": 2590
+    }
+  },
+  "limits": "Freezes cut-overs only: workflow approvals, schedule activations and connection changes are not frozen. Pause and drain of a partner's own traffic before a cut-over remains owed. Windows are partner-wide, not per wave or per folder."
+}

@@ -1446,7 +1446,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                 }}
               />
             )}
-            {tab === "migration" && allowed("write") && <MigrationWaves api={api} refresh={refresh} />}
+            {tab === "migration" && allowed("write") && <MigrationWaves api={api} refresh={refresh} manager={allowed("admin") && allowed("accounts_manage")} />}
             {tab === "retention" && retentionAllowed(session) && (
               <Retention
                 api={api}

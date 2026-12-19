@@ -223,6 +223,56 @@ only what you brought in since. It never throws out anything of the old
 house's own, and with `--carry-deletions` it throws out only the exact
 things you used up while you lived in the new one.
 
+## Freeze cut-overs for a while
+
+Some weeks nothing should change: month-end close, a holiday, an audit.
+Think of a shop that does not move house in its busiest week: the dates go
+on the calendar, and until they pass the movers will not start, however
+ready the boxes are. An account manager declares a **freeze window** for the
+partner, and while one is in force PostgreSQL refuses every cut-over of the
+partner's waves (migration 172). Rolling back stays allowed, because it
+restores the state everyone already knew. Copying and comparing go on as
+usual, so the wave is ready when the window ends.
+
+```sh
+freightctl migration-freeze-declare --tenant "$tenant_id" --partner "$partner_id" \
+  --token-file .private/manager.token --idempotency-key close-2026-12 \
+  --starts-at 2026-12-28T00:00:00Z --ends-at 2027-01-04T00:00:00Z --reason "Year-end close"
+freightctl migration-freeze-list --tenant "$tenant_id" --partner "$partner_id" --token-file .private/migrator.token
+freightctl migration-freeze-cancel --tenant "$tenant_id" --partner "$partner_id" \
+  --token-file .private/manager.token --window "$window_id"
+```
+
+Times are UTC, to the second. A window ends after it starts, in the future,
+at most 90 days later, and carries a reason on one line (up to 500 bytes).
+The same key declares the same window, so repeating the command answers
+it again with `replayed: true`; the same key with other dates or reason is
+refused as a conflict. A window can be cancelled until it ends; it is never
+edited or deleted, and both acts are kept with their events. During a
+window `migration-cutover-sftp` still compares and files its comparison,
+then stops with `a migration freeze window is in force until … (reason);
+cut over after it ends`, and the wave stays copied.
+
+Every account of the partner sees the windows: on the **Migration** tab
+(a notice says while cut-overs are frozen) and over HTTPS. Account managers
+also declare and cancel them there.
+
+```sh
+curl --cacert ca.pem -H "Authorization: Bearer $(cat manager.token)" -H "Idempotency-Key: close-2026-12" \
+  -H "Content-Type: application/json" \
+  --data '{"starts_at":"2026-12-28T00:00:00Z","ends_at":"2027-01-04T00:00:00Z","reason":"Year-end close"}' \
+  "https://freightctl.example:8443/v1/tenants/$tenant/partners/$partner/migration-freeze-windows"
+curl --cacert ca.pem -X POST -H "Authorization: Bearer $(cat manager.token)" -H "Idempotency-Key: end-close-2026-12" \
+  "https://freightctl.example:8443/v1/tenants/$tenant/partners/$partner/migration-freeze-windows/$window/cancel"
+```
+
+Declaring answers `201` (or `200` with `replayed: true`); a window carries
+its `state`: `upcoming`, `in_force`, `ended` or `cancelled`. A list answers
+`windows`, latest start first, and `next` when there are more. Bad dates or
+paging answer `400` `invalid_migration_freeze`; an account that is not an
+account manager gets `403` `permission_denied`; cancelling a window that has
+ended answers `409` `operation_state_conflict`.
+
 ## See where each wave stands
 
 The account that copies sees its own waves, newest first, on the

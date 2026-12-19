@@ -380,17 +380,46 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 		t.Fatalf("refused cut-over comparison %+v", filedNow)
 	}
 
-	// 7. A fresh wave of the estate as it is now cuts over cleanly.
+	// 7. A fresh wave of the estate as it is now cuts over cleanly, but not
+	// while the account manager has declared a freeze window: the
+	// cut-over is refused naming the window, and goes ahead once the
+	// window is cancelled.
 	final := secure.NewID()
 	cli("migration-copy-sftp", "--wave", final, "--target", "/migrated/acme-final", "--out", path("manifest-final.json"))
+	freeze := func(args ...string) ([]byte, error) {
+		full := append(args, "--tenant", scope.Tenant, "--partner", scope.Partner, "--dsn-file", runtimeRef, "--token-file", tokenFile)
+		return exec.CommandContext(ctx, binary, full...).CombinedOutput()
+	}
+	start := time.Now().UTC().Truncate(time.Second).Add(-time.Minute)
+	raw, err := freeze("migration-freeze-declare", "--idempotency-key", "cli-freeze-close", "--starts-at", start.Format(time.RFC3339),
+		"--ends-at", start.Add(2*time.Hour).Format(time.RFC3339), "--reason", "month-end close")
+	var window store.MigrationFreezeWindow
+	if err != nil || json.Unmarshal(raw, &window) != nil || window.State != "in_force" {
+		t.Fatalf("declaring a freeze: %v %s", err, raw)
+	}
+	if out, err := run("migration-cutover-sftp", "--manifest", path("manifest-final.json"), "--out", path("cutover-frozen.json")); err == nil ||
+		!strings.Contains(string(out), "freeze window is in force until "+window.EndsAt.Format(time.RFC3339)+" (month-end close)") {
+		t.Fatalf("a cut-over during a freeze: %v %s", err, out)
+	}
+	if waveState(final) != "copied" {
+		t.Fatal("a refused cut-over changed the wave")
+	}
+	if raw, err = freeze("migration-freeze-list"); err != nil || !strings.Contains(string(raw), window.ID) {
+		t.Fatalf("listing freezes: %v %s", err, raw)
+	}
+	if raw, err = freeze("migration-freeze-cancel", "--window", window.ID); err != nil || json.Unmarshal(raw, &window) != nil || window.State != "cancelled" {
+		t.Fatalf("cancelling the freeze: %v %s", err, raw)
+	}
 	cli("migration-cutover-sftp", "--manifest", path("manifest-final.json"), "--out", path("cutover-final.json"))
 	if waveState(final) != "cut_over" {
 		t.Fatalf("final wave: %s", waveState(final))
 	}
-	// It went into effect on its filed, identical cut-over comparison.
+	// It went into effect on its filed, identical cut-over comparison; the
+	// attempt refused by the freeze filed its own comparison first.
 	finalWave, err := db.MigrationWaveStatus(ctx, scope, final)
-	if filedNow := filed(final); err != nil || len(filedNow) != 1 || filedNow[0].Purpose != "cut_over" || filedNow[0].Differences() != 0 ||
-		filedNow[0].ReportSHA256 != reportDigest("cutover-final.json") || finalWave.ComparisonSHA256 != filedNow[0].ReportSHA256 {
+	if filedNow := filed(final); err != nil || len(filedNow) != 2 || filedNow[0].Purpose != "cut_over" || filedNow[0].Differences() != 0 ||
+		filedNow[0].ReportSHA256 != reportDigest("cutover-final.json") || finalWave.ComparisonSHA256 != filedNow[0].ReportSHA256 ||
+		filedNow[1].ReportSHA256 != reportDigest("cutover-frozen.json") {
 		t.Fatalf("final cut-over comparison %+v %+v %v", filedNow, finalWave, err)
 	}
 	// A second wave cannot be in effect for the same folder.

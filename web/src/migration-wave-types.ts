@@ -214,3 +214,72 @@ export function comparisonWords(c: MigrationComparison): string {
   const parts = differenceStatuses.filter((k) => c[k] > 0).map((k) => `${c[k]} ${statusWords[k][0]}`);
   return `${comparisonTitle(c)}: ${c.identical} identical, ${different} different (${parts.join(", ")})`;
 }
+
+// A migration freeze window (docs/sftpgo-migration.md, "Freeze cut-overs for
+// a while"): dates when no wave of the partner is cut over, like a shop not
+// moving house in its busiest week. Account managers declare and cancel
+// them; everyone sees them.
+export type FreezeState = "upcoming" | "in_force" | "ended" | "cancelled";
+export interface MigrationFreezeWindow {
+  window_id: string;
+  starts_at: string;
+  ends_at: string;
+  reason: string;
+  state: FreezeState;
+  declared_by: string;
+  declared_at: string;
+  cancelled_by?: string;
+  cancelled_at?: string;
+  replayed?: boolean;
+}
+export interface MigrationFreezePage {
+  windows: MigrationFreezeWindow[];
+  next?: string;
+}
+
+const freezeRequired = ["window_id", "starts_at", "ends_at", "reason", "state", "declared_by", "declared_at"];
+const freezeOptional = ["cancelled_by", "cancelled_at", "replayed"];
+
+export function asMigrationFreezeWindow(v: unknown): MigrationFreezeWindow {
+  const o = object(v);
+  const keys = Object.keys(o);
+  const cancelled = o.state === "cancelled";
+  if (
+    freezeRequired.some((k) => !keys.includes(k)) || keys.some((k) => !freezeRequired.includes(k) && !freezeOptional.includes(k)) ||
+    !uuid(o.window_id) || !time(o.starts_at) || !time(o.ends_at) || Date.parse(o.ends_at as string) <= Date.parse(o.starts_at as string) ||
+    !text(o.reason, 500) || !["upcoming", "in_force", "ended", "cancelled"].includes(o.state as string) || !uuid(o.declared_by) || !time(o.declared_at) ||
+    // A cancelled window names who ended it and when; no other does.
+    ("cancelled_by" in o) !== cancelled || ("cancelled_at" in o) !== cancelled || (cancelled && (!uuid(o.cancelled_by) || !time(o.cancelled_at))) ||
+    ("replayed" in o && o.replayed !== true)
+  )
+    bad();
+  return o as unknown as MigrationFreezeWindow;
+}
+
+export function asMigrationFreezePage(value: unknown): MigrationFreezePage {
+  const o = object(value);
+  if (Object.keys(o).some((k) => k !== "windows" && k !== "next") || !Array.isArray(o.windows) || o.windows.length > 100 || ("next" in o && !uuid(o.next))) bad();
+  return { windows: (o.windows as unknown[]).map(asMigrationFreezeWindow), ...("next" in o ? { next: o.next as string } : {}) };
+}
+
+// Where a freeze window stands, in plain words.
+export function freezeWords(w: MigrationFreezeWindow): string {
+  switch (w.state) {
+    case "in_force":
+      return `In force until ${utcMinute(w.ends_at)}: no wave is cut over until then`;
+    case "upcoming":
+      return `Starts ${utcMinute(w.starts_at)}, ends ${utcMinute(w.ends_at)}`;
+    case "ended":
+      return `Ended ${utcMinute(w.ends_at)}`;
+    default:
+      return `Cancelled ${utcMinute(w.cancelled_at!)}; it would have run until ${utcMinute(w.ends_at)}`;
+  }
+}
+
+// A datetime-local value read as UTC ("2026-12-28T00:00" becomes
+// "2026-12-28T00:00:00Z"), or "" when it is not one.
+export function utcFromLocalInput(value: string): string {
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value)) return "";
+  const at = new Date(value + ":00Z");
+  return Number.isFinite(at.getTime()) ? at.toISOString().replace(".000Z", "Z") : "";
+}

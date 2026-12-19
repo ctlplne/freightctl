@@ -7697,6 +7697,141 @@
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/mfa/enrollment"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/migration-freeze-windows": {
+      "get": {
+        "operationId": "getMigrationFreezeWindows",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "migration-freeze-windows"
+        ],
+        "x-freightctl-contract": [
+          "migration-waves.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/migration-freeze-windows"
+      },
+      "post": {
+        "operationId": "postMigrationFreezeWindows",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "migration-freeze-windows"
+        ],
+        "x-freightctl-contract": [
+          "migration-waves.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/migration-freeze-windows"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/migration-freeze-windows/{window}/cancel": {
+      "post": {
+        "operationId": "postMigrationFreezeWindowsWindowCancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "window",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "migration-freeze-windows"
+        ],
+        "x-freightctl-contract": [
+          "migration-waves.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/migration-freeze-windows/{window}/cancel"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/migration-waves": {
       "get": {
         "operationId": "getMigrationWaves",
@@ -17331,6 +17466,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 369,
-  "x-freightctl-schema-routes": 369
+  "x-freightctl-route-count": 372,
+  "x-freightctl-schema-routes": 372
 }

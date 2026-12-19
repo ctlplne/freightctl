@@ -23,7 +23,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, listed: false, older: false, compared: false, differences: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, listed: false, older: false, compared: false, differences: false, frozen: false, declared: false, accessibility: 0, external_requests: 0 };
 
 let browser;
 try {
@@ -47,15 +47,18 @@ try {
     }
     return route.continue();
   });
+  const signIn = async (page, credential) => {
+    await page.goto(origin.origin + "/");
+    const form = page.locator("form");
+    await form.getByLabel("Tenant ID").fill(config.tenant);
+    await form.getByLabel("Partner ID").fill(config.partner);
+    await form.getByLabel("Account credential file").setInputFiles(credential);
+    await form.getByRole("button", { name: "Connect" }).click();
+    await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Migration", exact: true }).click();
+  };
   const page = await context.newPage();
-  await page.goto(origin.origin + "/");
-  const form = page.locator("form");
-  await form.getByLabel("Tenant ID").fill(config.tenant);
-  await form.getByLabel("Partner ID").fill(config.partner);
-  await form.getByLabel("Account credential file").setInputFiles(config.credential);
-  await form.getByRole("button", { name: "Connect" }).click();
-  await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Migration", exact: true }).click();
+  await signIn(page, config.credential);
   const region = page.getByRole("region", { name: "Migration waves" });
   const table = region.getByRole("table", { name: "Migration waves" });
 
@@ -128,6 +131,49 @@ try {
   assert.equal(await changed.locator("td").nth(2).textContent(), "decide which copy is right before cutting over");
   assert.equal(await compared.getByRole("button", { name: "Show more differences" }).count(), 0);
   summary.differences = true;
+
+  // The operator sees the freeze in force, and no way to change it.
+  summary.phase = "frozen";
+  const freezes = page.getByRole("region", { name: "Freeze windows" });
+  await freezes.getByText(`Cut-overs are frozen until ${config.frozen_until}: month-end close.`, { exact: true }).waitFor();
+  const frozenRow = freezes.getByRole("table", { name: "Freeze windows" }).locator("tr", { hasText: "month-end close" });
+  await frozenRow.getByText(`In force until ${config.frozen_until}: no wave is cut over until then`, { exact: true }).waitFor();
+  assert.equal(await freezes.getByRole("button").count(), 0);
+  assert.equal(await freezes.getByRole("form").count(), 0);
+  summary.frozen = true;
+
+  // The account manager declares another window and ends the one in force.
+  summary.phase = "declared";
+  const managerContext = await browser.newContext({ serviceWorkers: "block" });
+  managerContext.setDefaultTimeout(20000);
+  await managerContext.route("**/*", (route) => {
+    if (new URL(route.request().url()).origin !== origin.origin) {
+      summary.external_requests++;
+      return route.abort();
+    }
+    return route.continue();
+  });
+  const managerPage = await managerContext.newPage();
+  await signIn(managerPage, config.manager_credential);
+  const managed = managerPage.getByRole("region", { name: "Freeze windows" });
+  const declare = managed.getByRole("form", { name: "Declare a freeze window" });
+  await declare.getByLabel("Starts (UTC)").fill(config.freeze_start);
+  await declare.getByLabel("Ends (UTC)").fill(config.freeze_end);
+  await declare.getByLabel("Reason").fill("holiday");
+  await declare.getByRole("button", { name: "Freeze cut-overs" }).click();
+  await managed.getByText(`Cut-overs are frozen from ${config.freeze_start.replace("T", " ")} UTC to ${config.freeze_end.replace("T", " ")} UTC.`, { exact: true }).waitFor();
+  const windows = managed.getByRole("table", { name: "Freeze windows" });
+  await windows.locator("tr", { hasText: "holiday" }).getByText(config.freeze_words, { exact: true }).waitFor();
+  await managerPage.evaluate(axe.source);
+  const found = await managerPage.evaluate(async () => (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => v.id));
+  assert.deepEqual(found, [], "freeze window accessibility");
+  summary.accessibility++;
+  await managed.getByRole("button", { name: "Cancel freeze: month-end close" }).click();
+  await managed.getByText('The freeze "month-end close" is cancelled; waves may be cut over again.', { exact: true }).waitFor();
+  await windows.locator("tr", { hasText: "month-end close" }).getByText("Cancelled", { exact: false }).waitFor();
+  assert.equal(await managed.getByText("Cut-overs are frozen until", { exact: false }).count(), 0);
+  await managerContext.close();
+  summary.declared = true;
 
   assert.equal(summary.external_requests, 0);
   summary.phase = "complete";

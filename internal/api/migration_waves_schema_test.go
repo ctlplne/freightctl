@@ -50,6 +50,9 @@ func TestMigrationWaveContractMatchesTypesAndRoutes(t *testing.T) {
 		"MigrationComparisonDetail": func() (*jsonschema.Schema, error) {
 			return contractFor[store.MigrationComparisonDetail](nil)
 		},
+		"MigrationFreezePage":    func() (*jsonschema.Schema, error) { return contractFor[store.MigrationFreezePage](nil) },
+		"MigrationFreezeWindow":  func() (*jsonschema.Schema, error) { return contractFor[store.MigrationFreezeWindow](nil) },
+		"MigrationFreezeRequest": func() (*jsonschema.Schema, error) { return contractFor[migrationFreezeRequest](nil) },
 	} {
 		schema, err := build()
 		if err != nil {
@@ -72,7 +75,7 @@ func TestMigrationWaveContractMatchesTypesAndRoutes(t *testing.T) {
 		}
 	}
 	if update {
-		if len(schemas) != 5 {
+		if len(schemas) != 8 {
 			t.Fatal("unexpected schema set", len(schemas))
 		}
 		var out bytes.Buffer

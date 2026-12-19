@@ -26,7 +26,7 @@ import (
 // 27 waves newest first, 25 to a page, with where each stands (copied, in
 // effect, rolled back), and shows the two oldest on request.
 func TestMigrationWavesNativeBrowserList(t *testing.T) {
-	service, scope, _, _ := browserAPI(t, 10*time.Minute)
+	service, scope, managerCredential, _ := browserAPI(t, 10*time.Minute)
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
 	defer cancel()
 	private, err := os.MkdirTemp("../../.private", "freightctl-browser-waves-")
@@ -127,9 +127,24 @@ func TestMigrationWavesNativeBrowserList(t *testing.T) {
 		t.Fatal(err)
 	}
 	newestFirst = append([]string{"/migrated/initech", "/migrated/globex"}, newestFirst...)
+	// A freeze window in force; the manager signs in separately to declare
+	// another and cancel this one.
+	frozenFrom := time.Now().UTC().Truncate(time.Second).Add(-time.Minute)
+	frozen, err := service.DB.DeclareMigrationFreeze(ctx, scope, "walk-freeze-close", frozenFrom, frozenFrom.Add(2*time.Hour), "month-end close")
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := filepath.Join(private, "manager.credential")
+	if err = os.WriteFile(manager, managerCredential.Bytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	upcoming := time.Now().UTC().Truncate(time.Hour).Add(48 * time.Hour)
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
-		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "result": result, "first_page": 25, "newest_first": newestFirst})
+		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "result": result, "first_page": 25, "newest_first": newestFirst,
+		"manager_credential": manager, "frozen_until": frozen.EndsAt.Format("2006-01-02 15:04") + " UTC",
+		"freeze_start": upcoming.Format("2006-01-02T15:04"), "freeze_end": upcoming.Add(24 * time.Hour).Format("2006-01-02T15:04"),
+		"freeze_words": "Starts " + upcoming.Format("2006-01-02 15:04") + " UTC, ends " + upcoming.Add(24*time.Hour).Format("2006-01-02 15:04") + " UTC"})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -151,15 +166,18 @@ func TestMigrationWavesNativeBrowserList(t *testing.T) {
 		Older    bool   `json:"older"`
 		Compared bool   `json:"compared"`
 		Differ   bool   `json:"differences"`
+		Frozen   bool   `json:"frozen"`
+		Declared bool   `json:"declared"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Older || !observed.Compared || !observed.Differ ||
-		observed.Axe != 2 || observed.External != 0 {
+		!observed.Frozen || !observed.Declared || observed.Axe != 3 || observed.External != 0 {
 		t.Fatalf("native migration wave proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	t.Logf("sandboxed %s, Node %s: the Migration tab listed 25 of 27 waves newest first with where each stands, then the two oldest on request; "+
-		"a wave's recorded comparisons newest first, and a check's 101 differences in report order with their meaning and next step, 100 then 1 on request; %d axe checks",
+		"a wave's recorded comparisons newest first, and a check's 101 differences in report order with their meaning and next step, 100 then 1 on request; "+
+		"the operator saw the freeze in force without controls, and the manager declared another and cancelled it; %d axe checks",
 		observed.Browser, observed.Node, observed.Axe)
 }

@@ -29,7 +29,7 @@
             }
           }
         },
-        "description": "Named refusal. 400 invalid_migration_wave (a wave listing's limit outside 1 to 100, or an after that is not one of this account's waves); 400 invalid_migration_comparison (a comparison listing's limit outside 1 to 100 or an after that is not one of this wave's comparisons, or a difference page's limit outside 1 to 500 or an after beyond the comparison's differences); 401 unauthorized; 404 not_found (no such wave or comparison of this account)."
+        "description": "Named refusal. 400 invalid_migration_wave (a wave listing's limit outside 1 to 100, or an after that is not one of this account's waves); 400 invalid_migration_comparison (a comparison listing's limit outside 1 to 100 or an after that is not one of this wave's comparisons, or a difference page's limit outside 1 to 500 or an after beyond the comparison's differences); 400 invalid_migration_freeze (a missing Idempotency-Key, dates not in whole UTC seconds, an end not after the start or not in the future, more than 90 days, or a reason that is empty, longer than 500 bytes or holds control characters); 403 permission_denied (declaring or cancelling needs an account manager); 409 idempotency_conflict (a key reused for another window) or operation_state_conflict (cancelling a window that has ended); 401 unauthorized; 404 not_found (no such wave or comparison of this account)."
       }
     },
     "schemas": {
@@ -216,6 +216,140 @@
         },
         "required": [
           "comparisons"
+        ],
+        "type": "object"
+      },
+      "MigrationFreezePage": {
+        "additionalProperties": false,
+        "properties": {
+          "next": {
+            "type": "string"
+          },
+          "windows": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "cancelled_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "cancelled_by": {
+                  "type": "string"
+                },
+                "declared_at": {
+                  "type": "string"
+                },
+                "declared_by": {
+                  "type": "string"
+                },
+                "ends_at": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "replayed": {
+                  "type": "boolean"
+                },
+                "starts_at": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "window_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "window_id",
+                "starts_at",
+                "ends_at",
+                "reason",
+                "state",
+                "declared_by",
+                "declared_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "windows"
+        ],
+        "type": "object"
+      },
+      "MigrationFreezeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "ends_at": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "starts_at",
+          "ends_at",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "MigrationFreezeWindow": {
+        "additionalProperties": false,
+        "properties": {
+          "cancelled_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cancelled_by": {
+            "type": "string"
+          },
+          "declared_at": {
+            "type": "string"
+          },
+          "declared_by": {
+            "type": "string"
+          },
+          "ends_at": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "starts_at": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "window_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "window_id",
+          "starts_at",
+          "ends_at",
+          "reason",
+          "state",
+          "declared_by",
+          "declared_at"
         ],
         "type": "object"
       },
@@ -407,12 +541,184 @@
     }
   },
   "info": {
-    "description": "Structural interface. A migration wave is one controlled step of moving an incumbent SFTP estate into freightctl: the files copied from one incumbent account into one folder, bound to the exact manifest the copy wrote, then cut over (the incumbent and the copy compared identical) or rolled back (files that appeared since carried back). Every comparison of a wave is recorded: a check (migration-compare-sftp) or the comparison a cut-over takes, with its report's SHA-256, how many files were identical and how many differed in each way, and every differing file in report order. A wave is cut over only on a recorded cut-over comparison that found every file identical. Over HTTPS an account reads its own waves, newest first in pages, one wave by ID, a wave's comparisons newest first, and one comparison with its differences a page at a time. Copying, comparing, cutting over and rolling back stay the CLI actions migration-copy-sftp, migration-compare-sftp, migration-cutover-sftp and migration-rollback-sftp, because each signs in to the incumbent server with credentials on the operator's host.",
+    "description": "Structural interface. A migration wave is one controlled step of moving an incumbent SFTP estate into freightctl: the files copied from one incumbent account into one folder, bound to the exact manifest the copy wrote, then cut over (the incumbent and the copy compared identical) or rolled back (files that appeared since carried back). Every comparison of a wave is recorded: a check (migration-compare-sftp) or the comparison a cut-over takes, with its report's SHA-256, how many files were identical and how many differed in each way, and every differing file in report order. A wave is cut over only on a recorded cut-over comparison that found every file identical. Over HTTPS an account reads its own waves, newest first in pages, one wave by ID, a wave's comparisons newest first, and one comparison with its differences a page at a time. Copying, comparing, cutting over and rolling back stay the CLI actions migration-copy-sftp, migration-compare-sftp, migration-cutover-sftp and migration-rollback-sftp, because each signs in to the incumbent server with credentials on the operator's host. Account managers declare freeze windows for the partner: while one is in force, PostgreSQL refuses every cut-over of the partner's waves (the CLI reports 409 migration_frozen), rollbacks stay allowed, and a window can be cancelled before it ends; every account may read the windows.",
     "title": "freightctl migration waves",
     "version": "1"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/migration-freeze-windows": {
+      "get": {
+        "operationId": "listMigrationFreezeWindows",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "description": "The last window of the previous page (next in its answer).",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At most this many windows; 25 when absent.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationFreezePage"
+                }
+              }
+            },
+            "description": "Windows, latest start first"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The partner's migration freeze windows, latest start first; any account may read them"
+      },
+      "post": {
+        "operationId": "declareMigrationFreezeWindow",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "description": "The command's key: the same key declares the same window (and a repeat answers 200 with replayed: true); another request under it answers 409 idempotency_conflict.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MigrationFreezeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationFreezeWindow"
+                }
+              }
+            },
+            "description": "The window this key declared before (replayed: true)"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationFreezeWindow"
+                }
+              }
+            },
+            "description": "The window, declared now"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Declare a freeze window: no wave of the partner is cut over while it is in force (account managers only)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/migration-freeze-windows/{window}/cancel": {
+      "post": {
+        "operationId": "cancelMigrationFreezeWindow",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "in": "path",
+            "name": "window",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The command's key; cancelling an already cancelled window answers it again with replayed: true.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationFreezeWindow"
+                }
+              }
+            },
+            "description": "The cancelled window"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "End a freeze window that has not ended yet (account managers only)"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/migration-waves": {
       "get": {
         "operationId": "listMigrationWaves",

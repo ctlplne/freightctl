@@ -295,7 +295,8 @@
         "docs/qualification/evidence/F813-sftp-login-names.json",
         "docs/qualification/evidence/F835-rollback-deletions.json",
         "docs/qualification/evidence/F849-migration-waves-view.json",
-        "docs/qualification/evidence/F878-migration-comparisons.json"
+        "docs/qualification/evidence/F878-migration-comparisons.json",
+        "docs/qualification/evidence/F881-migration-freeze.json"
       ],
       "failures": [],
       "limits": [
@@ -303,7 +304,8 @@
         "F813: alias management: account managers list and set SFTP login names over HTTPS, the CLI and the browser (set once, never repointed). Owed: a browser surface for the rest of the migration, rollback of deletions, a non-loopback production profile.",
         "F835: rollback of deletions. A copied file deleted in freightctl during the cut-over is listed in the rollback report, and with --carry-deletions removed from the incumbent while it still holds exactly the copied bytes; an edited one is a conflict put back untouched. Proven against stock SFTPGo. Owed: a browser surface for the rest of the migration, a non-loopback production profile.",
         "F849: where each migration wave stands (copied, in effect, rolled back; counts, digests and step times) is readable over HTTPS and on the browser's Migration tab, newest first in pages. Owed: the browser for planning, comparison, cut-over and rollback (CLI-only, since they sign in to the incumbent), and a non-loopback production profile.",
-        "F878: each comparison of a wave is filed with its differing files and shown on the Migration tab and over HTTPS; a cut-over needs a filed identical cut-over comparison. Owed: running comparison, cut-over and rollback from the browser (incumbent credentials stay on the operator's host today), and a non-loopback production profile."
+        "F878: each comparison of a wave is filed with its differing files and shown on the Migration tab and over HTTPS; a cut-over needs a filed identical cut-over comparison. Owed: running comparison, cut-over and rollback from the browser (incumbent credentials stay on the operator's host today), and a non-loopback production profile.",
+        "F881: freeze windows stop cut-overs while in force (PostgreSQL-enforced; rollbacks allowed), declared and cancelled by account managers from the CLI, HTTPS or browser. Owed: pause and drain of a partner's traffic before a cut-over."
       ]
     },
     {
