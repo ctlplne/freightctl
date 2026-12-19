@@ -126,6 +126,79 @@
           "exp_alerts": []
         }
       ]
+    },
+    {
+      "name": "a clock 5 seconds ahead of PostgreSQL's warns after 5 minutes; one 3 seconds behind does too; within 2 seconds, or within the reading's uncertainty, nothing",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_database_clock_offset_seconds{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "5x20"
+        },
+        {
+          "series": "freightctl_database_clock_offset_uncertainty_seconds{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "0.01x20"
+        },
+        {
+          "series": "freightctl_database_clock_offset_seconds{instance=\"files-2:8443\",job=\"freightctl\"}",
+          "values": "-3x20"
+        },
+        {
+          "series": "freightctl_database_clock_offset_uncertainty_seconds{instance=\"files-2:8443\",job=\"freightctl\"}",
+          "values": "0.01x20"
+        },
+        {
+          "series": "freightctl_database_clock_offset_seconds{instance=\"files-3:8443\",job=\"freightctl\"}",
+          "values": "1.5x20"
+        },
+        {
+          "series": "freightctl_database_clock_offset_uncertainty_seconds{instance=\"files-3:8443\",job=\"freightctl\"}",
+          "values": "0.01x20"
+        },
+        {
+          "series": "freightctl_database_clock_offset_seconds{instance=\"files-4:8443\",job=\"freightctl\"}",
+          "values": "2.4x20"
+        },
+        {
+          "series": "freightctl_database_clock_offset_uncertainty_seconds{instance=\"files-4:8443\",job=\"freightctl\"}",
+          "values": "0.5x20"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "4m",
+          "alertname": "FreightctlClockSkew",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "6m",
+          "alertname": "FreightctlClockSkew",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "instance": "files-1:8443",
+                "job": "freightctl",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "freightctl's clock differs from PostgreSQL's by more than 2 seconds (files-1:8443)",
+                "description": "Leases and deadlines follow PostgreSQL's clock and are unaffected, but this server checks partner certificates and sign-in tokens against its own clock, so it may refuse valid ones or accept expired ones. Fix time synchronization (NTP) on this server or the database host; see docs/clocks.md."
+              }
+            },
+            {
+              "exp_labels": {
+                "instance": "files-2:8443",
+                "job": "freightctl",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "freightctl's clock differs from PostgreSQL's by more than 2 seconds (files-2:8443)",
+                "description": "Leases and deadlines follow PostgreSQL's clock and are unaffected, but this server checks partner certificates and sign-in tokens against its own clock, so it may refuse valid ones or accept expired ones. Fix time synchronization (NTP) on this server or the database host; see docs/clocks.md."
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

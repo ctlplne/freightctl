@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F897",
+  "observed_at": "2026-12-19",
+  "base_candidate": "34be060",
+  "qualification_claim": false,
+  "scope": "GOAL §17 (define the failure model for clocks; clock skew) and §18 operational evidence: which clock decides what, and a measured, alerting offset between each server and PostgreSQL.",
+  "first_failures": [
+    "No document said which clock decides leases, deadlines and expiries versus certificate and token checks, and nothing measured or alerted on a server's skew from PostgreSQL."
+  ],
+  "contract": "/metrics reports freightctl_database_clock_offset_seconds (this server's time at the middle of one SELECT clock_timestamp() round trip minus PostgreSQL's) and freightctl_database_clock_offset_uncertainty_seconds (half the round trip); the shipped FreightctlClockSkew rule warns when |offset| less the uncertainty stays above 2 s for 5 minutes. docs/clocks.md states that leases, fences, schedules, deadlines, expiries, TOTP codes and retention follow PostgreSQL's clock, and certificate, token and signed-message time checks follow each process's own.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL in Docker's VM; stock promtool 3.17.0 (Homebrew). No inference.",
+    "journey": "TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers reads both gauges from a real server: offset 2.5 ms ± 0.1 ms between the host and the database's VM. Stock promtool test rules: 5 s ahead and 3 s behind warn after 5 minutes and not at 4; 1.5 s, and 2.4 s within a 0.5 s uncertainty, stay quiet; every shipped rules test file passes.",
+    "affected": "API and architecture unit tests; all shipped promtool rule tests; API integration suite (304 s; 1514 answers, 396 operation/status pairs, 179 operations, 537 replays over 74 operations, no contract, UTC or replay issues).",
+    "red": "A threshold of 20 s fails the rule's unit test; without the gauges the metrics test fails. Restored.",
+    "log": {
+      "sha256": "b32e4660c79597a35d1538d0798b81c85c96416467d085fdf3b9f5bcfdb0576a",
+      "bytes": 15810
+    }
+  },
+  "limits": "Not shown: a server deliberately run with a skewed clock against a real partner certificate. The stock Prometheus peer run on CI (deferred failures) and native Linux/Windows runs are owed."
+}

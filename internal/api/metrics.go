@@ -136,6 +136,27 @@ func (s *Server) serveMetrics(w http.ResponseWriter, r *http.Request) {
 		cancel()
 	}
 	gauges = append(gauges, up("postgresql", dbUp))
+	// This server's clock against PostgreSQL's. Leases, fences, deadlines,
+	// schedules and expiries follow PostgreSQL's clock, so a skewed server
+	// cannot stretch them; but TLS certificate and token checks follow this
+	// server's own clock (docs/clocks.md). The offset is this server's time
+	// at the middle of one round trip minus the database's, and the
+	// uncertainty is half that round trip.
+	if dbUp {
+		read, cancel := context.WithTimeout(r.Context(), time.Second)
+		var database time.Time
+		sent := time.Now()
+		err := s.Service.DB.Pool.QueryRow(read, `SELECT clock_timestamp()`).Scan(&database)
+		received := time.Now()
+		cancel()
+		if err == nil {
+			half := received.Sub(sent) / 2
+			gauges = append(gauges,
+				telemetry.Gauge{Name: "freightctl_database_clock_offset_seconds", Help: "This server's clock minus PostgreSQL's, at this scrape. Leases and deadlines follow PostgreSQL's clock; TLS certificate and token checks follow this server's, so keep both on NTP.", Value: sent.Add(half).Sub(database).Seconds()},
+				telemetry.Gauge{Name: "freightctl_database_clock_offset_uncertainty_seconds", Help: "Half the round trip of the clock reading; the true offset is within this of freightctl_database_clock_offset_seconds.", Value: half.Seconds()},
+			)
+		}
+	}
 	if s.Service != nil && s.Service.Disk != nil {
 		stored, objects, err := s.Service.Disk.Usage()
 		gauges = append(gauges, up("custody_storage", err == nil))

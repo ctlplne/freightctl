@@ -115,6 +115,28 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 			t.Fatalf("missing %q in:\n%s", want, out)
 		}
 	}
+	// This server and PostgreSQL share one host clock here, so the offset
+	// is well inside a second, and within its own uncertainty plus the
+	// database's clock resolution of the true offset of zero.
+	gauge := func(name string) float64 {
+		t.Helper()
+		for _, l := range strings.Split(out, "\n") {
+			if v, ok := strings.CutPrefix(l, name+" "); ok {
+				f, err := strconv.ParseFloat(v, 64)
+				if err != nil {
+					t.Fatal(name, v)
+				}
+				return f
+			}
+		}
+		t.Fatalf("missing %s in:\n%s", name, out)
+		return 0
+	}
+	offset, uncertainty := gauge("freightctl_database_clock_offset_seconds"), gauge("freightctl_database_clock_offset_uncertainty_seconds")
+	if offset < -1 || offset > 1 || uncertainty < 0 || uncertainty > 1 {
+		t.Fatalf("clock offset %v ± %v on one host", offset, uncertainty)
+	}
+	t.Logf("this server's clock minus PostgreSQL's: %.6f s ± %.6f s", offset, uncertainty)
 	// No IDs, secrets or request paths with real values ever become labels.
 	for _, private := range []string{scope.Tenant, scope.Partner, string(admin.Bytes), token, "no-such-route", "horizon_seconds"} {
 		if strings.Contains(out, private) {

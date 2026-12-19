@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F897](docs/qualification/evidence/F897-clock-offset.json)
+measures and alerts on each server's clock offset from PostgreSQL.
+
 [F896](docs/qualification/evidence/F896-certificate-report-as2-preparations.json)
 reports the certificates AS2 preparations pin.
 

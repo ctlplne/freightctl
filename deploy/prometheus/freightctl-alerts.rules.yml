@@ -111,6 +111,16 @@
             "summary": "A TLS certificate freightctl presents to partners has expired ({{ $labels.instance }}{{ with $labels.listener }} {{ . }}{{ end }})",
             "description": "Partners' clients now refuse this listener. Install a renewed certificate as --cert and restart the listener."
           }
+        },
+        {
+          "alert": "FreightctlClockSkew",
+          "expr": "abs(freightctl_database_clock_offset_seconds) - freightctl_database_clock_offset_uncertainty_seconds > 2",
+          "for": "5m",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "freightctl's clock differs from PostgreSQL's by more than 2 seconds ({{ $labels.instance }})",
+            "description": "Leases and deadlines follow PostgreSQL's clock and are unaffected, but this server checks partner certificates and sign-in tokens against its own clock, so it may refuse valid ones or accept expired ones. Fix time synchronization (NTP) on this server or the database host; see docs/clocks.md."
+          }
         }
       ]
     }
