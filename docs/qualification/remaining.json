@@ -364,7 +364,8 @@
         "docs/qualification/evidence/F867-onboarding-plan-contracts.json",
         "docs/qualification/evidence/F868-onboarding-flow-contracts.json",
         "docs/qualification/evidence/F869-agent-contracts.json",
-        "docs/qualification/evidence/F870-dispatch-contracts.json"
+        "docs/qualification/evidence/F870-dispatch-contracts.json",
+        "docs/qualification/evidence/F871-ai-proposal-contracts.json"
       ],
       "remaining_details": [
         "F005/F006 verify bounded inbound and durable ticket resume. F007 adds a local-only approved outbound SFTP profile against a stock receiver. Finish ordinary-operator onboarding, API/browser parity, production network policy, broader protocols/clients/enterprise peers, larger files and independent business receipts. No complete journey is qualified.",
@@ -442,7 +443,8 @@
         "F867: body contracts for onboarding plans, probes, test exchanges and the exchange review (13 routes). 41 contracts pass the stock validator. Owed: body contracts for 107 of 367 operations, and the MOVEit comparison.",
         "F868: body contracts for onboarding observations, hand-offs, releases, production runs and approvals (35 routes), registered from one route table. 42 contracts pass the stock validator. Owed: body contracts for 72 of 367 operations (agents and agent jobs, AI jobs, outbound dispatch, processing proposals, sign-in and platform routes), and the MOVEit comparison.",
         "F869: body contracts for remote agents, agent jobs, job schedules and the one-time enrollment claim (21 operations); the lease answer and renewal body are now named types with unchanged JSON. 43 contracts pass the stock validator. Owed: body contracts for 51 of 367 operations, and the MOVEit comparison.",
-        "F870: body contracts for outbound dispatch approvals, reviews, delivery reads and PeSIT acknowledgements (11 routes). 44 contracts pass the stock validator. Owed: body contracts for 40 of 367 operations, and the MOVEit comparison."
+        "F870: body contracts for outbound dispatch approvals, reviews, delivery reads and PeSIT acknowledgements (11 routes). 44 contracts pass the stock validator. Owed: body contracts for 40 of 367 operations, and the MOVEit comparison.",
+        "F871: body contracts for AI assistance profiles and jobs and for records-processing proposals (13 routes); the AI contract records proposal-only authority, empty-body generate and the inference_disabled and model_endpoint_failed refusals. 46 contracts pass the stock validator. Owed: body contracts for 27 of 367 operations (sign-in, platform and protocol routes), and the MOVEit comparison."
       ],
       "current_item": {
         "id": "F425",
@@ -691,7 +693,8 @@
         "docs/qualification/evidence/F193-owned-processing-calendars.json",
         "docs/qualification/evidence/F194-composition-terminal-ci.json",
         "docs/qualification/evidence/F321-independent-review-import-race.json",
-        "docs/qualification/evidence/F353-review-current-state-wait.json"
+        "docs/qualification/evidence/F353-review-current-state-wait.json",
+        "docs/qualification/evidence/F871-ai-proposal-contracts.json"
       ],
       "remaining_details": [
         "F008 supplies shared CLI/HTTPS typed workflow drafts, offline validation/preview, version diff, explicit approval/revocation and atomic ordered SFTP runs without any inference dependency. First real private-model proposal/diagnosis, model-disabled replay after that integration, other task types, visual UI, adversarial/disclosure evaluations and two qualified profiles remain mandatory.",
@@ -754,7 +757,8 @@
         "F187 adds explicit producer-output selection through browser/API/CLI/Catalog38-v16 read-only MCP. Focused source/query/schema and11 frontend contracts plus affected static/type/build/workflow checks pass. Actual PostgreSQL,verified HTTPS,public CLI,stock SDK and separate six-audit Chrome producer profile are prepared/compiled only;the original five-audit/default profile remains. F188 retains0391ae8 original terminal17 workflows/37 jobs;listed security checks pass,application failures stay red for FINISH. Browser registration,composition/scheduling/delegation,protected output and full native/final-source/baseline/AX remain owed.",
         "F189 adds root-only browser output-contract registration/version/revocation,complete rule review,exact-key recovery and original/current separation. Three command/receipt and two affected metadata cases plus type/build/workflow checks pass. Real Chrome administrator without workflow/byte roles,stock-curl committed reply loss,reload/recovery/revocation,four WCAG audits and exact no-byte/effect counts are prepared/compiled only. F190 retains5c8aa2b original terminal17/37 with listed security passes and original application failures red. Composition/scheduling/delegation,protected/independent receiver and full native/final-source/baseline/AX/FINISH remain owed.",
         "F321 moves independent-review recovery-file validation outside the background inspection busy gate. Four meaningful regressions against the old extracted gate fail by silently resolving:foreign origin while busy,valid file while busy,scope change while reading and oversized busy file. Validate bounded file/origin/participant/hash first,recheck live context,then explicitly refuse busy preparation with a same-file retry instruction. Valid idle recovery preserves original key/body and still opens ordinary explicit confirmation;no queue,mutation,execution or receipt is created by import. Five new importer and six existing review contract cases pass;final typecheck,format,build/exact assets and architecture pass with observed exit0. Original native reject-foreign-review-recovery timeout and whole served acceptance remain owed.",
-        "F353 preserves the original3f32758 independent-review Chrome failure at withdrawal assertion source323 in job128427130040. Confirmation closure records the command receipt;the component deliberately reads current state separately afterwards. The driver checked current text immediately. Replay that exact driver block with a delayed locator stand-in:the unchanged withdrawn/revision4 assertion first fails on earlier approved/revision3 text,then passes after waiting for that same exact state. Keep the original assertion,independent authority,revision and historical-receipt checks. Node26.13 syntax and formatting pass;full actual Chrome replay and causal confirmation of the original failure remain owed. No product policy or assertion is weakened."
+        "F353 preserves the original3f32758 independent-review Chrome failure at withdrawal assertion source323 in job128427130040. Confirmation closure records the command receipt;the component deliberately reads current state separately afterwards. The driver checked current text immediately. Replay that exact driver block with a delayed locator stand-in:the unchanged withdrawn/revision4 assertion first fails on earlier approved/revision3 text,then passes after waiting for that same exact state. Keep the original assertion,independent authority,revision and historical-receipt checks. Node26.13 syntax and formatting pass;full actual Chrome replay and causal confirmation of the original failure remain owed. No product policy or assertion is weakened.",
+        "F871: body contracts for AI assistance profiles and jobs and for records-processing proposals (13 routes); the AI contract records proposal-only authority, empty-body generate and the inference_disabled and model_endpoint_failed refusals. 46 contracts pass the stock validator. No model ran (local inference stays off)."
       ]
     },
     {

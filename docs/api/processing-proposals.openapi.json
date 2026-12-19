@@ -1,0 +1,1064 @@
+{
+  "components": {
+    "parameters": {
+      "after": {
+        "description": "The last ID of the previous page (its next)",
+        "in": "query",
+        "name": "after",
+        "required": false,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "key": {
+        "description": "Stable command key. The same key and body returns the original result.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "limit": {
+        "description": "How many (1 to 100)",
+        "in": "query",
+        "name": "limit",
+        "required": false,
+        "schema": {
+          "default": 25,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "proposal": {
+        "description": "Processing proposal UUID",
+        "in": "path",
+        "name": "proposal",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal, as {\"error\": code}. 400 invalid_processing_proposal (a malformed proposal, decision, ID or page); 401 unauthorized; 403 permission_denied; 404 not_found; 409 revision_conflict, operation_state_conflict or idempotency_conflict; 413 evidence_bound_exceeded."
+      }
+    },
+    "schemas": {
+      "Condition": {
+        "additionalProperties": false,
+        "description": "A routing condition: a comparison (op with field or variable and text or number) or a combination of conditions (all, any, not). Written by hand because it contains itself; TestWorkflowContractMatchesTypesAndRoutes checks its property names against workflow.Condition.",
+        "properties": {
+          "all": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "type": "array"
+          },
+          "any": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "type": "array"
+          },
+          "field": {
+            "type": "string"
+          },
+          "not": {
+            "$ref": "#/components/schemas/Condition"
+          },
+          "number": {
+            "description": "A 64-bit integer written as a JSON string",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "op": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "variable": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "op"
+        ],
+        "type": "object"
+      },
+      "Decision": {
+        "additionalProperties": false,
+        "properties": {
+          "definition_hash": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "definition_hash",
+          "expected_revision"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "ProcessingProposalPage": {
+        "additionalProperties": false,
+        "properties": {
+          "next": {
+            "type": "string"
+          },
+          "proposals": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "adopted_workflow": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "hash": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "version",
+                    "hash"
+                  ],
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                },
+                "author_id": {
+                  "type": "string"
+                },
+                "definition_hash": {
+                  "type": "string"
+                },
+                "executor_id": {
+                  "type": "string"
+                },
+                "expires_at": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "author_id",
+                "executor_id",
+                "definition_hash",
+                "state",
+                "revision",
+                "expires_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "proposals"
+        ],
+        "type": "object"
+      },
+      "ProcessingProposalRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "definition": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "processing": {
+                "additionalProperties": false,
+                "properties": {
+                  "definition": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "columns": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "conversion": {
+                              "type": "string"
+                            },
+                            "empty": {
+                              "type": "string"
+                            },
+                            "missing": {
+                              "type": "string"
+                            },
+                            "null": {
+                              "type": "string"
+                            },
+                            "source": {
+                              "type": "string"
+                            },
+                            "target": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "target",
+                            "conversion",
+                            "missing",
+                            "null",
+                            "empty"
+                          ],
+                          "type": "object"
+                        },
+                        "type": [
+                          "null",
+                          "array"
+                        ]
+                      },
+                      "engine": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "max_bytes": {
+                        "type": "integer"
+                      },
+                      "max_record_bytes": {
+                        "type": "integer"
+                      },
+                      "max_rows": {
+                        "type": "integer"
+                      },
+                      "output_kind": {
+                        "type": "string"
+                      },
+                      "schema_version": {
+                        "type": "integer"
+                      },
+                      "source_policy_hash": {
+                        "type": "string"
+                      },
+                      "timeout_seconds": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "schema_version",
+                      "kind",
+                      "engine",
+                      "source_policy_hash",
+                      "output_kind",
+                      "columns",
+                      "max_bytes",
+                      "max_record_bytes",
+                      "max_rows",
+                      "timeout_seconds"
+                    ],
+                    "type": "object"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "output_policy": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "hash": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "hash"
+                    ],
+                    "type": "object"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "target_path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "definition",
+                  "output_policy",
+                  "target_path",
+                  "reason"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "program": {
+                "additionalProperties": false,
+                "properties": {
+                  "nodes": {
+                    "items": {
+                      "$ref": "#/components/schemas/ProgramNode"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  }
+                },
+                "required": [
+                  "nodes"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "schema_version": {
+                "type": "integer"
+              },
+              "source": {
+                "additionalProperties": false,
+                "properties": {
+                  "completion_contract": {
+                    "type": "string"
+                  },
+                  "connection": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "hash": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "hash"
+                    ],
+                    "type": "object"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "manifest": {
+                    "type": "string"
+                  },
+                  "max_file_bytes": {
+                    "type": "integer"
+                  },
+                  "max_files": {
+                    "type": "integer"
+                  },
+                  "max_total_bytes": {
+                    "type": "integer"
+                  },
+                  "target_directory": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "connection",
+                  "manifest",
+                  "target_directory",
+                  "completion_contract",
+                  "max_files",
+                  "max_file_bytes",
+                  "max_total_bytes"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "steps": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "connection": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "hash": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version",
+                        "hash"
+                      ],
+                      "type": "object"
+                    },
+                    "encryption": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "key": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "hash": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "version",
+                            "hash"
+                          ],
+                          "type": "object"
+                        },
+                        "profile": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "profile"
+                      ],
+                      "type": [
+                        "null",
+                        "object"
+                      ]
+                    },
+                    "filename": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "connection",
+                    "filename"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              }
+            },
+            "required": [
+              "schema_version",
+              "name",
+              "steps"
+            ],
+            "type": "object"
+          },
+          "executor_id": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "executor_id",
+          "definition",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "ProcessingProposalView": {
+        "additionalProperties": false,
+        "properties": {
+          "effects": {
+            "type": "string"
+          },
+          "expired_at_observation": {
+            "type": "boolean"
+          },
+          "participant_bindings_current_at_observation": {
+            "type": "boolean"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "proposal": {
+            "additionalProperties": false,
+            "properties": {
+              "adopted_workflow": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "definition": {
+                "additionalProperties": false,
+                "properties": {
+                  "author": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "actor_id": {
+                        "type": "string"
+                      },
+                      "authority_revision": {
+                        "type": "integer"
+                      },
+                      "partner_id": {
+                        "type": "string"
+                      },
+                      "root_policy_digest": {
+                        "type": "string"
+                      },
+                      "tenant_id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "tenant_id",
+                      "partner_id",
+                      "actor_id",
+                      "authority_revision",
+                      "root_policy_digest"
+                    ],
+                    "type": "object"
+                  },
+                  "definition": {
+                    "items": {
+                      "maximum": 255,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "executor": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "actor_id": {
+                        "type": "string"
+                      },
+                      "authority_revision": {
+                        "type": "integer"
+                      },
+                      "partner_id": {
+                        "type": "string"
+                      },
+                      "root_policy_digest": {
+                        "type": "string"
+                      },
+                      "tenant_id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "tenant_id",
+                      "partner_id",
+                      "actor_id",
+                      "authority_revision",
+                      "root_policy_digest"
+                    ],
+                    "type": "object"
+                  },
+                  "expires_at": {
+                    "type": "string"
+                  },
+                  "profile": {
+                    "type": "string"
+                  },
+                  "workflow_definition_hash": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "profile",
+                  "author",
+                  "executor",
+                  "definition",
+                  "workflow_definition_hash",
+                  "expires_at"
+                ],
+                "type": "object"
+              },
+              "definition_hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "definition",
+              "definition_hash",
+              "state",
+              "revision",
+              "created_at"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "required": [
+          "profile",
+          "proposal",
+          "participant_bindings_current_at_observation",
+          "expired_at_observation",
+          "effects"
+        ],
+        "type": "object"
+      },
+      "ProgramNode": {
+        "additionalProperties": false,
+        "description": "One routing program instruction: a step to run, an if (when, then, else), a loop over a list of steps (variable, steps, body), or a stop with a reason. Written by hand because it contains itself; TestWorkflowContractMatchesTypesAndRoutes checks its property names against workflow.ProgramNode.",
+        "properties": {
+          "body": {
+            "items": {
+              "$ref": "#/components/schemas/ProgramNode"
+            },
+            "type": "array"
+          },
+          "else": {
+            "items": {
+              "$ref": "#/components/schemas/ProgramNode"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "step_variable": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "then": {
+            "items": {
+              "$ref": "#/components/schemas/ProgramNode"
+            },
+            "type": "array"
+          },
+          "variable": {
+            "type": "string"
+          },
+          "when": {
+            "$ref": "#/components/schemas/Condition"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "Result": {
+        "additionalProperties": false,
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "resource": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "resource",
+          "replayed"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. A processing proposal is a suggested records workflow (which columns of an intake file map to which outputs, under which output contract), with the evidence behind it, made by a person or an AI job. Adopting it makes an ordinary workflow draft that still needs its own approval; rejecting or withdrawing records the decision. Decisions name the proposal's hash and revision; every command carries an Idempotency-Key.",
+    "title": "freightctl records-processing proposals",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/processing-proposals": {
+      "get": {
+        "operationId": "listProcessingProposals",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/after"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingProposalPage"
+                }
+              }
+            },
+            "description": "One page of proposals"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Processing proposals, a page at a time"
+      },
+      "post": {
+        "operationId": "proposeProcessingWorkflow",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcessingProposalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The proposal"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Propose a records-processing workflow for a person to adopt"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/processing-proposals/{proposal}": {
+      "get": {
+        "operationId": "getProcessingProposal",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/proposal"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingProposalView"
+                }
+              }
+            },
+            "description": "The proposal"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read a proposal, its evidence and its decision"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/processing-proposals/{proposal}/adopt": {
+      "post": {
+        "operationId": "adoptProcessingProposal",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/proposal"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The adopted draft"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Adopt a proposal as a workflow draft by its hash and revision"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/processing-proposals/{proposal}/reject": {
+      "post": {
+        "operationId": "rejectProcessingProposal",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/proposal"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The rejected proposal"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Reject a proposal"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/processing-proposals/{proposal}/withdraw": {
+      "post": {
+        "operationId": "withdrawProcessingProposal",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/proposal"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The withdrawn proposal"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Withdraw a proposal"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
+}

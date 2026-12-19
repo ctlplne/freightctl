@@ -1,0 +1,913 @@
+{
+  "components": {
+    "parameters": {
+      "event": {
+        "description": "Cited event UUID",
+        "in": "path",
+        "name": "event",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "job": {
+        "description": "AI job UUID",
+        "in": "path",
+        "name": "job",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "key": {
+        "description": "Stable command key. The same key and body returns the original result.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "profile": {
+        "description": "AI profile UUID",
+        "in": "path",
+        "name": "profile",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "version": {
+        "description": "Revision number, from 1",
+        "in": "path",
+        "name": "version",
+        "required": true,
+        "schema": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal, as {\"error\": code}. 400 invalid_assistance_request (a malformed request, decision, ID or revision number, or a body sent to generate); 401 unauthorized; 403 permission_denied; 404 not_found; 409 revision_conflict, operation_state_conflict or idempotency_conflict; 502 model_endpoint_failed (the customer's model did not answer usably); 503 inference_disabled (no model endpoint is configured)."
+      }
+    },
+    "schemas": {
+      "Citation": {
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "kind",
+          "resource_id"
+        ],
+        "type": "object"
+      },
+      "Condition": {
+        "additionalProperties": false,
+        "description": "A routing condition: a comparison (op with field or variable and text or number) or a combination of conditions (all, any, not). Written by hand because it contains itself; TestWorkflowContractMatchesTypesAndRoutes checks its property names against workflow.Condition.",
+        "properties": {
+          "all": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "type": "array"
+          },
+          "any": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "type": "array"
+          },
+          "field": {
+            "type": "string"
+          },
+          "not": {
+            "$ref": "#/components/schemas/Condition"
+          },
+          "number": {
+            "description": "A 64-bit integer written as a JSON string",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "op": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "variable": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "op"
+        ],
+        "type": "object"
+      },
+      "Configuration": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_authority": {
+            "type": "integer"
+          },
+          "definition": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "definition_hash": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "definition",
+          "definition_hash",
+          "state",
+          "revision",
+          "approval_authority"
+        ],
+        "type": "object"
+      },
+      "Decision": {
+        "additionalProperties": false,
+        "properties": {
+          "context_hash": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "context_hash",
+          "expected_revision"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "GenerationResult": {
+        "additionalProperties": false,
+        "properties": {
+          "job": {
+            "additionalProperties": false,
+            "properties": {
+              "attempts": {
+                "type": "integer"
+              },
+              "authority_revision": {
+                "type": "integer"
+              },
+              "bindings": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "code": {
+                "type": "string"
+              },
+              "context": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "context_hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "lease_until": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "output_hash": {
+                "type": "string"
+              },
+              "profile_hash": {
+                "type": "string"
+              },
+              "profile_id": {
+                "type": "string"
+              },
+              "profile_version": {
+                "type": "integer"
+              },
+              "result": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "worker_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "profile_id",
+              "profile_version",
+              "profile_hash",
+              "authority_revision",
+              "namespace_root",
+              "kind",
+              "bindings",
+              "context",
+              "context_hash",
+              "state",
+              "revision",
+              "attempts",
+              "worker_id",
+              "lease_until",
+              "result",
+              "output_hash",
+              "code"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "job",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "JobView": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "type": "boolean"
+          },
+          "job": {
+            "additionalProperties": false,
+            "properties": {
+              "attempts": {
+                "type": "integer"
+              },
+              "authority_revision": {
+                "type": "integer"
+              },
+              "bindings": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "code": {
+                "type": "string"
+              },
+              "context": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "context_hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "lease_until": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "output_hash": {
+                "type": "string"
+              },
+              "profile_hash": {
+                "type": "string"
+              },
+              "profile_id": {
+                "type": "string"
+              },
+              "profile_version": {
+                "type": "integer"
+              },
+              "result": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "worker_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "profile_id",
+              "profile_version",
+              "profile_hash",
+              "authority_revision",
+              "namespace_root",
+              "kind",
+              "bindings",
+              "context",
+              "context_hash",
+              "state",
+              "revision",
+              "attempts",
+              "worker_id",
+              "lease_until",
+              "result",
+              "output_hash",
+              "code"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "required": [
+          "job",
+          "current"
+        ],
+        "type": "object"
+      },
+      "PrepareRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "destinations": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "connection": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "hash": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "version",
+                    "hash"
+                  ],
+                  "type": "object"
+                },
+                "filename": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "connection",
+                "filename"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "profile": {
+            "additionalProperties": false,
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "hash"
+            ],
+            "type": "object"
+          },
+          "requirements": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "ProgramNode": {
+        "additionalProperties": false,
+        "description": "One routing program instruction: a step to run, an if (when, then, else), a loop over a list of steps (variable, steps, body), or a stop with a reason. Written by hand because it contains itself; TestWorkflowContractMatchesTypesAndRoutes checks its property names against workflow.ProgramNode.",
+        "properties": {
+          "body": {
+            "items": {
+              "$ref": "#/components/schemas/ProgramNode"
+            },
+            "type": "array"
+          },
+          "else": {
+            "items": {
+              "$ref": "#/components/schemas/ProgramNode"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "step_variable": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "then": {
+            "items": {
+              "$ref": "#/components/schemas/ProgramNode"
+            },
+            "type": "array"
+          },
+          "variable": {
+            "type": "string"
+          },
+          "when": {
+            "$ref": "#/components/schemas/Condition"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "Result": {
+        "additionalProperties": false,
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "resource": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "resource",
+          "replayed"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. AI assistance is advice, never authority: a job names what the customer's own model may read (redacted metadata by default), a person approves that disclosure, the model's answer is a proposal validated outside the model, and adopting it only makes a draft that still needs the ordinary approval before anything runs. Each proposal cites the evidence it used. With inference off, generate answers 503 inference_disabled and every other workflow keeps working. Every command carries an Idempotency-Key.",
+    "title": "freightctl AI assistance jobs",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/ai/jobs": {
+      "post": {
+        "operationId": "prepareAIJob",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The prepared job"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Prepare an AI assistance job: what it may read and send, for a person to approve"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}": {
+      "get": {
+        "operationId": "getAIJob",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobView"
+                }
+              }
+            },
+            "description": "The job"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read an AI job, its disclosure, proposal and decisions"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}/adopt": {
+      "post": {
+        "operationId": "adoptAIJob",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The adopted draft"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Adopt the proposal as a draft by its hash and revision; nothing runs until approved separately"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}/approve": {
+      "post": {
+        "operationId": "approveAIJob",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The approved job"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Approve the job's disclosure by its hash and revision"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}/evidence/{event}": {
+      "get": {
+        "operationId": "getAIEvidence",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          },
+          {
+            "$ref": "#/components/parameters/event"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Citation"
+                }
+              }
+            },
+            "description": "The cited evidence"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read one piece of evidence a proposal cites"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}/generate": {
+      "post": {
+        "operationId": "generateAIJob",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationResult"
+                }
+              }
+            },
+            "description": "The model's proposal, validated outside the model"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Ask the customer's model for the proposal (empty body)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/ai/profiles/{profile}/{version}": {
+      "get": {
+        "operationId": "getAIProfile",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/profile"
+          },
+          {
+            "$ref": "#/components/parameters/version"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Configuration"
+                }
+              }
+            },
+            "description": "The profile revision"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read one AI model profile revision: endpoint reference, disclosure policy and bounds, never a secret"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
+}

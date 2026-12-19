@@ -342,15 +342,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	) {
 		m.HandleFunc(pattern, s.checks)
 	}
-	for _, pattern := range []string{
-		"GET /v1/tenants/{tenant}/partners/{partner}/ai/profiles/{profile}/{version}",
-		"POST /v1/tenants/{tenant}/partners/{partner}/ai/jobs",
-		"GET /v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}",
-		"POST /v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}/approve",
-		"POST /v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}/generate",
-		"POST /v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}/adopt",
-		"GET /v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}/evidence/{event}",
-	} {
+	for _, pattern := range assistanceRoutes {
 		m.HandleFunc(pattern, s.assistance)
 	}
 	for _, pattern := range workflowRoutes {
@@ -368,14 +360,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	} {
 		m.HandleFunc(pattern, s.processingReviews)
 	}
-	for _, pattern := range []string{
-		"POST /v1/tenants/{tenant}/partners/{partner}/processing-proposals",
-		"GET /v1/tenants/{tenant}/partners/{partner}/processing-proposals",
-		"GET /v1/tenants/{tenant}/partners/{partner}/processing-proposals/{proposal}",
-		"POST /v1/tenants/{tenant}/partners/{partner}/processing-proposals/{proposal}/adopt",
-		"POST /v1/tenants/{tenant}/partners/{partner}/processing-proposals/{proposal}/reject",
-		"POST /v1/tenants/{tenant}/partners/{partner}/processing-proposals/{proposal}/withdraw",
-	} {
+	for _, pattern := range processingProposalRoutes {
 		m.HandleFunc(pattern, s.processingProposals)
 	}
 	m.HandleFunc(namespaceRoutes[0], s.pathCommand)

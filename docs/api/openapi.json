@@ -2810,7 +2810,9 @@
         "tags": [
           "ai"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "ai-assistance.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/ai/jobs"
       }
     },
@@ -2859,7 +2861,9 @@
         "tags": [
           "ai"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "ai-assistance.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}"
       }
     },
@@ -2908,7 +2912,9 @@
         "tags": [
           "ai"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "ai-assistance.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}/adopt"
       }
     },
@@ -2957,7 +2963,9 @@
         "tags": [
           "ai"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "ai-assistance.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}/approve"
       }
     },
@@ -3014,7 +3022,9 @@
         "tags": [
           "ai"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "ai-assistance.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}/evidence/{event}"
       }
     },
@@ -3063,7 +3073,9 @@
         "tags": [
           "ai"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "ai-assistance.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}/generate"
       }
     },
@@ -3120,7 +3132,9 @@
         "tags": [
           "ai"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "ai-assistance.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/ai/profiles/{profile}/{version}"
       }
     },
@@ -12190,7 +12204,9 @@
         "tags": [
           "processing-proposals"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "processing-proposals.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/processing-proposals"
       },
       "post": {
@@ -12229,7 +12245,9 @@
         "tags": [
           "processing-proposals"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "processing-proposals.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/processing-proposals"
       }
     },
@@ -12278,7 +12296,9 @@
         "tags": [
           "processing-proposals"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "processing-proposals.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/processing-proposals/{proposal}"
       }
     },
@@ -12327,7 +12347,9 @@
         "tags": [
           "processing-proposals"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "processing-proposals.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/processing-proposals/{proposal}/adopt"
       }
     },
@@ -12376,7 +12398,9 @@
         "tags": [
           "processing-proposals"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "processing-proposals.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/processing-proposals/{proposal}/reject"
       }
     },
@@ -12425,7 +12449,9 @@
         "tags": [
           "processing-proposals"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "processing-proposals.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/processing-proposals/{proposal}/withdraw"
       }
     },
@@ -17142,5 +17168,5 @@
     }
   ],
   "x-freightctl-route-count": 367,
-  "x-freightctl-schema-routes": 327
+  "x-freightctl-schema-routes": 340
 }

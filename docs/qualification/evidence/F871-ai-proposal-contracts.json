@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F871",
+  "observed_at": "2026-12-19",
+  "base_candidate": "da284f0",
+  "qualification_claim": false,
+  "scope": "R003 and R005: body contracts for AI assistance profiles and jobs (7 routes) and records-processing proposals (6 routes).",
+  "first_failures": [
+    "The AI job and processing proposal routes had no contract; each family was registered from an anonymous literal list."
+  ],
+  "contract": "assistanceRoutes and processingProposalRoutes feed the mux and the contract tests for docs/api/ai-assistance.openapi.json and docs/api/processing-proposals.openapi.json. Each body is the Go type the assistance and workflow services use. Recursive routing shapes go through the same hand-written, field-checked schemas. The AI contract states that model output is a proposal validated outside the model, that adopting makes only a draft needing ordinary approval, that generate takes an empty body, and that it answers 503 inference_disabled when no model endpoint is configured and 502 model_endpoint_failed when the customer's model does not answer usably.",
+  "focused_green": {
+    "environment": "Development Mac with local inference off (no model endpoint, nothing loaded); Go contract tests; the hash-pinned stock openapi-spec-validator; real PostgreSQL and HTTPS.",
+    "contracts": "TestAIAssistanceContractMatchesTypesAndRoutes, TestProcessingProposalContractMatchesTypesAndRoutes and TestRouteIndexMatchesServedRoutes pass without regeneration. The stock validator reports 46 of 46 contracts valid with 703 operations. 27 operations remain null: sign-in and session, health, metrics, assets, WebDAV, MCP, events, audit export, custody reconciliation, the partner directory and two integrity reads.",
+    "affected": "Full API integration suite (compiled integration binary, 255 s wall clock), including the AI job journeys with inference disabled, the processing proposal journeys and TestEveryRouteRefusesStrangersOverHTTPS; API unit tests.",
+    "red": "Renaming PrepareRequest's profile JSON field makes the AI contract test fail (PrepareRequest drifted from its Go type). Restored.",
+    "log": {
+      "sha256": "3e5ac1594188c110de32829f09abde7c4a1f4f5036a34f4642c57ff290cc11e0",
+      "bytes": 2953
+    }
+  },
+  "limits": "Structure only. No model ran; real inference qualification still needs an owner-authorized endpoint and resource allowance."
+}

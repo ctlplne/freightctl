@@ -154,6 +154,8 @@ Prepared context, citations and validated artifacts remain durable actor-private
 
 ## Interfaces and verification
 
+Every HTTPS route below, with its request and response bodies, is in [api/ai-assistance.openapi.json](api/ai-assistance.openapi.json); processing proposals, which an AI job can produce, are in [api/processing-proposals.openapi.json](api/processing-proposals.openapi.json).
+
 All HTTP routes use the existing TLS/bearer/tenant/partner prefix:
 
 | Route | Effect |

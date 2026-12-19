@@ -10,6 +10,19 @@ import (
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
+// assistanceRoutes are the AI assistance profile and job routes the mux
+// registers and the contract test compares against
+// docs/api/ai-assistance.openapi.json.
+var assistanceRoutes = []string{
+	"GET /v1/tenants/{tenant}/partners/{partner}/ai/profiles/{profile}/{version}",
+	"POST /v1/tenants/{tenant}/partners/{partner}/ai/jobs",
+	"GET /v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}",
+	"POST /v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}/approve",
+	"POST /v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}/generate",
+	"POST /v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}/adopt",
+	"GET /v1/tenants/{tenant}/partners/{partner}/ai/jobs/{job}/evidence/{event}",
+}
+
 func (s *Server) assistance(w http.ResponseWriter, r *http.Request) {
 	scope, err := scope(r)
 	if err != nil {

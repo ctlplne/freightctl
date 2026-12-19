@@ -8,6 +8,18 @@ import (
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
+// processingProposalRoutes are the processing proposal routes the mux
+// registers and the contract test compares against
+// docs/api/processing-proposals.openapi.json.
+var processingProposalRoutes = []string{
+	"POST /v1/tenants/{tenant}/partners/{partner}/processing-proposals",
+	"GET /v1/tenants/{tenant}/partners/{partner}/processing-proposals",
+	"GET /v1/tenants/{tenant}/partners/{partner}/processing-proposals/{proposal}",
+	"POST /v1/tenants/{tenant}/partners/{partner}/processing-proposals/{proposal}/adopt",
+	"POST /v1/tenants/{tenant}/partners/{partner}/processing-proposals/{proposal}/reject",
+	"POST /v1/tenants/{tenant}/partners/{partner}/processing-proposals/{proposal}/withdraw",
+}
+
 func (s *Server) processingProposals(w http.ResponseWriter, r *http.Request) {
 	identity, err := scope(r)
 	if err != nil {
