@@ -213,16 +213,15 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 	// Accounts the partner's unused-accounts rule stops inside the horizon
 	// unless they are used first, or has stopped already (migration 155):
 	// the warning before a partner's people are refused at sign-in. The stop
-	// time is the same expression sign-in compares with the clock. Account
+	// time is the one sign-in compares with the clock: the earliest the
+	// partner's or any of the account's groups' rules gives (migration 174). Account
 	// managers are never stopped, so they are never listed. Visible to
 	// account managers, who reactivate or revoke. Listed last, so earlier
 	// sections keep their positions.
 	if err = read("accounts_stopping", manager,
 		`WITH s AS (
-		  SELECT c.actor_id,c.account_label,GREATEST(x.enabled_at,y.last_used_at)+make_interval(days=>x.inactive_days) AS stops
+		  SELECT c.actor_id,c.account_label,freightctl_account_stops_at(c.tenant_id,c.partner_id,c.actor_id) AS stops
 		  FROM credentials c
-		  JOIN account_inactivity_policies x ON (x.tenant_id,x.partner_id)=(c.tenant_id,c.partner_id) AND x.inactive_days IS NOT NULL
-		  LEFT JOIN account_activity y ON (y.tenant_id,y.partner_id,y.actor_id)=(c.tenant_id,c.partner_id,c.actor_id)
 		  WHERE c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>$1::timestamptz)
 		   AND NOT (c.namespace_root='/' AND c.permissions @> ARRAY['admin','accounts_manage']::text[]))
 		 SELECT actor_id::text,account_label,stops,CASE WHEN stops<=$1::timestamptz THEN 'stopped' ELSE 'stops_unless_used' END FROM s
@@ -242,10 +241,8 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 		`SELECT n.actor_id::text,c.account_label,n.stops_at,coalesce(n.last_error,'relay_unanswered')
 		 FROM account_stop_notices n
 		 JOIN credentials c ON (c.tenant_id,c.partner_id,c.actor_id)=(n.tenant_id,n.partner_id,n.actor_id)
-		 JOIN account_inactivity_policies x ON (x.tenant_id,x.partner_id)=(n.tenant_id,n.partner_id) AND x.inactive_days IS NOT NULL
-		 LEFT JOIN account_activity y ON (y.tenant_id,y.partner_id,y.actor_id)=(n.tenant_id,n.partner_id,n.actor_id)
 		 WHERE n.state='failed' AND n.stops_at>$1::timestamptz AND n.stops_at<=$1::timestamptz+$2::bigint*interval '1 second'
-		  AND n.stops_at=`+stopDate+`
+		  AND n.stops_at=freightctl_account_stops_at(n.tenant_id,n.partner_id,n.actor_id)
 		  AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>$1::timestamptz)
 		 ORDER BY n.stops_at,n.actor_id LIMIT $3`, now, int64(horizon/time.Second)); err != nil {
 		return nil, err

@@ -3,6 +3,7 @@ import { Api } from "./api";
 import { asAccountPage, type Account, type Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
 import { validGroupInput, type AccountGroup } from "./account-group-types";
+import { GroupInactivityPanel } from "./account-group-inactivity";
 
 export const groupMessages: Record<string, string> = {
   invalid_account_group: "That group was not valid. Use a name of 1 to 64 characters and choose members among this partner's accounts.",
@@ -34,7 +35,8 @@ export function AccountGroups({ api, session, onError, onNotice }: { api: Api; s
       .catch((e) => current() && !c.signal.aborted && onError(e));
     return () => c.abort();
   }, [api, session, reload]);
-  const name = (id: string) => accounts.find((a) => a.id === id)?.label ?? `account ${id.slice(0, 8)}`;
+  // An account's label, or "account" and its ID's start when it has none.
+  const name = (id: string) => accounts.find((a) => a.id === id)?.label || `account ${id.slice(0, 8)}`;
   function edit(g: AccountGroup | null) {
     setEditing(g);
     setOpen(true);
@@ -94,13 +96,16 @@ export function AccountGroups({ api, session, onError, onNotice }: { api: Api; s
             <legend>Members</legend>
             {accounts.length === 0 && <p className="help">No accounts to choose.</p>}
             {accounts.map((a) => (
-              <label key={a.id} className="schedule-checkbox"><input type="checkbox" checked={members.includes(a.id)} disabled={busy} onChange={(e) => setMembers((m) => (e.target.checked ? [...m, a.id] : m.filter((x) => x !== a.id)))} />{a.label}</label>
+              // An account made without a label (such as the first, provisioned
+              // one) still needs a name for its checkbox.
+              <label key={a.id} className="schedule-checkbox"><input type="checkbox" checked={members.includes(a.id)} disabled={busy} onChange={(e) => setMembers((m) => (e.target.checked ? [...m, a.id] : m.filter((x) => x !== a.id)))} />{name(a.id)}</label>
             ))}
           </fieldset>
           <button type="submit" className="primary" disabled={busy || !validGroupInput(input)}>{editing ? "Save group" : "Create group"}</button>
           <button type="button" className="quiet" onClick={() => { setOpen(false); setEditing(null); }}>Cancel</button>
         </form>
       )}
+      {open && editing && editing.state === "active" && <GroupInactivityPanel api={api} group={editing.id} label={editing.label} onNotice={onNotice} />}
     </section>
   );
 }

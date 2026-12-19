@@ -22,12 +22,16 @@
       "sha256": "e74ff697c67335af614c59b10a344efc6be89e18f7faaca7b1be65285baed129"
     },
     {
+      "path": "web/src/account-group-inactivity.tsx",
+      "sha256": "bf48493205134edbccf1ab52e54de9be2f5c2a6e7e9250b358f2cb7c4222e6bf"
+    },
+    {
       "path": "web/src/account-group-types.ts",
       "sha256": "a53b9e1eea20a5c99713bac5e5f0a593cb95fe684684ace44e3472584e5c0687"
     },
     {
       "path": "web/src/account-groups.tsx",
-      "sha256": "fca0c98111ef38f8c2c6de1cf5e81ecc486608ed4775be778839a4f0bd58e5dd"
+      "sha256": "626df4359f85cfe002ce20e9c02306c5d8890e8f885fa9f35fbf0d7f68ec9960"
     },
     {
       "path": "web/src/account-import-plan.ts",
@@ -39,7 +43,7 @@
     },
     {
       "path": "web/src/account-inactivity-types.ts",
-      "sha256": "d27ecbd4617375da5c67792ca1c023a6f6f658826b4653408d5fcfdb7290468e"
+      "sha256": "dc79e1168a12154d7596bcb0711fd62135bbbb8b64d09dca36e408b0f3404ced"
     },
     {
       "path": "web/src/account-inactivity.tsx",
@@ -606,8 +610,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "9ca6f5329bc51f998463d98440c58a234815ed3a7bf7cbd380450c9b130115d7",
-      "size": 1362804
+      "sha256": "637189a06e54ffe2db4107445910dfbef2563a12665955cb82ce5b0af0f50a6a",
+      "size": 1366475
     },
     {
       "name": "app.js.LEGAL.txt",

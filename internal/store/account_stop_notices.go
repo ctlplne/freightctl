@@ -193,9 +193,9 @@ func (s *Store) SetAccountNoticeSettings(ctx context.Context, scope Scope, c Acc
 	return &AccountNoticeSettingsResult{Settings: next}, t.Tx.Commit(ctx)
 }
 
-// stopDate is when the unused-accounts rule stops each live account that
-// is not an account manager (the same rule Attention shows).
-const stopDate = `GREATEST(x.enabled_at,y.last_used_at)+make_interval(days=>x.inactive_days)`
+// Stop dates come from freightctl_account_stops_at (migration 174): the
+// earliest date the partner's rule or any of the account's active groups'
+// rules gives, as sign-in and Attention read it.
 
 // TickAccountStopNotices queues one notice for each account with a notice
 // address that the rule stops inside the warning window and that has no
@@ -216,15 +216,14 @@ func (s *Store) TickAccountStopNotices(ctx context.Context, scope Scope) (int, e
 	if err != nil || settings.LeadDays == nil {
 		return 0, err
 	}
-	rows, err := t.Tx.Query(ctx, `SELECT c.actor_id::text,`+stopDate+`,encode(sha256(convert_to(a.address,'UTF8')),'hex')
+	rows, err := t.Tx.Query(ctx, `SELECT c.actor_id::text,s.stops,encode(sha256(convert_to(a.address,'UTF8')),'hex')
 		FROM credentials c
-		JOIN account_inactivity_policies x ON (x.tenant_id,x.partner_id)=(c.tenant_id,c.partner_id) AND x.inactive_days IS NOT NULL
+		CROSS JOIN LATERAL (SELECT freightctl_account_stops_at(c.tenant_id,c.partner_id,c.actor_id) AS stops) s
 		JOIN account_notice_addresses a ON (a.tenant_id,a.partner_id,a.actor_id)=(c.tenant_id,c.partner_id,c.actor_id) AND a.address IS NOT NULL
-		LEFT JOIN account_activity y ON (y.tenant_id,y.partner_id,y.actor_id)=(c.tenant_id,c.partner_id,c.actor_id)
 		WHERE c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp())
 		 AND NOT (c.namespace_root='/' AND c.permissions @> ARRAY['admin','accounts_manage']::text[])
-		 AND `+stopDate+`>clock_timestamp() AND `+stopDate+`<=clock_timestamp()+make_interval(days=>$1)
-		 AND NOT EXISTS(SELECT 1 FROM account_stop_notices n WHERE (n.tenant_id,n.partner_id,n.actor_id,n.stops_at)=(c.tenant_id,c.partner_id,c.actor_id,`+stopDate+`))
+		 AND s.stops>clock_timestamp() AND s.stops<=clock_timestamp()+make_interval(days=>$1)
+		 AND NOT EXISTS(SELECT 1 FROM account_stop_notices n WHERE (n.tenant_id,n.partner_id,n.actor_id,n.stops_at)=(c.tenant_id,c.partner_id,c.actor_id,s.stops))
 		ORDER BY 2,1 LIMIT 100`, *settings.LeadDays)
 	if err != nil {
 		return 0, err
@@ -292,12 +291,10 @@ func (s *Store) ClaimAccountStopNotice(ctx context.Context, scope Scope, lease t
 	var current *time.Time
 	err = t.Tx.QueryRow(ctx, `SELECT n.notice_id::text,n.actor_id::text,n.stops_at,n.address_sha256,n.attempts,n.fence,c.account_label,a.address,
 		CASE WHEN c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp()) AND NOT (c.namespace_root='/' AND c.permissions @> ARRAY['admin','accounts_manage']::text[])
-		 THEN `+stopDate+` END
+		 THEN freightctl_account_stops_at(n.tenant_id,n.partner_id,n.actor_id) END
 		FROM account_stop_notices n
 		JOIN credentials c ON (c.tenant_id,c.partner_id,c.actor_id)=(n.tenant_id,n.partner_id,n.actor_id)
 		LEFT JOIN account_notice_addresses a ON (a.tenant_id,a.partner_id,a.actor_id)=(n.tenant_id,n.partner_id,n.actor_id)
-		LEFT JOIN account_inactivity_policies x ON (x.tenant_id,x.partner_id)=(n.tenant_id,n.partner_id) AND x.inactive_days IS NOT NULL
-		LEFT JOIN account_activity y ON (y.tenant_id,y.partner_id,y.actor_id)=(n.tenant_id,n.partner_id,n.actor_id)
 		WHERE n.state='queued' AND n.next_attempt_at<=clock_timestamp() AND (n.lease_until IS NULL OR n.lease_until<=clock_timestamp())
 		ORDER BY n.next_attempt_at,n.created_at LIMIT 1 FOR UPDATE OF n SKIP LOCKED`).
 		Scan(&j.NoticeID, &j.AccountID, &j.StopsAt, &queuedSHA, &j.Attempts, &j.Fence, &j.Label, &address, &current)

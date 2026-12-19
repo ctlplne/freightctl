@@ -16,11 +16,21 @@ type inactivityView struct {
 	Preview *store.AccountInactivityPreview `json:"preview,omitempty"`
 }
 
+// groupInactivityView is what account-group-inactivity prints: one group's
+// own rule and, with -inactive-days N, how many of its members N days would
+// stop at once.
+type groupInactivityView struct {
+	Rule    *store.AccountGroupInactivity   `json:"rule"`
+	Preview *store.AccountInactivityPreview `json:"preview,omitempty"`
+}
+
 // runAccountInactivity is the CLI face of the partner's inactivity rule and
 // of reactivation: the same store calls, so PostgreSQL re-checks each one.
 // account-inactivity prints the rule; account-inactivity-set takes
 // -inactive-days (0 turns the rule off) and -expected-revision (the rule's
 // current revision, 0 if never set); account-reactivate takes -account-id.
+// account-group-inactivity and account-group-inactivity-set do the same
+// for one group's own, stricter rule, named by -group-id.
 func runAccountInactivity(ctx context.Context, command string, o shareCLI, id string, days int, revision int64, stdout io.Writer) error {
 	if !store.ValidID(o.Tenant) || !store.ValidID(o.Partner) {
 		return store.ErrInactivityInput
@@ -46,12 +56,21 @@ func runAccountInactivity(ctx context.Context, command string, o shareCLI, id st
 		view := inactivityView{}
 		view.Rule, view.Preview, err = db.AccountInactivity(ctx, scope, days)
 		result = view
-	case "account-inactivity-set":
+	case "account-inactivity-set", "account-group-inactivity-set":
 		var d *int
 		if days != 0 {
 			d = &days
 		}
-		result, err = db.SetAccountInactivity(ctx, scope, store.AccountInactivityCommand{InactiveDays: d, ExpectedRevision: revision})
+		c := store.AccountInactivityCommand{InactiveDays: d, ExpectedRevision: revision}
+		if command == "account-inactivity-set" {
+			result, err = db.SetAccountInactivity(ctx, scope, c)
+		} else {
+			result, err = db.SetAccountGroupInactivity(ctx, scope, id, c)
+		}
+	case "account-group-inactivity":
+		view := groupInactivityView{}
+		view.Rule, view.Preview, err = db.AccountGroupInactivity(ctx, scope, id, days)
+		result = view
 	default:
 		result, err = db.ReactivateAccount(ctx, scope, id)
 	}

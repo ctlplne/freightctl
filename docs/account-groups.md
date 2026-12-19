@@ -39,6 +39,10 @@ and add; nobody else may even look inside.
   an isolated, non-login reader that returns yes or no and never rows, so a
   recipient's check of an artifact exchange agrees with the sender's.
 
+A group can also carry its own, stricter unused-accounts rule: its members
+stop at the earliest date the partner's rule or any of their groups' rules
+gives ([a stricter rule for one group](account-inactivity.md#a-stricter-rule-for-one-group)).
+
 ## Where to do it
 
 **Browser.** **Accounts > Account groups** lists the groups with their

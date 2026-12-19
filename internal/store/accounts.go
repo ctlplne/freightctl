@@ -55,14 +55,15 @@ type Account struct {
 	// at sign-in; absent for an account not used since stamps began, and in
 	// account command results, which report the account's definition.
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
-	// StopsAt is when the partner's inactivity rule stops the account
-	// unless it is used first (or stopped it, for an inactive account):
-	// the later of its stamp and the rule's start, plus the rule's days.
-	// Absent while the rule is off, for account managers, and in command
+	// StopsAt is when the inactivity rules stop the account unless it is
+	// used first (or stopped it, for an inactive account): for each of the
+	// partner's rule and its active groups' rules, the later of its stamp
+	// and the rule's start plus the rule's days, and the earliest of those.
+	// Absent while no rule is on, for account managers, and in command
 	// results.
 	StopsAt *time.Time `json:"stops_at,omitempty"`
-	// inactive says the partner's inactivity rule stops the account (state
-	// "inactive" unless it is also revoked or expired).
+	// inactive says an inactivity rule stops the account (state "inactive"
+	// unless it is also revoked or expired).
 	inactive bool
 }
 type AccountResult struct {

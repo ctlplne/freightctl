@@ -150,6 +150,25 @@ try {
   await panel.getByRole("button", { name: "Turn on" }).waitFor();
   summary.turned_off = true;
 
+  // A stricter rule for one group: the Contractors group gets 14 days.
+  summary.phase = "group";
+  await page.getByRole("button", { name: "Edit Contractors", exact: true }).click();
+  const group = page.getByRole("region", { name: "Unused accounts in Contractors" });
+  await group.getByText("Off: this group's members follow the partner's rule only.").waitFor();
+  const groupDays = group.getByLabel("Stop members unused for (days)");
+  await groupDays.fill("14");
+  await group.getByText("Turning the rule on stops no account at once: each gets 14 days from now.").waitFor();
+  await group.getByRole("button", { name: "Turn on for this group" }).click();
+  await notice("The unused-accounts rule of Contractors is saved: 14 days.").waitFor();
+  await group.getByText("a member unused for 14 days stops working, even if the partner's rule allows longer", { exact: false }).waitFor();
+  await page.evaluate(axe.source);
+  const g = await page.evaluate(async () =>
+    (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
+  );
+  assert.deepEqual(g, [], "group inactivity rule accessibility");
+  summary.accessibility++;
+  summary.group_rule_saved = true;
+
   // The manager's own address, from Sign-in security.
   summary.phase = "own";
   await page.getByRole("button", { name: "Sign-in security", exact: true }).click();

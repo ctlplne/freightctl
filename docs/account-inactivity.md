@@ -102,6 +102,40 @@ reviewed file too: `"account_inactivity": {"inactive_days": 90}`, or
 `null` to keep it off. The plan shows the change with the revision it
 found, and applying it is refused if the rule changed in between.
 
+## A stricter rule for one group
+
+Some accounts deserve a shorter leash than the rest, such as contractors
+whose access should lapse after 30 days while staff keep 90. An account
+manager may give an active [account group](account-groups.md) its own
+rule. An account then stops at the **earliest** date any of its rules
+gives: the partner's, or that of any active group it belongs to. So a group
+rule only ever makes things stricter, never looser. Account managers are
+still never stopped. Taking the account out of the group, turning the
+group's rule off or retiring the group lifts that rule at once; nothing is
+deleted.
+
+A group rule works like the partner's: 7 to 3650 days or off, each change
+naming the revision it replaces with an `AccountGroupInactivityChanged`
+event, a repeat answered as a replay, and a rule turned on counting from
+now, so no member stops the moment it is saved. Only an active group is
+given a rule; a retired group's rule can still be turned off.
+
+```sh
+freightctl account-group-inactivity --tenant "$tenant" --partner "$partner" --token-file manager.token \
+  --group-id "$group" --inactive-days 30        # read it; with --inactive-days, preview it
+freightctl account-group-inactivity-set ... --group-id "$group" --inactive-days 30 --expected-revision 0
+freightctl account-group-inactivity-set ... --group-id "$group" --inactive-days 0 --expected-revision 1   # off
+```
+
+Over HTTPS, `GET` and `PUT …/account-groups/{group}/inactivity` take and
+answer the same fields as the partner's rule, with the group's ID. In the
+browser, **Accounts → Account groups → Edit** shows the group's rule in
+words under the group, previews a number of days and saves it.
+
+Every place that names a stop date reads the same answer: sign-in, the
+account list's `stops_at`, Attention's stopping accounts and stop notices,
+which are mailed for the earliest date.
+
 ## Reactivate
 
 `POST …/accounts/{account}/reactivate` with an empty JSON object, or
@@ -221,10 +255,10 @@ and its exact event. Events carry the address's SHA-256, never the address.
 | `invalid_account_inactivity` | 400 | days outside 7 to 3650, a missing field, or a malformed preview |
 | `invalid_account_command` | 400 | a malformed account ID or a non-empty reactivation body |
 | `permission_denied` | 403 | only account managers read or change the rule, reactivate, or reach another account's notice address |
-| `not_found` | 404 | no such account in this partner |
+| `not_found` | 404 | no such account or group in this partner |
 | `invalid_account_notice` | 400 | a malformed notice address or account ID, clearing an address never set, notice settings with days outside 1 to 30 or a relay with a fixed recipient, or a notice page whose `after` is not this partner's notice or whose `limit` is outside 1 to 100 |
 | `revision_conflict` | 409 | the rule, the notice address or the notice settings changed since you read them; read them again |
-| `operation_state_conflict` | 409 | the account is revoked |
+| `operation_state_conflict` | 409 | the account is revoked, or the group is retired |
 
 ## How the database enforces it
 
@@ -248,7 +282,34 @@ Migration 155 adds two tables under forced row security:
 Sign-in calls `freightctl_account_in_use` beside the existing revoked,
 expired and guest checks, by token and by SSH key alike.
 
+Migration 174 adds `account_group_inactivity_policies`, one row per group
+under the same rules (account managers only, an exact
+`AccountGroupInactivityChanged` event, one revision at a time, never
+deleted), and refuses a rule for a retired group. One function,
+`freightctl_account_stops_at`, gives the earliest stop date of the
+partner's rule and the account's active groups' rules;
+`freightctl_account_in_use`, the stop-notice guard, Attention and the
+account list all read it. Sign-in asks before it knows who is signing in,
+and group members are private to managers and the members themselves, so
+the group part runs as the isolated `freightctl_group_reader`, which sees
+only the caller's tenant and partner.
+
 ## Evidence and limits
+
+- `TestGroupInactivityRuleStopsItsMembersSooner` (real PostgreSQL): with
+  the partner at 90 days and a group at 30, a member unused for 40 days is
+  refused at sign-in, shown inactive with the group's date and listed in
+  Attention, while an account outside the group and a manager inside it
+  are not; a member close to the group's date is sent its notice for that
+  date; leaving the group, turning its rule off and retiring the group each
+  lift it; bad, stale, unauthorized and retired-group changes are refused;
+  and a rule row without its event is refused by the database.
+  `TestAccountGroupInactivityOverHTTPS`,
+  `TestAccountGroupInactivityCLISetsReadsAndLifts` and the native browser
+  walk (`TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule`,
+  which turns on a group's 14-day rule) cover the other surfaces.
+  [Declarative partner configuration](partner-config.md) does not set
+  group rules yet.
 
 - `TestAccountInactivityStopsUnusedAccountsUntilReactivated` (real
   PostgreSQL) covers:

@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F889",
+  "observed_at": "2026-12-19",
+  "base_candidate": "605602a",
+  "qualification_claim": false,
+  "scope": "R009 and GOAL §9 (groups and lifecycle policies): an account group's own, stricter unused-accounts rule.",
+  "first_failures": [
+    "The unused-accounts rule was one per partner, so a group of contractors could not be given a shorter window than staff (owed since F857).",
+    "D203: the group editor rendered an unlabeled member checkbox for an account without a label, such as the provisioned first account (axe 'label')."
+  ],
+  "contract": "Migration 174: account_group_inactivity_policies (account managers only, exact AccountGroupInactivityChanged event, revision by revision, never deleted, active groups only to turn on). freightctl_account_stops_at gives the earliest stop date of the partner's rule and the account's active groups' rules (the group part through the isolated group reader, scoped to the caller's tenant and partner); freightctl_account_in_use, the stop-notice guard and queue, Attention's stopping accounts and failed notices, and the account list all read it. GET/PUT .../account-groups/{group}/inactivity, account-group-inactivity and account-group-inactivity-set, and the browser's group editor set and read a group's rule with a preview.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; Brave (Chromium) driven by Playwright for the native walk. No inference.",
+    "journey": "TestGroupInactivityRuleStopsItsMembersSooner: with the partner at 90 days and a group at 30, a member unused for 40 days is refused at sign-in, shown inactive with the group's date and listed in Attention; an account outside the group and a manager in it are not; a member 25 days unused is queued a stop notice for exactly the group's date; leaving the group, turning the rule off and retiring the group each lift it, and a rule turned on again stops nobody at once; malformed, unknown, stale, unauthorized and retired-group changes are refused; a rule row without its event is refused by the database (42501). TestAccountGroupInactivityOverHTTPS and TestAccountGroupInactivityCLISetsReadsAndLifts do the same over HTTPS (under the contract checks) and the CLI, including reactivating a group-stopped member. The native browser walk opens the Contractors group, previews and turns on a 14-day rule, recorded with its event as the signed-in manager, with three axe checks.",
+    "affected": "Store (206 s), CLI (407 s) and API (399 s; 1025, no contract, UTC or replay issues) integration suites green, since sign-in reads the new function. Workflow suite (1511 answers, 396 operation/status pairs, 179 operations, 537 replays over 74 operations s): green except the five FTPS encryption tests that need the CI-provided AEAD image and recipient fixture, and the fencing test, whose race-built helper hit its 90-second build budget on a cold cache; it passed alone (42 s). Web typecheck, bundle and 405 unit tests; 50 contracts valid.",
+    "red": "Leaving the group part out of the stop date lets the member sign in; the notice guard on the partner rule alone refuses the group-dated notice; the unlabeled checkbox failed the walk's axe check before the fix. Restored.",
+    "log": {
+      "sha256": "a54eeba0a52059d0b609b34b3feabb0b1d31da779bb7d7fc73df548b404957f3",
+      "bytes": 53195
+    }
+  },
+  "limits": "Declarative partner configuration does not set group rules yet. Native Linux and Windows browser runs are owed. A group rule only shortens; there is no per-group exemption from the partner's rule."
+}

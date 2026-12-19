@@ -3278,6 +3278,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F887-presented-host-key.json"
       ]
+    },
+    {
+      "id": "D203",
+      "severity": "Accessibility: a form control without a name",
+      "state": "fixed locally",
+      "observed_on": "2026-12-19",
+      "candidate": "605602a",
+      "journey": "TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule (group step; GOAL §9 and §16)",
+      "title": "The group editor's member checkbox had no name for an account without a label",
+      "first_failure": "axe reported 'label' on a member checkbox in the group editor: the partner's provisioned first account has no label, so its checkbox had no accessible name, and the members column showed it blank.",
+      "cause": "The checkbox showed the account's label alone, and the name helper fell back only for a missing account, not an empty label.",
+      "resolution": "Unlabeled accounts are named 'account' and the start of their ID, in the checkbox and the members column alike.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F889-group-inactivity.json"
+      ]
     }
   ]
 }

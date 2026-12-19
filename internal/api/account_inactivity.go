@@ -12,18 +12,28 @@ import (
 )
 
 // Account inactivity (store/account_inactivity.go): a partner's rule that
-// stops accounts nobody has used for a number of days, and the account
+// stops accounts nobody has used for a number of days, an account group's
+// own stricter rule (store/account_group_inactivity.go), and the account
 // manager's reactivation of one stopped account.
 var accountInactivityRoutes = []string{
 	"GET /v1/tenants/{tenant}/partners/{partner}/account-inactivity",
 	"PUT /v1/tenants/{tenant}/partners/{partner}/account-inactivity",
 	"POST /v1/tenants/{tenant}/partners/{partner}/accounts/{account}/reactivate",
+	"GET /v1/tenants/{tenant}/partners/{partner}/account-groups/{group}/inactivity",
+	"PUT /v1/tenants/{tenant}/partners/{partner}/account-groups/{group}/inactivity",
 }
 
 // accountInactivityView is the rule, and with ?preview_days=N how many
 // accounts a rule of N days would stop at once if saved now.
 type accountInactivityView struct {
 	Rule    *store.AccountInactivity        `json:"rule"`
+	Preview *store.AccountInactivityPreview `json:"preview,omitempty"`
+}
+
+// accountGroupInactivityView is one group's rule, and with ?preview_days=N
+// how many of its members a rule of N days would stop at once.
+type accountGroupInactivityView struct {
+	Rule    *store.AccountGroupInactivity   `json:"rule"`
 	Preview *store.AccountInactivityPreview `json:"preview,omitempty"`
 }
 
@@ -37,30 +47,47 @@ func (s *Server) accountInactivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var result any
-	switch r.Pattern {
-	case accountInactivityRoutes[0]:
-		preview := 0
+	preview := func() int {
+		days := 0
 		if v := r.URL.Query().Get("preview_days"); v != "" {
-			if preview, err = strconv.Atoi(v); err != nil || preview == 0 {
+			if days, err = strconv.Atoi(v); err != nil || days == 0 {
 				err = store.ErrInactivityInput
 			}
 		}
-		if err == nil {
-			view := accountInactivityView{}
-			if view.Rule, view.Preview, err = s.Service.DB.AccountInactivity(r.Context(), scope, preview); err == nil {
-				result = view
-			}
-		}
-	case accountInactivityRoutes[1]:
-		// Both fields must be present: a client that forgot inactive_days
-		// must not turn the rule off by default (null turns it off).
-		var in store.AccountInactivityCommand
+		return days
+	}
+	// Both fields must be present: a client that forgot inactive_days must
+	// not turn a rule off by default (null turns it off).
+	command := func() (in store.AccountInactivityCommand) {
 		var keys map[string]json.RawMessage
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<10)
 		if data, rerr := io.ReadAll(r.Body); rerr != nil || workflow.Decode(data, &in) != nil || json.Unmarshal(data, &keys) != nil || keys["inactive_days"] == nil || keys["expected_revision"] == nil {
 			err = store.ErrInactivityInput
-		} else {
+		}
+		return in
+	}
+	switch r.Pattern {
+	case accountInactivityRoutes[0]:
+		if days := preview(); err == nil {
+			view := accountInactivityView{}
+			if view.Rule, view.Preview, err = s.Service.DB.AccountInactivity(r.Context(), scope, days); err == nil {
+				result = view
+			}
+		}
+	case accountInactivityRoutes[1]:
+		if in := command(); err == nil {
 			result, err = s.Service.DB.SetAccountInactivity(r.Context(), scope, in)
+		}
+	case accountInactivityRoutes[3]:
+		if days := preview(); err == nil {
+			view := accountGroupInactivityView{}
+			if view.Rule, view.Preview, err = s.Service.DB.AccountGroupInactivity(r.Context(), scope, r.PathValue("group"), days); err == nil {
+				result = view
+			}
+		}
+	case accountInactivityRoutes[4]:
+		if in := command(); err == nil {
+			result, err = s.Service.DB.SetAccountGroupInactivity(r.Context(), scope, r.PathValue("group"), in)
 		}
 	default:
 		var in accountReactivationRequest

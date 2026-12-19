@@ -71,12 +71,11 @@ type AccountReactivation struct {
 	Reactivated bool    `json:"reactivated"`
 }
 
-// stopsAtColumn is when the partner's rule stops the credentials row read
-// (NULL while the rule is off or for an account manager): the same
-// expression freightctl_account_in_use compares with the clock.
-const stopsAtColumn = `(SELECT GREATEST(x.enabled_at,(SELECT y.last_used_at FROM account_activity y WHERE (y.tenant_id,y.partner_id,y.actor_id)=(credentials.tenant_id,credentials.partner_id,credentials.actor_id)))+make_interval(days=>x.inactive_days)
-	FROM account_inactivity_policies x WHERE (x.tenant_id,x.partner_id)=(credentials.tenant_id,credentials.partner_id) AND x.inactive_days IS NOT NULL
-	 AND NOT (credentials.namespace_root='/' AND credentials.permissions @> ARRAY['admin','accounts_manage']::text[]))`
+// stopsAtColumn is when the credentials row read stops: the earliest date
+// the partner's rule or any of its active groups' rules gives (migration
+// 174), NULL while no rule is on or for an account manager. It is the one
+// answer freightctl_account_in_use compares with the clock.
+const stopsAtColumn = `freightctl_account_stops_at(credentials.tenant_id,credentials.partner_id,credentials.actor_id)`
 
 // SoonDays is how far ahead the rule counts accounts about to stop.
 const SoonDays = 7

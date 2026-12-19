@@ -82,6 +82,12 @@ func TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule(t *test
 			t.Fatal(err)
 		}
 	}
+	// A Contractors group, with Dormant in it, for the walk's group rule.
+	contractors := secure.NewID()
+	if _, err = service.DB.ChangeAccountGroup(ctx, scope, store.AccountGroupCommand{Operation: "create", ID: contractors,
+		Group: &store.AccountGroupInput{Label: "Contractors", Members: []string{ids["Dormant"]}}}); err != nil {
+		t.Fatal(err)
+	}
 	// A 30-day rule, then forty days without use for Worker and Dormant,
 	// as the fixture database's owner.
 	thirty := 30
@@ -145,13 +151,22 @@ func TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule(t *test
 		Addressed   bool   `json:"address_set"`
 		Notices     bool   `json:"notices_changed"`
 		Own         bool   `json:"own_address_set"`
+		Group       bool   `json:"group_rule_saved"`
 		Axe         int    `json:"accessibility"`
 		External    int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Shown || !observed.Reactivated || !observed.Previewed || !observed.Saved || !observed.Off ||
-		!observed.Addressed || !observed.Notices || !observed.Own || observed.Axe != 2 || observed.External != 0 {
+		!observed.Addressed || !observed.Notices || !observed.Own || !observed.Group || observed.Axe != 3 || observed.External != 0 {
 		t.Fatalf("native inactivity proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
+	}
+	// The browser gave Contractors its own 14-day rule, as the manager.
+	var groupDays, groupRevision int
+	var groupBy, groupEvent string
+	if err = admin.QueryRow(ctx, `SELECT r.inactive_days,r.revision,r.changed_by::text,e.kind FROM account_group_inactivity_policies r
+		JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(r.tenant_id,r.partner_id,r.changed_event_id) WHERE r.group_id=$1`, contractors).
+		Scan(&groupDays, &groupRevision, &groupBy, &groupEvent); err != nil || groupDays != 14 || groupRevision != 1 || groupBy != managerID || groupEvent != "AccountGroupInactivityChanged" {
+		t.Fatal("the group rule after the walk", groupDays, groupRevision, groupBy, groupEvent, err)
 	}
 	// Worker was reactivated by the signed-in manager with its event;
 	// Dormant was not. The browser made revisions 2 (60 days) and 3 (off).

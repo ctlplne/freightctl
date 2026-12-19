@@ -74,3 +74,26 @@ test("an account shows when the rule stops it, unless the rule cannot (internal/
   assert.equal(types.asAccount({ ...a, stops_at: "2027-01-17T12:00:00Z" }).stops_at, "2027-01-17T12:00:00Z");
   assert.throws(() => types.asAccount({ ...a, stops_at: "soon" }), /invalid_server_response/);
 });
+
+test("a group's own rule is decoded for exactly that group and put in words (internal/api TestAccountGroupInactivityOverHTTPS)", () => {
+  const group = id(20);
+  const off = { group_id: group, inactive_days: null, enabled_at: null, revision: 0, changed_by: null, changed_event_id: null, stopped_accounts: 0, stopping_within_7_days: 0, observed_at: "2026-12-18T12:00:00Z" };
+  const on = { ...off, inactive_days: 30, enabled_at: "2026-11-01T08:00:00Z", revision: 1, changed_by: id(7), changed_event_id: id(8), stopped_accounts: 1, stopping_within_7_days: 2 };
+  assert.equal(r.asGroupInactivityView({ rule: off }, group).rule.group_id, group);
+  const view = r.asGroupInactivityView({ rule: on, preview: { inactive_days: 35, would_stop: 1 } }, group);
+  assert.equal(view.preview.would_stop, 1);
+  assert.equal(r.asGroupInactivityResult({ rule: on, replayed: true }, group).replayed, true);
+  for (const [bad, name] of [
+    [{ rule: { ...on, group_id: id(21) } }, "another group's rule"],
+    [{ rule: (({ group_id, ...rest }) => rest)(on) }, "no group"],
+    [{ rule: { ...on, inactive_days: 6 } }, "six days"],
+    [{ rule: on, preview: { inactive_days: 35, would_stop: -1 } }, "a negative preview"],
+    [{ rule: on, extra: 1 }, "an extra field"],
+  ])
+    assert.throws(() => r.asGroupInactivityView(bad, group), /invalid_server_response/, name);
+  assert.equal(r.groupRuleWords(off), "Off: this group's members follow the partner's rule only.");
+  assert.equal(
+    r.groupRuleWords(on),
+    "On since 2026-11-01: a member unused for 30 days stops working, even if the partner's rule allows longer. Account managers are never stopped. 1 member is stopped now. 2 more members stop within 7 days unless used.",
+  );
+});

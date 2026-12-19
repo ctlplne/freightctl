@@ -1,6 +1,15 @@
 {
   "components": {
     "parameters": {
+      "group": {
+        "in": "path",
+        "name": "group",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
       "partner": {
         "in": "path",
         "name": "partner",
@@ -29,10 +38,166 @@
             }
           }
         },
-        "description": "Named refusal. 400 invalid_account_inactivity (days outside 7 to 3650, a malformed preview or body) or invalid_account_command (a malformed account ID or body); 401 unauthorized; 403 permission_denied; 404 not_found; 409 revision_conflict (the rule changed since it was read) or operation_state_conflict (the account is revoked)."
+        "description": "Named refusal. 400 invalid_account_inactivity (days outside 7 to 3650, a malformed preview, group ID or body) or invalid_account_command (a malformed account ID or body); 401 unauthorized; 403 permission_denied; 404 not_found (an unknown account or group); 409 revision_conflict (the rule changed since it was read) or operation_state_conflict (the account is revoked, or the group is retired)."
       }
     },
     "schemas": {
+      "AccountGroupInactivityResult": {
+        "additionalProperties": false,
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "rule": {
+            "additionalProperties": false,
+            "properties": {
+              "changed_by": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "changed_event_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "enabled_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "group_id": {
+                "type": "string"
+              },
+              "inactive_days": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "observed_at": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "stopped_accounts": {
+                "type": "integer"
+              },
+              "stopping_within_7_days": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "group_id",
+              "inactive_days",
+              "enabled_at",
+              "revision",
+              "changed_by",
+              "changed_event_id",
+              "stopped_accounts",
+              "stopping_within_7_days",
+              "observed_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "rule",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "AccountGroupInactivityView": {
+        "additionalProperties": false,
+        "properties": {
+          "preview": {
+            "additionalProperties": false,
+            "properties": {
+              "inactive_days": {
+                "type": "integer"
+              },
+              "would_stop": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "inactive_days",
+              "would_stop"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "rule": {
+            "additionalProperties": false,
+            "properties": {
+              "changed_by": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "changed_event_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "enabled_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "group_id": {
+                "type": "string"
+              },
+              "inactive_days": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "observed_at": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "stopped_accounts": {
+                "type": "integer"
+              },
+              "stopping_within_7_days": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "group_id",
+              "inactive_days",
+              "enabled_at",
+              "revision",
+              "changed_by",
+              "changed_event_id",
+              "stopped_accounts",
+              "stopping_within_7_days",
+              "observed_at"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "required": [
+          "rule"
+        ],
+        "type": "object"
+      },
       "AccountInactivityCommand": {
         "additionalProperties": false,
         "properties": {
@@ -313,12 +478,103 @@
     }
   },
   "info": {
-    "description": "Structural interface. A partner's account managers may set one rule: an account unused for inactive_days (7 to 3650) stops working until a manager reactivates it. Each account carries a last-use stamp, renewed at most once an hour when it signs in (by token, browser session or SSH key) and stamped when the account is made. Sign-in refuses an account whose stamp, and the moment the rule was last turned on, are both inactive_days old; turning the rule on therefore stops no account at once, while shortening a rule that stays on can. Accounts holding admin and accounts_manage at the partner root are never stopped, so someone can always reactivate the rest. Setting the rule names the revision it replaces (0 for a partner that never set one) and writes an AccountInactivityChanged event; repeating the request that made the current revision is answered as a replay. GET with preview_days=N also says how many accounts a rule of N days would stop at once if saved now. Reactivation (an empty JSON object body) stamps the account as used now with an AccountReactivated event; the account's definition and revision do not change, and an account the rule has not stopped is answered unchanged with reactivated false. Only account managers read or change the rule or reactivate. An account's state reads inactive while the rule stops it and last_used_at gives its stamp; account command results report the account's definition and leave both out.",
+    "description": "Structural interface. A partner's account managers may set one rule: an account unused for inactive_days (7 to 3650) stops working until a manager reactivates it. Each account carries a last-use stamp, renewed at most once an hour when it signs in (by token, browser session or SSH key) and stamped when the account is made. Sign-in refuses an account whose stamp, and the moment the rule was last turned on, are both inactive_days old; turning the rule on therefore stops no account at once, while shortening a rule that stays on can. Accounts holding admin and accounts_manage at the partner root are never stopped, so someone can always reactivate the rest. Setting the rule names the revision it replaces (0 for a partner that never set one) and writes an AccountInactivityChanged event; repeating the request that made the current revision is answered as a replay. GET with preview_days=N also says how many accounts a rule of N days would stop at once if saved now. Reactivation (an empty JSON object body) stamps the account as used now with an AccountReactivated event; the account's definition and revision do not change, and an account the rule has not stopped is answered unchanged with reactivated false. Only account managers read or change the rule or reactivate. An account's state reads inactive while the rule stops it and last_used_at gives its stamp; account command results report the account's definition and leave both out. An active account group may carry its own rule (GET/PUT .../account-groups/{group}/inactivity, the same command, an AccountGroupInactivityChanged event): an account stops at the earliest date the partner's rule or any of its active groups' rules gives, so a group rule only makes things stricter. Leaving the group, turning its rule off or retiring the group lifts that rule at once; only an active group is given a rule, and a retired group's rule can still be turned off.",
     "title": "freightctl account inactivity",
     "version": "1"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/account-groups/{group}/inactivity": {
+      "get": {
+        "operationId": "getAccountGroupInactivity",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/group"
+          },
+          {
+            "in": "query",
+            "name": "preview_days",
+            "schema": {
+              "maximum": 3650,
+              "minimum": 7,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountGroupInactivityView"
+                }
+              }
+            },
+            "description": "The group's rule (revision 0 and inactive_days null if never set), how many of its members it stops now and within seven days, and the preview if asked"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account manager: an account group's own, stricter inactivity rule, with an optional preview"
+      },
+      "put": {
+        "operationId": "setAccountGroupInactivity",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/group"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountInactivityCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountGroupInactivityResult"
+                }
+              }
+            },
+            "description": "The saved group rule, or the same answer again for a repeated request (replayed true)"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account manager: turn a group's rule on (an active group only), change its days, or turn it off (inactive_days null)"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/account-inactivity": {
       "get": {
         "operationId": "getAccountInactivity",

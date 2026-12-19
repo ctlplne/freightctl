@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F889](docs/qualification/evidence/F889-group-inactivity.json)
+gives an account group its own, stricter unused-accounts rule.
+
 [F888](docs/qualification/evidence/F888-attention-delivery-reasons.json)
 says in Attention why each delivery waits.
 
