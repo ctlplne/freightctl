@@ -17,6 +17,13 @@ import (
 // browser session login: a Strict session cookie plus identity and CSRF
 // token. It is a mutation, so the request must come from this origin (a
 // login-CSRF page elsewhere cannot sign a victim in as the attacker).
+// ldapSignInRequest is the LDAP sign-in body: the directory user name and
+// the password as a JSON string, read once into protected memory.
+type ldapSignInRequest struct {
+	Username string          `json:"username"`
+	Password json.RawMessage `json:"password"`
+}
+
 func (s *Server) ldapSignIn(w http.ResponseWriter, r *http.Request) {
 	if s.ldap == nil {
 		fail(w, 404, "ldap_not_configured")
@@ -37,10 +44,7 @@ func (s *Server) ldapSignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer secure.Clear(raw)
-	var body struct {
-		Username string          `json:"username"`
-		Password json.RawMessage `json:"password"`
-	}
+	var body ldapSignInRequest
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
 	var password string

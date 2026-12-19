@@ -138,9 +138,39 @@ func (s *Server) authenticateBrowser(w http.ResponseWriter, r *http.Request) (*h
 	return r.WithContext(context.WithValue(r.Context(), browserContextKey{}, proof)), true
 }
 
+// browserSessionAnswer answers every sign-in and session read: the CSRF
+// token to send with each change, who signed in, the upload bounds the
+// browser must keep to, whether this repeated an earlier sign-in, and the
+// session. Fields keep the JSON key order the map they replaced produced, so
+// the bytes on the wire are unchanged (TestBrowserAnswersEncodeAsBefore).
+type browserSessionAnswer struct {
+	CSRFToken string              `json:"csrf_token"`
+	Identity  *store.Identity     `json:"identity"`
+	Limits    browserUploadLimits `json:"limits"`
+	Replayed  bool                `json:"replayed"`
+	Session   browserSessionState `json:"session"`
+}
+
+// browserUploadLimits are the largest file, the chunk bounds and the most
+// chunks one upload session takes.
+type browserUploadLimits struct {
+	MaxChunkBytes   int64 `json:"max_chunk_bytes"`
+	MaxFileBytes    int64 `json:"max_file_bytes"`
+	MaxUploadChunks int   `json:"max_upload_chunks"`
+	MinChunkBytes   int64 `json:"min_chunk_bytes"`
+}
+
+// browserSessionState is the session's ID, expiry and state.
+type browserSessionState struct {
+	ExpiresAt time.Time `json:"expires_at"`
+	ID        string    `json:"id"`
+	State     string    `json:"state"`
+}
+
 func (s *Server) browserResponse(w http.ResponseWriter, r *http.Request, session *store.BrowserSession, identity *store.Identity, csrf string) {
-	respond(w, 200, map[string]any{"identity": identity, "session": map[string]any{"id": session.ID, "expires_at": session.ExpiresAt.UTC(), "state": session.State}, "csrf_token": csrf, "replayed": session.Replayed,
-		"limits": map[string]any{"max_file_bytes": s.Service.MaxFile, "min_chunk_bytes": custody.MinUploadChunk, "max_chunk_bytes": custody.MaxUploadChunk, "max_upload_chunks": 4096}})
+	respond(w, 200, browserSessionAnswer{CSRFToken: csrf, Identity: identity, Replayed: session.Replayed,
+		Limits:  browserUploadLimits{MaxChunkBytes: custody.MaxUploadChunk, MaxFileBytes: s.Service.MaxFile, MaxUploadChunks: 4096, MinChunkBytes: custody.MinUploadChunk},
+		Session: browserSessionState{ExpiresAt: session.ExpiresAt.UTC(), ID: session.ID, State: session.State}})
 }
 
 func (s *Server) createBrowserSession(w http.ResponseWriter, r *http.Request) {

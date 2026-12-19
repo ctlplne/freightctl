@@ -18,11 +18,31 @@ import (
 // server either accepts (a browser session, as with LDAP), rejects, or asks
 // a question such as a one-time code; then the answer is a single-use
 // challenge token and the server's prompt, and nothing is signed in yet.
+// radiusSignInRequest is the RADIUS sign-in body: the user name and the
+// password as a JSON string.
+type radiusSignInRequest struct {
+	Username string          `json:"username"`
+	Password json.RawMessage `json:"password"`
+}
+
+// radiusChallengeRequest answers a question the RADIUS server asked: the
+// challenge token and the response as a JSON string.
+type radiusChallengeRequest struct {
+	Challenge string          `json:"challenge"`
+	Response  json.RawMessage `json:"response"`
+}
+
+// radiusChallengeAnswer is the question the RADIUS server asked back, such
+// as a one-time code: its token, until when it may be answered, and the
+// prompt to show. Fields keep the earlier map's key order.
+type radiusChallengeAnswer struct {
+	Challenge string `json:"challenge"`
+	ExpiresAt string `json:"expires_at"`
+	Prompt    string `json:"prompt"`
+}
+
 func (s *Server) radiusSignIn(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Username string          `json:"username"`
-		Password json.RawMessage `json:"password"`
-	}
+	var body radiusSignInRequest
 	secret, ok := s.radiusRequest(w, r, &body, func() json.RawMessage { return body.Password })
 	if !ok {
 		return
@@ -36,10 +56,7 @@ func (s *Server) radiusSignIn(w http.ResponseWriter, r *http.Request) {
 // radiusChallenge answers a question the RADIUS server asked. The token is
 // consumed whatever happens.
 func (s *Server) radiusChallenge(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Challenge string          `json:"challenge"`
-		Response  json.RawMessage `json:"response"`
-	}
+	var body radiusChallengeRequest
 	secret, ok := s.radiusRequest(w, r, &body, func() json.RawMessage { return body.Response })
 	if !ok {
 		return
@@ -91,7 +108,7 @@ func (s *Server) radiusResult(w http.ResponseWriter, r *http.Request, result *ra
 	}
 	if c := result.Challenge; c != nil {
 		s.log.InfoContext(r.Context(), "radius_challenge", "tenant", s.radius.Tenant(), "partner", s.radius.Partner())
-		respond(w, 200, map[string]any{"challenge": c.Token, "prompt": c.Prompt, "expires_at": c.Expires.UTC().Format(time.RFC3339)})
+		respond(w, 200, radiusChallengeAnswer{Challenge: c.Token, ExpiresAt: c.Expires.UTC().Format(time.RFC3339), Prompt: c.Prompt})
 		return
 	}
 	signIn := result.SignIn

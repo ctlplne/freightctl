@@ -1,0 +1,1013 @@
+{
+  "components": {
+    "parameters": {
+      "csrf": {
+        "description": "The csrf_token the session answer gave",
+        "in": "header",
+        "name": "X-CSRF-Token",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "exchange": {
+        "description": "Artifact exchange UUID",
+        "in": "path",
+        "name": "exchange",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "key": {
+        "description": "A fresh browser operation key",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "read": {
+        "description": "Read authorization UUID",
+        "in": "path",
+        "name": "read",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal, as {\"error\": code}. 400 invalid_browser_session_request, invalid_browser_logout_request, invalid_ldap_sign_in_request, invalid_radius_sign_in_request, invalid_oidc_request, invalid_saml_request, saml_state_invalid or invalid_token_exchange_request; 401 unauthorized or saml_response_rejected; 403 browser_origin_denied, csrf_required or mfa_required, mfa_code_rejected or mfa_locked; 404 not_found, ldap_not_configured, radius_not_configured, oidc_not_configured, saml_not_configured or oidc_token_exchange_not_configured; 503 oidc_token_exchange_busy or share_capacity_busy."
+      }
+    },
+    "schemas": {
+      "BrowserSessionAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "csrf_token": {
+            "type": "string"
+          },
+          "identity": {
+            "additionalProperties": false,
+            "properties": {
+              "actor_id": {
+                "type": "string"
+              },
+              "authority_revision": {
+                "type": "integer"
+              },
+              "partner_id": {
+                "type": "string"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "root_policy_digest": {
+                "type": "string"
+              },
+              "ssh_username": {
+                "type": "string"
+              },
+              "tenant_administration": {
+                "type": "boolean"
+              },
+              "tenant_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "tenant_id",
+              "partner_id",
+              "actor_id",
+              "permissions",
+              "authority_revision",
+              "root_policy_digest",
+              "ssh_username",
+              "tenant_administration"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "limits": {
+            "additionalProperties": false,
+            "properties": {
+              "max_chunk_bytes": {
+                "type": "integer"
+              },
+              "max_file_bytes": {
+                "type": "integer"
+              },
+              "max_upload_chunks": {
+                "type": "integer"
+              },
+              "min_chunk_bytes": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "max_chunk_bytes",
+              "max_file_bytes",
+              "max_upload_chunks",
+              "min_chunk_bytes"
+            ],
+            "type": "object"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "session": {
+            "additionalProperties": false,
+            "properties": {
+              "expires_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "expires_at",
+              "id",
+              "state"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "csrf_token",
+          "identity",
+          "limits",
+          "replayed",
+          "session"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "ExchangeIntegrityCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "exchange_id": {
+            "type": "string"
+          },
+          "file_revision_id": {
+            "type": "string"
+          },
+          "read_authorization_event_id": {
+            "type": "string"
+          },
+          "request_hash": {
+            "type": "string"
+          },
+          "schema_version": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "exchange_id",
+          "request_hash",
+          "read_authorization_event_id",
+          "file_revision_id",
+          "size_bytes",
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "LDAPSignInRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "type": "object"
+      },
+      "RADIUSChallengeAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "challenge": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge",
+          "expires_at",
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "RADIUSChallengeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "challenge": {
+            "type": "string"
+          },
+          "response": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "challenge",
+          "response"
+        ],
+        "type": "object"
+      },
+      "RADIUSSignInRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "type": "object"
+      },
+      "TokenExchangeAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "account_id": {
+            "type": "string"
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "expires_in": {
+            "type": "integer"
+          },
+          "issued_token_type": {
+            "type": "string"
+          },
+          "namespace_root": {
+            "type": "string"
+          },
+          "partner": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "tenant": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token",
+          "account_id",
+          "client_id",
+          "expires_at",
+          "expires_in",
+          "issued_token_type",
+          "namespace_root",
+          "partner",
+          "permissions",
+          "tenant",
+          "token_type"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "browserSession": {
+        "in": "cookie",
+        "name": "__Host-freightctl-session",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. Every way into the browser ends the same way: a short-lived session cookie (__Host-freightctl-session: Secure, HttpOnly, SameSite=Strict) and a CSRF token that each change must echo in X-CSRF-Token. The ways in are an account credential exchanged for a session (with a two-step code when the account uses one), a directory (LDAP), a RADIUS server with optional challenge, OpenID Connect and SAML 2.0 redirects, and, for agents, the RFC 8693 token exchange that returns a freightctl credential. Directory and RADIUS sign-ins are same-origin JSON; passwords are read once into protected memory and never logged. Routes without a provider configured answer 404 <provider>_not_configured.",
+    "title": "freightctl sign-in and browser sessions",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/browser/logout": {
+      "post": {
+        "operationId": "logoutBrowser",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/key"
+          },
+          {
+            "$ref": "#/components/parameters/csrf"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Signed out; the cookie is cleared",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Clears the session cookie",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "summary": "End the browser session (no body); same-origin, with X-CSRF-Token and a fresh Idempotency-Key"
+      }
+    },
+    "/v1/browser/session": {
+      "get": {
+        "operationId": "getBrowserSession",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSessionAnswer"
+                }
+              }
+            },
+            "description": "The session"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "summary": "Read the current browser session, its CSRF token and upload bounds"
+      }
+    },
+    "/v1/ldap/sign-in": {
+      "post": {
+        "operationId": "ldapSignIn",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LDAPSignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSessionAnswer"
+                }
+              }
+            },
+            "description": "The session, its CSRF token and the upload bounds",
+            "headers": {
+              "Set-Cookie": {
+                "description": "The __Host-freightctl-session cookie: Secure, HttpOnly, SameSite=Strict, Path=/",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Sign in with a directory user name and password (same-origin)"
+      }
+    },
+    "/v1/oidc/callback": {
+      "get": {
+        "operationId": "oidcCallback",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The provider's error, when sign-in was refused there",
+            "in": "query",
+            "name": "error",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "To the application, now with the session cookie",
+            "headers": {
+              "Location": {
+                "description": "Where the browser goes next",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "description": "A short-lived, one-use attempt cookie (or, after the callback, the session cookie)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Finish an OpenID Connect sign-in: the provider redirects here with code and state"
+      }
+    },
+    "/v1/oidc/start": {
+      "get": {
+        "operationId": "oidcStart",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "To the identity provider's authorization endpoint, with state, nonce and a PKCE challenge",
+            "headers": {
+              "Location": {
+                "description": "Where the browser goes next",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "description": "A short-lived, one-use attempt cookie (or, after the callback, the session cookie)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Begin an OpenID Connect sign-in: redirect to the configured identity provider"
+      }
+    },
+    "/v1/oidc/token-exchange": {
+      "post": {
+        "description": "Exactly the RFC 8693 parameters below, each once; no Authorization header and no query string.",
+        "operationId": "oidcTokenExchange",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "grant_type": {
+                    "const": "urn:ietf:params:oauth:grant-type:token-exchange",
+                    "type": "string"
+                  },
+                  "requested_token_type": {
+                    "const": "urn:ietf:params:oauth:token-type:access_token",
+                    "type": "string"
+                  },
+                  "subject_token": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "subject_token_type": {
+                    "const": "urn:ietf:params:oauth:token-type:access_token",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "grant_type",
+                  "subject_token",
+                  "subject_token_type"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenExchangeAnswer"
+                }
+              }
+            },
+            "description": "The agent's credential (shown once) and what it may do"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "RFC 8693 token exchange: an agent trades its identity provider token for a freightctl credential"
+      }
+    },
+    "/v1/radius/sign-in": {
+      "post": {
+        "description": "The answer is a session, or a challenge (such as a one-time code) to answer at /v1/radius/sign-in/challenge.",
+        "operationId": "radiusSignIn",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RADIUSSignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BrowserSessionAnswer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RADIUSChallengeAnswer"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A session, or a challenge to answer",
+            "headers": {
+              "Set-Cookie": {
+                "description": "The __Host-freightctl-session cookie: Secure, HttpOnly, SameSite=Strict, Path=/",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Sign in through the configured RADIUS server (same-origin)"
+      }
+    },
+    "/v1/radius/sign-in/challenge": {
+      "post": {
+        "operationId": "radiusChallenge",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RADIUSChallengeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BrowserSessionAnswer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RADIUSChallengeAnswer"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A session, or another challenge",
+            "headers": {
+              "Set-Cookie": {
+                "description": "The __Host-freightctl-session cookie: Secure, HttpOnly, SameSite=Strict, Path=/",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Answer the RADIUS server's challenge (same-origin)"
+      }
+    },
+    "/v1/saml/acs": {
+      "post": {
+        "operationId": "samlACS",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "RelayState": {
+                    "type": "string"
+                  },
+                  "SAMLResponse": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "SAMLResponse"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "303": {
+            "description": "To the application, now with the session cookie",
+            "headers": {
+              "Location": {
+                "description": "Where the browser goes next",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "description": "A short-lived, one-use attempt cookie (or, after the callback, the session cookie)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "SAML assertion consumer: the provider posts the signed response here"
+      }
+    },
+    "/v1/saml/metadata": {
+      "get": {
+        "operationId": "samlMetadata",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/samlmetadata+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "SAML metadata"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "This service provider's SAML 2.0 metadata, for the identity provider"
+      }
+    },
+    "/v1/saml/start": {
+      "get": {
+        "operationId": "samlStart",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "To the identity provider with a signed AuthnRequest",
+            "headers": {
+              "Location": {
+                "description": "Where the browser goes next",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "description": "A short-lived, one-use attempt cookie (or, after the callback, the session cookie)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Begin a SAML 2.0 sign-in: redirect to the configured identity provider"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/browser-session": {
+      "post": {
+        "description": "Same-origin only. Send the credential as a bearer token and a fresh Idempotency-Key; when the account uses two-step sign-in, also X-Freightctl-MFA-Code.",
+        "operationId": "createBrowserSession",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          },
+          {
+            "description": "Six-digit code or one recovery code, when the account uses two-step sign-in",
+            "in": "header",
+            "name": "X-Freightctl-MFA-Code",
+            "required": false,
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSessionAnswer"
+                }
+              }
+            },
+            "description": "The session, its CSRF token and the upload bounds",
+            "headers": {
+              "Set-Cookie": {
+                "description": "The __Host-freightctl-session cookie: Secure, HttpOnly, SameSite=Strict, Path=/",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Exchange the account credential for a short-lived browser session cookie (no body)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/exchanges/{exchange}/integrity-read/{read}/file": {
+      "get": {
+        "operationId": "downloadForIntegrityReport",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/exchange"
+          },
+          {
+            "$ref": "#/components/parameters/read"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file bytes",
+            "headers": {
+              "Set-Cookie": {
+                "description": "A marker cookie scoped to this read's selection route, binding the report to this download",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-SHA256": {
+                "description": "SHA-256 of the whole revision",
+                "schema": {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "summary": "Browser-only: download an exchange's file to verify it, marking this read for the report that follows"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/exchanges/{exchange}/integrity-read/{read}/selection": {
+      "get": {
+        "operationId": "selectIntegrityRead",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/exchange"
+          },
+          {
+            "$ref": "#/components/parameters/read"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeIntegrityCommand"
+                }
+              }
+            },
+            "description": "The exact read to report on"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "summary": "Browser-only: the integrity report command for the read this browser just downloaded"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
+}

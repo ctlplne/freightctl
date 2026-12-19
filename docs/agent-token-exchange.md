@@ -36,6 +36,8 @@ grants forwarding or execution rights.
    `POST /v1/oidc/token-exchange` with an
    `application/x-www-form-urlencoded` body:
 
+The request and response bodies are in [api/sign-in.openapi.json](api/sign-in.openapi.json).
+
    | Field | Value |
    | --- | --- |
    | `grant_type` | `urn:ietf:params:oauth:grant-type:token-exchange` |

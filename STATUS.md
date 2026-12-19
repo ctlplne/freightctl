@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F873](docs/qualification/evidence/F873-sign-in-contracts.json)
+publishes contracts for every sign-in and browser session route.
+
 [F872](docs/qualification/evidence/F872-workspace-contracts.json)
 publishes body contracts for the partner directory, identity, audit export and events.
 

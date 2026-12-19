@@ -79,6 +79,8 @@ never as an answer.
 9. **Session.** The response sets the Strict browser session cookie and
    returns the identity and CSRF token, the same as a credential login.
 
+The request and response bodies are in [api/sign-in.openapi.json](api/sign-in.openapi.json).
+
 ## Connections
 
 RadSec connections are meant to be long-lived. freightctl keeps at most four

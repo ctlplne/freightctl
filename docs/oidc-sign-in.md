@@ -18,6 +18,8 @@ groups were delegated.
    - the `nonce`, which ties the ID token to this attempt;
    - the PKCE verifier, which ties the code exchange to this server.
 
+The request and response bodies are in [api/sign-in.openapi.json](api/sign-in.openapi.json).
+
    The values are sealed with AES-256-GCM into the `__Host-freightctl-oidc`
    cookie. The cookie is Secure, HttpOnly and SameSite=Lax, lives 10 minutes
    and is bound to the tenant, partner and client. Then the browser is sent to

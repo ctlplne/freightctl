@@ -120,6 +120,23 @@ func (s *Server) oidcFailure(w http.ResponseWriter, r *http.Request, err error) 
 	fail(w, code, reason)
 }
 
+// tokenExchangeAnswer is the RFC 8693 token exchange answer: the agent's
+// freightctl credential and what it may do. Fields keep the earlier map's
+// key order, so the bytes are unchanged.
+type tokenExchangeAnswer struct {
+	AccessToken     string   `json:"access_token"`
+	AccountID       string   `json:"account_id"`
+	ClientID        string   `json:"client_id"`
+	ExpiresAt       string   `json:"expires_at"`
+	ExpiresIn       int      `json:"expires_in"`
+	IssuedTokenType string   `json:"issued_token_type"`
+	NamespaceRoot   string   `json:"namespace_root"`
+	Partner         string   `json:"partner"`
+	Permissions     []string `json:"permissions"`
+	Tenant          string   `json:"tenant"`
+	TokenType       string   `json:"token_type"`
+}
+
 // oidcTokenExchange is the agent sign-in: an RFC 8693 token exchange in
 // which the subject token, an access token the customer's identity provider
 // issued to the agent, is the only authority. The answer is an ordinary
@@ -153,11 +170,9 @@ func (s *Server) oidcTokenExchange(w http.ResponseWriter, r *http.Request) {
 	defer signIn.Credential.Close()
 	tenant, partner := s.oidcExchange.Tenant(), s.oidcExchange.Partner()
 	s.log.InfoContext(r.Context(), "oidc_token_exchange", "tenant", tenant, "partner", partner, "account", signIn.AccountID, "client", signIn.ClientID, "permissions", len(signIn.Permissions), "expires_in", signIn.ExpiresIn)
-	respond(w, 200, map[string]any{
-		"access_token": string(signIn.Credential.Bytes), "issued_token_type": oidc.TokenTypeAccess, "token_type": "Bearer", "expires_in": signIn.ExpiresIn,
-		"expires_at": signIn.ExpiresAt.UTC().Format(time.RFC3339), "tenant": tenant, "partner": partner, "account_id": signIn.AccountID,
-		"client_id": signIn.ClientID, "permissions": signIn.Permissions, "namespace_root": signIn.Root,
-	})
+	respond(w, 200, tokenExchangeAnswer{AccessToken: string(signIn.Credential.Bytes), AccountID: signIn.AccountID, ClientID: signIn.ClientID,
+		ExpiresAt: signIn.ExpiresAt.UTC().Format(time.RFC3339), ExpiresIn: signIn.ExpiresIn, IssuedTokenType: oidc.TokenTypeAccess, NamespaceRoot: signIn.Root,
+		Partner: partner, Permissions: signIn.Permissions, Tenant: tenant, TokenType: "Bearer"})
 }
 
 // tokenExchangeForm reads a bounded application/x-www-form-urlencoded body

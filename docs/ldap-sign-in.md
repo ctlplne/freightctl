@@ -16,6 +16,8 @@ same way as with [OIDC sign-in](oidc-sign-in.md).
 `POST /v1/ldap/sign-in` takes the JSON body
 `{"username":"ana","password":"…"}`.
 
+The request and response bodies are in [api/sign-in.openapi.json](api/sign-in.openapi.json).
+
 1. **Same origin only.** The request must carry this site's `Origin`. A page
    on another site cannot log a victim into the attacker's account (login
    CSRF).

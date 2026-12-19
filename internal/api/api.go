@@ -178,8 +178,8 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/exchanges/{exchange}/file", s.downloadExchange)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/exchanges/{exchange}/integrity-report", s.recordExchangeIntegrityReport)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/exchanges/{exchange}/integrity-report", s.inspectExchangeIntegrityReport)
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/exchanges/{exchange}/integrity-read/{read}/file", s.downloadExchangeForIntegrityReport)
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/exchanges/{exchange}/integrity-read/{read}/selection", s.selectExchangeIntegrityRead)
+	m.HandleFunc(signInRoutes[12], s.downloadExchangeForIntegrityReport)
+	m.HandleFunc(signInRoutes[13], s.selectExchangeIntegrityRead)
 	m.HandleFunc(workspaceRoutes[5], s.events)
 	m.HandleFunc(onboardingPlanRoutes[0], s.onboarding)
 	m.HandleFunc(onboardingPlanRoutes[1], s.onboarding)
@@ -320,18 +320,18 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	}
 	m.HandleFunc(workspaceRoutes[0], s.partners)
 	m.HandleFunc(workspaceRoutes[1], s.partners)
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/browser-session", s.createBrowserSession)
-	m.HandleFunc("GET /v1/browser/session", s.currentBrowserSession)
-	m.HandleFunc("POST /v1/browser/logout", s.logoutBrowser)
-	m.HandleFunc("GET "+oidc.StartPath, s.oidcStart)
-	m.HandleFunc("GET "+oidc.CallbackPath, s.oidcCallback)
-	m.HandleFunc("POST "+oidc.ExchangePath, s.oidcTokenExchange)
-	m.HandleFunc("GET "+saml.StartPath, s.samlStart)
-	m.HandleFunc("POST "+saml.ACSPath, s.samlACS)
-	m.HandleFunc("GET "+saml.MetadataPath, s.samlMetadata)
-	m.HandleFunc("POST "+ldap.SignInPath, s.ldapSignIn)
-	m.HandleFunc("POST "+radius.SignInPath, s.radiusSignIn)
-	m.HandleFunc("POST "+radius.ChallengePath, s.radiusChallenge)
+	m.HandleFunc(signInRoutes[0], s.createBrowserSession)
+	m.HandleFunc(signInRoutes[1], s.currentBrowserSession)
+	m.HandleFunc(signInRoutes[2], s.logoutBrowser)
+	m.HandleFunc(signInRoutes[3], s.oidcStart)
+	m.HandleFunc(signInRoutes[4], s.oidcCallback)
+	m.HandleFunc(signInRoutes[5], s.oidcTokenExchange)
+	m.HandleFunc(signInRoutes[6], s.samlStart)
+	m.HandleFunc(signInRoutes[7], s.samlACS)
+	m.HandleFunc(signInRoutes[8], s.samlMetadata)
+	m.HandleFunc(signInRoutes[9], s.ldapSignIn)
+	m.HandleFunc(signInRoutes[10], s.radiusSignIn)
+	m.HandleFunc(signInRoutes[11], s.radiusChallenge)
 	for _, pattern := range append(append([]string{}, checkRoutes...),
 		"POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/projection-preview",
 		"POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/projections",
@@ -707,6 +707,27 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 	// Ranges use the same verified descriptor, with current authority and intake
 	// release checks before each bounded read, including during a long response.
 	serveArtifactRevision(w, r, f, data, `attachment; filename="`+f.ID+`"`)
+}
+
+// signInRoutes are the sign-in, browser session and browser-only read
+// routes the contract test compares against docs/api/sign-in.openapi.json:
+// a credential or a directory, RADIUS, OIDC or SAML sign-in becomes a
+// browser session cookie.
+var signInRoutes = []string{
+	"POST /v1/tenants/{tenant}/partners/{partner}/browser-session",
+	"GET /v1/browser/session",
+	"POST /v1/browser/logout",
+	"GET " + oidc.StartPath,
+	"GET " + oidc.CallbackPath,
+	"POST " + oidc.ExchangePath,
+	"GET " + saml.StartPath,
+	"POST " + saml.ACSPath,
+	"GET " + saml.MetadataPath,
+	"POST " + ldap.SignInPath,
+	"POST " + radius.SignInPath,
+	"POST " + radius.ChallengePath,
+	"GET /v1/tenants/{tenant}/partners/{partner}/exchanges/{exchange}/integrity-read/{read}/file",
+	"GET /v1/tenants/{tenant}/partners/{partner}/exchanges/{exchange}/integrity-read/{read}/selection",
 }
 
 // workspaceRoutes are the partner workspace routes the contract test

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F873",
+  "observed_at": "2026-12-19",
+  "base_candidate": "bb35f9b",
+  "qualification_claim": false,
+  "scope": "R003: body contracts for sign-in and browser sessions: credential-to-session, session read, logout, LDAP, RADIUS with challenge, OpenID Connect start, callback and RFC 8693 token exchange, SAML start, assertion consumer and metadata, and the two browser-only integrity reads (14 operations).",
+  "first_failures": [
+    "These 14 routes had no contract. The shared session answer, the RADIUS challenge answer and the token exchange answer were untyped maps, and the LDAP and RADIUS bodies were anonymous structs, so no schema could be derived from them."
+  ],
+  "contract": "signInRoutes (built from the oidc, saml, ldap and radius path constants) feeds the mux and the contract test for docs/api/sign-in.openapi.json. The session, RADIUS challenge and token exchange answers are now the named types browserSessionAnswer, radiusChallengeAnswer and tokenExchangeAnswer. Their fields follow the maps' alphabetical key order, and TestBrowserAnswersEncodeAsBefore proves through the server's own respond that each writes exactly the bytes the map wrote. The LDAP and RADIUS bodies are named request types. The contract also states the session cookie (__Host-freightctl-session: Secure, HttpOnly, SameSite=Strict) as a cookie security scheme, the CSRF echo, the 302 and 303 redirects with their attempt cookies, the form-encoded RFC 8693 and SAML bodies, the SAML metadata media type, and every sign-in refusal.",
+  "focused_green": {
+    "environment": "Development Mac; Go contract and unit tests; the hash-pinned stock openapi-spec-validator; real PostgreSQL and HTTPS; stock FreeRADIUS (Homebrew radiusd with rlm_totp) over RadSec. No inference.",
+    "contracts": "TestSignInContractMatchesTypesAndRoutes, TestBrowserAnswersEncodeAsBefore and TestRouteIndexMatchesServedRoutes pass. The stock validator reports 48 of 48 contracts valid with 723 operations. 7 operations remain null: the workspace page and its assets, health, readiness, metrics, WebDAV and MCP.",
+    "affected": "Full API integration suite (compiled integration binary, 264 s wall clock), including browser session, two-step sign-in and integrity-read journeys. TestRADIUSSignInStockFreeRADIUSRadSecWithTOTPChallenge against stock FreeRADIUS exercises the challenge answer and the session answer end to end; API unit tests. The LDAP, SAML and Keycloak token-exchange peer tests need images or slapd that are not here, and their tagged CI steps run them; the byte-identity test covers their answers.",
+    "red": "Swapping the session answer's replayed and session fields makes TestBrowserAnswersEncodeAsBefore fail (the browser session answer changed). Restored.",
+    "log": {
+      "sha256": "d660912b83c80393c97b59d0bdce419b264b23c26e3ba16c9e22d548ea16cf13",
+      "bytes": 3208
+    }
+  },
+  "limits": "Structure only; the redirects' query parameters follow the OpenID Connect and SAML specifications, which the contract cites rather than restates."
+}

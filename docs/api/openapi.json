@@ -141,7 +141,9 @@
         "tags": [
           "browser-session"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "sign-in.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/browser/logout"
       }
     },
@@ -161,7 +163,9 @@
         "tags": [
           "browser-session"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "sign-in.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/browser/session"
       }
     },
@@ -178,7 +182,9 @@
         "tags": [
           "ldap-sign-in"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "sign-in.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/ldap/sign-in"
       }
     },
@@ -195,7 +201,9 @@
         "tags": [
           "oidc-sign-in"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "sign-in.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/oidc/callback"
       }
     },
@@ -212,7 +220,9 @@
         "tags": [
           "oidc-sign-in"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "sign-in.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/oidc/start"
       }
     },
@@ -229,7 +239,9 @@
         "tags": [
           "oidc-sign-in"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "sign-in.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/oidc/token-exchange"
       }
     },
@@ -246,7 +258,9 @@
         "tags": [
           "radius-sign-in"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "sign-in.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/radius/sign-in"
       }
     },
@@ -263,7 +277,9 @@
         "tags": [
           "radius-sign-in"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "sign-in.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/radius/sign-in/challenge"
       }
     },
@@ -280,7 +296,9 @@
         "tags": [
           "saml-sign-in"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "sign-in.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/saml/acs"
       }
     },
@@ -297,7 +315,9 @@
         "tags": [
           "saml-sign-in"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "sign-in.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/saml/metadata"
       }
     },
@@ -314,7 +334,9 @@
         "tags": [
           "saml-sign-in"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "sign-in.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/saml/start"
       }
     },
@@ -4124,7 +4146,9 @@
         "tags": [
           "browser-session"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "sign-in.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/browser-session"
       }
     },
@@ -5855,7 +5879,9 @@
         "tags": [
           "exchanges"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "sign-in.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/exchanges/{exchange}/integrity-read/{read}/file"
       }
     },
@@ -5912,7 +5938,9 @@
         "tags": [
           "exchanges"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "sign-in.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/exchanges/{exchange}/integrity-read/{read}/selection"
       }
     },
@@ -17180,5 +17208,5 @@
     }
   ],
   "x-freightctl-route-count": 367,
-  "x-freightctl-schema-routes": 346
+  "x-freightctl-schema-routes": 360
 }
