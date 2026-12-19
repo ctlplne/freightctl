@@ -37,6 +37,7 @@ var digestTitles = map[string]string{
 	"partner_certificate_expiry":  "Partner certificates expiring",
 	"guest_registration_requests": "Sign-up requests waiting for you",
 	"accounts_stopping":           "Accounts stopping unless used",
+	"stop_notices_failed":         "Stop notices that did not arrive",
 }
 
 // chosenSections keeps only the sections a digest names, in the list's

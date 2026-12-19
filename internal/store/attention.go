@@ -227,6 +227,26 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 		 ORDER BY stops,actor_id LIMIT $3`, now, int64(horizon/time.Second)); err != nil {
 		return nil, err
 	}
+	// Accounts whose stop notice could not be delivered (migration 168)
+	// and that still stop on that date inside the horizon: the warning
+	// never reached the person, so a manager should tell them another way
+	// (a notice is never mailed twice for one stop date). A notice whose
+	// account was used since (its stop date moved) or can no longer sign in
+	// is not listed. The detail is the closed failure code.
+	// Visible to account managers. Listed last, so earlier sections keep
+	// their positions.
+	if err = read("stop_notices_failed", manager,
+		`SELECT n.actor_id::text,c.account_label,n.stops_at,coalesce(n.last_error,'relay_unanswered')
+		 FROM account_stop_notices n
+		 JOIN credentials c ON (c.tenant_id,c.partner_id,c.actor_id)=(n.tenant_id,n.partner_id,n.actor_id)
+		 JOIN account_inactivity_policies x ON (x.tenant_id,x.partner_id)=(n.tenant_id,n.partner_id) AND x.inactive_days IS NOT NULL
+		 LEFT JOIN account_activity y ON (y.tenant_id,y.partner_id,y.actor_id)=(n.tenant_id,n.partner_id,n.actor_id)
+		 WHERE n.state='failed' AND n.stops_at>$1::timestamptz AND n.stops_at<=$1::timestamptz+$2::bigint*interval '1 second'
+		  AND n.stops_at=`+stopDate+`
+		  AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>$1::timestamptz)
+		 ORDER BY n.stops_at,n.actor_id LIMIT $3`, now, int64(horizon/time.Second)); err != nil {
+		return nil, err
+	}
 	if err = t.Reauthorize(ctx); err != nil {
 		return nil, err
 	}

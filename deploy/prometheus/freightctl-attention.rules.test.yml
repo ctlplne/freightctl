@@ -87,6 +87,14 @@
         {
           "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"accounts_stopping\"}",
           "values": "0x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"stop_notices_failed\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"stop_notices_failed\"}",
+          "values": "0x180"
         }
       ],
       "alert_rule_test": [
@@ -168,6 +176,11 @@
         {
           "eval_time": "180m",
           "alertname": "FreightctlAccountsStoppingSoon",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlStopNoticesUndelivered",
           "exp_alerts": []
         }
       ]
@@ -342,6 +355,22 @@
         },
         {
           "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"report_windows_missed\",state=\"missed\"}",
+          "values": "0x9 1x170"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"stop_notices_failed\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"stop_notices_failed\"}",
+          "values": "0x9 2x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"stop_notices_failed\",state=\"relay_refused\"}",
+          "values": "0x9 1x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"stop_notices_failed\",state=\"relay_unanswered\"}",
           "values": "0x9 1x170"
         }
       ],
@@ -680,6 +709,28 @@
           "eval_time": "179m",
           "alertname": "FreightctlAttentionSectionHidden",
           "exp_alerts": []
+        },
+        {
+          "eval_time": "69m",
+          "alertname": "FreightctlStopNoticesUndelivered",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "71m",
+          "alertname": "FreightctlStopNoticesUndelivered",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "freightctl-attention",
+                "instance": "files-1:8443",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "2 stop notice(s) did not reach their account",
+                "description": "The unused-accounts rule will still stop these accounts on the listed date, but the mailed warning was refused or never answered. Open Needs attention, section Stop notices that did not arrive, then tell each person another way; a notice is not resent for the same date, so fix the notice address for next time."
+              }
+            }
+          ]
         }
       ]
     },
@@ -726,6 +777,10 @@
         {
           "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"accounts_stopping\"}",
           "values": "0x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"stop_notices_failed\"}",
+          "values": "1x180"
         }
       ],
       "alert_rule_test": [
@@ -769,6 +824,10 @@
         {
           "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"held_files\",state=\"held\"}",
           "values": "0x9 2x3 0x167"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"stop_notices_failed\",state=\"relay_refused\"}",
+          "values": "0x9 1x30 0x140"
         }
       ],
       "alert_rule_test": [
@@ -815,6 +874,21 @@
         {
           "eval_time": "180m",
           "alertname": "FreightctlFilesHeld",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "30m",
+          "alertname": "FreightctlStopNoticesUndelivered",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "90m",
+          "alertname": "FreightctlStopNoticesUndelivered",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlStopNoticesUndelivered",
           "exp_alerts": []
         }
       ]

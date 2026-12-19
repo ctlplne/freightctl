@@ -98,7 +98,7 @@ only those sections. Names are the Attention section kinds
 (`credential_expiry`, `report_schedule_overdue`, `report_windows_missed`,
 `delivery_attention`, `held_files`, `collection_missing`, `arrival_missing`,
 `partner_certificate_expiry`, `guest_registration_requests`,
-`accounts_stopping`), each once. They are kept in the list's order, and the
+`accounts_stopping`, `stop_notices_failed`), each once. They are kept in the list's order, and the
 database refuses any other choice. A digest's sections are part of its
 definition and never change; stop it and make another to choose again.
 

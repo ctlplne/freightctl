@@ -43,6 +43,7 @@ test checks that every one exists.
 | The canary fails | the whole path is broken even if readiness is green | Read its `failed_stage` and `refusal`; see [transfer canary](transfer-canary.md). |
 | Attention lists `guest_registration_requests` | people asked for guest access and are waiting | Approve or decline them under **Guests** ([guest sign-up](guest-sign-up.md)). |
 | Attention lists `accounts_stopping` | the unused-accounts rule stops these accounts soon, or already did | Ask whether each is still needed: reactivate those that are and revoke the rest under **Accounts** ([unused accounts](account-inactivity.md)). |
+| Attention lists `stop_notices_failed` (alert `FreightctlStopNoticesUndelivered`) | the mailed warning before an account stops was refused (`relay_refused`) or never answered (`relay_unanswered`), so the person does not know | Tell them another way: a notice is never resent for the same stop date. Fix their notice address under **Accounts** for the next one, and check the relay with your operator if every notice fails ([unused accounts](account-inactivity.md#see-what-became-of-each-notice)). |
 
 ## Backups and restore
 

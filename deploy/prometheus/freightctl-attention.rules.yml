@@ -154,6 +154,16 @@
           }
         },
         {
+          "alert": "FreightctlStopNoticesUndelivered",
+          "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"stop_notices_failed\"}) > 0",
+          "for": "1h",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "{{ $value }} stop notice(s) did not reach their account",
+            "description": "The unused-accounts rule will still stop these accounts on the listed date, but the mailed warning was refused or never answered. Open Needs attention, section Stop notices that did not arrive, then tell each person another way; a notice is not resent for the same date, so fix the notice address for next time."
+          }
+        },
+        {
           "alert": "FreightctlAccountsStoppingSoon",
           "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"accounts_stopping\",state=\"stops_unless_used\"}) > 0",
           "for": "1h",

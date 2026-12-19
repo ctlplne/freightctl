@@ -175,7 +175,7 @@ func TestAccountInactivityStopsUnusedAccountsUntilReactivated(t *testing.T) {
 	stopping := func(s Scope, horizon time.Duration) AttentionSection {
 		t.Helper()
 		a, err := f.db.Attention(ctx, s, horizon)
-		if err != nil || len(a.Sections) != 10 || a.Sections[9].Kind != "accounts_stopping" {
+		if err != nil || len(a.Sections) != 11 || a.Sections[9].Kind != "accounts_stopping" {
 			t.Fatal("attention", a, err)
 		}
 		return a.Sections[9]

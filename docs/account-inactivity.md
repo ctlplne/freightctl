@@ -197,7 +197,13 @@ freightctl account-stop-notices --tenant "$tenant" --partner "$partner" --token-
 ```
 
 In the browser it is the **Recent stop notices** table under **Mail stop
-notices**, ten at a time, with **Show older notices**. Over HTTPS it is
+notices**, ten at a time, with **Show older notices**. A notice that was
+not delivered also puts its account in **Attention**, section **Stop
+notices that did not arrive**, and in mailed attention digests, until the
+account is used (which moves its stop date) or it stops. A notice is never
+mailed twice for the same stop date, so fixing the address only helps the
+next one: tell the person another way. The Prometheus alert
+`FreightctlStopNoticesUndelivered` fires after an hour of that. Over HTTPS it is
 `GET …/account-stop-notices?limit=25&after=…`, whose `next` names the last
 notice on the page when older ones follow.
 

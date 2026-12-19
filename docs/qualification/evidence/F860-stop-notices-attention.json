@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F860",
+  "observed_at": "2026-12-19",
+  "base_candidate": "b59174e",
+  "qualification_claim": false,
+  "scope": "R009 after F857: a stop notice that was not delivered puts its account in Attention, mailed digests, metrics and an alert.",
+  "first_failures": [
+    "After F857 a manager could see a failed notice only by opening the notice list. Attention, digests and alerts stayed silent while a person whose warning bounced was about to lose access."
+  ],
+  "contract": "Attention gains its eleventh section, stop_notices_failed, listed last and visible to account managers. It lists accounts whose stop notice failed and that still stop on that date inside the horizon (the stored stop date equals the rule's current one, the same expression the notices use) and can still sign in. Each item gives the account ID, label, stop date and the closed code relay_refused or relay_unanswered. Using the account moves its stop date and takes it off; a notice is never resent for one stop date, so the docs say to tell the person another way. Migration 169 lets an attention digest name the section; the digest's title is Stop notices that did not arrive. The metrics carry it as freightctl_attention_items{kind=\"stop_notices_failed\",state=relay_refused|relay_unanswered}. The Prometheus rule FreightctlStopNoticesUndelivered (warning) fires after an hour.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL at schema 169 (fresh per-test databases); sandboxed Brave 159; promtool from the pinned prom/prometheus image (sha256:e0498764\u2026), run with no network and a read-only root. No inference.",
+    "store": "TestAccountStopNoticesQueueOncePerStopAndSupersedeWhenUsed now also queues, claims and fails (550, relay_refused) a notice for Erin. A manager's eleventh section lists Erin with her label, the code and her notice's stop date. An ordinary account's section is hidden and empty. After Erin uses her account, the section is empty.",
+    "rules": "promtool check rules finds 17 rules, and promtool test rules passes. The new rule is quiet when every section is empty, quiet at 69 minutes and firing at 71 with the summary 2 stop notice(s) did not reach their account, and quiet when trouble clears before its hour. The API rule-file test admits the new kind and states.",
+    "browser": "scripts/attention-browser.mjs (in-memory rendering through the real Api validator, sandboxed Brave) renders the new section with Night clerk and relay_refused. The digest walk and the notice walks pass. 395 web tests, including the eleventh kind; typecheck; check-built.",
+    "affected": "Full store (169 s), API (239 s) and CLI (243 s) integration suites at schema 169; workflow Attention tests (now eleven sections); notify, store, API, CLI and architecture unit tests.",
+    "red": "With the rule matching a misspelled kind, promtool test rules fails at 1h11m. Without the stop-date match, the store test fails because Erin stays listed after using her account. Both restored.",
+    "log": {
+      "sha256": "f22d9670f96f664ae1a65ef02a066b6d0650b0547b3f060600ccb80ef48248b2",
+      "bytes": 2223
+    }
+  },
+  "limits": "The stock Prometheus, Grafana and Alertmanager journey (observability workflow) runs in CI, not locally; only promtool ran here. One host."
+}

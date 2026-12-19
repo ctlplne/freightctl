@@ -185,6 +185,41 @@ func TestAccountStopNoticesQueueOncePerStopAndSupersedeWhenUsed(t *testing.T) {
 		}
 	}
 
+	// A notice the relay refused puts its account in Attention, for
+	// account managers only, until the account's stop date changes.
+	erin, _ := account("e", "read", "list")
+	address(erin, "erin@partner.example")
+	used(stamp(erin, `clock_timestamp()-interval '25 days'`))
+	if n, err := f.db.TickAccountStopNotices(ctx, f.scope); err != nil || n != 1 {
+		t.Fatal("tick for Erin", n, err)
+	}
+	if j, err = f.db.ClaimAccountStopNotice(ctx, f.scope, time.Minute); err != nil || j.AccountID != erin || j.Superseded {
+		t.Fatalf("claim for Erin: %+v %v", j, err)
+	}
+	refused, rejected := "relay_refused", 550
+	if err = f.db.FinishAccountStopNotice(ctx, f.scope, j, AccountStopNoticeOutcome{State: "failed", Status: &rejected, Error: &refused}); err != nil {
+		t.Fatal(err)
+	}
+	section := func(scope Scope) AttentionSection {
+		t.Helper()
+		a, err := f.db.Attention(ctx, scope, 7*24*time.Hour)
+		if err != nil || len(a.Sections) != 11 || a.Sections[10].Kind != "stop_notices_failed" {
+			t.Fatal("attention sections", err)
+		}
+		return a.Sections[10]
+	}
+	if got := section(f.scope); !got.Visible || len(got.Items) != 1 || got.Items[0].ResourceID != erin || got.Items[0].Label != "Account e" ||
+		got.Items[0].Detail != "relay_refused" || !got.Items[0].At.Equal(j.StopsAt) {
+		t.Fatalf("failed notice in Attention: %+v", got)
+	}
+	if got := section(carolScope); got.Visible || len(got.Items) != 0 {
+		t.Fatalf("an ordinary account saw failed notices: %+v", got)
+	}
+	used(stamp(erin, `clock_timestamp()`))
+	if got := section(f.scope); len(got.Items) != 0 {
+		t.Fatalf("a failed notice stayed after its account was used: %+v", got)
+	}
+
 	// The database itself refuses a notice outside the window, even with
 	// its exact event, made by a manager.
 	mgr, err := f.db.Begin(ctx, f.scope)
