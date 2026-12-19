@@ -104,8 +104,11 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 	}
 	// Deliveries that need a person: ambiguous (the receiver may or may not
 	// have the file), blocked, or waiting to retry. Same authority as status.
+	// The detail ends with the delivery's closed reason code, such as
+	// receiver_host_key_changed, so the list says why, not only that.
 	if err = read("delivery_attention", t.Root == "/" && t.Has("read") && t.Has("deliver"),
-		`SELECT delivery_id::text,'',next_at,state||' after '||attempts||' attempt(s)'
+		`SELECT delivery_id::text,'',next_at,state||' after '||attempts||' attempt(s)'||
+		  coalesce(': '||CASE WHEN observation->>'code'~'^[a-z0-9_]{1,80}$' THEN observation->>'code' END,'')
 		 FROM delivery_intents WHERE actor_id=$1 AND state IN ('ambiguous','blocked','retry')
 		 ORDER BY CASE state WHEN 'ambiguous' THEN 0 WHEN 'blocked' THEN 1 ELSE 2 END,next_at,delivery_id LIMIT $2`, t.Actor); err != nil {
 		return nil, err

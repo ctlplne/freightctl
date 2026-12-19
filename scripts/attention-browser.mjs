@@ -32,7 +32,8 @@ const bundled = await build({
         const body = { observed_at: "2026-12-03T10:00:00.123456Z", horizon_seconds: horizon,
           sections: kinds.map((kind) => ({ kind, visible: kind !== "held_files", items: [], truncated: false })) };
         body.sections[0].items = [{ resource_id: id(5), label: "<b>Expiring partner</b>", at: "2026-12-03T12:00:00Z", detail: "expires_soon" }];
-        body.sections[3].items = [{ resource_id: id(6), at: "2026-12-03T09:00:00Z", detail: "ambiguous after 3 attempt(s)" }];
+        body.sections[3].items = [{ resource_id: id(6), at: "2026-12-03T09:00:00Z", detail: "ambiguous after 3 attempt(s)" },
+          { resource_id: id(14), at: "2026-12-03T09:20:00Z", detail: "retry after 2 attempt(s): receiver_host_key_changed" }];
         body.sections[3].truncated = true;
         body.sections[5].items = [{ resource_id: id(8), at: "2026-12-03T09:30:00Z", detail: "missed_deadline after 0 attempt(s)" }];
         body.sections[6].items = [{ resource_id: id(9), label: "Daily settlement", at: "2026-12-03T09:45:00Z", detail: "missing after 4 probe(s)" }];
@@ -75,6 +76,8 @@ try {
   await list.getByRole("region", { name: "Report schedules with no worker" }).getByText("Nothing needs attention here.").waitFor();
   const deliveries = list.getByRole("region", { name: "Deliveries needing a decision" });
   await deliveries.getByText("ambiguous after 3 attempt(s)").waitFor();
+  // A waiting delivery says why, by its closed reason code.
+  await deliveries.getByText("retry after 2 attempt(s): receiver_host_key_changed", { exact: true }).waitFor();
   await deliveries.getByText("More items exist than shown", { exact: false }).waitFor();
   const missing = list.getByRole("region", { name: "Expected files not collected" });
   await missing.getByText("missed_deadline after 0 attempt(s)").waitFor();

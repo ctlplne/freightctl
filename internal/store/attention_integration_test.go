@@ -5,6 +5,7 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -105,6 +106,13 @@ func TestAttentionListsExpiringCredentialsOverdueAndMissedReportsByPermission(t 
 			case "ambiguous", "succeeded", "retry", "blocked":
 				got.LeaseUntil, got.LeaseOwner = nil, ""
 			}
+			// The reason each delivery waits; the blocked one gives none.
+			switch next {
+			case "retry":
+				got.Observation = json.RawMessage(`{"code":"receiver_host_key_changed","presented_host_key":"ssh-ed25519 SHA256:` + strings.Repeat("A", 43) + `"}`)
+			case "ambiguous":
+				got.Observation = json.RawMessage(`{"code":"publication_outcome_uncertain"}`)
+			}
 			if err = tx.SaveDelivery(f.ctx, got, previous); err != nil {
 				t.Fatal(next, err)
 			}
@@ -146,9 +154,9 @@ func TestAttentionListsExpiringCredentialsOverdueAndMissedReportsByPermission(t 
 	// retry; a succeeded delivery needs nothing.
 	blocked := sections["delivery_attention"]
 	if !blocked.Visible || len(blocked.Items) != 3 ||
-		blocked.Items[0].ResourceID != ambiguous.ID || blocked.Items[0].Detail != "ambiguous after 1 attempt(s)" ||
+		blocked.Items[0].ResourceID != ambiguous.ID || blocked.Items[0].Detail != "ambiguous after 1 attempt(s): publication_outcome_uncertain" ||
 		blocked.Items[1].ResourceID != delivery.ID || blocked.Items[1].Detail != "blocked after 0 attempt(s)" ||
-		blocked.Items[2].ResourceID != retrying.ID || blocked.Items[2].Detail != "retry after 1 attempt(s)" {
+		blocked.Items[2].ResourceID != retrying.ID || blocked.Items[2].Detail != "retry after 1 attempt(s): receiver_host_key_changed" {
 		t.Fatalf("delivery attention: %+v", blocked)
 	}
 	if held := sections["held_files"]; !held.Visible || len(held.Items) != 0 {

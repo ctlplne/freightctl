@@ -175,7 +175,7 @@
     },
     {
       "path": "web/src/attention-types.ts",
-      "sha256": "72a827232b02261a844329b5ad03f91df0b673e56d363351275c816b93888f89"
+      "sha256": "f8c31b3130b3803930a9768e273752bd4245eaedac5c308e4975acaeef08eacf"
     },
     {
       "path": "web/src/attention.tsx",
@@ -606,8 +606,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "706dcbff3b0ab7342e387412f1acb4ced86078752c916af9d98f3fb7ca0809cd",
-      "size": 1362782
+      "sha256": "9ca6f5329bc51f998463d98440c58a234815ed3a7bf7cbd380450c9b130115d7",
+      "size": 1362804
     },
     {
       "name": "app.js.LEGAL.txt",

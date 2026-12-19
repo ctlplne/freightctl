@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F888](docs/qualification/evidence/F888-attention-delivery-reasons.json)
+says in Attention why each delivery waits.
+
 [F887](docs/qualification/evidence/F887-presented-host-key.json)
 names the host key a partner's SFTP server showed when it is not the pinned one.
 

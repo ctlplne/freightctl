@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F888",
+  "observed_at": "2026-12-19",
+  "base_candidate": "d6a6e4b",
+  "qualification_claim": false,
+  "scope": "Journey 6 diagnosis in the browser: Attention's delivery section says why each delivery waits, by its closed reason code.",
+  "first_failures": [
+    "Attention listed a waiting delivery only as 'retry after N attempt(s)' (or ambiguous, blocked), so a browser operator could not tell a changed host key from an outage or a full disk without the CLI (owed by F887)."
+  ],
+  "contract": "delivery_attention details end with ': <code>' when the delivery's observation carries a closed code (^[a-z0-9_]{1,80}$), for example 'retry after 2 attempt(s): receiver_host_key_changed'; without one the detail is unchanged. The browser accepts exactly that shape and refuses any other suffix. Digests and metrics, which carry counts only, are unchanged.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; Playwright headless Chromium for the Attention view. No inference.",
+    "journey": "TestAttentionListsExpiringCredentialsOverdueAndMissedReportsByPermission: an ambiguous delivery reads 'ambiguous after 1 attempt(s): publication_outcome_uncertain', a retrying one 'retry after 1 attempt(s): receiver_host_key_changed', and a blocked one with no code 'blocked after 0 attempt(s)'. scripts/attention-browser.mjs renders 'retry after 2 attempt(s): receiver_host_key_changed' in the Attention tab through the real Api decoder; the web unit test refuses markup and empty suffixes.",
+    "affected": "Store integration suite (203 s); the HTTPS Attention, digest and metrics tests; web typecheck, bundle and unit tests.",
+    "red": "Without the suffix the store test reads the bare detail; with the old browser pattern the decoder refuses the coded detail. Restored.",
+    "log": {
+      "sha256": "e5eb162c13bef27c8422c34751a628f126d8c4e638da6d3defec7c59b7cf7126",
+      "bytes": 1491444
+    }
+  },
+  "limits": "The code is the delivery's own observation; the presented host key and other fields stay in the delivery's status, not in Attention. Codes are shown as codes, explained by the operations and receiver-certificates tables."
+}

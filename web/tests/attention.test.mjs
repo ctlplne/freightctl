@@ -61,7 +61,11 @@ function transport(identity = {}) {
 test("attention reads the exact horizon and keeps hidden sections distinct from empty ones", async () => {
   const t = transport(), body = response();
   body.sections[0].items = [{ resource_id: id(5), label: "Expiring partner", at: "2026-12-03T12:00:00Z", detail: "expires_soon" }];
-  body.sections[3].items = [{ resource_id: id(6), at: "2026-12-03T09:00:00.5Z", detail: "ambiguous after 3 attempt(s)" }];
+  body.sections[3].items = [
+    { resource_id: id(6), at: "2026-12-03T09:00:00.5Z", detail: "ambiguous after 3 attempt(s)" },
+    // The delivery's closed reason code (internal/store attention.go).
+    { resource_id: id(11), at: "2026-12-03T09:10:00Z", detail: "retry after 2 attempt(s): receiver_host_key_changed" },
+  ];
   body.sections[2].items = [{ resource_id: id(7), at: "2026-12-03T09:00:00Z", detail: "missed 2 window(s)" }];
   body.sections[5].items = [{ resource_id: id(8), at: "2026-12-03T08:00:00Z", detail: "missed_deadline after 0 attempt(s)" }];
   // Every state word the database emits must pass, including the longest.
@@ -87,6 +91,7 @@ test("attention reads the exact horizon and keeps hidden sections distinct from 
   assert.equal(t.calls[0].options.method, "GET");
   assert.equal(got.sections[0].items[0].label, "Expiring partner");
   assert.equal(got.sections[3].items[0].detail, "ambiguous after 3 attempt(s)");
+  assert.equal(got.sections[3].items[1].detail, "retry after 2 attempt(s): receiver_host_key_changed");
   assert.equal(got.sections[4].visible, false);
   assert.equal(got.sections[7].kind, "partner_certificate_expiry");
   assert.equal(got.sections[7].items[0].label, "127.0.0.1:2990");
@@ -124,6 +129,8 @@ test("attention rejects responses that could hide work or smuggle data", async (
     (b) => (b.sections[0].items = [{ resource_id: id(5), at: "yesterday", detail: "expired" }]),
     (b) => (b.sections[0].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "<script>" }]),
     (b) => (b.sections[6].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "late after 3 tries(s)" }]),
+    (b) => (b.sections[3].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "retry after 2 attempt(s): Host Key <b>" }]),
+    (b) => (b.sections[3].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "retry after 2 attempt(s): " }]),
     (b) => (b.sections[0].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "expired", payload: "secret" }]),
     (b) => (b.sections[0].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "expired", label: "x".repeat(129) }]),
     (b) => (b.sections[0].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "expired", label: "a\u0007b" }]),
