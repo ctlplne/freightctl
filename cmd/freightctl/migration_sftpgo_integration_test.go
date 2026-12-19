@@ -240,9 +240,23 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 
 	// 1. Copy: every regular file lands at the same relative path with its
 	// exact bytes; the link is listed as refused, not followed.
-	cli("migration-copy-sftp", "--wave", wave, "--target", "/migrated/acme", "--out", path("manifest-1.json"))
+	copied := cli("migration-copy-sftp", "--progress", "--wave", wave, "--target", "/migrated/acme", "--out", path("manifest-1.json"))
 	var m migration.Manifest
 	readJSON("manifest-1.json", &m)
+	// With --progress, standard error ends with every source entry done
+	// and the bytes the manifest records.
+	var done, total int
+	var bytesCopied int64
+	for _, line := range strings.Split(string(copied), "\n") {
+		if strings.HasPrefix(line, "migration-copy-sftp: ") {
+			if n, err := fmt.Sscanf(line, "migration-copy-sftp: %d of %d entries, %d bytes copied", &done, &total, &bytesCopied); err != nil || n != 3 {
+				t.Fatalf("progress line %q", line)
+			}
+		}
+	}
+	if total == 0 || done != total || bytesCopied != m.Bytes {
+		t.Fatalf("the last progress line said %d of %d entries and %d bytes; the manifest copied %d bytes:\n%s", done, total, bytesCopied, m.Bytes, copied)
+	}
 	outcomes := map[string]string{}
 	for _, it := range m.Items {
 		outcomes[it.Path] = it.Outcome

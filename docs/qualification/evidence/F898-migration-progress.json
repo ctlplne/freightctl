@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F898",
+  "observed_at": "2026-12-19",
+  "base_candidate": "72d8c86",
+  "qualification_claim": false,
+  "scope": "GOAL §16 progress reporting for a long operation: a migration copy wave reports how far it has got.",
+  "first_failures": [
+    "migration-copy-sftp printed nothing until a wave finished, however long it ran."
+  ],
+  "contract": "migration.CopyOptions.Progress hears, before each source entry and once at the end, how many of all entries are done and how many bytes this run copied; migration-copy-sftp --progress prints 'migration-copy-sftp: <done> of <total> entries, <bytes> bytes copied' on standard error at most every two seconds and always at the end; standard output's JSON summary is unchanged.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; pinned stock SFTPGo. No inference.",
+    "journey": "TestMigrationCopiesAndComparesAStockSFTPGoEstate copies SFTPGo's estate with --progress: the last progress line reads 8 of 8 entries and exactly the bytes the manifest records (2400067).",
+    "affected": "migration and CLI unit tests; CLI integration suite (305 s).",
+    "red": "Without the closing report the last line says 1 of 8 entries and 0 bytes. Restored.",
+    "log": {
+      "sha256": "1348d28de6107c5a4439fdc61353656d1f9e8b68ce94d5e86eb6275916dc5c4a",
+      "bytes": 13145
+    }
+  },
+  "limits": "Only the SFTP migration copy reports progress; estate file export and restore report their result when done."
+}

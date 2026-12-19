@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F898](docs/qualification/evidence/F898-migration-progress.json)
+reports a migration copy wave's progress.
+
 [F897](docs/qualification/evidence/F897-clock-offset.json)
 measures and alerts on each server's clock offset from PostgreSQL.
 

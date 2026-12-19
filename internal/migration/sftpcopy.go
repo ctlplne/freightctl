@@ -40,6 +40,10 @@ type CopyOptions struct {
 	Target   string // virtual folder the source root maps to
 	MaxFiles int
 	MaxBytes int64
+	// Progress, when set, hears before each source entry, and once at the
+	// end, how many of all entries are done and how many bytes this run
+	// has copied, for an operator watching a long wave.
+	Progress func(done, total int, bytes int64)
 }
 
 // Item is one source entry and what the copy did with it.
@@ -252,7 +256,10 @@ func Copy(ctx context.Context, svc *custody.Service, scope store.Scope, src SFTP
 			return nil, err
 		}
 	}
-	for _, e := range entries {
+	for i, e := range entries {
+		if o.Progress != nil && i > 0 {
+			o.Progress(i, len(entries), m.Bytes)
+		}
 		target, terr := vpath.Resolve(o.Target, "/"+e.rel)
 		item := Item{Path: e.rel, Size: e.size, Modified: e.modified, Target: target}
 		switch {
@@ -318,6 +325,9 @@ func Copy(ctx context.Context, svc *custody.Service, scope store.Scope, src SFTP
 			m.Refused++
 		}
 		m.Items = append(m.Items, item)
+	}
+	if o.Progress != nil {
+		o.Progress(len(entries), len(entries), m.Bytes)
 	}
 	m.Finished = time.Now().UTC()
 	return m, nil

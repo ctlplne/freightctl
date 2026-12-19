@@ -151,7 +151,11 @@ by the wave, its path, size and time, and a path that already holds a file
 counts as copied only when that file has exactly the source's bytes.
 Anything else is `refused_target_occupied` and is never overwritten. So
 running the same wave again copies nothing twice, and a later wave (a new
-wave UUID) copies only what is new.
+wave UUID) copies only what is new. With `--progress`, a long wave reports on
+standard error, at most every two seconds and once when it is done, how many
+source entries are done and how many bytes this run copied, such as
+`migration-copy-sftp: 120 of 2400 entries, 3145728 bytes copied`; the JSON
+summary on standard output is unchanged.
 
 The manifest (owner-only, never replaced) lists every entry with its
 outcome: `copied`, `already_copied` or a `refused_…`/`deferred_…` reason.

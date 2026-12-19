@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
@@ -131,7 +132,9 @@ func runMigrationCopy(args []string, stdout, stderr io.Writer) error {
 	var wave, target *string
 	var maxFiles *int
 	var maxBytes *int64
+	var progress *bool
 	run, sourceFile, out, err := openMigrationRun(f, args, func() {
+		progress = f.Bool("progress", false, "report on standard error, at most every two seconds and when done, how many source entries are done and how many bytes are copied")
 		wave = f.String("wave", "", "wave UUID; run again with the same wave to resume")
 		target = f.String("target", "", "virtual folder the source root maps to")
 		maxFiles = f.Int("max-files", 10000, "most source entries in this wave, 1 to 100000")
@@ -145,7 +148,18 @@ func runMigrationCopy(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	m, err := migration.Copy(run.ctx, run.service, run.scope, src, migration.CopyOptions{Wave: *wave, Target: *target, MaxFiles: *maxFiles, MaxBytes: *maxBytes})
+	options := migration.CopyOptions{Wave: *wave, Target: *target, MaxFiles: *maxFiles, MaxBytes: *maxBytes}
+	if *progress {
+		var last time.Time
+		options.Progress = func(done, total int, bytes int64) {
+			if done < total && time.Since(last) < 2*time.Second {
+				return
+			}
+			last = time.Now()
+			fmt.Fprintf(stderr, "migration-copy-sftp: %d of %d entries, %d bytes copied\n", done, total, bytes)
+		}
+	}
+	m, err := migration.Copy(run.ctx, run.service, run.scope, src, options)
 	if m == nil {
 		return err
 	}
