@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F903",
+  "observed_at": "2026-12-19",
+  "base_candidate": "7b05e18",
+  "qualification_claim": false,
+  "scope": "GOAL §17 network partitions: a delivery worker cut off from PostgreSQL mid-transfer.",
+  "first_failures": [
+    "No test showed what a delivery worker does when a partition cuts it off from PostgreSQL while it streams to a reachable receiver; only the PostgreSQL primary-to-standby partition was rehearsed."
+  ],
+  "contract": "A worker that loses PostgreSQL mid-transfer stops writing at its next per-chunk lease check (fail closed), exits with the database error and no receipt, and never publishes (the publication intent must be recorded first). Its transfer slot frees with its sessions; the job waits for its lease to pass on the database clock, then any worker that reaches the database claims the next fence and finishes. The partial stage is kept as it stopped.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL behind a test-owned TCP relay; stock OpenSSH sshd and internal-sftp; real delivery-work processes. No inference.",
+    "journey": "TestWorkerCutOffFromPostgreSQLStopsWritingAndNeverPublishes cuts the relay at 64 KiB of a 4 MiB stage: the worker stopped 3 ms later with 65536 bytes staged (none written after the cut), reporting 'conn closed'; after the lease passed, a second worker with a direct connection published the exact 4194304 bytes under fence 2 with 2 attempts; the receiver holds one published copy and the first partial stage unchanged.",
+    "red": "With the per-chunk check disabled, the cut-off worker wrote the remaining 4128768 bytes of the stage after the cut (it still could not publish). Restored.",
+    "suites": "Test-only slice: no product code changed.",
+    "log": {
+      "sha256": "554ab8ce1b5f5b3702f7252a19cb7b587e11d3d5d0b5c150b35ffadd4f9e73c7",
+      "bytes": 897
+    }
+  },
+  "limits": "One machine and a loopback relay, not a partition between real hosts. The worker's message is the database driver's ('conn closed'), not yet an operator explanation."
+}

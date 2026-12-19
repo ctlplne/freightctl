@@ -171,7 +171,9 @@ sh scripts/go.sh test -tags 'integration failoverpeer' -count=1 -race -v -run Te
 
 - This is a single-machine rehearsal on one Docker host. It does not prove
   multi-host availability, network partitions between real hosts or a
-  cluster manager's behaviour.
+  cluster manager's behaviour. A delivery worker cut off from PostgreSQL
+  mid-transfer is shown separately (it stops writing and never publishes;
+  see [outbound SFTP](protocols/outbound-sftp.md)), also on one machine.
 - Custody storage redundancy is declared, not proven. Both "hosts" share one
   disk.
 - No automatic promotion, quorum commit (`ANY n`) or more than one standby

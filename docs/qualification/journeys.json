@@ -458,7 +458,8 @@
         "docs/qualification/evidence/F785-upgrade-queued-work.json",
         "docs/qualification/evidence/F786-restored-schedule-no-duplicate.json",
         "docs/qualification/evidence/F823-reserved-reconciliation.json",
-        "docs/qualification/evidence/F824-reserved-drive-reconciliation.json"
+        "docs/qualification/evidence/F824-reserved-drive-reconciliation.json",
+        "docs/qualification/evidence/F903-worker-database-partition.json"
       ],
       "failures": [],
       "limits": [
@@ -475,7 +476,8 @@
         "F038 adds explicit typed read-only SFTP ready-manifest collection to ordinary workflows, with local-only or ordered forwarding. Whole-batch custody and minimal shared file holds protect all readers while source/job history stays actor-private. Real CSV checks and separate sibling releases precede routing; each file/step retains independent consent. Nine new real PostgreSQL/race cases pass within94 workflow cases;72 frontend contracts and192 native steps in69.667s on380 unchanged inputs retain511 verified operation outputs,4 unique browser summaries/configurations and15 selected accessibility states. Retained schema30/60 forced-RLS tables preserve counts/authority/grants; no job implicitly created; original stopped PostgreSQL state restored. Calendar admission, late/missing arrivals, broader batch/routing/connectors, business outcome, production/platform/scale/adoption and fullJ03 remain open. Encryption shapes have contract coverage, not new encrypted-peer collection runtime qualification. Models/scanner off; F026 aggregate owner-deferred.",
         "F785 upgrades with queued and active work, one step from the F779 release (schema 147) to this tree (149), on real PostgreSQL with a stock OpenSSH receiver. Every row is preserved and old tokens keep working. A queued delivery is sent once. A killed old worker's intent is recovered under fence 2 after its lease. An uncertain old publication becomes ambiguous and is reconciled read-only. A draft is approved after the upgrade. Nothing is resent. The pre-upgrade backup, restored for the old release, blocks rather than duplicating. Owed: other work types, mixed-version and multi-host rolling upgrades, online backup consistency, large estates and native Linux CI.",
         "F786: restoring a backup taken before a scheduled occurrence ran (stock pg_dump, cp -Rp, pg_restore into a clean database) lets the schedule resume without sending the file again. Owed: other protocols, a receiver that removed the earlier copy, runs created by hand after the backup, and native Linux CI.",
-        "F823 and F824 (D190) extend F786's restore rule from scheduled SFTP runs to direct WebDAV, S3, Azure Blob, Cloud Storage, OneDrive/SharePoint and SMB deliveries: a restored record recognizes its own earlier publication at its reserved name (exact bytes, plus its own metadata for the object stores) and records it as reconciled instead of blocking, going ambiguous or sending again. Still owed: FTPS direct and message protocols keep their contracted handling; a receiver that removed the earlier copy; native Linux CI."
+        "F823 and F824 (D190) extend F786's restore rule from scheduled SFTP runs to direct WebDAV, S3, Azure Blob, Cloud Storage, OneDrive/SharePoint and SMB deliveries: a restored record recognizes its own earlier publication at its reserved name (exact bytes, plus its own metadata for the object stores) and records it as reconciled instead of blocking, going ambiguous or sending again. Still owed: FTPS direct and message protocols keep their contracted handling; a receiver that removed the earlier copy; native Linux CI.",
+        "F903: a worker-to-database partition is shown on one machine with a loopback relay; partitions between real hosts remain owed."
       ]
     },
     {
