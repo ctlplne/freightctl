@@ -27,6 +27,8 @@ Changed requirements, revoked connections/workflows/recipient keys, stale permis
 
 Routes use the existing `/v1/tenants/{tenant}/partners/{partner}` prefix, TLS, scoped authorization and ordinary browser CSRF checks. Read/preview requires root onboarding/account management, connection management, read and an existing workflow role. Proposing additionally requires `workflow_manage`; approval/revocation requires `workflow_approve`; activation/suspension and production queueing require `workflow_execute` and `deliver`. No new or default grant is added. Only the author can inspect these release/dispatch records; ordinary event feeds and signed audit snapshots redact their private payloads.
 
+Request and response bodies for these routes are in [api/onboarding-flow.openapi.json](api/onboarding-flow.openapi.json).
+
 | Action | API suffix | CLI |
 | --- | --- | --- |
 | Preview complete evidence | `POST /onboarding-releases/preview` | `partner-onboarding-release-preview` |

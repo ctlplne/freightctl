@@ -42,7 +42,7 @@ The author can withdraw a pending or approved review. Withdrawal preserves the h
 
 ## Interfaces and bounds
 
-The authenticated API uses the existing tenant/partner prefix:
+The authenticated API uses the existing tenant/partner prefix, with request and response bodies in [api/onboarding-flow.openapi.json](api/onboarding-flow.openapi.json):
 
 - `GET|POST /onboarding-approval-policy`
 - `POST /onboarding-approval-reviews/preview`

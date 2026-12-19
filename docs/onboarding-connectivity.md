@@ -23,6 +23,8 @@ The page labels a successful observation as read-only connectivity and keeps the
 
 All operations use the same scoped service. Cookie mutations require normal same-origin CSRF proof; all mutations use `Idempotency-Key`. Unknown/duplicate fields and invented endpoints, key paths, approvals or results are refused.
 
+Request and response bodies for these routes are in [api/onboarding-plans.openapi.json](api/onboarding-plans.openapi.json).
+
 | Job | REST | CLI |
 | --- | --- | --- |
 | Save an exact probe intent | `POST /v1/tenants/{tenant}/partners/{partner}/onboarding-probes` | `partner-onboarding-probe-start --request-file REF --idempotency-key KEY` |

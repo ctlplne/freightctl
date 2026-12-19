@@ -188,27 +188,21 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc(onboardingPlanRoutes[4], s.onboardingProbe)
 	m.HandleFunc(onboardingPlanRoutes[7], s.onboardingExchangeReview)
 
-	for _, action := range []string{"approve", "cancel", "work"} {
-		m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-observations/{observation}/"+action, s.onboardingObservationAction(action))
-	}
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-observations/preview", s.onboardingObservationAction("preview"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-observations", s.onboardingObservationAction("propose"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/onboarding-observations/{observation}", s.onboardingObservationAction("status"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/onboarding-plans/{plan}/observations", s.onboardingObservationAction("list"))
-	for _, action := range []string{"approve", "cancel", "execute"} {
-		m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-handoffs/{handoff}/"+action, s.onboardingHandoffAction(action))
-	}
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-handoffs/preview", s.onboardingHandoffAction("preview"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-handoffs", s.onboardingHandoffAction("propose"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/onboarding-handoffs/{handoff}", s.onboardingHandoffAction("status"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/onboarding-plans/{plan}/handoffs", s.onboardingHandoffAction("list"))
-	for _, action := range []string{"approve", "activate", "suspend", "revoke"} {
-		m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-releases/{release}/"+action, s.onboardingReleaseAction(action))
-	}
-
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/connections/provisioning/commands", s.connectionProvisionCommand)
 	for _, choice := range []string{"sources", "recipients", "assignments"} {
 		m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/connections/provisioning/"+choice, s.connectionProvisionChoices(choice))
+	}
+	for _, c := range onboardingFlowRoutes {
+		switch c.kind {
+		case "observation":
+			m.HandleFunc(c.pattern, s.onboardingObservationAction(c.action))
+		case "handoff":
+			m.HandleFunc(c.pattern, s.onboardingHandoffAction(c.action))
+		case "release":
+			m.HandleFunc(c.pattern, s.onboardingReleaseAction(c.action))
+		default:
+			m.HandleFunc(c.pattern, s.onboardingApproval(c.action))
+		}
 	}
 	for _, c := range scheduleRoutes {
 		if c.kind == "arrival" {
@@ -238,23 +232,6 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	for _, action := range []string{"approve", "reject", "withdraw"} {
 		m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/{review}/"+action, s.outboundApproval(action))
 	}
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/onboarding-approval-policy", s.onboardingApproval("policy"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-approval-policy", s.onboardingApproval("policy-change"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-approval-reviews/preview", s.onboardingApproval("preview"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-approval-reviews", s.onboardingApproval("propose"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/onboarding-approval-reviews", s.onboardingApproval("list"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/onboarding-approval-reviews/{review}", s.onboardingApproval("status"))
-	for _, action := range []string{"approve", "reject", "withdraw"} {
-		m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-approval-reviews/{review}/"+action, s.onboardingApproval(action))
-	}
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-releases/preview", s.onboardingReleaseAction("preview"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-releases", s.onboardingReleaseAction("propose"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/onboarding-releases/{release}", s.onboardingReleaseAction("status"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/onboarding-plans/{plan}/releases", s.onboardingReleaseAction("list"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-releases/{release}/production-preview", s.onboardingReleaseAction("production-preview"))
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onboarding-production", s.onboardingReleaseAction("production-start"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/onboarding-production/{production}", s.onboardingReleaseAction("production-status"))
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/onboarding-releases/{release}/runs", s.onboardingReleaseAction("production-list"))
 	m.HandleFunc(onboardingPlanRoutes[8], s.onboardingTestPreview)
 	m.HandleFunc(onboardingPlanRoutes[9], s.onboardingTests)
 	m.HandleFunc(onboardingPlanRoutes[10], s.onboardingTests)

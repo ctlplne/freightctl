@@ -1,0 +1,43 @@
+package api
+
+// onboardingFlowRoutes pairs each onboarding observation, hand-off, release,
+// production and approval route with its handler and action. The mux
+// registers exactly these, and the contract test compares the patterns
+// against docs/api/onboarding-flow.openapi.json.
+var onboardingFlowRoutes = []struct{ pattern, kind, action string }{
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-observations/preview", "observation", "preview"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-observations", "observation", "propose"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-observations/{observation}", "observation", "status"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-plans/{plan}/observations", "observation", "list"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-handoffs/preview", "handoff", "preview"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-handoffs", "handoff", "propose"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-handoffs/{handoff}", "handoff", "status"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-plans/{plan}/handoffs", "handoff", "list"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-approval-policy", "approval", "policy"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-approval-policy", "approval", "policy-change"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-approval-reviews/preview", "approval", "preview"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-approval-reviews", "approval", "propose"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-approval-reviews", "approval", "list"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-approval-reviews/{review}", "approval", "status"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-releases/preview", "release", "preview"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-releases", "release", "propose"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-releases/{release}", "release", "status"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-plans/{plan}/releases", "release", "list"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-releases/{release}/production-preview", "release", "production-preview"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-production", "release", "production-start"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-production/{production}", "release", "production-status"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-releases/{release}/runs", "release", "production-list"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-observations/{observation}/approve", "observation", "approve"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-observations/{observation}/cancel", "observation", "cancel"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-observations/{observation}/work", "observation", "work"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-handoffs/{handoff}/approve", "handoff", "approve"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-handoffs/{handoff}/cancel", "handoff", "cancel"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-handoffs/{handoff}/execute", "handoff", "execute"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-releases/{release}/approve", "release", "approve"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-releases/{release}/activate", "release", "activate"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-releases/{release}/suspend", "release", "suspend"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-releases/{release}/revoke", "release", "revoke"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-approval-reviews/{review}/approve", "approval", "approve"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-approval-reviews/{review}/reject", "approval", "reject"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-approval-reviews/{review}/withdraw", "approval", "withdraw"},
+}

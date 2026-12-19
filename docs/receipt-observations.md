@@ -33,6 +33,8 @@ Historical successful observations remain evidence after later file removal or o
 
 All routes use the ordinary authenticated tenant/partner prefix, TLS and browser CSRF controls. Root onboarding/account management, connection management, read and an existing workflow role gate inspection. Proposal/cancellation additionally requires `workflow_manage`, approval requires `workflow_approve`, and observation requires `workflow_execute`. No new or default permission is granted. This is same-actor private review; cross-person delegation remains separate work.
 
+Request and response bodies for these routes are in [api/onboarding-flow.openapi.json](api/onboarding-flow.openapi.json).
+
 | Action | API suffix | CLI command |
 | --- | --- | --- |
 | Preview exact observation | `POST /onboarding-observations/preview` | `partner-onboarding-observation-preview` |

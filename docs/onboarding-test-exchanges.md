@@ -20,6 +20,8 @@ Plan changes or revoked connections make historical test bindings stale. Unfinis
 
 All routes use the existing tenant/partner prefix, TLS, scoped authorization and browser CSRF protection. Preview/read require root-scoped onboarding management, connections management, read and an existing workflow role. Saving additionally requires `workflow_execute` and `deliver`. Test records and retry receipts are private to the author; ordinary event feeds and audit snapshots redact their private payloads.
 
+Request and response bodies for these routes are in [api/onboarding-plans.openapi.json](api/onboarding-plans.openapi.json).
+
 | Action | API suffix | CLI command |
 | --- | --- | --- |
 | Preview without contact | `POST /onboarding-tests/preview` | `partner-onboarding-test-preview` |

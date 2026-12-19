@@ -31,6 +31,8 @@ Suspended or revoked old bindings can remain inspectable. The target must be a c
 
 All routes use the ordinary tenant/partner prefix, TLS, scoped authentication and browser CSRF controls. Preview/read use the existing onboarding-management, connection-management, read and workflow permissions. Proposing/cancelling requires `workflow_manage`; approval requires `workflow_approve`; metadata execution requires `workflow_execute` and `deliver`. No new or default grant is added. Records and retry receipts remain author-private; ordinary event feeds and signed audit projections redact their private payloads.
 
+Request and response bodies for these routes are in [api/onboarding-flow.openapi.json](api/onboarding-flow.openapi.json).
+
 | Action | API suffix | CLI command |
 | --- | --- | --- |
 | Preview exact before/after | `POST /onboarding-handoffs/preview` | `partner-onboarding-handoff-preview` |

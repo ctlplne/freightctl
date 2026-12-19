@@ -12,7 +12,7 @@ F028 passes two real PostgreSQL/race cases and a selected native browser/API/CLI
 4. Inspect the source, connection/workflow versions and hashes, delivery ID, stored receipt hash, transferred-object digest/length and snapshot hash. A recipient-encrypted delivery has a different transferred-object digest from its plaintext source; the review checks the stored link between both.
 5. Assess the contact obligations, notes and receipt contract. Use [Production releases](onboarding-production-releases.md) to approve and activate exact pre-contact test evidence for its supported production route. This read-only comparison grants no execution rights. Queued-work credential lifecycle remains open. A matching recorded receipt does not activate the partner.
 
-The API uses `POST /v1/tenants/{tenant}/partners/{partner}/onboarding-exchange-review`. POST carries a bounded selection; it changes no domain state and needs no idempotency key. TLS and ordinary bearer/browser-session authorization still apply. Browser requests retain the normal CSRF checks.
+The API uses `POST /v1/tenants/{tenant}/partners/{partner}/onboarding-exchange-review`. Its bodies are in [api/onboarding-plans.openapi.json](api/onboarding-plans.openapi.json). POST carries a bounded selection; it changes no domain state and needs no idempotency key. TLS and ordinary bearer/browser-session authorization still apply. Browser requests retain the normal CSRF checks.
 
 The same selection is accepted by `freightctl partner-onboarding-exchange-review --dsn-file .private/pg-runtime.dsn --token-file .private/operator.token --tenant TENANT_UUID --partner PARTNER_UUID --request-file .private/exchange-review.json`.
 

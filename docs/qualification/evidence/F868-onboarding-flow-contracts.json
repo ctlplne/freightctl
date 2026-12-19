@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F868",
+  "observed_at": "2026-12-19",
+  "base_candidate": "206590b",
+  "qualification_claim": false,
+  "scope": "R003: body contracts for onboarding observations, hand-offs, releases, production runs and the approval policy and reviews (35 routes).",
+  "first_failures": [
+    "The 35 routes had no contract, and their registrations were single lines plus four action loops in api.go."
+  ],
+  "contract": "onboardingFlowRoutes (internal/api/onboarding_routes.go) pairs each route with its handler (observation, handoff, release or approval) and action. The mux registers exactly that table, and the contract test compares it with docs/api/onboarding-flow.openapi.json, which gives each body as the Go type the store and workflow services use (30 generated schemas). The onboarding docs link each route table to its contract.",
+  "focused_green": {
+    "environment": "Development Mac; Go contract tests; the hash-pinned stock openapi-spec-validator; real PostgreSQL and HTTPS. No inference.",
+    "contracts": "TestOnboardingFlowContractMatchesTypesAndRoutes and TestRouteIndexMatchesServedRoutes pass without regeneration. The index changed only in the new contract links and the documented count (260 to 295). The stock validator reports 42 of 42 contracts valid with 658 operations. 72 operations remain null.",
+    "affected": "Full API integration suite (compiled integration binary, 253 s wall clock), including TestEveryRouteRefusesStrangersOverHTTPS and the onboarding journeys; API unit tests.",
+    "red": "Renaming OnboardingReleaseProposal's selection JSON field makes the contract test fail (OnboardingReleaseProposal drifted from its Go type). Restored.",
+    "log": {
+      "sha256": "2f52ff71d55ea8cfce840c05cd7a14b95c20e177a402b5f9ac131664a3f73762",
+      "bytes": 2722
+    }
+  },
+  "limits": "Structure only; behavior is proven by the onboarding journeys and browser walks."
+}

@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F868](docs/qualification/evidence/F868-onboarding-flow-contracts.json)
+publishes body contracts for onboarding releases, hand-offs and approvals.
+
 [F867](docs/qualification/evidence/F867-onboarding-plan-contracts.json)
 publishes body contracts for onboarding plans, probes and tests.
 
