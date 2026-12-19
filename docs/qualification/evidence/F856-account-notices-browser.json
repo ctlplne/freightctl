@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F856",
+  "observed_at": "2026-12-19",
+  "base_candidate": "c873334",
+  "qualification_claim": false,
+  "scope": "R009 after F855: setting the notice address and turning mailed stop notices on or off from the browser and over HTTPS.",
+  "first_failures": [
+    "After F855 only the CLI turned stop notices on, and only the CLI and HTTPS set a notice address; the browser did neither, so a manager working in the browser could not use either."
+  ],
+  "contract": "GET and POST /v1/tenants/{tenant}/partners/{partner}/account-notice-settings read and set the partner's notice settings as an account manager. The POST body is the CLI's request: lead_days 1 to 30 and the attention-digest mail block with an empty to, or both null to turn notices off, plus the revision it replaces. A repeat is answered replayed, a stale revision 409, a relay with a fixed recipient 400 invalid_account_notice and anyone else 403. In the browser, an account sets its own address under Sign-in security (Where your stop notice goes). An account manager sets any account's after Review on Accounts, and turns notices on or off under Accounts, Unused accounts, Mail stop notices: days ahead (3, 7, 14 or 30) and the relay. The CA and password are named as files on the server with their SHA-256 pins, sent in lower case, and the password fields only appear with a relay user. Responses are decoded exactly: unknown or missing fields are a server error, never shown.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL (fresh per-test databases); the real HTTPS API serving the embedded UI; sandboxed Brave 159 (Chromium) driven by Playwright; Node 26. No inference.",
+    "https": "TestAccountNoticeAddressOverHTTPS now also reads the settings (revision 0, off) and refuses an ordinary account's read and change (403). It refuses a relay with a fixed recipient (400 invalid_account_notice), turns notices on for 7 days (revision 1, the relay's from address kept), answers the repeat replayed, and turns them off (revision 2).",
+    "browser": "TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule now also, after saving 60 days, sets Worker's notice address from its review. It then turns stop notices on for 14 days with a relay whose CA pin is typed in upper case, off, and on again for 7 days with the relay the form kept. After turning the rule off, the manager sets their own address from Sign-in security. A second axe check covers the address editor and the filled relay form. PostgreSQL must then hold both addresses, each by the manager with its AccountNoticeAddressChanged event. It must also hold settings revision 3: 7 days, the relay's pin in lower case, no recipient and no user, changed by the manager, with history 14, off, 7, all by the browser.",
+    "web": "394 web tests, including the exact decoding of notice addresses and settings and the request builder (pins lower-cased, password fields dropped without a user, to always empty, off as nulls); typecheck; the rebuilt bundle verified by check-built.",
+    "affected": "Full API integration suite (260 s). The browser walks that open Accounts or Sign-in security: bulk revoke, account groups, account import, account templates, partner branding, partner configuration, SFTP login names, inactivity, and MFA (mfabrowser). The notice-settings contract and route index were regenerated, and the contract test passes.",
+    "red": "Without lower-casing the CA pin, the request-builder web test fails. With the settings revision pinned to 0, the walk fails at notices, because turning them off is refused as stale. Both were restored; the rebuilt bundle is byte-identical to the green one.",
+    "log": {
+      "sha256": "753a9fc036bd955f306dab1c82322ade248255e26ea08c8bdbc99f36e3cb20b2",
+      "bytes": 2833
+    }
+  },
+  "limits": "Proven in one Chromium-family browser on macOS. The worker still runs from the CLI, and no view yet shows each notice's outcome (sent, failed or superseded); managers see stop dates on Accounts and in Attention. One relay per partner; per-group rules are owed."
+}

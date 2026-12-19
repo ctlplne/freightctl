@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { NoticeSettingsPanel } from "./account-notices";
 import { Api } from "./api";
 import { ApiError } from "./types";
 import {
@@ -102,6 +103,7 @@ export function InactivityRulePanel({ api, refresh, onChanged, onNotice }: { api
           )}
         </form>
       )}
+      <NoticeSettingsPanel api={api} onNotice={onNotice} />
     </section>
   );
 }

@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F856](docs/qualification/evidence/F856-account-notices-browser.json)
+lets a manager turn stop notices on, and an account set where its notice goes, from the browser.
+
 [F855](docs/qualification/evidence/F855-account-stop-notices.json)
 mails an account before the unused-accounts rule stops it.
 

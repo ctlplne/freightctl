@@ -128,8 +128,11 @@ freightctl account-notice-set --tenant "$tenant" --partner "$partner" --token-fi
 freightctl account-notice-status --tenant "$tenant" --partner "$partner" --token-file manager.token --account-id "$id"
 ```
 
-Over HTTPS: `GET` and `POST …/accounts/{account}/notice-address`, the
-second with `{"address": "…", "expected_revision": 0}`
+In the browser, an account sets its own under **Sign-in security**
+("Where your stop notice goes"), and an account manager sets any
+account's under **Accounts** after **Review**. Over HTTPS: `GET` and
+`POST …/accounts/{account}/notice-address`, the second with
+`{"address": "…", "expected_revision": 0}`
 ([api/account-notices.openapi.json](api/account-notices.openapi.json)).
 Migration 167 keeps the address in its own table under forced row
 security. Its event, `AccountNoticeAddressChanged`, carries only the
@@ -157,7 +160,12 @@ freightctl account-notice-worker --tenant "$tenant" --partner "$partner" --token
 ```
 
 `{"lead_days": null, "mail": null, "expected_revision": N}` turns them
-off. The worker runs with an account manager's credential. Each pass
+off. In the browser the same switch is **Accounts** → **Unused accounts**
+→ **Mail stop notices**: pick the days, fill in the relay your operator
+gives you and choose **Turn stop notices on** (the CA and password are
+named as files on the server with their SHA-256, never pasted in). Over
+HTTPS it is `GET` and `POST …/account-notice-settings` with the same
+JSON. The worker runs with an account manager's credential. Each pass
 queues one notice for every account that has a notice address and that
 the rule stops inside the window, never two for the same stop date, then
 mails each due notice once. Think of a library writing "your card lapses
@@ -186,7 +194,7 @@ and its exact event. Events carry the address's SHA-256, never the address.
 | `permission_denied` | 403 | only account managers read or change the rule, reactivate, or reach another account's notice address |
 | `not_found` | 404 | no such account in this partner |
 | `invalid_account_notice` | 400 | a malformed notice address or account ID, clearing an address never set, or notice settings with days outside 1 to 30 or a relay with a fixed recipient |
-| `revision_conflict` | 409 | the rule or the notice address changed since you read it; read it again |
+| `revision_conflict` | 409 | the rule, the notice address or the notice settings changed since you read them; read them again |
 | `operation_state_conflict` | 409 | the account is revoked |
 
 ## How the database enforces it
@@ -228,7 +236,7 @@ expired and guest checks, by token and by SSH key alike.
   tokens. `TestAccountInactivityCLISetsReadsAndReactivates` drives the CLI.
 - `TestAccountNoticeAddressBelongsToTheAccountAndItsManagers`,
   `TestAccountNoticeAddressOverHTTPS` and `TestAccountNoticeCLISetsAndReads`
-  cover the notice address. `TestAccountStopNoticesQueueOncePerStopAndSupersedeWhenUsed`
+  cover the notice address, and the last two the notice settings. `TestAccountStopNoticesQueueOncePerStopAndSupersedeWhenUsed`
   covers queueing, claiming, superseding and the database's refusals.
   `TestAccountStopNoticesByMailThroughAStockRelay` (build tag
   `securemailpeer`) mails a notice through stock nginx and a Python
@@ -236,12 +244,15 @@ expired and guest checks, by token and by SSH key alike.
 - `TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule`
   (sandboxed Chromium-family browser) shows a rule that stopped two
   accounts, reactivates one, previews 7 days (one stop) and refuses 6,
-  saves 60 days and turns the rule off. The database must then hold the
-  reactivation and both rule revisions, made by the signed-in manager.
+  saves 60 days, sets Worker's notice address from its review, turns stop
+  notices on for 14 days, off, and on for 7 days, turns the rule off and
+  sets the manager's own address from Sign-in security (2 axe checks).
+  The database must then hold the reactivation, both rule revisions, both
+  addresses with their events and the three settings revisions with the
+  relay's pin in lower case and no recipient, all made by the signed-in
+  manager.
 
 Not yet done:
 
-- setting the notice address and turning notices on from the browser or
-  over HTTPS (the CLI does both; the address also over HTTPS);
 - separate rules for groups or templates, and exemptions beyond managers;
 - runs on native Linux and Windows, owed by CI.

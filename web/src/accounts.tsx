@@ -3,6 +3,7 @@ import { Api } from "./api";
 import { newAccountCredential, operationKey } from "./crypto";
 import { BulkRevoke } from "./account-bulk";
 import { InactivityRulePanel } from "./account-inactivity";
+import { NoticeAddressEditor } from "./account-notices";
 import { asReactivation, lastUsedWords, stopWords } from "./account-inactivity-types";
 import {
   ApiError,
@@ -403,6 +404,7 @@ export function Accounts({
           </p>
         )}
       </form>
+      {target && <NoticeAddressEditor key={target.id} api={api} accountId={target.id} own={false} label={target.label || target.id} />}
       <dialog
         ref={dialog}
         aria-labelledby="account-review-title"

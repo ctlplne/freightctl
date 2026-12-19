@@ -74,6 +74,7 @@ import { CheckRecovery } from "./check-recovery";
 import { WorkspaceReference } from "./workspace-reference";
 import { UploadTicket } from "./upload-ticket";
 import { MigrationWaves } from "./migration-waves";
+import { NoticeAddressEditor } from "./account-notices";
 import { digestBytes, digestFile, operationKey } from "./crypto";
 import {
   ApiError,
@@ -1386,6 +1387,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                 }}
               />
             )}
+            {tab === "security" && <NoticeAddressEditor api={api} accountId={session.identity.actor_id} own />}
             {tab === "shares" && sharesAllowed(session) && (
               <ShareLinks
                 key={sendContext + ":" + (initialShare?.id ?? "")}

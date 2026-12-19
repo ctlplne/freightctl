@@ -29,7 +29,7 @@
             }
           }
         },
-        "description": "Named refusal. 400 invalid_account_notice (a malformed account ID or address, or clearing an address that was never set); 401 unauthorized; 403 forbidden (another account's address, unless an account manager); 404 not_found (no such account); 409 revision conflict."
+        "description": "Named refusal. 400 invalid_account_notice (a malformed account ID or address, clearing an address that was never set, or settings with days outside 1 to 30, a relay with a fixed recipient, or turning off what was never on); 401 unauthorized; 403 forbidden (another account's address unless an account manager, or settings without one); 404 not_found (no such account); 409 revision conflict."
       }
     },
     "schemas": {
@@ -100,6 +100,236 @@
         ],
         "type": "object"
       },
+      "AccountNoticeSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "lead_days": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "mail": {
+            "additionalProperties": false,
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "ca_reference": {
+                "type": "string"
+              },
+              "ca_sha256": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "password_reference": {
+                "type": "string"
+              },
+              "password_sha256": {
+                "type": "string"
+              },
+              "server_name": {
+                "type": "string"
+              },
+              "starttls": {
+                "type": "boolean"
+              },
+              "to": {
+                "type": "string"
+              },
+              "user": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "address",
+              "server_name",
+              "ca_reference",
+              "ca_sha256",
+              "starttls",
+              "user",
+              "password_reference",
+              "password_sha256",
+              "from",
+              "to"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "mail_sha256": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lead_days",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "AccountNoticeSettingsCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "type": "integer"
+          },
+          "lead_days": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "mail": {
+            "additionalProperties": false,
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "ca_reference": {
+                "type": "string"
+              },
+              "ca_sha256": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "password_reference": {
+                "type": "string"
+              },
+              "password_sha256": {
+                "type": "string"
+              },
+              "server_name": {
+                "type": "string"
+              },
+              "starttls": {
+                "type": "boolean"
+              },
+              "to": {
+                "type": "string"
+              },
+              "user": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "address",
+              "server_name",
+              "ca_reference",
+              "ca_sha256",
+              "starttls",
+              "user",
+              "password_reference",
+              "password_sha256",
+              "from",
+              "to"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "required": [
+          "lead_days",
+          "mail",
+          "expected_revision"
+        ],
+        "type": "object"
+      },
+      "AccountNoticeSettingsResult": {
+        "additionalProperties": false,
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "settings": {
+            "additionalProperties": false,
+            "properties": {
+              "lead_days": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "mail": {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "ca_reference": {
+                    "type": "string"
+                  },
+                  "ca_sha256": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": "string"
+                  },
+                  "password_reference": {
+                    "type": "string"
+                  },
+                  "password_sha256": {
+                    "type": "string"
+                  },
+                  "server_name": {
+                    "type": "string"
+                  },
+                  "starttls": {
+                    "type": "boolean"
+                  },
+                  "to": {
+                    "type": "string"
+                  },
+                  "user": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "address",
+                  "server_name",
+                  "ca_reference",
+                  "ca_sha256",
+                  "starttls",
+                  "user",
+                  "password_reference",
+                  "password_sha256",
+                  "from",
+                  "to"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "mail_sha256": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lead_days",
+              "revision"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "settings",
+          "replayed"
+        ],
+        "type": "object"
+      },
       "Error": {
         "properties": {
           "error": {
@@ -121,12 +351,88 @@
     }
   },
   "info": {
-    "description": "Structural interface. An account may carry one mail address where its stop notice goes: the warning that the partner's unused-accounts rule will stop it. An account manager reads and sets any account's address, and an account its own; another account gets 403. A change names the revision it replaces (0 for an account that never had one); repeating the change that made the current revision answers it again with replayed true, and a stale revision is refused with 409. An empty address clears it and keeps the revision. The event journal records only the address's SHA-256.",
+    "description": "Structural interface. An account may carry one mail address where its stop notice goes: the warning that the partner's unused-accounts rule will stop it. An account manager reads and sets any account's address, and an account its own; another account gets 403. A change names the revision it replaces (0 for an account that never had one); repeating the change that made the current revision answers it again with replayed true, and a stale revision is refused with 409. An empty address clears it and keeps the revision. The event journal records only the address's SHA-256. Account managers also read and set the partner's notice settings: lead_days (1 to 30) and the operator's relay (the attention-digest mail block with an empty to) turn mailed stop notices on, and both null turn them off; a change names the revision it replaces, and an identical repeat answers replayed. The relay is named by file reference and SHA-256 pin, which only account-notice-worker opens, when it sends.",
     "title": "freightctl account notice addresses",
     "version": "1"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/account-notice-settings": {
+      "get": {
+        "operationId": "getAccountNoticeSettings",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountNoticeSettings"
+                }
+              }
+            },
+            "description": "The partner's notice settings; revision 0 when never set"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Whether stop notices are mailed, how far ahead and through which relay"
+      },
+      "post": {
+        "operationId": "setAccountNoticeSettings",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountNoticeSettingsCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountNoticeSettingsResult"
+                }
+              }
+            },
+            "description": "The settings as set, or the change repeated"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Turn mailed stop notices on or off for the partner"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/accounts/{account}/notice-address": {
       "get": {
         "operationId": "getAccountNoticeAddress",

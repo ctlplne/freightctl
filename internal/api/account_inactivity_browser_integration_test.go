@@ -142,11 +142,15 @@ func TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule(t *test
 		Previewed   bool   `json:"previewed"`
 		Saved       bool   `json:"saved"`
 		Off         bool   `json:"turned_off"`
+		Addressed   bool   `json:"address_set"`
+		Notices     bool   `json:"notices_changed"`
+		Own         bool   `json:"own_address_set"`
 		Axe         int    `json:"accessibility"`
 		External    int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Shown || !observed.Reactivated || !observed.Previewed || !observed.Saved || !observed.Off || observed.Axe != 1 || observed.External != 0 {
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Shown || !observed.Reactivated || !observed.Previewed || !observed.Saved || !observed.Off ||
+		!observed.Addressed || !observed.Notices || !observed.Own || observed.Axe != 2 || observed.External != 0 {
 		t.Fatalf("native inactivity proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	// Worker was reactivated by the signed-in manager with its event;
@@ -181,6 +185,38 @@ func TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule(t *test
 	if strings.Join(history, "; ") != "30 by fixture; 60 by browser; off by browser" {
 		t.Fatal("rule history", history)
 	}
-	t.Logf("sandboxed %s, Node %s: a 30-day rule stopping two unused accounts was shown in words, one was reactivated, a 7-day preview warned of one stop and 6 days was refused, 60 days was saved and the rule was turned off; %d axe check",
+	// The notice addresses: Worker's set by the manager from its review, the
+	// manager's own from Sign-in security, each with its event.
+	for who, want := range map[string]string{ids["Worker"]: "worker@partner.example", managerID: "manager@partner.example"} {
+		var address, changer, kind string
+		if err = admin.QueryRow(ctx, `SELECT n.address,n.changed_by::text,e.kind FROM account_notice_addresses n JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(n.tenant_id,n.partner_id,n.changed_event_id) WHERE n.actor_id=$1`, who).
+			Scan(&address, &changer, &kind); err != nil || address != want || changer != managerID || kind != "AccountNoticeAddressChanged" {
+			t.Fatal("notice address", want, address, changer, kind, err)
+		}
+	}
+	// The settings: on for 14 days, off, on for 7 days, all by the browser,
+	// with the relay the form kept, its pin in lower case and no recipient.
+	var lead int
+	var relay map[string]any
+	if err = admin.QueryRow(ctx, `SELECT revision,lead_days,mail,changed_by::text FROM account_notice_settings WHERE tenant_id=$1 AND partner_id=$2`, scope.Tenant, scope.Partner).Scan(&revision, &lead, &relay, &changedBy); err != nil ||
+		revision != 3 || lead != 7 || changedBy != managerID || relay["address"] != "127.0.0.1:2525" || relay["ca_sha256"] != strings.Repeat("c", 64) || relay["to"] != "" || relay["from"] != "freightctl@corp.example" || relay["user"] != "" {
+		t.Fatal("notice settings after the walk", revision, lead, changedBy, relay, err)
+	}
+	history = nil
+	if rows, err = admin.Query(ctx, `SELECT coalesce(payload->>'lead_days','off')||' by '||CASE WHEN actor_id=$3 THEN 'browser' ELSE 'other' END FROM events WHERE tenant_id=$1 AND partner_id=$2 AND kind='AccountNoticeSettingsChanged' ORDER BY (payload->>'revision')::int`, scope.Tenant, scope.Partner, managerID); err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var h string
+		if err = rows.Scan(&h); err != nil {
+			t.Fatal(err)
+		}
+		history = append(history, h)
+	}
+	rows.Close()
+	if strings.Join(history, "; ") != "14 by browser; off by browser; 7 by browser" {
+		t.Fatal("notice settings history", history)
+	}
+	t.Logf("sandboxed %s, Node %s: a 30-day rule stopping two unused accounts was shown in words, one was reactivated, a 7-day preview warned of one stop and 6 days was refused, 60 days was saved; Worker's notice address was set from its review, stop notices were turned on for 14 days, off, and on for 7 days through the relay the form kept; the rule was turned off and the manager set their own notice address from Sign-in security; %d axe checks",
 		observed.Browser, observed.Node, observed.Axe)
 }

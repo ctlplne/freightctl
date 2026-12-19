@@ -22,7 +22,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, rule_shown: false, reactivated: false, previewed: false, saved: false, turned_off: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, rule_shown: false, reactivated: false, previewed: false, saved: false, turned_off: false, address_set: false, notices_changed: false, own_address_set: false, accessibility: 0, external_requests: 0 };
 
 let browser;
 try {
@@ -102,12 +102,64 @@ try {
   await row("Dormant").locator("td").nth(2).filter({ hasText: /^active$/ }).waitFor();
   summary.saved = true;
 
+  // Where Worker's stop notice goes, set by its manager from its review.
+  summary.phase = "address";
+  await row("Worker").getByRole("button", { name: "Review Worker", exact: true }).click();
+  const address = page.getByRole("region", { name: "Stop notice address for Worker" });
+  const field = address.getByLabel("Notice address");
+  await field.and(page.locator(":enabled")).waitFor();
+  assert.equal(await field.inputValue(), "");
+  await field.fill("worker@partner.example");
+  await address.getByRole("button", { name: "Save address" }).click();
+  await address.getByRole("status").filter({ hasText: "Stop notices for Worker go to worker@partner.example." }).waitFor();
+  await address.getByRole("button", { name: "Remove address" }).waitFor();
+  summary.address_set = true;
+
+  // Mailing notices: on for 14 days through the operator's relay, off, and
+  // on again for 7 days with the relay the form kept.
+  summary.phase = "notices";
+  const mail = panel.getByRole("region", { name: "Mail stop notices" });
+  await mail.getByText("Off. Turn them on", { exact: false }).waitFor();
+  await mail.getByLabel("Days ahead").selectOption("14");
+  await mail.getByLabel("Relay address and port").fill("127.0.0.1:2525");
+  await mail.getByLabel("Name on the relay's certificate").fill("relay.corp.example");
+  await mail.getByLabel("CA file on the freightctl server").fill("/etc/freightctl/relay-ca.pem");
+  await mail.getByLabel("SHA-256 of the CA file").fill("C".repeat(64));
+  await mail.getByLabel("From address").fill("freightctl@corp.example");
+  assert.equal(await mail.getByLabel("Password file on the freightctl server").count(), 0);
+  await page.evaluate(axe.source);
+  const b = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => v.id));
+  assert.deepEqual(b, [], "notice address and settings accessibility");
+  summary.accessibility++;
+  await mail.getByRole("button", { name: "Turn stop notices on" }).click();
+  await notice("Stop notices are mailed 14 days before an account stops.").waitFor();
+  await mail.getByText("On: an account with a notice address is mailed 14 days before it stops, from freightctl@corp.example through 127.0.0.1:2525.").waitFor();
+  await mail.getByRole("button", { name: "Turn stop notices off" }).click();
+  await notice("Stop notices are off.").waitFor();
+  await mail.getByLabel("Days ahead").selectOption("7");
+  assert.equal(await mail.getByLabel("Relay address and port").inputValue(), "127.0.0.1:2525");
+  await mail.getByRole("button", { name: "Turn stop notices on" }).click();
+  await notice("Stop notices are mailed 7 days before an account stops.").waitFor();
+  await mail.getByText("is mailed 7 days before it stops", { exact: false }).waitFor();
+  summary.notices_changed = true;
+
   summary.phase = "off";
   await panel.getByRole("button", { name: "Turn off" }).click();
   await notice("Inactivity rule turned off.").waitFor();
   await panel.getByText("Off: accounts are never stopped for being unused.").waitFor();
   await panel.getByRole("button", { name: "Turn on" }).waitFor();
   summary.turned_off = true;
+
+  // The manager's own address, from Sign-in security.
+  summary.phase = "own";
+  await page.getByRole("button", { name: "Sign-in security", exact: true }).click();
+  const own = page.getByRole("region", { name: "Where your stop notice goes" });
+  const mine = own.getByLabel("Notice address");
+  await mine.and(page.locator(":enabled")).waitFor();
+  await mine.fill("manager@partner.example");
+  await own.getByRole("button", { name: "Save address" }).click();
+  await own.getByRole("status").filter({ hasText: "Your stop notice goes to manager@partner.example." }).waitFor();
+  summary.own_address_set = true;
 
   assert.equal(summary.external_requests, 0);
   summary.phase = "complete";

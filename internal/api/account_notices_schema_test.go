@@ -42,9 +42,12 @@ func TestAccountNoticeContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_ACCOUNT_NOTICE_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"AccountNotice":        func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountNotice](nil) },
-		"AccountNoticeRequest": func() (*jsonschema.Schema, error) { return jsonschema.For[accountNoticeRequest](nil) },
-		"AccountNoticeResult":  func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountNoticeResult](nil) },
+		"AccountNotice":                func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountNotice](nil) },
+		"AccountNoticeRequest":         func() (*jsonschema.Schema, error) { return jsonschema.For[accountNoticeRequest](nil) },
+		"AccountNoticeResult":          func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountNoticeResult](nil) },
+		"AccountNoticeSettings":        func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountNoticeSettings](nil) },
+		"AccountNoticeSettingsCommand": func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountNoticeSettingsCommand](nil) },
+		"AccountNoticeSettingsResult":  func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountNoticeSettingsResult](nil) },
 	} {
 		schema, err := build()
 		if err != nil {
@@ -67,7 +70,7 @@ func TestAccountNoticeContractMatchesTypesAndRoutes(t *testing.T) {
 		}
 	}
 	if update {
-		if len(schemas) != 4 {
+		if len(schemas) != 7 {
 			t.Fatal("unexpected schema set", len(schemas))
 		}
 		var out bytes.Buffer

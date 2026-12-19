@@ -73,6 +73,36 @@ func TestAccountNoticeAddressOverHTTPS(t *testing.T) {
 	}
 	browserRequest(t, server, "GET", prefix+"/accounts/"+secure.NewID()+"/notice-address", cookie, nil, "", 404)
 	// Clearing keeps the revision and removes the address.
+	// The partner's notice settings: an account manager turns notices on
+	// and off; an ordinary account is refused; a relay with a fixed
+	// recipient is not a notice relay.
+	settings := prefix + "/account-notice-settings"
+	var current store.AccountNoticeSettings
+	if _, raw := browserRequest(t, server, "GET", settings, cookie, nil, "", 200); json.Unmarshal(raw, &current) != nil || current.Revision != 0 || current.LeadDays != nil {
+		t.Fatal("settings before", string(raw))
+	}
+	relay := `{"address":"127.0.0.1:2525","server_name":"relay.corp.example","ca_reference":"/etc/freightctl/relay-ca.pem","ca_sha256":"` + strings.Repeat("c", 64) +
+		`","starttls":false,"user":"","password_reference":"","password_sha256":"","from":"freightctl@corp.example","to":""}`
+	on := `{"lead_days":7,"expected_revision":0,"mail":` + relay + `}`
+	browserRequest(t, server, "GET", settings, nil, asBob, "", 403)
+	browserRequest(t, server, "POST", settings, nil, asBob, on, 403)
+	if _, raw := browserRequest(t, server, "POST", settings, cookie, write, strings.Replace(on, `"to":""`, `"to":"x@partner.example"`, 1), 400); !strings.Contains(string(raw), "invalid_account_notice") {
+		t.Fatal("a relay with a fixed recipient", string(raw))
+	}
+	var turned store.AccountNoticeSettingsResult
+	if _, raw := browserRequest(t, server, "POST", settings, cookie, write, on, 200); json.Unmarshal(raw, &turned) != nil || turned.Settings.Revision != 1 ||
+		turned.Settings.LeadDays == nil || *turned.Settings.LeadDays != 7 || turned.Settings.Mail == nil || turned.Settings.Mail.From != "freightctl@corp.example" {
+		t.Fatal("turn on", string(raw))
+	}
+	if _, raw := browserRequest(t, server, "POST", settings, cookie, write, on, 200); !strings.Contains(string(raw), `"replayed":true`) {
+		t.Fatal("repeat", string(raw))
+	}
+	var off store.AccountNoticeSettingsResult
+	if _, raw := browserRequest(t, server, "POST", settings, cookie, write, `{"lead_days":null,"mail":null,"expected_revision":1}`, 200); json.Unmarshal(raw, &off) != nil ||
+		off.Settings.Revision != 2 || off.Settings.LeadDays != nil {
+		t.Fatal("turn off", string(raw))
+	}
+
 	var cleared store.AccountNoticeResult
 	if _, raw := browserRequest(t, server, "POST", path, cookie, write, `{"address":"","expected_revision":2}`, 200); json.Unmarshal(raw, &cleared) != nil ||
 		cleared.Notice.Revision != 3 || cleared.Notice.Address != "" {

@@ -9,10 +9,15 @@ import (
 
 // Account notice addresses (store/account_notices.go): where an account's
 // stop notice goes. An account manager reads and sets any account's, an
-// account its own; each change names the revision it replaces.
+// account its own; each change names the revision it replaces. Notice
+// settings (store/account_stop_notices.go) turn the mailed notices on or
+// off for the partner, as an account manager; the relay is named by file
+// reference and pin, as for attention digests.
 var accountNoticeRoutes = []string{
 	"GET /v1/tenants/{tenant}/partners/{partner}/accounts/{account}/notice-address",
 	"POST /v1/tenants/{tenant}/partners/{partner}/accounts/{account}/notice-address",
+	"GET /v1/tenants/{tenant}/partners/{partner}/account-notice-settings",
+	"POST /v1/tenants/{tenant}/partners/{partner}/account-notice-settings",
 }
 
 // accountNoticeRequest sets (or, with an empty address, clears) the
@@ -30,14 +35,24 @@ func (s *Server) accountNotices(w http.ResponseWriter, r *http.Request) {
 	}
 	var result any
 	account := r.PathValue("account")
-	if r.Pattern == accountNoticeRoutes[0] {
+	switch r.Pattern {
+	case accountNoticeRoutes[0]:
 		result, err = s.Service.DB.AccountNoticeAddress(r.Context(), scope, account)
-	} else {
+	case accountNoticeRoutes[1]:
 		var in accountNoticeRequest
 		if boundedControlInput(w, r, 1<<10, &in) != nil {
 			err = store.ErrNoticeInput
 		} else {
 			result, err = s.Service.DB.SetAccountNoticeAddress(r.Context(), scope, store.AccountNoticeCommand{AccountID: account, Address: in.Address, ExpectedRevision: in.ExpectedRevision})
+		}
+	case accountNoticeRoutes[2]:
+		result, err = s.Service.DB.AccountNoticeSettingsStatus(r.Context(), scope)
+	default:
+		var in store.AccountNoticeSettingsCommand
+		if boundedControlInput(w, r, 16<<10, &in) != nil {
+			err = store.ErrNoticeInput
+		} else {
+			result, err = s.Service.DB.SetAccountNoticeSettings(r.Context(), scope, in)
 		}
 	}
 	if err != nil {
