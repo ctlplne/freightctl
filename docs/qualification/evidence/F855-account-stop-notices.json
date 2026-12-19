@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F855",
+  "observed_at": "2026-12-19",
+  "base_candidate": "9d05042",
+  "qualification_claim": false,
+  "scope": "R009, F819 to F825's owed warning before an account is stopped: freightctl mails the account's notice address before the unused-accounts rule stops it.",
+  "first_failures": [
+    "After F854 an account could carry a notice address, but nothing ever mailed it; only managers learned of a coming stop."
+  ],
+  "contract": "Migration 168 adds account_notice_settings (one per partner: lead days 1 to 30 and the operator's relay, the attention-digest mail block with an empty recipient) and account_stop_notices, both under forced row security and visible only to account managers. account-notice-settings-set turns notices on or off, revision-guarded, by an account manager. account-notice-worker (an account manager's credential, --once or --poll) queues one notice per account and stop date for live, non-manager accounts with a notice address that the rule stops inside the window. The database recomputes the stop date and current address hash before accepting a queued notice and refuses one outside the window. The worker then claims each due notice with a five-minute lease and a raised fence. It rechecks that the account has not been used since, still signs in and keeps the same address, else supersedes the notice. Otherwise it mails the address through the relay: a plain-text message naming only the account label and stop date, never asking for a password, with no link, and with the notice ID as Message-ID. 250 is sent, a 5xx failed, anything else retries 5 s, 20 s, 80 s and so on up to an hour, eight attempts at most. Every outcome needs the fence and its exact event, and events carry only the address's SHA-256.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL (fresh per-test databases; the development database at schema 168); stock nginx 1.31 (TLS 1.3, mail module) in front of a Python standard-library SMTP sink as the relay; the native CLI entry point. No inference.",
+    "store": "TestAccountStopNoticesQueueOncePerStopAndSupersedeWhenUsed: with a 30-day rule begun 25 days ago and notices 7 days ahead, only Alice is queued. Bob has no address, Carol was used just now, and Dave is a manager. A second tick queues nothing. A relay with a fixed recipient is refused, and an ordinary account may not tick. The claim gives Alice's own address and her stop date in 4 to 6 days; a second claim finds nothing, and the outcome is sent once under its fence, a repeat being a conflict. Bob, given an address and then used, is superseded and not mailed. No event carries an address, and the database refuses a notice outside the window even with its exact event.",
+    "integration": "TestAccountStopNoticesByMailThroughAStockRelay (securemailpeer): the relay keeps exactly one message, to ops@partner.example from freightctl@corp.example. Its subject names the stop date, its Message-ID and header carry the notice ID, and its body names \"Billing robot\" and the date and nothing about the other account. The mailbox the relay refuses is recorded failed with 550, and a second pass mails nothing. TestAccountNoticeCLISetsAndReads now also turns notices on (a reader is refused), reads them back and runs the worker once.",
+    "unit": "TestStopNoticeNamesOnlyTheLabelAndTheDate (headers, body, no link or relay file, the same Message-ID across attempts); notify, architecture, CLI and store unit tests.",
+    "affected": "Full store (184 s), API (247 s) and CLI (243 s) integration suites at schema 168; vet.",
+    "red": "Without the recheck of the current stop date, the used account's notice is not superseded. Without the database's window and stop-date checks, a notice outside the window is stored. Both fail their tests. Restored.",
+    "log": {
+      "sha256": "7a8931a6dee6300ab4c77997842f518ab581a91a9a60ccb7d2446ddc4e32ff5d",
+      "bytes": 1851
+    }
+  },
+  "limits": "Only the CLI turns notices on and runs the worker; the browser and HTTPS do not yet. One relay per partner. Proven on one host with a local stock relay; the operator's production relay and native Linux/Windows runs are owed."
+}

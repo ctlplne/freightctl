@@ -134,8 +134,48 @@ second with `{"address": "…", "expected_revision": 0}`
 Migration 167 keeps the address in its own table under forced row
 security. Its event, `AccountNoticeAddressChanged`, carries only the
 address's SHA-256, so the journal never holds the address, and the
-database refuses a change without that exact event. freightctl does not
-mail the notice yet; the address is where it will go.
+database refuses a change without that exact event.
+
+## Mail the notice
+
+An account manager turns notices on with how many days ahead to warn (1
+to 30) and the operator's mail relay, the same `mail` block as
+[attention digests](attention-digests.md) with `to` left empty: each
+notice goes to its own account's address. The relay files are named by
+reference and SHA-256 pin, and only the worker opens them, when it sends.
+
+```sh
+cat > notices.json <<'JSON'
+{"lead_days": 7, "expected_revision": 0,
+ "mail": {"address": "10.0.0.25:465", "server_name": "relay.corp.example",
+  "ca_reference": "/etc/freightctl/relay-ca.pem", "ca_sha256": "<sha256>",
+  "starttls": false, "user": "", "password_reference": "", "password_sha256": "",
+  "from": "freightctl@corp.example", "to": ""}}
+JSON
+freightctl account-notice-settings-set --tenant "$tenant" --partner "$partner" --token-file manager.token --request-file notices.json
+freightctl account-notice-worker --tenant "$tenant" --partner "$partner" --token-file manager.token --poll 1h   # or --once from a timer
+```
+
+`{"lead_days": null, "mail": null, "expected_revision": N}` turns them
+off. The worker runs with an account manager's credential. Each pass
+queues one notice for every account that has a notice address and that
+the rule stops inside the window, never two for the same stop date, then
+mails each due notice once. Think of a library writing "your card lapses
+on Friday unless you visit": the message names the account's label and the
+stop date, says how to keep it, never asks for a password and carries no
+link. Its Message-ID is the notice's ID on every attempt. A relay's 250 is
+`sent`, a 5xx is `failed` at once, and no answer or a 4xx retries after 5
+s, 20 s, 80 s and so on (at most an hour, eight attempts). A notice whose
+account was used since it was queued, whose address changed, or that can
+no longer sign in is `superseded` and not mailed. Account managers are
+never stopped, so they get no notice.
+
+Migration 168 keeps the settings and the notices under forced row
+security, visible only to account managers. The database itself
+recomputes the account's stop date and current address before it queues
+a notice, and refuses one outside the window. Each claim takes a
+five-minute lease and raises a fence, and each outcome needs that fence
+and its exact event. Events carry the address's SHA-256, never the address.
 
 ## Refusals
 
@@ -145,7 +185,7 @@ mail the notice yet; the address is where it will go.
 | `invalid_account_command` | 400 | a malformed account ID or a non-empty reactivation body |
 | `permission_denied` | 403 | only account managers read or change the rule, reactivate, or reach another account's notice address |
 | `not_found` | 404 | no such account in this partner |
-| `invalid_account_notice` | 400 | a malformed notice address or account ID, or clearing an address never set |
+| `invalid_account_notice` | 400 | a malformed notice address or account ID, clearing an address never set, or notice settings with days outside 1 to 30 or a relay with a fixed recipient |
 | `revision_conflict` | 409 | the rule or the notice address changed since you read it; read it again |
 | `operation_state_conflict` | 409 | the account is revoked |
 
@@ -186,6 +226,13 @@ expired and guest checks, by token and by SSH key alike.
     beside a valid self-stamp.
 - `TestAccountInactivityOverHTTPS` drives the routes with CSRF and bearer
   tokens. `TestAccountInactivityCLISetsReadsAndReactivates` drives the CLI.
+- `TestAccountNoticeAddressBelongsToTheAccountAndItsManagers`,
+  `TestAccountNoticeAddressOverHTTPS` and `TestAccountNoticeCLISetsAndReads`
+  cover the notice address. `TestAccountStopNoticesQueueOncePerStopAndSupersedeWhenUsed`
+  covers queueing, claiming, superseding and the database's refusals.
+  `TestAccountStopNoticesByMailThroughAStockRelay` (build tag
+  `securemailpeer`) mails a notice through stock nginx and a Python
+  standard-library SMTP sink, and records a refused one as failed.
 - `TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule`
   (sandboxed Chromium-family browser) shows a rule that stopped two
   accounts, reactivates one, previews 7 days (one stop) and refuses 6,
@@ -194,10 +241,7 @@ expired and guest checks, by token and by SSH key alike.
 
 Not yet done:
 
-- mailing the notice to the account's address before the rule stops it
-  (the address can be set; its managers see each stop date on the
-  Accounts tab and in Attention, and can have that mailed as an
-  [attention digest](attention-digests.md));
-- setting the notice address from the browser;
+- setting the notice address and turning notices on from the browser or
+  over HTTPS (the CLI does both; the address also over HTTPS);
 - separate rules for groups or templates, and exemptions beyond managers;
 - runs on native Linux and Windows, owed by CI.

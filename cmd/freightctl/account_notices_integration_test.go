@@ -98,4 +98,28 @@ func TestAccountNoticeCLISetsAndReads(t *testing.T) {
 	if _, err = run(readerToken, "account-notice-status", "-account-id", adminIdentity.Actor); !errors.Is(err, store.ErrForbidden) {
 		t.Fatal("an account read another's notice address", err)
 	}
+
+	// Turning notices on and running the worker once: only an account
+	// manager may, and with no account inside the window nothing is queued.
+	settings := filepath.Join(dir, "notice-settings.json")
+	if err = os.WriteFile(settings, []byte(`{"lead_days":7,"expected_revision":0,"mail":{"address":"127.0.0.1:2525","server_name":"relay.corp.example",
+		"ca_reference":"/etc/freightctl/relay-ca.pem","ca_sha256":"`+strings.Repeat("c", 64)+`","starttls":false,"user":"","password_reference":"","password_sha256":"",
+		"from":"freightctl@corp.example","to":""}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = run(readerToken, "account-notice-settings-set", "-request-file", settings); !errors.Is(err, store.ErrForbidden) {
+		t.Fatal("a reader turned notices on", err)
+	}
+	if out, err := run(adminToken, "account-notice-settings-set", "-request-file", settings); err != nil || !strings.Contains(out, `"lead_days": 7`) || !strings.Contains(out, `"revision": 1`) {
+		t.Fatal("settings set", err, out)
+	}
+	if out, err := run(adminToken, "account-notice-settings-status"); err != nil || !strings.Contains(out, `"lead_days": 7`) || !strings.Contains(out, "relay.corp.example") {
+		t.Fatal("settings status", err, out)
+	}
+	if out, err := run(adminToken, "account-notice-worker", "-once"); err != nil || !strings.Contains(out, `"Queued":0`) || !strings.Contains(out, `"Sent":0`) {
+		t.Fatal("worker once", err, out)
+	}
+	if _, err = run(readerToken, "account-notice-worker", "-once"); !errors.Is(err, store.ErrForbidden) {
+		t.Fatal("a reader ran the notice worker", err)
+	}
 }
