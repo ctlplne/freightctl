@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F905](docs/qualification/evidence/F905-shared-refusal-words.json)
+gives every shared refusal plain browser words.
+
 [F904](docs/qualification/evidence/F904-database-unavailable.json)
 says when the connection to PostgreSQL was lost, on every surface.
 

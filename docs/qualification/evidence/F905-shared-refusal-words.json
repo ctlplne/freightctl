@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F905",
+  "observed_at": "2026-12-19",
+  "base_candidate": "03e6ebe",
+  "qualification_claim": false,
+  "scope": "GOAL §16 actionable human explanations: browser words for every refusal any route can give.",
+  "first_failures": [
+    "13 of the 23 shared refusal codes in docs/api.md had no browser words; the browser said 'The server refused this operation (<code>). Refresh its current state before retrying.', wrong for an outage (database_unavailable), a lost commit (retry with the same key) or a deleted file."
+  ],
+  "contract": "web/src/shared-refusals.ts holds one or two plain sentences for each code of the shared refusal table, saying what happened and what to do; the app spreads them where its own inline words for those codes were, so other codes' feature words keep their precedence. web/tests/shared-refusals.test.mjs reads the table as the Go refusal test does and fails on a missing code, a sentence that is not plain words, or an entry that is no longer a shared code.",
+  "focused_green": {
+    "environment": "Development Mac; esbuild and node:test; Brave for the native browser walk. No inference.",
+    "web": "409 web tests pass; the bundle builds and verifies.",
+    "browser": "TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule walks the rebuilt app in a real browser.",
+    "red": "Removing the words for database_unavailable fails the guard test ('no browser words for the shared refusal database_unavailable'). Restored.",
+    "log": {
+      "sha256": "1d41ce1f020bf9cdbeda61a91d08cdd49862ebbf50eff7932423c62d3312d173",
+      "bytes": 43763
+    }
+  },
+  "limits": "Route-specific refusal codes outside the shared table rely on each screen's own words or the generic fallback; no browser journey provokes these shared refusals."
+}

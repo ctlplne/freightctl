@@ -30,7 +30,6 @@ export const retentionMessages: Record<string, string> = {
   invalid_retention_command: "Check the values: whole days, expiry at least one hour and not shorter than the minimum, a case reference of letters, digits and ._:/- up to 64 characters.",
   legal_hold_active: "A legal hold keeps this file. Release every hold before deleting.",
   retention_period_active: "The minimum retention period has not passed yet. Wait for the date shown, or change the policy if that is the right decision.",
-  file_bytes_deleted: "These bytes were deleted under retention. Their size, SHA-256 and history remain for evidence.",
   deletion_incomplete_retry: "Some stored copies were still present after removal. The file stays unavailable; delete again to resume.",
   invalid_deletion_ledger: "That file is not a deletion ledger for this tenant and partner. Choose a ledger saved here or by freightctl retention-ledger-export.",
   deletion_ledger_too_large: "The ledger has more than 100000 entries. Use freightctl retention-ledger-export and re-apply it from the CLI.",

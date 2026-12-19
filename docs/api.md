@@ -189,6 +189,11 @@ shared layers, so any route may give them:
 | `database_unavailable` | 503 | PostgreSQL could not be reached or the connection to it dropped, so nothing after that was recorded or acknowledged | Retry once it is reachable; operator: check `/readyz` and the database |
 | `storage_quota_reached` | 507 | The partner's stored-bytes quota is reached | Delete files or raise the quota |
 
+The browser turns each of these codes into a sentence saying what happened
+and what to do next (`web/src/shared-refusals.ts`), so nobody has to look a
+code up; `web/tests/shared-refusals.test.mjs` fails when this table gains a
+code without one.
+
 The HTTPS suite fails any refusal whose code is neither named in its route's
 contract nor in this table (`checkResponseContract`), and
 `TestEveryRefusalCodeIsDocumented` fails for any code the server can send

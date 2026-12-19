@@ -9,6 +9,7 @@ import { ArtifactOnward } from "./artifact-onward";
 import { AuditHistory } from "./audit-history";
 import { Attention } from "./attention";
 import { Retention, retentionAllowed, retentionMessages } from "./retention";
+import { sharedRefusalMessages } from "./shared-refusals";
 import { TwoStepSignIn, mfaMessages } from "./mfa";
 import {
   ShareLinks,
@@ -116,6 +117,9 @@ const messages: Record<string, string> = {
   ...groupMessages,
   ...loginNameMessages,
   ...formMessages,
+  // Shared refusals sit where the inline words were, so feature words for
+  // other codes stay as they were and these win for the shared codes.
+  ...sharedRefusalMessages,
   invalid_attention_horizon:
     "Choose a look-ahead of one hour to 90 days in whole seconds.",
   invalid_activity_report:
@@ -142,22 +146,10 @@ const messages: Record<string, string> = {
     "That partner ID is already enrolled. Refresh the tenant directory and inspect its original enrollment.",
   invalid_account_command:
     "Review the account label, permissions, existing virtual root and future expiry timestamp. Create or rotate with a new credential fingerprint; other actions must not include one.",
-  unauthorized:
-    "Your session or access has expired. Sign in again to continue from the server’s saved position.",
   invalid_credential_file:
     "Choose the credential file provided for this account. It must contain the enrolled 64-character token.",
-  permission_denied:
-    "This account does not have permission for that action. Ask your administrator to review its access.",
-  storage_quota_reached:
-    "The server’s storage quota is full. Saved progress remains; an administrator must restore capacity.",
-  storage_full:
-    "The server’s disk is full. Nothing past the last confirmed position was kept. Ask an administrator to free space or add storage, then resume.",
-  revision_conflict:
-    "The item you reviewed or its access settings changed. Refresh and review its current revision before continuing.",
   invalid_search_query:
     "Type 2 to 100 characters of a name to search for.",
-  path_exists:
-    "A file already exists at that destination. Choose a new path; this upload will not replace it.",
   invalid_workflow_collection:
     "Review the registered source, ready-manifest filename, local target and file limits, then preview again.",
   invalid_typed_workflow:
@@ -172,16 +164,8 @@ const messages: Record<string, string> = {
     "Scheduled sending is blocked. Inspect the active schedule revision, account authority, cutoff and existing receipts before preparing new work.",
   dispatch_approval_required:
     "Inspect the exact delivery’s current independent approval in Approvals before sending.",
-  operation_state_conflict:
-    "The current state does not allow that action. Refresh the job and inspect its intake checks.",
-  integrity_mismatch:
-    "The received bytes did not match their fingerprint. The server did not publish this file.",
   connection_timeout:
     "The request timed out. The server may have saved progress. Resume reads its confirmed position before sending more.",
-  csrf_required:
-    "The session’s change token is no longer current. Reload the page and try again.",
-  evidence_bound_exceeded:
-    "The server’s configured admission limit was reached. Review existing work or ask an administrator to adjust capacity.",
   scanner_unavailable:
     "The scanner is unavailable or unverified. The file remains held.",
   scanner_detected: "The scanner reported a detection. The file remains held.",
