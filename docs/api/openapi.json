@@ -16446,6 +16446,57 @@
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/refresh"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/timeline": {
+      "get": {
+        "operationId": "getWorkflowRunsRunTimeline",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "workflow-runs"
+        ],
+        "x-freightctl-contract": [
+          "workflows.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/timeline"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/work": {
       "post": {
         "operationId": "postWorkflowRunsRunWork",
@@ -17603,6 +17654,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 375,
-  "x-freightctl-schema-routes": 375
+  "x-freightctl-route-count": 376,
+  "x-freightctl-schema-routes": 376
 }

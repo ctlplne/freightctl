@@ -36,7 +36,7 @@ func runWorkflow(ctx context.Context, command, dsn, token, tenant, partner, stor
 	defer db.Pool.Close()
 	custodyService := &custody.Service{DB: db, MaxFile: maxFile, MaxStored: maxStored}
 	requiredStorage := command == "workflow-run" || command == "workflow-work" || command == "onward-preview" || command == "onward-start" || command == "onward-reconcile"
-	inspectStorage := command == "workflow-run-status" || command == "workflow-run-history-export" || command == "workflow-refresh" || command == "workflow-cancel" || command == "workflow-validate" || command == "workflow-run-preview"
+	inspectStorage := command == "workflow-run-status" || command == "workflow-run-timeline" || command == "workflow-run-history-export" || command == "workflow-refresh" || command == "workflow-cancel" || command == "workflow-validate" || command == "workflow-run-preview"
 	if requiredStorage || (inspectStorage && storage != "") {
 		disk, err := custody.OpenExisting(storage)
 		if err != nil && requiredStorage {
@@ -150,6 +150,8 @@ func runWorkflow(ctx context.Context, command, dsn, token, tenant, partner, stor
 		result, err = service.PreviewRun(ctx, scope, r)
 	case "workflow-run-status":
 		result, err = service.Status(ctx, scope, runID)
+	case "workflow-run-timeline":
+		result, err = service.RunTimeline(ctx, scope, runID)
 	case "workflow-run-history-export":
 		request, err := secure.ReadSecret(input, 4096)
 		if err != nil {

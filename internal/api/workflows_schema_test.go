@@ -66,18 +66,19 @@ func TestWorkflowContractMatchesTypesAndRoutes(t *testing.T) {
 	}
 	update := os.Getenv("FREIGHTCTL_UPDATE_WORKFLOW_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"Configuration":  func() (*jsonschema.Schema, error) { return contractFor[store.Configuration](conditionRef) },
-		"ConnectionView": func() (*jsonschema.Schema, error) { return contractFor[workflow.ConnectionView](conditionRef) },
-		"Decision":       func() (*jsonschema.Schema, error) { return contractFor[workflow.Decision](conditionRef) },
-		"Difference":     func() (*jsonschema.Schema, error) { return contractFor[workflow.Difference](conditionRef) },
-		"DraftRequest":   func() (*jsonschema.Schema, error) { return contractFor[workflow.DraftRequest](conditionRef) },
-		"Preview":        func() (*jsonschema.Schema, error) { return contractFor[workflow.Preview](conditionRef) },
-		"PreviewRequest": func() (*jsonschema.Schema, error) { return contractFor[workflow.PreviewRequest](conditionRef) },
-		"Result":         func() (*jsonschema.Schema, error) { return contractFor[workflow.Result](conditionRef) },
-		"RunPreview":     func() (*jsonschema.Schema, error) { return contractFor[workflow.RunPreview](conditionRef) },
-		"RunRequest":     func() (*jsonschema.Schema, error) { return contractFor[workflow.RunRequest](conditionRef) },
-		"RunView":        func() (*jsonschema.Schema, error) { return contractFor[workflow.RunView](conditionRef) },
-		"WorkResult":     func() (*jsonschema.Schema, error) { return contractFor[workflow.WorkResult](conditionRef) },
+		"Configuration":   func() (*jsonschema.Schema, error) { return contractFor[store.Configuration](conditionRef) },
+		"ConnectionView":  func() (*jsonschema.Schema, error) { return contractFor[workflow.ConnectionView](conditionRef) },
+		"Decision":        func() (*jsonschema.Schema, error) { return contractFor[workflow.Decision](conditionRef) },
+		"Difference":      func() (*jsonschema.Schema, error) { return contractFor[workflow.Difference](conditionRef) },
+		"DraftRequest":    func() (*jsonschema.Schema, error) { return contractFor[workflow.DraftRequest](conditionRef) },
+		"Preview":         func() (*jsonschema.Schema, error) { return contractFor[workflow.Preview](conditionRef) },
+		"PreviewRequest":  func() (*jsonschema.Schema, error) { return contractFor[workflow.PreviewRequest](conditionRef) },
+		"Result":          func() (*jsonschema.Schema, error) { return contractFor[workflow.Result](conditionRef) },
+		"RunPreview":      func() (*jsonschema.Schema, error) { return contractFor[workflow.RunPreview](conditionRef) },
+		"RunRequest":      func() (*jsonschema.Schema, error) { return contractFor[workflow.RunRequest](conditionRef) },
+		"RunView":         func() (*jsonschema.Schema, error) { return contractFor[workflow.RunView](conditionRef) },
+		"RunTimelineView": func() (*jsonschema.Schema, error) { return contractFor[workflow.RunTimelineView](conditionRef) },
+		"WorkResult":      func() (*jsonschema.Schema, error) { return contractFor[workflow.WorkResult](conditionRef) },
 	} {
 		schema, err := build()
 		if err != nil {
@@ -100,7 +101,7 @@ func TestWorkflowContractMatchesTypesAndRoutes(t *testing.T) {
 		}
 	}
 	if update {
-		if len(schemas) != 15 {
+		if len(schemas) != 16 {
 			t.Fatal("unexpected schema set", len(schemas))
 		}
 		var out bytes.Buffer

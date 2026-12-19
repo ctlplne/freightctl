@@ -278,6 +278,14 @@ export async function qualifySchedules(page, c, audit, record, actual) {
       assert.equal(await contacts(), before + step + 1);
       await audit("schedule-work-receipt-" + step);
     }
+    // The run's timeline lists every recorded moment, in order, and the
+    // outcome the run observed.
+    await region
+      .getByRole("table", { name: "Run timeline" })
+      .getByText("Step 2 delivery succeeded", { exact: false })
+      .first()
+      .waitFor();
+    await region.getByText("Outcome: succeeded", { exact: false }).waitFor();
     record(
       "schedule-browser-ordered-steps-lost-responses-do-not-advance-or-duplicate",
     );

@@ -214,6 +214,18 @@ func processingWorkflowHTTPSScenario(t *testing.T, producerBound, composed, sche
 	if json.Unmarshal(call("/workflow-runs/"+run.ID+"/work", "wf-work", nil), &replay) != nil || !replay.Replayed || replay.Processing.ID != result.Processing.ID || replay.Processing.Attempts != 1 {
 		t.Fatal("public replay selected a new attempt")
 	}
+	// The run reads back as one timeline in time order, to its outcome;
+	// a scheduled run also says when its file was expected.
+	_, raw := exchangeAPIRequest(t, server, "GET", prefix+"/workflow-runs/"+run.ID+"/timeline", nil, map[string]string{"Authorization": "Bearer " + string(token.Bytes)}, nil, 200)
+	var timeline workflow.RunTimelineView
+	if json.Unmarshal(raw, &timeline) != nil || timeline.RunID != run.ID || timeline.Outcome.Reason != "output_held" || (timeline.Expected != nil) != scheduled || len(timeline.Entries) == 0 {
+		t.Fatalf("served run timeline %s", raw)
+	}
+	for i := 1; i < len(timeline.Entries); i++ {
+		if timeline.Entries[i].At.Before(timeline.Entries[i-1].At) {
+			t.Fatal("the served timeline is out of order")
+		}
+	}
 	if composed {
 		if _, err = control.Run(ctx, actor, result.Processing.FileID, "composed-source-check"); err != nil {
 			t.Fatal(err)

@@ -53,6 +53,29 @@ Stopping a process does not cancel a durable intent or shorten its lease. A repl
 
 A lease is a short, recorded right for one worker to handle an intent. Its fence is a counter that increases when another worker takes over; a late worker holding the older counter cannot update the current intent. The receiver must ignore staging names such as `.freightctl-DELIVERY-FENCE.partial`. Only the final name represents publication. Old staging files can remain after an interrupted attempt and are not delivery receipts.
 
+## Follow a run
+
+A run's **timeline** tells its story in order, like a parcel's tracking
+page: when the file was expected (for a scheduled run, its occurrence's
+due time and deadline), when the source file was accepted and checked,
+each change of the run, each step's binding to its delivery and every
+delivery state with its attempt, encryption and reconciliation, and last
+the outcome the run observed, such as `succeeded` with every integrity
+receipt observed. It shows only what happened, to which part, its state
+and reason, never a payload, path or credential, with times in UTC. The
+schedule's run view in the browser shows it under the run, and it reads
+the same over HTTPS and the CLI:
+
+```sh
+curl --cacert ca.pem -H "Authorization: Bearer $(cat operator.token)" \
+  "https://freightctl.example:8443/v1/tenants/$tenant/partners/$partner/workflow-runs/$run/timeline"
+freightctl workflow-run-timeline --tenant "$tenant" --partner "$partner" --run-id "$run"
+```
+
+It needs the same permissions as the run's status, and shows at most 500
+moments (`truncated: true` when there are more). The outcome is the run's
+own observation; for a stronger receiver claim, read its receipts.
+
 ## After a restore from backup
 
 A backup is a photograph of the database at one moment. Restore it after a

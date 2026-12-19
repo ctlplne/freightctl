@@ -3344,6 +3344,101 @@
         ],
         "type": "object"
       },
+      "RunTimelineView": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "at": {
+                  "type": "string"
+                },
+                "attempts": {
+                  "type": "integer"
+                },
+                "event": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "at",
+                "event",
+                "subject"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "deadline_at": {
+                "type": "string"
+              },
+              "due_at": {
+                "type": "string"
+              },
+              "occurrence_id": {
+                "type": "string"
+              },
+              "schedule_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "schedule_id",
+              "occurrence_id",
+              "due_at",
+              "deadline_at"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "outcome": {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "reason"
+            ],
+            "type": "object"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "run_id",
+          "entries",
+          "outcome"
+        ],
+        "type": "object"
+      },
       "RunView": {
         "additionalProperties": false,
         "properties": {
@@ -4385,6 +4480,38 @@
           }
         },
         "summary": "Record the run's current outcome from its steps (empty body)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/timeline": {
+      "get": {
+        "operationId": "getWorkflowRunTimeline",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/run"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunTimelineView"
+                }
+              }
+            },
+            "description": "The run from its expected arrival (for a scheduled run) through its file's acceptance and checks, the run's and each step's changes, to its observed outcome, in time order; at most 500 entries (truncated: true when there are more)"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read a run's timeline, from expected arrival to its outcome"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/work": {

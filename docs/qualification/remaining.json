@@ -567,7 +567,8 @@
         "docs/qualification/evidence/F786-restored-schedule-no-duplicate.json",
         "docs/qualification/evidence/F787-full-custody-disk.json",
         "docs/qualification/evidence/F790-custody-free-space-gauges.json",
-        "docs/qualification/evidence/F823-reserved-reconciliation.json"
+        "docs/qualification/evidence/F823-reserved-reconciliation.json",
+        "docs/qualification/evidence/F885-run-timeline.json"
       ],
       "remaining_details": [
         "F007/F008 verify bounded leased/fenced SFTP intents and typed ordered workflow runs with registered connection versions, conservative ambiguity, same-step dispatch replay across restart, and queued cancellation. Finish unattended/fair scheduling, broader processing/conditions/loops/batches, active cancellation/rebinding, overlapping key rotations, receiver business contracts, remote quotas/retention/cleanup and distributed failures.",
@@ -639,7 +640,8 @@
         "F786 (D185): a schedule resumed from a restored backup no longer sends a file again. Scheduled run IDs derive from tenant, partner, schedule family and file revision, and step delivery IDs from run and step. The SFTP worker records an exact copy at its reserved name as reconciled. Owed: protocols beyond SFTP and FTPS's contracted deduplication, a receiver that removed the earlier copy, hand-made runs after the backup, and Linux CI.",
         "F787 (D186): a full custody filesystem is named ErrStorageFull and refused with 507 storage_full (HTTPS, browser, tus, WebDAV), 452 (FTP) or a fixed SFTP failure message, keeping resumable progress; proven on a real full HFS+ filesystem. Owed: Linux CI, protocol clients on a full disk, free-space warnings and a full database volume.",
         "F790: /metrics reports freightctl_custody_filesystem_free_bytes and _size_bytes (statfs; omitted on Windows) for an alarm before storage_full; installation-wide only, never in tenant Attention. Owed: Windows free space, stock Prometheus alert evaluation.",
-        "F823: object-store deliveries may enter publishing as reserved_destination_already_published, after which PostgreSQL accepts only a reconciled receipt (migration 156)."
+        "F823: object-store deliveries may enter publishing as reserved_destination_already_published, after which PostgreSQL accepts only a reconciled receipt (migration 156).",
+        "F885: each workflow run reads back as one timeline from its expected arrival through acceptance, checks, the run's and each step's delivery states to its observed outcome, over HTTPS, the CLI and the browser's schedule run view; proven with stock SFTP deliveries and the schedules browser journey."
       ]
     },
     {

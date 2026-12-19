@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F885",
+  "observed_at": "2026-12-19",
+  "base_candidate": "3b56fd6",
+  "qualification_claim": false,
+  "scope": "GOAL §18 and journey 3: a timeline from expected arrival to the strongest verified recipient outcome, for each workflow run.",
+  "first_failures": [
+    "A run's status showed only where it stood now; its history was a CLI export of run transitions alone, and nothing put the expected arrival, the file's acceptance and checks, each step's delivery states and the outcome in one ordered view."
+  ],
+  "contract": "GET …/workflow-runs/{run}/timeline and workflow-run-timeline answer the run's timeline under the same permissions as its status: the scheduled occurrence it was started for (due and deadline), then the journal's moments for the run, its source file and its steps' deliveries in time order (accepted, check, run, step_bound, encrypted, delivery with attempts, reconciliation), each with only its event, part, state and reason, in UTC, at most 500 (truncated when more), and the run's observed outcome. The browser shows it under a schedule's selected run and reads it again whenever the run's or a step's state changes.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; stock OpenSSH SFTP receiver; Playwright headless Chromium. No inference.",
+    "journey": "TestRunTimelineFromExpectedArrivalToOutcome: a scheduled delivery to a stock SFTP receiver, worked to success, reads back as ten moments in UTC time order, from its expected due time and deadline through acceptance, the run's states, the step's binding and the delivery's draft, queued, staging, publishing and succeeded states, to the outcome succeeded with all integrity receipts observed; an account without workflow permissions is refused and an unknown run is not found. The four processing HTTPS tests read the timeline over HTTPS for direct and scheduled runs (the expected arrival is present exactly when the run was scheduled; a held output reads back as output_held), validated against the published contract. scripts/qualify-schedules.py (passed, 95 s, raw evidence evidence/raw/schedules-9214e3c2bb6d47338cc5b1c1022ebfda) drives the browser through a scheduled run's two ordered steps to a stock SFTP receiver and finds the timeline's 'Step 2 delivery succeeded' row and 'Outcome: succeeded' in the run view.",
+    "affected": "Store integration suite green (217 s). Workflow integration suite (900 s): all green except the five FTPS encryption tests that need the CI-provided pinned AEAD image and recipient fixture (as at F882), and the fencing test, whose race-built helper hit its 90-second build budget on a cold cache under load; it passed on rerun (46 s). CLI suite: the first run was cut off when Docker Desktop restarted at 08:07 UTC and stopped the task PostgreSQL container; the rerun was green (278 s). API suite (802 s) under the contract, UTC, replay and refusal checks: 1491 answers, 388 operation/status pairs, 176 operations, 534 replays over 73 operations, no issues; one DAV calendar test's 10-second client bound expired under load (load average about 17) and it passed alone (21 s). 404 web unit tests, typecheck and the bundle check.",
+    "red": "Leaving the run's own changes out of the timeline makes the stock-SFTP timeline test fail for the missing queued state. Restored.",
+    "log": {
+      "sha256": "9df25f961409ad932b707628142048f4e8b8642acf23df2d77001ca885d86949",
+      "bytes": 425989
+    }
+  },
+  "limits": "The outcome is the run's own observation (for example, all integrity receipts observed), not a separate receiver claim; at most 500 moments are shown. Late or missing arrivals appear as the expectation beside an empty timeline, not yet as their own entries."
+}

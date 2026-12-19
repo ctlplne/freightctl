@@ -47,6 +47,7 @@ var workflowRoutes = []string{
 	"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs",
 	"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/preview",
 	"GET /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}",
+	"GET /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/timeline",
 	"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/work",
 	"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/refresh",
 	"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/cancel",
@@ -83,6 +84,8 @@ func (s *Server) workflow(w http.ResponseWriter, r *http.Request) {
 		}
 	case "GET /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}":
 		result, err = service.Status(r.Context(), identity, r.PathValue("run"))
+	case "GET /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/timeline":
+		result, err = service.RunTimeline(r.Context(), identity, r.PathValue("run"))
 	case "POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/cancel":
 		var decision workflow.Decision
 		if err = workflowInput(w, r, &decision); err == nil {

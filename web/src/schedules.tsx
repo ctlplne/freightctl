@@ -10,6 +10,7 @@ import { PlanReview } from "./programs";
 import { ScheduleArrival } from "./schedule-arrivals";
 import { ProcessingTaskReview } from "./processing-task-review";
 import { Api } from "./api";
+import { RunTimelinePanel } from "./run-timeline";
 import { ApiError, type Session } from "./types";
 import { operationKey } from "./crypto";
 import { ApprovalConfirm, approvalPost } from "./onboarding-approvals";
@@ -1312,6 +1313,11 @@ export function Schedules({
               </li>
             ))}
           </ul>
+          <RunTimelinePanel
+            api={api}
+            run={run.value.run.id}
+            moved={[run.value.observed_state, ...run.value.steps.map((s) => `${s.state}:${s.attempts}`)].join(",")}
+          />
           {canExecute &&
             run.value.observed_state !== "succeeded" &&
             run.value.observed_state !== "cancelled" &&

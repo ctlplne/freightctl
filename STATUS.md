@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F885](docs/qualification/evidence/F885-run-timeline.json)
+shows each workflow run as a timeline from expected arrival to outcome.
+
 [F884](docs/qualification/evidence/F884-demo-seed.json)
 ships safe, made-up sample data for trying freightctl.
 
