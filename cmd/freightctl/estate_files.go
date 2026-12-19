@@ -30,6 +30,7 @@ import (
 // sheet says where each item goes in the new home.
 const (
 	estateFilesProfile       = "freightctl-estate-files-v1"
+	estateFilesHistory       = "freightctl-estate-files-v2"
 	estateFilesManifest      = "estate-files.json"
 	maxEstateFiles           = 64 * 1024
 	maxEstateFilesSheetBytes = 32 << 20
@@ -58,6 +59,28 @@ type estateFile struct {
 	Bytes      int64  `json:"size_bytes"`
 	SHA256     string `json:"sha256"`
 	Bundle     string `json:"bundle"`
+	// With --history (freightctl-estate-files-v2): who owns the file and its
+	// mode, who published the current revision and when, and every earlier
+	// revision, oldest first. Account IDs are the source's; they are
+	// provenance, never identities in the destination.
+	Owner            string           `json:"owner_actor_id,omitempty"`
+	Mode             *uint32          `json:"mode,omitempty"`
+	PublishedAt      *time.Time       `json:"published_at,omitempty"`
+	PublishedBy      string           `json:"published_by,omitempty"`
+	History          []estateRevision `json:"history,omitempty"`
+	HistoryTruncated bool             `json:"history_truncated,omitempty"`
+}
+
+// estateRevision is one earlier revision of a file. A revision whose bytes
+// retention deleted has no bundle: its size and SHA-256 stay as evidence.
+type estateRevision struct {
+	RevisionID   string    `json:"revision_id"`
+	Bytes        int64     `json:"size_bytes"`
+	SHA256       string    `json:"sha256"`
+	PublishedAt  time.Time `json:"published_at"`
+	PublishedBy  string    `json:"published_by"`
+	BytesDeleted bool      `json:"bytes_deleted,omitempty"`
+	Bundle       string    `json:"bundle,omitempty"`
 }
 
 type estateFilesSelectors struct {
@@ -104,8 +127,9 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 	f, sel := estateFilesFlags("estate-files-export")
 	root := f.String("root", "/", "the folder whose files to export, with everything below it")
 	progress := f.Bool("progress", false, "report on standard error, after each bundle, how many files and bytes are packed")
+	history := f.Bool("history", false, "also pack every earlier revision of each file, with who published it and when, and each file's owner and mode (freightctl-estate-files-v2)")
 	out := f.String("output-dir", "", "a new, empty, private directory for the bundles and estate-files.json")
-	const usage = "freightctl estate-files-export --tenant <uuid> --partner <uuid> --output-dir <new private dir> [--root /] [--token-file <token>] [--dsn-file <dsn>] [--storage <custody root>]"
+	const usage = "freightctl estate-files-export --tenant <uuid> --partner <uuid> --output-dir <new private dir> [--root /] [--history] [--progress] [--token-file <token>] [--dsn-file <dsn>] [--storage <custody root>]"
 	if err := f.Parse(args); err != nil || f.NArg() != 0 || *out == "" {
 		return errors.New(usage)
 	}
@@ -163,6 +187,62 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 		return errors.New("no files under " + start)
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
+	// What goes into the bundles: every current revision and, with
+	// --history, every earlier revision whose bytes still exist, each
+	// paired with where its bundle and checked SHA-256 are written back.
+	// A revision is packed once, however many places name it (two paths
+	// sharing it, or a path that published it again).
+	type reference struct {
+		want           string // an earlier revision's recorded SHA-256 the bundle must match
+		sha256, bundle *string
+	}
+	type packed struct {
+		id    string
+		bytes int64
+		refs  []reference
+	}
+	var items []packed
+	index := map[string]int{}
+	add := func(id string, bytes int64, r reference) {
+		if i, ok := index[id]; ok {
+			items[i].refs = append(items[i].refs, r)
+			return
+		}
+		index[id] = len(items)
+		items = append(items, packed{id: id, bytes: bytes, refs: []reference{r}})
+	}
+	for i := range files {
+		file := &files[i]
+		if *history {
+			h, err := service.ReadEntryRevisions(ctx, scope, file.Path)
+			if err != nil {
+				return fmt.Errorf("read the revisions of %s: %w", file.Path, err)
+			}
+			if len(h.Revisions) == 0 || h.Revisions[0].RevisionID != file.RevisionID || !h.Revisions[0].Current {
+				return fmt.Errorf("%s changed while it was exported: export again", file.Path)
+			}
+			mode, at := h.Entry.Mode, h.Revisions[0].PublishedAt
+			file.Owner, file.Mode, file.PublishedAt, file.PublishedBy, file.HistoryTruncated = h.Entry.Owner, &mode, &at, h.Revisions[0].PublishedBy, h.Truncated
+			for j := len(h.Revisions) - 1; j > 0; j-- {
+				r := h.Revisions[j]
+				file.History = append(file.History, estateRevision{RevisionID: r.RevisionID, Bytes: r.SizeBytes, SHA256: r.SHA256, PublishedAt: r.PublishedAt, PublishedBy: r.PublishedBy, BytesDeleted: r.BytesDeleted})
+			}
+			for j := range file.History {
+				earlier := &file.History[j]
+				if earlier.BytesDeleted {
+					continue
+				}
+				if earlier.Bytes > portability.MaxPayloadBytes {
+					return fmt.Errorf("an earlier revision of %s is larger than one bundle holds (1 GiB)", file.Path)
+				}
+				add(earlier.RevisionID, earlier.Bytes, reference{want: earlier.SHA256, sha256: &earlier.SHA256, bundle: &earlier.Bundle})
+			}
+		}
+		add(file.RevisionID, file.Bytes, reference{sha256: &file.SHA256, bundle: &file.Bundle})
+	}
+	if len(items) > maxEstateFiles {
+		return fmt.Errorf("more than %d revisions under %s: export its folders separately", maxEstateFiles, start)
+	}
 
 	// Pack them greedily into bundles within the bundle bounds.
 	directory, err := os.OpenRoot(*out)
@@ -171,16 +251,20 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 	}
 	defer directory.Close()
 	sheet := estateFilesSheet{SchemaVersion: 1, Profile: estateFilesProfile, SourceTenant: scope.Tenant, SourcePartner: scope.Partner, Root: start}
-	for first := 0; first < len(files); {
+	unit := "files"
+	if *history {
+		sheet.SchemaVersion, sheet.Profile, unit = 2, estateFilesHistory, "revisions"
+	}
+	for first := 0; first < len(items); {
 		last, payload := first, int64(0)
-		for last < len(files) && last-first < portability.MaxFiles && payload+files[last].Bytes <= portability.MaxPayloadBytes {
-			payload += files[last].Bytes
+		for last < len(items) && last-first < portability.MaxFiles && payload+items[last].bytes <= portability.MaxPayloadBytes {
+			payload += items[last].bytes
 			last++
 		}
 		name := fmt.Sprintf("files-%04d.tar", len(sheet.Bundles)+1)
 		ids := make([]string, 0, last-first)
-		for _, file := range files[first:last] {
-			ids = append(ids, file.RevisionID)
+		for _, item := range items[first:last] {
+			ids = append(ids, item.id)
 		}
 		var report *portability.Report
 		stage, err := stageProtectedOutputAt(ctx, directory, ".freightctl-estate-files-", "bundle", func(w io.Writer) error {
@@ -198,12 +282,17 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 		for _, m := range report.Manifest.Files {
 			digests[m.ID] = m
 		}
-		for i := first; i < last; i++ {
-			m, ok := digests[files[i].RevisionID]
-			if !ok || m.Size != files[i].Bytes {
+		for _, item := range items[first:last] {
+			m, ok := digests[item.id]
+			if !ok || m.Size != item.bytes {
 				return errors.New("a bundle does not hold the revision the folder listed")
 			}
-			files[i].SHA256, files[i].Bundle = m.SHA256, name
+			for _, r := range item.refs {
+				if r.want != "" && m.SHA256 != r.want {
+					return errors.New("a bundle does not hold the bytes a file's history recorded")
+				}
+				*r.sha256, *r.bundle = m.SHA256, name
+			}
 		}
 		sheet.Bundles = append(sheet.Bundles, estateFileBundle{Name: name, SHA256: report.ArchiveSHA256, Files: last - first, Bytes: report.PayloadBytes})
 		first = last
@@ -212,7 +301,7 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 			for _, b := range sheet.Bundles {
 				packed += b.Bytes
 			}
-			fmt.Fprintf(stderr, "estate-files-export: %d of %d files packed in %d bundles, %d bytes\n", last, len(files), len(sheet.Bundles), packed)
+			fmt.Fprintf(stderr, "estate-files-export: %d of %d %s packed in %d bundles, %d bytes\n", last, len(items), unit, len(sheet.Bundles), packed)
 		}
 	}
 	sheet.Files = files
@@ -241,10 +330,18 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 
 // estateFilesOutcome is one file's restore result.
 type estateFilesOutcome struct {
-	Path       string `json:"path"`
-	Outcome    string `json:"outcome"`
-	RevisionID string `json:"revision_id,omitempty"`
-	Acceptance string `json:"acceptance,omitempty"`
+	Path       string                  `json:"path"`
+	Outcome    string                  `json:"outcome"`
+	RevisionID string                  `json:"revision_id,omitempty"`
+	Acceptance string                  `json:"acceptance,omitempty"`
+	History    []estateRevisionOutcome `json:"history,omitempty"`
+}
+
+// estateRevisionOutcome is what the restore did with one earlier revision.
+type estateRevisionOutcome struct {
+	SourceRevisionID string `json:"source_revision_id"`
+	RevisionID       string `json:"revision_id,omitempty"`
+	Outcome          string `json:"outcome"`
 }
 
 // runEstateFilesRestore puts every file of an estate-files export at the
@@ -283,8 +380,20 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 	var sheet estateFilesSheet
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&sheet) != nil || sheet.SchemaVersion != 1 || sheet.Profile != estateFilesProfile || len(sheet.Files) == 0 || len(sheet.Files) > maxEstateFiles {
+	if decoder.Decode(&sheet) != nil || !(sheet.SchemaVersion == 1 && sheet.Profile == estateFilesProfile || sheet.SchemaVersion == 2 && sheet.Profile == estateFilesHistory) ||
+		len(sheet.Files) == 0 || len(sheet.Files) > maxEstateFiles {
 		return portability.ErrBundle
+	}
+	for _, file := range sheet.Files {
+		// A v1 sheet carries no history; a v2 sheet's history is complete.
+		if sheet.SchemaVersion == 1 && (len(file.History) > 0 || file.Owner != "" || file.Mode != nil || file.PublishedAt != nil || file.PublishedBy != "" || file.HistoryTruncated) {
+			return portability.ErrBundle
+		}
+		for _, r := range file.History {
+			if !store.ValidID(r.RevisionID) || len(r.SHA256) != 64 || r.Bytes < 0 || r.BytesDeleted != (r.Bundle == "") {
+				return portability.ErrBundle
+			}
+		}
 	}
 	sheetSHA := secure.Digest(raw)
 	bundles := map[string]estateFileBundle{}
@@ -336,50 +445,93 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 			report(i)
 		}
 		relative, ok := cutPathPrefix(file.Path, sheet.Root)
-		bundle, known := bundles[file.Bundle]
+		_, known := bundles[file.Bundle]
 		if !ok || !known || !store.ValidID(file.RevisionID) || len(file.SHA256) != 64 {
 			return portability.ErrBundle
 		}
 		destinationPath := path.Join(target, relative)
 		outcome := estateFilesOutcome{Path: destinationPath}
-		// The verified member reads from the bundle, so the bundle stays open
-		// until this file is restored.
-		func() {
+		// restore puts one revision at the path: the first through ordinary
+		// restore, each later one replacing exactly the revision the step
+		// before put there. The verified member reads from its bundle, so
+		// the bundle stays open until that revision is restored.
+		restore := func(step int, bundleName, revisionID string, size int64, digest string, previous *custody.FileCondition) (*store.File, bool, string) {
+			bundle, known := bundles[bundleName]
+			if !known {
+				return nil, false, "refused: the bundle is missing"
+			}
 			archive, err := directory.Open(bundle.Name)
 			if err != nil {
-				outcome.Outcome = "refused: the bundle is missing"
-				return
+				return nil, false, "refused: the bundle is missing"
 			}
 			defer archive.Close()
 			info, err := archive.Stat()
 			if err != nil {
-				outcome.Outcome = "refused: the bundle is unreadable"
-				return
+				return nil, false, "refused: the bundle is unreadable"
 			}
-			member, err := portability.VerifySelectedFile(archive, info.Size(), bundle.SHA256, file.RevisionID)
+			member, err := portability.VerifySelectedFile(archive, info.Size(), bundle.SHA256, revisionID)
 			if err != nil {
-				outcome.Outcome = "refused: the bundle does not match its recorded SHA-256"
-				return
+				return nil, false, "refused: the bundle does not match its recorded SHA-256"
 			}
-			if src := member.Source(); src.Revision.Size != file.Bytes || src.Revision.SHA256 != file.SHA256 || src.Tenant != sheet.SourceTenant || src.Partner != sheet.SourcePartner {
-				outcome.Outcome = "refused: the bundle's file is not the one the inventory lists"
-				return
+			if src := member.Source(); src.Revision.Size != size || src.Revision.SHA256 != digest || src.Tenant != sheet.SourceTenant || src.Partner != sheet.SourcePartner {
+				return nil, false, "refused: the bundle's file is not the one the inventory lists"
 			}
-			if err = ensureFolder(path.Dir(destinationPath)); err != nil {
-				outcome.Outcome = "refused: " + err.Error()
-				return
+			if step == 0 {
+				if err = ensureFolder(path.Dir(destinationPath)); err != nil {
+					return nil, false, "refused: " + err.Error()
+				}
 			}
 			key := "estate-files:" + sheetSHA[:16] + ":" + secure.Digest([]byte(destinationPath))[:32]
-			restored, replayed, err := service.RestorePortableFile(ctx, scope, key, destinationPath, member)
+			if sheet.SchemaVersion == 2 {
+				key = "estate-files:" + sheetSHA[:16] + ":" + secure.Digest([]byte(destinationPath + "\n" + fmt.Sprint(step) + "\n" + revisionID))[:32]
+			}
+			var restored *store.File
+			var replayed bool
+			if previous == nil {
+				restored, replayed, err = service.RestorePortableFile(ctx, scope, key, destinationPath, member)
+			} else {
+				restored, replayed, err = service.RestorePortableFileOver(ctx, scope, key, destinationPath, member, *previous)
+			}
 			if err != nil {
-				outcome.Outcome = "refused: " + err.Error()
-				return
+				return nil, false, "refused: " + err.Error()
 			}
-			outcome.Outcome, outcome.RevisionID, outcome.Acceptance = "restored", restored.ID, custody.Acceptance(restored)
+			return restored, replayed, ""
+		}
+		var previous *custody.FileCondition
+		step := 0
+		for _, earlier := range file.History {
+			result := estateRevisionOutcome{SourceRevisionID: earlier.RevisionID}
+			if earlier.BytesDeleted {
+				result.Outcome = "bytes_deleted_at_source"
+				outcome.History = append(outcome.History, result)
+				continue
+			}
+			restored, replayed, refusal := restore(step, earlier.Bundle, earlier.RevisionID, earlier.Bytes, earlier.SHA256, previous)
+			step++
+			if refusal != "" {
+				result.Outcome = refusal
+				outcome.History = append(outcome.History, result)
+				outcome.Outcome = "refused: an earlier revision was refused"
+				break
+			}
+			result.Outcome, result.RevisionID = "restored", restored.ID
 			if replayed {
-				outcome.Outcome = "replayed"
+				result.Outcome = "replayed"
 			}
-		}()
+			outcome.History = append(outcome.History, result)
+			previous = &custody.FileCondition{ID: restored.ID, SHA256: restored.SHA256}
+		}
+		if outcome.Outcome == "" {
+			restored, replayed, refusal := restore(step, file.Bundle, file.RevisionID, file.Bytes, file.SHA256, previous)
+			if refusal != "" {
+				outcome.Outcome = refusal
+			} else {
+				outcome.Outcome, outcome.RevisionID, outcome.Acceptance = "restored", restored.ID, custody.Acceptance(restored)
+				if replayed {
+					outcome.Outcome = "replayed"
+				}
+			}
+		}
 		if outcome.Outcome != "restored" && outcome.Outcome != "replayed" {
 			refused++
 			counts["refused"]++

@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "F907",
+  "observed_at": "2026-12-19",
+  "base_candidate": "38024b3",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J12 (F876's owed 'revision history and ownership'): estate file bundles carry each file's earlier revisions and provenance, and the restore replays them in order.",
+  "first_failures": [
+    "estate-files-export packed only current revisions, so a moved estate lost every file's history.",
+    "The first replay design refused its own rerun: a conditional publish re-checks its condition before returning a receipt (HTTP If-Match semantics), and the path had moved on to later revisions."
+  ],
+  "contract": "estate-files-export --history writes freightctl-estate-files-v2: every file's earlier revisions oldest first, each with size, SHA-256, publication time and publishing account and the bundle holding it (each revision packed once), plus the file's owner and mode; a revision whose bytes retention deleted keeps its digest with bytes_deleted and no bundle. estate-files-restore replays a v2 history in order: the oldest by ordinary restore, each later one by RestorePortableFileOver, which replaces exactly the revision the step before put there (MatchFile) with its own audit link, and reports a step already taken from its receipt before any condition is re-judged. v1 sheets restore as before.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL and custody; stock tar. No inference.",
+    "journey": "TestEstateFilesCarryEachFilesHistory: /notes.txt (3 revisions), /old.txt (2, the oldest's bytes deleted under retention) and /single.txt export as one stock-tar bundle of 5 members and a v2 sheet naming each revision, publisher, owner and mode. The restore rebuilds /notes.txt with the same three digests in order, newest current, and the report names each destination revision; /old.txt reports bytes_deleted_at_source; a rerun replays every step without changing the history; a workspace that already holds another /notes.txt keeps it, refused at the first step.",
+    "regression": "TestEstateFilesMoveAWholeFolderWithOrdinaryTools (v1 sheets, 69 files, tamper refusal) passes unchanged.",
+    "suites": "CLI suite 281 s. Custody suite: only the three stock-FTPS client tests fail, as in F810 and F900 (stock lftp 4.9.3 against the pinned 4.9.2 profile, macOS curl exit 18).",
+    "reds": [
+      "Without the receipt lookup a rerun is refused at the second revision ('resource revision changed').",
+      "Packing the history newest first is caught by the sheet's order check."
+    ],
+    "log": {
+      "sha256": "9780f2de6ccbb577e7042c244e0208e2752896fcd754ed42f046d29c15ef9806",
+      "bytes": 6623
+    }
+  },
+  "limits": "Restored revisions are published by the restoring account at restore time (the sheet keeps the original publisher and time); the source's owner and mode are recorded, not applied. Folders' own metadata and deleted paths' histories are not carried."
+}

@@ -197,3 +197,193 @@ func TestEstateFilesMoveAWholeFolderWithOrdinaryTools(t *testing.T) {
 	}
 	t.Logf("69 files in nested folders exported as 2 stock-tar bundles and an inventory sheet, restored byte for byte, replayed on a second run; a one-byte change refused exactly the 5 files of its bundle")
 }
+
+// TestEstateFilesCarryEachFilesHistory: with --history the export packs
+// every earlier revision of each file whose bytes still exist, oldest first,
+// and the inventory (freightctl-estate-files-v2) records each one's size,
+// SHA-256, publisher and time, plus the file's owner and mode; a revision
+// retention deleted stays listed with its digest and no bundle. The restore
+// replays each file's history in order, every later revision replacing
+// exactly the one the step before put there, so the destination's revision
+// list holds the same bytes in the same order with the newest current. A
+// rerun replays every step, and a destination path that already holds
+// another file is refused at the first step and left as it was.
+func TestEstateFilesCarryEachFilesHistory(t *testing.T) {
+	ctx := context.Background()
+	adminRef, runtimeRef := os.Getenv("FREIGHTCTL_TEST_ADMIN_FILE"), os.Getenv("FREIGHTCTL_TEST_RUNTIME_FILE")
+	if adminRef == "" || runtimeRef == "" {
+		t.Fatal("real PostgreSQL references are required")
+	}
+	storage := filepath.Join(t.TempDir(), "custody")
+	disk, err := custody.Open(storage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer disk.Close()
+	tenant := func(name string) (store.Scope, string) {
+		t.Helper()
+		scope := store.Scope{Tenant: secure.NewID(), Partner: secure.NewID()}
+		token := filepath.Join(t.TempDir(), name+".token")
+		if err := secure.WriteToken(token); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Provision(ctx, adminRef, scope.Tenant, scope.Partner, token); err != nil {
+			t.Fatal(err)
+		}
+		s, err := secure.ReadSecret(token, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scope.TokenHash = secure.Digest(s.Bytes)
+		s.Close()
+		return scope, token
+	}
+	source, sourceToken := tenant("history-source")
+	destination, destinationToken := tenant("history-destination")
+	db, err := store.Open(ctx, runtimeRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Pool.Close()
+	service := &custody.Service{DB: db, Disk: disk, MaxFile: 1 << 20, MaxStored: 64 << 20}
+	publish := func(scope store.Scope, p string, editions ...string) []*store.File {
+		t.Helper()
+		var out []*store.File
+		for i, edition := range editions {
+			data := []byte(edition)
+			target := custody.UploadTarget{Path: p, RequireAbsent: i == 0}
+			if i > 0 {
+				entry, err := service.StatPath(ctx, scope, p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				target.ExpectedRevision = &entry.Revision
+			}
+			file, _, err := service.AcceptAt(ctx, scope, "history-"+secure.Digest([]byte(p + edition))[:24], int64(len(data)), secure.Digest(data), bytes.NewReader(data), target)
+			if err != nil {
+				t.Fatal(p, err)
+			}
+			out = append(out, file)
+		}
+		return out
+	}
+	notes := publish(source, "/notes.txt", "first draft\n", "second draft\n", "final text\n")
+	old := publish(source, "/old.txt", "kept only as a digest\n", "what remains\n")
+	publish(source, "/single.txt", "one edition\n")
+	sourceIdentity, err := db.Identity(ctx, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Retention deletes the oldest bytes of /old.txt; its record stays.
+	if _, err = db.SetRetentionPolicy(ctx, source, "history-policy", store.RetentionPolicyCommand{ExpectedRevision: 0, MinimumSeconds: 0}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = service.DeleteFile(ctx, source, "history-delete", old[0].ID, "operator"); err != nil {
+		t.Fatal(err)
+	}
+	selectors := func(scope store.Scope, token string) []string {
+		return []string{"-tenant", scope.Tenant, "-partner", scope.Partner, "-token-file", token, "-dsn-file", runtimeRef, "-storage", storage}
+	}
+
+	out := filepath.Join(privateCLIDirectory(t), "estate-history")
+	if err = os.Mkdir(out, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var buf, progress bytes.Buffer
+	if err = runEstateFilesExport(append(selectors(source, sourceToken), "-output-dir", out, "-history", "-progress"), &buf, &progress); err != nil {
+		t.Fatalf("export: %v %s", err, buf.Bytes())
+	}
+	if !strings.Contains(progress.String(), "estate-files-export: 5 of 5 revisions packed in 1 bundles, ") {
+		t.Fatalf("export progress %q", progress.String())
+	}
+	raw, err := os.ReadFile(filepath.Join(out, estateFilesManifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sheet estateFilesSheet
+	if err = json.Unmarshal(raw, &sheet); err != nil || sheet.SchemaVersion != 2 || sheet.Profile != estateFilesHistory || len(sheet.Files) != 3 {
+		t.Fatalf("history sheet: %v %s", err, raw)
+	}
+	byPath := map[string]estateFile{}
+	for _, f := range sheet.Files {
+		byPath[f.Path] = f
+	}
+	n := byPath["/notes.txt"]
+	if n.RevisionID != notes[2].ID || len(n.History) != 2 || n.History[0].RevisionID != notes[0].ID || n.History[1].RevisionID != notes[1].ID ||
+		n.History[0].SHA256 != notes[0].SHA256 || n.History[0].Bundle == "" || n.History[0].PublishedBy != sourceIdentity.Actor ||
+		n.Owner != sourceIdentity.Actor || n.Mode == nil || n.PublishedAt == nil || n.PublishedBy != sourceIdentity.Actor || n.HistoryTruncated {
+		t.Fatalf("/notes.txt in the sheet: %+v", n)
+	}
+	if o := byPath["/old.txt"]; len(o.History) != 1 || !o.History[0].BytesDeleted || o.History[0].Bundle != "" || o.History[0].SHA256 != old[0].SHA256 {
+		t.Fatalf("/old.txt in the sheet: %+v", o)
+	}
+	if s := byPath["/single.txt"]; len(s.History) != 0 {
+		t.Fatalf("/single.txt in the sheet: %+v", s)
+	}
+	listing, err := exec.Command("tar", "-tf", filepath.Join(out, "files-0001.tar")).Output()
+	if err != nil || strings.Count(string(listing), "files/") != 5 {
+		t.Fatalf("stock tar listing: %v %q", err, listing)
+	}
+
+	restore := func(scope store.Scope, token string) (map[string]estateFilesOutcome, error) {
+		t.Helper()
+		var buf, progress bytes.Buffer
+		err := runEstateFilesRestore(append(selectors(scope, token), "-input-dir", out), &buf, &progress)
+		var report struct {
+			Files []estateFilesOutcome `json:"files"`
+		}
+		if json.Unmarshal(buf.Bytes(), &report) != nil {
+			t.Fatalf("restore report %v %s", err, buf.Bytes())
+		}
+		got := map[string]estateFilesOutcome{}
+		for _, f := range report.Files {
+			got[f.Path] = f
+		}
+		return got, err
+	}
+	first, err := restore(destination, destinationToken)
+	if err != nil {
+		t.Fatalf("restore: %v %+v", err, first)
+	}
+	if o := first["/notes.txt"]; o.Outcome != "restored" || len(o.History) != 2 || o.History[0].Outcome != "restored" || o.History[1].Outcome != "restored" {
+		t.Fatalf("/notes.txt restore: %+v", o)
+	}
+	if o := first["/old.txt"]; o.Outcome != "restored" || len(o.History) != 1 || o.History[0].Outcome != "bytes_deleted_at_source" {
+		t.Fatalf("/old.txt restore: %+v", o)
+	}
+	// The destination's own revision list holds the same bytes in order.
+	h, err := service.ReadEntryRevisions(ctx, destination, "/notes.txt")
+	if err != nil || len(h.Revisions) != 3 || !h.Revisions[0].Current {
+		t.Fatalf("destination revisions: %+v %v", h, err)
+	}
+	for i, r := range h.Revisions {
+		if r.SHA256 != notes[2-i].SHA256 {
+			t.Fatalf("destination revision %d holds %s, want %s", i, r.SHA256, notes[2-i].SHA256)
+		}
+	}
+	if r := first["/notes.txt"]; r.History[0].RevisionID != h.Revisions[2].RevisionID || r.History[1].RevisionID != h.Revisions[1].RevisionID || r.RevisionID != h.Revisions[0].RevisionID {
+		t.Fatalf("the restore report does not name the destination's revisions: %+v %+v", r, h.Revisions)
+	}
+	if h, err = service.ReadEntryRevisions(ctx, destination, "/old.txt"); err != nil || len(h.Revisions) != 1 || h.Revisions[0].SHA256 != old[1].SHA256 {
+		t.Fatalf("destination /old.txt revisions: %+v %v", h, err)
+	}
+	again, err := restore(destination, destinationToken)
+	if err != nil || again["/notes.txt"].Outcome != "replayed" || again["/notes.txt"].History[0].Outcome != "replayed" || again["/notes.txt"].History[1].Outcome != "replayed" {
+		t.Fatalf("second restore: %v %+v", err, again["/notes.txt"])
+	}
+	if h, err = service.ReadEntryRevisions(ctx, destination, "/notes.txt"); err != nil || len(h.Revisions) != 3 {
+		t.Fatalf("a rerun changed the history: %+v %v", h, err)
+	}
+
+	// A destination that already holds another /notes.txt keeps it.
+	occupied, occupiedToken := tenant("history-occupied")
+	mine := publish(occupied, "/notes.txt", "someone else's notes\n")
+	got, err := restore(occupied, occupiedToken)
+	if err == nil || !strings.HasPrefix(got["/notes.txt"].Outcome, "refused") || got["/notes.txt"].History[0].Outcome == "restored" {
+		t.Fatalf("an occupied path: %v %+v", err, got["/notes.txt"])
+	}
+	if h, err = service.ReadEntryRevisions(ctx, occupied, "/notes.txt"); err != nil || len(h.Revisions) != 1 || h.Revisions[0].RevisionID != mine[0].ID {
+		t.Fatalf("the occupied path changed: %+v %v", h, err)
+	}
+	t.Logf("3 files, 5 revisions with bytes and 1 deleted one exported as one stock-tar bundle and a v2 sheet; history replayed in order, rerun replayed, an occupied path left as it was")
+}

@@ -111,6 +111,38 @@ seconds and when done, how many files are done and how many were refused
 (`estate-files-restore: 47 of 69 files done, 0 refused`). The JSON on
 standard output is unchanged.
 
+### Carry each file's history
+
+`estate-files-export --history` moves a file's past along with it. Think
+of moving a filing cabinet with every old version kept in the folder,
+oldest at the back. Each file's earlier revisions (the ones
+[`namespace-revisions`](#see-a-files-earlier-revisions) lists) are packed
+into the same bundles, oldest first, and each revision is packed once
+however many paths name it. The sheet becomes `freightctl-estate-files-v2`.
+For every earlier revision it records the size, SHA-256, when it was
+published and by which account, and the bundle that holds it. For each
+file it also records the owner and mode. Account IDs are the source's:
+they are provenance, never identities in the destination. A revision
+whose bytes retention deleted stays in the history with its digest,
+`bytes_deleted: true` and no bundle. At most 100 revisions per file are
+read (`history_truncated: true` if there were more), and at most 65,536
+revisions in one export.
+
+The restore replays each file's history in order. The oldest revision
+goes in as an ordinary restore. Each later one replaces exactly the
+revision the step before put there, through the same intake and with its
+own audit link to its source revision, and the current revision comes
+last. So the destination's `namespace-revisions` lists the same bytes in
+the same order, newest current. The report gives each earlier revision's
+outcome (`restored`, `replayed` or `bytes_deleted_at_source`). If the path
+already holds another file, the first step is refused and nothing there
+changes. If something else replaces the path between steps, the next step
+is refused (`resource revision changed`) rather than overwriting it.
+Running the restore again replays every step that already happened, so a
+run cut short finishes by running it again. The restored revisions are
+published by the restoring account, at the time of the restore; the
+sheet keeps the original publisher and time.
+
 The restore reads that sheet and, file by file, checks the whole bundle
 against its recorded SHA-256 and the file against the sheet. It makes any
 missing folder, then puts the bytes at the same path below

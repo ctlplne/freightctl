@@ -521,7 +521,8 @@
         "docs/qualification/evidence/F859-estate-restore-processing.json",
         "docs/qualification/evidence/F876-estate-files.json",
         "docs/qualification/evidence/F899-estate-files-progress.json",
-        "docs/qualification/evidence/F906-file-revision-history.json"
+        "docs/qualification/evidence/F906-file-revision-history.json",
+        "docs/qualification/evidence/F907-estate-file-history.json"
       ],
       "failures": [],
       "limits": [
@@ -537,7 +538,8 @@
         "F859: the estate-restored records-processing workflow runs end to end in the destination (output held, checked against the destination's active output policy, released separately, byte-equal to the source's output). Owed: an estate-registered output policy rebinding a workflow automatically at runtime, file bytes in the estate.",
         "F876: file bytes now move with the estate. estate-files-export packs every current file under a folder into plain USTAR bundles with an inventory sheet; estate-files-restore puts them back at the same paths, resumably and digest-checked; a tampered bundle is refused file by file. Owed: revision history and ownership, and an estate-registered output policy rebinding a workflow automatically at runtime.",
         "F899: estate file export and restore report their progress with --progress; revision history and ownership in the bundles remain owed.",
-        "F906: a file's published revisions can be listed over HTTPS and the CLI with publisher, time and deletion state; estate bundles still carry only current revisions."
+        "F906: a file's published revisions can be listed over HTTPS and the CLI with publisher, time and deletion state; estate bundles still carry only current revisions.",
+        "F907: estate file bundles carry each file's earlier revisions with publisher, time, owner and mode (v2 sheet), and the restore replays them in order, idempotently. Owner and mode are recorded, not applied; deleted paths' histories are not carried."
       ]
     }
   ]
