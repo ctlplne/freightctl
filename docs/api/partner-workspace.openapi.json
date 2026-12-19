@@ -1,0 +1,684 @@
+{
+  "components": {
+    "parameters": {
+      "after": {
+        "description": "The last ID of the previous page (its next)",
+        "in": "query",
+        "name": "after",
+        "required": false,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "key": {
+        "description": "Stable command key. The same key and body returns the original result.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "limit": {
+        "description": "How many (1 to 100)",
+        "in": "query",
+        "name": "limit",
+        "required": false,
+        "schema": {
+          "default": 50,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal, as {\"error\": code}. 400 invalid_partner_command (a malformed registration or page); 401 unauthorized; 403 permission_denied; 404 not_found; 409 partner_exists or idempotency_conflict; 413 evidence_bound_exceeded; 503 audit_capacity_busy (retry shortly), audit_signing_unconfigured (the server has no audit signing key) or storage_reopened_retry."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "EventPage": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "actor_id": {
+                  "type": "string"
+                },
+                "happened_at": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "payload": {
+                  "items": {
+                    "maximum": 255,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "resource_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "actor_id",
+                "kind",
+                "resource_id",
+                "payload",
+                "happened_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "events",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "Identity": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "type": "string"
+          },
+          "authority_revision": {
+            "type": "integer"
+          },
+          "partner_id": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "root_policy_digest": {
+            "type": "string"
+          },
+          "ssh_username": {
+            "type": "string"
+          },
+          "tenant_administration": {
+            "type": "boolean"
+          },
+          "tenant_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "partner_id",
+          "actor_id",
+          "permissions",
+          "authority_revision",
+          "root_policy_digest",
+          "ssh_username",
+          "tenant_administration"
+        ],
+        "type": "object"
+      },
+      "PartnerCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "admin_id": {
+            "type": "string"
+          },
+          "admin_label": {
+            "type": "string"
+          },
+          "credential_sha256": {
+            "type": "string"
+          },
+          "expected_authority_revision": {
+            "type": "integer"
+          },
+          "expected_tenant_revision": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "partner_id": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "partner_id",
+          "admin_id",
+          "label",
+          "admin_label",
+          "credential_sha256",
+          "permissions",
+          "expected_authority_revision",
+          "expected_tenant_revision"
+        ],
+        "type": "object"
+      },
+      "PartnerPage": {
+        "additionalProperties": false,
+        "properties": {
+          "authority_revision": {
+            "type": "integer"
+          },
+          "next": {
+            "type": "string"
+          },
+          "partners": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "admin_id": {
+                  "type": "string"
+                },
+                "admin_label": {
+                  "type": "string"
+                },
+                "event_id": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "namespace_root": {
+                  "type": "string"
+                },
+                "permissions": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "registered_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "namespace_root",
+                "permissions",
+                "registered_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "tenant_administration_revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "partners",
+          "authority_revision",
+          "tenant_administration_revision"
+        ],
+        "type": "object"
+      },
+      "PartnerResult": {
+        "additionalProperties": false,
+        "properties": {
+          "partner": {
+            "additionalProperties": false,
+            "properties": {
+              "admin_id": {
+                "type": "string"
+              },
+              "admin_label": {
+                "type": "string"
+              },
+              "event_id": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "registered_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "namespace_root",
+              "permissions",
+              "registered_at"
+            ],
+            "type": "object"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "partner",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "Reconciliation": {
+        "additionalProperties": false,
+        "properties": {
+          "consistent": {
+            "type": "boolean"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "entries": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "reference": {
+                  "type": "string"
+                },
+                "size_bytes": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "reference",
+                "state",
+                "size_bytes"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "hashed_bytes": {
+            "type": "integer"
+          },
+          "mutations": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "verification_limit_bytes": {
+            "type": "integer"
+          },
+          "verified_bytes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "consistent",
+          "counts",
+          "entries",
+          "truncated",
+          "verified_bytes",
+          "hashed_bytes",
+          "verification_limit_bytes",
+          "mutations"
+        ],
+        "type": "object"
+      },
+      "SignedAudit": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "key_sha256_der": {
+            "type": "string"
+          },
+          "payload_base64": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "public_key_pem": {
+            "type": "string"
+          },
+          "signature_base64": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "format",
+          "payload_base64",
+          "signature_base64",
+          "public_key_pem",
+          "key_sha256_der"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. The workspace's own housekeeping routes: the partner directory, who a credential belongs to, a read-only comparison of custody records with the stored bytes, the signed audit export (an envelope anyone can verify with the published key, without trusting the server that made it) and the caller's newest events. Registering a partner carries an Idempotency-Key; everything else only reads.",
+    "title": "freightctl partner workspace: directory, identity, reconciliation, audit and events",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/audit/export": {
+      "get": {
+        "operationId": "exportAudit",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedAudit"
+                }
+              }
+            },
+            "description": "The signed audit envelope; verify it with the published key"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Export the partner's audit journal as a signed envelope"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/custody/reconcile": {
+      "get": {
+        "operationId": "reconcileCustody",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reconciliation"
+                }
+              }
+            },
+            "description": "What matches, what is missing and what is unexpected"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Compare custody records with the stored bytes, changing nothing"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/events": {
+      "get": {
+        "operationId": "listEvents",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                }
+              }
+            },
+            "description": "The events"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "The caller's newest events, at most 100"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/identity": {
+      "get": {
+        "operationId": "getIdentity",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Identity"
+                }
+              }
+            },
+            "description": "The caller's identity"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Who the credential belongs to: account, root folder, permissions and authority revision"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/partner-directory": {
+      "get": {
+        "operationId": "listPartners",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/after"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerPage"
+                }
+              }
+            },
+            "description": "One page of partners"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "The partners this tenant exchanges with, a page at a time"
+      },
+      "post": {
+        "operationId": "registerPartner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerResult"
+                }
+              }
+            },
+            "description": "The registered partner, or the original result of the same key and body"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Register a partner workspace in the directory"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
+}

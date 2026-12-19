@@ -3956,7 +3956,9 @@
         "tags": [
           "audit"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "partner-workspace.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/audit/export"
       }
     },
@@ -5190,7 +5192,9 @@
         "tags": [
           "custody"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "partner-workspace.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/custody/reconcile"
       }
     },
@@ -5279,7 +5283,9 @@
         "tags": [
           "events"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "partner-workspace.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/events"
       }
     },
@@ -7252,7 +7258,9 @@
         "tags": [
           "identity"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "partner-workspace.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/identity"
       }
     },
@@ -11761,7 +11769,9 @@
         "tags": [
           "partner-directory"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "partner-workspace.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/partner-directory"
       },
       "post": {
@@ -11800,7 +11810,9 @@
         "tags": [
           "partner-directory"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "partner-workspace.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/partner-directory"
       }
     },
@@ -17168,5 +17180,5 @@
     }
   ],
   "x-freightctl-route-count": 367,
-  "x-freightctl-schema-routes": 340
+  "x-freightctl-schema-routes": 346
 }

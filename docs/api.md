@@ -113,7 +113,7 @@ names are exactly the Go fields.
 
 ## Not yet done
 
-- Request and response schemas for the 27 routes whose contract is `null`: sign-in and session routes, health, metrics and assets, WebDAV, the MCP endpoint, the event stream, audit export, custody reconciliation, the partner directory and two artifact-exchange integrity reads.
+- Request and response schemas for the 21 routes whose contract is `null`: sign-in and session routes, health, metrics and assets, WebDAV, the MCP endpoint and two browser-only artifact-exchange integrity reads.
 - Proof that each command's idempotency key replays its original result is
   per feature (in each feature's tests), not one generic walk.
 - A side-by-side comparison with a licensed MOVEit Transfer REST API.

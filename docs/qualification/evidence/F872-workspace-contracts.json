@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F872",
+  "observed_at": "2026-12-19",
+  "base_candidate": "d5a1dad",
+  "qualification_claim": false,
+  "scope": "R003: body contracts for the partner workspace routes: the partner directory, the caller's identity, custody reconciliation, the signed audit export and the caller's events (6 routes).",
+  "first_failures": [
+    "These six routes had no contract, and the events read answered with an untyped map."
+  ],
+  "contract": "workspaceRoutes names the six patterns; the mux registers each by index and the contract test compares the list with docs/api/partner-workspace.openapi.json. Bodies are the Go types the services use (store.PartnerCommand, PartnerResult, PartnerPage, Identity, custody.Reconciliation, the audit envelope secure.SignedAudit). The events answer is now the named eventPage, with the same JSON ({events, limit}). Refusals include audit_capacity_busy and audit_signing_unconfigured.",
+  "focused_green": {
+    "environment": "Development Mac; Go contract tests; the hash-pinned stock openapi-spec-validator; real PostgreSQL and HTTPS. No inference.",
+    "contracts": "TestWorkspaceContractMatchesTypesAndRoutes and TestRouteIndexMatchesServedRoutes pass without regeneration. The stock validator reports 47 of 47 contracts valid with 709 operations. 21 operations remain null: sign-in and session, health, metrics, assets, WebDAV, MCP and two browser-only integrity reads.",
+    "affected": "Full API integration suite (compiled integration binary, 246 s wall clock), including the partner directory, identity, reconciliation, audit export and event journeys and TestEveryRouteRefusesStrangersOverHTTPS; API and architecture unit tests.",
+    "red": "Renaming PartnerCommand's partner_id JSON field makes the workspace contract test fail (PartnerCommand drifted from its Go type). Restored.",
+    "log": {
+      "sha256": "d39b44c417355de0a6b846ba04195c55d0d9577766e15274a95fb038d177596b",
+      "bytes": 2937
+    }
+  },
+  "limits": "Structure only; behavior is proven by the journeys named."
+}

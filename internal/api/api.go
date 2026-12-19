@@ -180,7 +180,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/exchanges/{exchange}/integrity-report", s.inspectExchangeIntegrityReport)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/exchanges/{exchange}/integrity-read/{read}/file", s.downloadExchangeForIntegrityReport)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/exchanges/{exchange}/integrity-read/{read}/selection", s.selectExchangeIntegrityRead)
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/events", s.events)
+	m.HandleFunc(workspaceRoutes[5], s.events)
 	m.HandleFunc(onboardingPlanRoutes[0], s.onboarding)
 	m.HandleFunc(onboardingPlanRoutes[1], s.onboarding)
 	m.HandleFunc(onboardingPlanRoutes[2], s.onboarding)
@@ -231,14 +231,14 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc(onboardingPlanRoutes[12], s.onboardingTests)
 	m.HandleFunc(onboardingPlanRoutes[5], s.onboardingProbe)
 	m.HandleFunc(onboardingPlanRoutes[6], s.onboardingProbe)
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/custody/reconcile", s.reconcile)
+	m.HandleFunc(workspaceRoutes[3], s.reconcile)
 	for _, route := range retentionRoutes {
 		m.HandleFunc(route, s.retention)
 	}
 	for _, route := range notificationRoutes {
 		m.HandleFunc(route, s.notifications)
 	}
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/audit/export", s.exportAudit)
+	m.HandleFunc(workspaceRoutes[4], s.exportAudit)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/audit/history/search", s.searchAuditHistory)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/audit/activity/report", s.activityReport)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/audit/activity/export", s.activityReportExport)
@@ -251,7 +251,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/audit/activity/schedules/{schedule}", s.getActivityReportSchedule)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/audit/activity/schedules/{schedule}/{action}", s.setActivityReportScheduleState)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/audit/activity/schedules/{schedule}/result", s.getActivityReportScheduleResult)
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/identity", s.identity)
+	m.HandleFunc(workspaceRoutes[2], s.identity)
 	for _, pattern := range accountRoutes {
 		m.HandleFunc(pattern, s.accounts)
 	}
@@ -318,8 +318,8 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	for _, pattern := range mfaRoutes {
 		m.HandleFunc(pattern, s.mfa)
 	}
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/partner-directory", s.partners)
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/partner-directory", s.partners)
+	m.HandleFunc(workspaceRoutes[0], s.partners)
+	m.HandleFunc(workspaceRoutes[1], s.partners)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/browser-session", s.createBrowserSession)
 	m.HandleFunc("GET /v1/browser/session", s.currentBrowserSession)
 	m.HandleFunc("POST /v1/browser/logout", s.logoutBrowser)
@@ -708,6 +708,27 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 	// release checks before each bounded read, including during a long response.
 	serveArtifactRevision(w, r, f, data, `attachment; filename="`+f.ID+`"`)
 }
+
+// workspaceRoutes are the partner workspace routes the contract test
+// compares against docs/api/partner-workspace.openapi.json: the partner
+// directory, the caller's identity, custody reconciliation, the signed
+// audit export and the caller's recent events.
+var workspaceRoutes = []string{
+	"GET /v1/tenants/{tenant}/partners/{partner}/partner-directory",
+	"POST /v1/tenants/{tenant}/partners/{partner}/partner-directory",
+	"GET /v1/tenants/{tenant}/partners/{partner}/identity",
+	"GET /v1/tenants/{tenant}/partners/{partner}/custody/reconcile",
+	"GET /v1/tenants/{tenant}/partners/{partner}/audit/export",
+	"GET /v1/tenants/{tenant}/partners/{partner}/events",
+}
+
+// eventPage answers GET …/events: the caller's newest events, at most
+// Limit of them.
+type eventPage struct {
+	Events []store.Event `json:"events"`
+	Limit  int           `json:"limit"`
+}
+
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	identity, err := scope(r)
 	if err != nil {
@@ -719,5 +740,5 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	respond(w, 200, map[string]any{"events": events, "limit": 100})
+	respond(w, 200, eventPage{Events: events, Limit: 100})
 }
