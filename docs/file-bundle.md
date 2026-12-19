@@ -560,7 +560,13 @@ then send a file. The server receives one file, named
 `<delivery ID>-settlement.pgp` like every SFTP delivery, in one session
 logged with the destination key's fingerprint. The partner's stock GnuPG
 opens it to the exact bytes with its integrity check (`GOODMDC`) intact.
-Before the approval the same run is refused.
+Before the approval the same run is refused. The processing proof
+(`TestProcessingWorkflowCLIUsesApprovedTaskAndSeparateOutputRelease`)
+does the same for a records workflow. Once approved, the estate-restored
+workflow processes a destination input that the destination's intake
+rules passed. Its output is held, checked against the destination's own
+active output policy and released separately, and it ends byte-equal to
+the source's output.
 
 ## Preserve evidence of an artifact exchange
 

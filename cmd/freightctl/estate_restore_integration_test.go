@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ctlplne/freightctl/internal/checks"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/portability"
@@ -27,10 +30,13 @@ import (
 // as an operator would. Wrong bindings or a changed archive are refused
 // before anything is made. The first run makes a new account and a
 // rebound processing workflow draft and leaves the schedules waiting for
-// its approval; a rerun replays; after approval the schedules come back
-// as drafts on the restored workflow; a last run makes nothing new.
-func qualifyEstateRestore(t *testing.T, ctx context.Context, service *custody.Service, destination store.Scope, destinationOutput workflow.Reference,
-	destinationFlags []string, command func(string, ...string) ([]byte, error), requestFile func(any) string) {
+// its approval; a rerun replays; once approved, the restored workflow
+// processes a destination input end to end (output held, checked against
+// the destination's active output policy, released separately) to the
+// source's exact output bytes; after approval the schedules come back as
+// drafts on the restored workflow; a last run makes nothing new.
+func qualifyEstateRestore(t *testing.T, ctx context.Context, service *custody.Service, source, destination store.Scope, destinationOutput workflow.Reference,
+	inputFile, originalOutput string, destinationFlags []string, command func(string, ...string) ([]byte, error), requestFile func(any) string) {
 	t.Helper()
 	dir := privateCLIDirectory(t)
 	archive := filepath.Join(dir, "estate.tar")
@@ -225,6 +231,66 @@ func qualifyEstateRestore(t *testing.T, ctx context.Context, service *custody.Se
 		"--definition-hash", restored.Destination.Hash, "--expected-revision", "1", "--idempotency-key", "estate-restored-approval"); err != nil {
 		t.Fatal("destination approval of the restored workflow", err)
 	}
+	// The restored workflow has to work: run on a destination input that
+	// the destination's intake rules passed, its output is held, checked
+	// against the destination's own active output policy and released
+	// separately, and the released bytes equal the source's output.
+	request := requestFile(workflow.RunRequest{Workflow: *restored.Destination, FileID: inputFile})
+	raw, err = run("workflow-run", "--request-file", request, "--idempotency-key", "estate-restored-run")
+	var started workflow.Result
+	var restoredRun store.WorkflowRun
+	if err != nil || json.Unmarshal(raw, &started) != nil || json.Unmarshal(started.Resource, &restoredRun) != nil {
+		t.Fatal("run the estate-restored workflow", err)
+	}
+	raw, err = run("workflow-work", "--run-id", restoredRun.ID, "--idempotency-key", "estate-restored-work")
+	var work workflow.WorkResult
+	if err != nil || json.Unmarshal(raw, &work) != nil || work.Processing == nil || work.Status == nil || work.Status.ObservedReason != "output_held" ||
+		work.Processing.FileID == originalOutput {
+		t.Fatalf("the estate-restored workflow did not hold a new output: %v %s", err, raw)
+	}
+	if _, _, err = service.Download(ctx, destination, work.Processing.FileID); !errors.Is(err, store.ErrState) {
+		t.Fatal("the restored workflow's output was readable before its release", err)
+	}
+	control := &checks.Service{Custody: service}
+	if _, err = control.Run(ctx, destination, work.Processing.FileID, "estate-restored-output-check"); err != nil {
+		t.Fatal("output checks of the restored workflow", err)
+	}
+	view, err := control.Get(ctx, destination, work.Processing.FileID)
+	var binding store.CheckBinding
+	if err != nil || view.Check == nil || view.Check.PolicyID != destinationOutput.ID || view.Check.PolicyHash != destinationOutput.Hash || view.Check.State != "passed" ||
+		json.Unmarshal(view.Check.Binding, &binding) != nil {
+		t.Fatal("the restored workflow's output was not checked against the destination's output policy", err)
+	}
+	if _, err = control.Release(ctx, destination, work.Processing.FileID, "estate-restored-output-release",
+		checks.ReleaseDecision{SHA256: binding.File.SHA256, PolicyHash: view.Check.PolicyHash, ReportHash: view.Check.ReportHash, Revision: view.Check.Revision}); err != nil {
+		t.Fatal("separate release of the restored workflow's output", err)
+	}
+	read := func(scope store.Scope, file string) []byte {
+		t.Helper()
+		_, reader, err := service.Download(ctx, scope, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reader.Close()
+		content, err := io.ReadAll(io.LimitReader(reader, 1024))
+		if err != nil || len(content) == 0 || len(content) >= 1024 {
+			t.Fatal("unexpected output size", err)
+		}
+		return content
+	}
+	if expected, actual := read(source, originalOutput), read(destination, work.Processing.FileID); !bytes.Equal(expected, actual) {
+		t.Fatal("the estate-restored workflow released different bytes from the source's output")
+	}
+	if _, err = run("workflow-refresh", "--run-id", restoredRun.ID, "--idempotency-key", "estate-restored-refresh"); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = run("workflow-run-status", "--run-id", restoredRun.ID)
+	var finished workflow.RunView
+	if err != nil || json.Unmarshal(raw, &finished) != nil || finished.ObservedState != "succeeded" || finished.ObservedReason != "transformed_output_released" {
+		t.Fatalf("the estate-restored run did not finish released: %v %s", err, raw)
+	}
+	t.Logf("the estate-restored processing workflow held, checked (destination output policy %s) and released output %s, byte-equal to the source's",
+		destinationOutput.ID, binding.File.SHA256)
 	// Each schedule keeps its recorded directory; one the destination lacks
 	// waits until it is made.
 	missing := map[string]bool{}

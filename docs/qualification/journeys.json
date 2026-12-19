@@ -493,7 +493,8 @@
         "docs/qualification/evidence/F845-estate-restore-connections.json",
         "docs/qualification/evidence/F847-estate-policies.json",
         "docs/qualification/evidence/F848-estate-openpgp-keys.json",
-        "docs/qualification/evidence/F858-estate-restore-delivery.json"
+        "docs/qualification/evidence/F858-estate-restore-delivery.json",
+        "docs/qualification/evidence/F859-estate-restore-processing.json"
       ],
       "failures": [],
       "limits": [
@@ -505,7 +506,8 @@
         "F845: estate-restore registered an SFTP and a local-folder connection with destination credentials, pointed both restored workflows at them with no references, and the approved restored collector captured a file from the destination folder; no live SFTP delivery ran after restore.",
         "F847: the estate carries the current intake policy and active output policies, restored with the same rules when the destination binds the intake version it replaces and the output producer; output-policy rebinding of a workflow is unit-proven only.",
         "F848: OpenPGP public keys are in the estate; a restored encrypted SFTP workflow is drafted with the restored connection and key with no references (no encrypted delivery after restore yet). D193: only an active intake policy is carried, and an empty workspace exports.",
-        "F858: the restore now has to work. The restored encrypted SFTP workflow, approved in the destination, delivered to a stock OpenSSH receiver that trusts only the destination's new client key, and stock GnuPG opened it to the exact bytes (GOODMDC). Owed: file bytes in the estate, an end-to-end processing restore with an active output policy."
+        "F858: the restore now has to work. The restored encrypted SFTP workflow, approved in the destination, delivered to a stock OpenSSH receiver that trusts only the destination's new client key, and stock GnuPG opened it to the exact bytes (GOODMDC). Owed: file bytes in the estate, an end-to-end processing restore with an active output policy.",
+        "F859: the estate-restored records-processing workflow runs end to end in the destination (output held, checked against the destination's active output policy, released separately, byte-equal to the source's output). Owed: an estate-registered output policy rebinding a workflow automatically at runtime, file bytes in the estate."
       ]
     }
   ]

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F859",
+  "observed_at": "2026-12-19",
+  "base_candidate": "f9aadde",
+  "qualification_claim": false,
+  "scope": "J12: an estate-restored records-processing workflow runs end to end in the destination with the destination's active output policy.",
+  "first_failures": [
+    "Through F858 the estate-restored processing workflow had only been approved and checked as a draft; it had never processed a file, so a restore that quietly changed its record projection would have passed every check."
+  ],
+  "contract": "In the processing journey, estate-restore rebuilds the source's processing workflow in the destination, pointed at the destination's own active output policy by reference, and workflow-approve approves it. workflow-run on a destination input that the destination's restored intake rules passed starts it, and workflow-work holds its output. The output is unreadable before release, checked against that destination output policy, released by a separate decision, byte-equal to the source workflow's output, and the run then reads succeeded/transformed_output_released.",
+  "focused_green": {
+    "environment": "Shared development Mac; real PostgreSQL (a fresh per-test database); real custody storage; the CLI's own entry point for workflow-approve, workflow-run, workflow-work, workflow-refresh and workflow-run-status. No inference.",
+    "journey": "TestProcessingWorkflowCLIUsesApprovedTaskAndSeparateOutputRelease, subtest estate_restore_rebuilds_the_source_estate_as_destination_drafts: after the destination approves the restored workflow, it holds a new output, distinct from the source's file. That output is unreadable (ErrState) until released, its check passes under the destination output policy, and the released bytes equal the source's output (SHA-256 fa9c883b\u2026). The run finishes succeeded/transformed_output_released. The estate restore's own outcomes are unchanged: 10 members, schedules restored after approval, and the last run replays.",
+    "affected": "Full CLI integration suite (262 s) with the GnuPG fixture; workflow and CLI unit tests; vet.",
+    "red": "A restore whose rebinding appends _moved to the projection's first column target passes every older estate check. The new step catches it: the restored workflow's run is refused (invalid intake policy or decision), while the hand-rebound per-workflow path still passes. Restored.",
+    "log": {
+      "sha256": "c8da026de961b900e2d622538f9784419dace333d57ae031afeecb4d5fc39534",
+      "bytes": 1172
+    }
+  },
+  "limits": "The output policy reaches the restored workflow by reference, because the source's policy was revoked earlier in the journey; an estate-registered output policy rebinding a workflow automatically is still unit-proven only. File bytes are not part of the estate (file bundles carry them separately)."
+}
