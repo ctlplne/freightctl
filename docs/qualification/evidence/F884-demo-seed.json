@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F884",
+  "observed_at": "2026-12-19",
+  "base_candidate": "dbb5ccc",
+  "qualification_claim": false,
+  "scope": "GOAL \u00a716: safe sample data and an optional demo, kept separate from real exchanges.",
+  "first_failures": [
+    "GOAL \u00a716 asks for safe sample data and an optional demo; the first-run guide asked people to upload harmless sample bytes of their own, and nothing shipped any."
+  ],
+  "contract": "demo-seed writes five fixed, fictional sample files (a README saying so, a 12-row CSV of invoices, a JSON order, an XML shipment manifest and a fixed-width remittance file of 51-character lines) into one folder (--root, /demo by default) through ordinary intake, so the workspace's intake policy applies. Every company is invented and every number starts with DEMO-. Running it again answers already_seeded per file and changes nothing; a sample path holding other content, or a --root that is a file, stops the run naming the path, and nothing is overwritten or written outside --root. docs/demo.md lists the samples and gives a short tour (browser, stock curl and sftp, intake checks, audit history) and how to remove them.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL and custody storage. No inference.",
+    "journey": "TestDemoSeedPutsSafeSampleDataInItsOwnFolder: all five samples seeded byte for byte and parsed with stock decoders (CSV with 13 rows, JSON, XML, 51-byte fixed-width lines); a second run reported already_seeded for each; a folder holding the account's own README was refused untouched with no sample written there; a --root that is a file was refused.",
+    "affected": "Full CLI integration suite (284 s); CLI and architecture unit tests.",
+    "red": "Treating any existing file as already seeded lets the run pass over the account's own README, and the test fails there. Restored.",
+    "log": {
+      "sha256": "d712fe0c7627c52fe4cd286bd73566e6061e220ae0458ec5efaaad1b3c36f9a6",
+      "bytes": 659
+    }
+  },
+  "limits": "Sample files only: the demo does not create partners, accounts, connections or workflows; the tour uses the ordinary surfaces. XLSX is not among the samples."
+}

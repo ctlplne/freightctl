@@ -874,7 +874,8 @@
         "docs/qualification/evidence/F838-digest-sections.json",
         "docs/qualification/evidence/F846-digest-https-create.json",
         "docs/qualification/evidence/F852-folder-picker.json",
-        "docs/qualification/evidence/F853-drag-move.json"
+        "docs/qualification/evidence/F853-drag-move.json",
+        "docs/qualification/evidence/F884-demo-seed.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -992,7 +993,8 @@
         "F838 (migration 165): a digest may name the Attention sections it counts and mails, fixed at creation and enforced by PostgreSQL, shown in the browser. Owed: browser and HTTPS creation (it names the operator's relay).",
         "F846: attention digests can be made over HTTPS (POST …/attention-digests, the CLI's request with digest_id required) and from the Attention tab (Mail this list) by an administrator or connections manager; repeats answer the same digest, another definition under the same ID is refused; proven over real HTTPS and in a sandboxed browser with the database row checked.",
         "F852: the browser's Move form has a folder picker (Browse folders…: subfolders one level at a time, Up to, folders being moved cannot be chosen, Use fills in the path). Deleting a folder with its contents already shipped (a6b45aa3). Owed: drag-and-drop moving, native Linux/Windows browser runs.",
-        "F853: rows of the browser's file listing can be dragged onto a folder row (a selected row brings the selection), moving through the same guarded rename; never onto itself or into a dragged folder. Owed: native Linux/Windows browser runs."
+        "F853: rows of the browser's file listing can be dragged onto a folder row (a selected row brings the selection), moving through the same guarded rename; never onto itself or into a dragged folder. Owed: native Linux/Windows browser runs.",
+        "F884: safe sample data. demo-seed puts five fixed, fictional sample files (CSV, JSON, XML, fixed width, README) into a folder of their own through ordinary intake, never overwriting and changing nothing on a re-run; docs/demo.md gives the tour. Owed: native Linux/Windows browser runs."
       ]
     },
     {
