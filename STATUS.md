@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F876](docs/qualification/evidence/F876-estate-files.json)
+moves a whole folder's files with the estate, in plain tar bundles and an inventory.
+
 [F875](docs/qualification/evidence/F875-runtime-contract-check.json)
 checks every API answer in the HTTPS suite against its published contract.
 

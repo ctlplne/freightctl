@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F876",
+  "observed_at": "2026-12-19",
+  "base_candidate": "aff39de",
+  "qualification_claim": false,
+  "scope": "J12 and R007: a whole folder's files move with the estate, in ordinary file bundles and an inventory sheet, and are restored at the same paths.",
+  "first_failures": [
+    "An estate carried definitions but no file bytes, and bundle-export takes at most 64 chosen revisions with no paths, so moving a workspace's files meant hand-made selections and one bundle-restore call per file to a hand-chosen path."
+  ],
+  "contract": "estate-files-export walks a folder breadth-first a page at a time, keeping the current revision of every file (at most 65,536, none over 1 GiB). It packs them in path order into bundles of at most 64 revisions or 1 GiB, each written by the existing PreparePortableFiles and staged privately then published without overwriting. It then writes estate-files.json (freightctl-estate-files-v1) with each file's path, revision, length, SHA-256 and bundle, and each bundle's archive SHA-256. estate-files-restore reads the sheet. For each file it verifies the whole bundle against its recorded SHA-256 and the file against the sheet (length, SHA-256, source tenant and partner), makes missing folders, and restores the bytes at the same path below --destination-root through RestorePortableFile, under bundle-restore's bounds and defaults. Each file's command key is derived from the sheet's SHA-256 and its destination path, so runs resume and repeats replay; every file's outcome is reported, and any refusal fails the command.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; real custody storage; stock tar. No inference.",
+    "journey": "TestEstateFilesMoveAWholeFolderWithOrdinaryTools: 69 files in nested folders (66 small CSV files, two text files, one 300 KiB binary) export as two bundles of 64 and 5 revisions plus the sheet, and stock tar lists the second bundle's manifest and five members. They restore into a fresh workspace with all 69 byte-identical at the same paths, and a second run replays all 69. A copy with one byte changed in the second bundle restores the first bundle's 64 files and refuses exactly the second's five, none of which lands.",
+    "affected": "Full CLI integration suite (319 s); CLI and architecture unit tests; vet.",
+    "red": "An export that does not descend into folders finds only the top-level file, and the test fails on the export receipt. Restored.",
+    "log": {
+      "sha256": "07f02cc7036bded336c0040440c04ea5fa0160809e69cccb9903937ea50e0f5b",
+      "bytes": 952
+    }
+  },
+  "limits": "Current revisions only, not revision history; file ownership, modes and group bits are not carried; files over 1 GiB need a resumable download. Proven on one host."
+}

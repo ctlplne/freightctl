@@ -51,6 +51,51 @@ bytes using ordinary destination credentials and intake policy. The
 destination issues its own file revision IDs. Keep the source manifest
 and the destination acceptance receipts together to trace the move.
 
+## Move a whole folder's files
+
+`bundle-export` takes up to 64 chosen revisions. To move every current
+file under a folder, as part of leaving or moving a workspace, use
+`estate-files-export` and `estate-files-restore`. Think of moving house
+with numbered boxes and one inventory sheet: the boxes are ordinary file
+bundles, and the sheet says where each item goes.
+
+```sh
+umask 077
+mkdir -m 700 .private/estate-files
+freightctl estate-files-export --tenant "$TENANT" --partner "$PARTNER" \
+  --root / --output-dir .private/estate-files
+ls .private/estate-files            # files-0001.tar … and estate-files.json
+tar -tf .private/estate-files/files-0001.tar
+freightctl estate-files-restore --tenant "$DEST_TENANT" --partner "$DEST_PARTNER" \
+  --input-dir .private/estate-files --destination-root /
+```
+
+The export walks the folder a page at a time, keeps the current revision
+of every file (at most 65,536, none over 1 GiB) and packs them in path order
+into as many bundles as the bundle bounds need, each at most 64 revisions or
+1 GiB. Each bundle is staged privately and published without overwriting,
+exactly as `bundle-export` does. Last comes `estate-files.json`
+(`freightctl-estate-files-v1`), which names every file's path, revision,
+length and SHA-256 and the bundle that holds it, with each bundle's archive
+SHA-256.
+
+The restore reads that sheet and, file by file, checks the whole bundle
+against its recorded SHA-256 and the file against the sheet. It makes any
+missing folder, then puts the bytes at the same path below
+`--destination-root` through ordinary intake, under the same bounds as
+`bundle-restore`. Each file's command key comes from the sheet's SHA-256
+and its destination path, so a run cut short finishes by running it again,
+and repeated files answer `replayed`. A bundle whose bytes changed is
+refused for every file it holds, and none of them lands; the others still
+restore. The command prints every file's outcome and fails if any was
+refused. The destination's intake policy may hold restored files for
+checks, as for any upload.
+
+`TestEstateFilesMoveAWholeFolderWithOrdinaryTools` moves 69 files in
+nested folders as two bundles, lists them with stock `tar`, restores them
+byte for byte into a fresh workspace, replays a second run, and shows a
+one-byte change refusing exactly the five files of its bundle.
+
 ## Recover a revision with an audit link
 
 `bundle-restore` uses the same destination intake as an ordinary upload.
