@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F919",
+  "observed_at": "2026-12-20",
+  "base_candidate": "88de27d",
+  "qualification_claim": false,
+  "scope": "GOAL §16 and the same typed workflows across CLI, API and browser (J03): a direct delivery's author queues it over HTTPS and from the browser, not only with delivery-approve.",
+  "first_failures": [
+    "After a dispatch review was approved in the browser, the delivery's author still had to run the CLI's delivery-approve to queue it; the Approvals view said 'Starting the delivery remains a separate action' and offered none."
+  ],
+  "contract": "POST .../outbound-deliveries/{delivery}/approve takes {definition_hash, expected_revision} and an Idempotency-Key and runs the same command as delivery-approve: a draft becomes queued for a worker (any other state is refused, operation_state_conflict), with the same permissions as cancelling; it answers {id, state, revision, replayed} (DeliveryChanged, now shared with /cancel). Queuing sends nothing: the worker still checks dispatch approval. In the browser, an inspected draft offers Review queuing this delivery, whose review says nothing is sent by the step and that independent approval comes first; the answer is decoded strictly (that delivery, queued, at the next revision).",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 177; Brave 159 with axe-core; nothing listens at the deliveries' address. No inference.",
+    "https": "TestOutboundDeliveryCancelOverHTTPS queues a draft over HTTPS (a limited account refused, a retry replayed, queuing it again refused) before the cancellation cases.",
+    "browser": "TestDeliveryCancelNativeBrowser starts from a draft: the administrator reviews queuing it (axe with the review open), confirms and sees it queued with the queue control gone, then cancels it and an ambiguous delivery as before; five clean axe audits; PostgreSQL shows the first delivery cancelled two revisions later with no attempt, by the administrator.",
+    "web": "413 web tests, including which state is queueable and that a queuing answer must say queued; typecheck; the rebuilt bundle verifies; 51 contracts validate.",
+    "red": "With the queue control hidden the walk fails at its queue phase.",
+    "log": {
+      "sha256": "265753706b716d453a24439bdf2a4caaa7e83dc9bfab91438a05e6d8c1cf376b",
+      "bytes": 1405
+    }
+  },
+  "limits": "Creating a direct delivery stays CLI-only, because its request names server-side key files; a connection-based HTTPS create would need its own design. The AS2-only retry action is not exposed."
+}

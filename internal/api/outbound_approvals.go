@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/ctlplne/freightctl/internal/delivery"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -19,6 +20,7 @@ var outboundDispatchRoutes = []struct{ pattern, action string }{
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy", "policy-change"},
 	{"GET /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}", "delivery"},
 	{"GET /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/acknowledgements", "acknowledgements"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/approve", "delivery-approve"},
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/cancel", "delivery-cancel"},
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/preview", "preview"},
 	{"GET /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews", "list"},
@@ -29,10 +31,11 @@ var outboundDispatchRoutes = []struct{ pattern, action string }{
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/{review}/withdraw", "withdraw"},
 }
 
-// deliveryCancelled answers a cancellation with the delivery's state and
-// revision after it, never its definition: the stored delivery names the
-// server's key files, which a caller has no need to see.
-type deliveryCancelled struct {
+// deliveryChanged answers a delivery command (queuing or cancelling) with
+// the delivery's state and revision after it, never its definition: the
+// stored delivery names the server's key files, which a caller has no need
+// to see.
+type deliveryChanged struct {
 	ID       string `json:"id"`
 	State    string `json:"state"`
 	Revision int64  `json:"revision"`
@@ -74,18 +77,21 @@ func (s *Server) outboundApproval(action string) http.HandlerFunc {
 				}
 				out = dispatchAcknowledgements{Acknowledgements: acks}
 			}
-		case "delivery-cancel":
-			// Cancel one delivery exactly as the CLI's delivery-cancel does:
-			// the same command, rules and journal. Like recalling a parcel
-			// still at the depot, a draft, queued, retrying or staging one
-			// stops before anything is delivered. An ambiguous one is
-			// cancelled too, which ends its record without undoing what the
-			// receiver may hold; one being published is refused.
+		case "delivery-approve", "delivery-cancel":
+			// Queue (approve) or cancel one delivery exactly as the CLI's
+			// delivery-approve and delivery-cancel do: the same command,
+			// rules and journal. Approving queues a draft for a worker,
+			// which still checks dispatch approval before sending. Like
+			// recalling a parcel still at the depot, cancelling stops a
+			// draft, queued, retrying or staging one before anything is
+			// delivered; an ambiguous one is cancelled too, which ends its
+			// record without undoing what the receiver may hold; one being
+			// published is refused.
 			var x delivery.DispatchDecision
 			if err = workflowInput(w, r, &x); err == nil {
 				var done *delivery.Result
-				if done, err = service.Command(r.Context(), identity, r.PathValue("delivery"), r.Header.Get("Idempotency-Key"), "cancel", x.Hash, x.Revision); err == nil {
-					out = deliveryCancelled{ID: done.Delivery.ID, State: done.Delivery.State, Revision: done.Delivery.Revision, Replayed: done.Replayed}
+				if done, err = service.Command(r.Context(), identity, r.PathValue("delivery"), r.Header.Get("Idempotency-Key"), strings.TrimPrefix(action, "delivery-"), x.Hash, x.Revision); err == nil {
+					out = deliveryChanged{ID: done.Delivery.ID, State: done.Delivery.State, Revision: done.Delivery.Revision, Replayed: done.Replayed}
 				}
 			}
 		case "preview":

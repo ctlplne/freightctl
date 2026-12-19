@@ -85,7 +85,7 @@
       }
     },
     "schemas": {
-      "DeliveryCancelled": {
+      "DeliveryChanged": {
         "additionalProperties": false,
         "properties": {
           "id": {
@@ -4932,6 +4932,51 @@
         "summary": "The PeSIT acknowledgements a delivery received"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/approve": {
+      "post": {
+        "operationId": "queueOutboundDelivery",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/delivery"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryChanged"
+                }
+              }
+            },
+            "description": "The delivery's state (queued) and revision after it; replayed for a retry with the same key"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Queue a draft delivery, as delivery-approve does: it becomes queued for a worker, which still checks dispatch approval before sending (with independent approval, the named reviewer must approve first). Any other state is refused (operation_state_conflict). Needs read, deliver, admin and connections_manage at the root."
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/cancel": {
       "post": {
         "operationId": "cancelOutboundDelivery",
@@ -4964,7 +5009,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DeliveryCancelled"
+                  "$ref": "#/components/schemas/DeliveryChanged"
                 }
               }
             },

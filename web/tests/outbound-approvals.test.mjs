@@ -15,7 +15,8 @@ const result = await build({
 });
 const {
   cancellableDelivery: cancellableDeliveryOf,
-  asDeliveryCancelled: asDeliveryCancelledOf,
+  queueableDelivery: queueableDeliveryOf,
+  asDeliveryChanged: asDeliveryChangedOf,
   asDispatchPreview,
   asDispatchView,
   asDispatchReview,
@@ -1867,13 +1868,21 @@ test("a delivery is cancelled only before anything is delivered, and the answer 
   for (const s of ["draft", "queued", "retry", "staging", "ambiguous"]) assert.equal(cancellableDeliveryOf(view(s)), true, s);
   for (const s of ["publishing", "blocked", "cancelled", "succeeded"]) assert.equal(cancellableDeliveryOf(view(s)), false, s);
   const id = "11111111-1111-4111-8111-111111111111";
-  assert.deepEqual(asDeliveryCancelledOf({ id, state: "cancelled", revision: 4, replayed: false }, id, 3), { id, state: "cancelled", revision: 4, replayed: false });
-  assert.equal(asDeliveryCancelledOf({ id, state: "cancelled", revision: 4, replayed: true }, id, 3).replayed, true);
+  assert.deepEqual(asDeliveryChangedOf({ id, state: "cancelled", revision: 4, replayed: false }, id, 3, "cancelled"), { id, state: "cancelled", revision: 4, replayed: false });
+  assert.equal(asDeliveryChangedOf({ id, state: "cancelled", revision: 4, replayed: true }, id, 3, "cancelled").replayed, true);
   for (const [name, v] of Object.entries({
     "another delivery": { id: "22222222-2222-4222-8222-222222222222", state: "cancelled", revision: 4, replayed: false },
     "not cancelled": { id, state: "queued", revision: 4, replayed: false },
     "another revision": { id, state: "cancelled", revision: 5, replayed: false },
     "no replayed flag": { id, state: "cancelled", revision: 4 },
     "the definition": { id, state: "cancelled", revision: 4, replayed: false, key_file: "/srv/keys/id" },
-  })) assert.throws(() => asDeliveryCancelledOf(v, id, 3), undefined, name);
+  })) assert.throws(() => asDeliveryChangedOf(v, id, 3, "cancelled"), undefined, name);
+});
+
+test("only a draft is queued, and the answer must say queued", () => {
+  assert.equal(queueableDeliveryOf({ state: "draft" }), true);
+  for (const s of ["queued", "retry", "staging", "publishing", "ambiguous", "cancelled", "succeeded"]) assert.equal(queueableDeliveryOf({ state: s }), false, s);
+  const id = "11111111-1111-4111-8111-111111111111";
+  assert.equal(asDeliveryChangedOf({ id, state: "queued", revision: 2, replayed: false }, id, 1, "queued").state, "queued");
+  assert.throws(() => asDeliveryChangedOf({ id, state: "cancelled", revision: 2, replayed: false }, id, 1, "queued"));
 });

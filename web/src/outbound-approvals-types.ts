@@ -2871,31 +2871,37 @@ export function cancellableDelivery(v: DispatchView): boolean {
   return ["draft", "queued", "retry", "staging", "ambiguous"].includes(v.state);
 }
 
-// The answer to POST .../outbound-deliveries/{id}/cancel: only the
-// delivery's state and revision after it, never its definition.
-export interface DeliveryCancelled {
+// A draft can be queued for a worker, as delivery-approve does.
+export function queueableDelivery(v: DispatchView): boolean {
+  return v.state === "draft";
+}
+
+// The answer to POST .../outbound-deliveries/{id}/approve or /cancel: only
+// the delivery's state and revision after it, never its definition.
+export interface DeliveryChanged {
   id: string;
-  state: "cancelled";
+  state: "queued" | "cancelled";
   revision: number;
   replayed: boolean;
 }
 
-// Decodes a cancellation of exactly that delivery from exactly the
-// revision the page showed: the answer must name it cancelled at the next
-// revision, and nothing else.
-export function asDeliveryCancelled(
+// Decodes a queuing or cancellation of exactly that delivery from exactly
+// the revision the page showed: the answer must name it in the expected
+// state at the next revision, and nothing else.
+export function asDeliveryChanged(
   v: unknown,
   expected: string,
   from: number,
-): DeliveryCancelled {
+  state: DeliveryChanged["state"],
+): DeliveryChanged {
   const o = object(v);
   if (
     Object.keys(o).sort().join(",") !== "id,replayed,revision,state" ||
     id(o, "id") !== expected ||
-    o.state !== "cancelled" ||
+    o.state !== state ||
     num(o, "revision") !== from + 1 ||
     typeof o.replayed !== "boolean"
   )
     bad();
-  return { id: expected, state: "cancelled", revision: from + 1, replayed: o.replayed as boolean };
+  return { id: expected, state, revision: from + 1, replayed: o.replayed as boolean };
 }

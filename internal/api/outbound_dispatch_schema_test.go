@@ -48,7 +48,7 @@ func TestDispatchContractMatchesTypesAndRoutes(t *testing.T) {
 	conditionRef := &jsonschema.ForOptions{}
 	update := os.Getenv("FREIGHTCTL_UPDATE_DISPATCH_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"DeliveryCancelled":        func() (*jsonschema.Schema, error) { return contractFor[deliveryCancelled](conditionRef) },
+		"DeliveryChanged":          func() (*jsonschema.Schema, error) { return contractFor[deliveryChanged](conditionRef) },
 		"DispatchAcknowledgements": func() (*jsonschema.Schema, error) { return contractFor[dispatchAcknowledgements](conditionRef) },
 		"DispatchDecision":         func() (*jsonschema.Schema, error) { return contractFor[delivery.DispatchDecision](conditionRef) },
 		"DispatchDeliveryView":     func() (*jsonschema.Schema, error) { return contractFor[delivery.DispatchDeliveryView](conditionRef) },

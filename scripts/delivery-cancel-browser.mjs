@@ -1,8 +1,10 @@
-// Native served-browser proof for cancelling a direct delivery. A real
-// Chromium-family browser drives the embedded UI served by the real HTTPS
-// API on real PostgreSQL: an administrator inspects a queued SFTP delivery
-// under Approvals, reviews cancelling it, confirms, and sees it cancelled,
-// after which the control is gone. Nothing outside the served origin is
+// Native served-browser proof for queuing and cancelling a direct
+// delivery. A real Chromium-family browser drives the embedded UI served
+// by the real HTTPS API on real PostgreSQL: an administrator inspects a
+// draft SFTP delivery under Approvals, reviews queuing it and confirms,
+// then reviews cancelling it, confirms, and sees it cancelled, after which
+// the control is gone; an ambiguous delivery is cancelled after a review
+// that names the uncertainty. Nothing outside the served origin is
 // reached and every state passes axe.
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
@@ -24,7 +26,7 @@ for (const id of [config.delivery, config.ambiguous_delivery]) assert.match(id, 
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, inspected: false, cancelled: false, control_gone: false, ambiguous_cancelled: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, inspected: false, queued: false, cancelled: false, control_gone: false, ambiguous_cancelled: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -69,9 +71,21 @@ try {
   const approvals = page.getByRole("region", { name: "Outbound dispatch approvals" });
   await approvals.getByLabel("Outbound delivery ID").fill(config.delivery);
   await approvals.getByRole("button", { name: "Inspect outbound delivery" }).click();
-  await approvals.getByRole("heading", { name: "Outbound delivery: queued", exact: true }).waitFor();
+  await approvals.getByRole("heading", { name: "Outbound delivery: draft", exact: true }).waitFor();
   summary.inspected = true;
-  await accessible(page, "a queued delivery that can be cancelled");
+  await accessible(page, "a draft delivery that can be queued or cancelled");
+
+  summary.phase = "queue";
+  await approvals.getByRole("button", { name: "Review queuing this delivery" }).click();
+  const queue = page.getByRole("dialog", { name: "Queue outbound delivery" });
+  await queue.waitFor();
+  assert.match(await queue.innerText(), /nothing is sent by this step/);
+  await accessible(page, "reviewing the queuing");
+  await queue.getByRole("button", { name: "Confirm exact decision" }).click();
+  await queue.waitFor({ state: "hidden" });
+  await approvals.getByRole("heading", { name: "Outbound delivery: queued", exact: true }).waitFor();
+  assert.equal(await approvals.getByRole("button", { name: "Review queuing this delivery" }).count(), 0);
+  summary.queued = true;
 
   summary.phase = "cancel";
   await approvals.getByRole("button", { name: "Review cancelling this delivery" }).click();

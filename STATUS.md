@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F919](docs/qualification/evidence/F919-queue-delivery.json)
+queues a direct delivery over HTTPS and from the browser.
+
 [F918](docs/qualification/evidence/F918-cancel-uncertain-delivery.json)
 says and does what cancelling an uncertain delivery does.
 

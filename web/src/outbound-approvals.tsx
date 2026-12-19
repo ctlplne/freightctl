@@ -6,9 +6,10 @@ import { ApprovalConfirm, approvalPost } from "./onboarding-approvals";
 import {
   asDispatchPolicy,
   asDispatchPolicyResult,
-  asDeliveryCancelled,
+  asDeliveryChanged,
   asDispatchView,
   cancellableDelivery,
+  queueableDelivery,
   asDispatchPreview,
   asDispatchPage,
   asDispatchReview,
@@ -702,8 +703,9 @@ export function OutboundDispatchApprovals({
     canGovern = has("admin") && has("accounts_manage"),
     canSend = has("read") && has("deliver"),
     canReview = has("inspect") && has("workflow_approve"),
-    // Cancelling needs what delivery-cancel needs.
-    canCancel = canSend && has("admin") && has("connections_manage");
+    // Queuing and cancelling need what delivery-approve and
+    // delivery-cancel need.
+    canManage = canSend && has("admin") && has("connections_manage");
   const [policy, setPolicy] = useState<DispatchPolicy | null>(null),
     [mode, setMode] = useState<DispatchPolicy["mode"]>("independent"),
     [page, setPage] = useState<{ reviews: DispatchSummary[]; next?: string }>({
@@ -736,6 +738,7 @@ export function OutboundDispatchApprovals({
           key: string;
         }
       | { kind: "cancel"; delivery: DispatchView; key: string }
+      | { kind: "queue"; delivery: DispatchView; key: string }
       | null
     >(null),
     [busy, setBusy] = useState(false),
@@ -908,18 +911,22 @@ export function OutboundDispatchApprovals({
           setNotice(
             `Dispatch review ${r.id} is pending. The named reviewer must inspect and approve it before a sender can start.`,
           );
-      } else if (pending.kind === "cancel") {
-        const d = pending.delivery;
+      } else if (pending.kind === "cancel" || pending.kind === "queue") {
+        const d = pending.delivery,
+          queue = pending.kind === "queue";
         await approvalPost(
           api,
-          `${api.prefix}/outbound-deliveries/${d.id}/cancel`,
+          `${api.prefix}/outbound-deliveries/${d.id}/${queue ? "approve" : "cancel"}`,
           { definition_hash: d.definition_hash, expected_revision: d.revision },
           pending.key,
-          (v) => asDeliveryCancelled(v, d.id, d.revision),
+          (v) =>
+            asDeliveryChanged(v, d.id, d.revision, queue ? "queued" : "cancelled"),
         );
         if (alive.current) {
           setNotice(
-            `Delivery ${d.id} is cancelled. Nothing more will be sent for it; its source file stays in custody.`,
+            queue
+              ? `Delivery ${d.id} is queued. A worker sends it once its current dispatch approval checks pass.`
+              : `Delivery ${d.id} is cancelled. Nothing more will be sent for it; its source file stays in custody.`,
           );
           await loadDelivery();
         }
@@ -959,8 +966,8 @@ export function OutboundDispatchApprovals({
     } catch (e) {
       if (alive.current)
         setFailure(
-          pending.kind === "cancel"
-            ? "Cancellation not confirmed. Retry with the same key; if the delivery changed since you inspected it, inspect it again first."
+          pending.kind === "cancel" || pending.kind === "queue"
+            ? "Not confirmed. Retry with the same key; if the delivery changed since you inspected it, inspect it again first."
             : "Dispatch decision not confirmed. Retry with the same key, or inspect current private history before starting again. Changed state, authority or policy requires fresh review.",
         );
       onError(e);
@@ -1060,7 +1067,21 @@ export function OutboundDispatchApprovals({
                   ? "Current dispatch approval checks pass."
                   : "Sending remains blocked by current dispatch approval checks."}
               </p>
-              {canCancel && cancellableDelivery(view) && (
+              {canManage && queueableDelivery(view) && (
+                <button
+                  disabled={busy || !!pending}
+                  onClick={() =>
+                    setPending({
+                      kind: "queue",
+                      delivery: view,
+                      key: operationKey(),
+                    })
+                  }
+                >
+                  Review queuing this delivery
+                </button>
+              )}
+              {canManage && cancellableDelivery(view) && (
                 <button
                   disabled={busy || !!pending}
                   onClick={() =>
@@ -1222,7 +1243,9 @@ export function OutboundDispatchApprovals({
                 ? "Share exact dispatch metadata"
                 : pending.kind === "cancel"
                   ? "Cancel outbound delivery"
-                  : `Confirm dispatch ${pending.action}`
+                  : pending.kind === "queue"
+                    ? "Queue outbound delivery"
+                    : `Confirm dispatch ${pending.action}`
           }
           busy={busy}
           failure={failure}
@@ -1252,6 +1275,25 @@ export function OutboundDispatchApprovals({
                 , policy revision {pending.preview.definition.policy.revision},
                 package SHA-256 <code>{pending.preview.definition_hash}</code>.
                 No receiver contact or file access is granted.
+              </p>
+            </>
+          ) : pending.kind === "queue" ? (
+            <>
+              <DispatchDetails
+                d={{
+                  delivery_id: pending.delivery.id,
+                  source: pending.delivery.source,
+                  effect: pending.delivery.effect,
+                }}
+              />
+              <p>
+                Queue delivery <code>{pending.delivery.id}</code> at revision{" "}
+                {pending.delivery.revision} (definition SHA-256{" "}
+                <code>{pending.delivery.definition_hash}</code>). Like handing
+                a sealed parcel to the depot: nothing is sent by this step. A
+                worker sends it later, and only once its current dispatch
+                approval checks pass; under independent approval, the named
+                reviewer must approve it first.
               </p>
             </>
           ) : pending.kind === "cancel" ? (
