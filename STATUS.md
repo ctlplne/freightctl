@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F895](docs/qualification/evidence/F895-arrival-words.json)
+says in a run's timeline whether its file came in time.
+
 [F894](docs/qualification/evidence/F894-as1-receiver-certificate.json)
 warns before an AS1 partner's mail server certificate expires.
 

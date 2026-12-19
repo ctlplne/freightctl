@@ -286,6 +286,12 @@ export async function qualifySchedules(page, c, audit, record, actual) {
       .first()
       .waitFor();
     await region.getByText("Outcome: succeeded", { exact: false }).waitFor();
+    // A scheduled run's source file says whether it came in time.
+    await region
+      .getByRole("table", { name: "Run timeline" })
+      .getByText(/^Source file accepted, (before it was due|\d+ (minute|minutes|hours|days) after it was due|after its deadline, .+)$/)
+      .first()
+      .waitFor();
     record(
       "schedule-browser-ordered-steps-lost-responses-do-not-advance-or-duplicate",
     );

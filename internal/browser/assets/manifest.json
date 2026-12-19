@@ -535,11 +535,11 @@
     },
     {
       "path": "web/src/run-timeline-types.ts",
-      "sha256": "9a78a175744bf62e3ca2ad042f948f6d62b5a79959848526377c069e4aaf29ed"
+      "sha256": "453211ded317d75f2f4ae313848eb8bf3a69b5f0af02cd6bcbadca5465d72282"
     },
     {
       "path": "web/src/run-timeline.tsx",
-      "sha256": "bc61bc2c492213ddfe2faf4fae29e312004647cf41bbca821d8da1467b7720de"
+      "sha256": "e0286f41b69729a0c9f0b5f2892322e54243354e02207b31ce1d01713511598a"
     },
     {
       "path": "web/src/schedule-arrivals.tsx",
@@ -610,8 +610,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "68fc877be6e059bcd678a88e69b8f4bf6979b0c3b1cdd8155393c0c70fac1c57",
-      "size": 1368373
+      "sha256": "89a8e3c27e97cf0f692ec7953f1cd4b366e501be901576a1d01ee6d19a645840",
+      "size": 1368836
     },
     {
       "name": "app.js.LEGAL.txt",

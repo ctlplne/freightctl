@@ -68,13 +68,32 @@ const second = (t: string) => new Date(t).toISOString().slice(0, 19).replace("T"
 const words = (s: string) => s.replace(/_/g, " ");
 const part = (subject: string) => (subject === "run" ? "Run" : subject === "source" ? "Source file" : subject.charAt(0).toUpperCase() + subject.slice(1));
 
-// One moment, in plain words.
-export function timelineWords(e: RunTimelineEntry): string {
+// How long after `from` the instant `to` came, in words: minutes up to two
+// hours, then hours up to two days, then days.
+function howLong(from: string, to: string): string {
+  const minutes = Math.round((Date.parse(to) - Date.parse(from)) / 60_000);
+  if (minutes < 120) return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours} hours`;
+  return `${Math.round(hours / 24)} days`;
+}
+
+// Whether the source file came in time for the occurrence that expected
+// it: before it was due, late, or after its deadline.
+export function arrivalWords(at: string, expected: NonNullable<RunTimeline["expected"]>): string {
+  if (Date.parse(at) <= Date.parse(expected.due_at)) return "before it was due";
+  if (Date.parse(at) <= Date.parse(expected.deadline_at)) return `${howLong(expected.due_at, at)} after it was due`;
+  return `after its deadline, ${howLong(expected.due_at, at)} after it was due`;
+}
+
+// One moment, in plain words; a scheduled run's source file also says
+// whether it came in time.
+export function timelineWords(e: RunTimelineEntry, expected?: RunTimeline["expected"]): string {
   const state = e.state ? words(e.state) : "";
   const reason = e.reason ? ` (${words(e.reason)})` : "";
   switch (e.event) {
     case "accepted":
-      return "Source file accepted";
+      return expected ? `Source file accepted, ${arrivalWords(e.at, expected)}` : "Source file accepted";
     case "check":
       return `Source file check: ${state}${reason}`;
     case "run":

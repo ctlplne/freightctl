@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F895",
+  "observed_at": "2026-12-19",
+  "base_candidate": "c5f89e0",
+  "qualification_claim": false,
+  "scope": "Journey 3 (detect late arrivals) in the run timeline (F885 limit): a scheduled run's source file says whether it came in time.",
+  "first_failures": [
+    "The run timeline showed a scheduled run's expected due time and deadline beside the source file's acceptance but did not say whether the file was late (F885's stated limit)."
+  ],
+  "contract": "For a run started by a schedule occurrence, the browser words the source file's acceptance as 'before it was due', '<n> minutes/hours/days after it was due' (up to the deadline) or 'after its deadline, <n> ... after it was due', from the timeline's own expectation and acceptance time; a run nobody scheduled keeps 'Source file accepted'.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; stock OpenSSH SFTP receiver; Playwright headless Chromium. No inference.",
+    "journey": "Web unit tests cover on time, exactly due, one minute and 119 minutes late, six hours and four days past the deadline, and an unscheduled run. scripts/qualify-schedules.py (passed, raw evidence evidence/raw/schedules-fc756a7583c5499cb5f5e5af26dcd748) finds the arrival wording on the source file row of a scheduled run's timeline in the browser.",
+    "affected": "407 web unit tests, typecheck and bundle; browser asset tests.",
+    "red": "Without the arrival words the unit test reads plain 'Source file accepted'. Restored.",
+    "log": {
+      "sha256": "77282103a4d6edf593e7690ce532794fccd4e57052642d2928bfc407cc56abff",
+      "bytes": 440328
+    }
+  },
+  "limits": "Browser wording only; HTTPS and the CLI give the same instants for a caller to compare. A file that never arrived has no run, and is reported by Attention's arrival_missing and collection_missing sections."
+}

@@ -73,6 +73,9 @@ curl --cacert ca.pem -H "Authorization: Bearer $(cat operator.token)" \
 freightctl workflow-run-timeline --tenant "$tenant" --partner "$partner" --run-id "$run"
 ```
 
+For a scheduled run, the source file's acceptance also says whether it came
+in time: before it was due, so long after it was due, or after its deadline.
+
 It needs the same permissions as the run's status, and shows at most 500
 moments (`truncated: true` when there are more). The outcome is the run's
 own observation; for a stronger receiver claim, read its receipts.

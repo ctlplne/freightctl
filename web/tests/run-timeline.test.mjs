@@ -54,3 +54,16 @@ test("each moment is put in plain words", () => {
   assert.equal(m.expectedWords(timeline.expected), "Expected 2026-12-19 21:00:00 UTC, deadline 2026-12-19 21:10:00 UTC");
   assert.equal(m.outcomeWords(timeline.outcome), "Outcome: succeeded (all integrity receipts observed)");
 });
+
+test("a scheduled run's source file says whether it came in time", () => {
+  const expected = { schedule_id: id(2), occurrence_id: id(3), due_at: "2026-12-19T21:00:00Z", deadline_at: "2026-12-19T23:00:00Z" };
+  const accepted = (at) => ({ at, event: "accepted", subject: "source" });
+  assert.equal(m.timelineWords(accepted("2026-12-19T20:59:00Z"), expected), "Source file accepted, before it was due");
+  assert.equal(m.timelineWords(accepted("2026-12-19T21:00:00Z"), expected), "Source file accepted, before it was due");
+  assert.equal(m.timelineWords(accepted("2026-12-19T21:01:00Z"), expected), "Source file accepted, 1 minute after it was due");
+  assert.equal(m.timelineWords(accepted("2026-12-19T22:59:00Z"), expected), "Source file accepted, 119 minutes after it was due");
+  assert.equal(m.timelineWords(accepted("2026-12-20T03:00:00Z"), expected), "Source file accepted, after its deadline, 6 hours after it was due");
+  assert.equal(m.timelineWords(accepted("2026-12-23T21:00:00Z"), expected), "Source file accepted, after its deadline, 4 days after it was due");
+  // A run nobody scheduled has no expectation to compare with.
+  assert.equal(m.timelineWords(accepted("2026-12-19T21:01:00Z")), "Source file accepted");
+});

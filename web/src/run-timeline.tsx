@@ -38,7 +38,7 @@ export function RunTimelinePanel({ api, run, moved }: { api: Api; run: string; m
               {timeline.entries.map((e, i) => (
                 <tr key={i}>
                   <td>{timelineAt(e)}</td>
-                  <td>{timelineWords(e)}</td>
+                  <td>{timelineWords(e, timeline.expected)}</td>
                 </tr>
               ))}
             </tbody>
