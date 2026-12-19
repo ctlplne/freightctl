@@ -523,7 +523,8 @@
         "docs/qualification/evidence/F899-estate-files-progress.json",
         "docs/qualification/evidence/F906-file-revision-history.json",
         "docs/qualification/evidence/F907-estate-file-history.json",
-        "docs/qualification/evidence/F909-estate-owners-and-modes.json"
+        "docs/qualification/evidence/F909-estate-owners-and-modes.json",
+        "docs/qualification/evidence/F911-estate-output-rebinding.json"
       ],
       "failures": [],
       "limits": [
@@ -541,7 +542,8 @@
         "F899: estate file export and restore report their progress with --progress; revision history and ownership in the bundles remain owed.",
         "F906: a file's published revisions can be listed over HTTPS and the CLI with publisher, time and deletion state; estate bundles still carry only current revisions.",
         "F907: estate file bundles carry each file's earlier revisions with publisher, time, owner and mode (v2 sheet), and the restore replays them in order, idempotently. Owner and mode are recorded, not applied; deleted paths' histories are not carried.",
-        "F909: estate-files-restore gives restored files their recorded mode and, with --accounts <the estate-restore report>, their owners' destination accounts (an administrator's setstat owner_id, rechecked by migration 177). Folders' metadata, account groups and deleted paths' histories are not carried."
+        "F909: estate-files-restore gives restored files their recorded mode and, with --accounts <the estate-restore report>, their owners' destination accounts (an administrator's setstat owner_id, rechecked by migration 177). Folders' metadata, account groups and deleted paths' histories are not carried.",
+        "F911: a records-processing setup (intake policy, producer-bound output policy, approved workflow) moves with the estate alone: the restore points the workflow at the output policy it registered, with no references entry, and the approved workflow's released output is byte-equal to the source's. A workflow checked against an intake policy revision still needs a reference."
       ]
     }
   ]

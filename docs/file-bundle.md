@@ -737,7 +737,19 @@ does the same for a records workflow. Once approved, the estate-restored
 workflow processes a destination input that the destination's intake
 rules passed. Its output is held, checked against the destination's own
 active output policy and released separately, and it ends byte-equal to
-the source's output.
+the source's output. There the output policy came from a `references`
+entry, because the source had already revoked its own.
+`TestEstateRestorePointsAProcessingWorkflowAtItsEstateOutputPolicy`
+moves the whole setup with nothing but the estate: the source's intake
+policy, its active producer-bound output policy and the approved
+workflow between them. The bindings file names only the intake version
+it replaces (0) and the destination producer; it has no `references`.
+The restore registers both policies and drafts the workflow already
+pointing at the new output policy, like a mover re-labelling each box
+for the new address. A second run replays all three. After
+`workflow-approve` the workflow turns a destination upload into held
+records, which are checked against the restored output policy, released
+separately and byte-equal to the source's.
 
 ## Preserve evidence of an artifact exchange
 

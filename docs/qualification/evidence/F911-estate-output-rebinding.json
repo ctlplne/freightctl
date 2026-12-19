@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F911",
+  "observed_at": "2026-12-20",
+  "base_candidate": "5e0e88e",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J12 (F847/F859's owed 'an estate-registered output policy rebinding a workflow automatically at runtime'): a records-processing setup moves with the estate alone and works in the destination.",
+  "first_failures": [
+    "The only runtime estate proof of a processing workflow (TestProcessingWorkflowCLIUsesApprovedTaskAndSeparateOutputRelease) supplied the output policy through a references entry, because its source had already revoked its producer-bound policy and the estate carries only policies in force; the automatic rebinding to an output policy registered by the same restore was unit-proven only."
+  ],
+  "contract": "No product change. estate-export carries the partner's active intake policy, its active producer-bound output policies and its approved workflows; estate-restore registers the policies (the destination binds the intake version it replaces and the producing account) and drafts each processing workflow pointing at the output policy restored from exactly its source revision, with no references entry; a second run replays every member.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 177 and custody; stock tar. No inference.",
+    "journey": "TestEstateRestorePointsAProcessingWorkflowAtItsEstateOutputPolicy: the source registers a CSV intake policy, a JSON-records output policy bound to its administrator and an approved records.project workflow, and runs it once (held, checked against that output policy, released). estate-export carries all three; estate-restore with bindings for the intake version (0) and the destination producer only registers both policies, drafts the workflow pointing at the new output policy (same definition hash, destination producer) and replays on a second run; approved in the destination, the workflow holds a new output, it is checked against the estate-registered output policy, released separately and byte-equal (40 bytes) to the source's.",
+    "regression": "The estate file tests pass alongside; the existing processing journey with its references entry is unchanged.",
+    "red": "With estateRebinder's output-policy substitution switched off, the first restore leaves the workflow unbound.",
+    "log": {
+      "sha256": "f29ae5f71c0bee401e7ff70dc8e3b8d50dfe58fcf72df576b30e8872299ef0d4",
+      "bytes": 1494
+    }
+  },
+  "limits": "A workflow whose output check names an intake policy revision (the older model) still needs a references entry; intake policies restored in the same run are not substituted. In-process estate commands and services on one development machine; no stock-client or native CI replay yet."
+}
