@@ -4,6 +4,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -114,5 +115,33 @@ func TestPartnerConfigurationOverHTTPSAppliesOnlyTheReviewedPlan(t *testing.T) {
 	}
 	if e, err := service.StatPath(t.Context(), scope, "/partners/eu"); err != nil || e.Group != groupID || e.Mode != 0o770 {
 		t.Fatal("the folder does not name the declared group", err, e)
+	}
+
+	// The group's own, stricter unused-accounts rule, declared on the group:
+	// one more change, made after the group; out-of-range days are refused
+	// by name before anything is planned.
+	ruled := strings.Replace(grouped, `"members":["`+readerID+`"]}`, `"members":["`+readerID+`"],"account_inactivity":{"inactive_days":30}}`, 1)
+	if bad := call(admin.Bytes, "plan", strings.Replace(ruled, `"account_inactivity":{"inactive_days":30}`, `"account_inactivity":{"inactive_days":5}`, 1), 400); !strings.Contains(fmt.Sprint(bad), "account_inactivity inactive_days 7 to 3650") {
+		t.Fatal("a five-day group rule", bad)
+	}
+	rplan := call(admin.Bytes, "plan", ruled, 200)
+	changes := rplan["changes"].([]any)
+	if rplan["pending"] != float64(1) {
+		t.Fatal("group rule plan", rplan)
+	}
+	found := false
+	for _, c := range changes {
+		if m := c.(map[string]any); m["resource"] == "account_group_inactivity" && m["key"] == groupID && m["action"] == "create" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the plan does not name the group's rule", rplan)
+	}
+	if rdone := call(admin.Bytes, "apply", `{"configuration":`+ruled+`,"plan_sha256":"`+rplan["plan_sha256"].(string)+`"}`, 200); rdone["pending_after"] != float64(0) {
+		t.Fatal("group rule apply", rdone)
+	}
+	if rule, _, err := service.DB.AccountGroupInactivity(t.Context(), scope, groupID, 0); err != nil || rule.InactiveDays == nil || *rule.InactiveDays != 30 || rule.Revision != 1 {
+		t.Fatal("the group's rule after apply", err, rule)
 	}
 }

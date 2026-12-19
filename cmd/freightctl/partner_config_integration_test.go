@@ -59,7 +59,8 @@ func TestPartnerConfigCLIPlansAndAppliesExactlyTheReviewedChanges(t *testing.T) 
 	}
 	t.Cleanup(db.Pool.Close)
 	svc := &custody.Service{DB: db, NamespaceMaxEntries: 1000}
-	if _, err = db.ChangeAccount(ctx, scope, "config-reader", store.AccountCommand{Operation: "create", ID: secure.NewID(), CredentialHash: digest(readerToken),
+	readerID, groupID := secure.NewID(), secure.NewID()
+	if _, err = db.ChangeAccount(ctx, scope, "config-reader", store.AccountCommand{Operation: "create", ID: readerID, CredentialHash: digest(readerToken),
 		Policy: &store.AccountPolicy{Label: "reader", Root: "/", Permissions: []string{"read", "list"}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +72,7 @@ func TestPartnerConfigCLIPlansAndAppliesExactlyTheReviewedChanges(t *testing.T) 
 		}
 		p := filepath.Join(dir, name)
 		body := `{"schema":"freightctl-partner-config/v1",
+ "account_groups":[{"id":"` + groupID + `","label":"Contractors","members":["` + readerID + `"],"account_inactivity":{"inactive_days":30}}],
  "folders":[{"path":"/partners/eu","mode":"0770"},{"path":"/partners","mode":"0750"}],
  "account_templates":[` + template + `],
  "retention":{"minimum_seconds":86400,"expire_after_seconds":2592000},
@@ -98,7 +100,7 @@ func TestPartnerConfigCLIPlansAndAppliesExactlyTheReviewedChanges(t *testing.T) 
 		t.Fatal("a reader planned", err)
 	}
 	plan, err := run(adminToken, "config-plan", file, "")
-	if err != nil || plan["pending"] != float64(6) || len(plan["changes"].([]any)) != 6 {
+	if err != nil || plan["pending"] != float64(8) || len(plan["changes"].([]any)) != 8 {
 		t.Fatal("plan", err, plan)
 	}
 	reviewed := plan["plan_sha256"].(string)
@@ -109,7 +111,7 @@ func TestPartnerConfigCLIPlansAndAppliesExactlyTheReviewedChanges(t *testing.T) 
 		t.Fatal("an unreviewed digest changed the partner", err)
 	}
 	applied, err := run(adminToken, "config-apply", file, reviewed)
-	if err != nil || applied["pending_after"] != float64(0) || len(applied["report"].(map[string]any)["outcomes"].([]any)) != 6 {
+	if err != nil || applied["pending_after"] != float64(0) || len(applied["report"].(map[string]any)["outcomes"].([]any)) != 8 {
 		t.Fatal("apply", err, applied)
 	}
 	for path, mode := range map[string]uint32{"/partners": 0o750, "/partners/eu": 0o770} {
@@ -130,6 +132,10 @@ func TestPartnerConfigCLIPlansAndAppliesExactlyTheReviewedChanges(t *testing.T) 
 	}
 	if rule, _, err := db.AccountInactivity(ctx, scope, 0); err != nil || rule.InactiveDays == nil || *rule.InactiveDays != 120 || rule.Revision != 1 {
 		t.Fatal("unused-accounts rule", err, rule)
+	}
+	// The group the file made, then its own, stricter rule.
+	if rule, _, err := db.AccountGroupInactivity(ctx, scope, groupID, 0); err != nil || rule.InactiveDays == nil || *rule.InactiveDays != 30 || rule.Revision != 1 {
+		t.Fatal("the group's unused-accounts rule", err, rule)
 	}
 	if _, err = run(adminToken, "config-apply", file, reviewed); !errors.Is(err, partnerconfig.ErrPlanChanged) {
 		t.Fatal("the same review applied twice", err)

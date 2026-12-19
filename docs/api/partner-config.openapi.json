@@ -67,6 +67,24 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "account_inactivity": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "inactive_days": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "inactive_days"
+                  ],
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                },
                 "id": {
                   "type": "string"
                 },

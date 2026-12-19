@@ -18,14 +18,17 @@ type fake struct {
 	groups    map[string]*store.AccountGroup
 	retention *store.RetentionPolicy
 	rule      store.AccountInactivity
-	branding  *store.Branding
-	keys      map[string]bool
-	calls     []string
-	fail      string
+	// groupRules are the groups' own unused-accounts rules.
+	groupRules map[string]store.AccountGroupInactivity
+	branding   *store.Branding
+	keys       map[string]bool
+	calls      []string
+	fail       string
 }
 
 func newFake() *fake {
-	return &fake{entries: map[string]*store.PathEntry{}, templates: map[string]*store.AccountTemplate{}, groups: map[string]*store.AccountGroup{}, keys: map[string]bool{}}
+	return &fake{entries: map[string]*store.PathEntry{}, templates: map[string]*store.AccountTemplate{}, groups: map[string]*store.AccountGroup{}, keys: map[string]bool{},
+		groupRules: map[string]store.AccountGroupInactivity{}}
 }
 
 func (f *fake) Stat(_ context.Context, p string) (*store.PathEntry, error) {
@@ -141,6 +144,29 @@ func (f *fake) SetAccountInactivity(_ context.Context, c store.AccountInactivity
 	f.rule = store.AccountInactivity{InactiveDays: c.InactiveDays, Revision: f.rule.Revision + 1}
 	r := f.rule
 	return &store.AccountInactivityResult{Rule: r}, nil
+}
+func (f *fake) GroupInactivity(_ context.Context, group string) (*store.AccountGroupInactivity, error) {
+	g, ok := f.groups[group]
+	if !ok {
+		return nil, store.ErrNotFound
+	}
+	r := f.groupRules[g.ID]
+	r.GroupID = g.ID
+	return &r, nil
+}
+func (f *fake) SetGroupInactivity(_ context.Context, group string, c store.AccountInactivityCommand) (*store.AccountGroupInactivityResult, error) {
+	f.calls = append(f.calls, "account_group_inactivity")
+	g, ok := f.groups[group]
+	switch {
+	case !ok:
+		return nil, store.ErrNotFound
+	case c.ExpectedRevision != f.groupRules[group].Revision:
+		return nil, store.ErrRevision
+	case c.InactiveDays != nil && g.State != "active":
+		return nil, store.ErrState
+	}
+	f.groupRules[group] = store.AccountGroupInactivity{GroupID: group, InactiveDays: c.InactiveDays, Revision: f.groupRules[group].Revision + 1}
+	return &store.AccountGroupInactivityResult{Rule: f.groupRules[group]}, nil
 }
 func (f *fake) SetBranding(_ context.Context, in store.BrandingInput) (*store.Branding, error) {
 	f.calls = append(f.calls, "branding")
@@ -380,5 +406,61 @@ func TestUnusedAccountRuleIsPlannedAndAppliedLikeAnyOtherSetting(t *testing.T) {
 	}
 	if f.rule.InactiveDays != nil || f.rule.Revision != 2 {
 		t.Fatal("the changed rule was overwritten", f.rule)
+	}
+}
+
+// A group's own unused-accounts rule (docs/account-inactivity.md) is
+// declared with the group, planned after the groups so a group the file
+// creates exists first, applied with its expected revision, and unchanged
+// once applied. A retired group declares none, and a rule changed by
+// another manager after the review stops the apply.
+func TestGroupUnusedAccountRuleIsPlannedAfterItsGroup(t *testing.T) {
+	ctx := context.Background()
+	g := "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b"
+	group := func(rule string) string {
+		return `{"schema":"freightctl-partner-config/v1","account_groups":[{"id":"` + g + `","label":"Contractors","account_inactivity":` + rule + `}]}`
+	}
+	for _, bad := range []string{
+		group(`{}`), group(`{"inactive_days":6}`), group(`{"inactive_days":3651}`), group(`{"inactive_days":30,"extra":1}`),
+		`{"schema":"freightctl-partner-config/v1","account_groups":[{"id":"` + g + `","retired":true,"account_inactivity":{"inactive_days":null}}]}`,
+	} {
+		if _, err := Decode([]byte(bad)); !errors.Is(err, ErrConfig) {
+			t.Fatal("decoded", bad, err)
+		}
+	}
+	f := newFake()
+	thirty, err := Decode([]byte(group(`{"inactive_days":30}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := MakePlan(ctx, f, thirty)
+	if err != nil || p.Pending != 2 || p.Changes[0].Resource != "account_group" || p.Changes[0].Action != "create" ||
+		p.Changes[1].Resource != "account_group_inactivity" || p.Changes[1].Action != "create" || p.Changes[1].Key != g {
+		t.Fatal("plan", err, p)
+	}
+	report, err := Apply(ctx, f, f, thirty, p.PlanSHA256)
+	if err != nil || len(report.Outcomes) != 2 || report.Outcomes[1].Revision != 1 || *f.groupRules[g].InactiveDays != 30 ||
+		strings.Join(f.calls, ";") != "create group "+g+";account_group_inactivity" {
+		t.Fatal("apply", err, report, f.calls)
+	}
+	if again, err := MakePlan(ctx, f, thirty); err != nil || again.Pending != 0 || again.Changes[1].ExpectedRevision != 1 {
+		t.Fatal("the applied rule is not unchanged", again, err)
+	}
+	// Turning it off is an update of revision 1; another manager's change
+	// after the review stops the apply.
+	off, _ := Decode([]byte(group(`{"inactive_days":null}`)))
+	p, err = MakePlan(ctx, f, off)
+	if err != nil || p.Pending != 1 || p.Changes[1].Action != "update" || p.Changes[1].ExpectedRevision != 1 {
+		t.Fatal("turn off", err, p)
+	}
+	sixty := 60
+	f.groupRules[g] = store.AccountGroupInactivity{GroupID: g, InactiveDays: &sixty, Revision: 2}
+	if _, err = Apply(ctx, f, f, off, p.PlanSHA256); !errors.Is(err, ErrPlanChanged) || *f.groupRules[g].InactiveDays != 60 {
+		t.Fatal("applied over a changed group rule", err)
+	}
+	// A group declared without a rule leaves its rule alone.
+	plain, _ := Decode([]byte(`{"schema":"freightctl-partner-config/v1","account_groups":[{"id":"` + g + `","label":"Contractors"}]}`))
+	if p, err = MakePlan(ctx, f, plain); err != nil || len(p.Changes) != 1 || p.Pending != 0 {
+		t.Fatal("a group without a declared rule", err, p)
 	}
 }

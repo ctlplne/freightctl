@@ -69,10 +69,10 @@ func TestPartnerConfigurationNativeBrowserPlansRefusesStaleAndApplies(t *testing
 		t.Fatal(err)
 	}
 	token.Close()
-	templateID := secure.NewID()
+	templateID, groupID := secure.NewID(), secure.NewID()
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
-		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "template_id": templateID, "result": result})
+		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "template_id": templateID, "group_id": groupID, "result": result})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestPartnerConfigurationNativeBrowserPlansRefusesStaleAndApplies(t *testing
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Invalid || !observed.Stale || observed.Applied != 4 || !observed.Matched ||
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Invalid || !observed.Stale || observed.Applied != 6 || !observed.Matched ||
 		observed.Axe != 2 || observed.External != 0 {
 		t.Fatalf("native partner configuration proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
@@ -117,6 +117,9 @@ func TestPartnerConfigurationNativeBrowserPlansRefusesStaleAndApplies(t *testing
 	if b, err := service.DB.Branding(ctx, manager); err != nil || b.DisplayName != "Demo Partner" || b.Revision != 1 {
 		t.Fatal("branding", err, b)
 	}
-	t.Logf("sandboxed %s, Node %s: a bad mode was refused with its reason; a plan made stale by another session was refused; the new plan's 4 changes (folders, template, unused-accounts rule, branding) were applied and the partner then matched the file; %d axe checks",
+	if rule, _, err := service.DB.AccountGroupInactivity(ctx, manager, groupID, 0); err != nil || rule.InactiveDays == nil || *rule.InactiveDays != 30 || rule.Revision != 1 {
+		t.Fatal("the group's unused-accounts rule", err, rule)
+	}
+	t.Logf("sandboxed %s, Node %s: a bad mode was refused with its reason; a plan made stale by another session was refused; the new plan's 6 changes (a group and its own unused-accounts rule, folders, template, unused-accounts rule, branding) were applied and the partner then matched the file; %d axe checks",
 		observed.Browser, observed.Node, observed.Axe)
 }

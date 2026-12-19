@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F890",
+  "observed_at": "2026-12-19",
+  "base_candidate": "ec61114",
+  "qualification_claim": false,
+  "scope": "R009 and GOAL §9: declarative partner configuration sets an account group's own unused-accounts rule (owed by F889).",
+  "first_failures": [
+    "A partner configuration file could declare groups and the partner's unused-accounts rule but not a group's own rule (F889's owed item).",
+    "The browser refused any plan of more than 400 changes, while the server can already make 403 (200 folders, 100 templates, 100 groups and three partner settings); with group rules a plan can hold 503."
+  ],
+  "contract": "A declared group may carry account_inactivity (inactive_days 7 to 3650, or null to keep it off; a retired group declares none). The plan adds one account_group_inactivity change per declared rule after the groups and the partner's rule, so a group the file creates exists first; apply sets it through SetAccountGroupInactivity with the expected revision, and a rule another manager changed after the review stops the apply (the plan digest no longer matches). The browser accepts the new resource, names it 'Group unused accounts rule', and accepts plans up to the server's maximum of 503 changes.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; Brave (Chromium) driven by Playwright. No inference.",
+    "journey": "TestGroupUnusedAccountRuleIsPlannedAfterItsGroup (in memory): bad and retired-group declarations refused; a new group with a 30-day rule plans as group create then rule create, applies in that order once, and is unchanged afterwards; turning it off is an update of revision 1; another manager's change after review stops the apply; a group declared without a rule leaves its rule alone. TestPartnerConfigCLIPlansAndAppliesExactlyTheReviewedChanges and TestPartnerConfigurationOverHTTPSAppliesOnlyTheReviewedPlan apply a file whose Contractors group carries a 30-day rule on real PostgreSQL, the HTTPS test also refusing a five-day group rule by name under the contract checks. TestPartnerConfigurationNativeBrowserPlansRefusesStaleAndApplies plans, refuses the stale plan and applies a file with a group and its rule in Brave, showing the 'Group unused accounts rule' row, with two axe checks.",
+    "affected": "internal/partnerconfig unit tests; CLI (348 s) and API (314 s; 1513 answers, 396 operation/status pairs, 179 operations, 537 replays over 74 operations, no contract, UTC or replay issues) integration suites; web typecheck, bundle and 406 unit tests; 50 contracts valid.",
+    "red": "Planning no group rules or refusing them at apply fails the package and CLI tests; the browser's old 400-change cap refuses the largest plan the server makes. Restored.",
+    "log": {
+      "sha256": "4ca4689b1eede4b601c54d81a0981fface6ee18a18aef6f7449f74aa01f623db",
+      "bytes": 59176
+    }
+  },
+  "limits": "Leaving account_inactivity out of a declared group keeps whatever rule the group has, as leaving it out of the file keeps the partner's. Native Linux and Windows runs are owed."
+}

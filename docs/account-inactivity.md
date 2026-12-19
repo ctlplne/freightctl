@@ -308,8 +308,8 @@ only the caller's tenant and partner.
   `TestAccountGroupInactivityCLISetsReadsAndLifts` and the native browser
   walk (`TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule`,
   which turns on a group's 14-day rule) cover the other surfaces.
-  [Declarative partner configuration](partner-config.md) does not set
-  group rules yet.
+  [Declarative partner configuration](partner-config.md) sets a group's
+  rule as `account_inactivity` on the group.
 
 - `TestAccountInactivityStopsUnusedAccountsUntilReactivated` (real
   PostgreSQL) covers:

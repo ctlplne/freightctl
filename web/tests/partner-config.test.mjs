@@ -47,3 +47,15 @@ test("a plan may name the unused-accounts rule (internal/partnerconfig TestUnuse
   assert.equal(asConfigApplied(applied, d("b")).outcomes[0].resource, "account_inactivity");
   assert.throws(() => asConfigPlan({ ...plan, changes: [{ ...plan.changes[0], resource: "inactivity" }] }), /invalid_server_response/);
 });
+
+test("a plan may name a group's own unused-accounts rule, and hold the largest plan the server makes (internal/partnerconfig TestGroupUnusedAccountRuleIsPlannedAfterItsGroup)", () => {
+  const group = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b";
+  const change = { resource: "account_group_inactivity", key: group, action: "create", expected_revision: 0, to: { inactive_days: 30 } };
+  const plan = { schema: "freightctl-partner-config/v1", config_sha256: d("a"), plan_sha256: d("b"), pending: 1, changes: [change] };
+  assert.equal(asConfigPlan(plan).changes[0].resource, "account_group_inactivity");
+  // 200 folders, 100 templates, 100 groups, their 100 rules and three
+  // partner settings: 503 changes, all pending.
+  const largest = { ...plan, pending: 503, changes: Array.from({ length: 503 }, () => change) };
+  assert.equal(asConfigPlan(largest).changes.length, 503);
+  assert.throws(() => asConfigPlan({ ...largest, pending: 504, changes: [...largest.changes, change] }), /invalid_server_response/);
+});

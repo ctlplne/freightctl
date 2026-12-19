@@ -46,6 +46,13 @@ func (s partnerState) AccountInactivity(ctx context.Context) (*store.AccountInac
 func (s partnerState) SetAccountInactivity(ctx context.Context, c store.AccountInactivityCommand) (*store.AccountInactivityResult, error) {
 	return s.db.SetAccountInactivity(ctx, s.scope, c)
 }
+func (s partnerState) GroupInactivity(ctx context.Context, group string) (*store.AccountGroupInactivity, error) {
+	rule, _, err := s.db.AccountGroupInactivity(ctx, s.scope, group, 0)
+	return rule, err
+}
+func (s partnerState) SetGroupInactivity(ctx context.Context, group string, c store.AccountInactivityCommand) (*store.AccountGroupInactivityResult, error) {
+	return s.db.SetAccountGroupInactivity(ctx, s.scope, group, c)
+}
 func (s partnerState) Branding(ctx context.Context) (*store.Branding, error) {
 	return s.db.Branding(ctx, s.scope)
 }

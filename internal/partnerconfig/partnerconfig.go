@@ -83,12 +83,16 @@ type Folder struct {
 }
 
 // Group is an account group by its ID: its label and members (account
-// IDs). Retired: true retires it.
+// IDs). Retired: true retires it. AccountInactivity, when given, is the
+// group's own, stricter unused-accounts rule (docs/account-inactivity.md):
+// inactive_days, or null to keep it off; an account stops at the earliest
+// date its rules give.
 type Group struct {
-	ID      string   `json:"id"`
-	Label   string   `json:"label,omitempty"`
-	Members []string `json:"members,omitempty"`
-	Retired bool     `json:"retired,omitempty"`
+	ID                string             `json:"id"`
+	Label             string             `json:"label,omitempty"`
+	Members           []string           `json:"members,omitempty"`
+	Retired           bool               `json:"retired,omitempty"`
+	AccountInactivity *AccountInactivity `json:"account_inactivity,omitempty"`
 }
 
 // Template is an account template by its ID. Retired: true retires it.
@@ -162,6 +166,7 @@ type State interface {
 	Groups(ctx context.Context) ([]store.AccountGroup, error)
 	Retention(ctx context.Context) (*store.RetentionPolicy, error)
 	AccountInactivity(ctx context.Context) (*store.AccountInactivity, error)
+	GroupInactivity(ctx context.Context, group string) (*store.AccountGroupInactivity, error)
 	Branding(ctx context.Context) (*store.Branding, error)
 }
 
@@ -172,6 +177,7 @@ type Effects interface {
 	ChangeGroup(ctx context.Context, c store.AccountGroupCommand) (*store.AccountGroupResult, error)
 	SetRetention(ctx context.Context, key string, c store.RetentionPolicyCommand) (*store.RetentionResult, error)
 	SetAccountInactivity(ctx context.Context, c store.AccountInactivityCommand) (*store.AccountInactivityResult, error)
+	SetGroupInactivity(ctx context.Context, group string, c store.AccountInactivityCommand) (*store.AccountGroupInactivityResult, error)
 	SetBranding(ctx context.Context, in store.BrandingInput) (*store.Branding, error)
 }
 
@@ -224,7 +230,7 @@ func Decode(raw []byte) (*Config, error) {
 		}
 		groups[g.ID] = true
 		if g.Retired {
-			if g.Label != "" || len(g.Members) > 0 {
+			if g.Label != "" || len(g.Members) > 0 || g.AccountInactivity != nil {
 				return nil, problem("group %s: a retired group lists only its id and retired", g.ID)
 			}
 		} else {
@@ -233,6 +239,9 @@ func Decode(raw []byte) (*Config, error) {
 				return nil, problem("group %s: not a valid group (label 1 to 64 characters, members are account ids, each once)", g.ID)
 			}
 			g.Members = in.Members
+			if a := g.AccountInactivity; a != nil && a.InactiveDays != nil && (*a.InactiveDays < store.MinInactiveDays || *a.InactiveDays > store.MaxInactiveDays) {
+				return nil, problem("group %s: account_inactivity inactive_days %d to %d, or null to keep it off", g.ID, store.MinInactiveDays, store.MaxInactiveDays)
+			}
 		}
 		c.AccountGroups[i] = g
 	}
@@ -313,7 +322,9 @@ func MakePlan(ctx context.Context, s State, c *Config) (*Plan, error) {
 		p.Changes = append(p.Changes, ch)
 	}
 	// Groups come first, so folders may name groups the file declares.
-	usable := map[string]bool{}
+	// existing names the declared groups that are active now, whose own
+	// unused-accounts rule is read later.
+	usable, existing := map[string]bool{}, map[string]bool{}
 	needGroups := len(c.AccountGroups) > 0
 	for _, f := range c.Folders {
 		if f.Group != nil && *f.Group != "" {
@@ -355,8 +366,10 @@ func MakePlan(ctx context.Context, s State, c *Config) (*Plan, error) {
 				delete(usable, g.ID)
 			case cur.Label != g.Label || !slices.Equal(cur.Members, g.Members):
 				add(Change{Resource: "account_group", Key: g.ID, Action: "update", ExpectedRevision: cur.Revision, From: store.AccountGroupInput{Label: cur.Label, Members: cur.Members}, To: want})
+				existing[g.ID] = true
 			default:
 				add(Change{Resource: "account_group", Key: g.ID, Action: "unchanged", ExpectedRevision: cur.Revision})
+				existing[g.ID] = true
 			}
 		}
 	}
@@ -430,6 +443,31 @@ func MakePlan(ctx context.Context, s State, c *Config) (*Plan, error) {
 			add(Change{Resource: "account_inactivity", Key: "partner", Action: "create", To: a})
 		default:
 			add(Change{Resource: "account_inactivity", Key: "partner", Action: "update", ExpectedRevision: cur.Revision, From: AccountInactivity{cur.InactiveDays}, To: a})
+		}
+	}
+	// Each group's own rule comes after the groups, so a group the file
+	// creates exists before its rule is set. A group made by this plan has
+	// no rule yet (off, revision 0).
+	for _, g := range c.AccountGroups {
+		a := g.AccountInactivity
+		if a == nil || g.Retired {
+			continue
+		}
+		cur := &store.AccountGroupInactivity{GroupID: g.ID}
+		if existing[g.ID] {
+			var err error
+			if cur, err = s.GroupInactivity(ctx, g.ID); err != nil {
+				return nil, err
+			}
+		}
+		same := (cur.InactiveDays == nil) == (a.InactiveDays == nil) && (a.InactiveDays == nil || *cur.InactiveDays == *a.InactiveDays)
+		switch {
+		case same:
+			add(Change{Resource: "account_group_inactivity", Key: g.ID, Action: "unchanged", ExpectedRevision: cur.Revision})
+		case cur.Revision == 0:
+			add(Change{Resource: "account_group_inactivity", Key: g.ID, Action: "create", To: a})
+		default:
+			add(Change{Resource: "account_group_inactivity", Key: g.ID, Action: "update", ExpectedRevision: cur.Revision, From: AccountInactivity{cur.InactiveDays}, To: a})
 		}
 	}
 	if b := c.Branding; b != nil {
@@ -566,6 +604,24 @@ func Apply(ctx context.Context, s State, e Effects, c *Config, reviewed string) 
 		case "account_inactivity":
 			var res *store.AccountInactivityResult
 			if res, err = e.SetAccountInactivity(ctx, store.AccountInactivityCommand{InactiveDays: c.AccountInactivity.InactiveDays, ExpectedRevision: ch.ExpectedRevision}); err == nil {
+				o.Revision = res.Rule.Revision
+				if res.Replayed {
+					o.Result = "replayed"
+				}
+			}
+		case "account_group_inactivity":
+			var want *AccountInactivity
+			for _, g := range c.AccountGroups {
+				if g.ID == ch.Key {
+					want = g.AccountInactivity
+				}
+			}
+			if want == nil {
+				err = ErrConfig
+				break
+			}
+			var res *store.AccountGroupInactivityResult
+			if res, err = e.SetGroupInactivity(ctx, ch.Key, store.AccountInactivityCommand{InactiveDays: want.InactiveDays, ExpectedRevision: ch.ExpectedRevision}); err == nil {
 				o.Revision = res.Rule.Revision
 				if res.Replayed {
 					o.Result = "replayed"
