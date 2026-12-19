@@ -58,6 +58,10 @@ test checks that every one exists.
   ([file bundles](file-bundle.md)).
 - **Database high availability.** [PostgreSQL failover](postgresql-failover.md)
   documents the declared failure model and the promotion drill.
+- **What a restart does.** [Restarts](restarts.md) says, per surface, what
+  carries on, what resumes from a recorded point and what the client sends
+  again after a restart, upgrade or failover; [clocks](clocks.md) says which
+  clock decides when a lease ends.
 
 ## Capacity
 
