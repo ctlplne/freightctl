@@ -1,0 +1,2342 @@
+{
+  "components": {
+    "parameters": {
+      "after": {
+        "description": "The last ID of the previous page (its next)",
+        "in": "query",
+        "name": "after",
+        "required": false,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "agent": {
+        "description": "Agent UUID, or self for the calling agent",
+        "in": "path",
+        "name": "agent",
+        "required": true,
+        "schema": {
+          "pattern": "^(self|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+          "type": "string"
+        }
+      },
+      "agentFilter": {
+        "description": "Only this agent's",
+        "in": "query",
+        "name": "agent_id",
+        "required": false,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "enrollment": {
+        "description": "Enrollment UUID",
+        "in": "path",
+        "name": "enrollment",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "job": {
+        "description": "Agent job UUID",
+        "in": "path",
+        "name": "job",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "key": {
+        "description": "Stable command key. The same key and body returns the original result.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "limit": {
+        "description": "How many (1 to 100)",
+        "in": "query",
+        "name": "limit",
+        "required": false,
+        "schema": {
+          "default": 50,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "schedule": {
+        "description": "Agent job schedule UUID",
+        "in": "path",
+        "name": "schedule",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal, as {\"error\": code}. 400 invalid_agent_command or invalid_agent_job (a malformed request, ID, page or report); 401 unauthorized; 403 permission_denied; 404 not_found or agent_enrollment_not_found; 409 agent_proposal_mismatch, agent_job_lease_lost (a renewal or completion with an older fence), revision_conflict, operation_state_conflict or idempotency_conflict; 410 agent_enrollment_used, agent_enrollment_expired or agent_enrollment_unavailable; 413 evidence_bound_exceeded; 503 share_capacity_busy (the claim route is briefly full; retry after Retry-After)."
+      }
+    },
+    "schemas": {
+      "AccountResult": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "additionalProperties": false,
+            "properties": {
+              "authority_revision": {
+                "type": "integer"
+              },
+              "changed_event_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "expires_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "last_used_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "observed_at": {
+                "type": "string"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "renewable": {
+                "type": "boolean"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "stops_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "permissions",
+              "namespace_root",
+              "expires_at",
+              "revision",
+              "authority_revision",
+              "state",
+              "changed_event_id",
+              "observed_at"
+            ],
+            "type": "object"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "account",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "Agent": {
+        "additionalProperties": false,
+        "properties": {
+          "account_revision": {
+            "type": "integer"
+          },
+          "enrollment_id": {
+            "type": "string"
+          },
+          "health": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "max_jobs": {
+            "type": "integer"
+          },
+          "namespace_root": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "presence": {
+            "additionalProperties": false,
+            "properties": {
+              "interval_seconds": {
+                "type": "integer"
+              },
+              "last_error": {
+                "type": "string"
+              },
+              "next_credential_sha256": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "reported_at": {
+                "type": "string"
+              },
+              "running_jobs": {
+                "type": "integer"
+              },
+              "sequence": {
+                "type": "integer"
+              },
+              "started_at": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sequence",
+              "version",
+              "platform",
+              "interval_seconds",
+              "running_jobs",
+              "last_error",
+              "started_at",
+              "reported_at"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "enrollment_id",
+          "label",
+          "namespace_root",
+          "permissions",
+          "max_jobs",
+          "account_revision",
+          "state",
+          "health",
+          "presence",
+          "observed_at"
+        ],
+        "type": "object"
+      },
+      "AgentClaimRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "credential_sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "credential_sha256"
+        ],
+        "type": "object"
+      },
+      "AgentEnrollmentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code_sha256": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "lifetime_seconds": {
+            "type": "integer"
+          },
+          "max_jobs": {
+            "type": "integer"
+          },
+          "namespace_root": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "label",
+          "namespace_root",
+          "permissions",
+          "max_jobs",
+          "lifetime_seconds",
+          "code_sha256"
+        ],
+        "type": "object"
+      },
+      "AgentEnrollmentResult": {
+        "additionalProperties": false,
+        "properties": {
+          "enrollment": {
+            "additionalProperties": false,
+            "properties": {
+              "agent_id": {
+                "type": "string"
+              },
+              "changed_event_id": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "manager_id": {
+                "type": "string"
+              },
+              "max_jobs": {
+                "type": "integer"
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "agent_id",
+              "manager_id",
+              "label",
+              "namespace_root",
+              "permissions",
+              "max_jobs",
+              "created_at",
+              "expires_at",
+              "state",
+              "revision",
+              "changed_event_id"
+            ],
+            "type": "object"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enrollment",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "AgentJob": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_id": {
+            "type": "string"
+          },
+          "attempt": {
+            "type": "integer"
+          },
+          "changed_event_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "fence": {
+            "type": "integer"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "lease_expires_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lease_seconds": {
+            "type": "integer"
+          },
+          "max_attempts": {
+            "type": "integer"
+          },
+          "max_files": {
+            "type": "integer"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "remote_path": {
+            "type": "string"
+          },
+          "result": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "schedule_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "agent_id",
+          "kind",
+          "folder",
+          "remote_path",
+          "max_files",
+          "lease_seconds",
+          "max_attempts",
+          "created_by",
+          "created_at",
+          "state",
+          "operation",
+          "fence",
+          "attempt",
+          "lease_expires_at",
+          "result",
+          "error",
+          "revision",
+          "changed_event_id",
+          "schedule_id"
+        ],
+        "type": "object"
+      },
+      "AgentJobCommandResult": {
+        "additionalProperties": false,
+        "properties": {
+          "job": {
+            "additionalProperties": false,
+            "properties": {
+              "agent_id": {
+                "type": "string"
+              },
+              "attempt": {
+                "type": "integer"
+              },
+              "changed_event_id": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "created_by": {
+                "type": "string"
+              },
+              "error": {
+                "type": "string"
+              },
+              "fence": {
+                "type": "integer"
+              },
+              "folder": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "lease_expires_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "lease_seconds": {
+                "type": "integer"
+              },
+              "max_attempts": {
+                "type": "integer"
+              },
+              "max_files": {
+                "type": "integer"
+              },
+              "operation": {
+                "type": "string"
+              },
+              "remote_path": {
+                "type": "string"
+              },
+              "result": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "schedule_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "agent_id",
+              "kind",
+              "folder",
+              "remote_path",
+              "max_files",
+              "lease_seconds",
+              "max_attempts",
+              "created_by",
+              "created_at",
+              "state",
+              "operation",
+              "fence",
+              "attempt",
+              "lease_expires_at",
+              "result",
+              "error",
+              "revision",
+              "changed_event_id",
+              "schedule_id"
+            ],
+            "type": "object"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "job",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "AgentJobLease": {
+        "additionalProperties": false,
+        "properties": {
+          "job": {
+            "additionalProperties": false,
+            "properties": {
+              "agent_id": {
+                "type": "string"
+              },
+              "attempt": {
+                "type": "integer"
+              },
+              "changed_event_id": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "created_by": {
+                "type": "string"
+              },
+              "error": {
+                "type": "string"
+              },
+              "fence": {
+                "type": "integer"
+              },
+              "folder": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "lease_expires_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "lease_seconds": {
+                "type": "integer"
+              },
+              "max_attempts": {
+                "type": "integer"
+              },
+              "max_files": {
+                "type": "integer"
+              },
+              "operation": {
+                "type": "string"
+              },
+              "remote_path": {
+                "type": "string"
+              },
+              "result": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "schedule_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "agent_id",
+              "kind",
+              "folder",
+              "remote_path",
+              "max_files",
+              "lease_seconds",
+              "max_attempts",
+              "created_by",
+              "created_at",
+              "state",
+              "operation",
+              "fence",
+              "attempt",
+              "lease_expires_at",
+              "result",
+              "error",
+              "revision",
+              "changed_event_id",
+              "schedule_id"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "type": "object"
+      },
+      "AgentJobPage": {
+        "additionalProperties": false,
+        "properties": {
+          "jobs": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "agent_id": {
+                  "type": "string"
+                },
+                "attempt": {
+                  "type": "integer"
+                },
+                "changed_event_id": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "created_by": {
+                  "type": "string"
+                },
+                "error": {
+                  "type": "string"
+                },
+                "fence": {
+                  "type": "integer"
+                },
+                "folder": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "lease_expires_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "lease_seconds": {
+                  "type": "integer"
+                },
+                "max_attempts": {
+                  "type": "integer"
+                },
+                "max_files": {
+                  "type": "integer"
+                },
+                "operation": {
+                  "type": "string"
+                },
+                "remote_path": {
+                  "type": "string"
+                },
+                "result": {
+                  "items": {
+                    "maximum": 255,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "schedule_id": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "agent_id",
+                "kind",
+                "folder",
+                "remote_path",
+                "max_files",
+                "lease_seconds",
+                "max_attempts",
+                "created_by",
+                "created_at",
+                "state",
+                "operation",
+                "fence",
+                "attempt",
+                "lease_expires_at",
+                "result",
+                "error",
+                "revision",
+                "changed_event_id",
+                "schedule_id"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobs"
+        ],
+        "type": "object"
+      },
+      "AgentJobRenewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "fence": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fence"
+        ],
+        "type": "object"
+      },
+      "AgentJobReport": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "fence": {
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "file_id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "size",
+                "sha256",
+                "outcome"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "fence",
+          "files",
+          "error"
+        ],
+        "type": "object"
+      },
+      "AgentJobRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_id": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "lease_seconds": {
+            "type": "integer"
+          },
+          "max_attempts": {
+            "type": "integer"
+          },
+          "max_files": {
+            "type": "integer"
+          },
+          "remote_path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent_id",
+          "kind",
+          "folder",
+          "remote_path",
+          "max_files",
+          "lease_seconds",
+          "max_attempts"
+        ],
+        "type": "object"
+      },
+      "AgentJobSchedule": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_id": {
+            "type": "string"
+          },
+          "changed_event_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "drain": {
+            "type": "boolean"
+          },
+          "fired_job_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fires": {
+            "type": "integer"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "interval_seconds": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "lease_seconds": {
+            "type": "integer"
+          },
+          "max_attempts": {
+            "type": "integer"
+          },
+          "max_files": {
+            "type": "integer"
+          },
+          "next_due_at": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remote_path": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "agent_id",
+          "kind",
+          "folder",
+          "remote_path",
+          "max_files",
+          "lease_seconds",
+          "max_attempts",
+          "interval_seconds",
+          "drain",
+          "created_by",
+          "created_at",
+          "state",
+          "operation",
+          "next_due_at",
+          "fired_job_id",
+          "fires",
+          "reason",
+          "revision",
+          "changed_event_id"
+        ],
+        "type": "object"
+      },
+      "AgentJobSchedulePage": {
+        "additionalProperties": false,
+        "properties": {
+          "next": {
+            "type": "string"
+          },
+          "schedules": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "agent_id": {
+                  "type": "string"
+                },
+                "changed_event_id": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "created_by": {
+                  "type": "string"
+                },
+                "drain": {
+                  "type": "boolean"
+                },
+                "fired_job_id": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "fires": {
+                  "type": "integer"
+                },
+                "folder": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "interval_seconds": {
+                  "type": "integer"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "lease_seconds": {
+                  "type": "integer"
+                },
+                "max_attempts": {
+                  "type": "integer"
+                },
+                "max_files": {
+                  "type": "integer"
+                },
+                "next_due_at": {
+                  "type": "string"
+                },
+                "operation": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "remote_path": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "agent_id",
+                "kind",
+                "folder",
+                "remote_path",
+                "max_files",
+                "lease_seconds",
+                "max_attempts",
+                "interval_seconds",
+                "drain",
+                "created_by",
+                "created_at",
+                "state",
+                "operation",
+                "next_due_at",
+                "fired_job_id",
+                "fires",
+                "reason",
+                "revision",
+                "changed_event_id"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "schedules"
+        ],
+        "type": "object"
+      },
+      "AgentJobScheduleRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_id": {
+            "type": "string"
+          },
+          "drain": {
+            "type": "boolean"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "interval_seconds": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "lease_seconds": {
+            "type": "integer"
+          },
+          "max_attempts": {
+            "type": "integer"
+          },
+          "max_files": {
+            "type": "integer"
+          },
+          "remote_path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent_id",
+          "kind",
+          "folder",
+          "remote_path",
+          "max_files",
+          "lease_seconds",
+          "max_attempts",
+          "interval_seconds",
+          "drain"
+        ],
+        "type": "object"
+      },
+      "AgentJobScheduleResult": {
+        "additionalProperties": false,
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "schedule": {
+            "additionalProperties": false,
+            "properties": {
+              "agent_id": {
+                "type": "string"
+              },
+              "changed_event_id": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "created_by": {
+                "type": "string"
+              },
+              "drain": {
+                "type": "boolean"
+              },
+              "fired_job_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "fires": {
+                "type": "integer"
+              },
+              "folder": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "interval_seconds": {
+                "type": "integer"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "lease_seconds": {
+                "type": "integer"
+              },
+              "max_attempts": {
+                "type": "integer"
+              },
+              "max_files": {
+                "type": "integer"
+              },
+              "next_due_at": {
+                "type": "string"
+              },
+              "operation": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "remote_path": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "agent_id",
+              "kind",
+              "folder",
+              "remote_path",
+              "max_files",
+              "lease_seconds",
+              "max_attempts",
+              "interval_seconds",
+              "drain",
+              "created_by",
+              "created_at",
+              "state",
+              "operation",
+              "next_due_at",
+              "fired_job_id",
+              "fires",
+              "reason",
+              "revision",
+              "changed_event_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "schedule",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "AgentPage": {
+        "additionalProperties": false,
+        "properties": {
+          "agents": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "account_revision": {
+                  "type": "integer"
+                },
+                "enrollment_id": {
+                  "type": "string"
+                },
+                "health": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "max_jobs": {
+                  "type": "integer"
+                },
+                "namespace_root": {
+                  "type": "string"
+                },
+                "observed_at": {
+                  "type": "string"
+                },
+                "permissions": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "presence": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "interval_seconds": {
+                      "type": "integer"
+                    },
+                    "last_error": {
+                      "type": "string"
+                    },
+                    "next_credential_sha256": {
+                      "type": "string"
+                    },
+                    "platform": {
+                      "type": "string"
+                    },
+                    "reported_at": {
+                      "type": "string"
+                    },
+                    "running_jobs": {
+                      "type": "integer"
+                    },
+                    "sequence": {
+                      "type": "integer"
+                    },
+                    "started_at": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sequence",
+                    "version",
+                    "platform",
+                    "interval_seconds",
+                    "running_jobs",
+                    "last_error",
+                    "started_at",
+                    "reported_at"
+                  ],
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "enrollment_id",
+                "label",
+                "namespace_root",
+                "permissions",
+                "max_jobs",
+                "account_revision",
+                "state",
+                "health",
+                "presence",
+                "observed_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agents"
+        ],
+        "type": "object"
+      },
+      "AgentReport": {
+        "additionalProperties": false,
+        "properties": {
+          "interval_seconds": {
+            "type": "integer"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "next_credential_sha256": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "running_jobs": {
+            "type": "integer"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "platform",
+          "interval_seconds",
+          "running_jobs",
+          "next_credential_sha256",
+          "last_error",
+          "started_at"
+        ],
+        "type": "object"
+      },
+      "AgentRotateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "next_credential_sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "next_credential_sha256"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. A remote agent is a small freightctl that runs where the files are, like a branch-office courier: a manager issues a one-time enrollment, the agent claims it with the one-time code (sending only the SHA-256 of the credential it made itself), reports its presence, and leases jobs one at a time. A lease carries a fence: renewing or completing with an older fence is refused, so two copies of an agent can never both finish the same job. Jobs and recurring job schedules are queued by people with the same permissions as any other participant. Every command carries an Idempotency-Key; the claim's authority is its one-time code, not a credential.",
+    "title": "freightctl remote agents, agent jobs and job schedules",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/shared/{tenant}/{partner}/agent-enrollments/{enrollment}/claim": {
+      "post": {
+        "operationId": "claimAgentEnrollment",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/enrollment"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentClaimRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            },
+            "description": "The new agent; its credential is the one whose SHA-256 the claim named"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "An agent claims its enrollment with the one-time code, before it has an account"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-job-schedules": {
+      "get": {
+        "operationId": "listAgentJobSchedules",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/agentFilter"
+          },
+          {
+            "$ref": "#/components/parameters/after"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentJobSchedulePage"
+                }
+              }
+            },
+            "description": "One page of schedules"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Agent job schedules, optionally for one agent, a page at a time"
+      },
+      "post": {
+        "operationId": "createAgentJobSchedule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentJobScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentJobScheduleResult"
+                }
+              }
+            },
+            "description": "The original result of the same key and body (replayed true)"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentJobScheduleResult"
+                }
+              }
+            },
+            "description": "The schedule"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Schedule a recurring agent job"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}": {
+      "get": {
+        "operationId": "getAgentJobSchedule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/schedule"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentJobSchedule"
+                }
+              }
+            },
+            "description": "The schedule"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read one agent job schedule"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}/cancel": {
+      "post": {
+        "operationId": "cancelAgentJobSchedule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/schedule"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentJobScheduleResult"
+                }
+              }
+            },
+            "description": "The cancelled schedule"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Cancel a schedule (no body)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}/pause": {
+      "post": {
+        "operationId": "pauseAgentJobSchedule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/schedule"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentJobScheduleResult"
+                }
+              }
+            },
+            "description": "The paused schedule"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Pause a schedule (no body)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}/resume": {
+      "post": {
+        "operationId": "resumeAgentJobSchedule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/schedule"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentJobScheduleResult"
+                }
+              }
+            },
+            "description": "The resumed schedule"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Resume a paused schedule (no body)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-jobs": {
+      "get": {
+        "operationId": "listAgentJobs",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/agentFilter"
+          },
+          {
+            "$ref": "#/components/parameters/after"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentJobPage"
+                }
+              }
+            },
+            "description": "One page of jobs"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Jobs, optionally for one agent, a page at a time"
+      },
+      "post": {
+        "operationId": "createAgentJob",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentJobRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentJobCommandResult"
+                }
+              }
+            },
+            "description": "The original result of the same key and body (replayed true)"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentJobCommandResult"
+                }
+              }
+            },
+            "description": "The queued job"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Queue a job for an agent"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-jobs/lease": {
+      "post": {
+        "operationId": "leaseAgentJob",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentJobLease"
+                }
+              }
+            },
+            "description": "The leased job, or job null when none is due"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "An agent takes its next due job (no body)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}": {
+      "get": {
+        "operationId": "getAgentJob",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentJob"
+                }
+              }
+            },
+            "description": "The job"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read one job and its outcome"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/cancel": {
+      "post": {
+        "operationId": "cancelAgentJob",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentJobCommandResult"
+                }
+              }
+            },
+            "description": "The cancelled job"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Cancel a job not yet finished (no body)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/complete": {
+      "post": {
+        "operationId": "completeAgentJob",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentJobReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentJob"
+                }
+              }
+            },
+            "description": "The finished job"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Report the job's outcome and the files it moved (at most 64 KiB)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/renew": {
+      "post": {
+        "operationId": "renewAgentJob",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentJobRenewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentJob"
+                }
+              }
+            },
+            "description": "The job with its renewed lease"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Extend the lease the agent holds, by its fence"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agents": {
+      "get": {
+        "operationId": "listAgents",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/after"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPage"
+                }
+              }
+            },
+            "description": "One page of agents"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "The partner's agents, a page at a time"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agents/enrollments": {
+      "post": {
+        "operationId": "createAgentEnrollment",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentEnrollmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentEnrollmentResult"
+                }
+              }
+            },
+            "description": "The original result of the same key and body (replayed true)"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentEnrollmentResult"
+                }
+              }
+            },
+            "description": "The enrollment, with its one-time code shown once"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Issue a one-time enrollment for a remote agent"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agents/enrollments/{enrollment}/withdraw": {
+      "post": {
+        "operationId": "withdrawAgentEnrollment",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/enrollment"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentEnrollmentResult"
+                }
+              }
+            },
+            "description": "The withdrawn enrollment"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Withdraw an unclaimed enrollment (no body)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agents/heartbeat": {
+      "post": {
+        "operationId": "agentHeartbeat",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            },
+            "description": "The agent as recorded"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "An agent reports its presence and version"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agents/{agent}": {
+      "get": {
+        "operationId": "getAgent",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/agent"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            },
+            "description": "The agent, its last report and its state"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read one agent (or self, the calling agent)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agents/{agent}/revoke": {
+      "post": {
+        "operationId": "revokeAgent",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/agent"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountResult"
+                }
+              }
+            },
+            "description": "The revoked agent's account"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Revoke an agent (no body)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/agents/{agent}/rotate": {
+      "post": {
+        "operationId": "rotateAgent",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/agent"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentRotateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountResult"
+                }
+              }
+            },
+            "description": "The agent's account after rotation"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Replace an agent's credential with the digest of a new one"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
+}

@@ -357,7 +357,9 @@
         "tags": [
           "agents"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/shared/{tenant}/{partner}/agent-enrollments/{enrollment}/claim"
       }
     },
@@ -1856,7 +1858,9 @@
         "tags": [
           "agent-job-schedules"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules"
       },
       "post": {
@@ -1895,7 +1899,9 @@
         "tags": [
           "agent-job-schedules"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules"
       }
     },
@@ -1944,7 +1950,9 @@
         "tags": [
           "agent-job-schedules"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}"
       }
     },
@@ -1993,7 +2001,9 @@
         "tags": [
           "agent-job-schedules"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}/cancel"
       }
     },
@@ -2042,7 +2052,9 @@
         "tags": [
           "agent-job-schedules"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}/pause"
       }
     },
@@ -2091,7 +2103,9 @@
         "tags": [
           "agent-job-schedules"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-job-schedules/{schedule}/resume"
       }
     },
@@ -2132,7 +2146,9 @@
         "tags": [
           "agent-jobs"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/agent-jobs"
       },
       "post": {
@@ -2171,7 +2187,9 @@
         "tags": [
           "agent-jobs"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs"
       }
     },
@@ -2212,7 +2230,9 @@
         "tags": [
           "agent-jobs"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs/lease"
       }
     },
@@ -2261,7 +2281,9 @@
         "tags": [
           "agent-jobs"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}"
       }
     },
@@ -2310,7 +2332,9 @@
         "tags": [
           "agent-jobs"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/cancel"
       }
     },
@@ -2359,7 +2383,9 @@
         "tags": [
           "agent-jobs"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/complete"
       }
     },
@@ -2408,7 +2434,9 @@
         "tags": [
           "agent-jobs"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agent-jobs/{job}/renew"
       }
     },
@@ -2449,7 +2477,9 @@
         "tags": [
           "agents"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/agents"
       }
     },
@@ -2490,7 +2520,9 @@
         "tags": [
           "agents"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agents/enrollments"
       }
     },
@@ -2539,7 +2571,9 @@
         "tags": [
           "agents"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agents/enrollments/{enrollment}/withdraw"
       }
     },
@@ -2580,7 +2614,9 @@
         "tags": [
           "agents"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agents/heartbeat"
       }
     },
@@ -2629,7 +2665,9 @@
         "tags": [
           "agents"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/agents/{agent}"
       }
     },
@@ -2678,7 +2716,9 @@
         "tags": [
           "agents"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agents/{agent}/revoke"
       }
     },
@@ -2727,7 +2767,9 @@
         "tags": [
           "agents"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "agents.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/agents/{agent}/rotate"
       }
     },
@@ -17078,5 +17120,5 @@
     }
   ],
   "x-freightctl-route-count": 367,
-  "x-freightctl-schema-routes": 295
+  "x-freightctl-schema-routes": 316
 }

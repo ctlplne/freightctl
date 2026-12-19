@@ -52,6 +52,18 @@ type agentRotateRequest struct {
 	NextCredentialHash string `json:"next_credential_sha256"`
 }
 
+// agentJobLease answers an agent's lease request: the job it now holds,
+// or null when none is due.
+type agentJobLease struct {
+	Job *store.AgentJob `json:"job"`
+}
+
+// agentJobRenewRequest names the fence of the lease being renewed, so a
+// stale holder cannot extend a lease another took over.
+type agentJobRenewRequest struct {
+	Fence int64 `json:"fence"`
+}
+
 func (s *Server) agents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	scope, err := scope(r)
@@ -134,11 +146,9 @@ func (s *Server) agents(w http.ResponseWriter, r *http.Request) {
 	case agentRoutes[11]:
 		var job *store.AgentJob
 		job, err = s.Service.DB.LeaseAgentJob(r.Context(), scope)
-		result = map[string]any{"job": job}
+		result = agentJobLease{Job: job}
 	case agentRoutes[12]:
-		var in struct {
-			Fence int64 `json:"fence"`
-		}
+		var in agentJobRenewRequest
 		if boundedControlInput(w, r, 1<<10, &in) != nil {
 			err = store.ErrAgentJobInput
 			break

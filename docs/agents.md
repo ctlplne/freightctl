@@ -23,6 +23,8 @@ key opens the door and the courier goes home and says why.
 
 ## Lifecycle
 
+Every HTTPS route an agent or its manager uses, with its request and response bodies, is in [api/agents.openapi.json](api/agents.openapi.json), the claim route included.
+
 1. **Enrollment code** (manager). `freightctl agent-enrollment-create`
    reads a request such as
 

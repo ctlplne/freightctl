@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F869",
+  "observed_at": "2026-12-19",
+  "base_candidate": "a2fb296",
+  "qualification_claim": false,
+  "scope": "R003 and R016: body contracts for remote agents, agent jobs, agent job schedules and the one-time enrollment claim (21 operations).",
+  "first_failures": [
+    "The agent routes had no contract. The job lease answered with an untyped map, and the renewal took an anonymous struct, so no schema could be derived for either."
+  ],
+  "contract": "docs/api/agents.openapi.json covers agentRoutes and agentEnrollRoutes and gives each body as the Go type the store uses. The lease answer is now the named agentJobLease ({job}, null when nothing is due) and the renewal the named agentJobRenewRequest ({fence}), with the same JSON as before. The claim route has no bearer security: its authority is the one-time code, and the claimant sends only the SHA-256 of its own credential. Fence semantics, 201 on first creation and every agent refusal (enrollment used, expired or unavailable, lease lost, proposal mismatch, share capacity busy) are described.",
+  "focused_green": {
+    "environment": "Development Mac; Go contract tests; the hash-pinned stock openapi-spec-validator; real PostgreSQL and HTTPS. No inference.",
+    "contracts": "TestAgentContractMatchesTypesAndRoutes and TestRouteIndexMatchesServedRoutes pass without regeneration. The stock validator reports 43 of 43 contracts valid with 679 operations. 51 operations remain null.",
+    "affected": "Full API integration suite (compiled integration binary, 244 s wall clock), including the agent enrollment, lease, renewal, completion and schedule journeys and TestEveryRouteRefusesStrangersOverHTTPS; the CLI agent tests; API unit tests.",
+    "red": "Renaming AgentJobReport's fence JSON field makes the agent contract test fail (AgentJobReport drifted from its Go type). Restored.",
+    "log": {
+      "sha256": "190242c5a12794d50472728440ee7d686c21ce2dab609e4060000a5ca520f4dc",
+      "bytes": 2798
+    }
+  },
+  "limits": "Structure only; behavior is proven by the agent journeys, including the separate-host agent runs."
+}

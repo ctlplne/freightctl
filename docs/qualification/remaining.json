@@ -362,7 +362,8 @@
         "docs/qualification/evidence/F865-collection-contracts.json",
         "docs/qualification/evidence/F866-schedule-contracts.json",
         "docs/qualification/evidence/F867-onboarding-plan-contracts.json",
-        "docs/qualification/evidence/F868-onboarding-flow-contracts.json"
+        "docs/qualification/evidence/F868-onboarding-flow-contracts.json",
+        "docs/qualification/evidence/F869-agent-contracts.json"
       ],
       "remaining_details": [
         "F005/F006 verify bounded inbound and durable ticket resume. F007 adds a local-only approved outbound SFTP profile against a stock receiver. Finish ordinary-operator onboarding, API/browser parity, production network policy, broader protocols/clients/enterprise peers, larger files and independent business receipts. No complete journey is qualified.",
@@ -438,7 +439,8 @@
         "F865: body contracts for workflow collections, routing and hand-offs (28 routes), registered from one route table. 39 contracts pass the stock validator. Owed: body contracts for 135 of 367 operations, and the MOVEit comparison.",
         "F866: body contracts for workflow schedules and expected arrivals (15 routes), registered from one route table. 40 contracts pass the stock validator. Owed: body contracts for 120 of 367 operations, and the MOVEit comparison.",
         "F867: body contracts for onboarding plans, probes, test exchanges and the exchange review (13 routes). 41 contracts pass the stock validator. Owed: body contracts for 107 of 367 operations, and the MOVEit comparison.",
-        "F868: body contracts for onboarding observations, hand-offs, releases, production runs and approvals (35 routes), registered from one route table. 42 contracts pass the stock validator. Owed: body contracts for 72 of 367 operations (agents and agent jobs, AI jobs, outbound dispatch, processing proposals, sign-in and platform routes), and the MOVEit comparison."
+        "F868: body contracts for onboarding observations, hand-offs, releases, production runs and approvals (35 routes), registered from one route table. 42 contracts pass the stock validator. Owed: body contracts for 72 of 367 operations (agents and agent jobs, AI jobs, outbound dispatch, processing proposals, sign-in and platform routes), and the MOVEit comparison.",
+        "F869: body contracts for remote agents, agent jobs, job schedules and the one-time enrollment claim (21 operations); the lease answer and renewal body are now named types with unchanged JSON. 43 contracts pass the stock validator. Owed: body contracts for 51 of 367 operations, and the MOVEit comparison."
       ],
       "current_item": {
         "id": "F425",
@@ -2696,7 +2698,8 @@
         "docs/qualification/evidence/F781-agent-mcp-session.json",
         "docs/qualification/evidence/F782-person-sign-in-renewal.json",
         "docs/qualification/evidence/F833-provider-agent-loss-and-revocation.json",
-        "docs/qualification/evidence/F850-provider-agent-process-kills.json"
+        "docs/qualification/evidence/F850-provider-agent-process-kills.json",
+        "docs/qualification/evidence/F869-agent-contracts.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -2924,7 +2927,8 @@
         "F781: an agent signed in through Keycloak uses its exchanged credential with the stock MCP Go SDK (incoming discovery matches the API); a renewed-away credential cannot open an MCP session.",
         "F782: a person signed in through stock Dex (OIDC) receives through an exchange endpoint registered before her second sign-in; the waiting offer is discovered and its exact bytes retrieved from her renewed browser session, eleven sign-ins inside one session lifetime are all admitted, and removal and re-adding of her group move her authority so the earlier endpoint gives the ordinary opaque 404.",
         "F833: response loss on an offer and revocation between notification and retrieval are repeated for provider-signed-in agents against stock Keycloak (same-key replay returns the original exchange, a changed meaning is refused, a revoked recipient cannot retrieve or re-exchange, and the sender sees unavailable). Owed: actual process kills for provider-signed-in agents, and the owner's approved production provider.",
-        "F850: process kills for provider-signed-in agents: a real freightctl serve with the agent sign-in file is killed after an agent's offer commits and after the recipient is notified; the retry under the same key replays the original exchange, the recipient's pre-kill credential retrieves the exact bytes, and a fresh sign-in renews under the same authority, against stock Keycloak. Owed: the owner's approved production provider."
+        "F850: process kills for provider-signed-in agents: a real freightctl serve with the agent sign-in file is killed after an agent's offer commits and after the recipient is notified; the retry under the same key replays the original exchange, the recipient's pre-kill credential retrieves the exact bytes, and a fresh sign-in renews under the same authority, against stock Keycloak. Owed: the owner's approved production provider.",
+        "F869: body contracts for remote agents, agent jobs, job schedules and the one-time enrollment claim (21 operations); the lease answer and renewal body are now named types with unchanged JSON. 43 contracts pass the stock validator."
       ],
       "current_item": {
         "id": "F425",
