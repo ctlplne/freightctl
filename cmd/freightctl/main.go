@@ -91,9 +91,9 @@ func run(args []string) error {
 	case "demo-seed":
 		return runDemoSeed(args[1:], os.Stdout, os.Stderr)
 	case "estate-files-export":
-		return runEstateFilesExport(args[1:], os.Stdout)
+		return runEstateFilesExport(args[1:], os.Stdout, os.Stderr)
 	case "estate-files-restore":
-		return runEstateFilesRestore(args[1:], os.Stdout)
+		return runEstateFilesRestore(args[1:], os.Stdout, os.Stderr)
 	case "transfer-canary":
 		return runTransferCanary(args[1:], os.Stdout)
 	case "accelerated-upload":

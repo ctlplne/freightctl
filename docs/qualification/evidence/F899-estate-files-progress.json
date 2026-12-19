@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F899",
+  "observed_at": "2026-12-19",
+  "base_candidate": "f64e8b5",
+  "qualification_claim": false,
+  "scope": "GOAL §16 progress reporting (F898 limit): estate file export and restore report how far they have got.",
+  "first_failures": [
+    "estate-files-export and estate-files-restore reported only their result when done (F898's stated limit)."
+  ],
+  "contract": "--progress on estate-files-export prints, after each bundle, '<packed> of <total> files packed in <n> bundles, <bytes> bytes'; on estate-files-restore, at most every two seconds and when done, '<done> of <total> files done, <refused> refused'. Both on standard error; standard output's JSON is unchanged.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; stock tar. No inference.",
+    "journey": "TestEstateFilesMoveAWholeFolderWithOrdinaryTools: the export of 69 files prints 64 of 69 files in 1 bundle, then 69 of 69 in 2 bundles; every restore run's last line counts all of its inventory's files, including the run whose tampered bundle refuses 5 files.",
+    "affected": "CLI unit tests; CLI integration suite (301 s).",
+    "red": "Without the closing report the restore's last line stops at 47 of 69. Restored.",
+    "log": {
+      "sha256": "d5e846b4748977479ff6fccae4620e3cd989beb4647e5f5952e0ba9720f9b159",
+      "bytes": 1129
+    }
+  },
+  "limits": "Bundle-granular for the export; the HTTPS interfaces report progress through their own resources."
+}

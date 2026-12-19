@@ -100,9 +100,10 @@ func (s estateFilesSelectors) open(ctx context.Context) (*store.Store, *custody.
 
 // runEstateFilesExport writes every current file under --root into numbered
 // bundles in a new private directory, with the inventory sheet last.
-func runEstateFilesExport(args []string, output io.Writer) error {
+func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 	f, sel := estateFilesFlags("estate-files-export")
 	root := f.String("root", "/", "the folder whose files to export, with everything below it")
+	progress := f.Bool("progress", false, "report on standard error, after each bundle, how many files and bytes are packed")
 	out := f.String("output-dir", "", "a new, empty, private directory for the bundles and estate-files.json")
 	const usage = "freightctl estate-files-export --tenant <uuid> --partner <uuid> --output-dir <new private dir> [--root /] [--token-file <token>] [--dsn-file <dsn>] [--storage <custody root>]"
 	if err := f.Parse(args); err != nil || f.NArg() != 0 || *out == "" {
@@ -206,6 +207,13 @@ func runEstateFilesExport(args []string, output io.Writer) error {
 		}
 		sheet.Bundles = append(sheet.Bundles, estateFileBundle{Name: name, SHA256: report.ArchiveSHA256, Files: last - first, Bytes: report.PayloadBytes})
 		first = last
+		if *progress {
+			var packed int64
+			for _, b := range sheet.Bundles {
+				packed += b.Bytes
+			}
+			fmt.Fprintf(stderr, "estate-files-export: %d of %d files packed in %d bundles, %d bytes\n", last, len(files), len(sheet.Bundles), packed)
+		}
 	}
 	sheet.Files = files
 	data, err := json.MarshalIndent(sheet, "", "  ")
@@ -243,9 +251,10 @@ type estateFilesOutcome struct {
 // same path (or below --destination-root) through ordinary intake. Each
 // file's command key comes from the sheet's SHA-256 and its path, so a run
 // cut short is finished by running again, and repeated files are replayed.
-func runEstateFilesRestore(args []string, output io.Writer) error {
+func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 	f, sel := estateFilesFlags("estate-files-restore")
 	in := f.String("input-dir", "", "the directory estate-files-export wrote")
+	progress := f.Bool("progress", false, "report on standard error, at most every two seconds and when done, how many files are restored")
 	destination := f.String("destination-root", "/", "the folder to restore the export's folder into")
 	// The same destination bounds, and defaults, as bundle-restore.
 	maxFile := f.Int64("max-file-bytes", 64<<20, "destination file budget")
@@ -315,7 +324,17 @@ func runEstateFilesRestore(args []string, output io.Writer) error {
 	var outcomes []estateFilesOutcome
 	refused := 0
 	counts := map[string]int{}
-	for _, file := range sheet.Files {
+	var reported time.Time
+	report := func(done int) {
+		if *progress && (done == len(sheet.Files) || time.Since(reported) >= 2*time.Second) {
+			reported = time.Now()
+			fmt.Fprintf(stderr, "estate-files-restore: %d of %d files done, %d refused\n", done, len(sheet.Files), refused)
+		}
+	}
+	for i, file := range sheet.Files {
+		if i > 0 {
+			report(i)
+		}
 		relative, ok := cutPathPrefix(file.Path, sheet.Root)
 		bundle, known := bundles[file.Bundle]
 		if !ok || !known || !store.ValidID(file.RevisionID) || len(file.SHA256) != 64 {
@@ -369,8 +388,9 @@ func runEstateFilesRestore(args []string, output io.Writer) error {
 		}
 		outcomes = append(outcomes, outcome)
 	}
-	report := map[string]any{"manifest_sha256": sheetSHA, "counts": counts, "files": outcomes}
-	if err = json.NewEncoder(output).Encode(report); err != nil {
+	report(len(sheet.Files))
+	summary := map[string]any{"manifest_sha256": sheetSHA, "counts": counts, "files": outcomes}
+	if err = json.NewEncoder(output).Encode(summary); err != nil {
 		return err
 	}
 	if refused > 0 {

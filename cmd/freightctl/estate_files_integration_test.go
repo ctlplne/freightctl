@@ -85,9 +85,14 @@ func TestEstateFilesMoveAWholeFolderWithOrdinaryTools(t *testing.T) {
 	if err = os.Mkdir(out, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	var buf bytes.Buffer
-	if err = runEstateFilesExport(append(selectors(source, sourceToken), "-output-dir", out), &buf); err != nil {
+	var buf, progress bytes.Buffer
+	if err = runEstateFilesExport(append(selectors(source, sourceToken), "-output-dir", out, "-progress"), &buf, &progress); err != nil {
 		t.Fatalf("export: %v %s", err, buf.Bytes())
+	}
+	// One progress line per bundle, the last with every file packed.
+	if lines := strings.Split(strings.TrimSpace(progress.String()), "\n"); len(lines) != 2 || !strings.HasPrefix(lines[0], "estate-files-export: 64 of 69 files packed in 1 bundles, ") ||
+		!strings.HasPrefix(lines[1], "estate-files-export: 69 of 69 files packed in 2 bundles, ") {
+		t.Fatalf("export progress %q", progress.String())
 	}
 	var receipt struct {
 		Files   int `json:"files"`
@@ -103,8 +108,14 @@ func TestEstateFilesMoveAWholeFolderWithOrdinaryTools(t *testing.T) {
 
 	restore := func(dir, root string) (map[string]int, error) {
 		t.Helper()
-		var buf bytes.Buffer
-		err := runEstateFilesRestore(append(selectors(destination, destinationToken), "-input-dir", dir, "-destination-root", root), &buf)
+		var buf, progress bytes.Buffer
+		err := runEstateFilesRestore(append(selectors(destination, destinationToken), "-input-dir", dir, "-destination-root", root, "-progress"), &buf, &progress)
+		// The last progress line counts every file of the inventory.
+		lines := strings.Split(strings.TrimSpace(progress.String()), "\n")
+		var done, total, refusedFiles int
+		if n, perr := fmt.Sscanf(lines[len(lines)-1], "estate-files-restore: %d of %d files done, %d refused", &done, &total, &refusedFiles); perr != nil || n != 3 || total == 0 || done != total {
+			t.Fatalf("restore progress %q", progress.String())
+		}
 		var report struct {
 			Counts map[string]int       `json:"counts"`
 			Files  []estateFilesOutcome `json:"files"`

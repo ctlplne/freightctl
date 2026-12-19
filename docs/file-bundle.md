@@ -79,6 +79,13 @@ exactly as `bundle-export` does. Last comes `estate-files.json`
 length and SHA-256 and the bundle that holds it, with each bundle's archive
 SHA-256.
 
+With `--progress`, the export prints on standard error, after each bundle,
+how many files and bytes are packed (`estate-files-export: 64 of 69 files
+packed in 1 bundles, … bytes`), and the restore prints, at most every two
+seconds and when done, how many files are done and how many were refused
+(`estate-files-restore: 47 of 69 files done, 0 refused`). The JSON on
+standard output is unchanged.
+
 The restore reads that sheet and, file by file, checks the whole bundle
 against its recorded SHA-256 and the file against the sheet. It makes any
 missing folder, then puts the bytes at the same path below
