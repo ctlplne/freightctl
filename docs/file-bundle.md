@@ -128,7 +128,8 @@ into the same bundles, oldest first, and each revision is packed once
 however many paths name it. The sheet becomes `freightctl-estate-files-v2`.
 For every earlier revision it records the size, SHA-256, when it was
 published and by which account, and the bundle that holds it. For each
-file it also records the owner and mode. Account IDs are the source's:
+file it also records the owner and mode, and it lists every folder below
+the root with its owner and mode, empty folders included. Account IDs are the source's:
 they are provenance, never identities in the destination, until you say
 which destination account stands in for one
 ([below](#bring-owners-and-modes-back)). A revision
@@ -211,9 +212,17 @@ destination entry has afterwards. A path that now holds another revision
 is left alone. The command fails if any file kept the restorer's owner or
 mode because the change was refused, for example when the restoring
 account is not an administrator. `--accounts` needs a v2 sheet, because a
-v1 sheet records no owners. Folders the restore makes keep the default
-mode (0750) and the restoring account as owner, and an entry's account
-group is not carried.
+v1 sheet records no owners.
+
+Folders get the same treatment after every file is in place: each folder
+the sheet lists is made if it is missing (an empty folder comes back
+too), then given its recorded mode and, when `--accounts` maps it, its
+owner, deepest folders first. That order is like a mover who locks each
+room only once its boxes are inside: a folder's own access never gets in
+the way of restoring what is in it. The report lists each folder under
+`folders` with the same `attributes`. A v1 sheet carries no folders: the
+restore makes the ones its files need with the default mode (0750). An
+entry's account group is not carried.
 
 `TestEstateFilesBringOwnersAndModesBack` runs the whole sequence on real
 PostgreSQL: `estate-export` and `estate-restore` bring alice's account

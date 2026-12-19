@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F913](docs/qualification/evidence/F913-estate-folders.json)
+brings folders back with estate files, with their owners and modes.
+
 [F912](docs/qualification/evidence/F912-estate-intake-rebinding.json)
 points a restored workflow's output check at the restored intake revision.
 

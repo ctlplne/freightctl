@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -106,6 +107,15 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 			t.Fatal(p, err)
 		}
 	}
+	// alice's private folder with a plan inside, and an empty archive folder.
+	private, archived := uint32(0o700), uint32(0o755)
+	if _, err = service.PathCommand(ctx, alice, "owners-alice-private", store.PathCommand{Operation: "mkdir", Path: "/team/alice-private", Mode: &private}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = service.PathCommand(ctx, source, "owners-archive", store.PathCommand{Operation: "mkdir", Path: "/team/archive", Mode: &archived}); err != nil {
+		t.Fatal(err)
+	}
+	publish(alice, "/team/alice-private/plan.txt", "alice's plan\n", 0o600)
 	publish(alice, "/team/alice.txt", "alice's figures\n", 0o600)
 	publish(carol, "/team/carol.txt", "carol's notes\n", 0o660)
 	publish(source, "/team/admin.txt", "the administrator's list\n", 0o644)
@@ -195,12 +205,14 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 	if err = runEstateFilesExport(append(selectors(source, sourceToken), "-output-dir", out, "-history"), &buf, io.Discard); err != nil {
 		t.Fatalf("estate-files-export: %v %s", err, buf.Bytes())
 	}
+	var folders map[string]estateFolderOutcome
 	restore := func(scope store.Scope, token string, extra ...string) (map[string]estateFilesOutcome, error) {
 		t.Helper()
 		var buf bytes.Buffer
 		err := runEstateFilesRestore(append(append(selectors(scope, token), "-input-dir", out), extra...), &buf, io.Discard)
 		var report struct {
-			Files []estateFilesOutcome `json:"files"`
+			Files   []estateFilesOutcome  `json:"files"`
+			Folders []estateFolderOutcome `json:"folders"`
 		}
 		if json.Unmarshal(buf.Bytes(), &report) != nil {
 			t.Fatalf("estate-files-restore report %v %s", err, buf.Bytes())
@@ -208,6 +220,10 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 		got := map[string]estateFilesOutcome{}
 		for _, f := range report.Files {
 			got[f.Path] = f
+		}
+		folders = map[string]estateFolderOutcome{}
+		for _, f := range report.Folders {
+			folders[f.Path] = f
 		}
 		return got, err
 	}
@@ -251,6 +267,26 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 	if a := first["/team/admin.txt"].Attributes; a == nil || a.Mode != "0644" || a.Owner != "not_mapped" || a.OwnerID != restorer.Actor {
 		t.Fatalf("/team/admin.txt attributes: %+v", a)
 	}
+	// Folders come back too, the empty one included, each with its mode;
+	// alice's private folder is hers again.
+	sourceAdmin, err := db.Identity(ctx, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string]estateAttributes{
+		"/team":               {Outcome: "applied", Owner: "not_mapped", Mode: "0777", OwnerID: restorer.Actor, SourceOwner: sourceAdmin.Actor},
+		"/team/alice-private": {Outcome: "applied", Owner: "restored", Mode: "0700", OwnerID: newAliceID, SourceOwner: aliceID},
+		"/team/archive":       {Outcome: "applied", Owner: "not_mapped", Mode: "0755", OwnerID: restorer.Actor, SourceOwner: sourceAdmin.Actor},
+	} {
+		got := folders[p]
+		if got.Outcome != "restored" || got.Attributes == nil || *got.Attributes != want {
+			t.Fatalf("folder %s: %+v %+v, want %+v", p, got, got.Attributes, want)
+		}
+		entry, err := service.StatPath(ctx, destination, p)
+		if err != nil || entry.Kind != "dir" || entry.Owner != want.OwnerID || fmt.Sprintf("%04o", entry.Mode) != want.Mode {
+			t.Fatalf("folder %s in the destination: %+v %v", p, entry, err)
+		}
+	}
 	// alice's new account reads her private file; another account cannot.
 	read := func(scope store.Scope, p string) error {
 		t.Helper()
@@ -263,15 +299,26 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 	if err = read(newAlice, "/team/alice.txt"); err != nil {
 		t.Fatal("alice cannot read her own file", err)
 	}
+	if err = read(newAlice, "/team/alice-private/plan.txt"); err != nil {
+		t.Fatal("alice cannot reach her private folder", err)
+	}
 	_, dave, daveToken := account(destination, "dave", "list", "read", "write", "manage_paths")
 	if err = read(dave, "/team/alice.txt"); !errors.Is(err, store.ErrForbidden) {
 		t.Fatal("another account reads alice's private file", err)
+	}
+	if err = read(dave, "/team/alice-private/plan.txt"); !errors.Is(err, store.ErrForbidden) {
+		t.Fatal("another account passes through alice's private folder", err)
 	}
 
 	// A rerun replays every file and changes no attribute.
 	again, err := restore(destination, destinationToken, "-accounts", accountsReport)
 	if err != nil || again["/team/alice.txt"].Outcome != "replayed" || again["/team/alice.txt"].Attributes.Outcome != "unchanged" || again["/team/carol.txt"].Attributes.Outcome != "unchanged" {
 		t.Fatalf("rerun: %v %+v", err, again)
+	}
+	for p, f := range folders {
+		if f.Outcome != "restored" || f.Attributes == nil || f.Attributes.Outcome != "unchanged" {
+			t.Fatalf("rerun changed folder %s: %+v %+v", p, f, f.Attributes)
+		}
 	}
 	if entry, err := service.StatPath(ctx, destination, "/team/alice.txt"); err != nil || entry.Owner != newAliceID {
 		t.Fatal("a rerun moved alice's file", entry, err)
@@ -292,5 +339,11 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 	if c := copied["/copy/team/carol.txt"]; c.Attributes == nil || c.Attributes.Outcome != "applied" || c.Attributes.Mode != "0660" || c.Attributes.Owner != "not_mapped" {
 		t.Fatalf("dave's own copy of carol's file: %+v", c.Attributes)
 	}
-	t.Logf("3 files restored after their accounts: alice's private file given to alice's new account (0600), carol's left with the restorer (not mapped, 0660), every mode back; a rerun changed nothing; a non-administrator could not give files away")
+	if f := folders["/copy/team/alice-private"]; f.Attributes == nil || !strings.HasPrefix(f.Attributes.Outcome, "refused") || f.Attributes.Owner != "kept" {
+		t.Fatalf("dave gave alice's folder away: %+v", f)
+	}
+	if f := folders["/copy/team/archive"]; f.Attributes == nil || f.Attributes.Outcome != "applied" || f.Attributes.Mode != "0755" {
+		t.Fatalf("dave's copy of the empty archive folder: %+v", f)
+	}
+	t.Logf("4 files and 3 folders restored after their accounts: alice's private file and 0700 folder given to alice's new account, the empty archive folder made with 0755, carol's file left with the restorer (not mapped, 0660), every mode back; a rerun changed nothing; a non-administrator could not give files or folders away")
 }

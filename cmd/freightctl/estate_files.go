@@ -11,7 +11,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -44,6 +46,26 @@ type estateFilesSheet struct {
 	Root          string             `json:"root"`
 	Bundles       []estateFileBundle `json:"bundles"`
 	Files         []estateFile       `json:"files"`
+	// Folders, with --history (v2): every folder below the root, with its
+	// owner and mode, so empty folders and private folders come back too.
+	Folders []estateFolder `json:"folders,omitempty"`
+}
+
+// estateFolder is one folder below an export's root. Its owner is the
+// source's account ID, provenance until --accounts maps it.
+type estateFolder struct {
+	Path  string `json:"path"`
+	Owner string `json:"owner_actor_id"`
+	Mode  uint32 `json:"mode"`
+}
+
+// estateFolderOutcome is one folder's restore result: restored (it is in
+// place, made now or before) or refused, with what happened to its mode
+// and owner.
+type estateFolderOutcome struct {
+	Path       string            `json:"path"`
+	Outcome    string            `json:"outcome"`
+	Attributes *estateAttributes `json:"attributes,omitempty"`
 }
 
 type estateFileBundle struct {
@@ -152,6 +174,7 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 
 	// Walk the folder breadth-first, a page at a time, keeping current files.
 	var files []estateFile
+	var folders []estateFolder
 	pending := []string{start}
 	for len(pending) > 0 {
 		dir := pending[0]
@@ -175,6 +198,12 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 					files = append(files, estateFile{Path: e.Path, RevisionID: e.FileID, Bytes: e.Size})
 				case e.Kind == "dir":
 					pending = append(pending, e.Path)
+					if *history {
+						if len(folders) == maxEstateFiles {
+							return fmt.Errorf("more than %d folders under %s: export its folders separately", maxEstateFiles, start)
+						}
+						folders = append(folders, estateFolder{Path: e.Path, Owner: e.Owner, Mode: e.Mode})
+					}
 				}
 			}
 			if page.Next == "" {
@@ -305,6 +334,8 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 		}
 	}
 	sheet.Files = files
+	sort.Slice(folders, func(i, j int) bool { return folders[i].Path < folders[j].Path })
+	sheet.Folders = folders
 	data, err := json.MarshalIndent(sheet, "", "  ")
 	if err != nil {
 		return err
@@ -441,6 +472,15 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 		len(sheet.Files) == 0 || len(sheet.Files) > maxEstateFiles {
 		return portability.ErrBundle
 	}
+	if sheet.SchemaVersion == 1 && len(sheet.Folders) > 0 || len(sheet.Folders) > maxEstateFiles {
+		return portability.ErrBundle
+	}
+	for _, folder := range sheet.Folders {
+		canonical, err := vpath.Canonical(folder.Path)
+		if _, below := cutPathPrefix(folder.Path, sheet.Root); err != nil || canonical != folder.Path || !below || folder.Path == sheet.Root || folder.Mode > 0o777 || !store.ValidID(folder.Owner) {
+			return portability.ErrBundle
+		}
+	}
 	for _, file := range sheet.Files {
 		// A v1 sheet carries no history; a v2 sheet's history is complete.
 		if sheet.SchemaVersion == 1 && (len(file.History) > 0 || file.Owner != "" || file.Mode != nil || file.PublishedAt != nil || file.PublishedBy != "" || file.HistoryTruncated) {
@@ -502,9 +542,11 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 	// putting each box's label back: the contents come first, then whose
 	// room it goes in. A path that now holds another revision is left as
 	// it is, and nothing changes if the entry already matches.
-	attributes := func(file estateFile, destinationPath, revisionID string) *estateAttributes {
-		result := &estateAttributes{Owner: "not_requested", SourceOwner: file.Owner}
-		want, mapped := owners[file.Owner]
+	// revisionID names the file revision the path must still hold; a folder
+	// passes "" and must still be a folder.
+	attributes := func(sourceOwner string, recordedMode *uint32, destinationPath, revisionID string) *estateAttributes {
+		result := &estateAttributes{Owner: "not_requested", SourceOwner: sourceOwner}
+		want, mapped := owners[sourceOwner]
 		if owners != nil {
 			// Until the mapped owner is in place, the restorer keeps it.
 			result.Owner = map[bool]string{true: "kept", false: "not_mapped"}[mapped]
@@ -514,13 +556,17 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 			result.Outcome = "refused: " + err.Error()
 			return result
 		}
-		if entry.FileID != revisionID {
+		if revisionID != "" && entry.FileID != revisionID {
 			result.Outcome = "refused: the path now holds another revision"
 			return result
 		}
+		if revisionID == "" && entry.Kind != "dir" {
+			result.Outcome = "refused: the path is no longer a folder"
+			return result
+		}
 		command := store.PathCommand{Operation: "setstat", Path: destinationPath, ExpectedRevision: &entry.Revision}
-		if file.Mode != nil && *file.Mode != entry.Mode {
-			mode := *file.Mode
+		if recordedMode != nil && *recordedMode != entry.Mode {
+			mode := *recordedMode
 			command.Mode = &mode
 		}
 		if mapped && want != entry.Owner {
@@ -653,7 +699,7 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 		} else {
 			counts[outcome.Outcome]++
 			if sheet.SchemaVersion == 2 {
-				outcome.Attributes = attributes(file, destinationPath, outcome.RevisionID)
+				outcome.Attributes = attributes(file.Owner, file.Mode, destinationPath, outcome.RevisionID)
 				switch a := outcome.Attributes; {
 				case a.Outcome == "applied" || a.Outcome == "unchanged":
 					counts["attributes_"+a.Outcome]++
@@ -669,15 +715,50 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 		outcomes = append(outcomes, outcome)
 	}
 	report(len(sheet.Files))
+	// Then the folders, deepest first, so a folder's own mode or owner is
+	// set only after everything inside it: like a mover who locks each
+	// room only once its boxes are in.
+	folderOutcomes := []estateFolderOutcome{}
+	order := slices.Clone(sheet.Folders)
+	sort.SliceStable(order, func(i, j int) bool { return strings.Count(order[i].Path, "/") > strings.Count(order[j].Path, "/") })
+	for _, folder := range order {
+		relative, _ := cutPathPrefix(folder.Path, sheet.Root)
+		outcome := estateFolderOutcome{Path: path.Join(target, relative), Outcome: "restored"}
+		if err := ensureFolder(outcome.Path); err != nil {
+			outcome.Outcome = "refused: " + err.Error()
+			refused++
+			counts["folders_refused"]++
+			folderOutcomes = append(folderOutcomes, outcome)
+			continue
+		}
+		mode := folder.Mode
+		outcome.Attributes = attributes(folder.Owner, &mode, outcome.Path, "")
+		counts["folders_restored"]++
+		switch a := outcome.Attributes; {
+		case a.Outcome == "applied" || a.Outcome == "unchanged":
+			counts["attributes_"+a.Outcome]++
+		default:
+			kept++
+			counts["attributes_refused"]++
+		}
+		if outcome.Attributes.Owner == "not_mapped" {
+			counts["owners_not_mapped"]++
+		}
+		folderOutcomes = append(folderOutcomes, outcome)
+	}
+	sort.Slice(folderOutcomes, func(i, j int) bool { return folderOutcomes[i].Path < folderOutcomes[j].Path })
 	summary := map[string]any{"manifest_sha256": sheetSHA, "counts": counts, "files": outcomes}
+	if len(folderOutcomes) > 0 {
+		summary["folders"] = folderOutcomes
+	}
 	if err = json.NewEncoder(output).Encode(summary); err != nil {
 		return err
 	}
 	if refused > 0 {
-		return fmt.Errorf("%d of %d files were refused; see the report", refused, len(sheet.Files))
+		return fmt.Errorf("%d of %d files and folders were refused; see the report", refused, len(sheet.Files)+len(sheet.Folders))
 	}
 	if kept > 0 {
-		return fmt.Errorf("%d of %d files were restored but kept the restorer's owner or mode; see the report", kept, len(sheet.Files))
+		return fmt.Errorf("%d of %d files and folders were restored but kept the restorer's owner or mode; see the report", kept, len(sheet.Files)+len(sheet.Folders))
 	}
 	return nil
 }

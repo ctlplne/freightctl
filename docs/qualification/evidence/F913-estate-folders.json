@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F913",
+  "observed_at": "2026-12-20",
+  "base_candidate": "c32fe39",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J12 (F909's limit 'folders the restore makes keep the default mode and the restorer as owner'): estate file bundles carry folders, empty ones included, with their owners and modes.",
+  "first_failures": [
+    "estate-files-export recorded files only, so an empty folder never came back and every folder the restore made had the default mode (0750) and the restoring account as owner: a 0700 private folder came back open to the partner's other accounts' group bits and closed to its owner."
+  ],
+  "contract": "A v2 sheet (estate-files-export --history) lists every folder below the root with its owner and mode. After every file is restored, estate-files-restore makes each listed folder that is missing and applies its mode and, when --accounts maps its source owner, the owner, deepest folders first; each folder is reported under folders with the same attributes as files, a rerun leaves them unchanged, and a refused change makes the command fail. v1 sheets carry no folders and restore as before; a folder outside the root, a malformed path, mode or owner in a sheet refuses it.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 177 and custody; stock tar. No inference.",
+    "journey": "TestEstateFilesBringOwnersAndModesBack now also holds alice's 0700 /team/alice-private with a file inside and an empty 0755 /team/archive. After estate-restore and estate-files-restore --accounts, /team comes back 0777, /team/archive is made empty with 0755, and /team/alice-private is 0700 and alice's new account's: alice reads the file inside while another account is refused at the folder. A rerun reports every folder unchanged; a non-administrator's copy makes the folders and modes but cannot give alice's folder away (owner kept, command fails).",
+    "regression": "TestEstateFilesMoveAWholeFolderWithOrdinaryTools (v1) and TestEstateFilesCarryEachFilesHistory pass; the cmd unit tests pass.",
+    "red": "With the folder pass skipped, the journey fails at /team.",
+    "log": {
+      "sha256": "0434c3b897a189c30a56c47a6d76af9d220c4788ee9203125d0343fd38489299",
+      "bytes": 1626
+    }
+  },
+  "limits": "Account groups and an entry's group are not carried; deleted paths' histories are not carried; the export root's own folder takes the destination root's metadata."
+}
