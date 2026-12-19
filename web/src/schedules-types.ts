@@ -966,6 +966,7 @@ export interface ScheduledRun {
     workflow_version: number;
     workflow_hash: string;
     authority_revision: number;
+    revision: number;
     execution_plan?: ExecutionPlan;
     execution_plan_hash?: string;
     routing_authorization_id?: string;
@@ -974,6 +975,60 @@ export interface ScheduledRun {
   observed_state: string;
   observed_reason: string;
 }
+// cancellableRun mirrors the server's rule for cancelling a run: it is not
+// finished, some step is not yet delivered, and no step is publishing or
+// ambiguous. Those two may already be at the receiver, and only an
+// observation can settle them. A staging step is cancelled with the run:
+// its worker stops at its next lease check, before it delivers.
+export function cancellableRun(r: ScheduledRun): boolean {
+  return (
+    !["succeeded", "cancelled", "kept_local"].includes(r.observed_state) &&
+    r.steps.some((s) => s.state !== "succeeded") &&
+    !r.steps.some((s) => s.state === "publishing" || s.state === "ambiguous")
+  );
+}
+
+// asCancelledRun reads a run cancel's receipt: the view of exactly this
+// run, now cancelled.
+export function asCancelledRun(
+  v: unknown,
+  input: { run_id: string; file_id: string },
+  definition: Pick<
+    ScheduleDefinition,
+    "workflow" | "authority_revision" | "effects"
+  >,
+  workflow?: AnyWorkflowConfiguration,
+): ScheduledRun {
+  const o = object(v);
+  if (typeof o.replayed !== "boolean") bad();
+  const r = asScheduledRun(o.resource, input, definition, workflow);
+  if (r.observed_state !== "cancelled") bad();
+  return r;
+}
+
+// cancelWords says what a cancel did, from the run as it was reviewed.
+export function cancelWords(before: ScheduledRun): string {
+  const count = (states: string[]) =>
+    before.steps.filter((s) => states.includes(s.state)).length;
+  const staging = count(["staging"]),
+    waiting = count(["draft", "queued", "retry"]);
+  const parts = ["Run cancelled."];
+  if (staging)
+    parts.push(
+      staging === 1
+        ? "1 step that was staging stops before delivering."
+        : `${staging} steps that were staging stop before delivering.`,
+    );
+  if (waiting)
+    parts.push(
+      waiting === 1
+        ? "1 step will not start."
+        : `${waiting} steps will not start.`,
+    );
+  parts.push("Delivered steps stay delivered; nothing at a receiver is recalled.");
+  return parts.join(" ");
+}
+
 export function asScheduledRun(
   v: unknown,
   input: { run_id: string; file_id: string },
@@ -1026,6 +1081,7 @@ export function asScheduledRun(
       workflow_version: num(r, "workflow_version"),
       workflow_hash: hash(r, "workflow_hash"),
       authority_revision: num(r, "authority_revision"),
+      revision: num(r, "revision"),
     };
   if (r.routing_authorization_id !== expectedRoutingID) bad();
   if (expectedRoutingID !== undefined) {

@@ -547,11 +547,11 @@
     },
     {
       "path": "web/src/schedules-types.ts",
-      "sha256": "a71dd8506ab8e0b33cd34995515bc67259703565ada4a1238e0b537eec97f10a"
+      "sha256": "e2666ea90dc47a458267d4634fc21585b0115b6ce6342393f36da93cf6fc0098"
     },
     {
       "path": "web/src/schedules.tsx",
-      "sha256": "188bffb09a0bd666e8af57d28c156540dc859728f695e8e9023f4b764ed78895"
+      "sha256": "4d1a4033c0a25ab778e777089a84d99a4c0650044450cd8fb53f8eb23f5dc225"
     },
     {
       "path": "web/src/sftp-alias-types.ts",
@@ -610,8 +610,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "89a8e3c27e97cf0f692ec7953f1cd4b366e501be901576a1d01ee6d19a645840",
-      "size": 1368836
+      "sha256": "d189f8fd3d81754f4d40cda5441d951d7366ac54ddf8a7ffbd1b0e510ace9065",
+      "size": 1370871
     },
     {
       "name": "app.js.LEGAL.txt",

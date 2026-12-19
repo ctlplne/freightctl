@@ -202,3 +202,47 @@ test("bounded workflow and schedule pages preserve unique private references and
   };
   assert.throws(() => p.asSchedulableWorkflows(workflows));
 });
+test("a run is offered for cancelling only while no step may already be at the receiver, and its receipt must show it cancelled", () => {
+  const f = fresh(),
+    input = f.occurrence.inputs[0],
+    definition = f.preview.definition,
+    run = p.asScheduledRun(f.run, input, definition);
+  assert.equal(run.run.revision, f.run.run.revision);
+  const missing = structuredClone(f.run);
+  delete missing.run.revision;
+  assert.throws(() => p.asScheduledRun(missing, input, definition));
+  const withSteps = (observed, ...states) => ({
+    ...run,
+    observed_state: observed,
+    steps: states.map((state, i) => ({ ...run.steps[0], id: "step_" + i, state })),
+  });
+  for (const [r, offered] of [
+    [withSteps("queued", "queued"), true],
+    [withSteps("running", "staging"), true],
+    [withSteps("running", "succeeded", "staging", "queued"), true],
+    [withSteps("attention", "blocked"), true],
+    [withSteps("running", "publishing"), false],
+    [withSteps("attention", "staging", "ambiguous"), false],
+    [withSteps("running", "succeeded"), false],
+    [withSteps("succeeded", "succeeded"), false],
+    [withSteps("cancelled", "cancelled"), false],
+  ])
+    assert.equal(p.cancellableRun(r), offered, JSON.stringify(r.steps.map((s) => s.state)));
+  const cancelled = structuredClone(f.run);
+  cancelled.observed_state = "cancelled";
+  cancelled.steps[0].state = "cancelled";
+  assert.equal(p.asCancelledRun({ replayed: false, resource: cancelled }, input, definition).observed_state, "cancelled");
+  assert.throws(() => p.asCancelledRun({ replayed: false, resource: f.run }, input, definition));
+  assert.throws(() => p.asCancelledRun({ resource: cancelled }, input, definition));
+  const other = structuredClone(cancelled);
+  other.run.file_id = fixtures.encrypted.summary.id;
+  assert.throws(() => p.asCancelledRun({ replayed: false, resource: other }, input, definition));
+  assert.equal(
+    p.cancelWords(withSteps("running", "staging", "queued", "succeeded")),
+    "Run cancelled. 1 step that was staging stops before delivering. 1 step will not start. Delivered steps stay delivered; nothing at a receiver is recalled.",
+  );
+  assert.equal(
+    p.cancelWords(withSteps("queued", "queued", "retry")),
+    "Run cancelled. 2 steps will not start. Delivered steps stay delivered; nothing at a receiver is recalled.",
+  );
+});

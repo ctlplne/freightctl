@@ -1121,7 +1121,8 @@
         "docs/qualification/evidence/F883-host-key-transition.json",
         "docs/qualification/evidence/F886-host-key-announcement.json",
         "docs/qualification/evidence/F893-pause-reports-digests.json",
-        "docs/qualification/evidence/F898-migration-progress.json"
+        "docs/qualification/evidence/F898-migration-progress.json",
+        "docs/qualification/evidence/F902-browser-run-cancel.json"
       ],
       "remaining_details": [
         "F037 adds reviewed outbound SFTP schedules: frozen time-zone rules, weekday/holiday and missing/repeated-time policy, complete published-file selection, once-per-family revision claims, atomic admission/events/receipts, bounded missed-run/capacity handling and live sending cutoff. Browser/API/CLI share ordinary workflow/file/connection/key and independent exact-file dispatch guards. Thirteen new real PostgreSQL/race cases pass within 82 workflow cases;62 frontend contracts and six calendar cases pass. The selected native replay passes111 steps on 360 unchanged inputs, with 285 operation outputs, three unique browser summaries and 15 selected WCAG states. Original staged worker death retains the 30-second lease; takeover uses attempt/fence2. Actual uncertain publication reconciles under stock read-only SFTP after cutoff without another attempt/fence/write. Full J03 collection/late arrivals/batches/downstream business receipt, general triggers/connectors/migration, native platforms, scale and independent adoption remain required. No model/scanner started; full F026 aggregate remains owner-deferred.",
@@ -1233,7 +1234,8 @@
         "F883: host-key transition. serve-sftp serves the old server's Ed25519 host key plus its ECDSA P-256 and RSA (3072 to 8192 bits) keys, so partners' pinned clients see no change at cut-over; proven with SFTPGo's own three keys and stock sftp pinned to each. Owed: announcing a future key (hostkeys-00) and a non-loopback listener profile.",
         "F886 (D201): host key rotation without a warning. serve-sftp announces up to three next host keys after sign-in (hostkeys-00@openssh.com) and proves them on request (hostkeys-prove-00@openssh.com); stock OpenSSH sftp with UpdateHostKeys learns them and connects after the switch, while a client that did not learn is stopped. RSA host keys now sign SHA-2 only. Owed: a non-loopback listener profile.",
         "F893: a partner's automation pause also stops its scheduled activity reports and attention digests from starting; Attention names a paused report schedule partner_automation_paused; after the resume the passed windows count as missed and a digest queues one run. Owed: native Linux/Windows runs.",
-        "F898: migration-copy-sftp --progress reports a long wave's entries done and bytes copied on standard error, proven against stock SFTPGo."
+        "F898: migration-copy-sftp --progress reports a long wave's entries done and bytes copied on standard error, proven against stock SFTPGo.",
+        "F902: a scheduled run can be cancelled from its browser view, offered only while the server would accept it; proven in the schedules browser journey with a lost answer replayed and no receiver contact."
       ],
       "current_item": {
         "id": "F341",

@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F902",
+  "observed_at": "2026-12-19",
+  "base_candidate": "fa17003",
+  "qualification_claim": false,
+  "scope": "GOAL §16 cancellation from the browser (F901 limit): cancel a scheduled run from its own view.",
+  "first_failures": [
+    "The browser had no control to cancel a run; cancelling needed HTTPS, the CLI or an agent tool."
+  ],
+  "contract": "The schedule's run view offers 'Review cancelling this run' only while the server would accept it (unfinished, some step not delivered, no step publishing or ambiguous). The review lists every step's state; confirming sends the run's exact workflow hash and revision with a fresh operation key; the receipt must be this run, cancelled; a lost answer is retried with the same key and returns the original receipt. The notice says how many staging steps stop before delivering and how many steps will not start.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; stock OpenSSH receiver; Playwright Chromium with axe audits. No inference.",
+    "browser": "qualify-schedules.py's new cancel phase queues a due run of a one-occurrence schedule, opens it, reviews and confirms the cancel with the first answer lost on purpose; the replay returns the original receipt, the view reads 'Scheduled run: cancelled' with 'Outcome: cancelled', neither work nor cancel is offered again, and both axe audits pass. Afterwards the run and every step's delivery read cancelled over HTTPS and the CLI, the stock receiver saw no connection and holds no file of that run. The whole journey passed (310 output artifacts verified).",
+    "web": "408 web tests, including the cancel offer rule, the cancelled-receipt decoder (another file or an uncancelled run is refused) and the notice wording.",
+    "red": "With the offer rule never true, the walk cannot find 'Review cancelling this run' and the journey fails. Restored and rebuilt; the bundle verifies.",
+    "journey_manifest": {
+      "path": "evidence/raw/schedules-c27d2d1deb2b49248d9992c1aa3b1ced/manifest.json",
+      "sha256": "073563932e703068dc7a9b7ede25fb81b480ac59f1ca964ba5ccf0bfd9928d2c"
+    },
+    "log": {
+      "sha256": "f641a5bdad075a6f35938df5744dc69b6ad425ef83b845b743ee863044d90439",
+      "bytes": 45451
+    }
+  },
+  "limits": "Direct deliveries and record-processing runs have no browser cancel; a publishing or ambiguous step is never offered."
+}

@@ -23,8 +23,11 @@ import {
   asScheduleResult,
   asScheduleTick,
   asScheduleView,
+  asCancelledRun,
   asScheduledRun,
   asScheduledWork,
+  cancellableRun,
+  cancelWords,
   type CalendarSelection,
   type Occurrence,
   type OccurrenceView,
@@ -95,6 +98,14 @@ type Pending =
       run: ScheduledRun;
       workflow: AnyWorkflowConfiguration;
       deadline: string;
+    }
+  | {
+      kind: "cancel";
+      key: string;
+      input: OccurrenceView["inputs"][number];
+      definition: ScheduleDefinition;
+      run: ScheduledRun;
+      workflow: AnyWorkflowConfiguration;
     };
 const utc = (t: number) =>
   new Date(Math.ceil(t / 1000) * 1000).toISOString().replace(".000Z", "Z");
@@ -586,6 +597,20 @@ export function Schedules({
         );
         await inspect(p.schedule.id, p.schedule.version);
         await list();
+      } else if (p.kind === "cancel") {
+        const r = await approvalPost(
+          api,
+          `${api.prefix}/workflow-runs/${p.run.run.id}/cancel`,
+          {
+            definition_hash: p.run.run.workflow_hash,
+            expected_revision: p.run.run.revision,
+          },
+          p.key,
+          (v) => asCancelledRun(v, p.input, p.definition, p.workflow),
+        );
+        setPending(null);
+        setRun({ value: r, input: p.input, workflow: p.workflow });
+        setNotice(cancelWords(p.run));
       } else {
         const r = await api.request(
           `${api.prefix}/workflow-runs/${p.input.run_id}/work`,
@@ -1339,6 +1364,23 @@ export function Schedules({
                 Review executing next scheduled step
               </button>
             )}
+          {canExecute && cancellableRun(run.value) && (
+            <button
+              disabled={busy}
+              onClick={() =>
+                choose({
+                  kind: "cancel",
+                  key: operationKey(),
+                  input: run.input,
+                  definition: selected.schedule.definition,
+                  run: run.value,
+                  workflow: run.workflow,
+                })
+              }
+            >
+              Review cancelling this run
+            </button>
+          )}
         </section>
       )}
       {pending && (
@@ -1350,7 +1392,9 @@ export function Schedules({
                 ? "Confirm schedule " + pending.action
                 : pending.kind === "tick"
                   ? "Queue reviewed due work"
-                  : "Execute scheduled workflow step"
+                  : pending.kind === "cancel"
+                    ? "Cancel scheduled run"
+                    : "Execute scheduled workflow step"
           }
           busy={busy}
           failure={failure}
@@ -1402,6 +1446,28 @@ export function Schedules({
                 <code>{pending.schedule.id}</code>, version{" "}
                 {pending.schedule.version}, hash{" "}
                 <code>{pending.schedule.definition_hash}</code>.
+              </p>
+            </>
+          ) : pending.kind === "cancel" ? (
+            <>
+              <p>
+                This cancels the steps of this run that are not yet delivered.
+                A step that is staging, with a worker writing its stage at the
+                receiver, is cancelled too: the worker stops within five
+                seconds, before it delivers, and its partial stage stays at the
+                receiver for the receiver&apos;s own cleanup. Delivered steps
+                stay delivered; nothing at a receiver is recalled.
+              </p>
+              <ul aria-label="Steps of the run to cancel">
+                {pending.run.steps.map((s) => (
+                  <li key={s.id}>
+                    {s.id}: {s.state}
+                  </li>
+                ))}
+              </ul>
+              <p>
+                Run <code>{pending.run.run.id}</code>, revision{" "}
+                {pending.run.run.revision}.
               </p>
             </>
           ) : (

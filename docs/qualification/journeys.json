@@ -92,7 +92,8 @@
         "docs/qualification/evidence/F040-bounded-routing.json",
         "docs/qualification/evidence/F786-restored-schedule-no-duplicate.json",
         "docs/qualification/evidence/F885-run-timeline.json",
-        "docs/qualification/evidence/F895-arrival-words.json"
+        "docs/qualification/evidence/F895-arrival-words.json",
+        "docs/qualification/evidence/F902-browser-run-cancel.json"
       ],
       "failures": [],
       "limits": [
@@ -103,7 +104,8 @@
         "F040 adds the ordinary schema2 bounded branch/finite-catalog-loop program, exact original captured facts, immutable plans independently validated by Go/PostgreSQL/browser, explicit kept_local outcomes and metadata-only API/CLI previews. The final privacy-corrected native replay passes133 steps in27.798s on417 unchanged source inputs, with348 verified outputs, five unique browser invocations, eight selected accessibility states and six exact stock-receiver downloads across two distinct receiver identities. Whole-sibling CSV intake, independent consent for each selected file/step, original-key lost-response recovery, restart/reload and actor privacy remain guarded. All123 workflow tests,86 frontend contracts,10 affected Go packages,3 migration/isolation regressions and9 evidence-refusal contracts pass with zero skips;1754 bounded fuzz executions are retained. D096's original cancellation event-feed disclosure is retained and fixed: direct/nested receipt contracts and real feed/audit checks preserve the protected original payload while exposing only its exact digest. Normal init upgrades31->32/61 forced-RLS tables and current-binary init preserves32 without changing31928events/2090files/4522credentials, authority or grants; no program run is created. Exact PostgreSQL returns to its original stopped state; models/scanner stay off. FullJ03/all83 whole rows/all12 journeys, broader routing/transforms/connectors/business acceptance, schema2 revision/cutoff/encrypted-peer combinations, governed repair of undecidable captured inputs, platforms/scale/adoption/release and the owner-deferred F026 aggregate remain open.",
         "F786: a schedule resumed from a restored backup recognises the file the receiver already holds under the same derived run and delivery identity, and sends no second copy (SFTP; D185 fixed).",
         "F885: a scheduled run reads back as one timeline from its expected arrival to the outcome it observed, in the browser, over HTTPS and the CLI; late or missing arrivals still show as the expectation beside an empty timeline rather than as their own entries.",
-        "F895: a scheduled run's timeline names a late arrival (after it was due, or after its deadline) beside the expectation; files that never arrived remain Attention's arrival_missing and collection_missing."
+        "F895: a scheduled run's timeline names a late arrival (after it was due, or after its deadline) beside the expectation; files that never arrived remain Attention's arrival_missing and collection_missing.",
+        "F902: a scheduled run can be cancelled from the browser before anything is delivered; direct deliveries and processing runs have no browser cancel yet."
       ]
     },
     {

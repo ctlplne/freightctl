@@ -80,6 +80,36 @@ It needs the same permissions as the run's status, and shows at most 500
 moments (`truncated: true` when there are more). The outcome is the run's
 own observation; for a stronger receiver claim, read its receipts.
 
+## Cancel a run
+
+A run that has not finished can be cancelled from its view in the
+browser: **Review cancelling this run** appears only while the server would
+accept it, meaning some step is not yet delivered and no step is
+`publishing` or `ambiguous`. Those two may already be at the receiver, and
+only an observation can settle them. The review lists every step with its
+state. Confirming sends the run's exact workflow hash and revision with a
+fresh operation key, the same request as
+`POST …/workflow-runs/{run}/cancel` or `freightctl workflow-cancel`. A lost
+answer is retried with the same key and returns the original receipt.
+
+Think of a courier's day: parcels still in the depot are simply not loaded,
+and one being packed at the dock goes back on the shelf, but a parcel
+already handed over stays delivered. Steps that had not started are
+cancelled and never contact the receiver. A step that is staging (its
+worker is writing a stage name at the receiver) is cancelled too: the
+worker stops within five seconds, before it delivers, and its partial
+stage stays at the receiver for its own cleanup ([cancel while it
+stages](protocols/outbound-sftp.md#cancel-while-it-stages)). Delivered
+steps stay delivered, and nothing at a receiver is recalled. The notice
+says what happened, for example `Run cancelled. 2 steps will not start.`,
+and the timeline ends with `Outcome: cancelled`.
+
+`python3 scripts/qualify-schedules.py` cancels a queued run this way in a
+real browser. The first answer is lost on purpose and retried with the
+same key. Afterwards the run and every step's delivery read `cancelled`
+over HTTPS and the CLI, and the stock receiver saw no connection and holds
+no file of that run.
+
 ## After a restore from backup
 
 A backup is a photograph of the database at one moment. Restore it after a

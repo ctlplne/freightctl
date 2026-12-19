@@ -296,6 +296,77 @@ export async function qualifySchedules(page, c, audit, record, actual) {
       "schedule-browser-ordered-steps-lost-responses-do-not-advance-or-duplicate",
     );
     result = { tick };
+  } else if (c.schedule_phase === "cancel") {
+    // A queued run is cancelled from its own view: reviewed, confirmed
+    // through a lost first answer, and never reaches the receiver.
+    await inspect(schedule);
+    await region
+      .getByRole("button", { name: "Review queuing due work", exact: true })
+      .click();
+    await page
+      .getByRole("heading", { name: "Queue reviewed due work", exact: true })
+      .waitFor();
+    const tick = await loss(
+      prefix + `/workflow-schedules/${schedule.id}/${schedule.version}/tick`,
+      "browser-cancel-tick",
+      confirm,
+    );
+    assert.equal(tick.run_ids.length, 1);
+    const occurrence = tick.occurrences.find((o) => o.input_count === 1);
+    assert.ok(occurrence);
+    await region
+      .getByRole("button", {
+        name: "Inspect occurrence " + occurrence.id.slice(0, 8),
+        exact: true,
+      })
+      .click();
+    await region
+      .getByRole("button", {
+        name: "Inspect scheduled run " + tick.run_ids[0].slice(0, 8),
+        exact: true,
+      })
+      .click();
+    await region
+      .getByRole("heading", { name: "Scheduled run: queued", exact: true })
+      .waitFor();
+    await region
+      .getByRole("button", { name: "Review cancelling this run", exact: true })
+      .click();
+    await page
+      .getByRole("heading", { name: "Cancel scheduled run", exact: true })
+      .waitFor();
+    await audit("schedule-cancel-confirmation");
+    const cancelled = await loss(
+      prefix + "/workflow-runs/" + tick.run_ids[0] + "/cancel",
+      "browser-schedule-cancel",
+      confirm,
+    );
+    assert.equal(cancelled.observed_state, "cancelled");
+    assert.ok(cancelled.steps.length > 0);
+    assert.ok(cancelled.steps.every((s) => s.state === "cancelled"));
+    await region
+      .getByRole("heading", { name: "Scheduled run: cancelled", exact: true })
+      .waitFor();
+    await page
+      .getByText(
+        `Run cancelled. ${cancelled.steps.length} steps will not start. Delivered steps stay delivered; nothing at a receiver is recalled.`,
+        { exact: true },
+      )
+      .waitFor();
+    await region.getByText("Outcome: cancelled", { exact: false }).waitFor();
+    // A cancelled run offers neither more work nor another cancel.
+    for (const name of [
+      "Review cancelling this run",
+      "Review executing next scheduled step",
+    ])
+      assert.equal(
+        await region.getByRole("button", { name, exact: true }).count(),
+        0,
+      );
+    await audit("schedule-cancelled");
+    assert.equal(await contacts(), before);
+    record("schedule-browser-cancel-original-key-no-receiver-contact");
+    result = { tick, cancelled };
   } else if (c.schedule_phase === "suspend") {
     await inspect(schedule);
     await region
