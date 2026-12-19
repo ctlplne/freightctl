@@ -1,8 +1,8 @@
 # HTTPS API route index
 
 Everything freightctl does over HTTPS goes through one server, and
-[api/openapi.json](api/openapi.json) lists every route it serves: all 365 of
-them at this writing. Think of it as the building directory by the front door. It names every
+[api/openapi.json](api/openapi.json) lists every route it serves: all 367 of
+them at this writing, counting the tus HEAD and OPTIONS methods. Think of it as the building directory by the front door. It names every
 door, who may open it and where the detailed floor plan is kept. It is not
 typed up by hand: the server keeps a ledger of each route as it registers it,
 and a test regenerates the directory from that ledger and fails if the
@@ -111,7 +111,7 @@ names are exactly the Go fields.
 
 ## Not yet done
 
-- Request and response schemas for the 199 routes whose contract is `null`.
+- Request and response schemas for the 184 routes whose contract is `null`.
 - Proof that each command's idempotency key replays its original result is
   per feature (in each feature's tests), not one generic walk.
 - A side-by-side comparison with a licensed MOVEit Transfer REST API.

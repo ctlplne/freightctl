@@ -1,0 +1,1171 @@
+{
+  "components": {
+    "parameters": {
+      "file": {
+        "description": "File revision UUID",
+        "in": "path",
+        "name": "file",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "key": {
+        "description": "Stable command key. The same key and body returns the original result.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "sha256": {
+        "description": "SHA-256 of the body, in lower-case hex",
+        "in": "header",
+        "name": "X-Content-SHA256",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "size": {
+        "description": "The exact byte length of the body",
+        "in": "header",
+        "name": "X-File-Size",
+        "required": true,
+        "schema": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "upload": {
+        "description": "Upload session UUID",
+        "in": "path",
+        "name": "upload",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal, as {\"error\": code}. 400 invalid_upload_contract (a missing or wrong size, digest, offset, key or chunk), invalid_upload_session, invalid_page_limit, invalid_virtual_path, and for tus invalid_tus_control, invalid_tus_offset, invalid_tus_chunk_length, invalid_tus_method_override or unsupported_tus_extension; 401 unauthorized; 403 permission_denied; 404 not_found; 405 unsupported_tus_method; 409 path_exists, revision_conflict, operation_state_conflict, idempotency_conflict, storage_identity_mismatch or tus_requires_contiguous_upload; 410 tus_resource_gone; 412 unsupported_tus_version; 413 tus_chunk_too_large; 415 invalid_tus_media_type; 422 integrity_mismatch (the bytes do not match their declared SHA-256 or length); 503 upload_lanes_busy or download_lanes_busy (with Retry-After) or storage_reopened_retry; 507 storage_quota_reached or storage_full."
+      }
+    },
+    "schemas": {
+      "CreateUpload": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "expected_sha256": {
+            "type": "string"
+          },
+          "expected_size": {
+            "type": "integer"
+          },
+          "mode": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "modified_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "segment_size": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "expected_size",
+          "expected_sha256"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "FileUploadResult": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance": {
+            "type": "string"
+          },
+          "file": {
+            "additionalProperties": false,
+            "properties": {
+              "accepted_event_id": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "policy": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "size_bytes",
+              "sha256",
+              "policy",
+              "accepted_event_id"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "file",
+          "replayed",
+          "acceptance"
+        ],
+        "type": "object"
+      },
+      "UploadPage": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked_by_access_change": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": "string"
+          },
+          "uploads": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "acceptance": {
+                  "type": "string"
+                },
+                "changed_event_id": {
+                  "type": "string"
+                },
+                "chunk_count": {
+                  "type": "integer"
+                },
+                "committed_offset": {
+                  "type": "integer"
+                },
+                "expected_sha256": {
+                  "type": "string"
+                },
+                "expected_size": {
+                  "type": "integer"
+                },
+                "file_id": {
+                  "type": "string"
+                },
+                "ftps_path": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "modified_at": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "received_ranges": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "end": {
+                        "type": "integer"
+                      },
+                      "start": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "start",
+                      "end"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "segment_size": {
+                  "type": "integer"
+                },
+                "sftp_path": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "path",
+                "expected_size",
+                "expected_sha256",
+                "committed_offset",
+                "chunk_count",
+                "state",
+                "revision",
+                "modified_at",
+                "changed_event_id"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "uploads",
+          "blocked_by_access_change"
+        ],
+        "type": "object"
+      },
+      "UploadResult": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance": {
+            "type": "string"
+          },
+          "file": {
+            "additionalProperties": false,
+            "properties": {
+              "accepted_event_id": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "policy": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "size_bytes",
+              "sha256",
+              "policy",
+              "accepted_event_id"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "upload": {
+            "additionalProperties": false,
+            "properties": {
+              "acceptance": {
+                "type": "string"
+              },
+              "changed_event_id": {
+                "type": "string"
+              },
+              "chunk_count": {
+                "type": "integer"
+              },
+              "committed_offset": {
+                "type": "integer"
+              },
+              "expected_sha256": {
+                "type": "string"
+              },
+              "expected_size": {
+                "type": "integer"
+              },
+              "file_id": {
+                "type": "string"
+              },
+              "ftps_path": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "modified_at": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "received_ranges": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "end": {
+                      "type": "integer"
+                    },
+                    "start": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "end"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "segment_size": {
+                "type": "integer"
+              },
+              "sftp_path": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "path",
+              "expected_size",
+              "expected_sha256",
+              "committed_offset",
+              "chunk_count",
+              "state",
+              "revision",
+              "modified_at",
+              "changed_event_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "upload",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "UploadView": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance": {
+            "type": "string"
+          },
+          "changed_event_id": {
+            "type": "string"
+          },
+          "chunk_count": {
+            "type": "integer"
+          },
+          "committed_offset": {
+            "type": "integer"
+          },
+          "expected_sha256": {
+            "type": "string"
+          },
+          "expected_size": {
+            "type": "integer"
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "ftps_path": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "modified_at": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "received_ranges": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "end": {
+                  "type": "integer"
+                },
+                "start": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "segment_size": {
+            "type": "integer"
+          },
+          "sftp_path": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "expected_size",
+          "expected_sha256",
+          "committed_offset",
+          "chunk_count",
+          "state",
+          "revision",
+          "modified_at",
+          "changed_event_id"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. Bytes enter custody either in one request or through a resumable session, like sending a long parcel in numbered boxes: the session knows the file's exact size and SHA-256 up front, every box lands durably before the server answers, and only a complete, matching file becomes a revision. A broken connection costs at most the box in flight. The same sessions speak the stock tus 1.0 core protocol for tus clients. Reads serve exact revisions with ranges, and always name the whole revision's SHA-256 so a reader can check what it assembled.",
+    "title": "freightctl file bytes: whole uploads, resumable sessions, tus and reads",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/files": {
+      "post": {
+        "description": "The server stages the bytes, checks their length and SHA-256 against the headers, and only then commits the revision.",
+        "operationId": "uploadFile",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          },
+          {
+            "$ref": "#/components/parameters/size"
+          },
+          {
+            "$ref": "#/components/parameters/sha256"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileUploadResult"
+                }
+              }
+            },
+            "description": "The original result of the same key and body (replayed true)"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileUploadResult"
+                }
+              }
+            },
+            "description": "The new file revision"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Store a whole file in one request"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/files/{file}": {
+      "get": {
+        "description": "Supports Range, If-Range and If-None-Match. One credential may hold at most eight ranged reads at once; a ninth answers 503 download_lanes_busy with Retry-After.",
+        "operationId": "downloadFile",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/file"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The whole revision, as an attachment",
+            "headers": {
+              "ETag": {
+                "description": "Entity tag of the revision",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-SHA256": {
+                "description": "SHA-256 of the whole revision",
+                "schema": {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                }
+              },
+              "X-File-Revision-ID": {
+                "description": "The revision served",
+                "schema": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "206": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The requested range of the same revision",
+            "headers": {
+              "X-Content-SHA256": {
+                "description": "SHA-256 of the whole revision, not the range",
+                "schema": {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                }
+              },
+              "X-File-Revision-ID": {
+                "description": "The revision served",
+                "schema": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since the ETag the client named"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read a file revision by its ID"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/tus/uploads/{upload}": {
+      "head": {
+        "operationId": "tusOffset",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/upload"
+          },
+          {
+            "description": "The tus protocol version; only 1.0.0",
+            "in": "header",
+            "name": "Tus-Resumable",
+            "required": true,
+            "schema": {
+              "const": "1.0.0",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Upload-Offset and Upload-Length of the session",
+            "headers": {
+              "Tus-Resumable": {
+                "description": "Always 1.0.0",
+                "schema": {
+                  "const": "1.0.0",
+                  "type": "string"
+                }
+              },
+              "Upload-Length": {
+                "description": "The session's expected size",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "Upload-Offset": {
+                "description": "Bytes the server holds durably so far",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "X-Freightctl-Acceptance": {
+                "description": "durable-checkpoint-only until the session completes, then what the completed file's acceptance committed",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Freightctl-File-Revision": {
+                "description": "The completed file revision, once the session completes",
+                "schema": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "tus 1.0: how many bytes of the session the server holds"
+      },
+      "options": {
+        "operationId": "tusOptions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/upload"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Capabilities",
+            "headers": {
+              "Tus-Max-Size": {
+                "description": "The largest file accepted, in bytes",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "Tus-Resumable": {
+                "description": "Always 1.0.0",
+                "schema": {
+                  "const": "1.0.0",
+                  "type": "string"
+                }
+              },
+              "Tus-Version": {
+                "description": "Supported versions: 1.0.0",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "tus 1.0: the server's tus version and largest file"
+      },
+      "patch": {
+        "description": "Contiguous sessions only; a segmented session answers 409 tus_requires_contiguous_upload. Body media type application/offset+octet-stream, at most 8 MiB. The tus extensions concatenation, deferred length, metadata and checksum are refused (400 unsupported_tus_extension).",
+        "operationId": "tusAppend",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/upload"
+          },
+          {
+            "description": "The tus protocol version; only 1.0.0",
+            "in": "header",
+            "name": "Tus-Resumable",
+            "required": true,
+            "schema": {
+              "const": "1.0.0",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Where these bytes start; must equal the server's offset",
+            "in": "header",
+            "name": "Upload-Offset",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/offset+octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Held durably; Upload-Offset is the new offset",
+            "headers": {
+              "Tus-Resumable": {
+                "description": "Always 1.0.0",
+                "schema": {
+                  "const": "1.0.0",
+                  "type": "string"
+                }
+              },
+              "Upload-Length": {
+                "description": "The session's expected size",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "Upload-Offset": {
+                "description": "Bytes the server holds durably so far",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "X-Freightctl-Acceptance": {
+                "description": "durable-checkpoint-only until the session completes, then what the completed file's acceptance committed",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Freightctl-File-Revision": {
+                "description": "The completed file revision, once the session completes",
+                "schema": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "tus 1.0: add the next bytes at Upload-Offset"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/uploads": {
+      "get": {
+        "operationId": "listUploads",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "description": "The last session ID of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many sessions (1 to 100)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadPage"
+                }
+              }
+            },
+            "description": "One page of sessions"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "List the account's upload sessions, a page at a time"
+      },
+      "post": {
+        "operationId": "createUpload",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResult"
+                }
+              }
+            },
+            "description": "The original session of the same key and body (replayed true)"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResult"
+                }
+              }
+            },
+            "description": "The new session"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Open a resumable upload session for a file of known size and SHA-256"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/uploads/{upload}": {
+      "get": {
+        "operationId": "getUpload",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/upload"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadView"
+                }
+              }
+            },
+            "description": "The session"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read a session: how many bytes the server holds and its state"
+      },
+      "patch": {
+        "description": "A chunk is 1 byte to 8 MiB (a segmented session takes its aligned segments in any order). The server holds a chunk durably before answering, so a client that lost the answer asks GET for the offset and resends from there; the same key and chunk replays. One credential may append on at most eight connections at once; more answer 503 upload_lanes_busy with Retry-After.",
+        "operationId": "appendUpload",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/upload"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          },
+          {
+            "$ref": "#/components/parameters/sha256"
+          },
+          {
+            "description": "Where this chunk starts",
+            "in": "header",
+            "name": "Upload-Offset",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "This chunk's exact length (1 to 8,388,608)",
+            "in": "header",
+            "name": "X-File-Size",
+            "required": true,
+            "schema": {
+              "maximum": 8388608,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResult"
+                }
+              }
+            },
+            "description": "The session after the chunk",
+            "headers": {
+              "Upload-Offset": {
+                "description": "Bytes the server now holds durably",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Add one chunk at its exact offset"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/uploads/{upload}/abort": {
+      "post": {
+        "operationId": "abortUpload",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/upload"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResult"
+                }
+              }
+            },
+            "description": "The aborted session"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Abandon the session and discard its bytes (empty body)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/uploads/{upload}/complete": {
+      "post": {
+        "operationId": "completeUpload",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/upload"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResult"
+                }
+              }
+            },
+            "description": "The completed session and its file"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Commit the session as a file revision once every byte is held (empty body)"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
+}

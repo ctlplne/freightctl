@@ -1,0 +1,803 @@
+{
+  "components": {
+    "parameters": {
+      "after": {
+        "description": "The last name of the previous page (its next)",
+        "in": "query",
+        "name": "after",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "key": {
+        "description": "Stable command key. The same key and body returns the original result.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "path": {
+        "description": "A canonical path below the account's root, such as /reports/today.csv",
+        "in": "query",
+        "name": "path",
+        "required": true,
+        "schema": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal. 400 invalid_path_command, invalid_virtual_path, invalid_page_limit, invalid_search_query, invalid_expected_revision or invalid_upload_contract (a missing or wrong X-File-Size, X-Content-SHA256 or Idempotency-Key); 401 unauthorized; 403 permission_denied; 404 not_found; 409 path_exists, revision_conflict (the file changed since the revision you named), operation_state_conflict, idempotency_conflict (the same key with a different request) or storage_identity_mismatch; 422 integrity_mismatch (the bytes do not match their declared SHA-256 or length); 503 storage_reopened_retry; 507 storage_quota_reached or storage_full."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "PathCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_entry_id": {
+            "type": "string"
+          },
+          "expected_file_id": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "group_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mode": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "modified_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "operation": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "property_changes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "operation": {
+                  "type": "string"
+                },
+                "property_xml": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "operation",
+                "property_xml"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "replace": {
+            "type": "boolean"
+          },
+          "target": {
+            "type": "string"
+          },
+          "target_entry_id": {
+            "type": "string"
+          },
+          "target_revision": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          }
+        },
+        "required": [
+          "operation",
+          "path"
+        ],
+        "type": "object"
+      },
+      "PathEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "changed_event_id": {
+            "type": "string"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "mode": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "modified_at": {
+            "type": "string"
+          },
+          "owner_actor_id": {
+            "type": "string"
+          },
+          "parent": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "size_bytes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "parent",
+          "kind",
+          "owner_actor_id",
+          "mode",
+          "modified_at",
+          "revision",
+          "deleted",
+          "changed_event_id",
+          "size_bytes"
+        ],
+        "type": "object"
+      },
+      "PathPage": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "changed_event_id": {
+                  "type": "string"
+                },
+                "deleted": {
+                  "type": "boolean"
+                },
+                "file_id": {
+                  "type": "string"
+                },
+                "group_id": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "mode": {
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "modified_at": {
+                  "type": "string"
+                },
+                "owner_actor_id": {
+                  "type": "string"
+                },
+                "parent": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "size_bytes": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "path",
+                "parent",
+                "kind",
+                "owner_actor_id",
+                "mode",
+                "modified_at",
+                "revision",
+                "deleted",
+                "changed_event_id",
+                "size_bytes"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "type": "object"
+      },
+      "PathResult": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "type": "integer"
+          },
+          "entry": {
+            "additionalProperties": false,
+            "properties": {
+              "changed_event_id": {
+                "type": "string"
+              },
+              "deleted": {
+                "type": "boolean"
+              },
+              "file_id": {
+                "type": "string"
+              },
+              "group_id": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "mode": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "modified_at": {
+                "type": "string"
+              },
+              "owner_actor_id": {
+                "type": "string"
+              },
+              "parent": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "size_bytes": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "path",
+              "parent",
+              "kind",
+              "owner_actor_id",
+              "mode",
+              "modified_at",
+              "revision",
+              "deleted",
+              "changed_event_id",
+              "size_bytes"
+            ],
+            "type": "object"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "entry",
+          "changed",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "FileUploadResult": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance": {
+            "type": "string"
+          },
+          "file": {
+            "additionalProperties": false,
+            "properties": {
+              "accepted_event_id": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "policy": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "size_bytes",
+              "sha256",
+              "policy",
+              "accepted_event_id"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "file",
+          "replayed",
+          "acceptance"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. The account's folders, like a filing cabinet it holds the key to: every path is read relative to the account's own root, so the same request means the same place whatever the account. A file is an immutable revision with a SHA-256; writing again makes a new revision. Commands (mkdir, publish, copy, copy_tree, copy_dir, rename, move_tree, remove, rmdir, remove_tree, setstat, properties) carry an Idempotency-Key and the revision or file they expect, so a retry repeats the original answer and a stale request is refused instead of overwriting newer work.",
+    "title": "freightctl folders and files by path",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/namespace/commands": {
+      "post": {
+        "operationId": "pathCommand",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PathCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PathResult"
+                }
+              }
+            },
+            "description": "What the command changed, or the original result of the same key and body"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Change folders and files by one typed command"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/namespace/entries": {
+      "get": {
+        "operationId": "listPath",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/path"
+          },
+          {
+            "$ref": "#/components/parameters/after"
+          },
+          {
+            "description": "How many entries (1 to 1000)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PathPage"
+                }
+              }
+            },
+            "description": "One page of entries in name order; next names the last one when more follow"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "List one folder, a page at a time"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/namespace/file": {
+      "get": {
+        "description": "Supports Range, If-Range and If-None-Match: a range answers 206 with only those bytes, and X-Content-SHA256 always names the whole revision so the reader can check what it assembled.",
+        "operationId": "readPath",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The whole file, as an attachment",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-SHA256": {
+                "description": "SHA-256 of the whole revision",
+                "schema": {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                }
+              },
+              "X-File-Revision-ID": {
+                "description": "The file revision served",
+                "schema": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "206": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The requested range of the same revision",
+            "headers": {
+              "X-Content-SHA256": {
+                "description": "SHA-256 of the whole revision, not the range",
+                "schema": {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                }
+              },
+              "X-File-Revision-ID": {
+                "schema": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since the ETag the client named"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read the current revision of a file by its path"
+      },
+      "put": {
+        "description": "The server stages the bytes, checks their length and SHA-256 against the headers, and only then commits the revision, so a broken connection never leaves a partial file. If-Match-Revision replaces only that revision of an existing file.",
+        "operationId": "writePath",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/path"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          },
+          {
+            "description": "The exact byte length of the body",
+            "in": "header",
+            "name": "X-File-Size",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "SHA-256 of the body, in lower-case hex",
+            "in": "header",
+            "name": "X-Content-SHA256",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replace only this revision of an existing file (from 1)",
+            "in": "header",
+            "name": "If-Match-Revision",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileUploadResult"
+                }
+              }
+            },
+            "description": "The original result of the same key and body (replayed true)"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileUploadResult"
+                }
+              }
+            },
+            "description": "The new revision"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Write a file at a path, durably, in one request"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/namespace/search": {
+      "get": {
+        "operationId": "searchPath",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "description": "The folder to search below (default /)",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "default": "/",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name text to find",
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/after"
+          },
+          {
+            "description": "How many matches (1 to 100)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PathPage"
+                }
+              }
+            },
+            "description": "Matches, each shown only where listing its own folder would show it"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Find files and folders by name below a folder"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/namespace/stat": {
+      "get": {
+        "operationId": "statPath",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PathEntry"
+                }
+              }
+            },
+            "description": "The entry: its kind, size, revision, digest and times"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Describe one file or folder"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
+}

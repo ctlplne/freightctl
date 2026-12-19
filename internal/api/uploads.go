@@ -10,6 +10,24 @@ import (
 	"github.com/ctlplne/freightctl/internal/custody"
 )
 
+// uploadRoutes are the byte-carrying routes the contract test compares
+// against docs/api/uploads.openapi.json: a whole file in one request, a
+// file read by ID, resumable upload sessions, and the same sessions through
+// the stock tus 1.0 protocol (HEAD, PATCH, OPTIONS).
+var uploadRoutes = []string{
+	"POST /v1/tenants/{tenant}/partners/{partner}/files",
+	"GET /v1/tenants/{tenant}/partners/{partner}/files/{file}",
+	"GET /v1/tenants/{tenant}/partners/{partner}/uploads",
+	"POST /v1/tenants/{tenant}/partners/{partner}/uploads",
+	"GET /v1/tenants/{tenant}/partners/{partner}/uploads/{upload}",
+	"PATCH /v1/tenants/{tenant}/partners/{partner}/uploads/{upload}",
+	"POST /v1/tenants/{tenant}/partners/{partner}/uploads/{upload}/complete",
+	"POST /v1/tenants/{tenant}/partners/{partner}/uploads/{upload}/abort",
+	"HEAD /v1/tenants/{tenant}/partners/{partner}/tus/uploads/{upload}",
+	"PATCH /v1/tenants/{tenant}/partners/{partner}/tus/uploads/{upload}",
+	"OPTIONS /v1/tenants/{tenant}/partners/{partner}/tus/uploads/{upload}",
+}
+
 func (s *Server) listUploads(w http.ResponseWriter, r *http.Request) {
 	identity, err := scope(r)
 	if err != nil {

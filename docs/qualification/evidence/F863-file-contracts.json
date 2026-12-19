@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F863",
+  "observed_at": "2026-12-19",
+  "base_candidate": "8fc16a4",
+  "qualification_claim": false,
+  "scope": "R003: body contracts for the core byte and folder routes: folders and files by path (6 routes), whole-file upload and read by ID, resumable upload sessions (6), and their tus 1.0 face (HEAD, PATCH, OPTIONS).",
+  "first_failures": [
+    "The route index listed the namespace, upload, file and tus routes with a null contract. A client author had no published description of the required X-File-Size, X-Content-SHA256 and Idempotency-Key headers, the range answers, or the tus status codes. The whole-file and by-path writes answered with an untyped map, so no schema could be derived from them."
+  ],
+  "contract": "docs/api/namespace.openapi.json and docs/api/uploads.openapi.json give every body as the Go types the server uses: store.PathCommand, PathResult, PathEntry, custody.PathPage, CreateUpload, UploadPage, UploadResult and UploadView, and the new fileUploadResult. fileUploadResult replaces the map literal in both write handlers with the same keys (file, replayed, acceptance). The contracts also give binary bodies and range answers (200, 206, 304) with X-Content-SHA256 naming the whole revision, the headers and bounds (chunks 1 byte to 8 MiB, pages 1 to 100 or 1 to 1000, search 1 to 100), the lanes-busy 503 with Retry-After, the tus headers and media type, and every refusal code those routes send. Route lists (namespaceRoutes, uploadRoutes) feed both the mux and the contract tests.",
+  "focused_green": {
+    "environment": "Development Mac; Go contract tests; the hash-pinned stock openapi-spec-validator; real PostgreSQL and HTTPS; the pinned stock tus client (scripts/peers/tus, npm ci). No inference.",
+    "contracts": "TestNamespaceContractMatchesTypesAndRoutes, TestUploadContractMatchesTypesAndRoutes and TestRouteIndexMatchesServedRoutes pass without regeneration. The stock validator reports 37 of 37 contracts valid with 546 operations. Contracts are now null for 184 of 367 operations, counting tus HEAD and OPTIONS.",
+    "affected": "Full API integration suite (248 s) over the re-registered routes, including TestEveryRouteRefusesStrangersOverHTTPS and the upload, tus, accelerated-upload and namespace journeys; the tus tests with tag tuspeer (core HTTPS offsets, expiry and revocation, duplicate controls, version, extension and media refusals). The stock-client resume test refuses to run outside its GitHub Linux job by design, so the tus workflow covers it; API and architecture unit tests.",
+    "red": "Renaming CreateUpload's expected_sha256 JSON field makes the upload contract test fail (CreateUpload drifted from its Go type). Adding an undocumented DELETE to the namespace route list makes the namespace contract test fail on the documented and registered route lists. Both restored.",
+    "log": {
+      "sha256": "b80bfe46bf496ba5c89acd8bb4cd631d7d24280d3fd5e151478c5ff871395cca",
+      "bytes": 3668
+    }
+  },
+  "limits": "Structure only; behavior stays proven by the HTTPS journeys and stock clients. The WebDAV any-method route and the remaining 184 operations have no body contract yet."
+}

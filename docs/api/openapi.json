@@ -5971,7 +5971,9 @@
         "tags": [
           "files"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "uploads.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/files"
       }
     },
@@ -6020,7 +6022,9 @@
         "tags": [
           "files"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "uploads.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/files/{file}"
       }
     },
@@ -7692,7 +7696,9 @@
         "tags": [
           "namespace"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "namespace.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/namespace/commands"
       }
     },
@@ -7733,7 +7739,9 @@
         "tags": [
           "namespace"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "namespace.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/namespace/entries"
       }
     },
@@ -7774,7 +7782,9 @@
         "tags": [
           "namespace"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "namespace.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/namespace/file"
       },
       "put": {
@@ -7813,7 +7823,9 @@
         "tags": [
           "namespace"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "namespace.openapi.json"
+        ],
         "x-freightctl-pattern": "PUT /v1/tenants/{tenant}/partners/{partner}/namespace/file"
       }
     },
@@ -7940,7 +7952,9 @@
         "tags": [
           "namespace"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "namespace.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/namespace/search"
       }
     },
@@ -7981,7 +7995,9 @@
         "tags": [
           "namespace"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "namespace.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/namespace/stat"
       }
     },
@@ -13596,7 +13612,9 @@
         "tags": [
           "tus"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "uploads.openapi.json"
+        ],
         "x-freightctl-pattern": "HEAD /v1/tenants/{tenant}/partners/{partner}/tus/uploads/{upload}"
       },
       "options": {
@@ -13643,7 +13661,9 @@
         "tags": [
           "tus"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "uploads.openapi.json"
+        ],
         "x-freightctl-pattern": "OPTIONS /v1/tenants/{tenant}/partners/{partner}/tus/uploads/{upload}"
       },
       "patch": {
@@ -13690,7 +13710,9 @@
         "tags": [
           "tus"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "uploads.openapi.json"
+        ],
         "x-freightctl-pattern": "PATCH /v1/tenants/{tenant}/partners/{partner}/tus/uploads/{upload}"
       }
     },
@@ -13731,7 +13753,9 @@
         "tags": [
           "uploads"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "uploads.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/uploads"
       },
       "post": {
@@ -13770,7 +13794,9 @@
         "tags": [
           "uploads"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "uploads.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/uploads"
       }
     },
@@ -13819,7 +13845,9 @@
         "tags": [
           "uploads"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "uploads.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/uploads/{upload}"
       },
       "patch": {
@@ -13866,7 +13894,9 @@
         "tags": [
           "uploads"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "uploads.openapi.json"
+        ],
         "x-freightctl-pattern": "PATCH /v1/tenants/{tenant}/partners/{partner}/uploads/{upload}"
       }
     },
@@ -13915,7 +13945,9 @@
         "tags": [
           "uploads"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "uploads.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/uploads/{upload}/abort"
       }
     },
@@ -13964,7 +13996,9 @@
         "tags": [
           "uploads"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "uploads.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/uploads/{upload}/complete"
       }
     },
@@ -16820,5 +16854,5 @@
     }
   ],
   "x-freightctl-route-count": 367,
-  "x-freightctl-schema-routes": 166
+  "x-freightctl-schema-routes": 183
 }

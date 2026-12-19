@@ -159,9 +159,9 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onward/status", s.onward)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onward/work", s.onward)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/onward/reconcile", s.onward)
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/files", s.upload)
+	m.HandleFunc(uploadRoutes[0], s.upload)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/artifact-ingress/previews", s.ingressDescriptor)
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/files/{file}", s.download)
+	m.HandleFunc(uploadRoutes[1], s.download)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/exchange-endpoints/commands", s.exchangeEndpointCommand)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/exchange-endpoints", s.exchangeEndpoints)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/exchange-endpoints/{endpoint}", s.exchangeEndpoint)
@@ -456,23 +456,23 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	} {
 		m.HandleFunc(pattern, s.processingProposals)
 	}
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/namespace/commands", s.pathCommand)
+	m.HandleFunc(namespaceRoutes[0], s.pathCommand)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/namespace/receipts", s.namespaceReceipt)
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/namespace/stat", s.statPath)
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/namespace/entries", s.listPath)
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/namespace/search", s.searchPath)
+	m.HandleFunc(namespaceRoutes[1], s.statPath)
+	m.HandleFunc(namespaceRoutes[2], s.listPath)
+	m.HandleFunc(namespaceRoutes[3], s.searchPath)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/namespace/properties", s.namespaceProperties)
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/namespace/file", s.downloadPath)
-	m.HandleFunc("PUT /v1/tenants/{tenant}/partners/{partner}/namespace/file", s.uploadPath)
+	m.HandleFunc(namespaceRoutes[4], s.downloadPath)
+	m.HandleFunc(namespaceRoutes[5], s.uploadPath)
 	m.HandleFunc("/v1/tenants/{tenant}/partners/{partner}/dav/{path...}", s.davRead)
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/uploads", s.createUpload)
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/uploads", s.listUploads)
-	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/uploads/{upload}", s.uploadStatus)
-	m.HandleFunc("PATCH /v1/tenants/{tenant}/partners/{partner}/uploads/{upload}", s.appendUpload)
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/uploads/{upload}/complete", s.completeUpload)
-	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/uploads/{upload}/abort", s.abortUpload)
-	for _, method := range []string{"HEAD", "PATCH", "OPTIONS"} {
-		m.HandleFunc(method+" /v1/tenants/{tenant}/partners/{partner}/tus/uploads/{upload}", s.tusCheckpoint)
+	m.HandleFunc(uploadRoutes[3], s.createUpload)
+	m.HandleFunc(uploadRoutes[2], s.listUploads)
+	m.HandleFunc(uploadRoutes[4], s.uploadStatus)
+	m.HandleFunc(uploadRoutes[5], s.appendUpload)
+	m.HandleFunc(uploadRoutes[6], s.completeUpload)
+	m.HandleFunc(uploadRoutes[7], s.abortUpload)
+	for _, pattern := range uploadRoutes[8:] {
+		m.HandleFunc(pattern, s.tusCheckpoint)
 	}
 	// /metrics is answered before the mux, on its own capacity slot.
 	s.routes = append(s.routes, "GET /metrics")
@@ -771,7 +771,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	if replay {
 		status = http.StatusOK
 	}
-	respond(w, status, map[string]any{"file": f, "replayed": replay, "acceptance": custody.Acceptance(f)})
+	respond(w, status, fileUploadResult{File: f, Replayed: replay, Acceptance: custody.Acceptance(f)})
 }
 func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 	identity, err := scope(r)

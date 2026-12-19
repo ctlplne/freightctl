@@ -23,6 +23,28 @@ func (s *Server) identity(w http.ResponseWriter, r *http.Request) {
 	}
 	respond(w, 200, info)
 }
+
+// namespaceRoutes are the folder-and-file routes the contract test compares
+// against docs/api/namespace.openapi.json: one typed command, stat, list,
+// search, and a file read and write by path.
+var namespaceRoutes = []string{
+	"POST /v1/tenants/{tenant}/partners/{partner}/namespace/commands",
+	"GET /v1/tenants/{tenant}/partners/{partner}/namespace/stat",
+	"GET /v1/tenants/{tenant}/partners/{partner}/namespace/entries",
+	"GET /v1/tenants/{tenant}/partners/{partner}/namespace/search",
+	"GET /v1/tenants/{tenant}/partners/{partner}/namespace/file",
+	"PUT /v1/tenants/{tenant}/partners/{partner}/namespace/file",
+}
+
+// fileUploadResult answers a file write (by path or not): the accepted revision,
+// whether this answered an earlier identical request, and how durable the
+// acceptance is.
+type fileUploadResult struct {
+	File       *store.File `json:"file"`
+	Replayed   bool        `json:"replayed"`
+	Acceptance string      `json:"acceptance"`
+}
+
 func (s *Server) pathCommand(w http.ResponseWriter, r *http.Request) {
 	identity, err := scope(r)
 	if err != nil {
@@ -151,5 +173,5 @@ func (s *Server) uploadPath(w http.ResponseWriter, r *http.Request) {
 	if replay {
 		status = 200
 	}
-	respond(w, status, map[string]any{"file": file, "replayed": replay, "acceptance": custody.Acceptance(file)})
+	respond(w, status, fileUploadResult{File: file, Replayed: replay, Acceptance: custody.Acceptance(file)})
 }
