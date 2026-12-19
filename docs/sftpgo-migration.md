@@ -253,6 +253,10 @@ window `migration-cutover-sftp` still compares and files its comparison,
 then stops with `a migration freeze window is in force until … (reason);
 cut over after it ends`, and the wave stays copied.
 
+A freeze stops cut-overs, not the partner's other work. To stop new
+automated work for the partner while you move, and to see when what is
+already under way has finished, use [pause and drain](partner-automation.md).
+
 Every account of the partner sees the windows: on the **Migration** tab
 (a notice says while cut-overs are frozen) and over HTTPS. Account managers
 also declare and cancel them there.

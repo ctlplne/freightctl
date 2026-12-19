@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Api } from "./api";
 import { WaveComparisons } from "./migration-comparisons";
 import { FreezeWindows } from "./migration-freeze";
+import { PartnerAutomationPanel } from "./partner-automation";
 import { asMigrationWavePage, waveCountWords, waveStateWords, type MigrationWave } from "./migration-wave-types";
 
 // The account's own migration waves, newest first. A wave moves one old
@@ -52,6 +53,7 @@ export function MigrationWaves({ api, refresh, manager = false }: { api: Api; re
         old server and the copy compare identical, and can be rolled back. The operator runs those steps with the migration commands; this list shows where each
         of your waves stands.
       </p>
+      <PartnerAutomationPanel api={api} manager={manager} refresh={refresh} />
       <FreezeWindows api={api} manager={manager} refresh={refresh} />
       {notice && <p role="status">{notice}</p>}
       {waves && waves.length === 0 && <p>You have no migration waves.</p>}

@@ -105,6 +105,22 @@ func TestAgentJobSchedulesFireDrainPauseAndRelease(t *testing.T) {
 		t.Fatal("an agent scheduled its own job", err)
 	}
 
+	// 0. While the partner's automation is paused (migration 173) the due
+	// schedule fires nothing when the agent asks; it fires once resumed.
+	pause, err := f.db.PausePartnerAutomation(f.ctx, f.scope, "agent-pause", "agent cut-over")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j, err := f.db.LeaseAgentJob(f.ctx, agent); err != nil || j != nil {
+		t.Fatal("a paused partner's schedule fired", j, err)
+	}
+	if status, err := f.db.AgentJobScheduleStatus(f.ctx, f.scope, sc.ID); err != nil || status.Fires != 0 {
+		t.Fatal("fired while paused", status, err)
+	}
+	if _, err = f.db.ResumePartnerAutomation(f.ctx, f.scope, pause.ID); err != nil {
+		t.Fatal(err)
+	}
+
 	// 1. The first run is due at once and fires when the agent asks.
 	first, err := f.db.LeaseAgentJob(f.ctx, agent)
 	if err != nil || first == nil || first.ScheduleID == nil || *first.ScheduleID != sc.ID || first.Fence != 1 || first.MaxFiles != 2 || first.Folder != "outbox" {

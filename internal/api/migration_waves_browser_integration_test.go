@@ -134,6 +134,10 @@ func TestMigrationWavesNativeBrowserList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	paused, err := service.DB.PausePartnerAutomation(ctx, scope, "walk-pause", "acme cut-over")
+	if err != nil {
+		t.Fatal(err)
+	}
 	manager := filepath.Join(private, "manager.credential")
 	if err = os.WriteFile(manager, managerCredential.Bytes, 0o600); err != nil {
 		t.Fatal(err)
@@ -144,7 +148,8 @@ func TestMigrationWavesNativeBrowserList(t *testing.T) {
 		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "result": result, "first_page": 25, "newest_first": newestFirst,
 		"manager_credential": manager, "frozen_until": frozen.EndsAt.Format("2006-01-02 15:04") + " UTC",
 		"freeze_start": upcoming.Format("2006-01-02T15:04"), "freeze_end": upcoming.Add(24 * time.Hour).Format("2006-01-02T15:04"),
-		"freeze_words": "Starts " + upcoming.Format("2006-01-02 15:04") + " UTC, ends " + upcoming.Add(24*time.Hour).Format("2006-01-02 15:04") + " UTC"})
+		"freeze_words": "Starts " + upcoming.Format("2006-01-02 15:04") + " UTC, ends " + upcoming.Add(24*time.Hour).Format("2006-01-02 15:04") + " UTC",
+		"paused_since": paused.PausedAt.Format("2006-01-02 15:04") + " UTC"})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -168,16 +173,18 @@ func TestMigrationWavesNativeBrowserList(t *testing.T) {
 		Differ   bool   `json:"differences"`
 		Frozen   bool   `json:"frozen"`
 		Declared bool   `json:"declared"`
+		Pause    bool   `json:"pause_and_drain"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Older || !observed.Compared || !observed.Differ ||
-		!observed.Frozen || !observed.Declared || observed.Axe != 3 || observed.External != 0 {
+		!observed.Frozen || !observed.Declared || !observed.Pause || observed.Axe != 3 || observed.External != 0 {
 		t.Fatalf("native migration wave proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	t.Logf("sandboxed %s, Node %s: the Migration tab listed 25 of 27 waves newest first with where each stands, then the two oldest on request; "+
 		"a wave's recorded comparisons newest first, and a check's 101 differences in report order with their meaning and next step, 100 then 1 on request; "+
-		"the operator saw the freeze in force without controls, and the manager declared another and cancelled it; %d axe checks",
+		"the operator saw the freeze in force without controls, and the manager declared another and cancelled it; "+
+		"the operator saw automation paused, and the manager saw it drained, resumed it and paused it again; %d axe checks",
 		observed.Browser, observed.Node, observed.Axe)
 }

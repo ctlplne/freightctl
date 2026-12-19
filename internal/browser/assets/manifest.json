@@ -339,7 +339,7 @@
     },
     {
       "path": "web/src/migration-waves.tsx",
-      "sha256": "16af78983dd9b45c5dc7107509524cc93059863dec81aa20023a473c0c51e991"
+      "sha256": "8fbb8036ae88c445244aaf7d3144a215db87d4d6a550d77bd2fabc195a03a71c"
     },
     {
       "path": "web/src/notification-types.ts",
@@ -436,6 +436,14 @@
     {
       "path": "web/src/packages.tsx",
       "sha256": "46ffd5ecdb225bdf1d1c3694d11c6ae2ce3b1f5fdcf3d394ebd43f3530614fbd"
+    },
+    {
+      "path": "web/src/partner-automation-types.ts",
+      "sha256": "86ec2abbcaecd6abc342d9e8f6a8a9c9290a3c46f4b9e5c0a0dd45184b218e64"
+    },
+    {
+      "path": "web/src/partner-automation.tsx",
+      "sha256": "075c6f382aea15412db164d5feedbaddf19752a26c6db08567bedb3d9e43b968"
     },
     {
       "path": "web/src/partner-config-types.ts",
@@ -590,8 +598,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "c7982a00fcb1e9576f7955b9f1d30de096503d315b359a0157e734bfc1f91a84",
-      "size": 1353698
+      "sha256": "e2a955420e6c69b1f2b132fafa04374e0ec4fb3e5c7cf33002aa7e882ce83f37",
+      "size": 1359116
     },
     {
       "name": "app.js.LEGAL.txt",

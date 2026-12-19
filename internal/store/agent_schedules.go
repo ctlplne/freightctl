@@ -307,7 +307,10 @@ func (s *Store) fireAgentSchedules(ctx context.Context, scope Scope) error {
 }
 
 func (t *Transaction) fireSchedules(ctx context.Context) (int, error) {
+	// A paused partner (migration 173) queues nothing new; schedules stay
+	// due and fire once automation resumes.
 	rows, err := t.Tx.Query(ctx, `SELECT `+agentScheduleColumns+` FROM agent_job_schedules s WHERE s.agent_id=$1 AND s.state='active'
+AND NOT freightctl_partner_automation_paused(s.tenant_id,s.partner_id)
 AND EXISTS(SELECT 1 FROM credentials c WHERE c.actor_id=s.created_by AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp()))
 AND NOT EXISTS(SELECT 1 FROM agent_jobs j WHERE j.job_id=s.fired_job_id AND j.state IN ('queued','leased'))
 AND (s.next_due_at<=clock_timestamp() OR s.drain AND EXISTS(SELECT 1 FROM agent_jobs j WHERE j.job_id=s.fired_job_id AND j.state='succeeded'

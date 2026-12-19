@@ -1,0 +1,393 @@
+{
+  "components": {
+    "parameters": {
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal. 400 invalid_automation_pause (a missing Idempotency-Key, or a reason that is empty, padded, longer than 500 bytes or holds control characters); 401 unauthorized; 403 permission_denied (pausing and resuming need an account manager); 404 not_found (no such pause); 409 operation_state_conflict (a pause is already in force) or idempotency_conflict (a key reused with another reason); 503 database_isolation_unavailable (the drain reader is not isolated)."
+      }
+    },
+    "schemas": {
+      "AutomationPause": {
+        "additionalProperties": false,
+        "properties": {
+          "in_force": {
+            "type": "boolean"
+          },
+          "pause_id": {
+            "type": "string"
+          },
+          "paused_at": {
+            "type": "string"
+          },
+          "paused_by": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "resumed_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "resumed_by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pause_id",
+          "reason",
+          "paused_by",
+          "paused_at",
+          "in_force"
+        ],
+        "type": "object"
+      },
+      "AutomationPauseRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "PartnerAutomation": {
+        "additionalProperties": false,
+        "properties": {
+          "drain": {
+            "additionalProperties": false,
+            "properties": {
+              "attention": {
+                "additionalProperties": false,
+                "properties": {
+                  "collections": {
+                    "type": "integer"
+                  },
+                  "deliveries": {
+                    "type": "integer"
+                  },
+                  "workflow_runs": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "workflow_runs",
+                  "deliveries",
+                  "collections"
+                ],
+                "type": "object"
+              },
+              "drained": {
+                "type": "boolean"
+              },
+              "in_flight": {
+                "additionalProperties": false,
+                "properties": {
+                  "agent_jobs": {
+                    "type": "integer"
+                  },
+                  "collections": {
+                    "type": "integer"
+                  },
+                  "deliveries": {
+                    "type": "integer"
+                  },
+                  "workflow_runs": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "workflow_runs",
+                  "deliveries",
+                  "collections",
+                  "agent_jobs"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "in_flight",
+              "attention",
+              "drained"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "manager_view": {
+            "type": "boolean"
+          },
+          "observed_at": {
+            "type": "string"
+          },
+          "pause": {
+            "additionalProperties": false,
+            "properties": {
+              "in_force": {
+                "type": "boolean"
+              },
+              "pause_id": {
+                "type": "string"
+              },
+              "paused_at": {
+                "type": "string"
+              },
+              "paused_by": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "replayed": {
+                "type": "boolean"
+              },
+              "resumed_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "resumed_by": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "pause_id",
+              "reason",
+              "paused_by",
+              "paused_at",
+              "in_force"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "paused": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "paused",
+          "observed_at",
+          "manager_view"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. Before a cut-over or a rollback an account manager pauses the partner's automation: no workflow schedule starts an occurrence and no agent schedule queues a job, while runs, deliveries, collections and agent jobs already under way go on. The drain count says how much is still under way across every account of the partner (in_flight finishes on its own; attention waits for a person), and resuming lets due schedules start again under their own missed-run policy. Uploads, manual runs and reads are not paused. Any account reads whether automation is paused; only account managers see the drain count, pause and resume.",
+    "title": "freightctl pause and drain",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/automation": {
+      "get": {
+        "operationId": "getPartnerAutomation",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAutomation"
+                }
+              }
+            },
+            "description": "Where automation stands"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Whether the partner's automation is paused, the pause, and for account managers the drain count"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/automation/pause": {
+      "post": {
+        "operationId": "pausePartnerAutomation",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "description": "The command's key: the same key answers the same pause (200, replayed: true); another reason under it answers 409 idempotency_conflict.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationPauseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationPause"
+                }
+              }
+            },
+            "description": "The pause this key made before (replayed: true)"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationPause"
+                }
+              }
+            },
+            "description": "Paused now"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Pause the partner's automation (account managers only)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/automation/pauses/{pause}/resume": {
+      "post": {
+        "operationId": "resumePartnerAutomation",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "in": "path",
+            "name": "pause",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The command's key; resuming a pause again answers it with replayed: true.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationPause"
+                }
+              }
+            },
+            "description": "The resumed pause"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Resume the partner's automation (account managers only)"
+      }
+    }
+  }
+}

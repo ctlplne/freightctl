@@ -4037,6 +4037,143 @@
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/audit/history/search"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/automation": {
+      "get": {
+        "operationId": "getAutomation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "automation"
+        ],
+        "x-freightctl-contract": [
+          "partner-automation.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/automation"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/automation/pause": {
+      "post": {
+        "operationId": "postAutomationPause",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "automation"
+        ],
+        "x-freightctl-contract": [
+          "partner-automation.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/automation/pause"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/automation/pauses/{pause}/resume": {
+      "post": {
+        "operationId": "postAutomationPausesPauseResume",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pause",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "automation"
+        ],
+        "x-freightctl-contract": [
+          "partner-automation.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/automation/pauses/{pause}/resume"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/branding": {
       "get": {
         "operationId": "getBranding",
@@ -17466,6 +17603,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 372,
-  "x-freightctl-schema-routes": 372
+  "x-freightctl-route-count": 375,
+  "x-freightctl-schema-routes": 375
 }

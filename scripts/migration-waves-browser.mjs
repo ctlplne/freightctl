@@ -23,7 +23,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, listed: false, older: false, compared: false, differences: false, frozen: false, declared: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, listed: false, older: false, compared: false, differences: false, frozen: false, declared: false, pause_and_drain: false, accessibility: 0, external_requests: 0 };
 
 let browser;
 try {
@@ -140,6 +140,12 @@ try {
   await frozenRow.getByText(`In force until ${config.frozen_until}: no wave is cut over until then`, { exact: true }).waitFor();
   assert.equal(await freezes.getByRole("button").count(), 0);
   assert.equal(await freezes.getByRole("form").count(), 0);
+  // The operator also sees that automation is paused, with no count and
+  // no way to resume.
+  const automation = page.getByRole("region", { name: "Pause and drain" });
+  await automation.getByText(`Automation is paused since ${config.paused_since}: acme cut-over.`, { exact: true }).waitFor();
+  assert.equal(await automation.getByRole("button").count(), 0);
+  assert.equal(await automation.getByText("Drained", { exact: false }).count(), 0);
   summary.frozen = true;
 
   // The account manager declares another window and ends the one in force.
@@ -172,8 +178,23 @@ try {
   await managed.getByText('The freeze "month-end close" is cancelled; waves may be cut over again.', { exact: true }).waitFor();
   await windows.locator("tr", { hasText: "month-end close" }).getByText("Cancelled", { exact: false }).waitFor();
   assert.equal(await managed.getByText("Cut-overs are frozen until", { exact: false }).count(), 0);
-  await managerContext.close();
   summary.declared = true;
+
+  // The manager sees the partner drained, resumes automation, then pauses
+  // it again for a rollback rehearsal.
+  summary.phase = "pause_and_drain";
+  const drain = managerPage.getByRole("region", { name: "Pause and drain" });
+  await drain.getByText("Drained: nothing is under way.", { exact: true }).waitFor();
+  await drain.getByRole("button", { name: "Resume automation" }).click();
+  await drain.getByText("Automation is running again: due schedules start under their own missed-run rules.", { exact: true }).waitFor();
+  await drain.getByText(`Automation is running; it was last paused from ${config.paused_since} to `, { exact: false }).waitFor();
+  const pauseForm = drain.getByRole("form", { name: "Pause automation" });
+  await pauseForm.getByLabel("Reason").fill("rollback rehearsal");
+  await pauseForm.getByRole("button", { name: "Pause automation" }).click();
+  await drain.getByText("Automation is paused since ", { exact: false }).filter({ hasText: "rollback rehearsal." }).waitFor();
+  await drain.getByRole("button", { name: "Resume automation" }).waitFor();
+  await managerContext.close();
+  summary.pause_and_drain = true;
 
   assert.equal(summary.external_requests, 0);
   summary.phase = "complete";

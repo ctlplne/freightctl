@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F882",
+  "observed_at": "2026-12-19",
+  "base_candidate": "a5c1312",
+  "qualification_claim": false,
+  "scope": "GOAL \u00a715: pause and drain. An account manager pauses a partner's automation, sees how much is still under way across every account, and resumes.",
+  "first_failures": [
+    "GOAL \u00a715 asks for pause and drain during migration, and nothing could stop a partner's schedules and agent schedules from starting new work before a cut-over or rollback, or say when the work already started had finished."
+  ],
+  "contract": "Migration 173 adds partner_automation_pauses: readable by every account and worker of the partner, paused and resumed only by account managers, each act bound to its exact PartnerAutomationPaused or PartnerAutomationResumed event, at most one in force, never edited or deleted. While one is in force a due workflow schedule is not ready and its tick records partner_automation_paused and starts nothing (due occurrences stay due and follow the schedule's missed-run rule on resume), and agent schedules queue no job; runs, deliveries, collections and agent jobs already under way go on, and uploads, manual runs and reads are not paused. The drain count (in_flight: workflow runs, deliveries, collections, agent jobs; attention: runs, ambiguous or blocked deliveries, collections) covers every account of the partner through freightctl_drain_reader, an isolated non-login role exempt from the actor restriction only inside one SECURITY DEFINER function that returns counts, never rows, and only to an account manager of the caller's own partner; freightctl checks the role's isolation before each count. CLI: partner-automation-status, -pause and -resume. HTTPS: GET \u2026/automation, POST \u2026/automation/pause and \u2026/automation/pauses/{pause}/resume. Browser: the Migration tab's Pause and drain panel.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; Brave 159 (Chromium) in its sandbox. No inference.",
+    "journey": "TestPartnerAutomationPausesAndDrains: manager-only pause and resume, replay, conflict, a second pause refused, every transaction sees the pause, the manager's count sees another account's delivery in flight and then waiting for a person once ambiguous, an ordinary account and another tenant refused the count, bypassing edits refused, the reader isolated. TestSchedulePausedPartnerStartsNothingUntilResumed: a due schedule is not ready and its tick starts nothing while paused, then starts its run once resumed, counted in flight. TestAgentJobSchedulesFireDrainPauseAndRelease: a paused partner's due agent schedule fires nothing when its agent asks, then fires once resumed. TestPartnerAutomationPauseAndDrainOverHTTPS: pause, conflicts, malformed requests, the operator's view without the count, refusals, browser-session resume. TestMigrationWavesNativeBrowserList: the operator sees automation paused without controls; the manager sees it drained, resumes and pauses it again.",
+    "affected": "Full store (280 s), CLI (279 s) and API (298 s) integration suites passed, the API suite under the contract, UTC, replay and refusal checks. The full workflow suite (840 s) passed except five FTPS encryption tests that stop at their own precondition for the Docker-image GnuPG and AEAD fixtures, which CI provides and this machine (native GnuPG backend) does not; they do not touch scheduling. 402 web unit tests; 50 contracts valid under the stock OpenAPI validator; the row-level security recheck (144 tables).",
+    "red": "Without the tick's pause check a paused tick started work; without the agent schedule predicate a paused partner's schedule fired; without the reader's exemption on delivery_intents the manager's count missed another account's delivery. Each failed at its own assertion and was restored.",
+    "log": {
+      "sha256": "551da9fdceefb1eb58e1bf557914d394b8828ae9a2e46b24cfea3d103539296f",
+      "bytes": 4395
+    }
+  },
+  "limits": "Pauses schedules and agent schedules, not uploads, manual runs, deliveries or collections already started, and not other automation such as notifications or reports. Drained means nothing in flight; work waiting for a person must be settled separately."
+}

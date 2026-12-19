@@ -28,7 +28,7 @@ For an administrator rule requiring named-account consent for each exact outboun
 
 For reviewed calendars, bounded published-file selection and restartable ordered outbound workflows, see [scheduled workflows](docs/scheduled-workflows.md). Activation, queueing and execution are separate decisions; ordinary file and dispatch approvals still apply.
 
-For a protected SFTPGo Community export, see the [offline migration planner](docs/sftpgo-migration.md). Review its rule/action links and calendar fragments before drafting destination workflows.
+For a protected SFTPGo Community export, see the [offline migration planner](docs/sftpgo-migration.md). Review its rule/action links and calendar fragments before drafting destination workflows. Before a cut-over or rollback, [pause and drain](docs/partner-automation.md) stops a partner's schedules from starting new work and counts what is still under way; freeze windows stop cut-overs during busy periods.
 
 For a checksummed export of selected authorized revisions, see the [portable file bundle](docs/file-bundle.md).
 

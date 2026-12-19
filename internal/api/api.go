@@ -304,6 +304,9 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	for _, pattern := range migrationWaveRoutes {
 		m.HandleFunc(pattern, s.migrationWaves)
 	}
+	for _, pattern := range partnerAutomationRoutes {
+		m.HandleFunc(pattern, s.partnerAutomation)
+	}
 	for _, pattern := range accountNoticeRoutes {
 		m.HandleFunc(pattern, s.accountNotices)
 	}
@@ -572,6 +575,9 @@ func errorStatus(err error) (int, string) {
 		return code, message
 	}
 	if code, message, ok := migrationWaveStatus(err); ok {
+		return code, message
+	}
+	if code, message, ok := partnerAutomationStatus(err); ok {
 		return code, message
 	}
 	if code, message, ok := noticeStatus(err); ok {

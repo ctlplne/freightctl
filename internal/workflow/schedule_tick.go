@@ -99,6 +99,15 @@ func (s *Service) TickSchedule(ctx context.Context, scope store.Scope, id string
 	if d.Processing != nil {
 		out.Profile = "owned-record-processing-schedule-v1"
 	}
+	// A paused partner (migration 173) starts nothing: due occurrences stay
+	// due, and once automation resumes the schedule's missed-run policy
+	// (skip, latest or catch up) decides what becomes of them.
+	if paused, e := t.AutomationPaused(ctx); e != nil {
+		return nil, e
+	} else if paused {
+		out.Reason = "partner_automation_paused"
+		return scheduleResult(t, ctx, key, meaning, id, out)
+	}
 	previous := record.Revision
 	changed := false
 	for count := 0; count < x.Limit && record.NextDue != nil && !record.NextDue.After(now); count++ {
@@ -282,6 +291,15 @@ func (s *Service) ScheduleReady(ctx context.Context, scope store.Scope, id strin
 		return false, e
 	}
 	ready := record.NextDue != nil && !record.NextDue.After(now)
+	// While the partner's automation is paused nothing is ready, so a
+	// waiting worker records nothing until it resumes.
+	if ready {
+		paused, e := t.AutomationPaused(ctx)
+		if e != nil {
+			return false, e
+		}
+		ready = !paused
+	}
 	if ready && record.NextDue.Add(time.Duration(d.Deadline)*time.Second).After(now) && !(d.Missed == "skip" && record.NextDue.Add(time.Duration(d.Grace)*time.Second).Before(now)) {
 		active, e := t.ScheduleActiveRuns(ctx, id)
 		if d.Collection != nil {
