@@ -477,6 +477,7 @@ func TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload(t 
 	namespaceCopyManager, namespaceManagerScope, _ := participant([]string{"read", "write", "list", "manage_paths"})
 	qualifyNamespaceCopyOverwriteCLI(t, ctx, service, scope, namespaceManagerScope, namespaceCopyManager, namespaceCopyWriter, command, requestFile)
 	qualifyNamespacePropertiesCLI(t, ctx, service, namespaceManagerScope, namespaceCopyManager, namespaceCopyWriter, command, requestFile)
+	qualifyNamespaceRevisionsCLI(t, ctx, service, namespaceManagerScope, namespaceCopyManager, command, requestFile)
 	qualifyNamespaceTreeMoveCLI(t, ctx, service, scope, namespaceManagerScope, namespaceCopyManager, namespaceCopyWriter, command, requestFile)
 	qualifyNamespaceTreeOverwriteCLI(t, ctx, service, scope, namespaceManagerScope, namespaceCopyManager, namespaceCopyWriter, command, requestFile)
 	controlToken, controlScope, _ := participant([]string{"read", "write", "list", "manage_paths"})

@@ -128,6 +128,7 @@ Namespace HTTPS routes use the same bearer token and tenant/partner URL prefix a
 | `POST .../namespace/receipts` | Read-only original typed command plus its exact original `Idempotency-Key`;recover actor-private historical commit metadata,including after removal,without executing or needing current paths/custody. Current read/list/original operation grants and the original mount/authority meaning are required. |
 | `GET .../namespace/stat?path=...` | Inspect one virtual entry and its current revision. |
 | `GET .../namespace/properties?path=...` | Explicit authorized single-entry property-content snapshot; ordinary stat/list omit XML values. |
+| `GET .../namespace/revisions?path=...` | Every revision published at one file path, newest first (at most 100; `truncated` says older ones exist): its size and SHA-256, when and by which account it was published, whether it is current, and whether retention deleted its bytes. Same authority as reading the file. CLI: `namespace-revisions --path`. See [a file's earlier revisions](file-bundle.md#see-a-files-earlier-revisions). |
 | `GET .../namespace/entries?path=...&limit=100&after=...` | Keyset page of immediate children; maximum 1,000 per page. |
 | `PUT .../namespace/file?path=...` | Same size/digest/key upload contract; `If-Match-Revision` required to replace an existing file. |
 | `GET .../namespace/file?path=...` | Verified immutable contents, with HTTP ranges. |

@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F906](docs/qualification/evidence/F906-file-revision-history.json)
+lists the revisions published at a file path.
+
 [F905](docs/qualification/evidence/F905-shared-refusal-words.json)
 gives every shared refusal plain browser words.
 

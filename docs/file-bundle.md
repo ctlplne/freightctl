@@ -51,6 +51,31 @@ bytes using ordinary destination credentials and intake policy. The
 destination issues its own file revision IDs. Keep the source manifest
 and the destination acceptance receipts together to trace the move.
 
+## See a file's earlier revisions
+
+Uploading to a path that already holds a file publishes a new revision;
+the earlier ones are not overwritten. Think of a shelf label: each upload
+puts a new box on the shelf and moves the old one to the back room, and
+the label's history lists every box it has pointed at. `namespace-revisions`
+(or `GET .../namespace/revisions?path=`) lists them for one file, newest
+first:
+
+```sh
+freightctl namespace-revisions --tenant "$TENANT" --partner "$PARTNER" \
+  --path /reports/q.csv
+```
+
+Each revision shows its revision ID, size, SHA-256, when it was published
+and by which account, and whether it is the current one. Revisions whose
+bytes retention deleted stay listed with `bytes_deleted: true`, so the
+history keeps their size and digest as evidence. Any other revision's ID can
+go to `bundle-export` (described above) to recover exactly those bytes. Listing
+needs what reading the file needs: the read permission, the path inside the
+account's root, every folder above it, and the file's own read bit. An
+account confined to another folder is told there is nothing there, and a
+folder answers `operation_state_conflict` (folders have no revisions). At
+most 100 are listed, newest first; `truncated: true` says older ones exist.
+
 ## Move a whole folder's files
 
 `bundle-export` takes up to 64 chosen revisions. To move every current

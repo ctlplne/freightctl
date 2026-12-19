@@ -372,6 +372,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc(namespaceRoutes[2], s.listPath)
 	m.HandleFunc(namespaceRoutes[3], s.searchPath)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/namespace/properties", s.namespaceProperties)
+	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/namespace/revisions", s.namespaceRevisions)
 	m.HandleFunc(namespaceRoutes[4], s.downloadPath)
 	m.HandleFunc(namespaceRoutes[5], s.uploadPath)
 	m.HandleFunc(platformRoutes[5], s.davRead)

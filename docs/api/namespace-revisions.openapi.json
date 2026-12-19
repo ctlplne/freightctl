@@ -1,0 +1,269 @@
+{
+  "components": {
+    "schemas": {
+      "EntryRevisionHistory": {
+        "additionalProperties": false,
+        "properties": {
+          "entry": {
+            "additionalProperties": false,
+            "properties": {
+              "changed_event_id": {
+                "type": "string"
+              },
+              "deleted": {
+                "type": "boolean"
+              },
+              "file_id": {
+                "type": "string"
+              },
+              "group_id": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "mode": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "modified_at": {
+                "type": "string"
+              },
+              "owner_actor_id": {
+                "type": "string"
+              },
+              "parent": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "size_bytes": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "path",
+              "parent",
+              "kind",
+              "owner_actor_id",
+              "mode",
+              "modified_at",
+              "revision",
+              "deleted",
+              "changed_event_id",
+              "size_bytes"
+            ],
+            "type": "object"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "revisions": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes_deleted": {
+                  "type": "boolean"
+                },
+                "current": {
+                  "type": "boolean"
+                },
+                "entry_revision": {
+                  "type": "integer"
+                },
+                "published_at": {
+                  "type": "string"
+                },
+                "published_by": {
+                  "type": "string"
+                },
+                "revision_id": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string"
+                },
+                "size_bytes": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "entry_revision",
+                "revision_id",
+                "size_bytes",
+                "sha256",
+                "published_at",
+                "published_by",
+                "current",
+                "bytes_deleted"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "profile",
+          "entry",
+          "revisions",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "browserSession": {
+        "in": "cookie",
+        "name": "__Host-freightctl-session",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "description": "The revisions published at one file path, newest first: which revision each publication made current, when and by which account, its size and SHA-256, and whether retention deleted its bytes. A read only; it restores, forwards or executes nothing.",
+    "title": "freightctl namespace revision history",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/namespace/revisions": {
+      "get": {
+        "description": "Requires the read permission, the path inside the account's root, traversal of every folder above it and the file's own read mode, as reading the file does. Exactly one path query parameter; at most 4 KiB of encoded query and 1024 UTF-8 path bytes. Paths in the answer are relative to the account's root. At most 100 revisions, newest first; truncated says older ones exist. A folder has no revisions (409 operation_state_conflict). No-store and nosniff apply.",
+        "operationId": "readNamespaceRevisions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exactly one canonical virtual path; no control paths, duplicate selectors or normalization aliases.",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryRevisionHistory"
+                }
+              }
+            },
+            "description": "The file's published revisions at the moment of reading."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "invalid_namespace_revision_query: a malformed, duplicate, unknown or excessive selector; invalid_virtual_path: the path is not canonical or names a control path."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Current authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The read permission, folder traversal or the file's read mode denies it"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No authorized file at that path"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "operation_state_conflict: the path is a folder"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "summary": "List the revisions published at one file path"
+      }
+    }
+  }
+}

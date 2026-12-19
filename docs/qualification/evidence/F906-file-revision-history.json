@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F906",
+  "observed_at": "2026-12-19",
+  "base_candidate": "76acf91",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J12 and §18 file revision identities: list the revisions published at a file path, the guarded read that exporting revision history needs.",
+  "first_failures": [
+    "No surface listed a file's earlier revisions, although namespace_revisions records every publication; J12's estate bundles could therefore carry only current revisions (F876's owed 'revision history and ownership')."
+  ],
+  "contract": "GET .../namespace/revisions?path= and `freightctl namespace-revisions --path` answer namespace-revisions-v1: the entry as it is now (path relative to the account's root, owner, mode) and at most 100 revisions newest first, each with its entry revision, revision ID, size, SHA-256, publication time (UTC) and publishing account, whether it is current and whether retention deleted its bytes; truncated says older ones exist. Authority is reading the file's: read permission, path inside the root, folder traversal and the file's own read bit. A folder answers operation_state_conflict; a malformed selector invalid_namespace_revision_query. Published in docs/api/namespace-revisions.openapi.json and the route index.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL and custody. No inference.",
+    "https": "TestFileRevisionHistoryOverHTTPS publishes three revisions at /reports/q.csv and deletes the oldest's bytes under retention: all three are listed newest first with exact IDs, sizes, digests, the publishing account and UTC times, only the newest current and only the oldest bytes_deleted. A folder (409), a missing file (404), a non-canonical path (400 invalid_virtual_path), a duplicate selector (400 invalid_namespace_revision_query), an account confined to /other (404), one without read (403) and a reader once the file is owner-only (403) are refused.",
+    "cli": "namespace-revisions lists two CLI-test revisions newest first with their publisher, and refuses a folder (ErrState).",
+    "contract": "51 contracts valid (754 operations); the schema test binds EntryRevisionHistory to its Go type and the route.",
+    "suites": "API suite 384 s: 1528 answers over 181 operations, contract checks clean. CLI suite 330 s. API unit tests including the refusal-code and route-index checks pass.",
+    "red": "Without the file's read-bit check the owner-only file's history is answered 200 to another reader; the test catches it. Restored.",
+    "log": {
+      "sha256": "38a13f4ae898ac3ed8c1879d10c7ab9c6a24994d728b888bde60882bbb627151",
+      "bytes": 5472
+    }
+  },
+  "limits": "Estate file bundles still carry only current revisions; exporting and replaying the history, with its publishers and modes as provenance, is the next step. No browser view of the history yet."
+}
