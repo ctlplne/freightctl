@@ -146,6 +146,15 @@ is answered as it is, with `reactivated: false`, so a retry or a second
 manager changes nothing. A revoked account cannot be reactivated
 (`operation_state_conflict`).
 
+In the browser, **Accounts** reactivates one account from its row, or
+several at once: select them and choose **Reactivate…**, as after a
+holiday. Only the stopped ones among the selection are reactivated, each by
+the same command; the others are left as they are, and the notice counts
+both. The native walk reactivates one stopped account from a selection that
+also holds an account no longer stopped, and checks the database recorded
+one `AccountReactivated` event, by the signed-in manager, for the stopped
+account only.
+
 ## Where the stop notice goes
 
 An account may carry one mail address for the notice that the rule will

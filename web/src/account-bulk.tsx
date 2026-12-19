@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Api } from "./api";
 import { ApiError, asAccount, object, type Account, type AccountCommand } from "./types";
 import { operationKey } from "./crypto";
+import { asReactivation } from "./account-inactivity-types";
 
 const refusalWords: Record<string, string> = {
   revision_conflict: "it changed since this list was shown; refresh and try again",
@@ -16,9 +17,12 @@ const refusalWords: Record<string, string> = {
 // the list showed, under its own key (reused only for a retry of the same
 // command); a refusal names that account and the others continue. An
 // account already in the state asked for is reported and left untouched,
-// so it gets no new revision.
+// so it gets no new revision. Stopped accounts can be reactivated together,
+// as after a holiday: each is the ordinary reactivation, which changes
+// nothing for an account that is not stopped, so a repeat is harmless.
 export function BulkRevoke({ api, selected, grantable, onClear, onDone, onNotice }: { api: Api; selected: Account[]; grantable: string[]; onClear: () => void; onDone: () => void; onNotice: (m: string) => void }) {
   const [confirming, setConfirming] = useState(false),
+    [reactivating, setReactivating] = useState(false),
     [expiring, setExpiring] = useState(false),
     [date, setDate] = useState(""),
     [never, setNever] = useState(false),
@@ -77,15 +81,61 @@ export function BulkRevoke({ api, selected, grantable, onClear, onDone, onNotice
     if (done > 0) onDone();
     if (done === selected.length) onClear();
   }
+  const stopped = selected.filter((a) => a.state === "inactive");
+  async function reactivate() {
+    setBusy(true);
+    setShown("Reactivate");
+    const out: { name: string; text: string }[] = [];
+    let done = 0,
+      unchanged = 0;
+    for (const a of selected) {
+      const name = a.label || a.id;
+      if (a.state !== "inactive") {
+        unchanged++;
+        out.push({ name, text: "Not stopped; left as it is." });
+        setResults([...out]);
+        continue;
+      }
+      try {
+        const r = await api.request(`${api.prefix}/accounts/${encodeURIComponent(a.id)}/reactivate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, asReactivation);
+        if (r.account.id !== a.id) throw new ApiError("invalid_server_response", 502);
+        done++;
+        out.push({ name, text: r.reactivated ? "Reactivated: it can sign in again." : "Was no longer stopped; left as it is." });
+      } catch (e) {
+        if (!(e instanceof ApiError)) {
+          out.push({ name, text: "Not confirmed. Try again: reactivating an account twice changes nothing." });
+          break;
+        }
+        out.push({ name, text: `Not changed: ${refusalWords[e.code] ?? `refused (${e.code})`}.` });
+      }
+      setResults([...out]);
+    }
+    setResults(out);
+    setBusy(false);
+    setReactivating(false);
+    onNotice(`Reactivate: ${done} of ${stopped.length} stopped ${stopped.length === 1 ? "account" : "accounts"} done${unchanged > 0 ? ` (${unchanged} not stopped, left as they are)` : ""}.`);
+    if (done > 0) onDone();
+    if (done + unchanged === selected.length) onClear();
+  }
   return (
     <section aria-label="Selected accounts" className="selection-actions">
       <p role="status">{count} selected.</p>
       <div className="actions">
-        <button type="button" disabled={busy} onClick={() => { setGranting(true); setExpiring(false); setConfirming(false); setResults([]); }}>Change a permission…</button>
-        <button type="button" disabled={busy} onClick={() => { setExpiring(true); setGranting(false); setConfirming(false); setResults([]); }}>Set expiry…</button>
-        <button type="button" className="secondary" disabled={busy} onClick={() => { setConfirming(true); setExpiring(false); setGranting(false); setResults([]); }}>Revoke…</button>
-        <button type="button" className="quiet" disabled={busy} onClick={() => { setConfirming(false); setResults([]); onClear(); }}>Clear selection</button>
+        <button type="button" disabled={busy} onClick={() => { setGranting(true); setExpiring(false); setConfirming(false); setReactivating(false); setResults([]); }}>Change a permission…</button>
+        <button type="button" disabled={busy} onClick={() => { setExpiring(true); setGranting(false); setConfirming(false); setReactivating(false); setResults([]); }}>Set expiry…</button>
+        {stopped.length > 0 && <button type="button" disabled={busy} onClick={() => { setReactivating(true); setConfirming(false); setExpiring(false); setGranting(false); setResults([]); }}>Reactivate…</button>}
+        <button type="button" className="secondary" disabled={busy} onClick={() => { setConfirming(true); setReactivating(false); setExpiring(false); setGranting(false); setResults([]); }}>Revoke…</button>
+        <button type="button" className="quiet" disabled={busy} onClick={() => { setConfirming(false); setReactivating(false); setResults([]); onClear(); }}>Clear selection</button>
       </div>
+      {reactivating && (
+        <div role="group" aria-label={`Reactivate ${count}`}>
+          <p>
+            Reactivate the {stopped.length === 1 ? "stopped account" : `${stopped.length} stopped accounts`} among these {count}? Each can sign in again, and its unused days count from now. {selected.length > stopped.length ? "Accounts that are not stopped are left as they are." : ""}
+          </p>
+          <button type="button" className="primary" disabled={busy} onClick={() => void reactivate()}>Reactivate {stopped.length === 1 ? "1 stopped account" : `${stopped.length} stopped accounts`}</button>
+          <button type="button" className="quiet" disabled={busy} onClick={() => setReactivating(false)}>Cancel</button>
+        </div>
+      )}
       {confirming && (
         <div role="group" aria-label={`Revoke ${count}`}>
           <p>

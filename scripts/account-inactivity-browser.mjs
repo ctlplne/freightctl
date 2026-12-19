@@ -62,7 +62,7 @@ try {
 
   summary.phase = "rule";
   await panel.getByText("On since ", { exact: false }).waitFor();
-  assert.match(await panel.getByRole("status").innerText(), /an account unused for 30 days stops working until a manager reactivates it\. Account managers are never stopped\. 2 accounts are stopped now\.$/);
+  assert.match(await panel.getByRole("status").innerText(), /an account unused for 30 days stops working until a manager reactivates it\. Account managers are never stopped\. 3 accounts are stopped now\.$/);
   await row("Worker").getByText("Last used 40 days ago", { exact: false }).waitFor();
   assert.match(await row("Worker").locator("small").innerText(), /^Last used 40 days ago · Stopped on \d{4}-\d{2}-\d{2}$/);
   assert.equal(await row("Worker").locator("td").nth(2).innerText(), "inactive");
@@ -79,9 +79,27 @@ try {
   await row("Worker").getByText("Last used today", { exact: false }).waitFor();
   assert.match(await row("Worker").locator("small").innerText(), /^Last used today · Stops on \d{4}-\d{2}-\d{2} unless used$/);
   assert.equal(await row("Worker").locator("td").nth(2).innerText(), "active");
-  await panel.getByText("1 account is stopped now.", { exact: false }).waitFor();
+  await panel.getByText("2 accounts are stopped now.", { exact: false }).waitFor();
   assert.equal(await row("Dormant").getByRole("button", { name: "Reactivate Dormant" }).count(), 1);
   summary.reactivated = true;
+
+  // Several at once: Idle, still stopped, and Worker, no longer stopped.
+  summary.phase = "bulk-reactivate";
+  await table.getByRole("checkbox", { name: "Select Idle", exact: true }).check();
+  await table.getByRole("checkbox", { name: "Select Worker", exact: true }).check();
+  const selection = page.getByRole("region", { name: "Selected accounts" });
+  await selection.getByRole("button", { name: "Reactivate…" }).click();
+  const confirm = selection.getByRole("group", { name: "Reactivate 2 accounts" });
+  await confirm.getByText("Accounts that are not stopped are left as they are.", { exact: false }).waitFor();
+  await confirm.getByRole("button", { name: "Reactivate 1 stopped account" }).click();
+  // Every selected account handled: the selection clears, as after a bulk
+  // revoke, and the notice counts what was done and what was left.
+  await notice("Reactivate: 1 of 1 stopped account done (1 not stopped, left as they are).").waitFor();
+  await selection.waitFor({ state: "detached" });
+  await panel.getByText("1 account is stopped now.", { exact: false }).waitFor();
+  await row("Idle").locator("td").nth(2).filter({ hasText: /^active$/ }).waitFor();
+  assert.equal(await row("Worker").locator("td").nth(2).innerText(), "active");
+  summary.bulk_reactivated = true;
 
   summary.phase = "preview";
   const days = panel.getByLabel("Stop accounts unused for (days)");

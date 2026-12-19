@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F892",
+  "observed_at": "2026-12-19",
+  "base_candidate": "49ce15f",
+  "qualification_claim": false,
+  "scope": "GOAL §16 bulk actions and R009 account lifecycle: reactivate several stopped accounts at once in the browser.",
+  "first_failures": [
+    "Stopped accounts could be reactivated only one at a time, from each account's row, while revoking, expiry and permission changes already worked on a selection."
+  ],
+  "contract": "Accounts → select → Reactivate… (offered when a selected account is stopped) confirms first, then sends the ordinary reactivation for each stopped account in the selection, leaves the others as they are, and counts both in the notice; reactivating an account twice changes nothing, so a repeat is harmless.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; Brave (Chromium) driven by Playwright. No inference.",
+    "journey": "TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule now starts with three stopped accounts; after Worker is reactivated from its row, a selection of Idle (stopped) and Worker (no longer stopped) is reactivated together: the confirmation names one stopped account, the notice reads 'Reactivate: 1 of 1 stopped account done (1 not stopped, left as they are).', the rule's count drops to one, Idle shows active, and the database holds Idle's AccountReactivated event by the signed-in manager and only Worker's one earlier reactivation.",
+    "affected": "406 web unit tests, typecheck and bundle; browser asset and API unit tests.",
+    "red": "Inverting the stopped test, so the selection skips the stopped account, fails the walk at the bulk step. Restored and rebuilt.",
+    "log": {
+      "sha256": "f348f2cef9e77d3a9a7b945e4dc0ecf37cbf72c1e2698597066a9823f0db306d",
+      "bytes": 43429
+    }
+  },
+  "limits": "Browser only; the CLI and HTTPS reactivate one account per command, as before. Native Linux and Windows browser runs are owed."
+}

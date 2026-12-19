@@ -75,7 +75,7 @@ func TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule(t *test
 	}
 	token.Close()
 	ids := map[string]string{}
-	for _, label := range []string{"Worker", "Dormant"} {
+	for _, label := range []string{"Worker", "Dormant", "Idle"} {
 		ids[label] = secure.NewID()
 		if _, err = service.DB.ChangeAccount(ctx, scope, "inactivity-"+ids[label][:8], store.AccountCommand{Operation: "create", ID: ids[label], CredentialHash: secure.Digest([]byte(label + secure.NewID())),
 			Policy: &store.AccountPolicy{Label: label, Root: "/", Permissions: []string{"read", "list"}}}); err != nil {
@@ -114,7 +114,7 @@ func TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule(t *test
 		t.Fatal(err)
 	}
 	for _, sql := range []string{`SET LOCAL session_replication_role=replica`,
-		`UPDATE account_activity SET last_used_at=last_used_at-interval '40 days' WHERE actor_id IN ('` + ids["Worker"] + `','` + ids["Dormant"] + `')`,
+		`UPDATE account_activity SET last_used_at=last_used_at-interval '40 days' WHERE actor_id IN ('` + ids["Worker"] + `','` + ids["Dormant"] + `','` + ids["Idle"] + `')`,
 		`UPDATE account_inactivity_policies SET enabled_at=enabled_at-interval '40 days'`} {
 		if _, err = aging.Exec(ctx, sql); err != nil {
 			t.Fatal(err)
@@ -152,12 +152,13 @@ func TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule(t *test
 		Notices     bool   `json:"notices_changed"`
 		Own         bool   `json:"own_address_set"`
 		Group       bool   `json:"group_rule_saved"`
+		Bulk        bool   `json:"bulk_reactivated"`
 		Axe         int    `json:"accessibility"`
 		External    int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Shown || !observed.Reactivated || !observed.Previewed || !observed.Saved || !observed.Off ||
-		!observed.Addressed || !observed.Notices || !observed.Own || !observed.Group || observed.Axe != 3 || observed.External != 0 {
+		!observed.Addressed || !observed.Notices || !observed.Own || !observed.Group || !observed.Bulk || observed.Axe != 3 || observed.External != 0 {
 		t.Fatalf("native inactivity proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	// The browser gave Contractors its own 14-day rule, as the manager.
@@ -177,6 +178,16 @@ func TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule(t *test
 	var dormant *string
 	if err = admin.QueryRow(ctx, `SELECT reactivated_by::text FROM account_activity WHERE actor_id=$1`, ids["Dormant"]).Scan(&dormant); err != nil || dormant != nil {
 		t.Fatal("Dormant was reactivated", dormant, err)
+	}
+	// Idle was reactivated from the selection, by the same manager, with
+	// its own event; Worker, selected beside it but no longer stopped, has
+	// only its one earlier reactivation.
+	if err = admin.QueryRow(ctx, `SELECT a.reactivated_by::text,e.kind FROM account_activity a JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(a.tenant_id,a.partner_id,a.reactivated_event_id) WHERE a.actor_id=$1`, ids["Idle"]).Scan(&by, &kind); err != nil || by != managerID || kind != "AccountReactivated" {
+		t.Fatal("Idle's reactivation", by, kind, err)
+	}
+	var reactivations int
+	if err = admin.QueryRow(ctx, `SELECT count(*) FROM events WHERE kind='AccountReactivated' AND resource_id=$1`, ids["Worker"]).Scan(&reactivations); err != nil || reactivations != 1 {
+		t.Fatal("Worker was reactivated again from the selection", reactivations, err)
 	}
 	var revision int64
 	var days *int
@@ -232,6 +243,6 @@ func TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule(t *test
 	if strings.Join(history, "; ") != "14 by browser; off by browser; 7 by browser" {
 		t.Fatal("notice settings history", history)
 	}
-	t.Logf("sandboxed %s, Node %s: a 30-day rule stopping two unused accounts was shown in words, one was reactivated, a 7-day preview warned of one stop and 6 days was refused, 60 days was saved; Worker's notice address was set from its review, stop notices were turned on for 14 days, off, and on for 7 days through the relay the form kept; the rule was turned off and the manager set their own notice address from Sign-in security; %d axe checks",
+	t.Logf("sandboxed %s, Node %s: a 30-day rule stopping three unused accounts was shown in words, one was reactivated from its row and one from a selection that also held an account no longer stopped (left as it was), a 7-day preview warned of one stop and 6 days was refused, 60 days was saved; Worker's notice address was set from its review, stop notices were turned on for 14 days, off, and on for 7 days through the relay the form kept; the rule was turned off and the manager set their own notice address from Sign-in security; %d axe checks",
 		observed.Browser, observed.Node, observed.Axe)
 }
