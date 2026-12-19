@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F912",
+  "observed_at": "2026-12-20",
+  "base_candidate": "cdc0614",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J12: a records workflow whose output check names a revision of the partner's intake policy (the older model, used by the main processing journey) also moves with the estate alone.",
+  "first_failures": [
+    "F911 left a limit: estate-restore re-registered the source's current intake policy but never let it stand in for a processing step's output check, so such a workflow stayed unbound without a hand-made references entry."
+  ],
+  "contract": "estate-restore's rebinder now points a processing step's output check at the intake policy it restored in the same run from exactly that source revision, after output policies; another revision of the same intake policy is never substituted, an intake policy never stands in for a connection, and a references entry still covers everything else.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 177 and custody; stock tar. No inference.",
+    "journey": "TestEstateRestorePointsAProcessingWorkflowAtItsEstateIntakeRevision: the source checks a CSV upload under intake revision 1, registers revision 2 (the JSON-records shape) and an approved workflow checked against it, and releases its output. The estate carries revision 2 and the workflow. The destination checks its own CSV upload under its own revision 1; estate-restore with only expected_version 1 registers revision 2 in its place and drafts the workflow pointing at exactly that revision, and replays on a second run; approved, the workflow processes the checked upload, its output is checked against the restored revision, released, and byte-equal (40 bytes) to the source's.",
+    "unit": "TestEstateRebinderUsesOnlyExactRestoredRevisions adds the restored intake revision, another revision of it and an intake policy offered as a connection.",
+    "regression": "TestEstateRestorePointsAProcessingWorkflowAtItsEstateOutputPolicy, TestEstateRestoreRebindsEncryptionKeys, TestProcessingWorkflowCLIUsesApprovedTaskAndSeparateOutputRelease (its references entry still used) and the estate file tests pass.",
+    "red": "With the intake substitution switched off, the intake-revision journey fails with the workflow unbound while the output-policy journey still passes.",
+    "environment_note": "The local PGP fixture's one-day recipient keys had expired, failing TestEstateRestoreRebindsEncryptionKeys at key registration before any estate code; scripts/prepare-pgp-fixture.py regenerated it (CI regenerates it each run).",
+    "log": {
+      "sha256": "37bf092485cf16a5aadce550c4b02c9ac87b504e7d798728cc38fb17d9469978",
+      "bytes": 1755
+    }
+  },
+  "limits": "The estate carries only the source's current, active intake policy, so a workflow checked against an older, retired intake revision still needs a references entry (as the main processing journey shows)."
+}

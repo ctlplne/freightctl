@@ -57,10 +57,10 @@ func TestEstateRebinderUsesOnlyExactRestoredRevisions(t *testing.T) {
 	ref := func(c byte, v int) workflow.Reference {
 		return workflow.Reference{ID: strings.Repeat(string(c), 8) + "-1111-4111-8111-111111111111", Version: v, Hash: strings.Repeat(string(c), 64)}
 	}
-	connection, output, key, restoredKeySource := ref('a', 2), ref('b', 1), ref('c', 1), ref('e', 3)
-	restoredConnection, restoredOutput, boundKey, restoredKey := ref('1', 1), ref('2', 1), ref('3', 1), ref('4', 1)
+	connection, output, key, restoredKeySource, intake := ref('a', 2), ref('b', 1), ref('c', 1), ref('e', 3), ref('f', 2)
+	restoredConnection, restoredOutput, boundKey, restoredKey, restoredIntake := ref('1', 1), ref('2', 1), ref('3', 1), ref('4', 1), ref('5', 2)
 	bind := estateRebinder(map[workflow.Reference]workflow.Reference{connection: restoredConnection}, map[workflow.Reference]workflow.Reference{output: restoredOutput},
-		map[workflow.Reference]workflow.Reference{restoredKeySource: restoredKey}, map[string]workflow.Reference{key.ID: boundKey})
+		map[workflow.Reference]workflow.Reference{intake: restoredIntake}, map[workflow.Reference]workflow.Reference{restoredKeySource: restoredKey}, map[string]workflow.Reference{key.ID: boundKey})
 	for name, c := range map[string]struct {
 		kind   string
 		source workflow.Reference
@@ -76,6 +76,9 @@ func TestEstateRebinderUsesOnlyExactRestoredRevisions(t *testing.T) {
 		"another revision of connection": {"connection", ref('a', 1), workflow.Reference{}, false},
 		"output policy as a connection":  {"connection", output, workflow.Reference{}, false},
 		"connection as an output policy": {"processing_output_policy", connection, workflow.Reference{}, false},
+		"restored intake revision":       {"processing_output_policy", intake, restoredIntake, true},
+		"another intake revision":        {"processing_output_policy", ref('f', 1), workflow.Reference{}, false},
+		"intake policy as a connection":  {"connection", intake, workflow.Reference{}, false},
 		"unknown":                        {"connection", ref('d', 1), workflow.Reference{}, false},
 	} {
 		if got, ok := bind(c.kind, c.source); ok != c.ok || got != c.want {

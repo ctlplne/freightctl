@@ -312,14 +312,19 @@ func decodeEstateMember(manifest portability.EstateManifest, m portability.Estat
 // the destination: the connection, output policy or OpenPGP key this run
 // restored from exactly that source revision, else the bindings file's
 // reference for that source ID, else nothing (the workflow stays unbound).
-// Something restored from another revision of the same ID is never
-// substituted.
-func estateRebinder(connections, outputs, keys map[workflow.Reference]workflow.Reference, references map[string]workflow.Reference) func(string, workflow.Reference) (workflow.Reference, bool) {
+// A processing step whose output is checked against the partner's intake
+// policy revision (instead of a producer-bound output policy) is pointed
+// at the intake policy restored from exactly that revision. Something
+// restored from another revision of the same ID is never substituted.
+func estateRebinder(connections, outputs, intakes, keys map[workflow.Reference]workflow.Reference, references map[string]workflow.Reference) func(string, workflow.Reference) (workflow.Reference, bool) {
 	return func(kind string, source workflow.Reference) (workflow.Reference, bool) {
 		if to, ok := connections[source]; ok && kind == "connection" {
 			return to, true
 		}
 		if to, ok := outputs[source]; ok && kind == "processing_output_policy" {
+			return to, true
+		}
+		if to, ok := intakes[source]; ok && kind == "processing_output_policy" {
 			return to, true
 		}
 		if to, ok := keys[source]; ok && kind == "public_encryption_key" {
@@ -341,8 +346,9 @@ func estateRestoreKey(archive, name string) string {
 // bound account, connection-register for each bound connection,
 // intake-policy-register, processing-output-policy-register and
 // pgp-key-register for each bound policy or key, workflow-draft for each
-// workflow whose references all resolve (connections, output policies and
-// keys restored in the same run are used automatically), and
+// workflow whose references all resolve (connections, output policies,
+// intake policy revisions and keys restored in the same run are used
+// automatically), and
 // workflow-schedule-draft for each schedule whose workflow is approved in
 // the destination. Nothing is approved or activated: every workflow and
 // schedule lands as a draft for the destination's own review. A first
@@ -426,6 +432,7 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 	report := estateRestoreReport{Profile: estateRestoreProfile, Estate: bindings.Estate, Counts: map[string]int{}, Members: []estateRestoreOutcome{}}
 	connections := map[workflow.Reference]workflow.Reference{}
 	outputs := map[workflow.Reference]workflow.Reference{}
+	intakes := map[workflow.Reference]workflow.Reference{}
 	keys := map[workflow.Reference]workflow.Reference{}
 	workflows := map[workflow.Reference]workflow.Reference{}
 	policies := &checks.Service{Custody: c}
@@ -507,6 +514,7 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 			}
 			made(result.Replayed)
 			outcome.Destination = &workflow.Reference{ID: policy.ID, Version: policy.Version, Hash: policy.Hash}
+			intakes[member.intake.Source] = *outcome.Destination
 		case member.output != nil:
 			if !member.bound {
 				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.output.RequiredBindings, ", ")
@@ -547,7 +555,7 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 			outcome.Destination = &destination
 			keys[member.pgp.Source] = destination
 		case member.workflow != nil:
-			draft, missing, err := member.workflow.RebindDraft(estateRebinder(connections, outputs, keys, bindings.References))
+			draft, missing, err := member.workflow.RebindDraft(estateRebinder(connections, outputs, intakes, keys, bindings.References))
 			if err != nil {
 				refuse(err)
 				break

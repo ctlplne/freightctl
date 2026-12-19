@@ -670,7 +670,10 @@ registering it changes what the whole destination partner accepts; leave
 it out and the destination keeps its own. An output policy asks for the
 destination account that produces its records, and a workflow whose
 processing names that exact source policy is pointed at the restored one
-automatically, as for connections. An OpenPGP key asks for
+automatically, as for connections. A processing step whose output is
+checked against a revision of the partner's intake policy instead (the
+older way to name an output check) is pointed at the intake policy
+restored from exactly that revision. An OpenPGP key asks for
 `expected_version` too (0 makes a new key in the destination), and a
 workflow step that encrypts to that exact source key is pointed at the
 restored one.
@@ -750,6 +753,11 @@ for the new address. A second run replays all three. After
 `workflow-approve` the workflow turns a destination upload into held
 records, which are checked against the restored output policy, released
 separately and byte-equal to the source's.
+`TestEstateRestorePointsAProcessingWorkflowAtItsEstateIntakeRevision`
+does the same for a workflow checked against intake revision 2 of the
+source. The destination checks its CSV upload under its own revision 1
+first, then the restore registers the estate's revision 2 in its place
+(`expected_version` 1) and points the workflow at it.
 
 ## Preserve evidence of an artifact exchange
 

@@ -1137,7 +1137,8 @@
         "docs/qualification/evidence/F902-browser-run-cancel.json",
         "docs/qualification/evidence/F907-estate-file-history.json",
         "docs/qualification/evidence/F909-estate-owners-and-modes.json",
-        "docs/qualification/evidence/F911-estate-output-rebinding.json"
+        "docs/qualification/evidence/F911-estate-output-rebinding.json",
+        "docs/qualification/evidence/F912-estate-intake-rebinding.json"
       ],
       "remaining_details": [
         "F037 adds reviewed outbound SFTP schedules: frozen time-zone rules, weekday/holiday and missing/repeated-time policy, complete published-file selection, once-per-family revision claims, atomic admission/events/receipts, bounded missed-run/capacity handling and live sending cutoff. Browser/API/CLI share ordinary workflow/file/connection/key and independent exact-file dispatch guards. Thirteen new real PostgreSQL/race cases pass within 82 workflow cases;62 frontend contracts and six calendar cases pass. The selected native replay passes111 steps on 360 unchanged inputs, with 285 operation outputs, three unique browser summaries and 15 selected WCAG states. Original staged worker death retains the 30-second lease; takeover uses attempt/fence2. Actual uncertain publication reconciles under stock read-only SFTP after cutoff without another attempt/fence/write. Full J03 collection/late arrivals/batches/downstream business receipt, general triggers/connectors/migration, native platforms, scale and independent adoption remain required. No model/scanner started; full F026 aggregate remains owner-deferred.",
@@ -1253,7 +1254,8 @@
         "F902: a scheduled run can be cancelled from its browser view, offered only while the server would accept it; proven in the schedules browser journey with a lost answer replayed and no receiver contact.",
         "F907: estate-files-export --history carries every file's earlier revisions and provenance; the restore replays them in order and reruns replay.",
         "F909: estate file restore applies recorded modes and maps owners through the estate-restore report; administrators can give an entry to another account (setstat owner_id, migration 177).",
-        "F911: estate-restore's automatic output-policy rebinding is proven at runtime: a processing workflow restored from the estate alone runs, holds, checks against the estate-registered output policy and releases byte-equal output."
+        "F911: estate-restore's automatic output-policy rebinding is proven at runtime: a processing workflow restored from the estate alone runs, holds, checks against the estate-registered output policy and releases byte-equal output.",
+        "F912: estate-restore points a processing output check that names the source's current intake revision at the restored revision, proven by a destination run released byte-equal."
       ],
       "current_item": {
         "id": "F341",

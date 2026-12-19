@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F912](docs/qualification/evidence/F912-estate-intake-rebinding.json)
+points a restored workflow's output check at the restored intake revision.
+
 [F911](docs/qualification/evidence/F911-estate-output-rebinding.json)
 runs a processing workflow restored from the estate alone against its restored output policy.
 
