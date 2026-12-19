@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F879",
+  "observed_at": "2026-12-19",
+  "base_candidate": "024c014",
+  "qualification_claim": false,
+  "scope": "R003: every keyed command the HTTPS suite sends is replayed with the same Idempotency-Key and must answer its original result; template account replays answer what was made (D199).",
+  "first_failures": [
+    "Replay proof was per feature, in each feature's own tests; nothing replayed every command.",
+    "The first generic run found that a replay of an account made from a template dropped its home folder and group, and named the retry's template and revision instead of the original's, so the same key with another template was answered as if it matched (D199)."
+  ],
+  "contract": "replayCommand, called by both shared HTTPS request helpers, sends every successful POST, PUT, PATCH or DELETE that carried an Idempotency-Key once more, identically, and requires the same status and body. Documented differences only: a create's 201 becomes 200 on replay with \"replayed\": true or, for an exact receipt such as an integrity report, the very same bytes; one-time secrets kept as fingerprints (link_secret, passcode) are absent from a replay; WebDAV, which evaluates its conditions against current state first, answers 412 or 405, or 200 not asserting current state; sign-ins and MFA confirmations carrying a one-time code, and the deletion ledger's per-file key prefix, are not replayed. Migration 171 adds template_account_receipts (forced row-level security, private to the manager, bound by foreign key to the account receipt, kept as written): it records the template, revision, home folder, group and a hash of the request's meaning (template, revision, account ID and label). A replay answers the original; another meaning, or a key first used for an ordinary account command, is 409 idempotency_conflict. The credential stays outside the meaning on purpose: a re-run import makes each person a new credential under the same key and must learn which accounts an earlier run made, and both imports then check each new file by signing in with it.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; the full HTTPS integration suite. No inference.",
+    "journey": "Full API integration suite: 525 replays over 70 operations answered their original results; every answer also met its contract and gave times in UTC. TestAccountTemplatesCreateConsistentAccountsWithHomeFolders: the replay names the original home folder, template and revision; the same key with another label, and an ordinary account command's key, are conflicts.",
+    "affected": "Full store integration suite (194 s), full API integration suite (382 s), full CLI integration suite (280 s), the CLI and native-browser account import journeys (a re-run list makes nothing new), the row-level security recheck test (141 tables), contracts valid under the stock OpenAPI validator.",
+    "red": "Restoring the old template replay makes the store test fail on the missing home folder, and the generic check reports the replayed template account's home_folder present only once. Restored.",
+    "log": {
+      "sha256": "d7133842587e8e03cf86ccf53aad3f7ff065a8cf4ae3f34560344bb1bde7522f",
+      "bytes": 11756
+    }
+  },
+  "limits": "Covers commands sent through the suite's two shared helpers; commands that tests send another way are proven by their own tests. A template account made before migration 171 has no template receipt, so retrying its key answers 409 rather than replaying."
+}

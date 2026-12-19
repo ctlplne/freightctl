@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -329,14 +330,35 @@ func (s *Store) CreateAccountFromTemplate(ctx context.Context, scope Scope, key 
 	if err = t.requireAccountManager(); err != nil {
 		return nil, err
 	}
+	// The request's meaning: the same key with another template, revision,
+	// account or label is a different request. The credential is not part
+	// of it: re-running an import makes each person a new credential under
+	// the same key, and must learn which accounts an earlier run made; the
+	// account keeps its first credential, and the imports check by signing
+	// in with the new file (docs/account-templates.md).
+	meaning := secure.Digest([]byte("freightctl-template-account-v1\x00" + strings.ToLower(in.TemplateID) + "\x00" + strconv.FormatInt(in.TemplateRevision, 10) +
+		"\x00" + strings.ToLower(in.ID) + "\x00" + in.Label))
 	var receipt []byte
 	err = t.Tx.QueryRow(ctx, `SELECT result FROM account_commands WHERE actor_id=$1 AND request_key=$2`, t.Actor, key).Scan(&receipt)
 	if err == nil {
+		// A replay answers what the first request made, from its template
+		// receipt (migration 171). A key with no template receipt was used
+		// for another account command, so this request conflicts with it.
 		var prior TemplateAccountResult
-		if json.Unmarshal(receipt, &prior.AccountResult) != nil || prior.Account.ID != strings.ToLower(in.ID) {
+		var priorMeaning string
+		if json.Unmarshal(receipt, &prior.AccountResult) != nil {
 			return nil, ErrConflict
 		}
-		prior.Replayed, prior.TemplateID, prior.TemplateRevision = true, strings.ToLower(in.TemplateID), in.TemplateRevision
+		err = t.Tx.QueryRow(ctx, `SELECT request_hash,template_id::text,template_revision,coalesce(home_folder,''),coalesce(group_id::text,'')
+			FROM template_account_receipts WHERE actor_id=$1 AND request_key=$2`, t.Actor, key).
+			Scan(&priorMeaning, &prior.TemplateID, &prior.TemplateRevision, &prior.HomeFolder, &prior.Group)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && priorMeaning != meaning {
+			return nil, ErrConflict
+		}
+		if err != nil {
+			return nil, err
+		}
+		prior.Replayed = true
 		return &prior, t.Tx.Commit(ctx)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
@@ -397,6 +419,11 @@ func (s *Store) CreateAccountFromTemplate(ctx context.Context, scope Scope, key 
 			return nil, err
 		}
 		out.Group = tmpl.Group
+	}
+	if _, err = t.Tx.Exec(ctx, `INSERT INTO template_account_receipts(tenant_id,partner_id,actor_id,request_key,request_hash,template_id,template_revision,home_folder,group_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7,nullif($8,''),nullif($9,'')::uuid)`, t.Scope.Tenant, t.Scope.Partner, t.Actor, key, meaning, out.TemplateID, out.TemplateRevision,
+		out.HomeFolder, out.Group); err != nil {
+		return nil, constraintError(err)
 	}
 	if err = t.Reauthorize(ctx); err != nil {
 		return nil, err

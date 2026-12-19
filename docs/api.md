@@ -156,8 +156,40 @@ UTC, showed "02:34 UTC". Those reads now convert to UTC, and the browser
 converts any instant it shows instead of reading the digits off the
 string.
 
+### Every keyed command is replayed
+
+A command that changes something carries an `Idempotency-Key`. Sending it
+again with the same key must give back the first answer, never do the work
+twice. Think of a cloakroom ticket: handing the same ticket in again returns
+the same coat, never a second one. So after every successful POST, PUT,
+PATCH or DELETE with a key that the HTTPS suite sends through its two shared
+helpers, the helper sends the identical request once more
+(`replayCommand` in `internal/api/idempotency_replay_test.go`). The replay
+must answer the same status and the same body. The allowed differences
+are documented ones:
+
+- A create answers `201` the first time and `200` on a replay, since
+  nothing new was made. The replay says `"replayed": true`, or, for an exact
+  receipt such as an integrity report, repeats the very same bytes.
+- A secret kept only as its fingerprint (`link_secret`, `passcode`) is
+  shown in the first answer and never again.
+- WebDAV checks its conditional headers against the current state first,
+  so a retry after success answers `412` (or `405` for MKCOL), or `200`
+  with `namespace_state: "not-asserted-original-receipt"`. A lost WebDAV
+  answer is recovered through the read-only namespace receipt endpoint
+  ([protocols/webdav-read-profile.md](protocols/webdav-read-profile.md)).
+- Two kinds of request are not replayed. A sign-in or MFA confirmation
+  carrying a one-time code spends the code once ([mfa.md](mfa.md)). The
+  deletion ledger's key is a prefix for one key per file, and each run
+  reports what it found ([retention.md](retention.md)).
+
+Its first runs replayed about 500 commands over some 70 operations and
+found one fault. A replay of an account made from a template dropped its
+home folder and group, and named the retry's template rather than the
+original's. A template receipt written with the account now answers it
+(migration 171). The suite's report (`FREIGHTCTL_CONTRACT_CHECK_REPORT`) counts the replays
+and the operations they covered.
+
 ## Not yet done
 
-- Proof that each command's idempotency key replays its original result is
-  per feature (in each feature's tests), not one generic walk.
 - A side-by-side comparison with a licensed MOVEit Transfer REST API.

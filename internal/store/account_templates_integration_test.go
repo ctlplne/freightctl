@@ -102,8 +102,24 @@ func TestAccountTemplatesCreateConsistentAccountsWithHomeFolders(t *testing.T) {
 		t.Fatal("home folder", entry, err)
 	}
 	if again, err := f.db.CreateAccountFromTemplate(ctx, f.scope, "from-template-dana", TemplateAccountInput{TemplateID: templateID, TemplateRevision: 1, ID: dana.Account.ID,
-		Label: "Dana Supplier (EU)", CredentialHash: secure.Digest([]byte("credential-from-template-dana"))}, 1000); err != nil || !again.Replayed || again.Account.ID != dana.Account.ID {
+		Label: "Dana Supplier (EU)", CredentialHash: secure.Digest([]byte("credential-from-template-dana"))}, 1000); err != nil || !again.Replayed || again.Account.ID != dana.Account.ID ||
+		again.HomeFolder != "/partners/dana-supplier-eu" || again.TemplateID != templateID || again.TemplateRevision != 1 || again.Group != dana.Group {
 		t.Fatal("a retried account creation", again, err)
+	}
+	// The same key with another meaning is a different request, and a key
+	// first used for an ordinary account command is not a template's.
+	if _, err = f.db.CreateAccountFromTemplate(ctx, f.scope, "from-template-dana", TemplateAccountInput{TemplateID: templateID, TemplateRevision: 1, ID: dana.Account.ID,
+		Label: "Dana Supplier (US)", CredentialHash: secure.Digest([]byte("credential-from-template-dana"))}, 1000); !errors.Is(err, ErrConflict) {
+		t.Fatal("the same key with another label", err)
+	}
+	plain := secure.NewID()
+	if _, err = f.db.ChangeAccount(ctx, f.scope, "plain-account-key", AccountCommand{Operation: "create", ID: plain, CredentialHash: secure.Digest([]byte("plain-credential")),
+		Policy: &AccountPolicy{Label: "Plain", Root: "/partners", Permissions: []string{"list", "read"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.db.CreateAccountFromTemplate(ctx, f.scope, "plain-account-key", TemplateAccountInput{TemplateID: templateID, TemplateRevision: 1, ID: plain,
+		Label: "Plain", CredentialHash: secure.Digest([]byte("plain-credential"))}, 1000); !errors.Is(err, ErrConflict) {
+		t.Fatal("a template answer for an ordinary account command's key", err)
 	}
 	if _, err = make("from-template-dana-2", "Dana Supplier EU", 1); !errors.Is(err, ErrExists) {
 		t.Fatal("a second account took an existing home folder", err)

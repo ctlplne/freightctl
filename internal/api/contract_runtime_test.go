@@ -308,7 +308,13 @@ func TestMain(m *testing.M) {
 			operations[k[:strings.LastIndex(k, "|")]] = true
 			return true
 		})
-		data, _ := json.Marshal(map[string]int{"answers": int(runtimeContracts.answers.Load()), "operation_status_pairs": pairs, "operations": len(operations)})
+		replayed := 0
+		idempotentReplays.covered.Range(func(_, _ any) bool {
+			replayed++
+			return true
+		})
+		data, _ := json.Marshal(map[string]int{"answers": int(runtimeContracts.answers.Load()), "operation_status_pairs": pairs, "operations": len(operations),
+			"replays": int(idempotentReplays.checked.Load()), "replayed_operations": replayed})
 		_ = os.WriteFile(report, append(data, '\n'), 0o600)
 	}
 	os.Exit(code)

@@ -59,6 +59,7 @@ func exchangeAPIRequest(t *testing.T, server *httptest.Server, method, path stri
 		t.Fatalf("%s expected status %d, got %d; bounded body read succeeded: %t", method, expected, response.StatusCode, err == nil)
 	}
 	checkResponseContract(t, method, path, response, data)
+	replayCommand(t, server, method, path, cookie, headers, body, response, data)
 	return response, data
 }
 

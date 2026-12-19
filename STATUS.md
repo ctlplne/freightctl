@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F879](docs/qualification/evidence/F879-idempotency-replays.json)
+replays every keyed command in the HTTPS suite against its first answer (D199).
+
 [F878](docs/qualification/evidence/F878-migration-comparisons.json)
 files every migration comparison for the browser and binds cut-over to one; answers give times in UTC (D198).
 

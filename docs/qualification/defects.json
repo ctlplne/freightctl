@@ -3218,6 +3218,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F878-migration-comparisons.json"
       ]
+    },
+    {
+      "id": "D199",
+      "severity": "Correctness: a retried template account answered the retry's request rather than what was made",
+      "state": "fixed locally",
+      "observed_on": "2026-12-19",
+      "candidate": "024c014",
+      "journey": "replayCommand over the HTTPS integration suite (R003)",
+      "title": "template account replays dropped the home folder and group and echoed the retry's template",
+      "first_failure": "Replaying POST …/account-templates/{template}/accounts with the same Idempotency-Key answered without home_folder. The replay branch rebuilt its answer from the account receipt and copied the template ID and revision from the retry, so a retry naming another template was answered as if it had been made from it.",
+      "cause": "The account receipt is bound field for field to its AccountChanged event and cannot hold the template origin, and nothing else recorded it.",
+      "resolution": "Migration 171 records a template receipt with the account in the same transaction: template, revision, home folder, group and the hash of the request's template, revision, account ID and label. A replay answers from it; another meaning, or an ordinary account command's key, is 409 idempotency_conflict. A retry with another credential still answers the original account, which keeps its first credential, as the imports rely on.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F879-idempotency-replays.json"
+      ]
     }
   ]
 }

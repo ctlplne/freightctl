@@ -44,7 +44,17 @@ template since, the account is refused (`revision_conflict`) instead of
 quietly getting the new shape. The new account's credential is made where
 you are (the browser or `freightctl token`) and only its SHA-256 reaches the
 server. The same `Idempotency-Key` returns the original account, even if
-the lifetime would now count from a later moment.
+the lifetime would now count from a later moment, with the template
+revision it was made from, its home folder and group, and `replayed: true`.
+Those come from a template receipt written in the same transaction
+(migration 171), so a retry answers what was made rather than what the
+retry asked for. The same key with another template, revision, account ID
+or label is a different request and answers `409` `idempotency_conflict`,
+as does a key first used for an ordinary account command. A retry with
+another credential answers the original account, which keeps its first
+credential: that is how a second run of an import learns which people an
+earlier run made, and the imports then check each new file by signing in
+with it.
 
 ## Where to do it
 

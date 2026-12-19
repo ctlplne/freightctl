@@ -190,6 +190,7 @@ func browserRequest(t *testing.T, server *httptest.Server, method, path string, 
 		t.Fatalf("%s request: expected %d got %d, read error %v", method, expected, response.StatusCode, err)
 	}
 	checkResponseContract(t, method, path, response, b)
+	replayCommand(t, server, method, path, cookie, headers, []byte(body), response, b)
 	return response, b
 }
 
