@@ -3188,6 +3188,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F875-runtime-contract-check.json"
       ]
+    },
+    {
+      "id": "D197",
+      "severity": "Security (defense in depth): a disabled tenant policy on seven tables would not have been noticed",
+      "state": "fixed locally",
+      "observed_on": "2026-12-19",
+      "candidate": "ed7d36a",
+      "journey": "TestEveryTenantTableIsRecheckedForRowSecurity (tenant isolation)",
+      "title": "seven tables with tenant rows were missing from the per-transaction row-level security recheck",
+      "first_failure": "A catalog comparison found migration_waves, notification_outbox, notification_subscriptions, oftp2_prepared_files, oftp_outbound_responses, secure_mail_attempts and sftp_login_aliases outside domainTables. Their migrations force row-level security, so isolation held, but the runtime recheck did not cover them.",
+      "cause": "domainTables is a hand-kept list, and nothing compared it with the tables migrations create.",
+      "resolution": "The seven tables were added, and the new test ties the list to the catalog so a new tenant table cannot be left off.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F877-row-security-recheck.json"
+      ]
     }
   ]
 }

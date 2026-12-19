@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F877",
+  "observed_at": "2026-12-19",
+  "base_candidate": "ed7d36a",
+  "qualification_claim": false,
+  "scope": "Tenant isolation defense in depth: every transaction rechecks forced row-level security on every table that holds tenant rows.",
+  "first_failures": [
+    "Seven tables with tenant rows (migration_waves, notification_outbox, notification_subscriptions, oftp2_prepared_files, oftp_outbound_responses, secure_mail_attempts, sftp_login_aliases) forced row-level security from their migrations, but were missing from the list each transaction locks and rechecks. A policy disabled on one of them after start-up would have gone unnoticed (D197)."
+  ],
+  "contract": "Before any read or write, each transaction takes ACCESS SHARE locks on every table in domainTables and confirms that each still has row-level security enabled and forced and is not owned by the runtime role; otherwise the transaction is refused. TestEveryTenantTableIsRecheckedForRowSecurity migrates an empty database and requires every public table with a tenant_id column to be on that list, and every listed table to force row-level security.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL. No inference.",
+    "journey": "TestEveryTenantTableIsRecheckedForRowSecurity: all 138 tables with tenant rows are on the recheck list and force row-level security. freightctl_runtime, the only login role, can SELECT (and so ACCESS SHARE lock) all seven added tables.",
+    "affected": "Full store integration suite passed (191 s). Full API integration suite (301 s) with the fix compiled in: every test passed except TestRouteIndexMatchesServedRoutes, which compares the served routes with the contract files on disk; those files gained the next slice's comparison routes during the run, and this binary does not serve them. This commit changes no route or contract, and the route index passes on its own contracts.",
+    "red": "Before the fix the test failed naming exactly the seven tables.",
+    "log": {
+      "sha256": "8c379c3cb8330edf67cbad454084c8e51192e213916a9cfd304d2c8615446a0f",
+      "bytes": 1435
+    }
+  },
+  "limits": "Proves the recheck list matches the catalog in a freshly migrated database; it does not replace the per-table isolation tests."
+}
