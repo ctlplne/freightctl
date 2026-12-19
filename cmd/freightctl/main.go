@@ -334,6 +334,8 @@ func run(args []string) error {
 	sshHost := f.String("ssh-host-key-file", ".private/ssh-host.key", "protected Ed25519 SSH host identity reference")
 	var sshTransition repeatedFlag
 	f.Var(&sshTransition, "ssh-transition-host-key-file", "an earlier server's ECDSA P-256 or RSA host key to keep serving while partners move (repeatable, one per type)")
+	var sshAnnounce repeatedFlag
+	f.Var(&sshAnnounce, "ssh-announce-host-key-file", "a host key to announce to OpenSSH clients before serving it, so UpdateHostKeys learns it ahead of a rotation (repeatable, at most three)")
 	sshPublic := f.String("ssh-public-file", "", "public SSH key reference; host-keygen defaults to host reference plus .pub")
 	sshKeyID := f.String("ssh-key-id", "", "registered key UUID to revoke")
 	sshConnections := f.Int("ssh-max-connections", 16, "maximum concurrent SSH connections")
@@ -927,12 +929,17 @@ func run(args []string) error {
 		stop, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 		fmt.Println("freightctl SFTP custody listening on", *listen, "(integrity-only; not production qualified)")
-		sshOptions := secure.SSHOptions{HostKeyFile: *sshHost, TransitionHostKeyFiles: sshTransition, MaxConnections: *sshConnections, SessionLimit: *sshSession, IdleLimit: *sshIdle}
+		sshOptions := secure.SSHOptions{HostKeyFile: *sshHost, TransitionHostKeyFiles: sshTransition, AnnouncedHostKeyFiles: sshAnnounce, MaxConnections: *sshConnections, SessionLimit: *sshSession, IdleLimit: *sshIdle}
 		// Name the host keys served, so an operator can compare them with
 		// the keys partners pinned for the old server.
 		if fingerprints, err := secure.HostKeyFingerprints(sshOptions); err == nil {
 			for _, fingerprint := range fingerprints {
 				fmt.Println("freightctl SFTP host key", fingerprint)
+			}
+		}
+		if fingerprints, err := secure.AnnouncedHostKeyFingerprints(sshOptions); err == nil {
+			for _, fingerprint := range fingerprints {
+				fmt.Println("freightctl SFTP announced host key", fingerprint)
 			}
 		}
 		if *legacySCP {

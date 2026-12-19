@@ -424,8 +424,9 @@ The host key stays Ed25519. A transition key may be ECDSA P-256 or RSA of
 per type, and each client picks a type it already knows for the address, so
 every pinned key keeps matching. Weaker keys (RSA under 3072 bits) and a
 second key of a type are refused at start. Once the address points at
-freightctl, partners connect with the pins they already have. Replacing the
-old keys later is an ordinary host key change, agreed with each partner.
+freightctl, partners connect with the pins they already have. To replace the
+old keys later without a host key warning, announce the next key first
+([Rotate the host key without a warning](protocols/sftp.md#rotate-the-host-key-without-a-warning)).
 
 `TestMigrationCopiesAndComparesAStockSFTPGoEstate` serves SFTPGo's own three
 host keys from freightctl and connects with stock `sftp` pinned to SFTPGo's

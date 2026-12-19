@@ -34,7 +34,14 @@ type SSHOptions struct {
 	// beside the Ed25519 host key while partners move: an ECDSA P-256 key
 	// and an RSA key of 3072 to 8192 bits, at most one of each, so a client
 	// that pinned either still finds it (docs/sftpgo-migration.md).
-	TransitionHostKeyFiles  []string
+	TransitionHostKeyFiles []string
+	// AnnouncedHostKeyFiles are host keys the server will serve later, such
+	// as the next Ed25519 key. After sign-in it tells OpenSSH clients every
+	// key it holds, these included (hostkeys-00@openssh.com), and proves it
+	// holds each one when asked (hostkeys-prove-00@openssh.com), so a client
+	// with UpdateHostKeys learns the next key before the switch. At most
+	// three; nothing is announced when there are none.
+	AnnouncedHostKeyFiles   []string
 	MaxConnections          int
 	SessionLimit, IdleLimit time.Duration
 	// Nil preserves the subsystem-only default. A configured selector parses
@@ -127,15 +134,156 @@ func transitionHostKeys(files []string) ([]ssh.Signer, error) {
 			return nil, errors.New("only one SSH transition host key of each type")
 		}
 		seen[kind] = true
+		if signer, err = sha2HostKey(signer); err != nil {
+			return nil, err
+		}
 		signers = append(signers, signer)
 	}
 	return signers, nil
 }
 
+// sha2HostKey keeps an RSA host key to SHA-2 signatures (rsa-sha2-512 and
+// rsa-sha2-256). Left alone, the server would also offer ssh-rsa, whose
+// SHA-1 signatures account keys are already refused. Other keys pass
+// through unchanged.
+func sha2HostKey(signer ssh.Signer) (ssh.Signer, error) {
+	if signer.PublicKey().Type() != ssh.KeyAlgoRSA {
+		return signer, nil
+	}
+	algorithmSigner, ok := signer.(ssh.AlgorithmSigner)
+	if !ok {
+		return nil, errors.New("an RSA host key must sign with SHA-2")
+	}
+	return ssh.NewSignerWithAlgorithms(algorithmSigner, []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256})
+}
+
+// announcedHostKeys reads the keys to announce before they are served. Each
+// meets the account key policy (Ed25519, ECDSA P-256 or RSA of 3072 to 8192
+// bits) and none repeats a served key or another announced one. Three at
+// most keep the announcement and its proofs small.
+func announcedHostKeys(files []string, served []ssh.Signer) ([]ssh.Signer, error) {
+	if len(files) > 3 {
+		return nil, errors.New("at most three announced SSH host keys")
+	}
+	seen := map[string]bool{}
+	for _, key := range served {
+		seen[string(key.PublicKey().Marshal())] = true
+	}
+	signers := make([]ssh.Signer, 0, len(files))
+	for _, file := range files {
+		secret, err := ReadSecret(file, 16384)
+		if err != nil {
+			return nil, err
+		}
+		signer, err := ssh.ParsePrivateKey(secret.Bytes)
+		secret.Close()
+		if err != nil {
+			return nil, errors.New("cannot parse an announced SSH host key")
+		}
+		if publicPolicy(signer.PublicKey()) != nil {
+			return nil, errors.New("an announced SSH host key must be Ed25519, ECDSA P-256 or RSA of 3072 to 8192 bits")
+		}
+		wire := string(signer.PublicKey().Marshal())
+		if seen[wire] {
+			return nil, errors.New("an announced SSH host key repeats a served or announced key")
+		}
+		seen[wire] = true
+		if signer, err = sha2HostKey(signer); err != nil {
+			return nil, err
+		}
+		signers = append(signers, signer)
+	}
+	return signers, nil
+}
+
+// answerHostKeyProofs answers a signed-in client's connection requests.
+// While keys are announced, an OpenSSH client asks the server to prove it
+// holds the keys it has not seen (hostkeys-prove-00@openssh.com): the
+// server signs this connection's session identifier with each, which a
+// replayed answer or another server could not do. Two proofs per
+// connection keep RSA signing bounded; anything else is refused, as before.
+func answerHostKeyProofs(requests <-chan *ssh.Request, conn ssh.Conn, keys []ssh.Signer, announcing bool) {
+	proofs := 0
+	for request := range requests {
+		if announcing && request.Type == "hostkeys-prove-00@openssh.com" && request.WantReply && proofs < 2 {
+			proofs++
+			signatures, ok := proveHostKeys(conn, keys, request.Payload)
+			_ = request.Reply(ok, signatures)
+			continue
+		}
+		if request.WantReply {
+			_ = request.Reply(false, nil)
+		}
+	}
+}
+
+// proveHostKeys signs, for each host key the request names, the string
+// "hostkeys-prove-00@openssh.com", the session identifier and the key, as
+// OpenSSH's PROTOCOL file defines. An RSA key signs with the RSA algorithm
+// the key exchange used, or rsa-sha2-512 when the exchange used another
+// type, which is what OpenSSH checks. A key the server does not hold, or a
+// malformed request, refuses the whole proof.
+func proveHostKeys(conn ssh.Conn, keys []ssh.Signer, payload []byte) ([]byte, bool) {
+	if len(payload) == 0 || len(payload) > 65536 {
+		return nil, false
+	}
+	negotiated := ""
+	if metadata, ok := conn.(ssh.AlgorithmsConnMetadata); ok {
+		negotiated = metadata.Algorithms().HostKey
+	}
+	var reply []byte
+	for count := 0; len(payload) > 0; count++ {
+		var named struct {
+			Key  []byte
+			Rest []byte `ssh:"rest"`
+		}
+		if count >= len(keys) || ssh.Unmarshal(payload, &named) != nil {
+			return nil, false
+		}
+		payload = named.Rest
+		var signer ssh.Signer
+		for _, key := range keys {
+			if bytes.Equal(key.PublicKey().Marshal(), named.Key) {
+				signer = key
+				break
+			}
+		}
+		algorithmSigner, ok := signer.(ssh.AlgorithmSigner)
+		if !ok {
+			return nil, false
+		}
+		algorithm := signer.PublicKey().Type()
+		if algorithm == ssh.KeyAlgoRSA {
+			algorithm = ssh.KeyAlgoRSASHA512
+			if negotiated == ssh.KeyAlgoRSASHA256 || negotiated == ssh.KeyAlgoRSASHA512 {
+				algorithm = negotiated
+			}
+		}
+		signature, err := algorithmSigner.SignWithAlgorithm(rand.Reader, ssh.Marshal(struct {
+			Purpose      string
+			Session, Key []byte
+		}{"hostkeys-prove-00@openssh.com", conn.SessionID(), named.Key}), algorithm)
+		if err != nil {
+			return nil, false
+		}
+		reply = append(reply, ssh.Marshal(struct{ Signature []byte }{ssh.Marshal(signature)})...)
+	}
+	return reply, true
+}
+
 // HostKeyFingerprints names the SHA-256 fingerprints of the host key and any
 // transition keys, so an operator can compare them with the old server's.
 func HostKeyFingerprints(options SSHOptions) ([]string, error) {
-	files := append([]string{options.HostKeyFile}, options.TransitionHostKeyFiles...)
+	return keyFingerprints(append([]string{options.HostKeyFile}, options.TransitionHostKeyFiles...))
+}
+
+// AnnouncedHostKeyFingerprints names the announced keys' SHA-256
+// fingerprints, so an operator can check what clients are about to learn.
+func AnnouncedHostKeyFingerprints(options SSHOptions) ([]string, error) {
+	return keyFingerprints(options.AnnouncedHostKeyFiles)
+}
+
+func keyFingerprints(files []string) ([]string, error) {
 	out := make([]string, 0, len(files))
 	for _, file := range files {
 		secret, err := ReadSecret(file, 16384)
@@ -257,6 +405,21 @@ func ServeSFTP(ctx context.Context, listener net.Listener, options SSHOptions, a
 	if err != nil {
 		return err
 	}
+	served := append([]ssh.Signer{signer}, transition...)
+	announced, err := announcedHostKeys(options.AnnouncedHostKeyFiles, served)
+	if err != nil {
+		return err
+	}
+	// hostKeys are all the keys a client may be told about. The
+	// announcement naming them goes out only while some key is announced
+	// ahead of being served: served keys first, then the announced ones.
+	hostKeys, announcement := served, []byte(nil)
+	if len(announced) > 0 {
+		hostKeys = append(append([]ssh.Signer{}, served...), announced...)
+		for _, key := range hostKeys {
+			announcement = append(announcement, ssh.Marshal(struct{ Key []byte }{key.PublicKey().Marshal()})...)
+		}
+	}
 	if options.MaxConnections < 1 || options.MaxConnections > 1024 {
 		return errors.New("invalid SSH connection budget")
 	}
@@ -347,7 +510,13 @@ func ServeSFTP(ctx context.Context, listener net.Listener, options SSHOptions, a
 			}
 			wrapped.active.Store(true)
 			wrapped.touch()
-			go ssh.DiscardRequests(requests)
+			if announcement != nil {
+				// Every host key, the coming ones included, so an OpenSSH
+				// client with UpdateHostKeys learns them now and the later
+				// switch needs no new pin.
+				_, _, _ = secure.SendRequest("hostkeys-00@openssh.com", false, announcement)
+			}
+			go answerHostKeyProofs(requests, secure.Conn, hostKeys, announcement != nil)
 			used := false
 			for incoming := range channels {
 				if used || incoming.ChannelType() != "session" {

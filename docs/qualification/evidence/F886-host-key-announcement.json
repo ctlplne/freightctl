@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F886",
+  "observed_at": "2026-12-19",
+  "base_candidate": "728c35f",
+  "qualification_claim": false,
+  "scope": "R007 migration cut-over and SFTP host key lifecycle: announce the next host keys so OpenSSH clients learn them before a rotation (hostkeys-00@openssh.com), and keep RSA host keys to SHA-2.",
+  "first_failures": [
+    "serve-sftp discarded every connection-level request, so a host key could only change as a 'host key changed' stop for every partner (F883 owed announcing a future key).",
+    "D201: the RSA transition host key also signed ssh-rsa (SHA-1) key exchanges; an x/crypto client asking only for ssh-rsa connected."
+  ],
+  "contract": "serve-sftp --ssh-announce-host-key-file (repeatable, at most three; Ed25519, ECDSA P-256 or RSA 3072 to 8192 bits; none repeating a served key) announces, after sign-in, every host key it holds with the announced ones last (hostkeys-00@openssh.com), and answers at most two hostkeys-prove-00@openssh.com requests per connection by signing 'hostkeys-prove-00@openssh.com', the session identifier and each named key, RSA with the exchange's RSA algorithm or rsa-sha2-512; an unknown key or malformed request is refused whole. Nothing is announced without announced keys. RSA host keys sign only rsa-sha2-512 or rsa-sha2-256. serve-sftp prints each announced key's SHA-256 fingerprint.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; stock OpenSSH 10.5p1 sftp and ssh-keygen; pinned stock SFTPGo image for the transition-key journey. No inference.",
+    "journey": "TestStockOpenSSHLearnsAnnouncedHostKeysBeforeTheRotation: freightctl serves its Ed25519 key and announces a next Ed25519 and RSA 3072 key made by stock ssh-keygen, printing their fingerprints as ssh-keygen shows them; stock sftp with UpdateHostKeys=yes learns both into its known_hosts (a client without it learns nothing); serve-sftp restarts on the same address with the next key; the learning client connects with strict host key checking by Ed25519 and by rsa-sha2-512, and the other is stopped with 'Host key verification failed'. TestSSHAnnouncesComingHostKeysAndProvesThem checks the exact announcement, Ed25519, ECDSA and RSA proofs verified over the session identifier (rsa-sha2-512 after an Ed25519 exchange, rsa-sha2-256 after an rsa-sha2-256 one), refusal of an unknown key, a malformed request and a third proof, no announcement or proof without announced keys, start refusals for weak, repeated and surplus keys, and no ssh-rsa exchange.",
+    "affected": "internal/crypto unit tests; the gateway HTTPS test that carries stock clients through this SSH server (the legacy SCP test runs only in its authorized CI environment); the stock SFTPGo migration journey with SFTPGo's own three host keys (27 s); the full CLI integration suite (337 s).",
+    "red": "Not sending the announcement leaves stock sftp's known_hosts without the next key and the unit test without an announcement; signing another purpose string makes OpenSSH refuse the proof (nothing learned) and the unit test's verification fail; leaving RSA host keys unrestricted lets an ssh-rsa (SHA-1) exchange through. Restored.",
+    "log": {
+      "sha256": "7dc8f210080d61524fe075d57a1bf68212f32fefee1d069b3d3ea856dcfee686",
+      "bytes": 3078
+    }
+  },
+  "limits": "Loopback development listener only; a non-loopback listener profile is still owed. A client learns the next key only if it connects during the announcement with UpdateHostKeys on; others need the new fingerprint through a trusted route. No certificate host keys; at most three announced keys."
+}

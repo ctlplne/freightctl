@@ -3248,6 +3248,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F880-refusal-codes.json"
       ]
+    },
+    {
+      "id": "D201",
+      "severity": "Security: an RSA host key offered SHA-1 signatures",
+      "state": "fixed locally",
+      "observed_on": "2026-12-19",
+      "candidate": "728c35f",
+      "journey": "TestSSHAnnouncesComingHostKeysAndProvesThem (R007, GOAL §11 and §12)",
+      "title": "The RSA transition host key signed ssh-rsa (SHA-1) key exchanges",
+      "first_failure": "While adding host key announcement, a client asking only for ssh-rsa completed a key exchange signed by the RSA transition host key with SHA-1.",
+      "cause": "x/crypto offers ssh-rsa, rsa-sha2-256 and rsa-sha2-512 for any RSA host key that can choose its algorithm; the transition key (F883) was added unrestricted, while account keys already excluded SHA-1.",
+      "resolution": "RSA host keys, transition and announced, are restricted to rsa-sha2-512 and rsa-sha2-256; a client that offers only ssh-rsa is refused at key exchange.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F886-host-key-announcement.json"
+      ]
     }
   ]
 }

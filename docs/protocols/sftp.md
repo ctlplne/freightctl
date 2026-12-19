@@ -19,7 +19,60 @@ The account must already exist through enrollment described in development.md. U
 
 The SSH username is the `ssh_username` value from identity, formatted as tenant UUID, partner UUID and actor UUID separated by dots. These selectors do not grant access. The database verifies the exact active registered public wire key; SSH verifies the signature proving its private-key possession before starting the subsystem. Each operation uses the same grants, mounted root, mode checks and authority revision as CLI/HTTPS. Changing the account policy invalidates the session's frozen authority revision. Revoked keys stop new operations and active readers/writers; data already retrieved cannot be recalled.
 
-The initial host key is Ed25519. User keys allow Ed25519, P-256 and RSA 3072–8192; certificate identities and password authentication are unsupported. Key exchange, ciphers, MACs and public-key signatures use pinned x/crypto/ssh's SupportedAlgorithms, excluding its insecure algorithm list. Client trust is explicit known_hosts validation. Parsed signer objects have Go/library memory-custody limits; no FIPS, HSM or complete-zeroization claim is made.
+The initial host key is Ed25519. User keys allow Ed25519, P-256 and RSA 3072–8192; certificate identities and password authentication are unsupported. Key exchange, ciphers, MACs and public-key signatures use pinned x/crypto/ssh's SupportedAlgorithms, excluding its insecure algorithm list. RSA host keys (transition and announced keys) sign with SHA-2 only, `rsa-sha2-512` or `rsa-sha2-256`, never `ssh-rsa`'s SHA-1. Client trust is explicit known_hosts validation. Parsed signer objects have Go/library memory-custody limits; no FIPS, HSM or complete-zeroization claim is made.
+
+### Rotate the host key without a warning
+
+A partner's SFTP client remembers the server's host key, like recognising a
+face. A key changed overnight looks like an impostor, so every client stops
+until someone accepts the new key by hand. OpenSSH can instead learn the
+next key ahead of time from the server it already trusts.
+
+First make the next key and announce it while today's key keeps serving:
+
+```sh
+umask 077
+ssh-keygen -t ed25519 -N "" -f .private/ssh-host-next.key
+freightctl serve-sftp … --ssh-host-key-file .private/ssh-host.key \
+  --ssh-announce-host-key-file .private/ssh-host-next.key
+```
+
+serve-sftp prints `freightctl SFTP announced host key ssh-ed25519 SHA256:…`
+for each announced key. After sign-in it tells the client every host key it
+holds, the announced ones last (OpenSSH's `hostkeys-00@openssh.com`). A
+client with `UpdateHostKeys` asks the server to prove it holds each key it
+does not know yet (`hostkeys-prove-00@openssh.com`); freightctl signs this
+connection's session identifier with each, which a recording or another
+server cannot do, and the client adds the keys to its known_hosts. OpenSSH
+8.5 and later turn `UpdateHostKeys` on by default when the client uses its
+standard known_hosts file; otherwise pass `-o UpdateHostKeys=yes`. A client
+learns only keys proven over a connection it already verified with the key
+it trusts; it never takes a key it was shown unexpectedly.
+
+When partners have connected during the announcement, serve the next key and
+retire the old one (an announced RSA key can be served beside it as a
+transition key):
+
+```sh
+freightctl serve-sftp … --ssh-host-key-file .private/ssh-host-next.key
+```
+
+Clients that learned the key connect with strict host key checking as
+before. A client that did not connect during the announcement, or had
+`UpdateHostKeys` off, sees a changed key and needs the new fingerprint
+through a trusted route, as with any change.
+
+Up to three keys may be announced: Ed25519, ECDSA P-256 or RSA of 3072 to
+8192 bits, none repeating a served key. An RSA proof uses the RSA algorithm
+the key exchange used, or `rsa-sha2-512`. A connection gets at most two
+proofs, which keeps RSA signing bounded. With no key announced nothing is
+announced, as before.
+
+`TestStockOpenSSHLearnsAnnouncedHostKeysBeforeTheRotation` runs stock
+OpenSSH `sftp` through a rotation: it learns an announced Ed25519 and RSA
+key, then connects after the switch by either, while a client that did not
+ask to learn is stopped. `TestSSHAnnouncesComingHostKeysAndProvesThem`
+checks the announcement, each proof and the refusals at the protocol level.
 
 ## Operations and boundaries
 
