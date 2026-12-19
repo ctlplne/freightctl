@@ -113,7 +113,7 @@ names are exactly the Go fields.
 
 ## Not yet done
 
-- Request and response schemas for the 120 routes whose contract is `null`.
+- Request and response schemas for the 107 routes whose contract is `null`.
 - Proof that each command's idempotency key replays its original result is
   per feature (in each feature's tests), not one generic walk.
 - A side-by-side comparison with a licensed MOVEit Transfer REST API.

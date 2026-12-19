@@ -1,0 +1,3868 @@
+{
+  "components": {
+    "parameters": {
+      "after": {
+        "description": "The last ID of the previous page (its next)",
+        "in": "query",
+        "name": "after",
+        "required": false,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "key": {
+        "description": "Stable command key. The same key and body returns the original result.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "limit": {
+        "description": "How many (1 to 100)",
+        "in": "query",
+        "name": "limit",
+        "required": false,
+        "schema": {
+          "default": 50,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "plan": {
+        "description": "Onboarding plan UUID",
+        "in": "path",
+        "name": "plan",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "probe": {
+        "description": "Probe UUID",
+        "in": "path",
+        "name": "probe",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "test": {
+        "description": "Test exchange UUID",
+        "in": "path",
+        "name": "test",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "version": {
+        "description": "A plan revision (default: the newest)",
+        "in": "query",
+        "name": "version",
+        "required": false,
+        "schema": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal, as {\"error\": code}. 400 invalid_onboarding_command, invalid_onboarding_probe, invalid_onboarding_test or invalid_onboarding_exchange_review (a malformed plan, probe, test, review request, ID, version or page); 401 unauthorized; 403 permission_denied; 404 not_found; 409 revision_conflict, operation_state_conflict or idempotency_conflict (the same key with a different body); 413 evidence_bound_exceeded."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "OnboardingCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "definition": {
+            "additionalProperties": false,
+            "properties": {
+              "contacts": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "phone": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "role",
+                    "email",
+                    "phone"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "requirements": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "contact_id": {
+                      "type": "string"
+                    },
+                    "direction": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "notes": {
+                      "type": "string"
+                    },
+                    "protocol": {
+                      "type": "string"
+                    },
+                    "receipt_contract": {
+                      "type": "string"
+                    },
+                    "required_receipt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "contact_id",
+                    "direction",
+                    "protocol",
+                    "required_receipt",
+                    "receipt_contract",
+                    "notes"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "schema_version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "schema_version",
+              "name",
+              "contacts",
+              "requirements"
+            ],
+            "type": "object"
+          },
+          "expected_authority_revision": {
+            "type": "integer"
+          },
+          "expected_version": {
+            "type": "integer"
+          },
+          "plan_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id",
+          "expected_version",
+          "expected_authority_revision",
+          "definition"
+        ],
+        "type": "object"
+      },
+      "OnboardingExchangeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_authority_revision": {
+            "type": "integer"
+          },
+          "plan": {
+            "additionalProperties": false,
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "hash"
+            ],
+            "type": "object"
+          },
+          "probe_id": {
+            "type": "string"
+          },
+          "requirement_id": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "step_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan",
+          "requirement_id",
+          "probe_id",
+          "run_id",
+          "step_id",
+          "expected_authority_revision"
+        ],
+        "type": "object"
+      },
+      "OnboardingExchangeReview": {
+        "additionalProperties": false,
+        "properties": {
+          "business_acceptance": {
+            "type": "string"
+          },
+          "external_contact": {
+            "type": "boolean"
+          },
+          "observed_at": {
+            "type": "string"
+          },
+          "production_active": {
+            "type": "boolean"
+          },
+          "ready_for_approval_review": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "snapshot": {
+            "additionalProperties": false,
+            "properties": {
+              "connection": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "delivery": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "revision": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "revision",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "file": {
+                "additionalProperties": false,
+                "properties": {
+                  "accepted_event_id": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "policy": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string"
+                  },
+                  "size_bytes": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "size_bytes",
+                  "sha256",
+                  "policy",
+                  "accepted_event_id"
+                ],
+                "type": "object"
+              },
+              "file_fsync_acknowledged": {
+                "type": "boolean"
+              },
+              "observed_receipt": {
+                "type": "string"
+              },
+              "probe": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "revision": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "revision",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "probe_completed_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "receipt_hash": {
+                "type": "string"
+              },
+              "reconciled": {
+                "type": "boolean"
+              },
+              "required_receipt": {
+                "type": "string"
+              },
+              "run_revision": {
+                "type": "integer"
+              },
+              "schema_version": {
+                "type": "integer"
+              },
+              "selection": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected_authority_revision": {
+                    "type": "integer"
+                  },
+                  "plan": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "hash": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "hash"
+                    ],
+                    "type": "object"
+                  },
+                  "probe_id": {
+                    "type": "string"
+                  },
+                  "requirement_id": {
+                    "type": "string"
+                  },
+                  "run_id": {
+                    "type": "string"
+                  },
+                  "step_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "plan",
+                  "requirement_id",
+                  "probe_id",
+                  "run_id",
+                  "step_id",
+                  "expected_authority_revision"
+                ],
+                "type": "object"
+              },
+              "transfer_bytes": {
+                "type": "integer"
+              },
+              "transfer_sha256": {
+                "type": "string"
+              },
+              "workflow": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "workflow_revision": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "schema_version",
+              "selection",
+              "probe",
+              "probe_completed_at",
+              "connection",
+              "workflow",
+              "workflow_revision",
+              "run_revision",
+              "delivery",
+              "file",
+              "receipt_hash",
+              "transfer_sha256",
+              "transfer_bytes",
+              "required_receipt",
+              "observed_receipt",
+              "file_fsync_acknowledged",
+              "reconciled"
+            ],
+            "type": "object"
+          },
+          "snapshot_hash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot",
+          "snapshot_hash",
+          "observed_at",
+          "ready_for_approval_review",
+          "reason",
+          "business_acceptance",
+          "production_active",
+          "external_contact"
+        ],
+        "type": "object"
+      },
+      "OnboardingPage": {
+        "additionalProperties": false,
+        "properties": {
+          "authority_revision": {
+            "type": "integer"
+          },
+          "next": {
+            "type": "string"
+          },
+          "plans": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "author_id": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "definition_hash": {
+                  "type": "string"
+                },
+                "event_id": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "version",
+                "definition_hash",
+                "state",
+                "name",
+                "author_id",
+                "event_id",
+                "created_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "plans",
+          "authority_revision"
+        ],
+        "type": "object"
+      },
+      "OnboardingProbePage": {
+        "additionalProperties": false,
+        "properties": {
+          "next": {
+            "type": "string"
+          },
+          "probes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "author_id": {
+                  "type": "string"
+                },
+                "completed_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "definition": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "authority_revision": {
+                      "type": "integer"
+                    },
+                    "connection": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "hash": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version",
+                        "hash"
+                      ],
+                      "type": "object"
+                    },
+                    "plan": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "hash": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version",
+                        "hash"
+                      ],
+                      "type": "object"
+                    },
+                    "profile": {
+                      "type": "string"
+                    },
+                    "requirement_id": {
+                      "type": "string"
+                    },
+                    "schema_version": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "schema_version",
+                    "profile",
+                    "plan",
+                    "requirement_id",
+                    "connection",
+                    "authority_revision"
+                  ],
+                  "type": "object"
+                },
+                "definition_hash": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "lease_owner": {
+                  "type": "string"
+                },
+                "lease_until": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "observation": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "directory_traversable": {
+                      "type": "boolean"
+                    },
+                    "required_extensions": {
+                      "type": "boolean"
+                    },
+                    "sftp_negotiated": {
+                      "type": "boolean"
+                    },
+                    "ssh_identity_and_authentication": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "ssh_identity_and_authentication",
+                    "sftp_negotiated",
+                    "required_extensions",
+                    "directory_traversable"
+                  ],
+                  "type": "object"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "started_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "state": {
+                  "type": "string"
+                },
+                "worker_key": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "author_id",
+                "definition",
+                "definition_hash",
+                "state",
+                "revision",
+                "worker_key",
+                "lease_owner",
+                "lease_until",
+                "started_at",
+                "completed_at",
+                "observation",
+                "created_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "probes"
+        ],
+        "type": "object"
+      },
+      "OnboardingProbeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "additionalProperties": false,
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "hash"
+            ],
+            "type": "object"
+          },
+          "expected_authority_revision": {
+            "type": "integer"
+          },
+          "plan": {
+            "additionalProperties": false,
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "hash"
+            ],
+            "type": "object"
+          },
+          "requirement_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan",
+          "requirement_id",
+          "connection",
+          "expected_authority_revision"
+        ],
+        "type": "object"
+      },
+      "OnboardingProbeView": {
+        "additionalProperties": false,
+        "properties": {
+          "binding_reason": {
+            "type": "string"
+          },
+          "connection": {
+            "additionalProperties": false,
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "dav": {
+                "additionalProperties": false,
+                "properties": {
+                  "authentication": {
+                    "type": "string"
+                  },
+                  "ca_reference_sha256": {
+                    "type": "string"
+                  },
+                  "ca_sha256": {
+                    "type": "string"
+                  },
+                  "password_reference_sha256": {
+                    "type": "string"
+                  },
+                  "profile": {
+                    "type": "string"
+                  },
+                  "read_only": {
+                    "type": "boolean"
+                  },
+                  "server_name": {
+                    "type": "string"
+                  },
+                  "token_reference_sha256": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "profile",
+                  "server_name",
+                  "ca_sha256",
+                  "ca_reference_sha256",
+                  "read_only"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "definition_hash": {
+                "type": "string"
+              },
+              "directory": {
+                "type": "string"
+              },
+              "ftps": {
+                "additionalProperties": false,
+                "properties": {
+                  "ca_reference_sha256": {
+                    "type": "string"
+                  },
+                  "ca_sha256": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string"
+                  },
+                  "password_reference_sha256": {
+                    "type": "string"
+                  },
+                  "receiver_contract": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "document_sha256": {
+                        "type": "string"
+                      },
+                      "duplicates": {
+                        "type": "string"
+                      },
+                      "receipt": {
+                        "type": "string"
+                      },
+                      "rename": {
+                        "type": "string"
+                      },
+                      "schema_version": {
+                        "type": "integer"
+                      },
+                      "staging_visibility": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "schema_version",
+                      "document_sha256",
+                      "staging_visibility",
+                      "rename",
+                      "duplicates",
+                      "receipt"
+                    ],
+                    "type": "object"
+                  },
+                  "server_name": {
+                    "type": "string"
+                  },
+                  "staging_directory": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode",
+                  "server_name",
+                  "ca_sha256",
+                  "ca_reference_sha256",
+                  "password_reference_sha256",
+                  "staging_directory",
+                  "receiver_contract"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "graph_drive": {
+                "additionalProperties": false,
+                "properties": {
+                  "ca_reference_sha256": {
+                    "type": "string"
+                  },
+                  "ca_sha256": {
+                    "type": "string"
+                  },
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "content_address": {
+                    "type": "string"
+                  },
+                  "content_server_name": {
+                    "type": "string"
+                  },
+                  "credential_reference_sha256": {
+                    "type": "string"
+                  },
+                  "credential_sha256": {
+                    "type": "string"
+                  },
+                  "drive_id": {
+                    "type": "string"
+                  },
+                  "profile": {
+                    "type": "string"
+                  },
+                  "read_only": {
+                    "type": "boolean"
+                  },
+                  "server_name": {
+                    "type": "string"
+                  },
+                  "tenant_id": {
+                    "type": "string"
+                  },
+                  "token_address": {
+                    "type": "string"
+                  },
+                  "token_server_name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "profile",
+                  "server_name",
+                  "token_address",
+                  "token_server_name",
+                  "content_address",
+                  "content_server_name",
+                  "ca_sha256",
+                  "ca_reference_sha256",
+                  "credential_reference_sha256",
+                  "credential_sha256",
+                  "tenant_id",
+                  "client_id",
+                  "drive_id",
+                  "read_only"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "host_fingerprint": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "key_fingerprint": {
+                "type": "string"
+              },
+              "local": {
+                "additionalProperties": false,
+                "properties": {
+                  "configuration_sha256": {
+                    "type": "string"
+                  },
+                  "profile": {
+                    "type": "string"
+                  },
+                  "read_only": {
+                    "type": "boolean"
+                  },
+                  "root_fingerprint": {
+                    "type": "string"
+                  },
+                  "root_reference_sha256": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "profile",
+                  "root_reference_sha256",
+                  "configuration_sha256",
+                  "root_fingerprint",
+                  "read_only"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "protocol": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "user": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "definition_hash",
+              "state",
+              "revision",
+              "address",
+              "user",
+              "directory",
+              "host_fingerprint",
+              "key_fingerprint"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "current_bindings": {
+            "type": "boolean"
+          },
+          "evidence_strength": {
+            "type": "string"
+          },
+          "file_exchange_performed": {
+            "type": "boolean"
+          },
+          "probe": {
+            "additionalProperties": false,
+            "properties": {
+              "author_id": {
+                "type": "string"
+              },
+              "completed_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "definition": {
+                "additionalProperties": false,
+                "properties": {
+                  "authority_revision": {
+                    "type": "integer"
+                  },
+                  "connection": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "hash": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "hash"
+                    ],
+                    "type": "object"
+                  },
+                  "plan": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "hash": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "hash"
+                    ],
+                    "type": "object"
+                  },
+                  "profile": {
+                    "type": "string"
+                  },
+                  "requirement_id": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "profile",
+                  "plan",
+                  "requirement_id",
+                  "connection",
+                  "authority_revision"
+                ],
+                "type": "object"
+              },
+              "definition_hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "lease_owner": {
+                "type": "string"
+              },
+              "lease_until": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "observation": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "directory_traversable": {
+                    "type": "boolean"
+                  },
+                  "required_extensions": {
+                    "type": "boolean"
+                  },
+                  "sftp_negotiated": {
+                    "type": "boolean"
+                  },
+                  "ssh_identity_and_authentication": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "code",
+                  "ssh_identity_and_authentication",
+                  "sftp_negotiated",
+                  "required_extensions",
+                  "directory_traversable"
+                ],
+                "type": "object"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "started_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "state": {
+                "type": "string"
+              },
+              "worker_key": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "author_id",
+              "definition",
+              "definition_hash",
+              "state",
+              "revision",
+              "worker_key",
+              "lease_owner",
+              "lease_until",
+              "started_at",
+              "completed_at",
+              "observation",
+              "created_at"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "production_active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "probe",
+          "current_bindings",
+          "binding_reason",
+          "evidence_strength",
+          "file_exchange_performed",
+          "production_active"
+        ],
+        "type": "object"
+      },
+      "OnboardingProbeWorkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "definition_hash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "definition_hash"
+        ],
+        "type": "object"
+      },
+      "OnboardingResult": {
+        "additionalProperties": false,
+        "properties": {
+          "plan": {
+            "additionalProperties": false,
+            "properties": {
+              "author_id": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "definition": {
+                "additionalProperties": false,
+                "properties": {
+                  "contacts": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "email": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "phone": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "role",
+                        "email",
+                        "phone"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "requirements": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "contact_id": {
+                          "type": "string"
+                        },
+                        "direction": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "string"
+                        },
+                        "protocol": {
+                          "type": "string"
+                        },
+                        "receipt_contract": {
+                          "type": "string"
+                        },
+                        "required_receipt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "contact_id",
+                        "direction",
+                        "protocol",
+                        "required_receipt",
+                        "receipt_contract",
+                        "notes"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "name",
+                  "contacts",
+                  "requirements"
+                ],
+                "type": "object"
+              },
+              "definition_hash": {
+                "type": "string"
+              },
+              "event_id": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "definition_hash",
+              "state",
+              "name",
+              "author_id",
+              "event_id",
+              "created_at",
+              "definition"
+            ],
+            "type": "object"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "plan",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "OnboardingTestPage": {
+        "additionalProperties": false,
+        "properties": {
+          "next": {
+            "type": "string"
+          },
+          "tests": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "author_id": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "created_event_id": {
+                  "type": "string"
+                },
+                "definition": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "authority_revision": {
+                      "type": "integer"
+                    },
+                    "connection": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "hash": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version",
+                        "hash"
+                      ],
+                      "type": "object"
+                    },
+                    "effect": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "address": {
+                          "type": "string"
+                        },
+                        "directory": {
+                          "type": "string"
+                        },
+                        "encryption": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "key": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "hash": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "version": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "version",
+                                "hash"
+                              ],
+                              "type": "object"
+                            },
+                            "profile": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "profile"
+                          ],
+                          "type": [
+                            "null",
+                            "object"
+                          ]
+                        },
+                        "filename": {
+                          "type": "string"
+                        },
+                        "host_fingerprint": {
+                          "type": "string"
+                        },
+                        "key_fingerprint": {
+                          "type": "string"
+                        },
+                        "recipient_fingerprint": {
+                          "type": "string"
+                        },
+                        "user": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "address",
+                        "user",
+                        "directory",
+                        "filename",
+                        "host_fingerprint",
+                        "key_fingerprint",
+                        "recipient_fingerprint"
+                      ],
+                      "type": "object"
+                    },
+                    "file": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "accepted_event_id": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "policy": {
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "type": "string"
+                        },
+                        "size_bytes": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "size_bytes",
+                        "sha256",
+                        "policy",
+                        "accepted_event_id"
+                      ],
+                      "type": "object"
+                    },
+                    "namespace_root": {
+                      "type": "string"
+                    },
+                    "plan": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "hash": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version",
+                        "hash"
+                      ],
+                      "type": "object"
+                    },
+                    "probe": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "hash": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "revision": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "revision",
+                        "hash"
+                      ],
+                      "type": "object"
+                    },
+                    "profile": {
+                      "type": "string"
+                    },
+                    "required_receipt": {
+                      "type": "string"
+                    },
+                    "requirement_id": {
+                      "type": "string"
+                    },
+                    "schema_version": {
+                      "type": "integer"
+                    },
+                    "step_id": {
+                      "type": "string"
+                    },
+                    "storage_id": {
+                      "type": "string"
+                    },
+                    "workflow": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "hash": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version",
+                        "hash"
+                      ],
+                      "type": "object"
+                    },
+                    "workflow_revision": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "schema_version",
+                    "profile",
+                    "plan",
+                    "requirement_id",
+                    "probe",
+                    "workflow",
+                    "workflow_revision",
+                    "step_id",
+                    "connection",
+                    "effect",
+                    "file",
+                    "storage_id",
+                    "namespace_root",
+                    "authority_revision",
+                    "required_receipt"
+                  ],
+                  "type": "object"
+                },
+                "definition_hash": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "run_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "run_id",
+                "author_id",
+                "definition",
+                "definition_hash",
+                "created_at",
+                "created_event_id"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "tests"
+        ],
+        "type": "object"
+      },
+      "OnboardingTestPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "additionalProperties": false,
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "dav": {
+                "additionalProperties": false,
+                "properties": {
+                  "authentication": {
+                    "type": "string"
+                  },
+                  "ca_reference_sha256": {
+                    "type": "string"
+                  },
+                  "ca_sha256": {
+                    "type": "string"
+                  },
+                  "password_reference_sha256": {
+                    "type": "string"
+                  },
+                  "profile": {
+                    "type": "string"
+                  },
+                  "read_only": {
+                    "type": "boolean"
+                  },
+                  "server_name": {
+                    "type": "string"
+                  },
+                  "token_reference_sha256": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "profile",
+                  "server_name",
+                  "ca_sha256",
+                  "ca_reference_sha256",
+                  "read_only"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "definition_hash": {
+                "type": "string"
+              },
+              "directory": {
+                "type": "string"
+              },
+              "ftps": {
+                "additionalProperties": false,
+                "properties": {
+                  "ca_reference_sha256": {
+                    "type": "string"
+                  },
+                  "ca_sha256": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string"
+                  },
+                  "password_reference_sha256": {
+                    "type": "string"
+                  },
+                  "receiver_contract": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "document_sha256": {
+                        "type": "string"
+                      },
+                      "duplicates": {
+                        "type": "string"
+                      },
+                      "receipt": {
+                        "type": "string"
+                      },
+                      "rename": {
+                        "type": "string"
+                      },
+                      "schema_version": {
+                        "type": "integer"
+                      },
+                      "staging_visibility": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "schema_version",
+                      "document_sha256",
+                      "staging_visibility",
+                      "rename",
+                      "duplicates",
+                      "receipt"
+                    ],
+                    "type": "object"
+                  },
+                  "server_name": {
+                    "type": "string"
+                  },
+                  "staging_directory": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode",
+                  "server_name",
+                  "ca_sha256",
+                  "ca_reference_sha256",
+                  "password_reference_sha256",
+                  "staging_directory",
+                  "receiver_contract"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "graph_drive": {
+                "additionalProperties": false,
+                "properties": {
+                  "ca_reference_sha256": {
+                    "type": "string"
+                  },
+                  "ca_sha256": {
+                    "type": "string"
+                  },
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "content_address": {
+                    "type": "string"
+                  },
+                  "content_server_name": {
+                    "type": "string"
+                  },
+                  "credential_reference_sha256": {
+                    "type": "string"
+                  },
+                  "credential_sha256": {
+                    "type": "string"
+                  },
+                  "drive_id": {
+                    "type": "string"
+                  },
+                  "profile": {
+                    "type": "string"
+                  },
+                  "read_only": {
+                    "type": "boolean"
+                  },
+                  "server_name": {
+                    "type": "string"
+                  },
+                  "tenant_id": {
+                    "type": "string"
+                  },
+                  "token_address": {
+                    "type": "string"
+                  },
+                  "token_server_name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "profile",
+                  "server_name",
+                  "token_address",
+                  "token_server_name",
+                  "content_address",
+                  "content_server_name",
+                  "ca_sha256",
+                  "ca_reference_sha256",
+                  "credential_reference_sha256",
+                  "credential_sha256",
+                  "tenant_id",
+                  "client_id",
+                  "drive_id",
+                  "read_only"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "host_fingerprint": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "key_fingerprint": {
+                "type": "string"
+              },
+              "local": {
+                "additionalProperties": false,
+                "properties": {
+                  "configuration_sha256": {
+                    "type": "string"
+                  },
+                  "profile": {
+                    "type": "string"
+                  },
+                  "read_only": {
+                    "type": "boolean"
+                  },
+                  "root_fingerprint": {
+                    "type": "string"
+                  },
+                  "root_reference_sha256": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "profile",
+                  "root_reference_sha256",
+                  "configuration_sha256",
+                  "root_fingerprint",
+                  "read_only"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "protocol": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "user": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "definition_hash",
+              "state",
+              "revision",
+              "address",
+              "user",
+              "directory",
+              "host_fingerprint",
+              "key_fingerprint"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "definition": {
+            "additionalProperties": false,
+            "properties": {
+              "authority_revision": {
+                "type": "integer"
+              },
+              "connection": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "effect": {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "directory": {
+                    "type": "string"
+                  },
+                  "encryption": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "key": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "hash": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version",
+                          "hash"
+                        ],
+                        "type": "object"
+                      },
+                      "profile": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "profile"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "filename": {
+                    "type": "string"
+                  },
+                  "host_fingerprint": {
+                    "type": "string"
+                  },
+                  "key_fingerprint": {
+                    "type": "string"
+                  },
+                  "recipient_fingerprint": {
+                    "type": "string"
+                  },
+                  "user": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "address",
+                  "user",
+                  "directory",
+                  "filename",
+                  "host_fingerprint",
+                  "key_fingerprint",
+                  "recipient_fingerprint"
+                ],
+                "type": "object"
+              },
+              "file": {
+                "additionalProperties": false,
+                "properties": {
+                  "accepted_event_id": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "policy": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string"
+                  },
+                  "size_bytes": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "size_bytes",
+                  "sha256",
+                  "policy",
+                  "accepted_event_id"
+                ],
+                "type": "object"
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "plan": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "probe": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "revision": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "revision",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "required_receipt": {
+                "type": "string"
+              },
+              "requirement_id": {
+                "type": "string"
+              },
+              "schema_version": {
+                "type": "integer"
+              },
+              "step_id": {
+                "type": "string"
+              },
+              "storage_id": {
+                "type": "string"
+              },
+              "workflow": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "workflow_revision": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "schema_version",
+              "profile",
+              "plan",
+              "requirement_id",
+              "probe",
+              "workflow",
+              "workflow_revision",
+              "step_id",
+              "connection",
+              "effect",
+              "file",
+              "storage_id",
+              "namespace_root",
+              "authority_revision",
+              "required_receipt"
+            ],
+            "type": "object"
+          },
+          "definition_hash": {
+            "type": "string"
+          },
+          "external_contact": {
+            "type": "boolean"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "production_active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "definition",
+          "definition_hash",
+          "connection",
+          "filename",
+          "external_contact",
+          "production_active"
+        ],
+        "type": "object"
+      },
+      "OnboardingTestPreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_authority_revision": {
+            "type": "integer"
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "plan": {
+            "additionalProperties": false,
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "hash"
+            ],
+            "type": "object"
+          },
+          "probe_id": {
+            "type": "string"
+          },
+          "requirement_id": {
+            "type": "string"
+          },
+          "workflow": {
+            "additionalProperties": false,
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "hash"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "plan",
+          "requirement_id",
+          "probe_id",
+          "workflow",
+          "file_id",
+          "expected_authority_revision"
+        ],
+        "type": "object"
+      },
+      "OnboardingTestStartRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "definition": {
+            "additionalProperties": false,
+            "properties": {
+              "authority_revision": {
+                "type": "integer"
+              },
+              "connection": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "effect": {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "directory": {
+                    "type": "string"
+                  },
+                  "encryption": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "key": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "hash": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version",
+                          "hash"
+                        ],
+                        "type": "object"
+                      },
+                      "profile": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "profile"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "filename": {
+                    "type": "string"
+                  },
+                  "host_fingerprint": {
+                    "type": "string"
+                  },
+                  "key_fingerprint": {
+                    "type": "string"
+                  },
+                  "recipient_fingerprint": {
+                    "type": "string"
+                  },
+                  "user": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "address",
+                  "user",
+                  "directory",
+                  "filename",
+                  "host_fingerprint",
+                  "key_fingerprint",
+                  "recipient_fingerprint"
+                ],
+                "type": "object"
+              },
+              "file": {
+                "additionalProperties": false,
+                "properties": {
+                  "accepted_event_id": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "policy": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string"
+                  },
+                  "size_bytes": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "size_bytes",
+                  "sha256",
+                  "policy",
+                  "accepted_event_id"
+                ],
+                "type": "object"
+              },
+              "namespace_root": {
+                "type": "string"
+              },
+              "plan": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "probe": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "revision": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "revision",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "required_receipt": {
+                "type": "string"
+              },
+              "requirement_id": {
+                "type": "string"
+              },
+              "schema_version": {
+                "type": "integer"
+              },
+              "step_id": {
+                "type": "string"
+              },
+              "storage_id": {
+                "type": "string"
+              },
+              "workflow": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "workflow_revision": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "schema_version",
+              "profile",
+              "plan",
+              "requirement_id",
+              "probe",
+              "workflow",
+              "workflow_revision",
+              "step_id",
+              "connection",
+              "effect",
+              "file",
+              "storage_id",
+              "namespace_root",
+              "authority_revision",
+              "required_receipt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "definition"
+        ],
+        "type": "object"
+      },
+      "OnboardingTestView": {
+        "additionalProperties": false,
+        "properties": {
+          "binding_reason": {
+            "type": "string"
+          },
+          "current_bindings": {
+            "type": "boolean"
+          },
+          "production_active": {
+            "type": "boolean"
+          },
+          "status": {
+            "additionalProperties": false,
+            "properties": {
+              "observed_reason": {
+                "type": "string"
+              },
+              "observed_state": {
+                "type": "string"
+              },
+              "processing": {
+                "additionalProperties": false,
+                "properties": {
+                  "attempts": {
+                    "type": "integer"
+                  },
+                  "current": {
+                    "type": "boolean"
+                  },
+                  "definition_hash": {
+                    "type": "string"
+                  },
+                  "output_file_id": {
+                    "type": "string"
+                  },
+                  "projection_id": {
+                    "type": "string"
+                  },
+                  "released": {
+                    "type": "boolean"
+                  },
+                  "revision": {
+                    "type": "integer"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "projection_id",
+                  "definition_hash",
+                  "state",
+                  "revision",
+                  "attempts",
+                  "current",
+                  "released"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "run": {
+                "additionalProperties": false,
+                "properties": {
+                  "authority_revision": {
+                    "type": "integer"
+                  },
+                  "execution_plan": {
+                    "items": {
+                      "maximum": 255,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "execution_plan_hash": {
+                    "type": "string"
+                  },
+                  "file_id": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "namespace_root": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "revision": {
+                    "type": "integer"
+                  },
+                  "routing_authorization_id": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "accepted_event_id": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "policy": {
+                        "type": "string"
+                      },
+                      "sha256": {
+                        "type": "string"
+                      },
+                      "size_bytes": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "size_bytes",
+                      "sha256",
+                      "policy",
+                      "accepted_event_id"
+                    ],
+                    "type": "object"
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "storage_id": {
+                    "type": "string"
+                  },
+                  "workflow_hash": {
+                    "type": "string"
+                  },
+                  "workflow_id": {
+                    "type": "string"
+                  },
+                  "workflow_version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "workflow_id",
+                  "workflow_version",
+                  "workflow_hash",
+                  "file_id",
+                  "source",
+                  "storage_id",
+                  "namespace_root",
+                  "authority_revision",
+                  "state",
+                  "reason",
+                  "revision"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "steps": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "attempts": {
+                      "type": "integer"
+                    },
+                    "ciphertext": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "definition_hash": {
+                          "type": "string"
+                        },
+                        "delivery_id": {
+                          "type": "string"
+                        },
+                        "encryption": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "key": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "hash": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "version": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "version",
+                                "hash"
+                              ],
+                              "type": "object"
+                            },
+                            "profile": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "profile"
+                          ],
+                          "type": "object"
+                        },
+                        "object_id": {
+                          "type": "string"
+                        },
+                        "prepared_event_id": {
+                          "type": "string"
+                        },
+                        "prepared_fence": {
+                          "type": "integer"
+                        },
+                        "prepared_owner": {
+                          "type": "string"
+                        },
+                        "proof": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "backend": {
+                              "type": "string"
+                            },
+                            "cipher": {
+                              "type": "string"
+                            },
+                            "compression": {
+                              "type": "string"
+                            },
+                            "encrypted_at": {
+                              "type": "string"
+                            },
+                            "encryption_fingerprint": {
+                              "type": "string"
+                            },
+                            "primary_fingerprint": {
+                              "type": "string"
+                            },
+                            "profile": {
+                              "type": "string"
+                            },
+                            "valid_until": {
+                              "type": [
+                                "null",
+                                "string"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "backend",
+                            "primary_fingerprint",
+                            "encryption_fingerprint",
+                            "profile",
+                            "cipher",
+                            "compression",
+                            "encrypted_at"
+                          ],
+                          "type": "object"
+                        },
+                        "sha256": {
+                          "type": "string"
+                        },
+                        "size_bytes": {
+                          "type": "integer"
+                        },
+                        "source_file_id": {
+                          "type": "string"
+                        },
+                        "source_sha256": {
+                          "type": "string"
+                        },
+                        "storage_id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "delivery_id",
+                        "object_id",
+                        "storage_id",
+                        "size_bytes",
+                        "sha256",
+                        "source_file_id",
+                        "source_sha256",
+                        "definition_hash",
+                        "encryption",
+                        "proof",
+                        "prepared_fence",
+                        "prepared_owner"
+                      ],
+                      "type": [
+                        "null",
+                        "object"
+                      ]
+                    },
+                    "delivery_id": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "observation": {
+                      "items": {
+                        "maximum": 255,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": [
+                        "null",
+                        "array"
+                      ]
+                    },
+                    "ordinal": {
+                      "type": "integer"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "ordinal",
+                    "delivery_id",
+                    "state",
+                    "attempts",
+                    "observation"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              }
+            },
+            "required": [
+              "run",
+              "steps",
+              "observed_state",
+              "observed_reason"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "test": {
+            "additionalProperties": false,
+            "properties": {
+              "author_id": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "created_event_id": {
+                "type": "string"
+              },
+              "definition": {
+                "additionalProperties": false,
+                "properties": {
+                  "authority_revision": {
+                    "type": "integer"
+                  },
+                  "connection": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "hash": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "hash"
+                    ],
+                    "type": "object"
+                  },
+                  "effect": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "address": {
+                        "type": "string"
+                      },
+                      "directory": {
+                        "type": "string"
+                      },
+                      "encryption": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "key": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "hash": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "version",
+                              "hash"
+                            ],
+                            "type": "object"
+                          },
+                          "profile": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "profile"
+                        ],
+                        "type": [
+                          "null",
+                          "object"
+                        ]
+                      },
+                      "filename": {
+                        "type": "string"
+                      },
+                      "host_fingerprint": {
+                        "type": "string"
+                      },
+                      "key_fingerprint": {
+                        "type": "string"
+                      },
+                      "recipient_fingerprint": {
+                        "type": "string"
+                      },
+                      "user": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "address",
+                      "user",
+                      "directory",
+                      "filename",
+                      "host_fingerprint",
+                      "key_fingerprint",
+                      "recipient_fingerprint"
+                    ],
+                    "type": "object"
+                  },
+                  "file": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "accepted_event_id": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "policy": {
+                        "type": "string"
+                      },
+                      "sha256": {
+                        "type": "string"
+                      },
+                      "size_bytes": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "size_bytes",
+                      "sha256",
+                      "policy",
+                      "accepted_event_id"
+                    ],
+                    "type": "object"
+                  },
+                  "namespace_root": {
+                    "type": "string"
+                  },
+                  "plan": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "hash": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "hash"
+                    ],
+                    "type": "object"
+                  },
+                  "probe": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "hash": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "revision": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "revision",
+                      "hash"
+                    ],
+                    "type": "object"
+                  },
+                  "profile": {
+                    "type": "string"
+                  },
+                  "required_receipt": {
+                    "type": "string"
+                  },
+                  "requirement_id": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  },
+                  "step_id": {
+                    "type": "string"
+                  },
+                  "storage_id": {
+                    "type": "string"
+                  },
+                  "workflow": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "hash": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "hash"
+                    ],
+                    "type": "object"
+                  },
+                  "workflow_revision": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "profile",
+                  "plan",
+                  "requirement_id",
+                  "probe",
+                  "workflow",
+                  "workflow_revision",
+                  "step_id",
+                  "connection",
+                  "effect",
+                  "file",
+                  "storage_id",
+                  "namespace_root",
+                  "authority_revision",
+                  "required_receipt"
+                ],
+                "type": "object"
+              },
+              "definition_hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "run_id",
+              "author_id",
+              "definition",
+              "definition_hash",
+              "created_at",
+              "created_event_id"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "required": [
+          "test",
+          "status",
+          "current_bindings",
+          "binding_reason",
+          "production_active"
+        ],
+        "type": "object"
+      },
+      "OnboardingView": {
+        "additionalProperties": false,
+        "properties": {
+          "authority_revision": {
+            "type": "integer"
+          },
+          "plan": {
+            "additionalProperties": false,
+            "properties": {
+              "author_id": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "definition": {
+                "additionalProperties": false,
+                "properties": {
+                  "contacts": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "email": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "phone": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "role",
+                        "email",
+                        "phone"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "requirements": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "contact_id": {
+                          "type": "string"
+                        },
+                        "direction": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "string"
+                        },
+                        "protocol": {
+                          "type": "string"
+                        },
+                        "receipt_contract": {
+                          "type": "string"
+                        },
+                        "required_receipt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "contact_id",
+                        "direction",
+                        "protocol",
+                        "required_receipt",
+                        "receipt_contract",
+                        "notes"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "name",
+                  "contacts",
+                  "requirements"
+                ],
+                "type": "object"
+              },
+              "definition_hash": {
+                "type": "string"
+              },
+              "event_id": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "definition_hash",
+              "state",
+              "name",
+              "author_id",
+              "event_id",
+              "created_at",
+              "definition"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "plan",
+          "authority_revision"
+        ],
+        "type": "object"
+      },
+      "Result": {
+        "additionalProperties": false,
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "resource": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "resource",
+          "replayed"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. Onboarding a partner is a checklist that ends in production: a plan records the partner's endpoints, identities and expectations as revisions; a probe checks that an endpoint answers as the plan says (reachability, TLS or SSH identity) without sending business files; a test exchange sends and receives agreed test files and records what the partner observed, previewed and reviewed before anything leaves. Every command carries an Idempotency-Key; nothing here sends a production file.",
+    "title": "freightctl partner onboarding: plans, probes and test exchanges",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/onboarding-exchange-review": {
+      "post": {
+        "operationId": "reviewOnboardingExchange",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingExchangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingExchangeReview"
+                }
+              }
+            },
+            "description": "What the exchange would send and check"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Review a proposed test exchange with the partner, changing nothing"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/onboarding-plans": {
+      "get": {
+        "operationId": "listOnboardingPlans",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/after"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingPage"
+                }
+              }
+            },
+            "description": "One page of plans"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "The account's onboarding plans, a page at a time"
+      },
+      "post": {
+        "operationId": "saveOnboardingPlan",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingResult"
+                }
+              }
+            },
+            "description": "The saved plan, or the original result of the same key and body"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Save a partner onboarding plan as a new revision"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/onboarding-plans/{plan}": {
+      "get": {
+        "operationId": "getOnboardingPlan",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/plan"
+          },
+          {
+            "$ref": "#/components/parameters/version"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingView"
+                }
+              }
+            },
+            "description": "The plan revision"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read a plan (its newest revision, or ?version=N)"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/onboarding-plans/{plan}/probes": {
+      "get": {
+        "operationId": "listOnboardingProbes",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/plan"
+          },
+          {
+            "$ref": "#/components/parameters/after"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingProbePage"
+                }
+              }
+            },
+            "description": "One page of probes"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "A plan's connectivity probes, a page at a time"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/onboarding-plans/{plan}/tests": {
+      "get": {
+        "operationId": "listOnboardingTests",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/plan"
+          },
+          {
+            "$ref": "#/components/parameters/after"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingTestPage"
+                }
+              }
+            },
+            "description": "One page of tests"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "A plan's test exchanges, a page at a time"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/onboarding-probes": {
+      "post": {
+        "operationId": "startOnboardingProbe",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingProbeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The started probe"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Start a connectivity probe against a plan's endpoint"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/onboarding-probes/{probe}": {
+      "get": {
+        "operationId": "getOnboardingProbe",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/probe"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingProbeView"
+                }
+              }
+            },
+            "description": "The probe"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read a probe and what it observed"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/onboarding-probes/{probe}/work": {
+      "post": {
+        "operationId": "workOnboardingProbe",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/probe"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingProbeWorkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingProbeView"
+                }
+              }
+            },
+            "description": "The probe after the step"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Run the probe's next step now"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/onboarding-tests": {
+      "post": {
+        "operationId": "startOnboardingTest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingTestStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The started test"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Start a test exchange with the partner"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/onboarding-tests/preview": {
+      "post": {
+        "operationId": "previewOnboardingTest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingTestPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingTestPreview"
+                }
+              }
+            },
+            "description": "What the test would do"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Preview a test exchange, changing nothing"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/onboarding-tests/{test}": {
+      "get": {
+        "operationId": "getOnboardingTest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/test"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingTestView"
+                }
+              }
+            },
+            "description": "The test"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Read a test exchange and its outcome"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/onboarding-tests/{test}/review": {
+      "get": {
+        "operationId": "reviewOnboardingTest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/test"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingExchangeReview"
+                }
+              }
+            },
+            "description": "The review"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Review what a test exchange sent and observed"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
+}

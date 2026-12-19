@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F867",
+  "observed_at": "2026-12-19",
+  "base_candidate": "48b335c",
+  "qualification_claim": false,
+  "scope": "R003: body contracts for partner onboarding plans, connectivity probes, test exchanges and the exchange review (13 routes).",
+  "first_failures": [
+    "The 13 onboarding plan, probe and test routes had no contract; each was registered by its own literal pattern."
+  ],
+  "contract": "onboardingPlanRoutes names the 13 patterns. The mux registers each by index, and the contract test compares the list with docs/api/onboarding-plans.openapi.json. The contract gives every body as the Go type the store and workflow services use (16 generated schemas), the plan version and paging parameters (1 to 100, default 50), the Idempotency-Key header and the refusals as sent.",
+  "focused_green": {
+    "environment": "Development Mac; Go contract tests; the hash-pinned stock openapi-spec-validator; real PostgreSQL and HTTPS. No inference.",
+    "contracts": "TestOnboardingPlanContractMatchesTypesAndRoutes and TestRouteIndexMatchesServedRoutes pass without regeneration. The stock validator reports 41 of 41 contracts valid with 623 operations. 107 operations remain null.",
+    "affected": "Full API integration suite (compiled integration binary,  s), including TestEveryRouteRefusesStrangersOverHTTPS and the onboarding journeys; API unit tests.",
+    "red": "Renaming OnboardingProbeWorkRequest's definition_hash JSON field makes the contract test fail (OnboardingProbeWorkRequest drifted from its Go type). Restored.",
+    "log": {
+      "sha256": "8ed54cef5f541a6199877e4902d5ee3b87879f4efb445e04da52f415a113b1c9",
+      "bytes": 2784
+    }
+  },
+  "limits": "Structure only; behavior is proven by the onboarding journeys and browser walks."
+}

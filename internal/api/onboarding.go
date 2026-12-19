@@ -7,6 +7,25 @@ import (
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
+// onboardingPlanRoutes are the onboarding plan, probe, test and exchange
+// review routes the contract test compares against
+// docs/api/onboarding-plans.openapi.json; the mux registers each by index.
+var onboardingPlanRoutes = []string{
+	"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-plans",
+	"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-plans",
+	"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-plans/{plan}",
+	"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-plans/{plan}/probes",
+	"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-probes",
+	"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-probes/{probe}",
+	"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-probes/{probe}/work",
+	"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-exchange-review",
+	"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-tests/preview",
+	"POST /v1/tenants/{tenant}/partners/{partner}/onboarding-tests",
+	"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-tests/{test}",
+	"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-tests/{test}/review",
+	"GET /v1/tenants/{tenant}/partners/{partner}/onboarding-plans/{plan}/tests",
+}
+
 func (s *Server) onboarding(w http.ResponseWriter, r *http.Request) {
 	scope, err := scope(r)
 	if err != nil {

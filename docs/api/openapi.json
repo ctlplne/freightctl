@@ -8647,7 +8647,9 @@
         "tags": [
           "onboarding-exchange-review"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "onboarding-plans.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/onboarding-exchange-review"
       }
     },
@@ -9244,7 +9246,9 @@
         "tags": [
           "onboarding-plans"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "onboarding-plans.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/onboarding-plans"
       },
       "post": {
@@ -9283,7 +9287,9 @@
         "tags": [
           "onboarding-plans"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "onboarding-plans.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/onboarding-plans"
       }
     },
@@ -9332,7 +9338,9 @@
         "tags": [
           "onboarding-plans"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "onboarding-plans.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/onboarding-plans/{plan}"
       }
     },
@@ -9479,7 +9487,9 @@
         "tags": [
           "onboarding-plans"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "onboarding-plans.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/onboarding-plans/{plan}/probes"
       }
     },
@@ -9577,7 +9587,9 @@
         "tags": [
           "onboarding-plans"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "onboarding-plans.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/onboarding-plans/{plan}/tests"
       }
     },
@@ -9618,7 +9630,9 @@
         "tags": [
           "onboarding-probes"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "onboarding-plans.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/onboarding-probes"
       }
     },
@@ -9667,7 +9681,9 @@
         "tags": [
           "onboarding-probes"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "onboarding-plans.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/onboarding-probes/{probe}"
       }
     },
@@ -9716,7 +9732,9 @@
         "tags": [
           "onboarding-probes"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "onboarding-plans.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/onboarding-probes/{probe}/work"
       }
     },
@@ -10272,7 +10290,9 @@
         "tags": [
           "onboarding-tests"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "onboarding-plans.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/onboarding-tests"
       }
     },
@@ -10313,7 +10333,9 @@
         "tags": [
           "onboarding-tests"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "onboarding-plans.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/onboarding-tests/preview"
       }
     },
@@ -10362,7 +10384,9 @@
         "tags": [
           "onboarding-tests"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "onboarding-plans.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/onboarding-tests/{test}"
       }
     },
@@ -10411,7 +10435,9 @@
         "tags": [
           "onboarding-tests"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "onboarding-plans.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/onboarding-tests/{test}/review"
       }
     },
@@ -16982,5 +17008,5 @@
     }
   ],
   "x-freightctl-route-count": 367,
-  "x-freightctl-schema-routes": 247
+  "x-freightctl-schema-routes": 260
 }
