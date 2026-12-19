@@ -88,11 +88,38 @@ func TestMigrationWavesNativeBrowserList(t *testing.T) {
 		record("archive", target, 1, 0, 10)
 		newestFirst = append([]string{target}, newestFirst...)
 	}
+	// globex was checked first: 101 differences (one name holding a line
+	// break), then compared identical at cut-over. Each wave is cut over on
+	// its recorded identical cut-over comparison.
+	compare := func(wave, target, purpose, report string, at time.Time, identical int, differences []store.MigrationDifference) {
+		t.Helper()
+		c := store.MigrationComparison{Wave: wave, Purpose: purpose, ReportSHA256: report, Identical: identical, CheckedAt: at}
+		for _, d := range differences {
+			switch d.Status {
+			case "new_at_source":
+				c.NewAtSource++
+			case "source_changed":
+				c.SourceChanged++
+			}
+		}
+		if _, _, err := service.DB.RecordMigrationComparison(ctx, operator, secure.Digest([]byte(target)), c, differences); err != nil {
+			t.Fatal(err)
+		}
+	}
 	globex := record("globex", "/migrated/globex", 3, 1, 200)
+	differences := []store.MigrationDifference{{Path: "new\nline.csv", Status: "new_at_source"}}
+	for i := 1; i <= 99; i++ {
+		differences = append(differences, store.MigrationDifference{Path: fmt.Sprintf("new/file-%03d.csv", i), Status: "new_at_source"})
+	}
+	differences = append(differences, store.MigrationDifference{Path: "reports/a.csv", Status: "source_changed", Source: strings.Repeat("b", 64), Copied: strings.Repeat("a", 64)})
+	checked := time.Date(2026, 12, 19, 21, 2, 0, 0, time.UTC)
+	compare(globex, "/migrated/globex", "check", strings.Repeat("f", 64), checked, 2, differences)
+	compare(globex, "/migrated/globex", "cut_over", strings.Repeat("c", 64), checked.Add(2*time.Minute), 3, nil)
 	if _, err = service.DB.CutOverMigrationWave(ctx, operator, globex, strings.Repeat("c", 64)); err != nil {
 		t.Fatal(err)
 	}
 	initech := record("initech", "/migrated/initech", 2, 0, 50)
+	compare(initech, "/migrated/initech", "cut_over", strings.Repeat("d", 64), checked, 2, nil)
 	if _, err = service.DB.CutOverMigrationWave(ctx, operator, initech, strings.Repeat("d", 64)); err != nil {
 		t.Fatal(err)
 	}
@@ -122,13 +149,17 @@ func TestMigrationWavesNativeBrowserList(t *testing.T) {
 		Node     string `json:"node"`
 		Listed   bool   `json:"listed"`
 		Older    bool   `json:"older"`
+		Compared bool   `json:"compared"`
+		Differ   bool   `json:"differences"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Older || observed.Axe != 1 || observed.External != 0 {
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Older || !observed.Compared || !observed.Differ ||
+		observed.Axe != 2 || observed.External != 0 {
 		t.Fatalf("native migration wave proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
-	t.Logf("sandboxed %s, Node %s: the Migration tab listed 25 of 27 waves newest first with where each stands, then the two oldest on request; %d axe check",
+	t.Logf("sandboxed %s, Node %s: the Migration tab listed 25 of 27 waves newest first with where each stands, then the two oldest on request; "+
+		"a wave's recorded comparisons newest first, and a check's 101 differences in report order with their meaning and next step, 100 then 1 on request; %d axe checks",
 		observed.Browser, observed.Node, observed.Axe)
 }

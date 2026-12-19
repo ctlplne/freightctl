@@ -3203,6 +3203,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F877-row-security-recheck.json"
       ]
+    },
+    {
+      "id": "D198",
+      "severity": "Interface: times labelled UTC were shown in the server's own zone",
+      "state": "fixed locally",
+      "observed_on": "2026-12-19",
+      "candidate": "94cf2dd",
+      "journey": "TestMigrationWavesNativeBrowserList and the runtime contract check (J07, R003)",
+      "title": "answers carried the server's zone offset and the browser read the digits as UTC",
+      "first_failure": "On a +05:30 host the browser showed a comparison taken at 21:04 UTC as 02:34 UTC. The runtime check then found 46 answers with offsets: upload modified_at, account expires_at, last_used_at and stops_at, the inactivity rule's enabled_at and observed_at, Attention digest next_due_at and window_at, and migration wave and comparison times.",
+      "cause": "pgx returns timestamptz values in the process's zone. Most reads convert to UTC, but these passed them on, and the browser sliced the first 16 characters as a UTC minute. On a UTC host, as in CI, both mistakes are invisible.",
+      "resolution": "Those reads convert to UTC; the browser converts any instant it labels UTC; and checkResponseContract fails any answered instant with an offset, naming each field, so a new one is caught on any non-UTC host.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F878-migration-comparisons.json"
+      ]
     }
   ]
 }

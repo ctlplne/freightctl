@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"os"
 	"os/signal"
@@ -183,7 +184,7 @@ func runMigrationCompare(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	m, _, err := readManifest(*manifestFile)
+	m, raw, err := readManifest(*manifestFile)
 	if err != nil {
 		return err
 	}
@@ -191,10 +192,17 @@ func runMigrationCompare(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if _, err = writeResult(*out, c); err != nil {
+	report, err := writeResult(*out, c)
+	if err != nil {
 		return err
 	}
-	return json.NewEncoder(stdout).Encode(map[string]any{"wave_id": c.Wave, "identical": c.Identical, "differences": len(c.Differences), "report": *out})
+	// The comparison is filed with the wave, so the browser and HTTPS show
+	// what was compared; the report file stays the operator's full copy.
+	recorded, _, err := migration.RecordComparison(run.ctx, run.service.DB, run.scope, "check", raw, c, report)
+	if err != nil {
+		return fmt.Errorf("the comparison was written to %s but not recorded with the wave: %w", *out, err)
+	}
+	return json.NewEncoder(stdout).Encode(map[string]any{"wave_id": c.Wave, "comparison_id": recorded.ID, "identical": c.Identical, "differences": len(c.Differences), "report": *out})
 }
 
 func readManifest(file string) (*migration.Manifest, []byte, error) {

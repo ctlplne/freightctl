@@ -152,6 +152,14 @@ func (t *Transaction) account(ctx context.Context, id string, now time.Time) (Ac
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, d, ErrNotFound
 	}
+	// Answers give instants in UTC, whatever zone the server runs in.
+	a.ObservedAt = a.ObservedAt.UTC()
+	for _, at := range []**time.Time{&a.ExpiresAt, &a.LastUsedAt, &a.StopsAt} {
+		if *at != nil {
+			utc := (*at).UTC()
+			*at = &utc
+		}
+	}
 	slices.Sort(a.Permissions)
 	d.AccountPolicy = a.AccountPolicy
 	d.Renewable = a.Renewable

@@ -140,13 +140,16 @@ export function durationWords(seconds: number): string {
   return unit(seconds, "second");
 }
 
+// An instant to the minute in UTC, whatever offset the answer used.
+export const utcMinute = (t: string) => new Date(t).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+
 // What one run came to, in plain words.
 export function runWords(r: DigestRun): string {
   switch (r.state) {
     case "sent":
-      return `mailed ${r.items} ${r.items === 1 ? "thing" : "things"} on ${r.window_at.slice(0, 16).replace("T", " ")} UTC`;
+      return `mailed ${r.items} ${r.items === 1 ? "thing" : "things"} on ${utcMinute(r.window_at)}`;
     case "nothing_to_report":
-      return `nothing to report on ${r.window_at.slice(0, 16).replace("T", " ")} UTC`;
+      return `nothing to report on ${utcMinute(r.window_at)}`;
     case "queued":
       return r.attempts === 0 ? "waiting to be sent" : `retrying after ${r.attempts} ${r.attempts === 1 ? "attempt" : "attempts"}${r.last_error ? ` (${r.last_error})` : ""}`;
     case "failed":

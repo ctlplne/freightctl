@@ -142,6 +142,20 @@ allow the retention policy read's `null`, gave refusal statuses no body, and
 omitted WebDAV's JSON answers. All are fixed, and the Attention section list
 is now tied to the server's by a test.
 
+### Times are answered in UTC
+
+Every instant an answer gives is in UTC and ends in `Z`
+(`"2026-12-19T21:04:00.123456Z"`), whatever time zone the server runs in.
+The same runtime check fails any answer that carries an offset instead,
+naming each field. It exists because one did (D198). PostgreSQL hands times
+back in the server process's own zone. Upload sessions, accounts, the
+inactivity rule, Attention digests and migration waves passed them on
+as-is, so on a server set to India Standard Time a wave recorded at
+21:04 UTC was answered as `02:34+05:30`. The browser, which labels times
+UTC, showed "02:34 UTC". Those reads now convert to UTC, and the browser
+converts any instant it shows instead of reading the digits off the
+string.
+
 ## Not yet done
 
 - Proof that each command's idempotency key replays its original result is

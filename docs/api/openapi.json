@@ -7791,6 +7791,116 @@
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/migration-waves/{wave}"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/migration-waves/{wave}/comparisons": {
+      "get": {
+        "operationId": "getMigrationWavesWaveComparisons",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "wave",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "migration-waves"
+        ],
+        "x-freightctl-contract": [
+          "migration-waves.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/migration-waves/{wave}/comparisons"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/migration-waves/{wave}/comparisons/{comparison}": {
+      "get": {
+        "operationId": "getMigrationWavesWaveComparisonsComparison",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "wave",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "comparison",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "migration-waves"
+        ],
+        "x-freightctl-contract": [
+          "migration-waves.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/migration-waves/{wave}/comparisons/{comparison}"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/namespace/commands": {
       "post": {
         "operationId": "postNamespaceCommands",
@@ -17221,6 +17331,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 367,
-  "x-freightctl-schema-routes": 367
+  "x-freightctl-route-count": 369,
+  "x-freightctl-schema-routes": 369
 }

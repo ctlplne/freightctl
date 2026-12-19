@@ -147,7 +147,8 @@ export function asStopNoticePage(v: unknown): { notices: StopNotice[]; next?: st
   return { notices: (o.notices as unknown[]).map(asStopNotice), ...("next" in o ? { next: o.next as string } : {}) };
 }
 
-const minute = (iso: string) => iso.slice(0, 16).replace("T", " ") + " UTC";
+// To the minute in UTC, whatever offset the answer used.
+const minute = (iso: string) => new Date(iso).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 
 // What happened to one notice, in words a manager can act on.
 export function stopNoticeWords(n: StopNotice): string {

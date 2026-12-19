@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Api } from "./api";
 import { AttentionDigestForm } from "./attention-digest-form";
-import { asAttentionDigestList, cadenceWords, durationWords, runWords, type AttentionDigest } from "./attention-digest-types";
+import { asAttentionDigestList, cadenceWords, durationWords, runWords, utcMinute, type AttentionDigest } from "./attention-digest-types";
 import type { AttentionKind } from "./attention-types";
 import { object } from "./types";
 
@@ -63,7 +63,7 @@ export function AttentionDigests({ api, refresh, sectionTitle, canMake }: { api:
                     "stopped"
                   ) : (
                     <>
-                      <span>{`${cadenceWords(d.every_seconds)}, looking ${durationWords(d.horizon_seconds)} ahead; next ${d.next_due_at.slice(0, 16).replace("T", " ")} UTC`}</span>
+                      <span>{`${cadenceWords(d.every_seconds)}, looking ${durationWords(d.horizon_seconds)} ahead; next ${utcMinute(d.next_due_at)}`}</span>
                       <br />
                       <span>{d.sections ? `Only: ${d.sections.map(sectionTitle).join("; ")}` : "Every section you can read"}</span>
                     </>

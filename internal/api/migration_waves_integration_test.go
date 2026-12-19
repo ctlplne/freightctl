@@ -34,11 +34,15 @@ func TestMigrationWavesOverHTTPS(t *testing.T) {
 		}
 		ids = append(ids, w.ID)
 	}
-	if _, err := service.DB.CutOverMigrationWave(ctx, scope, ids[1], strings.Repeat("c", 64)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.DB.CutOverMigrationWave(ctx, scope, ids[2], strings.Repeat("d", 64)); err != nil {
-		t.Fatal(err)
+	// A wave is cut over only on its recorded identical cut-over comparison.
+	for i, report := range map[int]string{1: strings.Repeat("c", 64), 2: strings.Repeat("d", 64)} {
+		if _, _, err := service.DB.RecordMigrationComparison(ctx, scope, strings.Repeat(strconv.Itoa(i+1), 64), store.MigrationComparison{Wave: ids[i], Purpose: "cut_over",
+			ReportSHA256: report, Identical: i + 2, CheckedAt: time.Now()}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := service.DB.CutOverMigrationWave(ctx, scope, ids[i], report); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := service.DB.RollBackMigrationWave(ctx, scope, ids[2], 1, strings.Repeat("e", 64)); err != nil {
 		t.Fatal(err)

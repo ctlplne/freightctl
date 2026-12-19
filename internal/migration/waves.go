@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
@@ -48,9 +49,54 @@ func loadWave(ctx context.Context, db *store.Store, scope store.Scope, m *Manife
 	return w, nil
 }
 
-// CutOver compares the incumbent and the copy once more and, only when they
-// are identical, records the wave as in effect with that comparison's
-// digest. The comparison is returned either way.
+// RecordComparison files a comparison of the wave in PostgreSQL: its
+// counts, every file it found different, and the SHA-256 of the report as
+// written, so the browser and HTTPS can show what was compared. purpose is
+// "check" for migration-compare-sftp and "cut_over" for the comparison a
+// cut-over takes. raw is the wave's manifest as written. Recording the same
+// report again returns the first record (replayed).
+func RecordComparison(ctx context.Context, db *store.Store, scope store.Scope, purpose string, raw []byte, c *Comparison, report []byte) (*store.MigrationComparison, bool, error) {
+	record := store.MigrationComparison{Wave: c.Wave, Purpose: purpose, ReportSHA256: secure.Digest(report), Identical: c.Identical, CheckedAt: c.Checked}
+	differences := make([]store.MigrationDifference, 0, len(c.Differences))
+	for _, d := range c.Differences {
+		switch d.Status {
+		case "source_changed":
+			record.SourceChanged++
+		case "target_changed":
+			record.TargetChanged++
+		case "new_at_source":
+			record.NewAtSource++
+		case "gone_from_source":
+			record.GoneFromSource++
+		case "not_copied":
+			record.NotCopied++
+		}
+		differences = append(differences, store.MigrationDifference{Path: recordedPath(d.Path), Status: d.Status, Source: d.Source, Copied: d.Copied})
+	}
+	return db.RecordMigrationComparison(ctx, scope, ManifestDigest(raw), record, differences)
+}
+
+// recordedPath is a source path as the JSON report shows it: an incumbent
+// may name files with bytes that are not UTF-8, which the report writes as
+// U+FFFD, and PostgreSQL text holds neither those bytes nor NUL.
+func recordedPath(p string) string {
+	var b strings.Builder
+	for i := 0; i < len(p); {
+		r, size := utf8.DecodeRuneInString(p[i:])
+		if (r == utf8.RuneError && size == 1) || r == 0 {
+			r = utf8.RuneError // as encoding/json writes each invalid byte
+		}
+		b.WriteRune(r)
+		i += size
+	}
+	return b.String()
+}
+
+// CutOver compares the incumbent and the copy once more and records that
+// comparison. Only when it found every file identical does it record the
+// wave as in effect with that comparison's digest; PostgreSQL refuses a
+// cut-over that names no recorded identical comparison of the wave. The
+// comparison is returned either way.
 func CutOver(ctx context.Context, svc *custody.Service, scope store.Scope, src SFTPSource, m *Manifest, raw []byte) (*Comparison, []byte, *store.MigrationWave, error) {
 	if _, err := loadWave(ctx, svc.DB, scope, m, raw, "copied"); err != nil {
 		return nil, nil, nil, err
@@ -64,6 +110,9 @@ func CutOver(ctx context.Context, svc *custody.Service, scope store.Scope, src S
 		return nil, nil, nil, err
 	}
 	report = append(report, '\n')
+	if _, _, err = RecordComparison(ctx, svc.DB, scope, "cut_over", raw, c, report); err != nil {
+		return c, report, nil, err
+	}
 	if len(c.Differences) != 0 {
 		return c, report, nil, ErrNotIdentical
 	}

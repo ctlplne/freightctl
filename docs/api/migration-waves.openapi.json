@@ -29,7 +29,7 @@
             }
           }
         },
-        "description": "Named refusal. 400 invalid_migration_wave (a limit outside 1 to 100, or an after that is not one of this account's waves); 401 unauthorized; 404 not_found (no such wave of this account)."
+        "description": "Named refusal. 400 invalid_migration_wave (a wave listing's limit outside 1 to 100, or an after that is not one of this account's waves); 400 invalid_migration_comparison (a comparison listing's limit outside 1 to 100 or an after that is not one of this wave's comparisons, or a difference page's limit outside 1 to 500 or an after beyond the comparison's differences); 401 unauthorized; 404 not_found (no such wave or comparison of this account)."
       }
     },
     "schemas": {
@@ -41,6 +41,181 @@
         },
         "required": [
           "error"
+        ],
+        "type": "object"
+      },
+      "MigrationComparisonDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "comparison": {
+            "additionalProperties": false,
+            "properties": {
+              "checked_at": {
+                "type": "string"
+              },
+              "comparison_id": {
+                "type": "string"
+              },
+              "gone_from_source": {
+                "type": "integer"
+              },
+              "identical": {
+                "type": "integer"
+              },
+              "new_at_source": {
+                "type": "integer"
+              },
+              "not_copied": {
+                "type": "integer"
+              },
+              "purpose": {
+                "type": "string"
+              },
+              "recorded_at": {
+                "type": "string"
+              },
+              "report_sha256": {
+                "type": "string"
+              },
+              "source_changed": {
+                "type": "integer"
+              },
+              "target_changed": {
+                "type": "integer"
+              },
+              "wave_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "comparison_id",
+              "wave_id",
+              "purpose",
+              "report_sha256",
+              "identical",
+              "source_changed",
+              "target_changed",
+              "new_at_source",
+              "gone_from_source",
+              "not_copied",
+              "checked_at",
+              "recorded_at"
+            ],
+            "type": "object"
+          },
+          "differences": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "copied_sha256": {
+                  "type": "string"
+                },
+                "ordinal": {
+                  "type": "integer"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "source_sha256": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ordinal",
+                "path",
+                "status"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "next": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "comparison",
+          "differences"
+        ],
+        "type": "object"
+      },
+      "MigrationComparisonPage": {
+        "additionalProperties": false,
+        "properties": {
+          "comparisons": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "checked_at": {
+                  "type": "string"
+                },
+                "comparison_id": {
+                  "type": "string"
+                },
+                "gone_from_source": {
+                  "type": "integer"
+                },
+                "identical": {
+                  "type": "integer"
+                },
+                "new_at_source": {
+                  "type": "integer"
+                },
+                "not_copied": {
+                  "type": "integer"
+                },
+                "purpose": {
+                  "type": "string"
+                },
+                "recorded_at": {
+                  "type": "string"
+                },
+                "report_sha256": {
+                  "type": "string"
+                },
+                "source_changed": {
+                  "type": "integer"
+                },
+                "target_changed": {
+                  "type": "integer"
+                },
+                "wave_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "comparison_id",
+                "wave_id",
+                "purpose",
+                "report_sha256",
+                "identical",
+                "source_changed",
+                "target_changed",
+                "new_at_source",
+                "gone_from_source",
+                "not_copied",
+                "checked_at",
+                "recorded_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "comparisons"
         ],
         "type": "object"
       },
@@ -232,7 +407,7 @@
     }
   },
   "info": {
-    "description": "Structural interface. A migration wave is one controlled step of moving an incumbent SFTP estate into freightctl: the files copied from one incumbent account into one folder, bound to the exact manifest the copy wrote, then cut over (the incumbent and the copy compared identical) or rolled back (files that appeared since carried back). Over HTTPS an account reads its own waves, newest first in pages, and one wave by ID. Copying, cutting over and rolling back stay the CLI actions migration-copy-sftp, migration-cutover-sftp and migration-rollback-sftp, because each signs in to the incumbent server with credentials on the operator's host.",
+    "description": "Structural interface. A migration wave is one controlled step of moving an incumbent SFTP estate into freightctl: the files copied from one incumbent account into one folder, bound to the exact manifest the copy wrote, then cut over (the incumbent and the copy compared identical) or rolled back (files that appeared since carried back). Every comparison of a wave is recorded: a check (migration-compare-sftp) or the comparison a cut-over takes, with its report's SHA-256, how many files were identical and how many differed in each way, and every differing file in report order. A wave is cut over only on a recorded cut-over comparison that found every file identical. Over HTTPS an account reads its own waves, newest first in pages, one wave by ID, a wave's comparisons newest first, and one comparison with its differences a page at a time. Copying, comparing, cutting over and rolling back stay the CLI actions migration-copy-sftp, migration-compare-sftp, migration-cutover-sftp and migration-rollback-sftp, because each signs in to the incumbent server with credentials on the operator's host.",
     "title": "freightctl migration waves",
     "version": "1"
   },
@@ -334,6 +509,144 @@
           }
         ],
         "summary": "One of the calling account's migration waves"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/migration-waves/{wave}/comparisons": {
+      "get": {
+        "operationId": "listMigrationComparisons",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "in": "path",
+            "name": "wave",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The last comparison of the previous page (next in its answer).",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At most this many comparisons; 25 when absent.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationComparisonPage"
+                }
+              }
+            },
+            "description": "The wave's comparisons, newest first"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The comparisons recorded for one of the calling account's waves, newest first"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/migration-waves/{wave}/comparisons/{comparison}": {
+      "get": {
+        "operationId": "getMigrationComparison",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "in": "path",
+            "name": "wave",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "comparison",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ordinal of the last difference already read (next in the previous answer); 0 when absent.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "maximum": 200000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "At most this many differences; 100 when absent.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationComparisonDetail"
+                }
+              }
+            },
+            "description": "The comparison and one page of its differences"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "One recorded comparison and the files it found different, in report order"
       }
     }
   }

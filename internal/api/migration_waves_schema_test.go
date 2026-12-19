@@ -44,6 +44,12 @@ func TestMigrationWaveContractMatchesTypesAndRoutes(t *testing.T) {
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
 		"MigrationWavePage": func() (*jsonschema.Schema, error) { return contractFor[store.MigrationWavePage](nil) },
 		"MigrationWave":     func() (*jsonschema.Schema, error) { return contractFor[store.MigrationWave](nil) },
+		"MigrationComparisonPage": func() (*jsonschema.Schema, error) {
+			return contractFor[store.MigrationComparisonPage](nil)
+		},
+		"MigrationComparisonDetail": func() (*jsonschema.Schema, error) {
+			return contractFor[store.MigrationComparisonDetail](nil)
+		},
 	} {
 		schema, err := build()
 		if err != nil {
@@ -66,7 +72,7 @@ func TestMigrationWaveContractMatchesTypesAndRoutes(t *testing.T) {
 		}
 	}
 	if update {
-		if len(schemas) != 3 {
+		if len(schemas) != 5 {
 			t.Fatal("unexpected schema set", len(schemas))
 		}
 		var out bytes.Buffer

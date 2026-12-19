@@ -139,7 +139,16 @@ func (t *Transaction) inactivityRule(ctx context.Context, lock bool) (*AccountIn
 		}
 		r.StoppingSoon = within - r.Stopped
 	}
-	return r, t.Tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&r.ObservedAt)
+	if err = t.Tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&r.ObservedAt); err != nil {
+		return nil, err
+	}
+	// Answers give instants in UTC, whatever zone the server runs in.
+	r.ObservedAt = r.ObservedAt.UTC()
+	if r.EnabledAt != nil {
+		enabled := r.EnabledAt.UTC()
+		r.EnabledAt = &enabled
+	}
+	return r, nil
 }
 
 // wouldStop counts the partner's live accounts, other than account

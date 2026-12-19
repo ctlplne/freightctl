@@ -65,7 +65,11 @@ export function asMigrationWavePage(value: unknown): MigrationWavePage {
   return { waves: (o.waves as unknown[]).map(asMigrationWave), ...("next" in o ? { next: o.next as string } : {}) };
 }
 
-const when = (t: string) => t.slice(0, 16).replace("T", " ") + " UTC";
+// An instant to the minute in UTC, whatever offset it was written with: a
+// server outside UTC may answer "2026-12-20T02:34:00+05:30", which is
+// 21:04 UTC, not 02:34.
+export const utcMinute = (t: string) => new Date(t).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+const when = utcMinute;
 
 // Where a wave stands, in plain words.
 export function waveStateWords(w: MigrationWave): string {
@@ -80,4 +84,133 @@ export function waveCountWords(w: MigrationWave): string {
   const files = `${w.copied} ${w.copied === 1 ? "file" : "files"}`;
   const size = w.bytes < 1024 ? `${w.bytes} bytes` : w.bytes < 1024 * 1024 ? `${(w.bytes / 1024).toFixed(1)} KiB` : `${(w.bytes / (1024 * 1024)).toFixed(1)} MiB`;
   return `${files}, ${size}${w.refused > 0 ? `; ${w.refused} refused` : ""}`;
+}
+
+// A recorded comparison of a wave (docs/sftpgo-migration.md, "Read each
+// comparison"): one walk-through of the old server and the copy, either a
+// check the operator ran or the last look a cut-over took. The counts say
+// how many files matched and how many differed in each way; the differences
+// themselves are read a page at a time.
+export type DifferenceStatus = "source_changed" | "target_changed" | "new_at_source" | "gone_from_source" | "not_copied";
+export const differenceStatuses: DifferenceStatus[] = ["source_changed", "target_changed", "new_at_source", "gone_from_source", "not_copied"];
+export interface MigrationComparison {
+  comparison_id: string;
+  wave_id: string;
+  purpose: "check" | "cut_over";
+  report_sha256: string;
+  identical: number;
+  source_changed: number;
+  target_changed: number;
+  new_at_source: number;
+  gone_from_source: number;
+  not_copied: number;
+  checked_at: string;
+  recorded_at: string;
+}
+export interface MigrationComparisonPage {
+  comparisons: MigrationComparison[];
+  next?: string;
+}
+export interface MigrationDifference {
+  ordinal: number;
+  path: string;
+  status: DifferenceStatus;
+  source_sha256?: string;
+  copied_sha256?: string;
+}
+export interface MigrationComparisonDetail {
+  comparison: MigrationComparison;
+  differences: MigrationDifference[];
+  next?: number;
+}
+
+const comparisonKeys = ["comparison_id", "wave_id", "purpose", "report_sha256", "identical", ...differenceStatuses, "checked_at", "recorded_at"];
+
+export function asMigrationComparison(v: unknown): MigrationComparison {
+  const o = object(v);
+  const keys = Object.keys(o);
+  if (
+    keys.length !== comparisonKeys.length || comparisonKeys.some((k) => !keys.includes(k)) || !uuid(o.comparison_id) || !uuid(o.wave_id) ||
+    !["check", "cut_over"].includes(o.purpose as string) || !hex64(o.report_sha256) || !count(o.identical, 200000) ||
+    differenceStatuses.some((k) => !count(o[k], 200000)) || !time(o.checked_at) || !time(o.recorded_at)
+  )
+    bad();
+  return o as unknown as MigrationComparison;
+}
+
+export function asMigrationComparisonPage(value: unknown): MigrationComparisonPage {
+  const o = object(value);
+  if (Object.keys(o).some((k) => k !== "comparisons" && k !== "next") || !Array.isArray(o.comparisons) || o.comparisons.length > 100 || ("next" in o && !uuid(o.next)))
+    bad();
+  return { comparisons: (o.comparisons as unknown[]).map(asMigrationComparison), ...("next" in o ? { next: o.next as string } : {}) };
+}
+
+// A difference's path comes from the old server as it was named there, so
+// it may hold any character; it is checked for size only and shown through
+// visiblePath.
+function asMigrationDifference(v: unknown): MigrationDifference {
+  const o = object(v);
+  const keys = Object.keys(o);
+  const status = o.status as DifferenceStatus;
+  if (
+    keys.some((k) => !["ordinal", "path", "status", "source_sha256", "copied_sha256"].includes(k)) || !count(o.ordinal, 200000) || (o.ordinal as number) < 1 ||
+    typeof o.path !== "string" || o.path.length === 0 || o.path.length > 65535 || !differenceStatuses.includes(status) ||
+    // Only a file that changed at the old server has a new digest there, and
+    // only a file that was copied has a copied digest.
+    ("source_sha256" in o) !== (status === "source_changed") || ("source_sha256" in o && !hex64(o.source_sha256)) ||
+    ("copied_sha256" in o) !== ["source_changed", "target_changed", "gone_from_source"].includes(status) || ("copied_sha256" in o && !hex64(o.copied_sha256))
+  )
+    bad();
+  return o as unknown as MigrationDifference;
+}
+
+export function asMigrationComparisonDetail(value: unknown): MigrationComparisonDetail {
+  const o = object(value);
+  if (
+    Object.keys(o).some((k) => !["comparison", "differences", "next"].includes(k)) || !Array.isArray(o.differences) || o.differences.length > 500 ||
+    ("next" in o && (!count(o.next, 200000) || (o.next as number) < 1))
+  )
+    bad();
+  const comparison = asMigrationComparison(o.comparison);
+  const differences = (o.differences as unknown[]).map(asMigrationDifference);
+  // Differences arrive in report order, one page after another.
+  if (differences.some((d, i) => i > 0 && d.ordinal <= differences[i - 1]!.ordinal)) bad();
+  return { comparison, differences, ...("next" in o ? { next: o.next as number } : {}) };
+}
+
+// Control characters in an old server's file name are shown as escapes, so
+// a name cannot break a line or hide part of itself.
+export function visiblePath(p: string): string {
+  return p.replace(/[\u0000-\u001f\u007f]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+}
+
+const statusWords: Record<DifferenceStatus, [string, string]> = {
+  source_changed: ["changed at the old server", "decide which copy is right before cutting over"],
+  target_changed: ["changed or gone here", "look at the folder here"],
+  new_at_source: ["new at the old server", "copy it in a new wave"],
+  gone_from_source: ["gone from the old server", "decide whether the copy should stay"],
+  not_copied: ["not copied", "resolve why it was refused"],
+};
+
+// What a difference means, and the usual next step.
+export function differenceWords(status: DifferenceStatus): { meaning: string; next: string } {
+  const [meaning, next] = statusWords[status];
+  return { meaning, next };
+}
+
+export function comparisonDifferences(c: MigrationComparison): number {
+  return differenceStatuses.reduce((sum, k) => sum + c[k], 0);
+}
+
+// Which comparison this is: why it ran and when.
+export function comparisonTitle(c: MigrationComparison): string {
+  return `${c.purpose === "cut_over" ? "Compared to cut over" : "Checked"} on ${when(c.checked_at)}`;
+}
+
+// One comparison, in plain words.
+export function comparisonWords(c: MigrationComparison): string {
+  const different = comparisonDifferences(c);
+  if (different === 0) return `${comparisonTitle(c)}: all ${c.identical} ${c.identical === 1 ? "file" : "files"} identical`;
+  const parts = differenceStatuses.filter((k) => c[k] > 0).map((k) => `${c[k]} ${statusWords[k][0]}`);
+  return `${comparisonTitle(c)}: ${c.identical} identical, ${different} different (${parts.join(", ")})`;
 }

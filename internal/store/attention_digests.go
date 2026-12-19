@@ -192,6 +192,8 @@ func (t *Transaction) attentionDigest(ctx context.Context, id string) (*Attentio
 	if err != nil {
 		return nil, err
 	}
+	// Answers give instants in UTC, whatever zone the server runs in.
+	d.NextDueAt = d.NextDueAt.UTC()
 	rows, err := t.Tx.Query(ctx, `SELECT run_id::text,window_at,state,attempts,last_status,last_error,items FROM attention_digest_runs WHERE digest_id=$1 ORDER BY window_at DESC,run_id LIMIT 5`, id)
 	if err != nil {
 		return nil, err
@@ -202,6 +204,7 @@ func (t *Transaction) attentionDigest(ctx context.Context, id string) (*Attentio
 		if err = rows.Scan(&r.ID, &r.WindowAt, &r.State, &r.Attempts, &r.LastStatus, &r.LastError, &r.Items); err != nil {
 			return nil, err
 		}
+		r.WindowAt = r.WindowAt.UTC()
 		d.Runs = append(d.Runs, r)
 	}
 	return d, rows.Err()

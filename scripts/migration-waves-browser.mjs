@@ -1,7 +1,9 @@
 // Native served-browser proof for migration waves on the Migration tab. A
 // real Chromium-family browser drives the embedded UI served by the real
 // HTTPS API on real PostgreSQL: the signed-in account sees its newest waves
-// with where each stands, then the older ones on request.
+// with where each stands, then the older ones on request, then one wave's
+// recorded comparisons and the files a check found different, with what
+// each means and the usual next step.
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
 import { lstat, readFile, writeFile } from "node:fs/promises";
@@ -21,7 +23,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, listed: false, older: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, listed: false, older: false, compared: false, differences: false, accessibility: 0, external_requests: 0 };
 
 let browser;
 try {
@@ -72,9 +74,12 @@ try {
     config.newest_first.slice(0, config.first_page),
   );
   await page.evaluate(axe.source);
-  const a = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => v.id));
-  assert.deepEqual(a, [], "migration waves accessibility");
-  summary.accessibility++;
+  const audit = async (what) => {
+    const found = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => v.id));
+    assert.deepEqual(found, [], what);
+    summary.accessibility++;
+  };
+  await audit("migration waves accessibility");
   summary.listed = true;
 
   // Older waves come on request, after the ones already shown.
@@ -84,6 +89,45 @@ try {
   assert.deepEqual(await table.locator("tbody tr td:first-child").allTextContents(), config.newest_first);
   assert.equal(await region.getByRole("button", { name: "Show older waves" }).count(), 0);
   summary.older = true;
+
+  // One wave's recorded comparisons, newest first: the identical one its
+  // cut-over took, then the earlier check that found differences.
+  summary.phase = "compared";
+  const globex = table.locator("tr", { hasText: "/migrated/globex" });
+  await globex.getByRole("button", { name: "Show comparisons" }).click();
+  const compared = region.getByRole("region", { name: "Comparisons of /migrated/globex" });
+  const rows = compared.getByRole("table", { name: "Comparisons of /migrated/globex" }).locator("tbody tr");
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 2);
+  assert.equal(await rows.nth(0).locator("td").nth(0).textContent(), "Compared to cut over on 2026-12-19 21:04 UTC: all 3 files identical");
+  assert.equal(await rows.nth(0).locator("td").nth(2).textContent(), "None");
+  assert.equal(
+    await rows.nth(1).locator("td").nth(0).textContent(),
+    "Checked on 2026-12-19 21:02 UTC: 2 identical, 101 different (1 changed at the old server, 100 new at the old server)",
+  );
+  assert.equal(await globex.getByRole("button", { name: "Hide comparisons" }).getAttribute("aria-expanded"), "true");
+  summary.compared = true;
+
+  // The check's differences in report order, 100 at a time, each with what
+  // it means and the usual next step; a name holding a line break is shown
+  // with the break written out.
+  summary.phase = "differences";
+  await rows.nth(1).getByRole("button", { name: "Show differences" }).click();
+  const differences = compared.getByRole("table", { name: "Differences found (Checked on 2026-12-19 21:02 UTC)" }).locator("tbody tr");
+  await differences.first().waitFor();
+  assert.equal(await differences.count(), 100);
+  assert.deepEqual(await differences.nth(0).locator("td").allTextContents(), ["new\\u000aline.csv", "new at the old server", "copy it in a new wave"]);
+  assert.equal(await differences.nth(99).locator("td").nth(0).textContent(), "new/file-099.csv");
+  await audit("migration comparison accessibility");
+  await compared.getByRole("button", { name: "Show more differences" }).click();
+  const changed = differences.filter({ hasText: "reports/a.csv" });
+  await changed.waitFor();
+  assert.equal(await differences.count(), 101);
+  await changed.getByText("changed at the old server", { exact: true }).waitFor();
+  await changed.getByText(`now ${"b".repeat(12)}…, copied ${"a".repeat(12)}…`, { exact: true }).waitFor();
+  assert.equal(await changed.locator("td").nth(2).textContent(), "decide which copy is right before cutting over");
+  assert.equal(await compared.getByRole("button", { name: "Show more differences" }).count(), 0);
+  summary.differences = true;
 
   assert.equal(summary.external_requests, 0);
   summary.phase = "complete";

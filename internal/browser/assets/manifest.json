@@ -47,7 +47,7 @@
     },
     {
       "path": "web/src/account-notice-types.ts",
-      "sha256": "7eb309f5884257ddfd149a9079171d00fbe5c36e3237ab459957c7b6a9d9055b"
+      "sha256": "4acbaae9baf16c6b36570de2ea18a2d6e393e56a0dfe5f54ed7b2905fc12865f"
     },
     {
       "path": "web/src/account-notices.tsx",
@@ -167,11 +167,11 @@
     },
     {
       "path": "web/src/attention-digest-types.ts",
-      "sha256": "4641ff6a77c5f179b0d3eba3ab175d6b8c5a017feb7ec1c2af8e3775468cd4d0"
+      "sha256": "82da5173504f50ecf09d2cc876ac76e0f035a5622e92e09edce91534f9664686"
     },
     {
       "path": "web/src/attention-digests.tsx",
-      "sha256": "e924d390186a3e21ba28e52e2948bc64bbb8cab48bcb8b628acb45fa27a97903"
+      "sha256": "867d0d29600166dd0920f626cd727158b9b33d7f3d7525802173fdb0885330f3"
     },
     {
       "path": "web/src/attention-types.ts",
@@ -326,12 +326,16 @@
       "sha256": "35da25ddae477a47ad758bd471a05ca1c228263948179b037f6bd26992bdc4ab"
     },
     {
+      "path": "web/src/migration-comparisons.tsx",
+      "sha256": "07a4dd92d1ed6b67276f90893782ee32b03527ea5c189929c037274878f3ec82"
+    },
+    {
       "path": "web/src/migration-wave-types.ts",
-      "sha256": "b02177edf057d44297881529df71e7a309664023c6f981d290ebaf9cbc9e12c3"
+      "sha256": "93b26ffaa9b2477b17a31b478b24f1040b5e8c1d66976bee34ad0c4ef30da629"
     },
     {
       "path": "web/src/migration-waves.tsx",
-      "sha256": "002acc3794b1d65d5cb1cd31989d79b0f4a8c2c188a9a3c34204bde2883dacde"
+      "sha256": "e0dfcf787ef6667c7681720ea760a6371dc2822b659d113383e2e7e739eb5662"
     },
     {
       "path": "web/src/notification-types.ts",
@@ -582,8 +586,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "d446997fa250934bb78af6a4c2883a4fb7a6e67f2f6aa0cafc96aea968a60622",
-      "size": 1341601
+      "sha256": "4f04274afa645b588211119ce644ca9d44320b859c5bfd7ed30c68b6eee58030",
+      "size": 1348289
     },
     {
       "name": "app.js.LEGAL.txt",

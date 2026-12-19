@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F878](docs/qualification/evidence/F878-migration-comparisons.json)
+files every migration comparison for the browser and binds cut-over to one; answers give times in UTC (D198).
+
 [F877](docs/qualification/evidence/F877-row-security-recheck.json)
 rechecks forced row-level security on every table with tenant rows (D197).
 

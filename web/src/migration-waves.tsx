@@ -1,19 +1,23 @@
 import { useEffect, useState } from "react";
 import { Api } from "./api";
+import { WaveComparisons } from "./migration-comparisons";
 import { asMigrationWavePage, waveCountWords, waveStateWords, type MigrationWave } from "./migration-wave-types";
 
 // The account's own migration waves, newest first. A wave moves one old
 // server account's files into one folder here; the operator copies, cuts
 // over and rolls back with the migration commands, because each step signs
-// in to the old server. This page shows where each wave stands.
+// in to the old server. This page shows where each wave stands and, for a
+// chosen wave, every comparison those commands recorded.
 export function MigrationWaves({ api, refresh }: { api: Api; refresh: number }) {
   const [waves, setWaves] = useState<MigrationWave[] | null>(null),
     [next, setNext] = useState(""),
     [notice, setNotice] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [open, setOpen] = useState<MigrationWave | null>(null);
   useEffect(() => {
     let live = true;
     setWaves(null);
+    setOpen(null);
     setNotice("");
     api
       .request(`${api.prefix}/migration-waves`, {}, asMigrationWavePage)
@@ -57,6 +61,7 @@ export function MigrationWaves({ api, refresh }: { api: Api; refresh: number }) 
               <th scope="col">From</th>
               <th scope="col">Copied</th>
               <th scope="col">Where it stands</th>
+              <th scope="col">Comparisons</th>
             </tr>
           </thead>
           <tbody>
@@ -74,6 +79,11 @@ export function MigrationWaves({ api, refresh }: { api: Api; refresh: number }) 
                   <br />
                   <span className="help">{`manifest ${w.manifest_sha256.slice(0, 12)}…`}</span>
                 </td>
+                <td>
+                  <button type="button" aria-expanded={open?.wave_id === w.wave_id} onClick={() => setOpen(open?.wave_id === w.wave_id ? null : w)}>
+                    {open?.wave_id === w.wave_id ? "Hide comparisons" : "Show comparisons"}
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -86,6 +96,7 @@ export function MigrationWaves({ api, refresh }: { api: Api; refresh: number }) 
           </button>
         </p>
       )}
+      {open && <WaveComparisons key={open.wave_id} api={api} wave={open} />}
     </section>
   );
 }

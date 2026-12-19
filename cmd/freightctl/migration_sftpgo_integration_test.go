@@ -297,6 +297,38 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 		status["archive/2026/q3.txt"] != "gone_from_source" || len(c2.Differences) != 3 {
 		t.Fatalf("second comparison: %d identical, %v", c2.Identical, status)
 	}
+	// Both checks are filed with the wave, newest first, each bound to its
+	// report file by SHA-256, with every difference in report order.
+	reportDigest := func(name string) string {
+		t.Helper()
+		data, err := os.ReadFile(path(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return secure.Digest(data)
+	}
+	filed := func(id string) []store.MigrationComparison {
+		t.Helper()
+		page, err := db.MigrationComparisons(ctx, scope, id, "", 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return page.Comparisons
+	}
+	checks := filed(wave)
+	if len(checks) != 2 || checks[0].ReportSHA256 != reportDigest("compare-2.json") || checks[1].ReportSHA256 != reportDigest("compare-1.json") ||
+		checks[0].Purpose != "check" || checks[0].Identical != 2 || checks[0].SourceChanged != 1 || checks[0].NewAtSource != 1 || checks[0].GoneFromSource != 1 ||
+		checks[1].Identical != 4 || checks[1].Differences() != 0 || checks[0].ID != store.MigrationComparisonID(wave, checks[0].ReportSHA256) {
+		t.Fatalf("filed checks %+v", checks)
+	}
+	detail, err := db.MigrationComparisonDifferences(ctx, scope, wave, checks[0].ID, 0, 100)
+	if err != nil || len(detail.Differences) != 3 ||
+		detail.Differences[0] != (store.MigrationDifference{Ordinal: 1, Path: "archive/2026/q3.txt", Status: "gone_from_source", Copied: secure.Digest(files["archive/2026/q3.txt"])}) ||
+		detail.Differences[1] != (store.MigrationDifference{Ordinal: 2, Path: "invoices/2026-11.csv", Status: "source_changed", Source: secure.Digest(changed),
+			Copied: secure.Digest(files["invoices/2026-11.csv"])}) ||
+		detail.Differences[2] != (store.MigrationDifference{Ordinal: 3, Path: "invoices/2026-12.csv", Status: "new_at_source"}) {
+		t.Fatalf("filed differences %+v %v", detail, err)
+	}
 
 	// 5. A delta wave copies the new file; the changed file is not written
 	// over its earlier copy (that needs an operator's decision).
@@ -341,6 +373,12 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 	if len(refusedCompare.Differences) == 0 || waveState(wave) != "copied" {
 		t.Fatalf("refused cut-over: %d differences, state %s", len(refusedCompare.Differences), waveState(wave))
 	}
+	// The refused cut-over's comparison is filed too, as a cut-over
+	// comparison with its differences.
+	if filedNow := filed(wave); len(filedNow) != 3 || filedNow[0].Purpose != "cut_over" || filedNow[0].ReportSHA256 != reportDigest("cutover-refused.json") ||
+		filedNow[0].Differences() != len(refusedCompare.Differences) {
+		t.Fatalf("refused cut-over comparison %+v", filedNow)
+	}
 
 	// 7. A fresh wave of the estate as it is now cuts over cleanly.
 	final := secure.NewID()
@@ -348,6 +386,12 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 	cli("migration-cutover-sftp", "--manifest", path("manifest-final.json"), "--out", path("cutover-final.json"))
 	if waveState(final) != "cut_over" {
 		t.Fatalf("final wave: %s", waveState(final))
+	}
+	// It went into effect on its filed, identical cut-over comparison.
+	finalWave, err := db.MigrationWaveStatus(ctx, scope, final)
+	if filedNow := filed(final); err != nil || len(filedNow) != 1 || filedNow[0].Purpose != "cut_over" || filedNow[0].Differences() != 0 ||
+		filedNow[0].ReportSHA256 != reportDigest("cutover-final.json") || finalWave.ComparisonSHA256 != filedNow[0].ReportSHA256 {
+		t.Fatalf("final cut-over comparison %+v %+v %v", filedNow, finalWave, err)
 	}
 	// A second wave cannot be in effect for the same folder.
 	other := secure.NewID()

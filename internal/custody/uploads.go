@@ -177,6 +177,8 @@ func uploadView(u *store.UploadSession) (UploadView, error) {
 	if u.SegmentSize == 0 {
 		view.SFTPPath, view.FTPSPath = "/.freightctl/uploads/"+u.ID, "/.freightctl/uploads/"+u.ID
 	}
+	// Answers give instants in UTC, whatever zone the server runs in.
+	view.Modified = view.Modified.UTC()
 	return view, nil
 }
 

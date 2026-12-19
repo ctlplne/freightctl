@@ -56,6 +56,14 @@ func scanMigrationWave(row pgx.Row) (*MigrationWave, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
+	// Answers give instants in UTC, whatever zone the server runs in.
+	w.RecordedAt = w.RecordedAt.UTC()
+	for _, at := range []**time.Time{&w.CutOverAt, &w.RolledBackAt} {
+		if *at != nil {
+			utc := (*at).UTC()
+			*at = &utc
+		}
+	}
 	return w, err
 }
 

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -255,8 +256,43 @@ func checkResponseContract(t *testing.T, method, rawPath string, response *http.
 		}
 		t.Fatalf("%s %s answered %d with a body its contract %s does not allow: %s", method, best.path, response.StatusCode, best.file, message)
 	}
+	// Answers give instants in UTC ("Z"), as the browser labels them. A
+	// numeric offset means a time was answered in the server's own zone,
+	// which shows as the wrong hour wherever that zone is not UTC.
+	for _, where := range localTimes(instance, "", nil) {
+		t.Errorf("%s %s answered %d with a time in the server's zone instead of UTC: %s", method, best.path, response.StatusCode, where)
+	}
 	runtimeContracts.answers.Add(1)
 	runtimeContracts.covered.Store(best.file+"|"+best.method+"|"+best.path.String()+"|"+strconv.Itoa(response.StatusCode), true)
+}
+
+// rfc3339Offset matches an RFC 3339 instant written with a numeric offset
+// rather than Z.
+var rfc3339Offset = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?[+-][0-9]{2}:[0-9]{2}$`)
+
+// localTimes lists the JSON paths of answered instants that carry an
+// offset, each with its value.
+func localTimes(value any, at string, found []string) []string {
+	switch v := value.(type) {
+	case string:
+		if rfc3339Offset.MatchString(v) {
+			found = append(found, at+" = "+strconv.Quote(v))
+		}
+	case []any:
+		for i, item := range v {
+			found = localTimes(item, at+"["+strconv.Itoa(i)+"]", found)
+		}
+	case map[string]any:
+		keys := make([]string, 0, len(v))
+		for k := range v {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			found = localTimes(v[k], at+"."+k, found)
+		}
+	}
+	return found
 }
 
 // TestMain runs the package's tests; with FREIGHTCTL_CONTRACT_CHECK_REPORT

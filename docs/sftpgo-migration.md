@@ -166,7 +166,11 @@ The comparison re-reads every regular source file and names each one:
 | `gone_from_source` | A copied file the source no longer has | Decide whether the copy should stay |
 | `not_copied` | Listed but refused or deferred | Resolve the refusal |
 
-Copying needs a write credential for the target.
+Copying needs a write credential for the target. Each comparison is also
+filed with its wave in PostgreSQL, with every file it found different, so
+anyone who may read the wave sees it in the browser or over HTTPS (see
+[Read each comparison](#read-each-comparison)); the command prints its
+`comparison_id`.
 
 ## Cut over and roll back
 
@@ -182,11 +186,15 @@ freightctl migration-rollback-sftp ... --manifest .private/acme-wave-1.json --ou
 freightctl migration-rollback-sftp ... --manifest .private/acme-wave-1.json --carry-deletions --out .private/acme-rollback.json
 ```
 
-- **Cut over** compares once more. Only when the incumbent and the copy are
-  identical (no differences of any kind) does the wave go into effect,
-  recording the digest of that comparison. Otherwise the comparison is
-  written, the command fails and the wave stays copied. At most one wave per
-  target folder is in effect at a time.
+- **Cut over** compares once more and files that comparison with the wave
+  (purpose `cut_over`). Only when the incumbent and the copy are identical
+  (no differences of any kind) does the wave go into effect, recording the
+  digest of that comparison. Otherwise the comparison is written, the
+  command fails and the wave stays copied. PostgreSQL itself refuses a
+  cut-over that does not name a filed cut-over comparison of that wave
+  which found every file identical, so a wave cannot be put in effect on a
+  check, a comparison with differences, or a digest nobody filed. At most
+  one wave per target folder is in effect at a time.
 - **Roll back** carries back to the incumbent every file that appeared under
   the target since the copy, at the same relative path, and reads each one
   back to check its SHA-256. It never replaces a file the incumbent has: a
@@ -237,8 +245,57 @@ A page answers `waves` and, when there are more, `next`: pass it as
 that is not one of your waves, answers 400 `invalid_migration_wave`;
 another account's wave answers 404. The contract is
 [api/migration-waves.openapi.json](api/migration-waves.openapi.json).
-Copying, cutting over and rolling back stay the commands above, because
-each signs in to the old server with credentials on the operator's host.
+Copying, comparing, cutting over and rolling back stay the commands above,
+because each signs in to the old server with credentials on the operator's
+host.
+
+## Read each comparison
+
+Every comparison of a wave is filed with it (migration 170): each check
+`migration-compare-sftp` runs and the last look each cut-over takes. Think
+of the moving-house checklist being filed with the move each time someone
+walks through both houses: when they looked, why, how many rooms matched,
+and exactly which did not. Whoever decides whether to cut over reads it
+without the operator's own copy of the report.
+
+On the **Migration** tab, **Show comparisons** beside a wave lists its
+comparisons, newest first, in plain words ("Checked on 2026-12-19 21:02
+UTC: 2 identical, 3 different (1 changed at the old server, 2 new at the
+old server)"). **Show differences** lists the files that one found
+different, in the report's path order, 100 at a time, each with what
+differs and the usual next step from the table above. A file name from the
+old server is shown exactly, with control characters such as a line break
+written out (`\u000a`), so a name cannot hide part of itself.
+
+```sh
+curl --cacert ca.pem -H "Authorization: Bearer $(cat operator.token)" \
+  "https://freightctl.example:8443/v1/tenants/$tenant/partners/$partner/migration-waves/$wave/comparisons?limit=25"
+curl --cacert ca.pem -H "Authorization: Bearer $(cat operator.token)" \
+  "https://freightctl.example:8443/v1/tenants/$tenant/partners/$partner/migration-waves/$wave/comparisons/$comparison?limit=100"
+```
+
+A comparison names its `purpose` (`check` or `cut_over`), the SHA-256 of
+its report as written (`report_sha256`, the same digest a cut-over records
+on the wave), `checked_at`, and how many files were `identical`,
+`source_changed`, `target_changed`, `new_at_source`, `gone_from_source` or
+`not_copied`. A page of comparisons answers `comparisons` and, when there
+are more, `next` to pass as `after`. One comparison answers itself and
+`differences`, each with its `ordinal`, `path` (relative to the old
+server's root, as in the report: bytes that are not UTF-8 read U+FFFD),
+`status` and digests (`source_sha256` only for a file changed at the old
+server; `copied_sha256` only for a file that was copied). When there are
+more, `next` is the ordinal to pass as `after`. A `limit` outside 1 to 100
+for comparisons or 1 to 500 for differences, or an `after` that is not one
+of this wave's comparisons or lies beyond its differences, answers 400
+`invalid_migration_comparison`. Another account's wave answers 404. Times
+are in UTC.
+
+A filed comparison is kept exactly as filed. Its ID comes from the wave
+and the report's SHA-256, so filing the same report again returns the
+first record. PostgreSQL refuses any change or removal, a comparison
+without its exact event, one whose differences do not match its counts,
+and a difference added to it later, even from a session that bypasses
+freightctl.
 
 ## Import accounts first, then copy as each account
 
