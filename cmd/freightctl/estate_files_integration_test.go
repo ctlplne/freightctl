@@ -301,7 +301,7 @@ func TestEstateFilesCarryEachFilesHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	var sheet estateFilesSheet
-	if err = json.Unmarshal(raw, &sheet); err != nil || sheet.SchemaVersion != 2 || sheet.Profile != estateFilesHistory || len(sheet.Files) != 3 {
+	if err = json.Unmarshal(raw, &sheet); err != nil || sheet.SchemaVersion != 3 || sheet.Profile != estateFilesGroups || len(sheet.Files) != 3 {
 		t.Fatalf("history sheet: %v %s", err, raw)
 	}
 	byPath := map[string]estateFile{}

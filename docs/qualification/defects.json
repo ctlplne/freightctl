@@ -3308,6 +3308,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F891-database-full.json"
       ]
+    },
+    {
+      "id": "D205",
+      "severity": "Security: a restore could widen access to a group-limited entry",
+      "state": "fixed locally",
+      "observed_on": "2026-12-20",
+      "candidate": "3e58085",
+      "journey": "TestEstateFilesBringOwnersAndModesBack (J12, GOAL §5 item 12)",
+      "title": "estate-files-restore applied recorded modes without the entries' account groups",
+      "first_failure": "Found in review before any push: F909 and F913 put back each file's and folder's recorded mode, but sheets did not record account groups. An entry with a group gives its group bits to members only; without one, to every other account, so a 0770 folder limited to Finance came back read-write for every account.",
+      "cause": "The v2 sheet recorded owner and mode but not group, and the restore applied the mode as if the group bits had always meant every other account.",
+      "resolution": "v3 sheets record each entry's group; the restore names the restored group again, and for any entry whose group cannot be mapped (or every entry of a v2 sheet) it names no group and narrows the group bits to the other bits, so nobody gains access.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F915-estate-entry-groups.json"
+      ]
     }
   ]
 }

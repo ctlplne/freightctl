@@ -31,8 +31,11 @@ import (
 // the boxes are plain USTAR archives anyone can open with tar, and the
 // sheet says where each item goes in the new home.
 const (
-	estateFilesProfile       = "freightctl-estate-files-v1"
-	estateFilesHistory       = "freightctl-estate-files-v2"
+	estateFilesProfile = "freightctl-estate-files-v1"
+	estateFilesHistory = "freightctl-estate-files-v2"
+	// v3 adds each file's and folder's account group, so a restore never
+	// opens a group's entry to every account.
+	estateFilesGroups        = "freightctl-estate-files-v3"
 	estateFilesManifest      = "estate-files.json"
 	maxEstateFiles           = 64 * 1024
 	maxEstateFilesSheetBytes = 32 << 20
@@ -57,6 +60,7 @@ type estateFolder struct {
 	Path  string `json:"path"`
 	Owner string `json:"owner_actor_id"`
 	Mode  uint32 `json:"mode"`
+	Group string `json:"group_id,omitempty"`
 }
 
 // estateFolderOutcome is one folder's restore result: restored (it is in
@@ -91,6 +95,8 @@ type estateFile struct {
 	PublishedBy      string           `json:"published_by,omitempty"`
 	History          []estateRevision `json:"history,omitempty"`
 	HistoryTruncated bool             `json:"history_truncated,omitempty"`
+	// Group (v3) is the source account group the entry names, if any.
+	Group string `json:"group_id,omitempty"`
 }
 
 // estateRevision is one earlier revision of a file. A revision whose bytes
@@ -149,7 +155,7 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 	f, sel := estateFilesFlags("estate-files-export")
 	root := f.String("root", "/", "the folder whose files to export, with everything below it")
 	progress := f.Bool("progress", false, "report on standard error, after each bundle, how many files and bytes are packed")
-	history := f.Bool("history", false, "also pack every earlier revision of each file, with who published it and when, and each file's owner and mode (freightctl-estate-files-v2)")
+	history := f.Bool("history", false, "also pack every earlier revision of each file, with who published it and when, and each file's and folder's owner, mode and account group (freightctl-estate-files-v3)")
 	out := f.String("output-dir", "", "a new, empty, private directory for the bundles and estate-files.json")
 	const usage = "freightctl estate-files-export --tenant <uuid> --partner <uuid> --output-dir <new private dir> [--root /] [--history] [--progress] [--token-file <token>] [--dsn-file <dsn>] [--storage <custody root>]"
 	if err := f.Parse(args); err != nil || f.NArg() != 0 || *out == "" {
@@ -202,7 +208,7 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 						if len(folders) == maxEstateFiles {
 							return fmt.Errorf("more than %d folders under %s: export its folders separately", maxEstateFiles, start)
 						}
-						folders = append(folders, estateFolder{Path: e.Path, Owner: e.Owner, Mode: e.Mode})
+						folders = append(folders, estateFolder{Path: e.Path, Owner: e.Owner, Mode: e.Mode, Group: e.Group})
 					}
 				}
 			}
@@ -252,6 +258,7 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 			}
 			mode, at := h.Entry.Mode, h.Revisions[0].PublishedAt
 			file.Owner, file.Mode, file.PublishedAt, file.PublishedBy, file.HistoryTruncated = h.Entry.Owner, &mode, &at, h.Revisions[0].PublishedBy, h.Truncated
+			file.Group = h.Entry.Group
 			for j := len(h.Revisions) - 1; j > 0; j-- {
 				r := h.Revisions[j]
 				file.History = append(file.History, estateRevision{RevisionID: r.RevisionID, Bytes: r.SizeBytes, SHA256: r.SHA256, PublishedAt: r.PublishedAt, PublishedBy: r.PublishedBy, BytesDeleted: r.BytesDeleted})
@@ -282,7 +289,7 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 	sheet := estateFilesSheet{SchemaVersion: 1, Profile: estateFilesProfile, SourceTenant: scope.Tenant, SourcePartner: scope.Partner, Root: start}
 	unit := "files"
 	if *history {
-		sheet.SchemaVersion, sheet.Profile, unit = 2, estateFilesHistory, "revisions"
+		sheet.SchemaVersion, sheet.Profile, unit = 3, estateFilesGroups, "revisions"
 	}
 	for first := 0; first < len(items); {
 		last, payload := first, int64(0)
@@ -385,43 +392,72 @@ type estateAttributes struct {
 	Mode        string `json:"mode,omitempty"`
 	OwnerID     string `json:"owner_id,omitempty"`
 	SourceOwner string `json:"source_owner_id,omitempty"`
+	// Group says what became of the entry's account group: restored (the
+	// group the --accounts report restored for it is named), kept (that
+	// change was refused), none (the source named no group, nor does the
+	// entry), not_mapped (the source group was not restored) or unknown (a
+	// v2 sheet does not say). In the last two cases the entry names no
+	// group and its group bits are narrowed to its other bits, so the
+	// accounts that were not members get nothing more than before.
+	Group       string `json:"group"`
+	GroupID     string `json:"group_id,omitempty"`
+	SourceGroup string `json:"source_group_id,omitempty"`
+}
+
+// narrowGroupBits gives a mode's group bits the value of its other bits.
+// Without its account group an entry's group bits would apply to every
+// other account, so this keeps them to what non-members had.
+func narrowGroupBits(mode uint32) uint32 {
+	return mode&^0o070 | (mode&0o007)<<3
 }
 
 // readEstateAccounts reads the report estate-restore wrote and returns,
-// for each account it restored, the destination account by source ID: the
-// forwarding list that says who owns each old owner's files now.
-func readEstateAccounts(name string) (map[string]string, error) {
+// for each account and each account group it restored, the destination's
+// by source ID: the forwarding list that says who owns each old owner's
+// files now, and which group each old group became.
+func readEstateAccounts(name string) (map[string]string, map[string]string, error) {
 	const limit = 16 << 20
 	f, err := os.Open(name)
 	if err != nil {
-		return nil, errors.New("cannot open the --accounts report")
+		return nil, nil, errors.New("cannot open the --accounts report")
 	}
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil || !st.Mode().IsRegular() || st.Size() > limit {
-		return nil, errors.New("--accounts must name the report estate-restore wrote (a regular file of at most 16 MiB)")
+		return nil, nil, errors.New("--accounts must name the report estate-restore wrote (a regular file of at most 16 MiB)")
 	}
 	var report estateRestoreReport
 	decoder := json.NewDecoder(io.LimitReader(f, limit))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&report) != nil || report.Profile != estateRestoreProfile {
-		return nil, errors.New("--accounts must name the report estate-restore wrote")
+		return nil, nil, errors.New("--accounts must name the report estate-restore wrote")
 	}
-	owners := map[string]string{}
+	owners, groups := map[string]string{}, map[string]string{}
 	for _, m := range report.Members {
-		if m.Kind != "account" || m.Outcome != "restored" && m.Outcome != "replayed" {
+		if m.Outcome != "restored" && m.Outcome != "replayed" {
+			continue
+		}
+		if m.Kind == "account_group" {
+			var source custody.AccountGroupExportReference
+			if json.Unmarshal(m.Source, &source) != nil || !store.ValidID(source.ID) || !store.ValidID(m.GroupID) {
+				return nil, nil, errors.New("the --accounts report names a restored group without its source and destination IDs")
+			}
+			groups[source.ID] = m.GroupID
+			continue
+		}
+		if m.Kind != "account" {
 			continue
 		}
 		var source custody.AccountExportReference
 		if json.Unmarshal(m.Source, &source) != nil || !store.ValidID(source.ID) || !store.ValidID(m.AccountID) {
-			return nil, errors.New("the --accounts report names a restored account without its source and destination IDs")
+			return nil, nil, errors.New("the --accounts report names a restored account without its source and destination IDs")
 		}
 		if prior, seen := owners[source.ID]; seen && prior != m.AccountID {
-			return nil, errors.New("the --accounts report gives one source account two destination accounts")
+			return nil, nil, errors.New("the --accounts report gives one source account two destination accounts")
 		}
 		owners[source.ID] = m.AccountID
 	}
-	return owners, nil
+	return owners, groups, nil
 }
 
 // estateRevisionOutcome is what the restore did with one earlier revision.
@@ -468,7 +504,8 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 	var sheet estateFilesSheet
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&sheet) != nil || !(sheet.SchemaVersion == 1 && sheet.Profile == estateFilesProfile || sheet.SchemaVersion == 2 && sheet.Profile == estateFilesHistory) ||
+	if decoder.Decode(&sheet) != nil || !(sheet.SchemaVersion == 1 && sheet.Profile == estateFilesProfile || sheet.SchemaVersion == 2 && sheet.Profile == estateFilesHistory ||
+		sheet.SchemaVersion == 3 && sheet.Profile == estateFilesGroups) ||
 		len(sheet.Files) == 0 || len(sheet.Files) > maxEstateFiles {
 		return portability.ErrBundle
 	}
@@ -477,13 +514,15 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 	}
 	for _, folder := range sheet.Folders {
 		canonical, err := vpath.Canonical(folder.Path)
-		if _, below := cutPathPrefix(folder.Path, sheet.Root); err != nil || canonical != folder.Path || !below || folder.Path == sheet.Root || folder.Mode > 0o777 || !store.ValidID(folder.Owner) {
+		if _, below := cutPathPrefix(folder.Path, sheet.Root); err != nil || canonical != folder.Path || !below || folder.Path == sheet.Root || folder.Mode > 0o777 || !store.ValidID(folder.Owner) ||
+			folder.Group != "" && (sheet.SchemaVersion < 3 || !store.ValidID(folder.Group)) {
 			return portability.ErrBundle
 		}
 	}
 	for _, file := range sheet.Files {
 		// A v1 sheet carries no history; a v2 sheet's history is complete.
-		if sheet.SchemaVersion == 1 && (len(file.History) > 0 || file.Owner != "" || file.Mode != nil || file.PublishedAt != nil || file.PublishedBy != "" || file.HistoryTruncated) {
+		if sheet.SchemaVersion == 1 && (len(file.History) > 0 || file.Owner != "" || file.Mode != nil || file.PublishedAt != nil || file.PublishedBy != "" || file.HistoryTruncated) ||
+			file.Group != "" && (sheet.SchemaVersion < 3 || !store.ValidID(file.Group)) {
 			return portability.ErrBundle
 		}
 		for _, r := range file.History {
@@ -492,12 +531,12 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 			}
 		}
 	}
-	var owners map[string]string
+	var owners, groups map[string]string
 	if *accounts != "" {
-		if sheet.SchemaVersion != 2 {
-			return errors.New("this export records no owners: export again with --history (freightctl-estate-files-v2) to bring owners back")
+		if sheet.SchemaVersion < 2 {
+			return errors.New("this export records no owners: export again with --history (freightctl-estate-files-v3) to bring owners back")
 		}
-		if owners, err = readEstateAccounts(*accounts); err != nil {
+		if owners, groups, err = readEstateAccounts(*accounts); err != nil {
 			return err
 		}
 	}
@@ -544,12 +583,34 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 	// it is, and nothing changes if the entry already matches.
 	// revisionID names the file revision the path must still hold; a folder
 	// passes "" and must still be a folder.
-	attributes := func(sourceOwner string, recordedMode *uint32, destinationPath, revisionID string) *estateAttributes {
-		result := &estateAttributes{Owner: "not_requested", SourceOwner: sourceOwner}
+	attributes := func(sourceOwner, sourceGroup string, recordedMode *uint32, destinationPath, revisionID string) *estateAttributes {
+		result := &estateAttributes{Owner: "not_requested", SourceOwner: sourceOwner, SourceGroup: sourceGroup}
 		want, mapped := owners[sourceOwner]
 		if owners != nil {
 			// Until the mapped owner is in place, the restorer keeps it.
 			result.Owner = map[bool]string{true: "kept", false: "not_mapped"}[mapped]
+		}
+		// The group the entry should name: the one the report restored for
+		// its source group, or none. An unmapped or unknown group is never
+		// guessed: the entry names none and its group bits are narrowed.
+		wantGroup, groupMapped := groups[sourceGroup]
+		narrow := false
+		switch {
+		case sheet.SchemaVersion < 3:
+			result.Group, narrow = "unknown", true
+		case sourceGroup == "":
+			result.Group = "none"
+		case groupMapped:
+			result.Group = "kept"
+		default:
+			result.Group, narrow = "not_mapped", true
+		}
+		if !groupMapped {
+			wantGroup = ""
+		}
+		if recordedMode != nil && narrow {
+			narrowed := narrowGroupBits(*recordedMode)
+			recordedMode = &narrowed
 		}
 		entry, err := service.StatPath(ctx, scope, destinationPath)
 		if err != nil {
@@ -572,8 +633,11 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 		if mapped && want != entry.Owner {
 			command.Owner = &want
 		}
+		if wantGroup != entry.Group {
+			command.Group = &wantGroup
+		}
 		result.Outcome = "unchanged"
-		if command.Mode != nil || command.Owner != nil {
+		if command.Mode != nil || command.Owner != nil || command.Group != nil {
 			// The key names the exact change from the exact entry revision,
 			// so an answer lost in transit is replayed, never repeated.
 			change, _ := json.Marshal(command)
@@ -588,7 +652,10 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 		if mapped && entry.Owner == want {
 			result.Owner = "restored"
 		}
-		result.Mode, result.OwnerID = fmt.Sprintf("%04o", entry.Mode), entry.Owner
+		if groupMapped && entry.Group == wantGroup {
+			result.Group = "restored"
+		}
+		result.Mode, result.OwnerID, result.GroupID = fmt.Sprintf("%04o", entry.Mode), entry.Owner, entry.Group
 		return result
 	}
 	var outcomes []estateFilesOutcome
@@ -643,7 +710,7 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 				}
 			}
 			key := "estate-files:" + sheetSHA[:16] + ":" + secure.Digest([]byte(destinationPath))[:32]
-			if sheet.SchemaVersion == 2 {
+			if sheet.SchemaVersion >= 2 {
 				key = "estate-files:" + sheetSHA[:16] + ":" + secure.Digest([]byte(destinationPath + "\n" + fmt.Sprint(step) + "\n" + revisionID))[:32]
 			}
 			var restored *store.File
@@ -698,8 +765,8 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 			counts["refused"]++
 		} else {
 			counts[outcome.Outcome]++
-			if sheet.SchemaVersion == 2 {
-				outcome.Attributes = attributes(file.Owner, file.Mode, destinationPath, outcome.RevisionID)
+			if sheet.SchemaVersion >= 2 {
+				outcome.Attributes = attributes(file.Owner, file.Group, file.Mode, destinationPath, outcome.RevisionID)
 				switch a := outcome.Attributes; {
 				case a.Outcome == "applied" || a.Outcome == "unchanged":
 					counts["attributes_"+a.Outcome]++
@@ -732,7 +799,7 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 			continue
 		}
 		mode := folder.Mode
-		outcome.Attributes = attributes(folder.Owner, &mode, outcome.Path, "")
+		outcome.Attributes = attributes(folder.Owner, folder.Group, &mode, outcome.Path, "")
 		counts["folders_restored"]++
 		switch a := outcome.Attributes; {
 		case a.Outcome == "applied" || a.Outcome == "unchanged":

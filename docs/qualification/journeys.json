@@ -527,7 +527,8 @@
         "docs/qualification/evidence/F911-estate-output-rebinding.json",
         "docs/qualification/evidence/F912-estate-intake-rebinding.json",
         "docs/qualification/evidence/F913-estate-folders.json",
-        "docs/qualification/evidence/F914-estate-account-groups.json"
+        "docs/qualification/evidence/F914-estate-account-groups.json",
+        "docs/qualification/evidence/F915-estate-entry-groups.json"
       ],
       "failures": [],
       "limits": [
@@ -549,7 +550,8 @@
         "F911: a records-processing setup (intake policy, producer-bound output policy, approved workflow) moves with the estate alone: the restore points the workflow at the output policy it registered, with no references entry, and the approved workflow's released output is byte-equal to the source's. A workflow checked against an intake policy revision still needs a reference.",
         "F912: a workflow whose output check names the source's current intake policy revision is pointed at the restored revision too, with no references entry, and runs byte-equal in the destination. A workflow checked against an older, retired intake revision still needs a reference.",
         "F913: v2 estate file bundles list every folder with its owner and mode; the restore makes missing (and empty) folders and applies modes and mapped owners deepest first. Account groups and deleted paths' histories are not carried.",
-        "F914: the estate carries active account groups; estate-restore recreates each bound group with the members whose accounts it restored and lists the rest. Entries' groups in file bundles are not carried yet."
+        "F914: the estate carries active account groups; estate-restore recreates each bound group with the members whose accounts it restored and lists the rest. Entries' groups in file bundles are not carried yet.",
+        "F915: estate file bundles (v3) record each entry's account group; the restore names the restored group again, and narrows the group bits of any entry whose group cannot be mapped (or of every entry of a v2 sheet), so no restore widens access. Deleted paths' histories are not carried."
       ]
     }
   ]

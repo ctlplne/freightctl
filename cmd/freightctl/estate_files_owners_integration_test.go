@@ -122,6 +122,26 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 	if _, err = service.PathCommand(ctx, source, "owners-archive", store.PathCommand{Operation: "mkdir", Path: "/team/archive", Mode: &archived}); err != nil {
 		t.Fatal(err)
 	}
+	// Finance is limited to the Team group, and Audit to an Auditors group
+	// that will not be brought over. A file made in a group's folder takes
+	// its group.
+	auditorsID := secure.NewID()
+	if _, err = db.ChangeAccountGroup(ctx, source, store.AccountGroupCommand{Operation: "create", ID: auditorsID,
+		Group: &store.AccountGroupInput{Label: "Auditors", Members: []string{carolID}}}); err != nil {
+		t.Fatal(err)
+	}
+	shared := uint32(0o770)
+	for dir, group := range map[string]string{"/team/finance": teamID, "/team/audit": auditorsID} {
+		made, err := service.PathCommand(ctx, source, "owners-mkdir-"+dir[6:], store.PathCommand{Operation: "mkdir", Path: dir, Mode: &shared})
+		if err != nil {
+			t.Fatal(err)
+		}
+		g := group
+		if _, err = service.PathCommand(ctx, source, "owners-group-"+dir[6:], store.PathCommand{Operation: "setstat", Path: dir, Group: &g, ExpectedRevision: &made.Entry.Revision}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	publish(carol, "/team/finance/ledger.csv", "account;amount\n0001;10\n", 0o660)
 	publish(alice, "/team/alice-private/plan.txt", "alice's plan\n", 0o600)
 	publish(alice, "/team/alice.txt", "alice's figures\n", 0o600)
 	publish(carol, "/team/carol.txt", "carol's notes\n", 0o660)
@@ -285,15 +305,19 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	for p, want := range map[string]estateAttributes{
-		"/team/alice.txt": {Outcome: "applied", Owner: "restored", Mode: "0600", OwnerID: newAliceID, SourceOwner: aliceID},
-		"/team/carol.txt": {Outcome: "applied", Owner: "not_mapped", Mode: "0660", OwnerID: restorer.Actor, SourceOwner: carolID},
+		"/team/alice.txt": {Outcome: "applied", Owner: "restored", Mode: "0600", OwnerID: newAliceID, SourceOwner: aliceID, Group: "none"},
+		"/team/carol.txt": {Outcome: "applied", Owner: "not_mapped", Mode: "0660", OwnerID: restorer.Actor, SourceOwner: carolID, Group: "none"},
+		// carol's ledger stays with the restorer, but it names the Team
+		// group again, whose members (alice) may read it.
+		"/team/finance/ledger.csv": {Outcome: "applied", Owner: "not_mapped", Mode: "0660", OwnerID: restorer.Actor, SourceOwner: carolID,
+			Group: "restored", GroupID: newTeamID, SourceGroup: teamID},
 	} {
 		got := first[p]
 		if got.Outcome != "restored" || got.Attributes == nil || *got.Attributes != want {
 			t.Fatalf("%s: %+v %+v, want %+v", p, got, got.Attributes, want)
 		}
 		entry, err := service.StatPath(ctx, destination, p)
-		if err != nil || entry.Owner != want.OwnerID || entry.Mode != map[string]uint32{"0600": 0o600, "0660": 0o660}[want.Mode] {
+		if err != nil || entry.Owner != want.OwnerID || fmt.Sprintf("%04o", entry.Mode) != want.Mode || entry.Group != want.GroupID {
 			t.Fatalf("%s in the destination: %+v %v", p, entry, err)
 		}
 	}
@@ -307,16 +331,22 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	for p, want := range map[string]estateAttributes{
-		"/team":               {Outcome: "applied", Owner: "not_mapped", Mode: "0777", OwnerID: restorer.Actor, SourceOwner: sourceAdmin.Actor},
-		"/team/alice-private": {Outcome: "applied", Owner: "restored", Mode: "0700", OwnerID: newAliceID, SourceOwner: aliceID},
-		"/team/archive":       {Outcome: "applied", Owner: "not_mapped", Mode: "0755", OwnerID: restorer.Actor, SourceOwner: sourceAdmin.Actor},
+		"/team":               {Outcome: "applied", Owner: "not_mapped", Mode: "0777", OwnerID: restorer.Actor, SourceOwner: sourceAdmin.Actor, Group: "none"},
+		"/team/alice-private": {Outcome: "applied", Owner: "restored", Mode: "0700", OwnerID: newAliceID, SourceOwner: aliceID, Group: "none"},
+		"/team/archive":       {Outcome: "applied", Owner: "not_mapped", Mode: "0755", OwnerID: restorer.Actor, SourceOwner: sourceAdmin.Actor, Group: "none"},
+		"/team/finance": {Outcome: "applied", Owner: "not_mapped", Mode: "0770", OwnerID: restorer.Actor, SourceOwner: sourceAdmin.Actor,
+			Group: "restored", GroupID: newTeamID, SourceGroup: teamID},
+		// Auditors was not brought over: no group, and its group bits
+		// narrowed to its other bits (none), never opened to everyone.
+		"/team/audit": {Outcome: "applied", Owner: "not_mapped", Mode: "0700", OwnerID: restorer.Actor, SourceOwner: sourceAdmin.Actor,
+			Group: "not_mapped", SourceGroup: auditorsID},
 	} {
 		got := folders[p]
 		if got.Outcome != "restored" || got.Attributes == nil || *got.Attributes != want {
 			t.Fatalf("folder %s: %+v %+v, want %+v", p, got, got.Attributes, want)
 		}
 		entry, err := service.StatPath(ctx, destination, p)
-		if err != nil || entry.Kind != "dir" || entry.Owner != want.OwnerID || fmt.Sprintf("%04o", entry.Mode) != want.Mode {
+		if err != nil || entry.Kind != "dir" || entry.Owner != want.OwnerID || fmt.Sprintf("%04o", entry.Mode) != want.Mode || entry.Group != want.GroupID {
 			t.Fatalf("folder %s in the destination: %+v %v", p, entry, err)
 		}
 	}
@@ -342,6 +372,16 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 	if err = read(dave, "/team/alice-private/plan.txt"); !errors.Is(err, store.ErrForbidden) {
 		t.Fatal("another account passes through alice's private folder", err)
 	}
+	// The Team group's member reads the ledger; an account outside it does not.
+	if err = read(newAlice, "/team/finance/ledger.csv"); err != nil {
+		t.Fatal("a member of the restored Team group cannot read its ledger", err)
+	}
+	if err = read(dave, "/team/finance/ledger.csv"); !errors.Is(err, store.ErrForbidden) {
+		t.Fatal("an account outside the Team group reads its ledger", err)
+	}
+	if _, err = service.ListPath(ctx, newAlice, "/team/audit", "", 10); !errors.Is(err, store.ErrForbidden) {
+		t.Fatal("the folder of a group that was not brought over opened to other accounts", err)
+	}
 
 	// A rerun replays every file and changes no attribute.
 	again, err := restore(destination, destinationToken, "-accounts", accountsReport)
@@ -355,6 +395,72 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 	}
 	if entry, err := service.StatPath(ctx, destination, "/team/alice.txt"); err != nil || entry.Owner != newAliceID {
 		t.Fatal("a rerun moved alice's file", entry, err)
+	}
+
+	// A v2 sheet does not say which entries named a group, so restoring one
+	// never guesses: every entry names no group and its group bits are
+	// narrowed to its other bits. The same export rewritten as v2 shows it.
+	older := filepath.Join(dir, "files-v2")
+	if err = os.Mkdir(older, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(out, estateFilesManifest))
+	var v2 map[string]any
+	if err != nil || json.Unmarshal(raw, &v2) != nil {
+		t.Fatal("read the v3 sheet", err)
+	}
+	v2["schema_version"], v2["profile"] = 2, estateFilesHistory
+	for _, list := range []string{"files", "folders"} {
+		for _, e := range v2[list].([]any) {
+			delete(e.(map[string]any), "group_id")
+		}
+	}
+	for _, b := range v2["bundles"].([]any) {
+		name := b.(map[string]any)["name"].(string)
+		data, err := os.ReadFile(filepath.Join(out, name))
+		if err != nil || os.WriteFile(filepath.Join(older, name), data, 0o600) != nil {
+			t.Fatal("copy a bundle", err)
+		}
+	}
+	if raw, err = json.MarshalIndent(v2, "", "  "); err != nil || os.WriteFile(filepath.Join(older, estateFilesManifest), append(raw, '\n'), 0o600) != nil {
+		t.Fatal("write the v2 sheet", err)
+	}
+	if _, err = service.PathCommand(ctx, destination, "owners-v2", store.PathCommand{Operation: "mkdir", Path: "/v2", Mode: &open}); err != nil {
+		t.Fatal(err)
+	}
+	var v2Report bytes.Buffer
+	if err = runEstateFilesRestore(append(selectors(destination, destinationToken), "-input-dir", older, "-destination-root", "/v2"), &v2Report, io.Discard); err != nil {
+		t.Fatalf("restore the v2 sheet: %v %s", err, v2Report.Bytes())
+	}
+	var narrowed struct {
+		Files   []estateFilesOutcome  `json:"files"`
+		Folders []estateFolderOutcome `json:"folders"`
+	}
+	if err = json.Unmarshal(v2Report.Bytes(), &narrowed); err != nil {
+		t.Fatal(err)
+	}
+	wantModes := map[string]string{"/v2/team": "0777", "/v2/team/finance": "0700", "/v2/team/audit": "0700", "/v2/team/finance/ledger.csv": "0600", "/v2/team/carol.txt": "0600"}
+	entries := map[string]*estateAttributes{}
+	for _, f := range narrowed.Files {
+		entries[f.Path] = f.Attributes
+	}
+	for _, f := range narrowed.Folders {
+		entries[f.Path] = f.Attributes
+	}
+	checked := 0
+	for p, a := range entries {
+		if a == nil || a.Group != "unknown" || a.GroupID != "" {
+			t.Fatalf("a v2 entry %s kept or guessed a group: %+v", p, a)
+		}
+		if want, ok := wantModes[p]; ok {
+			checked++
+			if a.Mode != want {
+				t.Fatalf("v2 entry %s mode %s, want %s", p, a.Mode, want)
+			}
+		}
+	}
+	if checked != len(wantModes) {
+		t.Fatalf("the v2 restore reported %d of the %d entries checked", checked, len(wantModes))
 	}
 
 	// Dave, who is not an administrator, restores a copy: the bytes and his
@@ -378,5 +484,5 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 	if f := folders["/copy/team/archive"]; f.Attributes == nil || f.Attributes.Outcome != "applied" || f.Attributes.Mode != "0755" {
 		t.Fatalf("dave's copy of the empty archive folder: %+v", f)
 	}
-	t.Logf("4 files and 3 folders restored after their accounts: alice's private file and 0700 folder given to alice's new account, the empty archive folder made with 0755, carol's file left with the restorer (not mapped, 0660), every mode back; a rerun changed nothing; a non-administrator could not give files or folders away")
+	t.Logf("5 files and 5 folders restored after their accounts and groups (Finance names the restored Team group, Audit's unmapped Auditors group is cleared and narrowed to 0700, a v2 sheet narrows every group): alice's private file and 0700 folder given to alice's new account, the empty archive folder made with 0755, carol's file left with the restorer (not mapped, 0660), every mode back; a rerun changed nothing; a non-administrator could not give files or folders away")
 }

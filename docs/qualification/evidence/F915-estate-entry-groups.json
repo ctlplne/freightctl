@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F915",
+  "observed_at": "2026-12-20",
+  "base_candidate": "3e58085",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J12 and §11 authorization: restored files and folders keep their account groups, and a group that cannot be restored never widens access.",
+  "first_failures": [
+    "D (found in review of unpushed F909/F913): estate-files-restore applied each entry's recorded mode without its account group. An entry with a group gives its group bits to the group's members only; without one, to every other account. So a 0770 folder limited to Finance came back read-write for every account of the destination partner.",
+    "Estate file sheets did not record any entry's group, so even a restored group could not be named again."
+  ],
+  "contract": "estate-files-export --history writes freightctl-estate-files-v3, which records each file's and folder's account group. estate-files-restore names again the group the --accounts report restored for an entry's source group; an entry whose group cannot be mapped (not restored, or no --accounts) names no group and its group bits are narrowed to its other bits; a v2 sheet does not say which entries had a group, so every v2 entry is treated that way. Each entry reports group (restored, kept, none, not_mapped or unknown), group_id and source_group_id. readEstateAccounts also reads restored account groups from the estate-restore report.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 177 and custody; stock tar. No inference.",
+    "journey": "TestEstateFilesBringOwnersAndModesBack: /team/finance (0770, group Team) holds carol's ledger (0660, taking Team); /team/audit (0770) names an Auditors group that is not brought over. After estate-restore (alice and Team bound) and estate-files-restore --accounts, Finance and its ledger name the restored Team group, alice (a member, not the owner) reads the ledger and an account outside the group is refused, and Audit comes back 0700 with no group, closed to alice too. The same export rewritten as a v2 sheet and restored under /v2 names no group anywhere and narrows Finance and Audit to 0700 and the ledger to 0600, while 0777 stays 0777.",
+    "regression": "All estate CLI journeys, the processing journey and the cmd unit tests pass; the history test now reads a v3 sheet.",
+    "reds": [
+      "With narrowGroupBits returning the mode unchanged, /team/audit comes back 0770 and the journey fails.",
+      "With the group map ignored, the ledger loses its Team group and the journey fails."
+    ],
+    "log": {
+      "sha256": "5ccbf9d920194f67bc49b42428af8098af76e1cda5cf95c1cc682ea4611af2b6",
+      "bytes": 4529
+    }
+  },
+  "limits": "A group whose label is taken in the destination is refused rather than merged (F914), so its entries are narrowed; former members lose access until an administrator names a group. Deleted paths' histories are not carried."
+}

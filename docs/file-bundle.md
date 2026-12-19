@@ -125,11 +125,13 @@ of moving a filing cabinet with every old version kept in the folder,
 oldest at the back. Each file's earlier revisions (the ones
 [`namespace-revisions`](#see-a-files-earlier-revisions) lists) are packed
 into the same bundles, oldest first, and each revision is packed once
-however many paths name it. The sheet becomes `freightctl-estate-files-v2`.
+however many paths name it. The sheet becomes `freightctl-estate-files-v3`.
 For every earlier revision it records the size, SHA-256, when it was
 published and by which account, and the bundle that holds it. For each
-file it also records the owner and mode, and it lists every folder below
-the root with its owner and mode, empty folders included. Account IDs are the source's:
+file it also records the owner, mode and account group, and it lists
+every folder below the root with its owner, mode and group, empty
+folders included. (A `freightctl-estate-files-v2` sheet, written before
+groups were recorded, restores too.) Account and group IDs are the source's:
 they are provenance, never identities in the destination, until you say
 which destination account stands in for one
 ([below](#bring-owners-and-modes-back)). A revision
@@ -172,13 +174,26 @@ one-byte change refusing exactly the five files of its bundle.
 
 ### Bring owners and modes back
 
-A v2 sheet records each file's mode and owner, and the restore puts them
-back once the file's last revision is in place, the way a mover labels
+A v3 sheet records each file's mode, owner and account group, and the
+restore puts them back once the file's last revision is in place, the way a mover labels
 each box for the room it belongs in after unpacking it. The mode always
 comes back, as `tar` restores permission bits. The owner comes back only
 when you say who the old account is now: give `--accounts` the report
-`estate-restore` wrote, which pairs each account it restored (by source
-account ID) with the destination account it made.
+`estate-restore` wrote, which pairs each account and account group it
+restored (by source ID) with the destination account or group it made.
+
+The account group matters as much as the mode. With a group, an entry's
+group bits are for the group's members and everyone else gets its other
+bits; without one, its group bits are for every other account. So the
+restore never drops a group and keeps its mode: a 0770 Finance folder
+would open to every account. An entry whose group the report restored
+names that group again. An entry whose group cannot be mapped (the group
+was not brought, or there is no `--accounts`) names no group, and its
+group bits are narrowed to its other bits: 0770 becomes 0700, like
+changing the lock on a team room nobody has a new key for. Former members
+lose that access until an administrator names a group; nobody gains any.
+A v2 sheet does not say which entries had a group, so every entry is
+treated that way.
 
 ```sh
 freightctl estate-restore --tenant "$DEST_TENANT" --partner "$DEST_PARTNER" \
@@ -207,29 +222,35 @@ owns the file now), `kept` (that change was refused, so the restoring
 account keeps the file), `not_mapped` (the report names no destination
 account for that source account, so the restoring account keeps the
 file, and nobody gets more access than its mode gives) or `not_requested`
-(no `--accounts`). `mode` and `owner_id` are what the
-destination entry has afterwards. A path that now holds another revision
+(no `--accounts`). `group` is `restored`, `kept` (that change was
+refused), `none` (the source named no group, nor does the entry),
+`not_mapped` or `unknown` (a v2 sheet), the last two narrowed as above.
+`mode`, `owner_id` and `group_id` are what the destination entry has
+afterwards. A path that now holds another revision
 is left alone. The command fails if any file kept the restorer's owner or
 mode because the change was refused, for example when the restoring
-account is not an administrator. `--accounts` needs a v2 sheet, because a
-v1 sheet records no owners.
+account is not an administrator. `--accounts` needs a v2 or v3 sheet,
+because a v1 sheet records no owners.
 
 Folders get the same treatment after every file is in place: each folder
 the sheet lists is made if it is missing (an empty folder comes back
-too), then given its recorded mode and, when `--accounts` maps it, its
-owner, deepest folders first. That order is like a mover who locks each
+too), then given its recorded mode, group (or the narrowed mode) and,
+when `--accounts` maps it, its owner, deepest folders first. That order is like a mover who locks each
 room only once its boxes are inside: a folder's own access never gets in
 the way of restoring what is in it. The report lists each folder under
 `folders` with the same `attributes`. A v1 sheet carries no folders: the
-restore makes the ones its files need with the default mode (0750). An
-entry's account group is not carried.
+restore makes the ones its files need with the default mode (0750).
 
 `TestEstateFilesBringOwnersAndModesBack` runs the whole sequence on real
 PostgreSQL: `estate-export` and `estate-restore` bring alice's account
-over, the files follow with their modes, alice's owner-only file is hers
-again and another account cannot read it, carol's file (her account was
-not brought) stays with the restorer, a rerun changes nothing, and a
-non-administrator's restore cannot give files away.
+and the Team group over, the files and folders follow with their modes,
+alice's owner-only file and private folder are hers again and another
+account cannot read them, the Finance folder names the restored Team
+group so alice reads its ledger and an outsider does not, the Audit
+folder of a group that was not brought comes back 0700 with no group,
+carol's file (her account was not brought) stays with the restorer, a
+v2 copy of the same sheet narrows every group, a rerun changes nothing,
+and a non-administrator's restore cannot give files away.
 
 ## Recover a revision with an audit link
 
