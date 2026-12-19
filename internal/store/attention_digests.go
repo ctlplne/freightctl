@@ -278,7 +278,9 @@ func (s *Store) RevokeAttentionDigest(ctx context.Context, scope Scope, id strin
 // TickAttentionDigests queues the current window of each of the calling
 // account's active digests that is due, and moves each to its next window
 // after now. Windows nobody ran are not backfilled: a digest idle for a
-// week queues one run, not a week of them.
+// week queues one run, not a week of them. While the partner's automation
+// is paused (migration 173) nothing is queued; the first tick after the
+// resume queues one run.
 func (s *Store) TickAttentionDigests(ctx context.Context, scope Scope) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -287,7 +289,8 @@ func (s *Store) TickAttentionDigests(ctx context.Context, scope Scope) (int, err
 		return 0, err
 	}
 	defer t.Tx.Rollback(ctx)
-	rows, err := t.Tx.Query(ctx, `SELECT digest_id::text,next_due_at FROM attention_digests WHERE owner_actor_id=$1 AND state='active' AND next_due_at<=clock_timestamp() ORDER BY next_due_at,digest_id FOR UPDATE`, t.Actor)
+	rows, err := t.Tx.Query(ctx, `SELECT digest_id::text,next_due_at FROM attention_digests WHERE owner_actor_id=$1 AND state='active' AND next_due_at<=clock_timestamp()
+		AND NOT freightctl_partner_automation_paused(tenant_id,partner_id) ORDER BY next_due_at,digest_id FOR UPDATE`, t.Actor)
 	if err != nil {
 		return 0, err
 	}

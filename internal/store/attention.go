@@ -89,7 +89,8 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 	// An active schedule whose due instant is past grace with no live lease
 	// means no worker is running it: the next poll will record a missed window.
 	if err = read("report_schedule_overdue", t.reportDefinitionAuthority() == nil,
-		`SELECT schedule_id::text,'',next_due,CASE WHEN lease_owner IS NOT NULL THEN 'lease_expired' ELSE 'no_worker_claimed' END
+		`SELECT schedule_id::text,'',next_due,CASE WHEN freightctl_partner_automation_paused(tenant_id,partner_id) THEN 'partner_automation_paused'
+		  WHEN lease_owner IS NOT NULL THEN 'lease_expired' ELSE 'no_worker_claimed' END
 		 FROM activity_report_schedules WHERE actor_id=$1 AND state='active'
 		 AND next_due+(input_wire::jsonb->>'late_grace_seconds')::bigint*interval '1 second'<$2::timestamptz
 		 AND (lease_owner IS NULL OR lease_until<=$2::timestamptz) ORDER BY next_due,schedule_id LIMIT $3`, t.Actor, now); err != nil {

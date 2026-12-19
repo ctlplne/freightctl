@@ -47,6 +47,14 @@ func (s *Store) ClaimActivityReportSchedule(ctx context.Context, scope Scope, id
 	if item.State != "active" || item.AuthorityRevision != t.AuthorityRevision {
 		return nil, ErrState
 	}
+	// A paused partner starts no scheduled report; the schedule's windows
+	// are counted as missed once it is resumed, as after any outage.
+	if paused, err := t.AutomationPaused(ctx); err != nil || paused {
+		if err == nil {
+			err = ErrState
+		}
+		return nil, err
+	}
 	var leaseOwner string
 	var leaseUntil, claimedDue *time.Time
 	err = t.Tx.QueryRow(ctx, `SELECT coalesce(lease_owner::text,''),lease_until,claimed_due FROM activity_report_schedules WHERE actor_id=$1 AND schedule_id=$2`, t.Actor, id).Scan(&leaseOwner, &leaseUntil, &claimedDue)
@@ -142,8 +150,9 @@ func (t *Transaction) AssertActivityReportScheduleClaim(ctx context.Context, cla
 }
 
 // DueActivityReportSchedules lists this actor's active schedules whose current
-// due instant has arrived and whose lease is free or expired. It only names
-// candidates: ClaimActivityReportSchedule rechecks every condition under lock.
+// due instant has arrived and whose lease is free or expired, none while the
+// partner's automation is paused (migration 173). It only names candidates:
+// ClaimActivityReportSchedule rechecks every condition under lock.
 func (s *Store) DueActivityReportSchedules(ctx context.Context, scope Scope, limit int) ([]string, error) {
 	if limit < 1 || limit > 100 {
 		return nil, ErrLimit
@@ -158,7 +167,8 @@ func (s *Store) DueActivityReportSchedules(ctx context.Context, scope Scope, lim
 	if err = t.reportDefinitionAuthority(); err != nil {
 		return nil, err
 	}
-	rows, err := t.Tx.Query(ctx, `SELECT schedule_id::text FROM activity_report_schedules WHERE actor_id=$1 AND state='active' AND authority_revision=$2 AND next_due<=clock_timestamp() AND (lease_owner IS NULL OR lease_until<=clock_timestamp()) ORDER BY next_due,schedule_id LIMIT $3`, t.Actor, t.AuthorityRevision, limit)
+	rows, err := t.Tx.Query(ctx, `SELECT schedule_id::text FROM activity_report_schedules WHERE actor_id=$1 AND state='active' AND authority_revision=$2 AND next_due<=clock_timestamp()
+		AND NOT freightctl_partner_automation_paused(tenant_id,partner_id) AND (lease_owner IS NULL OR lease_until<=clock_timestamp()) ORDER BY next_due,schedule_id LIMIT $3`, t.Actor, t.AuthorityRevision, limit)
 	if err != nil {
 		return nil, err
 	}

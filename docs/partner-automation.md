@@ -13,13 +13,19 @@ While it is paused:
 - no workflow schedule starts an occurrence (scheduled runs, collections
   and processing): a due schedule is not ready, and a tick records
   `partner_automation_paused` and starts nothing;
-- no agent schedule queues a job when its agent asks for work.
+- no agent schedule queues a job when its agent asks for work;
+- no scheduled activity report ([development notes](development.md)) is claimed: Attention
+  lists a due one as `partner_automation_paused` rather than as having no
+  worker;
+- no [attention digest](attention-digests.md) run is queued.
 
-Work already under way goes on: workflow runs, deliveries, collections and
-agent jobs finish as usual. Uploads, manual runs and reads are not paused.
-When automation **resumes**, due schedules start again under their own
-missed-run rule (skip, latest or catch up), and agent schedules fire on the
-agent's next request. At most one pause of a partner is in force; a pause
+Work already under way goes on: workflow runs, deliveries, collections,
+agent jobs and digest runs already queued finish as usual. Uploads, manual
+runs and reads are not paused. When automation **resumes**, due schedules
+start again under their own missed-run rule (skip, latest or catch up),
+agent schedules fire on the agent's next request, a report schedule counts
+the windows that passed as missed, as after any outage, and a digest queues
+one run for its current window. At most one pause of a partner is in force; a pause
 is never edited or deleted, only resumed, each act kept with its event.
 
 ## The drain count

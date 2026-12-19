@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F893",
+  "observed_at": "2026-12-19",
+  "base_candidate": "f1b148a",
+  "qualification_claim": false,
+  "scope": "R007 (F882 owed pausing other automation): a partner's automation pause also stops its scheduled activity reports and attention digests from starting.",
+  "first_failures": [
+    "A paused partner's scheduled activity reports were still claimed and its attention digests still queued, and Attention called a paused report schedule 'no_worker_claimed'."
+  ],
+  "contract": "While the partner's automation is paused (migration 173): DueActivityReportSchedules lists none, ClaimActivityReportSchedule refuses (ErrState), TickAttentionDigests queues nothing, and Attention's report_schedule_overdue names a due schedule partner_automation_paused. Work already under way, including digest runs already queued, goes on. After the resume a report schedule counts the windows that passed as missed, as after any outage, and a digest queues one run for its current window. File notifications follow uploads, which a pause never holds.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL. No inference.",
+    "journey": "TestPausedAutomationStartsNoScheduledReportOrDigest: a report schedule two windows overdue and a due digest; Attention says no_worker_claimed; after the pause none is due, the claim is refused, Attention says partner_automation_paused and the digest queues nothing; after the resume the schedule is due, its first claim records two missed windows, the next claim leases it, and the digest queues one run.",
+    "affected": "Store (209 s), CLI (409 s) and API (327 s; 1514 answers, 396 operation/status pairs, 179 operations, 537 replays over 74 operations, no contract, UTC or replay issues) integration suites.",
+    "red": "Removing any one of the four checks (due list, claim, digest tick, Attention wording) fails the test at that step. Restored.",
+    "log": {
+      "sha256": "e05d0a9119f204920f24b235466d2e00c0d6552129348113bb5cef24d403730f",
+      "bytes": 2380
+    }
+  },
+  "limits": "File notifications are not paused: they follow uploads, which a pause never holds. Native Linux and Windows runs are owed."
+}

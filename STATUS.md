@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F893](docs/qualification/evidence/F893-pause-reports-digests.json)
+pauses scheduled reports and digests with a partner's automation.
+
 [F892](docs/qualification/evidence/F892-bulk-reactivation.json)
 reactivates several stopped accounts at once in the browser.
 
