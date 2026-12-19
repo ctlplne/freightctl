@@ -96,15 +96,7 @@
                   "type": "string"
                 },
                 "payload": {
-                  "items": {
-                    "maximum": 255,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "type": [
-                    "null",
-                    "array"
-                  ]
+                  "description": "Any JSON value, as the matching read returns it"
                 },
                 "resource_id": {
                   "type": "string"
@@ -434,28 +426,20 @@
             "type": "string"
           },
           "payload_base64": {
-            "items": {
-              "maximum": 255,
-              "minimum": 0,
-              "type": "integer"
-            },
+            "contentEncoding": "base64",
             "type": [
               "null",
-              "array"
+              "string"
             ]
           },
           "public_key_pem": {
             "type": "string"
           },
           "signature_base64": {
-            "items": {
-              "maximum": 255,
-              "minimum": 0,
-              "type": "integer"
-            },
+            "contentEncoding": "base64",
             "type": [
               "null",
-              "array"
+              "string"
             ]
           }
         },

@@ -42,19 +42,19 @@ func TestRetentionContractMatchesTypesAndRoutes(t *testing.T) {
 		t.Fatalf("documented %v, registered %v", documented, registered)
 	}
 	typed := map[string]func() (*jsonschema.Schema, error){
-		"RetentionPolicy":        func() (*jsonschema.Schema, error) { return jsonschema.For[store.RetentionPolicy](nil) },
-		"RetentionPolicyCommand": func() (*jsonschema.Schema, error) { return jsonschema.For[store.RetentionPolicyCommand](nil) },
-		"FileRetention":          func() (*jsonschema.Schema, error) { return jsonschema.For[store.FileRetention](nil) },
-		"RetentionResult":        func() (*jsonschema.Schema, error) { return jsonschema.For[store.RetentionResult](nil) },
-		"LegalHoldRequest":       func() (*jsonschema.Schema, error) { return jsonschema.For[legalHoldRequest](nil) },
-		"FileDeletionRequest":    func() (*jsonschema.Schema, error) { return jsonschema.For[fileDeletionRequest](nil) },
-		"RetentionSweepRequest":  func() (*jsonschema.Schema, error) { return jsonschema.For[retentionSweepRequest](nil) },
-		"SweepResult":            func() (*jsonschema.Schema, error) { return jsonschema.For[custody.SweepResult](nil) },
-		"DeletionLedgerPage":     func() (*jsonschema.Schema, error) { return jsonschema.For[store.DeletionLedgerPage](nil) },
+		"RetentionPolicy":        func() (*jsonschema.Schema, error) { return contractFor[store.RetentionPolicy](nil) },
+		"RetentionPolicyCommand": func() (*jsonschema.Schema, error) { return contractFor[store.RetentionPolicyCommand](nil) },
+		"FileRetention":          func() (*jsonschema.Schema, error) { return contractFor[store.FileRetention](nil) },
+		"RetentionResult":        func() (*jsonschema.Schema, error) { return contractFor[store.RetentionResult](nil) },
+		"LegalHoldRequest":       func() (*jsonschema.Schema, error) { return contractFor[legalHoldRequest](nil) },
+		"FileDeletionRequest":    func() (*jsonschema.Schema, error) { return contractFor[fileDeletionRequest](nil) },
+		"RetentionSweepRequest":  func() (*jsonschema.Schema, error) { return contractFor[retentionSweepRequest](nil) },
+		"SweepResult":            func() (*jsonschema.Schema, error) { return contractFor[custody.SweepResult](nil) },
+		"DeletionLedgerPage":     func() (*jsonschema.Schema, error) { return contractFor[store.DeletionLedgerPage](nil) },
 		"DeletionLedgerReapplyRequest": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[deletionLedgerReapplyRequest](nil)
+			return contractFor[deletionLedgerReapplyRequest](nil)
 		},
-		"ReapplyResult": func() (*jsonschema.Schema, error) { return jsonschema.For[custody.ReapplyResult](nil) },
+		"ReapplyResult": func() (*jsonschema.Schema, error) { return contractFor[custody.ReapplyResult](nil) },
 	}
 	for name, build := range typed {
 		schema, err := build()

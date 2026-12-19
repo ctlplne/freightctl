@@ -49,22 +49,22 @@ func TestScheduleContractMatchesTypesAndRoutes(t *testing.T) {
 	update := os.Getenv("FREIGHTCTL_UPDATE_SCHEDULE_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
 		"CollectionWorkRequest": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[workflow.CollectionWorkRequest](conditionRef)
+			return contractFor[workflow.CollectionWorkRequest](conditionRef)
 		},
-		"Decision": func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.Decision](conditionRef) },
-		"Result":   func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.Result](conditionRef) },
+		"Decision": func() (*jsonschema.Schema, error) { return contractFor[workflow.Decision](conditionRef) },
+		"Result":   func() (*jsonschema.Schema, error) { return contractFor[workflow.Result](conditionRef) },
 		"SchedulableWorkflowPage": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[workflow.SchedulableWorkflowPage](conditionRef)
+			return contractFor[workflow.SchedulableWorkflowPage](conditionRef)
 		},
-		"ScheduleArrivalView":    func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.ScheduleArrivalView](conditionRef) },
-		"ScheduleDraftRequest":   func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.ScheduleDraftRequest](conditionRef) },
-		"ScheduleHistory":        func() (*jsonschema.Schema, error) { return jsonschema.For[store.ScheduleHistory](conditionRef) },
-		"ScheduleOccurrenceView": func() (*jsonschema.Schema, error) { return jsonschema.For[store.ScheduleOccurrenceView](conditionRef) },
-		"SchedulePage":           func() (*jsonschema.Schema, error) { return jsonschema.For[store.SchedulePage](conditionRef) },
-		"SchedulePreview":        func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.SchedulePreview](conditionRef) },
-		"ScheduleSelection":      func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.ScheduleSelection](conditionRef) },
-		"ScheduleTickRequest":    func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.ScheduleTickRequest](conditionRef) },
-		"ScheduleView":           func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.ScheduleView](conditionRef) },
+		"ScheduleArrivalView":    func() (*jsonschema.Schema, error) { return contractFor[workflow.ScheduleArrivalView](conditionRef) },
+		"ScheduleDraftRequest":   func() (*jsonschema.Schema, error) { return contractFor[workflow.ScheduleDraftRequest](conditionRef) },
+		"ScheduleHistory":        func() (*jsonschema.Schema, error) { return contractFor[store.ScheduleHistory](conditionRef) },
+		"ScheduleOccurrenceView": func() (*jsonschema.Schema, error) { return contractFor[store.ScheduleOccurrenceView](conditionRef) },
+		"SchedulePage":           func() (*jsonschema.Schema, error) { return contractFor[store.SchedulePage](conditionRef) },
+		"SchedulePreview":        func() (*jsonschema.Schema, error) { return contractFor[workflow.SchedulePreview](conditionRef) },
+		"ScheduleSelection":      func() (*jsonschema.Schema, error) { return contractFor[workflow.ScheduleSelection](conditionRef) },
+		"ScheduleTickRequest":    func() (*jsonschema.Schema, error) { return contractFor[workflow.ScheduleTickRequest](conditionRef) },
+		"ScheduleView":           func() (*jsonschema.Schema, error) { return contractFor[workflow.ScheduleView](conditionRef) },
 	} {
 		schema, err := build()
 		if err != nil {

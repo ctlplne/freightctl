@@ -64,16 +64,47 @@
             }
           },
           "400": {
-            "description": "Invalid strict control body or selector"
+            "description": "Invalid strict control body or selector",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Current permission or cookie origin/CSRF refusal"
+            "description": "Current permission or cookie origin/CSRF refusal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "No authorized record;not a disclosure of existence"
+            "description": "No authorized record;not a disclosure of existence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -95,7 +126,10 @@
       "TraceRequest": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["exchange_id", "direction"],
+        "required": [
+          "exchange_id",
+          "direction"
+        ],
         "properties": {
           "exchange_id": {
             "type": "string",
@@ -104,7 +138,10 @@
           },
           "direction": {
             "type": "string",
-            "enum": ["incoming", "outgoing"]
+            "enum": [
+              "incoming",
+              "outgoing"
+            ]
           },
           "profile": {
             "type": "string",
@@ -190,7 +227,12 @@
       "RecordedEvent": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["kind", "event_id", "resource_id", "recorded_at"],
+        "required": [
+          "kind",
+          "event_id",
+          "resource_id",
+          "recorded_at"
+        ],
         "properties": {
           "kind": {
             "type": "string",
@@ -261,7 +303,10 @@
           },
           "direction": {
             "type": "string",
-            "enum": ["incoming", "outgoing"]
+            "enum": [
+              "incoming",
+              "outgoing"
+            ]
           },
           "current_metadata_state": {
             "type": "string",
@@ -280,7 +325,10 @@
           },
           "details": {
             "type": "string",
-            "enum": ["opaque", "authorized-records"]
+            "enum": [
+              "opaque",
+              "authorized-records"
+            ]
           },
           "request_hash": {
             "type": "string",
@@ -337,9 +385,15 @@
           "received_copy": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["source", "source_accepted_event_id", "source_offer_event_id"],
+            "required": [
+              "source",
+              "source_accepted_event_id",
+              "source_offer_event_id"
+            ],
             "properties": {
-              "source": { "$ref": "received-artifact-copy.openapi.json#/components/schemas/Origin" },
+              "source": {
+                "$ref": "received-artifact-copy.openapi.json#/components/schemas/Origin"
+              },
               "source_accepted_event_id": {
                 "type": "string",
                 "format": "uuid",
@@ -369,14 +423,26 @@
           }
         },
         "description": "An authorized read of existing records,not byte verification or a stronger receipt. Event IDs/resources/times must match actual immutable source/offer/closure rows;client and service enforce identity correlations beyond structural JSON Schema. Timestamps need not be monotonic. Reply reference is not followed.",
-        "if": { "required": ["record_projection"] },
+        "if": {
+          "required": [
+            "record_projection"
+          ]
+        },
         "then": {
           "properties": {
             "profile": {
-              "enum": ["authorized-exchange-evidence-v2", "authorized-exchange-evidence-v3", "authorized-exchange-evidence-v4"]
+              "enum": [
+                "authorized-exchange-evidence-v2",
+                "authorized-exchange-evidence-v3",
+                "authorized-exchange-evidence-v4"
+              ]
             },
-            "direction": { "const": "outgoing" },
-            "details": { "const": "authorized-records" }
+            "direction": {
+              "const": "outgoing"
+            },
+            "details": {
+              "const": "authorized-records"
+            }
           }
         },
         "oneOf": [
@@ -398,13 +464,19 @@
             "not": {
               "anyOf": [
                 {
-                  "required": ["request_hash"]
+                  "required": [
+                    "request_hash"
+                  ]
                 },
                 {
-                  "required": ["artifact"]
+                  "required": [
+                    "artifact"
+                  ]
                 },
                 {
-                  "required": ["reply_reference_only"]
+                  "required": [
+                    "reply_reference_only"
+                  ]
                 }
               ]
             }
@@ -418,7 +490,10 @@
                 "minItems": 2
               }
             },
-            "required": ["request_hash", "artifact"],
+            "required": [
+              "request_hash",
+              "artifact"
+            ],
             "allOf": [
               {
                 "if": {
@@ -441,23 +516,48 @@
         ],
         "allOf": [
           {
-            "if": { "required": ["integrity_report"] },
+            "if": {
+              "required": [
+                "integrity_report"
+              ]
+            },
             "then": {
               "properties": {
-                "profile": { "enum": ["authorized-exchange-evidence-v3", "authorized-exchange-evidence-v4"] },
-                "details": { "const": "authorized-records" }
+                "profile": {
+                  "enum": [
+                    "authorized-exchange-evidence-v3",
+                    "authorized-exchange-evidence-v4"
+                  ]
+                },
+                "details": {
+                  "const": "authorized-records"
+                }
               }
             }
           },
           {
-            "if": { "required": ["received_copy"] },
+            "if": {
+              "required": [
+                "received_copy"
+              ]
+            },
             "then": {
               "properties": {
-                "profile": { "const": "authorized-exchange-evidence-v4" },
-                "direction": { "const": "outgoing" },
-                "details": { "const": "authorized-records" }
+                "profile": {
+                  "const": "authorized-exchange-evidence-v4"
+                },
+                "direction": {
+                  "const": "outgoing"
+                },
+                "details": {
+                  "const": "authorized-records"
+                }
               },
-              "not": { "required": ["record_projection"] }
+              "not": {
+                "required": [
+                  "record_projection"
+                ]
+              }
             }
           },
           {
@@ -544,7 +644,12 @@
             "if": {
               "properties": {
                 "current_metadata_state": {
-                  "enum": ["offered", "held", "unavailable", "expired"]
+                  "enum": [
+                    "offered",
+                    "held",
+                    "unavailable",
+                    "expired"
+                  ]
                 }
               }
             },
@@ -557,6 +662,29 @@
             }
           }
         ]
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "Named refusal, as {\"error\": code}: the code names the next step (for example 400 for a malformed request, 401 unauthorized, 403 permission_denied, 404 not_found, 409 for a conflict, 413 evidence_bound_exceeded, 503 with Retry-After when briefly busy).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       }
     }
   }

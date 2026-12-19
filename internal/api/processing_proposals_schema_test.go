@@ -66,15 +66,15 @@ func TestProcessingProposalContractMatchesTypesAndRoutes(t *testing.T) {
 	}
 	update := os.Getenv("FREIGHTCTL_UPDATE_PROCESSING_PROPOSAL_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"Decision":               func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.Decision](conditionRef) },
-		"ProcessingProposalPage": func() (*jsonschema.Schema, error) { return jsonschema.For[store.ProcessingProposalPage](conditionRef) },
+		"Decision":               func() (*jsonschema.Schema, error) { return contractFor[workflow.Decision](conditionRef) },
+		"ProcessingProposalPage": func() (*jsonschema.Schema, error) { return contractFor[store.ProcessingProposalPage](conditionRef) },
 		"ProcessingProposalRequest": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[workflow.ProcessingProposalRequest](conditionRef)
+			return contractFor[workflow.ProcessingProposalRequest](conditionRef)
 		},
 		"ProcessingProposalView": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[workflow.ProcessingProposalView](conditionRef)
+			return contractFor[workflow.ProcessingProposalView](conditionRef)
 		},
-		"Result": func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.Result](conditionRef) },
+		"Result": func() (*jsonschema.Schema, error) { return contractFor[workflow.Result](conditionRef) },
 	} {
 		schema, err := build()
 		if err != nil {

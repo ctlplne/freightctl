@@ -61,6 +61,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -201,6 +204,29 @@
           },
           "storage_verification": {
             "const": "not-checked"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "Named refusal, as {\"error\": code}: the code names the next step (for example 400 for a malformed request, 401 unauthorized, 403 permission_denied, 404 not_found, 409 for a conflict, 413 evidence_bound_exceeded, 503 with Retry-After when briefly busy).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
           }
         }
       }

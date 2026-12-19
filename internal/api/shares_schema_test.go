@@ -41,13 +41,13 @@ func TestShareContractMatchesTypesAndRoutes(t *testing.T) {
 		t.Fatalf("documented %v, registered %v", documented, registered)
 	}
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"ShareInput":            func() (*jsonschema.Schema, error) { return jsonschema.For[store.ShareInput](nil) },
-		"Share":                 func() (*jsonschema.Schema, error) { return jsonschema.For[store.Share](nil) },
-		"ShareIssue":            func() (*jsonschema.Schema, error) { return jsonschema.For[store.ShareIssue](nil) },
-		"ShareResult":           func() (*jsonschema.Schema, error) { return jsonschema.For[store.ShareResult](nil) },
-		"ShareList":             func() (*jsonschema.Schema, error) { return jsonschema.For[shareList](nil) },
-		"ShareAdmissionRequest": func() (*jsonschema.Schema, error) { return jsonschema.For[shareAdmissionRequest](nil) },
-		"ShareAdmission":        func() (*jsonschema.Schema, error) { return jsonschema.For[ShareAdmission](nil) },
+		"ShareInput":            func() (*jsonschema.Schema, error) { return contractFor[store.ShareInput](nil) },
+		"Share":                 func() (*jsonschema.Schema, error) { return contractFor[store.Share](nil) },
+		"ShareIssue":            func() (*jsonschema.Schema, error) { return contractFor[store.ShareIssue](nil) },
+		"ShareResult":           func() (*jsonschema.Schema, error) { return contractFor[store.ShareResult](nil) },
+		"ShareList":             func() (*jsonschema.Schema, error) { return contractFor[shareList](nil) },
+		"ShareAdmissionRequest": func() (*jsonschema.Schema, error) { return contractFor[shareAdmissionRequest](nil) },
+		"ShareAdmission":        func() (*jsonschema.Schema, error) { return contractFor[ShareAdmission](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

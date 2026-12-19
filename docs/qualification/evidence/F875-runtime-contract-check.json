@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F875",
+  "observed_at": "2026-12-19",
+  "base_candidate": "4a7fc67",
+  "qualification_claim": false,
+  "scope": "R003: the published contracts checked against what the server actually sends, not only against the Go types.",
+  "first_failures": [
+    "Validating real answers found 30 mismatches on the first run.",
+    "D195: the schema generator described json.RawMessage fields as arrays of bytes, though they are JSON values on the wire, and []byte fields likewise, though they are base64 strings; 81 places in 14 contracts.",
+    "D196: hand-written contracts had fallen behind the server. Attention listed 7 of 11 section kinds; two activity-report schemas closed a base schema and then extended it with allOf, which no answer can satisfy; the retention policy read did not allow null; 12 contracts gave refusal statuses no body or no default; and WebDAV's JSON answers (201, 202, 200) were missing."
+  ],
+  "contract": "checkResponseContract (internal/api/contract_runtime_test.go) runs inside the two shared HTTPS request helpers used across the API integration suite. It finds the route's operation in docs/api/*.openapi.json (the most specific path match; WebDAV matches any method), takes the response schema for the status or the default, resolves references across contract files, and validates the JSON answer with jsonschema-go, failing the test on any difference. contractFor, which every contract test now uses, renders json.RawMessage as any JSON value and []byte as a nullable base64 string. The 14 affected contracts were regenerated, the hand-written ones corrected, and TestAttentionContractNamesEverySection ties the Attention kinds to store.AttentionSectionKinds. With FREIGHTCTL_CONTRACT_CHECK_REPORT set, the suite writes its coverage.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL and HTTPS; the hash-pinned stock openapi-spec-validator; jsonschema-go v0.4.3 for runtime validation. No inference.",
+    "runtime": "The full API integration suite (compiled integration binary, 288 s wall clock) passes with every JSON answer through the shared helpers validated: 1426 answers over 364 operation and status pairs on 168 distinct operations, with no mismatches.",
+    "static": "All contract tests pass without regeneration, the stock validator reports 49 of 49 contracts valid with 730 operations, no byte-array rendering remains, and API unit tests pass.",
+    "red": "The first runtime run itself is the red: 30 mismatches across D195 and D196 before the fixes.",
+    "log": {
+      "sha256": "759a55b178e29534aba81c0da4a1fed507899ba880761516525a6beb64034114",
+      "bytes": 8273
+    }
+  },
+  "limits": "Only answers through the two shared helpers are validated; tests that use their own clients, the browser walks and the CLI are not. Request bodies are checked by the Go decoders, not against the contracts."
+}

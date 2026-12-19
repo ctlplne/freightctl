@@ -65,19 +65,57 @@
             }
           },
           "400": {
-            "description": "Invalid or ambiguous control"
+            "description": "Invalid or ambiguous control",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Independent permission or CSRF missing"
+            "description": "Independent permission or CSRF missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Source or owned receipt unavailable to current actor"
+            "description": "Source or owned receipt unavailable to current actor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Changed meaning,destination revision or state conflict"
+            "description": "Changed meaning,destination revision or state conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -219,6 +257,17 @@
             "const": "unknown"
           }
         }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
       }
     },
     "parameters": {
@@ -273,6 +322,18 @@
         "type": "apiKey",
         "in": "header",
         "name": "X-CSRF-Token"
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "Named refusal, as {\"error\": code}: the code names the next step (for example 400 for a malformed request, 401 unauthorized, 403 permission_denied, 404 not_found, 409 for a conflict, 413 evidence_bound_exceeded, 503 with Retry-After when briefly busy).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       }
     }
   }

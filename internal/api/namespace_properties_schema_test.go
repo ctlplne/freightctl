@@ -24,7 +24,7 @@ func TestExplicitPropertyReadSchemaRetainsTypedContentAndAuthorityBoundaries(t *
 	if json.Unmarshal(raw, &document) != nil {
 		t.Fatal("property contract unavailable")
 	}
-	typed, err := jsonschema.For[custody.NamespacePropertySnapshot](nil)
+	typed, err := contractFor[custody.NamespacePropertySnapshot](nil)
 	if err != nil {
 		t.Fatal(err)
 	}

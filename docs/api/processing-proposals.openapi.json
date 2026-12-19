@@ -627,15 +627,7 @@
                     "type": "object"
                   },
                   "definition": {
-                    "items": {
-                      "maximum": 255,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "type": [
-                      "null",
-                      "array"
-                    ]
+                    "description": "Any JSON value, as the matching read returns it"
                   },
                   "executor": {
                     "additionalProperties": false,
@@ -780,15 +772,7 @@
             "type": "boolean"
           },
           "resource": {
-            "items": {
-              "maximum": 255,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "type": [
-              "null",
-              "array"
-            ]
+            "description": "Any JSON value, as the matching read returns it"
           }
         },
         "required": [

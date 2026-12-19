@@ -44,18 +44,18 @@ func TestFormContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_FORM_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"FormInput":            func() (*jsonschema.Schema, error) { return jsonschema.For[store.FormInput](nil) },
-		"Form":                 func() (*jsonschema.Schema, error) { return jsonschema.For[store.Form](nil) },
-		"FormIssue":            func() (*jsonschema.Schema, error) { return jsonschema.For[store.FormIssue](nil) },
-		"FormResult":           func() (*jsonschema.Schema, error) { return jsonschema.For[store.FormResult](nil) },
-		"FormList":             func() (*jsonschema.Schema, error) { return jsonschema.For[formList](nil) },
-		"FormSubmissionPage":   func() (*jsonschema.Schema, error) { return jsonschema.For[FormSubmissionPage](nil) },
-		"Submission":           func() (*jsonschema.Schema, error) { return jsonschema.For[store.Submission](nil) },
-		"PublicForm":           func() (*jsonschema.Schema, error) { return jsonschema.For[store.PublicForm](nil) },
-		"FormViewRequest":      func() (*jsonschema.Schema, error) { return jsonschema.For[formViewRequest](nil) },
-		"FormSubmitRequest":    func() (*jsonschema.Schema, error) { return jsonschema.For[formSubmitRequest](nil) },
-		"SubmissionReceipt":    func() (*jsonschema.Schema, error) { return jsonschema.For[store.SubmissionReceipt](nil) },
-		"FormSubmissionResult": func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.FormSubmissionResult](nil) },
+		"FormInput":            func() (*jsonschema.Schema, error) { return contractFor[store.FormInput](nil) },
+		"Form":                 func() (*jsonschema.Schema, error) { return contractFor[store.Form](nil) },
+		"FormIssue":            func() (*jsonschema.Schema, error) { return contractFor[store.FormIssue](nil) },
+		"FormResult":           func() (*jsonschema.Schema, error) { return contractFor[store.FormResult](nil) },
+		"FormList":             func() (*jsonschema.Schema, error) { return contractFor[formList](nil) },
+		"FormSubmissionPage":   func() (*jsonschema.Schema, error) { return contractFor[FormSubmissionPage](nil) },
+		"Submission":           func() (*jsonschema.Schema, error) { return contractFor[store.Submission](nil) },
+		"PublicForm":           func() (*jsonschema.Schema, error) { return contractFor[store.PublicForm](nil) },
+		"FormViewRequest":      func() (*jsonschema.Schema, error) { return contractFor[formViewRequest](nil) },
+		"FormSubmitRequest":    func() (*jsonschema.Schema, error) { return contractFor[formSubmitRequest](nil) },
+		"SubmissionReceipt":    func() (*jsonschema.Schema, error) { return contractFor[store.SubmissionReceipt](nil) },
+		"FormSubmissionResult": func() (*jsonschema.Schema, error) { return contractFor[workflow.FormSubmissionResult](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

@@ -48,6 +48,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         },
         "security": [
@@ -113,6 +116,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         },
         "security": [
@@ -167,6 +173,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         },
         "security": [
@@ -221,6 +230,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         },
         "security": [
@@ -286,6 +298,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         },
         "security": [
@@ -354,22 +369,67 @@
             }
           },
           "400": {
-            "description": "Invalid typed command or observation key."
+            "description": "Invalid typed command or observation key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or stale authentication."
+            "description": "Missing or stale authentication.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Current permission refused."
+            "description": "Current permission refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "The original reviewed receipt or delivery is outside the authenticated run."
+            "description": "The original reviewed receipt or delivery is outside the authenticated run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Live lease, invalid state, changed revision or conflicting operation key."
+            "description": "Live lease, invalid state, changed revision or conflicting operation key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "413": {
-            "description": "The bounded delivery stream budget is occupied."
+            "description": "The bounded delivery stream budget is occupied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         },
         "security": [
@@ -979,6 +1039,29 @@
             }
           }
         ]
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "Named refusal, as {\"error\": code}: the code names the next step (for example 400 for a malformed request, 401 unauthorized, 403 permission_denied, 404 not_found, 409 for a conflict, 413 evidence_bound_exceeded, 503 with Retry-After when briefly busy).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       }
     }
   }

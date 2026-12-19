@@ -41,10 +41,10 @@ func TestMFAContractMatchesTypesAndRoutes(t *testing.T) {
 		t.Fatalf("documented %v, registered %v", documented, registered)
 	}
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"MFAStatus":      func() (*jsonschema.Schema, error) { return jsonschema.For[store.MFAStatus](nil) },
-		"MFAEnrollment":  func() (*jsonschema.Schema, error) { return jsonschema.For[store.MFAEnrollment](nil) },
-		"MFAResult":      func() (*jsonschema.Schema, error) { return jsonschema.For[store.MFAResult](nil) },
-		"MFACodeRequest": func() (*jsonschema.Schema, error) { return jsonschema.For[mfaCodeRequest](nil) },
+		"MFAStatus":      func() (*jsonschema.Schema, error) { return contractFor[store.MFAStatus](nil) },
+		"MFAEnrollment":  func() (*jsonschema.Schema, error) { return contractFor[store.MFAEnrollment](nil) },
+		"MFAResult":      func() (*jsonschema.Schema, error) { return contractFor[store.MFAResult](nil) },
+		"MFACodeRequest": func() (*jsonschema.Schema, error) { return contractFor[mfaCodeRequest](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

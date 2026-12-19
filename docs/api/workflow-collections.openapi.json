@@ -379,15 +379,7 @@
                   "type": "integer"
                 },
                 "definition": {
-                  "items": {
-                    "maximum": 255,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "type": [
-                    "null",
-                    "array"
-                  ]
+                  "description": "Any JSON value, as the matching read returns it"
                 },
                 "definition_hash": {
                   "type": "string"
@@ -1265,15 +1257,7 @@
                 "type": "integer"
               },
               "definition": {
-                "items": {
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": [
-                  "null",
-                  "array"
-                ]
+                "description": "Any JSON value, as the matching read returns it"
               },
               "definition_hash": {
                 "type": "string"
@@ -1312,15 +1296,7 @@
                 "type": "integer"
               },
               "definition": {
-                "items": {
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": [
-                  "null",
-                  "array"
-                ]
+                "description": "Any JSON value, as the matching read returns it"
               },
               "definition_hash": {
                 "type": "string"
@@ -1653,15 +1629,7 @@
                 "type": "integer"
               },
               "definition": {
-                "items": {
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": [
-                  "null",
-                  "array"
-                ]
+                "description": "Any JSON value, as the matching read returns it"
               },
               "definition_hash": {
                 "type": "string"
@@ -2036,15 +2004,7 @@
                 "type": "integer"
               },
               "definition": {
-                "items": {
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": [
-                  "null",
-                  "array"
-                ]
+                "description": "Any JSON value, as the matching read returns it"
               },
               "definition_hash": {
                 "type": "string"
@@ -2083,15 +2043,7 @@
                 "type": "integer"
               },
               "definition": {
-                "items": {
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": [
-                  "null",
-                  "array"
-                ]
+                "description": "Any JSON value, as the matching read returns it"
               },
               "definition_hash": {
                 "type": "string"
@@ -2156,15 +2108,7 @@
                   "type": "string"
                 },
                 "definition": {
-                  "items": {
-                    "maximum": 255,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "type": [
-                    "null",
-                    "array"
-                  ]
+                  "description": "Any JSON value, as the matching read returns it"
                 },
                 "definition_hash": {
                   "type": "string"
@@ -2185,15 +2129,7 @@
                   ]
                 },
                 "manifest": {
-                  "items": {
-                    "maximum": 255,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "type": [
-                    "null",
-                    "array"
-                  ]
+                  "description": "Any JSON value, as the matching read returns it"
                 },
                 "manifest_hash": {
                   "type": [
@@ -2885,15 +2821,7 @@
             "type": "integer"
           },
           "definition": {
-            "items": {
-              "maximum": 255,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "type": [
-              "null",
-              "array"
-            ]
+            "description": "Any JSON value, as the matching read returns it"
           },
           "definition_hash": {
             "type": "string"
@@ -2937,15 +2865,7 @@
                   "type": "integer"
                 },
                 "definition": {
-                  "items": {
-                    "maximum": 255,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "type": [
-                    "null",
-                    "array"
-                  ]
+                  "description": "Any JSON value, as the matching read returns it"
                 },
                 "definition_hash": {
                   "type": "string"
@@ -3281,15 +3201,7 @@
                 "type": "integer"
               },
               "definition": {
-                "items": {
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": [
-                  "null",
-                  "array"
-                ]
+                "description": "Any JSON value, as the matching read returns it"
               },
               "definition_hash": {
                 "type": "string"
@@ -3506,15 +3418,7 @@
                 "type": "integer"
               },
               "definition": {
-                "items": {
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": [
-                  "null",
-                  "array"
-                ]
+                "description": "Any JSON value, as the matching read returns it"
               },
               "definition_hash": {
                 "type": "string"
@@ -3557,15 +3461,7 @@
                 "type": "integer"
               },
               "definition": {
-                "items": {
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": [
-                  "null",
-                  "array"
-                ]
+                "description": "Any JSON value, as the matching read returns it"
               },
               "definition_hash": {
                 "type": "string"
@@ -3801,15 +3697,7 @@
                 "type": "string"
               },
               "definition": {
-                "items": {
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": [
-                  "null",
-                  "array"
-                ]
+                "description": "Any JSON value, as the matching read returns it"
               },
               "definition_hash": {
                 "type": "string"
@@ -3830,15 +3718,7 @@
                 ]
               },
               "manifest": {
-                "items": {
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": [
-                  "null",
-                  "array"
-                ]
+                "description": "Any JSON value, as the matching read returns it"
               },
               "manifest_hash": {
                 "type": [
@@ -4108,15 +3988,7 @@
             "type": "boolean"
           },
           "resource": {
-            "items": {
-              "maximum": 255,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "type": [
-              "null",
-              "array"
-            ]
+            "description": "Any JSON value, as the matching read returns it"
           }
         },
         "required": [
@@ -4454,15 +4326,7 @@
             ]
           },
           "processing": {
-            "items": {
-              "maximum": 255,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "type": [
-              "null",
-              "array"
-            ]
+            "description": "Any JSON value, as the matching read returns it"
           },
           "selected_effects": {
             "items": {

@@ -235,15 +235,7 @@
         "additionalProperties": false,
         "properties": {
           "password": {
-            "items": {
-              "maximum": 255,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "type": [
-              "null",
-              "array"
-            ]
+            "description": "Any JSON value, as the matching read returns it"
           },
           "username": {
             "type": "string"
@@ -282,15 +274,7 @@
             "type": "string"
           },
           "response": {
-            "items": {
-              "maximum": 255,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "type": [
-              "null",
-              "array"
-            ]
+            "description": "Any JSON value, as the matching read returns it"
           }
         },
         "required": [
@@ -303,15 +287,7 @@
         "additionalProperties": false,
         "properties": {
           "password": {
-            "items": {
-              "maximum": 255,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "type": [
-              "null",
-              "array"
-            ]
+            "description": "Any JSON value, as the matching read returns it"
           },
           "username": {
             "type": "string"

@@ -67,13 +67,13 @@ func TestAIAssistanceContractMatchesTypesAndRoutes(t *testing.T) {
 	}
 	update := os.Getenv("FREIGHTCTL_UPDATE_AI_ASSISTANCE_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"Citation":         func() (*jsonschema.Schema, error) { return jsonschema.For[assistance.Citation](conditionRef) },
-		"Configuration":    func() (*jsonschema.Schema, error) { return jsonschema.For[store.Configuration](conditionRef) },
-		"Decision":         func() (*jsonschema.Schema, error) { return jsonschema.For[assistance.Decision](conditionRef) },
-		"GenerationResult": func() (*jsonschema.Schema, error) { return jsonschema.For[assistance.GenerationResult](conditionRef) },
-		"JobView":          func() (*jsonschema.Schema, error) { return jsonschema.For[assistance.JobView](conditionRef) },
-		"PrepareRequest":   func() (*jsonschema.Schema, error) { return jsonschema.For[assistance.PrepareRequest](conditionRef) },
-		"Result":           func() (*jsonschema.Schema, error) { return jsonschema.For[assistance.Result](conditionRef) },
+		"Citation":         func() (*jsonschema.Schema, error) { return contractFor[assistance.Citation](conditionRef) },
+		"Configuration":    func() (*jsonschema.Schema, error) { return contractFor[store.Configuration](conditionRef) },
+		"Decision":         func() (*jsonschema.Schema, error) { return contractFor[assistance.Decision](conditionRef) },
+		"GenerationResult": func() (*jsonschema.Schema, error) { return contractFor[assistance.GenerationResult](conditionRef) },
+		"JobView":          func() (*jsonschema.Schema, error) { return contractFor[assistance.JobView](conditionRef) },
+		"PrepareRequest":   func() (*jsonschema.Schema, error) { return contractFor[assistance.PrepareRequest](conditionRef) },
+		"Result":           func() (*jsonschema.Schema, error) { return contractFor[assistance.Result](conditionRef) },
 	} {
 		schema, err := build()
 		if err != nil {

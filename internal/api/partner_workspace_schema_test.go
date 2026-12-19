@@ -44,13 +44,13 @@ func TestWorkspaceContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_WORKSPACE_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"EventPage":      func() (*jsonschema.Schema, error) { return jsonschema.For[eventPage](nil) },
-		"Identity":       func() (*jsonschema.Schema, error) { return jsonschema.For[store.Identity](nil) },
-		"PartnerCommand": func() (*jsonschema.Schema, error) { return jsonschema.For[store.PartnerCommand](nil) },
-		"PartnerPage":    func() (*jsonschema.Schema, error) { return jsonschema.For[store.PartnerPage](nil) },
-		"PartnerResult":  func() (*jsonschema.Schema, error) { return jsonschema.For[store.PartnerResult](nil) },
-		"Reconciliation": func() (*jsonschema.Schema, error) { return jsonschema.For[custody.Reconciliation](nil) },
-		"SignedAudit":    func() (*jsonschema.Schema, error) { return jsonschema.For[secure.SignedAudit](nil) },
+		"EventPage":      func() (*jsonschema.Schema, error) { return contractFor[eventPage](nil) },
+		"Identity":       func() (*jsonschema.Schema, error) { return contractFor[store.Identity](nil) },
+		"PartnerCommand": func() (*jsonschema.Schema, error) { return contractFor[store.PartnerCommand](nil) },
+		"PartnerPage":    func() (*jsonschema.Schema, error) { return contractFor[store.PartnerPage](nil) },
+		"PartnerResult":  func() (*jsonschema.Schema, error) { return contractFor[store.PartnerResult](nil) },
+		"Reconciliation": func() (*jsonschema.Schema, error) { return contractFor[custody.Reconciliation](nil) },
+		"SignedAudit":    func() (*jsonschema.Schema, error) { return contractFor[secure.SignedAudit](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

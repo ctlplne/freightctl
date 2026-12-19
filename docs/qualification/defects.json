@@ -3158,6 +3158,36 @@
       "regression_evidence": [
         "docs/qualification/evidence/F861-openapi-validation.json"
       ]
+    },
+    {
+      "id": "D195",
+      "severity": "Interface: 14 published contracts described raw-JSON and byte fields as arrays of byte values",
+      "state": "fixed locally",
+      "observed_on": "2026-12-19",
+      "candidate": "4a7fc67",
+      "journey": "checkResponseContract over the API integration suite (R003)",
+      "title": "the schema generator rendered json.RawMessage and []byte as byte arrays",
+      "first_failure": "81 places in 14 contracts (for example workflow Result.resource, Configuration.definition, the signed audit payload and signature) said an array of integers from 0 to 255; the server sends any JSON value or a base64 string.",
+      "cause": "jsonschema-go infers a schema from the Go shape, and both types are byte slices; the JSON encoder writes them differently.",
+      "resolution": "contractFor maps json.RawMessage to any JSON value and []byte to a nullable base64 string for every contract test; the 14 contracts were regenerated, and the runtime check validates real answers against them.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F875-runtime-contract-check.json"
+      ]
+    },
+    {
+      "id": "D196",
+      "severity": "Interface: hand-written contracts had fallen behind the server's answers",
+      "state": "fixed locally",
+      "observed_on": "2026-12-19",
+      "candidate": "4a7fc67",
+      "journey": "checkResponseContract over the API integration suite (R003)",
+      "title": "stale Attention kinds, unsatisfiable allOf schemas, a missing null, bodiless refusals and missing WebDAV answers",
+      "first_failure": "Real answers failed their contracts. Attention answered partner_certificate_expiry and three later kinds the contract did not list; activity-report definitions and schedules failed allOf over closed bases; the retention policy read answered null; 403, 404 and 400 refusals had no documented body; WebDAV writes answered JSON the contract did not mention.",
+      "cause": "These contracts are written by hand and only their routes were tested; nothing compared them with real answers.",
+      "resolution": "Each was corrected (all eleven kinds, flattened closed schemas, a nullable read, Error bodies and defaults, WebDAV's 200, 201 and 202 answers). TestAttentionContractNamesEverySection ties the kinds to the server, and the runtime check keeps every answer honest.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F875-runtime-contract-check.json"
+      ]
     }
   ]
 }

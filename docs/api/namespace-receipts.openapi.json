@@ -200,6 +200,17 @@
           "result"
         ],
         "type": "object"
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -212,6 +223,18 @@
         "in": "cookie",
         "name": "__Host-freightctl-session",
         "type": "apiKey"
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "Named refusal, as {\"error\": code}: the code names the next step (for example 400 for a malformed request, 401 unauthorized, 403 permission_denied, 404 not_found, 409 for a conflict, 413 evidence_bound_exceeded, 503 with Retry-After when briefly busy).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       }
     }
   },
@@ -287,19 +310,57 @@
             "description": "The exact actor-private original commit result and NamespaceCommandCompleted event;no current-state assertion or command replay."
           },
           "400": {
-            "description": "Malformed,duplicate,aliased,unknown or excessive command control;missing/ambiguous original key"
+            "description": "Malformed,duplicate,aliased,unknown or excessive command control;missing/ambiguous original key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Current read/list/original operation permission or browser origin/CSRF refused"
+            "description": "Current read/list/original operation permission or browser origin/CSRF refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "No exact original private receipt at this current actor,mount and authority;unknown key,changed command and other actor remain indistinguishable"
+            "description": "No exact original private receipt at this current actor,mount and authority;unknown key,changed command and other actor remain indistinguishable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Invalid typed command semantics"
+            "description": "Invalid typed command semantics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         },
         "security": [

@@ -49,8 +49,8 @@ func TestPlatformContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_PLATFORM_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"HealthAnswer":    func() (*jsonschema.Schema, error) { return jsonschema.For[healthAnswer](nil) },
-		"ReadinessAnswer": func() (*jsonschema.Schema, error) { return jsonschema.For[readinessAnswer](nil) },
+		"HealthAnswer":    func() (*jsonschema.Schema, error) { return contractFor[healthAnswer](nil) },
+		"ReadinessAnswer": func() (*jsonschema.Schema, error) { return contractFor[readinessAnswer](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

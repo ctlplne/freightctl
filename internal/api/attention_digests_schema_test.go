@@ -42,11 +42,11 @@ func TestAttentionDigestContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_ATTENTION_DIGEST_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"AttentionDigestList":          func() (*jsonschema.Schema, error) { return jsonschema.For[attentionDigestList](nil) },
-		"AttentionDigestCreateRequest": func() (*jsonschema.Schema, error) { return jsonschema.For[store.AttentionDigestInput](nil) },
-		"AttentionDigest":              func() (*jsonschema.Schema, error) { return jsonschema.For[store.AttentionDigest](nil) },
-		"AttentionDigestRevokeRequest": func() (*jsonschema.Schema, error) { return jsonschema.For[attentionDigestRevokeRequest](nil) },
-		"AttentionDigestRevoked":       func() (*jsonschema.Schema, error) { return jsonschema.For[attentionDigestRevoked](nil) },
+		"AttentionDigestList":          func() (*jsonschema.Schema, error) { return contractFor[attentionDigestList](nil) },
+		"AttentionDigestCreateRequest": func() (*jsonschema.Schema, error) { return contractFor[store.AttentionDigestInput](nil) },
+		"AttentionDigest":              func() (*jsonschema.Schema, error) { return contractFor[store.AttentionDigest](nil) },
+		"AttentionDigestRevokeRequest": func() (*jsonschema.Schema, error) { return contractFor[attentionDigestRevokeRequest](nil) },
+		"AttentionDigestRevoked":       func() (*jsonschema.Schema, error) { return contractFor[attentionDigestRevoked](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

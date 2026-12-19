@@ -42,13 +42,13 @@ func TestAccountNoticeContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_ACCOUNT_NOTICE_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"AccountNotice":                func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountNotice](nil) },
-		"AccountNoticeRequest":         func() (*jsonschema.Schema, error) { return jsonschema.For[accountNoticeRequest](nil) },
-		"AccountNoticeResult":          func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountNoticeResult](nil) },
-		"AccountNoticeSettings":        func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountNoticeSettings](nil) },
-		"AccountNoticeSettingsCommand": func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountNoticeSettingsCommand](nil) },
-		"AccountNoticeSettingsResult":  func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountNoticeSettingsResult](nil) },
-		"AccountStopNoticePage":        func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountStopNoticePage](nil) },
+		"AccountNotice":                func() (*jsonschema.Schema, error) { return contractFor[store.AccountNotice](nil) },
+		"AccountNoticeRequest":         func() (*jsonschema.Schema, error) { return contractFor[accountNoticeRequest](nil) },
+		"AccountNoticeResult":          func() (*jsonschema.Schema, error) { return contractFor[store.AccountNoticeResult](nil) },
+		"AccountNoticeSettings":        func() (*jsonschema.Schema, error) { return contractFor[store.AccountNoticeSettings](nil) },
+		"AccountNoticeSettingsCommand": func() (*jsonschema.Schema, error) { return contractFor[store.AccountNoticeSettingsCommand](nil) },
+		"AccountNoticeSettingsResult":  func() (*jsonschema.Schema, error) { return contractFor[store.AccountNoticeSettingsResult](nil) },
+		"AccountStopNoticePage":        func() (*jsonschema.Schema, error) { return contractFor[store.AccountStopNoticePage](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

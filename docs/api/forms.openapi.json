@@ -191,15 +191,7 @@
                   ]
                 },
                 "answers": {
-                  "items": {
-                    "maximum": 255,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "type": [
-                    "null",
-                    "array"
-                  ]
+                  "description": "Any JSON value, as the matching read returns it"
                 },
                 "file_id": {
                   "type": "string"
@@ -510,15 +502,7 @@
                       ]
                     },
                     "answers": {
-                      "items": {
-                        "maximum": 255,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "type": [
-                        "null",
-                        "array"
-                      ]
+                      "description": "Any JSON value, as the matching read returns it"
                     },
                     "file_id": {
                       "type": "string"
@@ -737,15 +721,7 @@
                         ]
                       },
                       "answers": {
-                        "items": {
-                          "maximum": 255,
-                          "minimum": 0,
-                          "type": "integer"
-                        },
-                        "type": [
-                          "null",
-                          "array"
-                        ]
+                        "description": "Any JSON value, as the matching read returns it"
                       },
                       "file_id": {
                         "type": "string"
@@ -965,15 +941,7 @@
                       ]
                     },
                     "answers": {
-                      "items": {
-                        "maximum": 255,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "type": [
-                        "null",
-                        "array"
-                      ]
+                      "description": "Any JSON value, as the matching read returns it"
                     },
                     "file_id": {
                       "type": "string"
@@ -1188,15 +1156,7 @@
                       ]
                     },
                     "answers": {
-                      "items": {
-                        "maximum": 255,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "type": [
-                        "null",
-                        "array"
-                      ]
+                      "description": "Any JSON value, as the matching read returns it"
                     },
                     "file_id": {
                       "type": "string"
@@ -1323,15 +1283,7 @@
                   ]
                 },
                 "answers": {
-                  "items": {
-                    "maximum": 255,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "type": [
-                    "null",
-                    "array"
-                  ]
+                  "description": "Any JSON value, as the matching read returns it"
                 },
                 "file_id": {
                   "type": "string"
@@ -1432,15 +1384,7 @@
         "additionalProperties": false,
         "properties": {
           "answers": {
-            "items": {
-              "maximum": 255,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "type": [
-              "null",
-              "array"
-            ]
+            "description": "Any JSON value, as the matching read returns it"
           },
           "file_name": {
             "type": "string"
@@ -1571,15 +1515,7 @@
             ]
           },
           "answers": {
-            "items": {
-              "maximum": 255,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "type": [
-              "null",
-              "array"
-            ]
+            "description": "Any JSON value, as the matching read returns it"
           },
           "file_id": {
             "type": "string"

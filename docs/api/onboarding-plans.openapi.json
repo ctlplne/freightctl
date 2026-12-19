@@ -2619,15 +2619,7 @@
                     "type": "integer"
                   },
                   "execution_plan": {
-                    "items": {
-                      "maximum": 255,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "type": [
-                      "null",
-                      "array"
-                    ]
+                    "description": "Any JSON value, as the matching read returns it"
                   },
                   "execution_plan_hash": {
                     "type": "string"
@@ -2858,15 +2850,7 @@
                       "type": "string"
                     },
                     "observation": {
-                      "items": {
-                        "maximum": 255,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "type": [
-                        "null",
-                        "array"
-                      ]
+                      "description": "Any JSON value, as the matching read returns it"
                     },
                     "ordinal": {
                       "type": "integer"
@@ -3337,15 +3321,7 @@
             "type": "boolean"
           },
           "resource": {
-            "items": {
-              "maximum": 255,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "type": [
-              "null",
-              "array"
-            ]
+            "description": "Any JSON value, as the matching read returns it"
           }
         },
         "required": [

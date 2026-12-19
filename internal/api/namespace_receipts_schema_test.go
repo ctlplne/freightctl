@@ -23,7 +23,7 @@ func TestNamespaceReceiptSchemaRetainsOriginalResultAndRefusesFalseAuthority(t *
 	if json.Unmarshal(raw, &document) != nil {
 		t.Fatal("receipt contract unavailable")
 	}
-	typed, err := jsonschema.For[store.PathCommandReceipt](nil)
+	typed, err := contractFor[store.PathCommandReceipt](nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestNamespaceReceiptSchemaRetainsOriginalResultAndRefusesFalseAuthority(t *
 	if !reflect.DeepEqual(actual, expected) {
 		t.Fatal("receipt contract lost typed fields or historical-only constraints")
 	}
-	request, err := jsonschema.For[store.PathCommand](nil)
+	request, err := contractFor[store.PathCommand](nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -52,19 +52,57 @@
             }
           },
           "400": {
-            "description": "Invalid,ambiguous or excessive selectors"
+            "description": "Invalid,ambiguous or excessive selectors",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Root audit_read or browser CSRF missing"
+            "description": "Root audit_read or browser CSRF missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Cursor filters or authority changed;start a new search"
+            "description": "Cursor filters or authority changed;start a new search",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Audit operation admission busy"
+            "description": "Audit operation admission busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -116,16 +154,47 @@
             }
           },
           "400": {
-            "description": "Invalid, ambiguous or excessive selectors"
+            "description": "Invalid, ambiguous or excessive selectors",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Root audit_read or browser CSRF missing"
+            "description": "Root audit_read or browser CSRF missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Audit operation admission busy"
+            "description": "Audit operation admission busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -177,16 +246,47 @@
             }
           },
           "400": {
-            "description": "Invalid or excessive selectors"
+            "description": "Invalid or excessive selectors",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Root audit_read or browser CSRF missing"
+            "description": "Root audit_read or browser CSRF missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Audit operation admission busy"
+            "description": "Audit operation admission busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -238,19 +338,57 @@
             }
           },
           "400": {
-            "description": "Invalid definition"
+            "description": "Invalid definition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Request key reused with different selectors"
+            "description": "Request key reused with different selectors",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Root audit_read, ownership or browser CSRF missing"
+            "description": "Root audit_read, ownership or browser CSRF missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Audit operation admission busy"
+            "description": "Audit operation admission busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       },
@@ -317,16 +455,47 @@
             }
           },
           "400": {
-            "description": "Invalid page"
+            "description": "Invalid page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Root audit_read, ownership or browser CSRF missing"
+            "description": "Root audit_read, ownership or browser CSRF missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Audit operation admission busy"
+            "description": "Audit operation admission busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -371,16 +540,47 @@
             }
           },
           "404": {
-            "description": "Not found in caller scope"
+            "description": "Not found in caller scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Root audit_read, ownership or browser CSRF missing"
+            "description": "Root audit_read, ownership or browser CSRF missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Audit operation admission busy"
+            "description": "Audit operation admission busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -430,16 +630,47 @@
             }
           },
           "400": {
-            "description": "Non-empty body or invalid ID"
+            "description": "Non-empty body or invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Root audit_read, ownership or browser CSRF missing"
+            "description": "Root audit_read, ownership or browser CSRF missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Audit operation admission busy"
+            "description": "Audit operation admission busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -491,19 +722,57 @@
             }
           },
           "400": {
-            "description": "Invalid plan"
+            "description": "Invalid plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Request key reused with a different plan"
+            "description": "Request key reused with a different plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Root audit_read, ownership or browser CSRF missing"
+            "description": "Root audit_read, ownership or browser CSRF missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Audit operation admission busy"
+            "description": "Audit operation admission busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       },
@@ -570,16 +839,47 @@
             }
           },
           "400": {
-            "description": "Invalid page"
+            "description": "Invalid page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Root audit_read, ownership or browser CSRF missing"
+            "description": "Root audit_read, ownership or browser CSRF missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Audit operation admission busy"
+            "description": "Audit operation admission busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -624,16 +924,47 @@
             }
           },
           "404": {
-            "description": "Not found in caller scope"
+            "description": "Not found in caller scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Root audit_read, ownership or browser CSRF missing"
+            "description": "Root audit_read, ownership or browser CSRF missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Audit operation admission busy"
+            "description": "Audit operation admission busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -715,19 +1046,57 @@
             }
           },
           "400": {
-            "description": "Invalid action or revision body"
+            "description": "Invalid action or revision body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Stale revision or already in that state"
+            "description": "Stale revision or already in that state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Root audit_read, ownership or browser CSRF missing"
+            "description": "Root audit_read, ownership or browser CSRF missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Audit operation admission busy"
+            "description": "Audit operation admission busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -782,19 +1151,57 @@
             }
           },
           "400": {
-            "description": "Invalid ID or due"
+            "description": "Invalid ID or due",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "No retained result for that instant in caller scope"
+            "description": "No retained result for that instant in caller scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Root audit_read, ownership or browser CSRF missing"
+            "description": "Root audit_read, ownership or browser CSRF missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Audit operation admission busy"
+            "description": "Audit operation admission busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -842,13 +1249,37 @@
             }
           },
           "400": {
-            "description": "Invalid horizon"
+            "description": "Invalid horizon",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Audit operation admission busy"
+            "description": "Audit operation admission busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -896,13 +1327,37 @@
             }
           },
           "400": {
-            "description": "Invalid horizon"
+            "description": "Invalid horizon",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Current authentication required"
+            "description": "Current authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Audit operation admission busy"
+            "description": "Audit operation admission busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -1305,39 +1760,64 @@
         }
       },
       "ActivityReportDefinition": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/ActivityReportDefinitionInput"
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_key",
+          "name",
+          "kinds",
+          "window_seconds",
+          "id",
+          "creator_actor_id",
+          "definition_hash",
+          "created_at",
+          "created_event_id"
+        ],
+        "properties": {
+          "request_key": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$"
           },
-          {
-            "type": "object",
-            "required": [
-              "id",
-              "creator_actor_id",
-              "definition_hash",
-              "created_at",
-              "created_event_id"
-            ],
-            "properties": {
-              "id": {
-                "$ref": "#/components/schemas/ID"
-              },
-              "creator_actor_id": {
-                "$ref": "#/components/schemas/ID"
-              },
-              "definition_hash": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
-              },
-              "created_at": {
-                "$ref": "#/components/schemas/UTCInstant"
-              },
-              "created_event_id": {
-                "$ref": "#/components/schemas/ID"
-              }
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "kinds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "string"
             }
+          },
+          "window_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2678400
+          },
+          "actor_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "resource_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "creator_actor_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "definition_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/UTCInstant"
+          },
+          "created_event_id": {
+            "$ref": "#/components/schemas/ID"
           }
-        ]
+        }
       },
       "ActivityReportScheduleInput": {
         "type": "object",
@@ -1375,71 +1855,92 @@
         }
       },
       "ActivityReportSchedule": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/ActivityReportScheduleInput"
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_key",
+          "definition_id",
+          "first_due",
+          "every_seconds",
+          "late_grace_seconds",
+          "id",
+          "actor_id",
+          "input_hash",
+          "definition_hash",
+          "state",
+          "revision",
+          "authority_revision",
+          "next_due",
+          "fence",
+          "created_at",
+          "changed_event_id"
+        ],
+        "properties": {
+          "request_key": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$"
           },
-          {
-            "type": "object",
-            "required": [
-              "id",
-              "actor_id",
-              "input_hash",
-              "definition_hash",
-              "state",
-              "revision",
-              "authority_revision",
-              "next_due",
-              "fence",
-              "created_at",
-              "changed_event_id"
-            ],
-            "properties": {
-              "id": {
-                "$ref": "#/components/schemas/ID"
-              },
-              "actor_id": {
-                "$ref": "#/components/schemas/ID"
-              },
-              "input_hash": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
-              },
-              "definition_hash": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
-              },
-              "state": {
-                "type": "string",
-                "enum": [
-                  "active",
-                  "paused"
-                ]
-              },
-              "revision": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "authority_revision": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "next_due": {
-                "$ref": "#/components/schemas/UTCInstant"
-              },
-              "fence": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "created_at": {
-                "$ref": "#/components/schemas/UTCInstant"
-              },
-              "changed_event_id": {
-                "$ref": "#/components/schemas/ID"
-              }
-            }
+          "definition_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "first_due": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+          },
+          "every_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 31622400
+          },
+          "late_grace_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400,
+            "description": "Must be less than every_seconds"
+          },
+          "id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "actor_id": {
+            "$ref": "#/components/schemas/ID"
+          },
+          "input_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "definition_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "authority_revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "next_due": {
+            "$ref": "#/components/schemas/UTCInstant"
+          },
+          "fence": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/UTCInstant"
+          },
+          "changed_event_id": {
+            "$ref": "#/components/schemas/ID"
           }
-        ]
+        }
       },
       "ScheduledActivityReportResult": {
         "type": "object",
@@ -1501,7 +2002,11 @@
                     "delivery_attention",
                     "held_files",
                     "collection_missing",
-                    "arrival_missing"
+                    "arrival_missing",
+                    "partner_certificate_expiry",
+                    "guest_registration_requests",
+                    "accounts_stopping",
+                    "stop_notices_failed"
                   ]
                 },
                 "visible": {
@@ -1539,6 +2044,17 @@
                 }
               }
             }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
           }
         }
       }
@@ -1585,6 +2101,18 @@
         "type": "apiKey",
         "in": "header",
         "name": "X-CSRF-Token"
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "description": "Named refusal, as {\"error\": code}: the code names the next step (for example 400 for a malformed request, 401 unauthorized, 403 permission_denied, 404 not_found, 409 for a conflict, 413 evidence_bound_exceeded, 503 with Retry-After when briefly busy).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       }
     }
   }

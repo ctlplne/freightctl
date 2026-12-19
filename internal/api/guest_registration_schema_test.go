@@ -43,25 +43,25 @@ func TestGuestRegistrationContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_GUEST_REGISTRATION_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"GuestRegistrationFormInput": func() (*jsonschema.Schema, error) { return jsonschema.For[store.GuestRegistrationFormInput](nil) },
-		"GuestRegistrationFormIssue": func() (*jsonschema.Schema, error) { return jsonschema.For[store.GuestRegistrationFormIssue](nil) },
+		"GuestRegistrationFormInput": func() (*jsonschema.Schema, error) { return contractFor[store.GuestRegistrationFormInput](nil) },
+		"GuestRegistrationFormIssue": func() (*jsonschema.Schema, error) { return contractFor[store.GuestRegistrationFormIssue](nil) },
 		"GuestRegistrationFormResult": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[store.GuestRegistrationFormResult](nil)
+			return contractFor[store.GuestRegistrationFormResult](nil)
 		},
-		"GuestRegistrationOverview": func() (*jsonschema.Schema, error) { return jsonschema.For[store.GuestRegistrationOverview](nil) },
+		"GuestRegistrationOverview": func() (*jsonschema.Schema, error) { return contractFor[store.GuestRegistrationOverview](nil) },
 		"GuestRegistrationApproveInput": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[store.GuestRegistrationApproveInput](nil)
+			return contractFor[store.GuestRegistrationApproveInput](nil)
 		},
-		"GuestRegistrationApproval": func() (*jsonschema.Schema, error) { return jsonschema.For[store.GuestRegistrationApproval](nil) },
+		"GuestRegistrationApproval": func() (*jsonschema.Schema, error) { return contractFor[store.GuestRegistrationApproval](nil) },
 		"GuestRegistrationRequestResult": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[store.GuestRegistrationRequestResult](nil)
+			return contractFor[store.GuestRegistrationRequestResult](nil)
 		},
-		"PublicGuestRegistrationForm": func() (*jsonschema.Schema, error) { return jsonschema.For[store.PublicGuestRegistrationForm](nil) },
-		"GuestRegistrationStatus":     func() (*jsonschema.Schema, error) { return jsonschema.For[store.GuestRegistrationStatus](nil) },
-		"RegistrationViewRequest":     func() (*jsonschema.Schema, error) { return jsonschema.For[registrationViewRequest](nil) },
-		"RegistrationSubmitRequest":   func() (*jsonschema.Schema, error) { return jsonschema.For[registrationSubmitRequest](nil) },
-		"RegistrationStatusRequest":   func() (*jsonschema.Schema, error) { return jsonschema.For[registrationStatusRequest](nil) },
-		"GuestRegistrationClaim":      func() (*jsonschema.Schema, error) { return jsonschema.For[GuestRegistrationClaim](nil) },
+		"PublicGuestRegistrationForm": func() (*jsonschema.Schema, error) { return contractFor[store.PublicGuestRegistrationForm](nil) },
+		"GuestRegistrationStatus":     func() (*jsonschema.Schema, error) { return contractFor[store.GuestRegistrationStatus](nil) },
+		"RegistrationViewRequest":     func() (*jsonschema.Schema, error) { return contractFor[registrationViewRequest](nil) },
+		"RegistrationSubmitRequest":   func() (*jsonschema.Schema, error) { return contractFor[registrationSubmitRequest](nil) },
+		"RegistrationStatusRequest":   func() (*jsonschema.Schema, error) { return contractFor[registrationStatusRequest](nil) },
+		"GuestRegistrationClaim":      func() (*jsonschema.Schema, error) { return contractFor[GuestRegistrationClaim](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

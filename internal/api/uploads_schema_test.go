@@ -42,11 +42,11 @@ func TestUploadContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_UPLOAD_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"CreateUpload":     func() (*jsonschema.Schema, error) { return jsonschema.For[custody.CreateUpload](nil) },
-		"FileUploadResult": func() (*jsonschema.Schema, error) { return jsonschema.For[fileUploadResult](nil) },
-		"UploadPage":       func() (*jsonschema.Schema, error) { return jsonschema.For[custody.UploadPage](nil) },
-		"UploadResult":     func() (*jsonschema.Schema, error) { return jsonschema.For[custody.UploadResult](nil) },
-		"UploadView":       func() (*jsonschema.Schema, error) { return jsonschema.For[custody.UploadView](nil) },
+		"CreateUpload":     func() (*jsonschema.Schema, error) { return contractFor[custody.CreateUpload](nil) },
+		"FileUploadResult": func() (*jsonschema.Schema, error) { return contractFor[fileUploadResult](nil) },
+		"UploadPage":       func() (*jsonschema.Schema, error) { return contractFor[custody.UploadPage](nil) },
+		"UploadResult":     func() (*jsonschema.Schema, error) { return contractFor[custody.UploadResult](nil) },
+		"UploadView":       func() (*jsonschema.Schema, error) { return contractFor[custody.UploadView](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

@@ -43,17 +43,17 @@ func TestGuestContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_GUEST_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"GuestInput":            func() (*jsonschema.Schema, error) { return jsonschema.For[store.GuestInput](nil) },
-		"GuestRecoverInput":     func() (*jsonschema.Schema, error) { return jsonschema.For[store.GuestRecoverInput](nil) },
-		"Guest":                 func() (*jsonschema.Schema, error) { return jsonschema.For[store.Guest](nil) },
-		"GuestIssue":            func() (*jsonschema.Schema, error) { return jsonschema.For[store.GuestIssue](nil) },
-		"GuestResult":           func() (*jsonschema.Schema, error) { return jsonschema.For[store.GuestResult](nil) },
-		"GuestOverview":         func() (*jsonschema.Schema, error) { return jsonschema.For[store.GuestOverview](nil) },
-		"GuestDelegationInput":  func() (*jsonschema.Schema, error) { return jsonschema.For[store.GuestDelegationInput](nil) },
-		"GuestDelegationResult": func() (*jsonschema.Schema, error) { return jsonschema.For[store.GuestDelegationResult](nil) },
-		"GuestDelegationList":   func() (*jsonschema.Schema, error) { return jsonschema.For[guestDelegationList](nil) },
-		"InvitationRequest":     func() (*jsonschema.Schema, error) { return jsonschema.For[invitationRequest](nil) },
-		"GuestCredential":       func() (*jsonschema.Schema, error) { return jsonschema.For[GuestCredential](nil) },
+		"GuestInput":            func() (*jsonschema.Schema, error) { return contractFor[store.GuestInput](nil) },
+		"GuestRecoverInput":     func() (*jsonschema.Schema, error) { return contractFor[store.GuestRecoverInput](nil) },
+		"Guest":                 func() (*jsonschema.Schema, error) { return contractFor[store.Guest](nil) },
+		"GuestIssue":            func() (*jsonschema.Schema, error) { return contractFor[store.GuestIssue](nil) },
+		"GuestResult":           func() (*jsonschema.Schema, error) { return contractFor[store.GuestResult](nil) },
+		"GuestOverview":         func() (*jsonschema.Schema, error) { return contractFor[store.GuestOverview](nil) },
+		"GuestDelegationInput":  func() (*jsonschema.Schema, error) { return contractFor[store.GuestDelegationInput](nil) },
+		"GuestDelegationResult": func() (*jsonschema.Schema, error) { return contractFor[store.GuestDelegationResult](nil) },
+		"GuestDelegationList":   func() (*jsonschema.Schema, error) { return contractFor[guestDelegationList](nil) },
+		"InvitationRequest":     func() (*jsonschema.Schema, error) { return contractFor[invitationRequest](nil) },
+		"GuestCredential":       func() (*jsonschema.Schema, error) { return contractFor[GuestCredential](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

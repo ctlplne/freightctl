@@ -70,50 +70,50 @@ func TestCollectionContractMatchesTypesAndRoutes(t *testing.T) {
 	update := os.Getenv("FREIGHTCTL_UPDATE_COLLECTION_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
 		"CollectionConnectionPage": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[workflow.CollectionConnectionPage](conditionRef)
+			return contractFor[workflow.CollectionConnectionPage](conditionRef)
 		},
-		"CollectionHandoffPage": func() (*jsonschema.Schema, error) { return jsonschema.For[store.CollectionHandoffPage](conditionRef) },
+		"CollectionHandoffPage": func() (*jsonschema.Schema, error) { return contractFor[store.CollectionHandoffPage](conditionRef) },
 		"CollectionHandoffPreview": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[workflow.CollectionHandoffPreview](conditionRef)
+			return contractFor[workflow.CollectionHandoffPreview](conditionRef)
 		},
 		"CollectionHandoffProposal": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[workflow.CollectionHandoffProposal](conditionRef)
+			return contractFor[workflow.CollectionHandoffProposal](conditionRef)
 		},
 		"CollectionHandoffSelection": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[workflow.CollectionHandoffSelection](conditionRef)
+			return contractFor[workflow.CollectionHandoffSelection](conditionRef)
 		},
 		"CollectionHandoffView": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[workflow.CollectionHandoffView](conditionRef)
+			return contractFor[workflow.CollectionHandoffView](conditionRef)
 		},
-		"CollectionPage":        func() (*jsonschema.Schema, error) { return jsonschema.For[store.CollectionPage](conditionRef) },
-		"CollectionPreview":     func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.CollectionPreview](conditionRef) },
-		"CollectionRouting":     func() (*jsonschema.Schema, error) { return jsonschema.For[store.CollectionRouting](conditionRef) },
-		"CollectionRoutingPage": func() (*jsonschema.Schema, error) { return jsonschema.For[store.CollectionRoutingPage](conditionRef) },
+		"CollectionPage":        func() (*jsonschema.Schema, error) { return contractFor[store.CollectionPage](conditionRef) },
+		"CollectionPreview":     func() (*jsonschema.Schema, error) { return contractFor[workflow.CollectionPreview](conditionRef) },
+		"CollectionRouting":     func() (*jsonschema.Schema, error) { return contractFor[store.CollectionRouting](conditionRef) },
+		"CollectionRoutingPage": func() (*jsonschema.Schema, error) { return contractFor[store.CollectionRoutingPage](conditionRef) },
 		"CollectionRoutingPreview": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[workflow.CollectionRoutingPreview](conditionRef)
+			return contractFor[workflow.CollectionRoutingPreview](conditionRef)
 		},
 		"CollectionRoutingProposal": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[workflow.CollectionRoutingProposal](conditionRef)
+			return contractFor[workflow.CollectionRoutingProposal](conditionRef)
 		},
 		"CollectionRoutingSelection": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[workflow.CollectionRoutingSelection](conditionRef)
+			return contractFor[workflow.CollectionRoutingSelection](conditionRef)
 		},
 		"CollectionRoutingView": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[workflow.CollectionRoutingView](conditionRef)
+			return contractFor[workflow.CollectionRoutingView](conditionRef)
 		},
-		"CollectionSelection": func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.CollectionSelection](conditionRef) },
+		"CollectionSelection": func() (*jsonschema.Schema, error) { return contractFor[workflow.CollectionSelection](conditionRef) },
 		"CollectionStartRequest": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[workflow.CollectionStartRequest](conditionRef)
+			return contractFor[workflow.CollectionStartRequest](conditionRef)
 		},
-		"CollectionView": func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.CollectionView](conditionRef) },
+		"CollectionView": func() (*jsonschema.Schema, error) { return contractFor[workflow.CollectionView](conditionRef) },
 		"CollectionWorkRequest": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[workflow.CollectionWorkRequest](conditionRef)
+			return contractFor[workflow.CollectionWorkRequest](conditionRef)
 		},
-		"Decision":   func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.Decision](conditionRef) },
-		"Result":     func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.Result](conditionRef) },
-		"RunPreview": func() (*jsonschema.Schema, error) { return jsonschema.For[workflow.RunPreview](conditionRef) },
+		"Decision":   func() (*jsonschema.Schema, error) { return contractFor[workflow.Decision](conditionRef) },
+		"Result":     func() (*jsonschema.Schema, error) { return contractFor[workflow.Result](conditionRef) },
+		"RunPreview": func() (*jsonschema.Schema, error) { return contractFor[workflow.RunPreview](conditionRef) },
 		"SchedulableWorkflowPage": func() (*jsonschema.Schema, error) {
-			return jsonschema.For[workflow.SchedulableWorkflowPage](conditionRef)
+			return contractFor[workflow.SchedulableWorkflowPage](conditionRef)
 		},
 	} {
 		schema, err := build()

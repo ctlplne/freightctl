@@ -43,16 +43,16 @@ func TestPackageContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_PACKAGE_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"PackageInput":            func() (*jsonschema.Schema, error) { return jsonschema.For[store.PackageInput](nil) },
-		"Package":                 func() (*jsonschema.Schema, error) { return jsonschema.For[store.Package](nil) },
-		"PackageIssue":            func() (*jsonschema.Schema, error) { return jsonschema.For[store.PackageIssue](nil) },
-		"PackageResult":           func() (*jsonschema.Schema, error) { return jsonschema.For[store.PackageResult](nil) },
-		"PackageList":             func() (*jsonschema.Schema, error) { return jsonschema.For[packageList](nil) },
-		"PackageDecision":         func() (*jsonschema.Schema, error) { return jsonschema.For[store.PackageDecision](nil) },
-		"PackageContentsRequest":  func() (*jsonschema.Schema, error) { return jsonschema.For[packageContentsRequest](nil) },
-		"PackageContents":         func() (*jsonschema.Schema, error) { return jsonschema.For[store.PackageContents](nil) },
-		"PackageRetrievalRequest": func() (*jsonschema.Schema, error) { return jsonschema.For[packageRetrievalRequest](nil) },
-		"PackageAdmission":        func() (*jsonschema.Schema, error) { return jsonschema.For[PackageAdmission](nil) },
+		"PackageInput":            func() (*jsonschema.Schema, error) { return contractFor[store.PackageInput](nil) },
+		"Package":                 func() (*jsonschema.Schema, error) { return contractFor[store.Package](nil) },
+		"PackageIssue":            func() (*jsonschema.Schema, error) { return contractFor[store.PackageIssue](nil) },
+		"PackageResult":           func() (*jsonschema.Schema, error) { return contractFor[store.PackageResult](nil) },
+		"PackageList":             func() (*jsonschema.Schema, error) { return contractFor[packageList](nil) },
+		"PackageDecision":         func() (*jsonschema.Schema, error) { return contractFor[store.PackageDecision](nil) },
+		"PackageContentsRequest":  func() (*jsonschema.Schema, error) { return contractFor[packageContentsRequest](nil) },
+		"PackageContents":         func() (*jsonschema.Schema, error) { return contractFor[store.PackageContents](nil) },
+		"PackageRetrievalRequest": func() (*jsonschema.Schema, error) { return contractFor[packageRetrievalRequest](nil) },
+		"PackageAdmission":        func() (*jsonschema.Schema, error) { return contractFor[PackageAdmission](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

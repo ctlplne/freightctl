@@ -43,11 +43,11 @@ func TestNamespaceContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_NAMESPACE_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"PathCommand":      func() (*jsonschema.Schema, error) { return jsonschema.For[store.PathCommand](nil) },
-		"PathEntry":        func() (*jsonschema.Schema, error) { return jsonschema.For[store.PathEntry](nil) },
-		"PathPage":         func() (*jsonschema.Schema, error) { return jsonschema.For[custody.PathPage](nil) },
-		"PathResult":       func() (*jsonschema.Schema, error) { return jsonschema.For[store.PathResult](nil) },
-		"FileUploadResult": func() (*jsonschema.Schema, error) { return jsonschema.For[fileUploadResult](nil) },
+		"PathCommand":      func() (*jsonschema.Schema, error) { return contractFor[store.PathCommand](nil) },
+		"PathEntry":        func() (*jsonschema.Schema, error) { return contractFor[store.PathEntry](nil) },
+		"PathPage":         func() (*jsonschema.Schema, error) { return contractFor[custody.PathPage](nil) },
+		"PathResult":       func() (*jsonschema.Schema, error) { return contractFor[store.PathResult](nil) },
+		"FileUploadResult": func() (*jsonschema.Schema, error) { return contractFor[fileUploadResult](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

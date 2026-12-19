@@ -42,11 +42,11 @@ func TestAccountInactivityContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_ACCOUNT_INACTIVITY_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"AccountInactivityView":      func() (*jsonschema.Schema, error) { return jsonschema.For[accountInactivityView](nil) },
-		"AccountInactivityCommand":   func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountInactivityCommand](nil) },
-		"AccountInactivityResult":    func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountInactivityResult](nil) },
-		"AccountReactivationRequest": func() (*jsonschema.Schema, error) { return jsonschema.For[accountReactivationRequest](nil) },
-		"AccountReactivation":        func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountReactivation](nil) },
+		"AccountInactivityView":      func() (*jsonschema.Schema, error) { return contractFor[accountInactivityView](nil) },
+		"AccountInactivityCommand":   func() (*jsonschema.Schema, error) { return contractFor[store.AccountInactivityCommand](nil) },
+		"AccountInactivityResult":    func() (*jsonschema.Schema, error) { return contractFor[store.AccountInactivityResult](nil) },
+		"AccountReactivationRequest": func() (*jsonschema.Schema, error) { return contractFor[accountReactivationRequest](nil) },
+		"AccountReactivation":        func() (*jsonschema.Schema, error) { return contractFor[store.AccountReactivation](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

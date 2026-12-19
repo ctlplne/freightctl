@@ -368,7 +368,8 @@
         "docs/qualification/evidence/F871-ai-proposal-contracts.json",
         "docs/qualification/evidence/F872-workspace-contracts.json",
         "docs/qualification/evidence/F873-sign-in-contracts.json",
-        "docs/qualification/evidence/F874-platform-contracts.json"
+        "docs/qualification/evidence/F874-platform-contracts.json",
+        "docs/qualification/evidence/F875-runtime-contract-check.json"
       ],
       "remaining_details": [
         "F005/F006 verify bounded inbound and durable ticket resume. F007 adds a local-only approved outbound SFTP profile against a stock receiver. Finish ordinary-operator onboarding, API/browser parity, production network policy, broader protocols/clients/enterprise peers, larger files and independent business receipts. No complete journey is qualified.",
@@ -450,7 +451,8 @@
         "F871: body contracts for AI assistance profiles and jobs and for records-processing proposals (13 routes); the AI contract records proposal-only authority, empty-body generate and the inference_disabled and model_endpoint_failed refusals. 46 contracts pass the stock validator. Owed: body contracts for 27 of 367 operations (sign-in, platform and protocol routes), and the MOVEit comparison.",
         "F872: body contracts for the partner directory, identity, custody reconciliation, signed audit export and events (6 routes). 47 contracts pass the stock validator. Owed: body contracts for 21 of 367 operations (sign-in and session, health, metrics, assets, WebDAV, MCP, two browser-only integrity reads), and the MOVEit comparison.",
         "F873: body contracts for every sign-in and browser session route (14 operations); the three answers became named types proven byte-identical to the maps they replaced, and stock FreeRADIUS still signs in with a TOTP challenge. 48 contracts pass the stock validator. Owed: the workspace page, assets, health, readiness, metrics, WebDAV and MCP (7), and the MOVEit comparison.",
-        "F874: body contracts for the last seven routes (workspace page, assets, liveness, readiness, metrics, WebDAV, MCP). All 367 HTTPS operations now name a contract, and 49 contracts pass the stock validator in core CI. Owed: the MOVEit comparison, and a single generic idempotency-replay walk across command routes."
+        "F874: body contracts for the last seven routes (workspace page, assets, liveness, readiness, metrics, WebDAV, MCP). All 367 HTTPS operations now name a contract, and 49 contracts pass the stock validator in core CI. Owed: the MOVEit comparison, and a single generic idempotency-replay walk across command routes.",
+        "F875: the published contracts are now checked against real answers. Every JSON answer through the HTTPS suite's shared helpers is validated against its route's contract (1426 answers, 168 operations). The first runs found and fixed D195 (raw-JSON and byte fields rendered as byte arrays in 14 contracts) and D196 (hand-written contracts behind the server). Owed: the MOVEit comparison, and a single generic idempotency-replay walk."
       ],
       "current_item": {
         "id": "F425",

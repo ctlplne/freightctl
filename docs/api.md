@@ -120,6 +120,28 @@ in [api/workflows.openapi.json](api/workflows.openapi.json) (and copied into
 `TestCollectionContractMatchesTypesAndRoutes` check that their property
 names are exactly the Go fields.
 
+## Checked against real answers
+
+A contract can match the Go types and still be wrong about what the server
+sends: a type can encode differently from its shape, and a hand-written
+schema can fall behind. So every JSON answer the HTTPS integration suite
+receives through its two shared request helpers is validated against the
+response schema its route's contract publishes for that status, refusals
+included (`checkResponseContract` in `internal/api/contract_runtime_test.go`,
+which follows references across contract files). Set
+`FREIGHTCTL_CONTRACT_CHECK_REPORT=FILE` to have the suite write how many
+answers and operations it validated.
+
+Its first runs found real faults (D195, D196). The schema generator had
+described every `json.RawMessage` field (a JSON value already encoded) and
+every `[]byte` field (a base64 string) as an array of byte values, in 14
+contracts. Several hand-written contracts had also fallen behind the
+server: they listed only seven of the eleven Attention sections, closed a
+schema then extended it with `allOf` (which no answer can satisfy), did not
+allow the retention policy read's `null`, gave refusal statuses no body, and
+omitted WebDAV's JSON answers. All are fixed, and the Attention section list
+is now tied to the server's by a test.
+
 ## Not yet done
 
 - Proof that each command's idempotency key replays its original result is

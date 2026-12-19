@@ -111,6 +111,49 @@
           "transfer_readiness"
         ],
         "type": "object"
+      },
+      "DAVCommandAnswer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "result",
+          "namespace_state"
+        ],
+        "description": "The answer to a WebDAV DELETE, COPY, MOVE, MKCOL or PROPPATCH: the namespace command's result, what the namespace now asserts, and for a collection copy the depth.",
+        "properties": {
+          "result": {
+            "description": "The namespace command result (as POST …/namespace/commands answers)"
+          },
+          "namespace_state": {
+            "type": "string"
+          },
+          "depth": {}
+        }
+      },
+      "DAVWriteAnswer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "replayed",
+          "acceptance",
+          "namespace_state"
+        ],
+        "description": "The answer to a WebDAV PUT: the accepted file revision, whether this repeated an earlier identical write, what the acceptance committed, and what the namespace now asserts.",
+        "properties": {
+          "file": {
+            "description": "The accepted file revision"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "acceptance": {
+            "type": "string"
+          },
+          "namespace_state": {
+            "type": "string"
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -345,9 +388,21 @@
                   "format": "binary",
                   "type": "string"
                 }
+              },
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DAVCommandAnswer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DAVWriteAnswer"
+                    }
+                  ]
+                }
               }
             },
-            "description": "File bytes (GET) or an empty body"
+            "description": "File bytes (GET), or the JSON answer of a write repeated or applied in place (DELETE, PROPPATCH, a COPY or MOVE that replaced its target, or a repeated PUT)"
           },
           "207": {
             "content": {
@@ -361,6 +416,33 @@
           },
           "default": {
             "$ref": "#/components/responses/Refusal"
+          },
+          "201": {
+            "description": "A write that made something new (PUT, MKCOL, COPY, MOVE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DAVCommandAnswer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DAVWriteAnswer"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "A PUT accepted durably but held for the folder's intake checks; it is not readable until checks pass and it is released",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DAVWriteAnswer"
+                }
+              }
+            }
           }
         },
         "security": [

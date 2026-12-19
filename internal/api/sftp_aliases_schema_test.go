@@ -42,8 +42,8 @@ func TestSFTPLoginAliasContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_SFTP_ALIAS_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"SFTPLoginAliasPage":    func() (*jsonschema.Schema, error) { return jsonschema.For[store.SFTPLoginAliasPage](nil) },
-		"SFTPLoginAliasRequest": func() (*jsonschema.Schema, error) { return jsonschema.For[sftpAliasRequest](nil) },
+		"SFTPLoginAliasPage":    func() (*jsonschema.Schema, error) { return contractFor[store.SFTPLoginAliasPage](nil) },
+		"SFTPLoginAliasRequest": func() (*jsonschema.Schema, error) { return contractFor[sftpAliasRequest](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

@@ -109,7 +109,7 @@ func TestProjectionPreviewOpenAPIRequiresDeclarativeRulesAndExactTypedResponse(t
 	}
 	// Every reviewed source/check/namespace/policy/protection binding must stay
 	// represented when the Go contract changes; do not silently publish a subset.
-	actual, err := jsonschema.For[checks.ProjectionPreview](nil)
+	actual, err := contractFor[checks.ProjectionPreview](nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestProjectionDerivedOpenAPIPreservesEveryFrozenNamespaceBinding(t *testing
 	if json.Unmarshal(raw, &document) != nil {
 		t.Fatal("projection schema unavailable")
 	}
-	typed, err := jsonschema.For[store.PathCommand](nil)
+	typed, err := contractFor[store.PathCommand](nil)
 	if err != nil {
 		t.Fatal(err)
 	}

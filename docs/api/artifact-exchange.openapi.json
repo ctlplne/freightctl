@@ -89,6 +89,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -159,6 +162,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -244,6 +250,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -295,6 +304,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -411,7 +423,17 @@
             }
           },
           "416": {
-            "description": "Requested range is not satisfiable."
+            "description": "Requested range is not satisfiable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -430,7 +452,7 @@
       ],
       "post": {
         "operationId": "recordRecipientIntegrityReport",
-        "summary": "Record the current recipient\u2019s length and SHA-256 report",
+        "summary": "Record the current recipient’s length and SHA-256 report",
         "description": "Use the exact authorization ID from an unconditional full GET and the length and SHA-256 computed from the complete download. Body limit 4 KiB. A valid report is a participant statement. Independent possession, durable storage and processing remain unknown.",
         "security": [
           {
@@ -497,6 +519,9 @@
           },
           "503": {
             "$ref": "#/components/responses/503"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       },
@@ -519,7 +544,10 @@
             "required": true,
             "schema": {
               "type": "string",
-              "enum": ["incoming", "outgoing"]
+              "enum": [
+                "incoming",
+                "outgoing"
+              ]
             }
           }
         ],
@@ -551,6 +579,9 @@
           },
           "503": {
             "$ref": "#/components/responses/503"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -618,6 +649,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -669,6 +703,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -744,6 +781,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -795,6 +835,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -862,6 +905,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -913,6 +959,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
           }
         }
       }
@@ -1060,6 +1109,16 @@
       },
       "503": {
         "description": "Adapter configuration, dependency or request capacity unavailable.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Refusal": {
+        "description": "Named refusal, as {\"error\": code}: the code names the next step (for example 400 for a malformed request, 401 unauthorized, 403 permission_denied, 404 not_found, 409 for a conflict, 413 evidence_bound_exceeded, 503 with Retry-After when briefly busy).",
         "content": {
           "application/json": {
             "schema": {

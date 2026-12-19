@@ -58,6 +58,7 @@ func exchangeAPIRequest(t *testing.T, server *httptest.Server, method, path stri
 	if err != nil || len(data) > 2<<20 || response.StatusCode != expected {
 		t.Fatalf("%s expected status %d, got %d; bounded body read succeeded: %t", method, expected, response.StatusCode, err == nil)
 	}
+	checkResponseContract(t, method, path, response, data)
 	return response, data
 }
 

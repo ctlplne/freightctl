@@ -42,10 +42,10 @@ func TestAccountContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_ACCOUNT_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"Account":        func() (*jsonschema.Schema, error) { return jsonschema.For[store.Account](nil) },
-		"AccountCommand": func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountCommand](nil) },
-		"AccountPage":    func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountPage](nil) },
-		"AccountResult":  func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountResult](nil) },
+		"Account":        func() (*jsonschema.Schema, error) { return contractFor[store.Account](nil) },
+		"AccountCommand": func() (*jsonschema.Schema, error) { return contractFor[store.AccountCommand](nil) },
+		"AccountPage":    func() (*jsonschema.Schema, error) { return contractFor[store.AccountPage](nil) },
+		"AccountResult":  func() (*jsonschema.Schema, error) { return contractFor[store.AccountResult](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

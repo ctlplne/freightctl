@@ -42,13 +42,13 @@ func TestSignInContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_SIGN_IN_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"BrowserSessionAnswer":     func() (*jsonschema.Schema, error) { return jsonschema.For[browserSessionAnswer](nil) },
-		"ExchangeIntegrityCommand": func() (*jsonschema.Schema, error) { return jsonschema.For[store.ExchangeIntegrityCommand](nil) },
-		"LDAPSignInRequest":        func() (*jsonschema.Schema, error) { return jsonschema.For[ldapSignInRequest](nil) },
-		"RADIUSChallengeAnswer":    func() (*jsonschema.Schema, error) { return jsonschema.For[radiusChallengeAnswer](nil) },
-		"RADIUSChallengeRequest":   func() (*jsonschema.Schema, error) { return jsonschema.For[radiusChallengeRequest](nil) },
-		"RADIUSSignInRequest":      func() (*jsonschema.Schema, error) { return jsonschema.For[radiusSignInRequest](nil) },
-		"TokenExchangeAnswer":      func() (*jsonschema.Schema, error) { return jsonschema.For[tokenExchangeAnswer](nil) },
+		"BrowserSessionAnswer":     func() (*jsonschema.Schema, error) { return contractFor[browserSessionAnswer](nil) },
+		"ExchangeIntegrityCommand": func() (*jsonschema.Schema, error) { return contractFor[store.ExchangeIntegrityCommand](nil) },
+		"LDAPSignInRequest":        func() (*jsonschema.Schema, error) { return contractFor[ldapSignInRequest](nil) },
+		"RADIUSChallengeAnswer":    func() (*jsonschema.Schema, error) { return contractFor[radiusChallengeAnswer](nil) },
+		"RADIUSChallengeRequest":   func() (*jsonschema.Schema, error) { return contractFor[radiusChallengeRequest](nil) },
+		"RADIUSSignInRequest":      func() (*jsonschema.Schema, error) { return contractFor[radiusSignInRequest](nil) },
+		"TokenExchangeAnswer":      func() (*jsonschema.Schema, error) { return contractFor[tokenExchangeAnswer](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

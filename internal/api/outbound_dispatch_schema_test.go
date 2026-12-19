@@ -48,17 +48,17 @@ func TestDispatchContractMatchesTypesAndRoutes(t *testing.T) {
 	conditionRef := &jsonschema.ForOptions{}
 	update := os.Getenv("FREIGHTCTL_UPDATE_DISPATCH_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"DispatchAcknowledgements": func() (*jsonschema.Schema, error) { return jsonschema.For[dispatchAcknowledgements](conditionRef) },
-		"DispatchDecision":         func() (*jsonschema.Schema, error) { return jsonschema.For[delivery.DispatchDecision](conditionRef) },
-		"DispatchDeliveryView":     func() (*jsonschema.Schema, error) { return jsonschema.For[delivery.DispatchDeliveryView](conditionRef) },
-		"DispatchPolicyChange":     func() (*jsonschema.Schema, error) { return jsonschema.For[delivery.DispatchPolicyChange](conditionRef) },
-		"DispatchPreview":          func() (*jsonschema.Schema, error) { return jsonschema.For[delivery.DispatchPreview](conditionRef) },
-		"DispatchProposal":         func() (*jsonschema.Schema, error) { return jsonschema.For[delivery.DispatchProposal](conditionRef) },
-		"DispatchResult":           func() (*jsonschema.Schema, error) { return jsonschema.For[delivery.DispatchResult](conditionRef) },
-		"DispatchSelection":        func() (*jsonschema.Schema, error) { return jsonschema.For[delivery.DispatchSelection](conditionRef) },
-		"OutboundDispatchPage":     func() (*jsonschema.Schema, error) { return jsonschema.For[store.OutboundDispatchPage](conditionRef) },
-		"OutboundDispatchPolicy":   func() (*jsonschema.Schema, error) { return jsonschema.For[store.OutboundDispatchPolicy](conditionRef) },
-		"OutboundDispatchReview":   func() (*jsonschema.Schema, error) { return jsonschema.For[store.OutboundDispatchReview](conditionRef) },
+		"DispatchAcknowledgements": func() (*jsonschema.Schema, error) { return contractFor[dispatchAcknowledgements](conditionRef) },
+		"DispatchDecision":         func() (*jsonschema.Schema, error) { return contractFor[delivery.DispatchDecision](conditionRef) },
+		"DispatchDeliveryView":     func() (*jsonschema.Schema, error) { return contractFor[delivery.DispatchDeliveryView](conditionRef) },
+		"DispatchPolicyChange":     func() (*jsonschema.Schema, error) { return contractFor[delivery.DispatchPolicyChange](conditionRef) },
+		"DispatchPreview":          func() (*jsonschema.Schema, error) { return contractFor[delivery.DispatchPreview](conditionRef) },
+		"DispatchProposal":         func() (*jsonschema.Schema, error) { return contractFor[delivery.DispatchProposal](conditionRef) },
+		"DispatchResult":           func() (*jsonschema.Schema, error) { return contractFor[delivery.DispatchResult](conditionRef) },
+		"DispatchSelection":        func() (*jsonschema.Schema, error) { return contractFor[delivery.DispatchSelection](conditionRef) },
+		"OutboundDispatchPage":     func() (*jsonschema.Schema, error) { return contractFor[store.OutboundDispatchPage](conditionRef) },
+		"OutboundDispatchPolicy":   func() (*jsonschema.Schema, error) { return contractFor[store.OutboundDispatchPolicy](conditionRef) },
+		"OutboundDispatchReview":   func() (*jsonschema.Schema, error) { return contractFor[store.OutboundDispatchReview](conditionRef) },
 	} {
 		schema, err := build()
 		if err != nil {

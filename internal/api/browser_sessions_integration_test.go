@@ -189,6 +189,7 @@ func browserRequest(t *testing.T, server *httptest.Server, method, path string, 
 	if err != nil || response.StatusCode != expected {
 		t.Fatalf("%s request: expected %d got %d, read error %v", method, expected, response.StatusCode, err)
 	}
+	checkResponseContract(t, method, path, response, b)
 	return response, b
 }
 

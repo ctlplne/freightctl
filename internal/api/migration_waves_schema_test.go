@@ -42,8 +42,8 @@ func TestMigrationWaveContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_MIGRATION_WAVE_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"MigrationWavePage": func() (*jsonschema.Schema, error) { return jsonschema.For[store.MigrationWavePage](nil) },
-		"MigrationWave":     func() (*jsonschema.Schema, error) { return jsonschema.For[store.MigrationWave](nil) },
+		"MigrationWavePage": func() (*jsonschema.Schema, error) { return contractFor[store.MigrationWavePage](nil) },
+		"MigrationWave":     func() (*jsonschema.Schema, error) { return contractFor[store.MigrationWave](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

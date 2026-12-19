@@ -43,11 +43,11 @@ func TestAccountTemplateContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_ACCOUNT_TEMPLATE_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"AccountTemplateList":    func() (*jsonschema.Schema, error) { return jsonschema.For[accountTemplateList](nil) },
-		"AccountTemplateCommand": func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountTemplateCommand](nil) },
-		"AccountTemplateResult":  func() (*jsonschema.Schema, error) { return jsonschema.For[store.AccountTemplateResult](nil) },
-		"TemplateAccountRequest": func() (*jsonschema.Schema, error) { return jsonschema.For[templateAccountRequest](nil) },
-		"TemplateAccountResult":  func() (*jsonschema.Schema, error) { return jsonschema.For[store.TemplateAccountResult](nil) },
+		"AccountTemplateList":    func() (*jsonschema.Schema, error) { return contractFor[accountTemplateList](nil) },
+		"AccountTemplateCommand": func() (*jsonschema.Schema, error) { return contractFor[store.AccountTemplateCommand](nil) },
+		"AccountTemplateResult":  func() (*jsonschema.Schema, error) { return contractFor[store.AccountTemplateResult](nil) },
+		"TemplateAccountRequest": func() (*jsonschema.Schema, error) { return contractFor[templateAccountRequest](nil) },
+		"TemplateAccountResult":  func() (*jsonschema.Schema, error) { return contractFor[store.TemplateAccountResult](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

@@ -43,11 +43,11 @@ func TestPartnerConfigContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_PARTNER_CONFIG_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"PartnerConfiguration":        func() (*jsonschema.Schema, error) { return jsonschema.For[partnerconfig.Config](nil) },
-		"PartnerConfigurationPlan":    func() (*jsonschema.Schema, error) { return jsonschema.For[partnerconfig.Plan](nil) },
-		"PartnerConfigurationApply":   func() (*jsonschema.Schema, error) { return jsonschema.For[configApplyRequest](nil) },
-		"PartnerConfigurationApplied": func() (*jsonschema.Schema, error) { return jsonschema.For[configApplyResult](nil) },
-		"ConfigurationRefusal":        func() (*jsonschema.Schema, error) { return jsonschema.For[configRefusal](nil) },
+		"PartnerConfiguration":        func() (*jsonschema.Schema, error) { return contractFor[partnerconfig.Config](nil) },
+		"PartnerConfigurationPlan":    func() (*jsonschema.Schema, error) { return contractFor[partnerconfig.Plan](nil) },
+		"PartnerConfigurationApply":   func() (*jsonschema.Schema, error) { return contractFor[configApplyRequest](nil) },
+		"PartnerConfigurationApplied": func() (*jsonschema.Schema, error) { return contractFor[configApplyResult](nil) },
+		"ConfigurationRefusal":        func() (*jsonschema.Schema, error) { return contractFor[configRefusal](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

@@ -43,9 +43,9 @@ func TestBrandingContractMatchesTypesAndRoutes(t *testing.T) {
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_BRANDING_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"Branding":        func() (*jsonschema.Schema, error) { return jsonschema.For[store.Branding](nil) },
-		"PublicBranding":  func() (*jsonschema.Schema, error) { return jsonschema.For[store.PublicBranding](nil) },
-		"BrandingRequest": func() (*jsonschema.Schema, error) { return jsonschema.For[brandingRequest](nil) },
+		"Branding":        func() (*jsonschema.Schema, error) { return contractFor[store.Branding](nil) },
+		"PublicBranding":  func() (*jsonschema.Schema, error) { return contractFor[store.PublicBranding](nil) },
+		"BrandingRequest": func() (*jsonschema.Schema, error) { return contractFor[brandingRequest](nil) },
 	} {
 		schema, err := build()
 		if err != nil {

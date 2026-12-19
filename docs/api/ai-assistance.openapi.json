@@ -152,15 +152,7 @@
             "type": "integer"
           },
           "definition": {
-            "items": {
-              "maximum": 255,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "type": [
-              "null",
-              "array"
-            ]
+            "description": "Any JSON value, as the matching read returns it"
           },
           "definition_hash": {
             "type": "string"
@@ -229,29 +221,13 @@
                 "type": "integer"
               },
               "bindings": {
-                "items": {
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": [
-                  "null",
-                  "array"
-                ]
+                "description": "Any JSON value, as the matching read returns it"
               },
               "code": {
                 "type": "string"
               },
               "context": {
-                "items": {
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": [
-                  "null",
-                  "array"
-                ]
+                "description": "Any JSON value, as the matching read returns it"
               },
               "context_hash": {
                 "type": "string"
@@ -284,15 +260,7 @@
                 "type": "integer"
               },
               "result": {
-                "items": {
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": [
-                  "null",
-                  "array"
-                ]
+                "description": "Any JSON value, as the matching read returns it"
               },
               "revision": {
                 "type": "integer"
@@ -355,29 +323,13 @@
                 "type": "integer"
               },
               "bindings": {
-                "items": {
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": [
-                  "null",
-                  "array"
-                ]
+                "description": "Any JSON value, as the matching read returns it"
               },
               "code": {
                 "type": "string"
               },
               "context": {
-                "items": {
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": [
-                  "null",
-                  "array"
-                ]
+                "description": "Any JSON value, as the matching read returns it"
               },
               "context_hash": {
                 "type": "string"
@@ -410,15 +362,7 @@
                 "type": "integer"
               },
               "result": {
-                "items": {
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": [
-                  "null",
-                  "array"
-                ]
+                "description": "Any JSON value, as the matching read returns it"
               },
               "revision": {
                 "type": "integer"
@@ -602,15 +546,7 @@
             "type": "boolean"
           },
           "resource": {
-            "items": {
-              "maximum": 255,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "type": [
-              "null",
-              "array"
-            ]
+            "description": "Any JSON value, as the matching read returns it"
           }
         },
         "required": [
