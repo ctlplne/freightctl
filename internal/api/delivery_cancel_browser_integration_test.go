@@ -1,0 +1,141 @@
+//go:build integration && sharebrowser && (linux || darwin)
+
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/ctlplne/freightctl/internal/audit"
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/delivery"
+)
+
+// TestDeliveryCancelNativeBrowser serves the embedded UI from the real
+// HTTPS API on real PostgreSQL and drives it with a real sandboxed
+// Chromium-family browser: an administrator inspects a queued SFTP delivery
+// under Approvals, reviews cancelling it and confirms. PostgreSQL must show
+// it cancelled by that administrator, and nothing was sent: nothing listens
+// at the delivery's address.
+func TestDeliveryCancelNativeBrowser(t *testing.T) {
+	service, scope, adminToken, _ := browserAPI(t, 10*time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
+	defer cancel()
+	private, err := os.MkdirTemp("../../.private", "freightctl-browser-delivery-cancel-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if private, err = filepath.Abs(private); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if !t.Failed() {
+			if err := os.RemoveAll(private); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	certFile, keyFile := filepath.Join(private, "tls.crt"), filepath.Join(private, "tls.key")
+	if err = secure.DevCertificate(certFile, keyFile); err != nil {
+		t.Fatal(err)
+	}
+	_, tlsConfig, err := secure.NativeProofTLS(certFile, keyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: 10 * time.Minute}))
+	server.TLS = tlsConfig
+	server.Config.ReadHeaderTimeout = 5 * time.Second
+	server.StartTLS()
+	defer server.Close()
+	credential := filepath.Join(private, "admin.credential")
+	if len(adminToken.Bytes) != 64 {
+		t.Fatal("the fixture administrator's credential is not a 64-byte token")
+	}
+	if err = os.WriteFile(credential, adminToken.Bytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// A queued SFTP delivery to an address where nothing listens.
+	host, hostPub := filepath.Join(private, "host"), filepath.Join(private, "host.pub")
+	key, keyPub := filepath.Join(private, "key"), filepath.Join(private, "key.pub")
+	for _, pair := range [][2]string{{host, hostPub}, {key, keyPub}} {
+		if err = secure.GenerateSSHHostIdentity(pair[0], pair[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data := []byte("account;amount\n0001;10\n")
+	file, _, err := service.Accept(ctx, scope, "browser-cancel-source", int64(len(data)), secure.Digest(data), bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := &delivery.Service{Custody: service}
+	created, err := engine.Create(ctx, scope, "browser-cancel-create", delivery.Request{FileID: file.ID, Address: "127.0.0.1:9", User: "receiver", Directory: "/inbox",
+		Filename: "settlement.csv", HostPublicFile: hostPub, KeyFile: key, KeyPublicFile: keyPub})
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued, err := engine.Command(ctx, scope, created.Delivery.ID, "browser-cancel-approve", "approve", created.Delivery.DefinitionHash, created.Delivery.Revision)
+	if err != nil || queued.Delivery.State != "queued" {
+		t.Fatal("approve", err, queued)
+	}
+
+	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
+	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
+		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "delivery": queued.Delivery.ID, "result": result})
+	if err = os.WriteFile(config, wire, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	log, err := os.OpenFile(filepath.Join(private, "browser.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	child := exec.CommandContext(ctx, "node", "../../scripts/delivery-cancel-browser.mjs", config)
+	child.Cancel = func() error { return child.Process.Signal(os.Interrupt) }
+	child.WaitDelay = 5 * time.Second
+	child.Stdout, child.Stderr = log, log
+	runErr := child.Run()
+	var observed struct {
+		Phase     string `json:"phase"`
+		Browser   string `json:"browser"`
+		Node      string `json:"node"`
+		Inspected bool   `json:"inspected"`
+		Cancelled bool   `json:"cancelled"`
+		Gone      bool   `json:"control_gone"`
+		Axe       int    `json:"accessibility"`
+		External  int    `json:"external_requests"`
+	}
+	raw, _ := os.ReadFile(result)
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Inspected || !observed.Cancelled || !observed.Gone ||
+		observed.Axe != 3 || observed.External != 0 {
+		t.Fatalf("native delivery cancellation proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
+	}
+	status, err := engine.Status(ctx, scope, queued.Delivery.ID)
+	if err != nil || status.State != "cancelled" || status.Revision != queued.Delivery.Revision+1 || status.Attempts != 0 {
+		t.Fatal("the delivery is not cancelled, unattempted, one revision later", err, status)
+	}
+	administrator, err := service.DB.Identity(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := service.DB.Begin(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Tx.Rollback(ctx)
+	var by string
+	if err = tx.Tx.QueryRow(ctx, `SELECT e.actor_id::text FROM delivery_intents d JOIN events e ON e.event_id=d.changed_event_id WHERE d.delivery_id=$1`, queued.Delivery.ID).Scan(&by); err != nil || by != administrator.Actor {
+		t.Fatal("the cancellation's journal event is not the administrator's", by, err)
+	}
+	t.Logf("sandboxed %s, Node %s: an administrator inspected a queued SFTP delivery, reviewed and confirmed its cancellation, and saw it cancelled with the control gone; %d axe checks",
+		observed.Browser, observed.Node, observed.Axe)
+}

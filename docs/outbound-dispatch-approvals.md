@@ -49,7 +49,7 @@ The authenticated API uses the ordinary tenant/partner prefix, with request and 
 
 - `GET|POST /outbound-dispatch-policy`
 - `GET /outbound-deliveries/DELIVERY_ID`
-- `POST /outbound-deliveries/DELIVERY_ID/cancel` with `definition_hash` and `expected_revision`: the HTTPS face of `delivery-cancel` (see [outbound SFTP](protocols/outbound-sftp.md#cancel-while-it-stages)). It needs the same `read`, `deliver`, `admin` and `connections_manage` at the root and answers only the delivery's `id`, `state`, `revision` and `replayed`, never its definition, which names the server's key files.
+- `POST /outbound-deliveries/DELIVERY_ID/cancel` (in the browser: **Approvals**, inspect the delivery, **Review cancelling this delivery**, then confirm; offered only to an account with those permissions and only while the delivery is draft, queued, retrying or staging) with `definition_hash` and `expected_revision`: the HTTPS face of `delivery-cancel` (see [outbound SFTP](protocols/outbound-sftp.md#cancel-while-it-stages)). It needs the same `read`, `deliver`, `admin` and `connections_manage` at the root and answers only the delivery's `id`, `state`, `revision` and `replayed`, never its definition, which names the server's key files.
 - `POST /outbound-dispatch-reviews/preview`
 - `GET|POST /outbound-dispatch-reviews`
 - `GET /outbound-dispatch-reviews/REVIEW_ID`
@@ -64,3 +64,5 @@ Migration 28 adds two forced-RLS tenant/partner relations. Policy revisions and 
 The selected [F036 qualification](qualification/evidence/F036-outbound-dispatch-approvals.json) passes 63 focused workflow tests, including nine new real PostgreSQL/race cases; three migration/delivery regressions; six affected Go unit/race packages; and 53 frontend contracts. Its 456-step native journey retains 1,217 verified operation files, all 14 browser invocation summaries and 49 selected accessibility states. It independently retrieves the original 73 bytes across direct, workflow, test and production sends, and recovers an actual uncertain publication after consent withdrawal. First API/SQL failures and original source copies remain retained. No assertion, original lease, attempt limit or resource budget was relaxed.
 
 Full journeys, general workflow-step policies, delegation, environment promotion, independent human operation, adoption, native platform breadth and production qualification remain open. The owner-deferred full replay is separate. Local inference remains off; this path requires neither a model nor a scanner.
+
+`TestDeliveryCancelNativeBrowser` (build tag `sharebrowser`) drives that browser control in a real sandboxed browser against the real HTTPS API and PostgreSQL: an administrator inspects a queued SFTP delivery, reviews and confirms its cancellation, sees it cancelled and the control gone, and PostgreSQL records the cancellation by that administrator with no attempt made.

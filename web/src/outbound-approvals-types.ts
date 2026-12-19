@@ -2861,3 +2861,39 @@ export function asPeSITAcknowledgements(v: unknown): PeSITAcknowledgement[] {
     };
   });
 }
+
+// A delivery that can still be called back, like a parcel still at the
+// depot: nothing is delivered yet. One being published or uncertain may
+// already be with the receiver, and one that ended cannot be cancelled.
+export function cancellableDelivery(v: DispatchView): boolean {
+  return ["draft", "queued", "retry", "staging"].includes(v.state);
+}
+
+// The answer to POST .../outbound-deliveries/{id}/cancel: only the
+// delivery's state and revision after it, never its definition.
+export interface DeliveryCancelled {
+  id: string;
+  state: "cancelled";
+  revision: number;
+  replayed: boolean;
+}
+
+// Decodes a cancellation of exactly that delivery from exactly the
+// revision the page showed: the answer must name it cancelled at the next
+// revision, and nothing else.
+export function asDeliveryCancelled(
+  v: unknown,
+  expected: string,
+  from: number,
+): DeliveryCancelled {
+  const o = object(v);
+  if (
+    Object.keys(o).sort().join(",") !== "id,replayed,revision,state" ||
+    id(o, "id") !== expected ||
+    o.state !== "cancelled" ||
+    num(o, "revision") !== from + 1 ||
+    typeof o.replayed !== "boolean"
+  )
+    bad();
+  return { id: expected, state: "cancelled", revision: from + 1, replayed: o.replayed as boolean };
+}

@@ -896,7 +896,8 @@
         "docs/qualification/evidence/F884-demo-seed.json",
         "docs/qualification/evidence/F905-shared-refusal-words.json",
         "docs/qualification/evidence/F908-browser-file-revisions.json",
-        "docs/qualification/evidence/F910-browser-give-to-account.json"
+        "docs/qualification/evidence/F910-browser-give-to-account.json",
+        "docs/qualification/evidence/F917-browser-delivery-cancel.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -1018,7 +1019,8 @@
         "F884: safe sample data. demo-seed puts five fixed, fictional sample files (CSV, JSON, XML, fixed width, README) into a folder of their own through ordinary intake, never overwriting and changing nothing on a re-run; docs/demo.md gives the tour. Owed: native Linux/Windows browser runs.",
         "F905: the browser has plain words for every refusal any route can give, guarded by a test that reads docs/api.md's shared table.",
         "F908: the browser's Files view lists a selected file's revisions and downloads an earlier one under the session, proven in a native browser walk with axe.",
-        "F910: an administrator gives one file or folder to another active account from the browser's Files view (setstat owner_id), proven in a native browser walk with a non-administrator not offered it."
+        "F910: an administrator gives one file or folder to another active account from the browser's Files view (setstat owner_id), proven in a native browser walk with a non-administrator not offered it.",
+        "F917: the Approvals view cancels a direct delivery before anything is delivered, proven in a native browser walk with axe."
       ]
     },
     {

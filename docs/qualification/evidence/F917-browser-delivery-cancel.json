@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F917",
+  "observed_at": "2026-12-20",
+  "base_candidate": "2408386",
+  "qualification_claim": false,
+  "scope": "GOAL §16 cancellation in the browser (J03's owed 'direct deliveries have no browser cancel'): an administrator cancels a direct delivery from the Approvals view.",
+  "first_failures": [
+    "The Approvals view showed a direct delivery and told the operator to 'use the appropriate cancellation/recovery path', but offered none: cancelling needed the CLI (F916 then added the HTTPS route)."
+  ],
+  "contract": "After Inspect outbound delivery, an account with read, deliver, admin and connections_manage sees Review cancelling this delivery while the delivery is draft, queued, retrying or staging. The confirmation names the delivery, its revision, definition SHA-256, source and destination, and explains that a delivery that started publishing or is uncertain will be refused. Confirming posts {definition_hash, expected_revision} with one operation key (replayed after a lost answer) to POST .../outbound-deliveries/{id}/cancel; the answer is decoded strictly (exactly id, state cancelled, the next revision and replayed), then the delivery is read again.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 177; Brave 159 with axe-core; nothing listens at the delivery's address. No inference.",
+    "browser": "TestDeliveryCancelNativeBrowser: an administrator signs in, opens Approvals, inspects a queued SFTP delivery (axe), reviews the cancellation (axe, with the dialog open), confirms, and sees Outbound delivery: cancelled and the notice; the page's own read of the delivery says cancelled and the control is gone (axe). PostgreSQL shows the delivery cancelled one revision later with no attempt, by the administrator's journal event.",
+    "web": "412 web tests, including which states are cancellable and the strict decoding of the answer (another delivery, not cancelled, another revision, a missing replayed flag, an extra definition field); typecheck; the rebuilt bundle verifies.",
+    "red": "With the control hidden the walk fails at its cancel phase (protected log freightctl-browser-delivery-cancel-4002671860 retained). Restored; the rebuilt bundle verifies.",
+    "log": {
+      "sha256": "5ba0f4ebc26fae806139040142e494bcc8345d5ec7b410e97851e0383bb17f83",
+      "bytes": 898
+    }
+  },
+  "limits": "One local Brave walk; native Linux/Windows browser runs remain owed. Approve and retry of a direct delivery remain CLI-only."
+}

@@ -6,7 +6,9 @@ import { ApprovalConfirm, approvalPost } from "./onboarding-approvals";
 import {
   asDispatchPolicy,
   asDispatchPolicyResult,
+  asDeliveryCancelled,
   asDispatchView,
+  cancellableDelivery,
   asDispatchPreview,
   asDispatchPage,
   asDispatchReview,
@@ -699,7 +701,9 @@ export function OutboundDispatchApprovals({
     has = (p: string) => session.identity.permissions.includes(p),
     canGovern = has("admin") && has("accounts_manage"),
     canSend = has("read") && has("deliver"),
-    canReview = has("inspect") && has("workflow_approve");
+    canReview = has("inspect") && has("workflow_approve"),
+    // Cancelling needs what delivery-cancel needs.
+    canCancel = canSend && has("admin") && has("connections_manage");
   const [policy, setPolicy] = useState<DispatchPolicy | null>(null),
     [mode, setMode] = useState<DispatchPolicy["mode"]>("independent"),
     [page, setPage] = useState<{ reviews: DispatchSummary[]; next?: string }>({
@@ -731,6 +735,7 @@ export function OutboundDispatchApprovals({
           action: "approve" | "reject" | "withdraw";
           key: string;
         }
+      | { kind: "cancel"; delivery: DispatchView; key: string }
       | null
     >(null),
     [busy, setBusy] = useState(false),
@@ -903,6 +908,21 @@ export function OutboundDispatchApprovals({
           setNotice(
             `Dispatch review ${r.id} is pending. The named reviewer must inspect and approve it before a sender can start.`,
           );
+      } else if (pending.kind === "cancel") {
+        const d = pending.delivery;
+        await approvalPost(
+          api,
+          `${api.prefix}/outbound-deliveries/${d.id}/cancel`,
+          { definition_hash: d.definition_hash, expected_revision: d.revision },
+          pending.key,
+          (v) => asDeliveryCancelled(v, d.id, d.revision),
+        );
+        if (alive.current) {
+          setNotice(
+            `Delivery ${d.id} is cancelled. Nothing more will be sent for it; its source file stays in custody.`,
+          );
+          await loadDelivery();
+        }
       } else {
         const x = pending,
           r = x.review;
@@ -939,7 +959,9 @@ export function OutboundDispatchApprovals({
     } catch (e) {
       if (alive.current)
         setFailure(
-          "Dispatch decision not confirmed. Retry with the same key, or inspect current private history before starting again. Changed state, authority or policy requires fresh review.",
+          pending.kind === "cancel"
+            ? "Cancellation not confirmed. Retry with the same key; if the delivery changed since you inspected it, inspect it again first."
+            : "Dispatch decision not confirmed. Retry with the same key, or inspect current private history before starting again. Changed state, authority or policy requires fresh review.",
         );
       onError(e);
     } finally {
@@ -1038,6 +1060,20 @@ export function OutboundDispatchApprovals({
                   ? "Current dispatch approval checks pass."
                   : "Sending remains blocked by current dispatch approval checks."}
               </p>
+              {canCancel && cancellableDelivery(view) && (
+                <button
+                  disabled={busy || !!pending}
+                  onClick={() =>
+                    setPending({
+                      kind: "cancel",
+                      delivery: view,
+                      key: operationKey(),
+                    })
+                  }
+                >
+                  Review cancelling this delivery
+                </button>
+              )}
               {view.reviewable ? (
                 <>
                   <label>
@@ -1184,7 +1220,9 @@ export function OutboundDispatchApprovals({
               ? "Change outbound dispatch policy"
               : pending.kind === "proposal"
                 ? "Share exact dispatch metadata"
-                : `Confirm dispatch ${pending.action}`
+                : pending.kind === "cancel"
+                  ? "Cancel outbound delivery"
+                  : `Confirm dispatch ${pending.action}`
           }
           busy={busy}
           failure={failure}
@@ -1214,6 +1252,26 @@ export function OutboundDispatchApprovals({
                 , policy revision {pending.preview.definition.policy.revision},
                 package SHA-256 <code>{pending.preview.definition_hash}</code>.
                 No receiver contact or file access is granted.
+              </p>
+            </>
+          ) : pending.kind === "cancel" ? (
+            <>
+              <DispatchDetails
+                d={{
+                  delivery_id: pending.delivery.id,
+                  source: pending.delivery.source,
+                  effect: pending.delivery.effect,
+                }}
+              />
+              <p>
+                Cancel delivery <code>{pending.delivery.id}</code> at revision{" "}
+                {pending.delivery.revision} (definition SHA-256{" "}
+                <code>{pending.delivery.definition_hash}</code>), now{" "}
+                {pending.delivery.state}. Like recalling a parcel still at the
+                depot: it stops for good and nothing more is sent. If it has
+                started publishing since, or its last attempt is uncertain, the
+                receiver may already hold it and the cancellation is refused.
+                The source file stays in custody.
               </p>
             </>
           ) : (
