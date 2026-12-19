@@ -852,5 +852,12 @@
         }
       }
     }
-  }
+  },
+  "x-freightctl-refusals": [
+    {
+      "code": "invalid_connection_provision",
+      "status": 400,
+      "when": "The provisioning page's limit or after is not valid."
+    }
+  ]
 }

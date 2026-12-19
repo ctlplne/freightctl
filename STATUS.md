@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F880](docs/qualification/evidence/F880-refusal-codes.json)
+documents every refusal code the server can send and checks it (D200).
+
 [F879](docs/qualification/evidence/F879-idempotency-replays.json)
 replays every keyed command in the HTTPS suite against its first answer (D199).
 

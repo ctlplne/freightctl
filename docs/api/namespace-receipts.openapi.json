@@ -374,5 +374,17 @@
         "summary": "Recover one original private commit receipt without executing a command"
       }
     }
-  }
+  },
+  "x-freightctl-refusals": [
+    {
+      "code": "invalid_path_receipt_command",
+      "status": 400,
+      "when": "The body is not the original typed path command."
+    },
+    {
+      "code": "invalid_path_receipt_key",
+      "status": 400,
+      "when": "Idempotency-Key is missing or not a valid namespace command key."
+    }
+  ]
 }

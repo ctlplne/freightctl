@@ -156,6 +156,42 @@ UTC, showed "02:34 UTC". Those reads now convert to UTC, and the browser
 converts any instant it shows instead of reading the digits off the
 string.
 
+### Refusals any route can give
+
+A refusal answers `{"error": "<code>"}` with a stable code a client can act
+on. A route's own codes are named in its contract, as prose or in an
+`x-freightctl-refusals` list (`code`, `status`, `when`). These come from
+shared layers, so any route may give them:
+
+| Code | Status | Means | What to do |
+| --- | --- | --- | --- |
+| `unauthorized` | 401 | No credential, or one that is unknown, expired, revoked or stopped | Sign in again, or use a current credential |
+| `permission_denied` | 403 | The account lacks the permission or folder authority this needs | Ask an account manager |
+| `csrf_required` | 403 | A browser-session command arrived without the session's `X-CSRF-Token` | Send the token from the session answer |
+| `browser_origin_denied` | 403 | A browser-session request came from another origin | Use the workspace's own address |
+| `not_found` | 404 | Nothing by that ID or path that this account may see; other accounts' things answer the same | Check the ID or path |
+| `idempotency_conflict` | 409 | The `Idempotency-Key` was used before for a different request | Use a new key for a new request |
+| `revision_conflict` | 409 | The resource changed since the revision the request named | Read it again and retry with the current revision |
+| `operation_state_conflict` | 409 | The resource's state does not allow this now (held, released, revoked, finished) | Read its state first |
+| `path_exists` | 409 | Something already has that path or name | Choose another, or replace it where replacing is allowed |
+| `storage_identity_mismatch` | 409 | The storage opened is not the one this database belongs to | Operator: check the storage path and restore pairing |
+| `file_bytes_deleted` | 410 | Retention deleted the bytes; only the record remains | Nothing to read; the history stays |
+| `evidence_bound_exceeded` | 413 | The answer would exceed its bound | Ask for less |
+| `integrity_mismatch` | 422 | The bytes do not match the declared length or SHA-256 | Send the exact bytes again |
+| `storage_reopened_retry` | 503 | Storage was reopened while answering; nothing was done | Retry the same request |
+| `commit_outcome_unknown_retry_same_key` | 503 | The database lost the commit's outcome | Retry with the same `Idempotency-Key`: a finished command replays |
+| `database_isolation_unavailable` | 503 | PostgreSQL's per-tenant row security could not be confirmed; nothing was done | Operator: check the database |
+| `operation_unavailable` | 503 | An unexpected failure; nothing is reported as done | Retry later and check readiness |
+| `browser_session_configuration_invalid` | 503 | The server's browser session settings are invalid | Operator: fix the configuration |
+| `metrics_configuration_invalid` | 503 | The server's metrics token setting is invalid | Operator: fix the configuration |
+| `storage_full` | 507 | The storage volume is full | Operator: free space |
+| `storage_quota_reached` | 507 | The partner's stored-bytes quota is reached | Delete files or raise the quota |
+
+The HTTPS suite fails any refusal whose code is neither named in its route's
+contract nor in this table (`checkResponseContract`), and
+`TestEveryRefusalCodeIsDocumented` fails for any code the server can send
+that is named nowhere.
+
 ### Every keyed command is replayed
 
 A command that changes something carries an `Idempotency-Key`. Sending it

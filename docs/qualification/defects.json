@@ -3233,6 +3233,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F879-idempotency-replays.json"
       ]
+    },
+    {
+      "id": "D200",
+      "severity": "Interface: machine-readable refusal codes were undocumented",
+      "state": "fixed locally",
+      "observed_on": "2026-12-19",
+      "candidate": "fd85fc6",
+      "journey": "TestEveryRefusalCodeIsDocumented and checkResponseContract (R003, GOAL §16)",
+      "title": "103 refusal codes, mostly WebDAV, were named in no contract",
+      "first_failure": "A scan of every refusal the server can send found 103 of 281 codes named nowhere, and the HTTPS suite answered 155 refusals whose route's contract did not name the code.",
+      "cause": "Contracts listed refusal codes by hand in prose, and nothing compared them with the codes the handlers send.",
+      "resolution": "A shared table in docs/api.md lists the codes any route can give; contracts list their own (x-freightctl-refusals for WebDAV, MCP and others); a static test and the runtime contract check keep both complete.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F880-refusal-codes.json"
+      ]
     }
   ]
 }

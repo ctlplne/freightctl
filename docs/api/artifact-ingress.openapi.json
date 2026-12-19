@@ -212,5 +212,12 @@
         }
       }
     }
-  }
+  },
+  "x-freightctl-refusals": [
+    {
+      "code": "invalid_ingress_descriptor",
+      "status": 400,
+      "when": "The ingress descriptor request is malformed or out of bounds."
+    }
+  ]
 }

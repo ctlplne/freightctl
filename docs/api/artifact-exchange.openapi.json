@@ -1815,5 +1815,17 @@
         ]
       }
     }
-  }
+  },
+  "x-freightctl-refusals": [
+    {
+      "code": "invalid_artifact_exchange_contract",
+      "status": 400,
+      "when": "The exchange request does not meet its contract (shape, bounds or a field that may not be combined)."
+    },
+    {
+      "code": "artifact_exchange_unavailable",
+      "status": 503,
+      "when": "Artifact exchange is not configured on this server."
+    }
+  ]
 }

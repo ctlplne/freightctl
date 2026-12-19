@@ -336,5 +336,12 @@
         }
       }
     }
-  }
+  },
+  "x-freightctl-refusals": [
+    {
+      "code": "invalid_exchange_copy",
+      "status": 400,
+      "when": "The copy request is malformed or out of bounds."
+    }
+  ]
 }

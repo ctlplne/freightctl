@@ -41,6 +41,8 @@ var runtimeContracts struct {
 	resolved   sync.Map // file|method|path|status -> *jsonschema.Resolved (nil: no JSON schema)
 	answers    atomic.Int64
 	covered    sync.Map // file|method|path|status -> true, once validated
+	texts      sync.Map // file -> the contract's words, for refusal codes
+	refusals   sync.Map // file|code -> true, once a documented code is seen
 }
 
 var contractParameter = regexp.MustCompile(`\{[^}]+\}`)
@@ -58,6 +60,7 @@ func loadRuntimeContracts() {
 			runtimeContracts.err = err
 			return
 		}
+		runtimeContracts.texts.Store(filepath.Base(file), contractWords(string(raw)))
 		paths, _ := document["paths"].(map[string]any)
 		for path, item := range paths {
 			methods, _ := item.(map[string]any)
@@ -259,11 +262,31 @@ func checkResponseContract(t *testing.T, method, rawPath string, response *http.
 	// Answers give instants in UTC ("Z"), as the browser labels them. A
 	// numeric offset means a time was answered in the server's own zone,
 	// which shows as the wrong hour wherever that zone is not UTC.
+	// A refusal names a stable code that its route's contract documents
+	// (GOAL §16: machine-readable errors a client can act on).
+	if response.StatusCode >= 400 {
+		if body, ok := instance.(map[string]any); ok {
+			if code, ok := body["error"].(string); ok {
+				if shared, _ := sharedRefusalCodes(); shared[code] || documentedRefusal(best.file, code) {
+					runtimeContracts.refusals.Store(best.file+"|"+code, true)
+				} else {
+					t.Errorf("%s %s answered %d with refusal code %q, which its contract %s does not name", method, best.path, response.StatusCode, code, best.file)
+				}
+			}
+		}
+	}
 	for _, where := range localTimes(instance, "", nil) {
 		t.Errorf("%s %s answered %d with a time in the server's zone instead of UTC: %s", method, best.path, response.StatusCode, where)
 	}
 	runtimeContracts.answers.Add(1)
 	runtimeContracts.covered.Store(best.file+"|"+best.method+"|"+best.path.String()+"|"+strconv.Itoa(response.StatusCode), true)
+}
+
+// documentedRefusal reports whether a contract names a refusal code as a
+// whole word.
+func documentedRefusal(file, code string) bool {
+	words, ok := runtimeContracts.texts.Load(file)
+	return ok && code != "" && words.(map[string]bool)[code]
 }
 
 // rfc3339Offset matches an RFC 3339 instant written with a numeric offset

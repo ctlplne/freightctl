@@ -307,7 +307,14 @@
             "metricsToken": []
           }
         ],
-        "summary": "Prometheus text exposition, only when the operator configured a metrics token"
+        "summary": "Prometheus text exposition, only when the operator configured a metrics token",
+        "x-freightctl-refusals": [
+          {
+            "code": "metrics_scrape_busy",
+            "status": 503,
+            "when": "Another scrape is being answered; retry after a moment."
+          }
+        ]
       }
     },
     "/readyz": {
@@ -451,7 +458,484 @@
           }
         ],
         "summary": "WebDAV view of the same custody paths (RFC 4918)",
-        "x-freightctl-any-method": true
+        "x-freightctl-any-method": true,
+        "x-freightctl-refusals": [
+          {
+            "code": "invalid_dav_virtual_path",
+            "status": 400,
+            "when": "The request path is not a valid path below the WebDAV root."
+          },
+          {
+            "code": "unsupported_dav_namespace_condition",
+            "status": 400,
+            "when": "X-Freightctl-Namespace-Revision was sent on a method that does not take it."
+          },
+          {
+            "code": "unsupported_dav_destination_namespace_condition",
+            "status": 400,
+            "when": "X-Freightctl-Destination-Revision was sent on anything but a collection MOVE or COPY with Overwrite: T."
+          },
+          {
+            "code": "invalid_dav_namespace_revision",
+            "status": 400,
+            "when": "X-Freightctl-Namespace-Revision is not an entry ID and revision."
+          },
+          {
+            "code": "invalid_dav_destination_namespace_revision",
+            "status": 400,
+            "when": "X-Freightctl-Destination-Revision is not an entry ID and revision."
+          },
+          {
+            "code": "unexpected_dav_destination_namespace_revision",
+            "status": 400,
+            "when": "X-Freightctl-Destination-Revision was sent with Overwrite: F, which replaces nothing."
+          },
+          {
+            "code": "dav_read_profile_only",
+            "status": 405,
+            "when": "The method is outside the supported WebDAV profile (for example LOCK or UNLOCK)."
+          },
+          {
+            "code": "invalid_dav_depth",
+            "status": 400,
+            "when": "PROPFIND Depth is not 0 or 1; infinity is refused."
+          },
+          {
+            "code": "dav_utf8_xml_required",
+            "status": 415,
+            "when": "A PROPFIND or PROPPATCH body is not UTF-8 XML."
+          },
+          {
+            "code": "invalid_dav_property_request",
+            "status": 400,
+            "when": "The PROPFIND body is not a valid property request."
+          },
+          {
+            "code": "dav_collection_requires_smaller_scope",
+            "status": 507,
+            "when": "A Depth 1 listing would exceed the response bound; list a smaller collection."
+          },
+          {
+            "code": "dav_properties_require_smaller_scope",
+            "status": 507,
+            "when": "The property answer would exceed its size bound; ask for fewer properties or a smaller collection."
+          },
+          {
+            "code": "dav_properties_unavailable",
+            "status": 503,
+            "when": "Properties could not be read just now; retry."
+          },
+          {
+            "code": "dav_parent_collection_required",
+            "status": 409,
+            "when": "The parent collection does not exist; intermediate collections are never created."
+          },
+          {
+            "code": "dav_collection_requires_original_key",
+            "status": 400,
+            "when": "MKCOL has no Idempotency-Key."
+          },
+          {
+            "code": "dav_collection_body_unsupported",
+            "status": 415,
+            "when": "MKCOL carries a body."
+          },
+          {
+            "code": "invalid_dav_collection_condition",
+            "status": 400,
+            "when": "MKCOL carries an If-None-Match other than *."
+          },
+          {
+            "code": "unsupported_dav_collection_condition",
+            "status": 400,
+            "when": "MKCOL carries If-Match, If-Unmodified-Since, If-Modified-Since, If or Content-Range."
+          },
+          {
+            "code": "dav_collection_target_exists",
+            "status": 405,
+            "when": "MKCOL names an existing path (412 when If-None-Match: * was sent), including a retry after success."
+          },
+          {
+            "code": "dav_create_requires_if_none_match_star",
+            "status": 428,
+            "when": "PUT has neither If-None-Match: * (create) nor If-Match (replace)."
+          },
+          {
+            "code": "invalid_dav_create_condition",
+            "status": 400,
+            "when": "PUT conditions conflict or are malformed: If-None-Match other than *, both If-None-Match and If-Match, a malformed If-Match, or If, Range or date conditions."
+          },
+          {
+            "code": "dav_create_requires_content_length",
+            "status": 411,
+            "when": "PUT has no known Content-Length."
+          },
+          {
+            "code": "invalid_dav_create_contract",
+            "status": 400,
+            "when": "PUT lacks an Idempotency-Key or a 64-hex-digit X-Content-SHA256."
+          },
+          {
+            "code": "dav_create_requires_file_name",
+            "status": 400,
+            "when": "PUT names the root or a path ending in a slash."
+          },
+          {
+            "code": "invalid_dav_replace_revision",
+            "status": 400,
+            "when": "PUT If-Match is not a freightctl file tag."
+          },
+          {
+            "code": "dav_replace_condition_failed",
+            "status": 412,
+            "when": "The file If-Match names is no longer the current file at that path, including a retry after a successful replacement."
+          },
+          {
+            "code": "dav_file_replace_profile_only",
+            "status": 405,
+            "when": "PUT names a collection."
+          },
+          {
+            "code": "dav_resource_already_exists",
+            "status": 412,
+            "when": "PUT with If-None-Match: * names a path that exists, including a retry after a successful create."
+          },
+          {
+            "code": "dav_create_requires_original_key",
+            "status": 400,
+            "when": "PUT has no Idempotency-Key."
+          },
+          {
+            "code": "dav_move_requires_exact_source_revision",
+            "status": 428,
+            "when": "A file MOVE has no If-Match naming the exact source file."
+          },
+          {
+            "code": "invalid_dav_move_revision",
+            "status": 400,
+            "when": "A file MOVE If-Match is not a freightctl file tag."
+          },
+          {
+            "code": "dav_move_requires_explicit_overwrite_mode",
+            "status": 428,
+            "when": "A file MOVE has no Overwrite: T or F."
+          },
+          {
+            "code": "dav_move_requires_original_key",
+            "status": 400,
+            "when": "A file MOVE has no Idempotency-Key."
+          },
+          {
+            "code": "dav_move_body_unsupported",
+            "status": 415,
+            "when": "A file MOVE carries a body."
+          },
+          {
+            "code": "unsupported_dav_move_condition",
+            "status": 400,
+            "when": "A file MOVE carries If-None-Match, date conditions, If or Content-Range."
+          },
+          {
+            "code": "invalid_dav_move_depth",
+            "status": 400,
+            "when": "A file MOVE carries a Depth other than 0, 1 or infinity."
+          },
+          {
+            "code": "invalid_dav_move_destination",
+            "status": 400,
+            "when": "A file MOVE Destination is not a same-origin file href below the WebDAV root."
+          },
+          {
+            "code": "dav_move_condition_failed",
+            "status": 412,
+            "when": "The source file or destination no longer matches its conditions, or the destination exists without Overwrite: T, including a retry after success."
+          },
+          {
+            "code": "dav_file_move_profile_only",
+            "status": 405,
+            "when": "A file MOVE names a collection; use the collection href with a trailing slash."
+          },
+          {
+            "code": "dav_collection_move_requires_namespace_revision",
+            "status": 428,
+            "when": "A collection MOVE has no X-Freightctl-Namespace-Revision."
+          },
+          {
+            "code": "dav_collection_move_requires_original_key",
+            "status": 400,
+            "when": "A collection MOVE has no Idempotency-Key."
+          },
+          {
+            "code": "dav_collection_move_requires_explicit_overwrite",
+            "status": 428,
+            "when": "A collection MOVE has no Overwrite: T or F."
+          },
+          {
+            "code": "dav_collection_move_requires_destination_revision",
+            "status": 428,
+            "when": "A collection MOVE with Overwrite: T has no X-Freightctl-Destination-Revision for the collection it replaces."
+          },
+          {
+            "code": "dav_collection_move_body_unsupported",
+            "status": 415,
+            "when": "A collection MOVE carries a body."
+          },
+          {
+            "code": "unsupported_dav_collection_move_condition",
+            "status": 400,
+            "when": "A collection MOVE carries If-Match, If-None-Match, date conditions, If or Content-Range."
+          },
+          {
+            "code": "invalid_dav_collection_move_depth",
+            "status": 400,
+            "when": "A collection MOVE carries a Depth other than infinity."
+          },
+          {
+            "code": "invalid_dav_collection_move_source",
+            "status": 400,
+            "when": "A collection MOVE names the root or an invalid source href."
+          },
+          {
+            "code": "invalid_dav_collection_move_destination",
+            "status": 400,
+            "when": "A collection MOVE Destination is not a same-origin collection href ending in a slash."
+          },
+          {
+            "code": "dav_collection_move_condition_failed",
+            "status": 412,
+            "when": "The source or replaced collection no longer matches its revision, or the destination exists without Overwrite: T, including a retry after success."
+          },
+          {
+            "code": "dav_copy_requires_exact_source_revision",
+            "status": 428,
+            "when": "A file COPY has no If-Match naming the exact source file."
+          },
+          {
+            "code": "invalid_dav_copy_revision",
+            "status": 400,
+            "when": "A file COPY If-Match is not a freightctl file tag."
+          },
+          {
+            "code": "dav_copy_requires_explicit_overwrite_mode",
+            "status": 428,
+            "when": "A file COPY has no Overwrite: T or F."
+          },
+          {
+            "code": "dav_copy_requires_original_key",
+            "status": 400,
+            "when": "A file COPY has no Idempotency-Key."
+          },
+          {
+            "code": "dav_copy_body_unsupported",
+            "status": 415,
+            "when": "A file COPY carries a body."
+          },
+          {
+            "code": "unsupported_dav_copy_condition",
+            "status": 400,
+            "when": "A file COPY carries If-None-Match, date conditions, If or Content-Range."
+          },
+          {
+            "code": "invalid_dav_copy_depth",
+            "status": 400,
+            "when": "A file COPY carries a Depth other than 0, 1 or infinity."
+          },
+          {
+            "code": "invalid_dav_copy_destination",
+            "status": 400,
+            "when": "A file COPY Destination is not a same-origin file href below the WebDAV root."
+          },
+          {
+            "code": "dav_copy_condition_failed",
+            "status": 412,
+            "when": "The source file or destination no longer matches its conditions, or the destination exists without Overwrite: T, including a retry after success."
+          },
+          {
+            "code": "dav_file_copy_profile_only",
+            "status": 405,
+            "when": "A file COPY names a collection; use the collection href with a trailing slash."
+          },
+          {
+            "code": "dav_collection_copy_requires_namespace_revision",
+            "status": 428,
+            "when": "A collection COPY has no X-Freightctl-Namespace-Revision."
+          },
+          {
+            "code": "dav_collection_copy_requires_original_key",
+            "status": 400,
+            "when": "A collection COPY has no Idempotency-Key."
+          },
+          {
+            "code": "dav_collection_copy_requires_explicit_overwrite",
+            "status": 428,
+            "when": "A collection COPY has no Overwrite: T or F."
+          },
+          {
+            "code": "dav_collection_copy_requires_destination_revision",
+            "status": 428,
+            "when": "A collection COPY with Overwrite: T has no X-Freightctl-Destination-Revision for the collection it replaces."
+          },
+          {
+            "code": "dav_collection_copy_body_unsupported",
+            "status": 415,
+            "when": "A collection COPY carries a body."
+          },
+          {
+            "code": "unsupported_dav_collection_copy_condition",
+            "status": 400,
+            "when": "A collection COPY carries If-Match, If-None-Match, date conditions, If or Content-Range."
+          },
+          {
+            "code": "invalid_dav_collection_copy_depth",
+            "status": 400,
+            "when": "A collection COPY carries a Depth other than infinity (or 0 for COPY)."
+          },
+          {
+            "code": "invalid_dav_collection_copy_source",
+            "status": 400,
+            "when": "A collection COPY names the root or an invalid source href."
+          },
+          {
+            "code": "invalid_dav_collection_copy_destination",
+            "status": 400,
+            "when": "A collection COPY Destination is not a same-origin collection href ending in a slash."
+          },
+          {
+            "code": "dav_collection_copy_condition_failed",
+            "status": 412,
+            "when": "The source or replaced collection no longer matches its revision, or the destination exists without Overwrite: T, including a retry after success."
+          },
+          {
+            "code": "dav_collection_move_requires_smaller_tree",
+            "status": 507,
+            "when": "The collection holds more entries than one command may move."
+          },
+          {
+            "code": "dav_collection_copy_requires_capacity",
+            "status": 507,
+            "when": "The copy would exceed the namespace's capacity."
+          },
+          {
+            "code": "dav_namespace_capacity_required",
+            "status": 507,
+            "when": "A file COPY would exceed the namespace's capacity."
+          },
+          {
+            "code": "dav_delete_requires_exact_source_revision",
+            "status": 428,
+            "when": "A file DELETE has no If-Match naming the exact file."
+          },
+          {
+            "code": "invalid_dav_delete_revision",
+            "status": 400,
+            "when": "A file DELETE If-Match is not a freightctl file tag."
+          },
+          {
+            "code": "dav_delete_requires_original_key",
+            "status": 400,
+            "when": "A file DELETE has no Idempotency-Key."
+          },
+          {
+            "code": "dav_delete_body_unsupported",
+            "status": 415,
+            "when": "A file DELETE carries a body."
+          },
+          {
+            "code": "unsupported_dav_delete_condition",
+            "status": 400,
+            "when": "A file DELETE carries If-None-Match, date conditions, If or Content-Range."
+          },
+          {
+            "code": "unsupported_dav_delete_depth",
+            "status": 400,
+            "when": "A file DELETE carries a Depth other than infinity."
+          },
+          {
+            "code": "dav_delete_condition_failed",
+            "status": 412,
+            "when": "The file is no longer the one If-Match names, including a retry after a successful delete."
+          },
+          {
+            "code": "dav_file_delete_profile_only",
+            "status": 405,
+            "when": "A file DELETE names a collection; use the collection href with a trailing slash."
+          },
+          {
+            "code": "dav_collection_delete_requires_namespace_revision",
+            "status": 428,
+            "when": "A collection DELETE has no X-Freightctl-Namespace-Revision."
+          },
+          {
+            "code": "dav_collection_delete_requires_original_key",
+            "status": 400,
+            "when": "A collection DELETE has no Idempotency-Key."
+          },
+          {
+            "code": "dav_collection_delete_body_unsupported",
+            "status": 415,
+            "when": "A collection DELETE carries a body."
+          },
+          {
+            "code": "unsupported_dav_collection_delete_condition",
+            "status": 400,
+            "when": "A collection DELETE carries conditions other than the namespace revision."
+          },
+          {
+            "code": "invalid_dav_collection_delete_depth",
+            "status": 400,
+            "when": "A collection DELETE carries a Depth other than infinity."
+          },
+          {
+            "code": "invalid_dav_collection_delete_source",
+            "status": 400,
+            "when": "A collection DELETE names the root or an invalid href."
+          },
+          {
+            "code": "dav_collection_delete_condition_failed",
+            "status": 412,
+            "when": "The collection no longer matches its revision, including a retry after a successful delete."
+          },
+          {
+            "code": "dav_collection_delete_requires_smaller_tree",
+            "status": 507,
+            "when": "The collection holds more entries than one command may remove."
+          },
+          {
+            "code": "invalid_dav_property_update",
+            "status": 400,
+            "when": "The PROPPATCH body is not a valid property update."
+          },
+          {
+            "code": "dav_protected_property",
+            "status": 403,
+            "when": "PROPPATCH tries to set or remove a property freightctl keeps itself."
+          },
+          {
+            "code": "dav_properties_require_original_key",
+            "status": 400,
+            "when": "PROPPATCH has no Idempotency-Key."
+          },
+          {
+            "code": "dav_properties_require_namespace_revision",
+            "status": 428,
+            "when": "PROPPATCH has no X-Freightctl-Namespace-Revision."
+          },
+          {
+            "code": "unsupported_dav_property_condition",
+            "status": 400,
+            "when": "PROPPATCH carries conditions other than the namespace revision."
+          },
+          {
+            "code": "dav_property_condition_failed",
+            "status": 412,
+            "when": "The resource no longer matches its revision, including a retry after success."
+          },
+          {
+            "code": "dav_property_capacity_required",
+            "status": 507,
+            "when": "The properties would exceed their capacity."
+          }
+        ]
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/mcp": {
@@ -528,7 +1012,29 @@
             "browserSession": []
           }
         ],
-        "summary": "Model Context Protocol endpoint for agents (streamable HTTP, JSON-RPC 2.0)"
+        "summary": "Model Context Protocol endpoint for agents (streamable HTTP, JSON-RPC 2.0)",
+        "x-freightctl-refusals": [
+          {
+            "code": "invalid_origin",
+            "status": 403,
+            "when": "An MCP request came from another browser origin, or with several Origin headers."
+          },
+          {
+            "code": "invalid_mcp_media",
+            "status": 400,
+            "when": "Content-Type or Accept is not what MCP requires."
+          },
+          {
+            "code": "invalid_mcp_headers",
+            "status": 400,
+            "when": "MCP-Protocol-Version, Mcp-Method or Content-Type is missing or sent more than once."
+          },
+          {
+            "code": "invalid_mcp_envelope",
+            "status": 400,
+            "when": "The body is not one JSON-RPC request within the size bound."
+          }
+        ]
       }
     }
   },

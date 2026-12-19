@@ -687,5 +687,12 @@
         }
       }
     }
-  }
+  },
+  "x-freightctl-refusals": [
+    {
+      "code": "invalid_exchange_trace",
+      "status": 400,
+      "when": "The trace request does not name a valid exchange, direction or profile."
+    }
+  ]
 }

@@ -255,5 +255,12 @@
         }
       }
     }
-  }
+  },
+  "x-freightctl-refusals": [
+    {
+      "code": "invalid_namespace_property_query",
+      "status": 400,
+      "when": "The property query is too long or not a canonical path and property list."
+    }
+  ]
 }

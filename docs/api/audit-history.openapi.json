@@ -2115,5 +2115,57 @@
         }
       }
     }
-  }
+  },
+  "x-freightctl-refusals": [
+    {
+      "code": "invalid_audit_history",
+      "status": 400,
+      "when": "The history search request is malformed or out of bounds."
+    },
+    {
+      "code": "invalid_activity_report",
+      "status": 400,
+      "when": "The activity report request is malformed or out of bounds."
+    },
+    {
+      "code": "invalid_activity_report_definition",
+      "status": 400,
+      "when": "The saved report definition is malformed."
+    },
+    {
+      "code": "invalid_activity_report_page",
+      "status": 400,
+      "when": "A definitions page's limit or after is not valid."
+    },
+    {
+      "code": "invalid_activity_report_definition_export",
+      "status": 400,
+      "when": "A definition export carried a body; send none."
+    },
+    {
+      "code": "invalid_activity_report_schedule",
+      "status": 400,
+      "when": "The report schedule is malformed or out of bounds."
+    },
+    {
+      "code": "invalid_activity_report_schedule_revision",
+      "status": 400,
+      "when": "A schedule change does not name a valid expected revision."
+    },
+    {
+      "code": "invalid_activity_report_schedule_result",
+      "status": 400,
+      "when": "A result read does not name a schedule and a UTC due time in RFC 3339."
+    },
+    {
+      "code": "invalid_attention_horizon",
+      "status": 400,
+      "when": "horizon_seconds is not a whole number from 3600 to 7776000 (90 days)."
+    },
+    {
+      "code": "audit_unconfigured",
+      "status": 503,
+      "when": "Activity reports need audit signing configured on this server."
+    }
+  ]
 }

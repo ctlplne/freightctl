@@ -5,6 +5,12 @@ The full C-WEBDAV contract remains open: locks,outbound server
 connections and independent DAV application interoperability still need work. Implemented
 read,property,MOVE,DELETE and COPY profiles also require actual final-source qualification.
 
+Every refusal answers `{"error": "<code>"}`. Each WebDAV code, with its
+status and when it is given, is listed in the platform contract
+([../api/platform.openapi.json](../api/platform.openapi.json), the WebDAV
+operation's `x-freightctl-refusals`). Codes any route can give are in
+[../api.md](../api.md), "Refusals any route can give".
+
 Use the existing HTTPS listener and an enrolled bearer credential:
 `/v1/tenants/{tenant}/partners/{partner}/dav/` followed by an encoded virtual
 path. The profile does not accept browser cookies or Basic authentication.

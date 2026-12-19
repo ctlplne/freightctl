@@ -985,5 +985,12 @@
     {
       "bearerAuth": []
     }
+  ],
+  "x-freightctl-refusals": [
+    {
+      "code": "mfa_unavailable",
+      "status": 503,
+      "when": "This account needs a second factor and the server has no MFA key configured; it fails closed."
+    }
   ]
 }

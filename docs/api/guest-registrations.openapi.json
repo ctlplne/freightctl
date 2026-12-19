@@ -1416,5 +1416,12 @@
         "summary": "Sign-up forms and requests the caller may manage: its own, or every one for an account manager"
       }
     }
-  }
+  },
+  "x-freightctl-refusals": [
+    {
+      "code": "registration_proof_invalid",
+      "status": 400,
+      "when": "The sign-up proof is missing, malformed, expired or for another form."
+    }
+  ]
 }

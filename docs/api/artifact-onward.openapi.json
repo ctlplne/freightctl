@@ -1064,5 +1064,12 @@
         }
       }
     }
-  }
+  },
+  "x-freightctl-refusals": [
+    {
+      "code": "invalid_onward_contract",
+      "status": 400,
+      "when": "The onward request does not meet its contract."
+    }
+  ]
 }

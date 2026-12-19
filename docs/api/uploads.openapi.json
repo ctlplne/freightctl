@@ -1167,5 +1167,12 @@
     {
       "bearerAuth": []
     }
+  ],
+  "x-freightctl-refusals": [
+    {
+      "code": "tus_offset_conflict",
+      "status": 409,
+      "when": "Upload-Offset is not the session's current offset; ask with HEAD and resume there."
+    }
   ]
 }

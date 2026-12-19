@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F880",
+  "observed_at": "2026-12-19",
+  "base_candidate": "fd85fc6",
+  "qualification_claim": false,
+  "scope": "GOAL \u00a716 and R003: every refusal code the HTTPS server can send is documented, for its route or as a shared code, and both are checked.",
+  "first_failures": [
+    "A static scan found 103 of 281 refusal codes named in no contract, nearly all WebDAV (including codes built from move or copy), plus MCP, metrics, activity-report, attention, onward, ingress, copy, provisioning, receipt and upload codes (D200).",
+    "The runtime check's first run flagged 155 refusals over about 85 route and code pairs whose route's contract did not name the code, mostly codes from shared layers (csrf_required, browser_origin_denied, idempotency_conflict, revision_conflict, permission_denied)."
+  ],
+  "contract": "docs/api.md gains \"Refusals any route can give\": 21 shared codes with status, meaning and what to do. Each contract names its own codes in prose or in an x-freightctl-refusals list of code, status and when; the platform contract lists 95 WebDAV codes on the WebDAV operation, 4 MCP codes and the metrics code. TestEveryRefusalCodeIsDocumented scans every refusal literal and error mapping in internal/api, expanding codes built from a WebDAV operation over move and copy and failing on any other built code, and requires each to be named in a contract or the shared table. checkResponseContract fails any refusal answered over HTTPS whose code is neither in its route's contract nor in the shared table.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; the full HTTPS integration suite. No inference.",
+    "journey": "TestEveryRefusalCodeIsDocumented: all 298 refusal codes the server can send are documented. Full API integration suite: every refusal answered names a documented code, alongside the contract, UTC and replay checks.",
+    "affected": "Full API integration suite (435 s); 49 contracts valid under the stock OpenAPI validator; API unit tests.",
+    "red": "Removing dav_read_profile_only from the platform contract makes the static test fail naming exactly that code (webdav.go). The runtime check's first run flagged the 155 undocumented refusals before the documentation. Restored.",
+    "log": {
+      "sha256": "4bafd4a8d26e0bfc69bb181c2b0c38d5cc7430778264ceef32ef31301b73cd5a",
+      "bytes": 15013
+    }
+  },
+  "limits": "The static scan reads refusal literals and error mappings in internal/api; a code assembled another way would be caught only by the runtime check when a test triggers it. Route-specific documentation is checked at runtime for answered refusals only."
+}
