@@ -199,7 +199,11 @@ func TestWorkerCutOffFromPostgreSQLStopsWritingAndNeverPublishes(t *testing.T) {
 	if _, err = os.Stat(final); !os.IsNotExist(err) {
 		t.Fatal("the cut-off worker published", err)
 	}
+	// It says what the lost connection means, not only the driver's words.
 	reason := strings.TrimSpace(firstErr.String())
+	if !strings.HasPrefix(reason, "freightctl: lost the connection to PostgreSQL, so nothing after that point was recorded or done; retry once it is reachable: ") {
+		t.Fatalf("the cut-off worker's explanation: %q", reason)
+	}
 
 	// 2. Its lease still holds the job until the database clock passes it.
 	held, err := sender.Status(f.ctx, f.scope, id)

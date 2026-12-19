@@ -573,7 +573,8 @@
         "docs/qualification/evidence/F895-arrival-words.json",
         "docs/qualification/evidence/F900-honest-stop-reasons.json",
         "docs/qualification/evidence/F901-cancel-while-staging.json",
-        "docs/qualification/evidence/F903-worker-database-partition.json"
+        "docs/qualification/evidence/F903-worker-database-partition.json",
+        "docs/qualification/evidence/F904-database-unavailable.json"
       ],
       "remaining_details": [
         "F007/F008 verify bounded leased/fenced SFTP intents and typed ordered workflow runs with registered connection versions, conservative ambiguity, same-step dispatch replay across restart, and queued cancellation. Finish unattended/fair scheduling, broader processing/conditions/loops/batches, active cancellation/rebinding, overlapping key rotations, receiver business contracts, remote quotas/retention/cleanup and distributed failures.",
@@ -651,7 +652,8 @@
         "F895: a scheduled run's timeline says whether its source file came before it was due, late, or after its deadline; proven in the browser by the schedules journey.",
         "F900: an attempt stopped by a refused lease renewal reports the refusal, and an interrupted isolation check reports its cause instead of an isolation failure; proven with a revoked connection, a slowed check and the frozen-worker journey.",
         "F901: a delivery or a run's step can be cancelled while it stages; the worker stops before its publication intent, proven against stock OpenSSH with real worker and cancel processes. Cancelling from the browser, cancelling a publishing step (by design never) and receiver-side stage cleanup remain.",
-        "F903: a delivery worker cut off from PostgreSQL mid-transfer stops writing within one chunk, never publishes, and the job is finished under the next fence once its lease passes; proven with a cut relay and stock OpenSSH on one machine."
+        "F903: a delivery worker cut off from PostgreSQL mid-transfer stops writing within one chunk, never publishes, and the job is finished under the next fence once its lease passes; proven with a cut relay and stock OpenSSH on one machine.",
+        "F904: a lost PostgreSQL connection is named as such: HTTPS 503 database_unavailable, an operator explanation from the CLI, and fixed SFTP and FTP (451) replies; proven with cut relays."
       ]
     },
     {

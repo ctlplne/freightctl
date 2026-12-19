@@ -117,6 +117,10 @@ var errStorageFull = errors.New("custody storage is full; retry after space is f
 // could not be recorded and was not accepted.
 var errDatabaseFull = errors.New("the freightctl database's storage is full; retry after space is freed")
 
+// errDatabaseUnavailable is the reply when PostgreSQL could not be reached
+// or the connection to it dropped, so nothing more was recorded.
+var errDatabaseUnavailable = errors.New("the freightctl database is unavailable, so nothing more was recorded; retry when it is back")
+
 func protocolError(err error) error {
 	if err == nil {
 		return nil
@@ -126,6 +130,8 @@ func protocolError(err error) error {
 		return errStorageFull
 	case store.IsDatabaseFull(err):
 		return errDatabaseFull
+	case store.IsDatabaseUnreachable(err):
+		return errDatabaseUnavailable
 	case errors.Is(err, store.ErrUnauthorized), errors.Is(err, store.ErrForbidden):
 		return sftp.ErrSSHFxPermissionDenied
 	case errors.Is(err, store.ErrNotFound):

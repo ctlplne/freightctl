@@ -34,9 +34,14 @@ import (
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		if store.IsDatabaseFull(err) {
+		switch {
+		case store.IsDatabaseFull(err):
 			// PostgreSQL's own text names internal files; say what to do.
 			err = errors.New("the database's storage is full, so nothing was recorded: free space on the PostgreSQL data volume or add storage, then retry")
+		case store.IsDatabaseUnreachable(err) && !errors.Is(err, store.ErrCommitUnconfirmed):
+			// The driver's words ("conn closed", "connection refused") say
+			// how, not what it means for the work.
+			err = fmt.Errorf("lost the connection to PostgreSQL, so nothing after that point was recorded or done; retry once it is reachable: %w", err)
 		}
 		fmt.Fprintln(os.Stderr, "freightctl:", err)
 		os.Exit(exitStatus(err))

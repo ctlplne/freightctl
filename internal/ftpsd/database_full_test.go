@@ -18,3 +18,14 @@ func TestFTPAnswers452ForAFullDatabase(t *testing.T) {
 		t.Fatal("full database", err)
 	}
 }
+
+// TestFTPAnswers451ForAnUnreachableDatabase: an FTP client gets 451
+// (action aborted, local error) with a fixed reason when the connection to
+// PostgreSQL is lost, so it knows to retry later.
+func TestFTPAnswers451ForAnUnreachableDatabase(t *testing.T) {
+	err := publicError(fmt.Errorf("lease: %w", pgconn.ErrConnClosed))
+	var reply storageReply
+	if !errors.As(err, &reply) || reply.FTPReplyCode() != 451 || !strings.Contains(reply.Error(), "database is unavailable") || strings.Contains(reply.Error(), "conn closed") {
+		t.Fatal("unreachable database", err)
+	}
+}

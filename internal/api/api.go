@@ -659,6 +659,11 @@ func errorStatus(err error) (int, string) {
 		// PostgreSQL's data disk is full: nothing was recorded, so nothing
 		// is acknowledged; the same request succeeds once space is freed.
 		return 507, "database_storage_full"
+	case store.IsDatabaseUnreachable(err):
+		// PostgreSQL could not be reached or the connection dropped: nothing
+		// after that point was recorded, and the same request works once it
+		// is back. (A lost commit is answered above, with its retry key.)
+		return 503, "database_unavailable"
 	default:
 		return 503, "operation_unavailable"
 	}

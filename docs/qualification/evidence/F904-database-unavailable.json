@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "F904",
+  "observed_at": "2026-12-19",
+  "base_candidate": "ed4cfca",
+  "qualification_claim": false,
+  "scope": "GOAL §16 stable machine-readable errors and actionable explanations, §18 loss of dependencies: say when PostgreSQL was lost.",
+  "first_failures": [
+    "A worker cut off from PostgreSQL (F903) exited with the driver's bare 'conn closed'.",
+    "Over HTTPS a lost database was the catch-all 503 operation_unavailable, indistinguishable from any unexpected failure."
+  ],
+  "contract": "store.IsDatabaseUnreachable is true for a closed connection, or for a failed connection attempt or broken query with a network cause; never for anything PostgreSQL answered (SQLSTATE), a TLS or protocol setting, a cancelled or timed-out request, or a bare client EOF. HTTPS answers 503 database_unavailable (a shared refusal; a lost commit keeps commit_outcome_unknown_retry_same_key), the CLI says 'lost the connection to PostgreSQL, so nothing after that point was recorded or done; retry once it is reachable: <driver detail>', SFTP says the database is unavailable and nothing more was recorded, FTP answers 451.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL behind test-owned TCP relays; stock OpenSSH receiver; real delivery-work processes. No inference.",
+    "https": "TestLostDatabaseIsAnsweredAsUnavailableNotAsAFailure: a server whose database runs through a relay answers /identity 200; with the relay cut, the same request answers 503 database_unavailable and /readyz says database not_ready with the later checks not_checked.",
+    "cli": "TestWorkerCutOffFromPostgreSQLStopsWritingAndNeverPublishes now requires the cut-off worker to say 'freightctl: lost the connection to PostgreSQL, so nothing after that point was recorded or done; retry once it is reachable: conn closed'.",
+    "unit": "The predicate against a real refused connection, a closed connection, broken queries, PostgreSQL answers (53100, 28P01), cancellations, deadlines and bare EOFs; SFTP and FTP replies; errorStatus keeps a lost commit's answer.",
+    "suites": "API suite 315 s: 1517 answers, contract checks clean (the new refusal is in the shared table). CLI suite 292 s. Unit tests of store, sftpd, ftpsd, api and the CLI pass.",
+    "reds": [
+      "Without the HTTPS mapping the cut-off request answers operation_unavailable.",
+      "Without the CLI mapping the worker says only 'conn closed'."
+    ],
+    "log": {
+      "sha256": "8f161fe8c187d9359954196f0858b79446e5b53f3a936be5a23278ea42d31699",
+      "bytes": 2466
+    }
+  },
+  "limits": "Agent (MCP) tools answer the same code through the same mapping. The browser has no sentence for this code yet (13 of the 23 shared refusals lack one). A PostgreSQL that is up but answers an administrator shutdown (57P01) is reported as its own answer."
+}

@@ -16,3 +16,15 @@ func TestSFTPNamesAFullDatabase(t *testing.T) {
 		t.Fatal("full database", err)
 	}
 }
+
+// TestSFTPNamesAnUnreachableDatabase: when the connection to PostgreSQL is
+// lost, an SFTP client hears that the database is unavailable and that
+// nothing more was recorded, not the driver's "conn closed".
+func TestSFTPNamesAnUnreachableDatabase(t *testing.T) {
+	if err := protocolError(fmt.Errorf("accept: %w", pgconn.ErrConnClosed)); err != errDatabaseUnavailable {
+		t.Fatal("unreachable database", err)
+	}
+	if err := protocolError(fmt.Errorf("accept: %w", &pgconn.PgError{Code: "28P01"})); err == errDatabaseUnavailable {
+		t.Fatal("PostgreSQL's own answer was reported as an outage")
+	}
+}

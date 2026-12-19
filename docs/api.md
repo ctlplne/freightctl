@@ -186,6 +186,7 @@ shared layers, so any route may give them:
 | `metrics_configuration_invalid` | 503 | The server's metrics token setting is invalid | Operator: fix the configuration |
 | `storage_full` | 507 | The storage volume is full | Operator: free space |
 | `database_storage_full` | 507 | PostgreSQL's data volume is full, so nothing was recorded or acknowledged | Operator: free space or add storage; retry the same request |
+| `database_unavailable` | 503 | PostgreSQL could not be reached or the connection to it dropped, so nothing after that was recorded or acknowledged | Retry once it is reachable; operator: check `/readyz` and the database |
 | `storage_quota_reached` | 507 | The partner's stored-bytes quota is reached | Delete files or raise the quota |
 
 The HTTPS suite fails any refusal whose code is neither named in its route's
