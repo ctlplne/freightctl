@@ -202,7 +202,9 @@ func buildRouteIndex(t *testing.T, routes []string) []byte {
 			op["x-freightctl-any-method"] = true
 			op["description"] = "WebDAV view of the same custody paths: reads and governed writes (PUT, DELETE, MKCOL, MOVE, COPY, PROPPATCH) under the same authority and conditions as the namespace routes. Bearer credential only; a browser cookie is not accepted. The pattern takes any method; it is listed once, as GET."
 		}
-		if c := contracts[strings.ToUpper(method)+" "+path]; len(c) > 0 && !anyMethod {
+		// An any-method route (WebDAV) is documented as GET with
+		// x-freightctl-any-method; its contract links like any other.
+		if c := contracts[strings.ToUpper(method)+" "+path]; len(c) > 0 {
 			sort.Strings(c)
 			op["x-freightctl-contract"] = c
 			documented++

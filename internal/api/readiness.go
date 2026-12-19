@@ -4,6 +4,18 @@ import (
 	"net/http"
 )
 
+// readinessAnswer is the readiness probe's answer: whether audit signing
+// is configured, each local check's state (ready, not_ready or not_checked),
+// what the answer means, the overall status, and that transfer readiness is
+// not claimed. Fields keep the earlier map's key order.
+type readinessAnswer struct {
+	AuditSigning      string            `json:"audit_signing"`
+	Checks            map[string]string `json:"checks"`
+	Meaning           string            `json:"meaning"`
+	Status            string            `json:"status"`
+	TransferReadiness string            `json:"transfer_readiness"`
+}
+
 // readiness answers "can this process reach what a transfer needs right now?"
 // Liveness (/healthz) only says the process runs. Ready still does not prove
 // a partner transfer completes: that needs a real peer and its receipt.
@@ -51,9 +63,6 @@ func (s *Server) readiness(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.lastReady.Store(0)
 	}
-	respond(w, code, map[string]any{
-		"status": status, "checks": checks, "audit_signing": audit,
-		"transfer_readiness": "not-qualified",
-		"meaning":            "Local dependencies answered this probe. A completed partner transfer still needs a real peer and its receipt.",
-	})
+	respond(w, code, readinessAnswer{AuditSigning: audit, Checks: checks, Status: status, TransferReadiness: "not-qualified",
+		Meaning: "Local dependencies answered this probe. A completed partner transfer still needs a real peer and its receipt."})
 }

@@ -1,0 +1,458 @@
+{
+  "components": {
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal, as {\"error\": code}. 400 tls_required; 401 unauthorized; 403 permission_denied; 404 not_found (including metrics with no token configured); 405 method_not_allowed; 409 revision_conflict or operation_state_conflict (WebDAV writes); 503 readiness_probe_busy or capacity refusals with Retry-After."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "HealthAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "transfer_readiness": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "transfer_readiness"
+        ],
+        "type": "object"
+      },
+      "JSONRPCMessage": {
+        "description": "A JSON-RPC 2.0 request, notification or response (MCP).",
+        "properties": {
+          "error": {
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "data": {},
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ]
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "params": {},
+          "result": {}
+        },
+        "required": [
+          "jsonrpc"
+        ],
+        "type": "object"
+      },
+      "ReadinessAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "audit_signing": {
+            "type": "string"
+          },
+          "checks": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "meaning": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "transfer_readiness": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "audit_signing",
+          "checks",
+          "meaning",
+          "status",
+          "transfer_readiness"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "browserSession": {
+        "in": "cookie",
+        "name": "__Host-freightctl-session",
+        "type": "apiKey"
+      },
+      "metricsToken": {
+        "description": "The operator's separate metrics token",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. The routes around the API: the browser workspace page and its content-addressed assets, liveness (the process runs) and readiness (its local dependencies answer), Prometheus metrics behind their own token, the WebDAV view of custody paths, and the Model Context Protocol endpoint for agents. Liveness and readiness say transfer_readiness: not-qualified on purpose: only a real peer's receipt proves a transfer completes.",
+    "title": "freightctl platform: workspace page, health, readiness, metrics, WebDAV and MCP",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/": {
+      "get": {
+        "description": "It holds no data; everything it shows comes from the authenticated routes after sign-in.",
+        "operationId": "workspacePage",
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The page"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "The browser workspace page"
+      }
+    },
+    "/assets/{asset}": {
+      "get": {
+        "description": "Each name carries its content hash, so an asset never changes under its name and may be cached for good.",
+        "operationId": "workspaceAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/javascript": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/css": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The asset"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Static, content-addressed browser assets"
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "liveness",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthAnswer"
+                }
+              }
+            },
+            "description": "The process runs"
+          }
+        },
+        "security": [],
+        "summary": "Process liveness only; it does not claim transfer readiness"
+      }
+    },
+    "/metrics": {
+      "get": {
+        "description": "Answered on its own capacity slot before the ordinary API, so a saturated server can still say so. 404 when no metrics token is configured.",
+        "operationId": "metrics",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Metrics in the Prometheus text format"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing or wrong metrics token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "metricsToken": []
+          }
+        ],
+        "summary": "Prometheus text exposition, only when the operator configured a metrics token"
+      }
+    },
+    "/readyz": {
+      "get": {
+        "description": "Ready still does not prove a partner transfer completes: that needs a real peer and its receipt. Checks after a failed one read not_checked.",
+        "operationId": "readiness",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessAnswer"
+                }
+              }
+            },
+            "description": "Every local check is ready"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ReadinessAnswer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A check is not ready (or the probe is busy: readiness_probe_busy)"
+          }
+        },
+        "security": [],
+        "summary": "Local dependency readiness: database, runtime role, row security, schema, writer isolation and storage"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/dav/{path}": {
+      "get": {
+        "description": "Any method: reads (GET, HEAD, PROPFIND, OPTIONS) and governed writes (PUT, DELETE, MKCOL, MOVE, COPY, PROPPATCH) under the same authority and conditions as the HTTPS API, with conditional If-Match and lock-free semantics as documented. OpenAPI lists only GET; x-freightctl-any-method marks the rest.",
+        "operationId": "webdav",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A path below the account's root",
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "File bytes (GET) or an empty body"
+          },
+          "207": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Multi-status XML (PROPFIND, PROPPATCH)"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "WebDAV view of the same custody paths (RFC 4918)",
+        "x-freightctl-any-method": true
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/mcp": {
+      "post": {
+        "description": "The same exchange tools agents reach over HTTPS, as MCP tools, under the caller's own scoped credential. Tool output is untrusted data, never permission. Send MCP-Protocol-Version 2026-07-28.",
+        "operationId": "mcp",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "MCP-Protocol-Version",
+            "required": false,
+            "schema": {
+              "const": "2026-07-28",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JSONRPCMessage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JSONRPCMessage"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A JSON-RPC response, or an event stream of them"
+          },
+          "202": {
+            "description": "A notification or response was accepted"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "summary": "Model Context Protocol endpoint for agents (streamable HTTP, JSON-RPC 2.0)"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
+}

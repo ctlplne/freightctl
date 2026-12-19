@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F874",
+  "observed_at": "2026-12-19",
+  "base_candidate": "6989d42",
+  "qualification_claim": false,
+  "scope": "R003: the last seven routes (workspace page, assets, liveness, readiness, metrics, WebDAV, MCP), completing body contracts for all 367 HTTPS operations.",
+  "first_failures": [
+    "Seven routes still had no contract. The readiness answer was an untyped map and liveness a bare string. The route index never linked a contract to the any-method WebDAV route, even one that documents it."
+  ],
+  "contract": "platformRoutes names the seven patterns (metrics is answered before the mux); the mux registers each by index. TestPlatformContractMatchesTypesAndRoutes compares them, mapped to OpenAPI paths as the index maps them, with docs/api/platform.openapi.json. The readiness answer is the named readinessAnswer, proven byte-identical to the map it replaced. The liveness body is a constant whose JSON must equal its contract type healthAnswer, so liveness can never claim transfer readiness. WebDAV is documented as GET with x-freightctl-any-method, and the route index now links its contract. MCP is documented as JSON-RPC 2.0 over streamable HTTP with its protocol version, and metrics as Prometheus text behind its own token.",
+  "focused_green": {
+    "environment": "Development Mac; Go contract and unit tests; the hash-pinned stock openapi-spec-validator; real PostgreSQL and HTTPS. No inference.",
+    "contracts": "TestPlatformContractMatchesTypesAndRoutes, TestLivenessAnswerIsAHealthAnswer, TestBrowserAnswersEncodeAsBefore (now including readiness) and TestRouteIndexMatchesServedRoutes pass. The route index lists 367 operations with 0 null contracts (x-freightctl-schema-routes 367), and the stock validator reports 49 of 49 contracts valid with 730 operations.",
+    "affected": "Full API integration suite (compiled integration binary, 238 s wall clock), including liveness, readiness, metrics, WebDAV, MCP and TestEveryRouteRefusesStrangersOverHTTPS; API and architecture unit tests.",
+    "red": "Renaming readinessAnswer's audit_signing JSON field fails both the platform contract test and the byte-identity test. Changing the liveness constant to claim transfer_readiness ready fails TestLivenessAnswerIsAHealthAnswer. Both restored.",
+    "log": {
+      "sha256": "2ab5e75b13465b8ee6c8beed60011a2f5e730cc97ef84effb65693478c74ad09",
+      "bytes": 3523
+    }
+  },
+  "limits": "Structure only; behavior stays proven by the journeys. The protocol routes cite their standards rather than restating them. The MOVEit comparison and a single generic idempotency-replay walk remain owed."
+}

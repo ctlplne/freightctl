@@ -134,16 +134,16 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	// Every pattern is recorded as it is registered, so the published route
 	// index is checked against what this server actually serves.
 	m := routeMux{ServeMux: http.NewServeMux(), patterns: &s.routes}
-	m.HandleFunc("GET /{$}", browser.Serve)
-	m.HandleFunc("GET /assets/", browser.Serve)
-	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+	m.HandleFunc(platformRoutes[0], browser.Serve)
+	m.HandleFunc(platformRoutes[1], browser.Serve)
+	m.HandleFunc(platformRoutes[2], func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"status":"process-running","transfer_readiness":"not-qualified"}`)
+		io.WriteString(w, livenessBody)
 	})
-	m.HandleFunc("GET /readyz", s.readiness)
+	m.HandleFunc(platformRoutes[3], s.readiness)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/attention", s.attention)
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/attention/metrics", s.attentionMetrics)
-	m.Handle("POST /v1/tenants/{tenant}/partners/{partner}/mcp", s.mcpHandler())
+	m.Handle(platformRoutes[6], s.mcpHandler())
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/checks/{file}/processing-contracts", s.checks)
 	for _, pattern := range []string{
 		"POST /v1/tenants/{tenant}/partners/{partner}/processing-output-policies",
@@ -371,7 +371,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc("GET /v1/tenants/{tenant}/partners/{partner}/namespace/properties", s.namespaceProperties)
 	m.HandleFunc(namespaceRoutes[4], s.downloadPath)
 	m.HandleFunc(namespaceRoutes[5], s.uploadPath)
-	m.HandleFunc("/v1/tenants/{tenant}/partners/{partner}/dav/{path...}", s.davRead)
+	m.HandleFunc(platformRoutes[5], s.davRead)
 	m.HandleFunc(uploadRoutes[3], s.createUpload)
 	m.HandleFunc(uploadRoutes[2], s.listUploads)
 	m.HandleFunc(uploadRoutes[4], s.uploadStatus)
@@ -382,7 +382,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 		m.HandleFunc(pattern, s.tusCheckpoint)
 	}
 	// /metrics is answered before the mux, on its own capacity slot.
-	s.routes = append(s.routes, "GET /metrics")
+	s.routes = append(s.routes, platformRoutes[4])
 	return s, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
@@ -707,6 +707,30 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 	// Ranges use the same verified descriptor, with current authority and intake
 	// release checks before each bounded read, including during a long response.
 	serveArtifactRevision(w, r, f, data, `attachment; filename="`+f.ID+`"`)
+}
+
+// platformRoutes are the routes the contract test compares against
+// docs/api/platform.openapi.json: the workspace page and its assets,
+// liveness, readiness, metrics (answered before the mux), WebDAV (any
+// method) and the MCP endpoint.
+var platformRoutes = []string{
+	"GET /{$}",
+	"GET /assets/",
+	"GET /healthz",
+	"GET /readyz",
+	"GET /metrics",
+	"/v1/tenants/{tenant}/partners/{partner}/dav/{path...}",
+	"POST /v1/tenants/{tenant}/partners/{partner}/mcp",
+}
+
+// livenessBody is the whole liveness answer: the process runs, which says
+// nothing about whether a transfer would complete (TestLivenessAnswerIsAHealthAnswer).
+const livenessBody = `{"status":"process-running","transfer_readiness":"not-qualified"}`
+
+// healthAnswer describes livenessBody for the contract.
+type healthAnswer struct {
+	Status            string `json:"status"`
+	TransferReadiness string `json:"transfer_readiness"`
 }
 
 // signInRoutes are the sign-in, browser session and browser-only read

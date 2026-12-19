@@ -11,8 +11,8 @@ import (
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
-// TestBrowserAnswersEncodeAsBefore: the sign-in, session, RADIUS challenge
-// and token exchange answers became named types so their contract derives
+// TestBrowserAnswersEncodeAsBefore: the sign-in, session, RADIUS challenge,
+// token exchange and readiness answers became named types so their contract derives
 // from Go. Clients already parse these bytes, so each named answer must
 // write exactly what the map it replaced wrote, through the same respond.
 func TestBrowserAnswersEncodeAsBefore(t *testing.T) {
@@ -51,5 +51,13 @@ func TestBrowserAnswersEncodeAsBefore(t *testing.T) {
 		IssuedTokenType: oidc.TokenTypeAccess, NamespaceRoot: "/agents/c", Partner: "p", Permissions: permissions, Tenant: "t", TokenType: "Bearer"})
 	if !bytes.Equal(before, after) {
 		t.Fatalf("token exchange answer changed:\n%s\n%s", before, after)
+	}
+
+	checks := map[string]string{"database": "ready", "runtime_role": "ready", "row_security": "ready", "schema": "ready", "writer_isolation": "ready", "storage": "not_ready"}
+	meaning := "Local dependencies answered this probe. A completed partner transfer still needs a real peer and its receipt."
+	before = encode(map[string]any{"status": "not_ready", "checks": checks, "audit_signing": "configured", "transfer_readiness": "not-qualified", "meaning": meaning})
+	after = encode(readinessAnswer{AuditSigning: "configured", Checks: checks, Meaning: meaning, Status: "not_ready", TransferReadiness: "not-qualified"})
+	if !bytes.Equal(before, after) {
+		t.Fatalf("readiness answer changed:\n%s\n%s", before, after)
 	}
 }

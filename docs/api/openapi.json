@@ -39,7 +39,9 @@
         "tags": [
           "service"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "platform.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /{$}"
       }
     },
@@ -66,7 +68,9 @@
         "tags": [
           "service"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "platform.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /assets/"
       }
     },
@@ -83,7 +87,9 @@
         "tags": [
           "service"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "platform.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /healthz"
       }
     },
@@ -104,7 +110,9 @@
         "tags": [
           "service"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "platform.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /metrics"
       }
     },
@@ -121,7 +129,9 @@
         "tags": [
           "service"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "platform.openapi.json"
+        ],
         "x-freightctl-pattern": "GET /readyz"
       }
     },
@@ -5266,7 +5276,9 @@
           "dav"
         ],
         "x-freightctl-any-method": true,
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "platform.openapi.json"
+        ],
         "x-freightctl-pattern": "/v1/tenants/{tenant}/partners/{partner}/dav/{path...}"
       }
     },
@@ -7507,7 +7519,9 @@
         "tags": [
           "mcp"
         ],
-        "x-freightctl-contract": null,
+        "x-freightctl-contract": [
+          "platform.openapi.json"
+        ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/mcp"
       }
     },
@@ -17208,5 +17222,5 @@
     }
   ],
   "x-freightctl-route-count": 367,
-  "x-freightctl-schema-routes": 360
+  "x-freightctl-schema-routes": 367
 }

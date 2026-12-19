@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F874](docs/qualification/evidence/F874-platform-contracts.json)
+completes body contracts for all 367 HTTPS operations.
+
 [F873](docs/qualification/evidence/F873-sign-in-contracts.json)
 publishes contracts for every sign-in and browser session route.
 

@@ -8,6 +8,16 @@ typed up by hand: the server keeps a ledger of each route as it registers it,
 and a test regenerates the directory from that ledger and fails if the
 committed file differs by one byte.
 
+Every route now names its detailed contract (`x-freightctl-contract`): 49
+files under [api/](api/) describe each request and response body, header,
+parameter and refusal. A family's routes come from one Go list that both
+the server registers and its contract test compares, and each body schema
+is generated from the Go type the server really decodes or answers with.
+So an undocumented route, a renamed field or a changed answer fails a test
+instead of drifting. Where a body used to be an untyped map, it became a
+named type that writes the same bytes, and a test proves the bytes are
+unchanged.
+
 ## How to read it
 
 Each operation carries:
@@ -31,13 +41,12 @@ Each operation carries:
     [partner branding](branding.md) reads, which show only the partner's
     sign. A link secret or claim is the only authority for the others.
 - **`x-freightctl-contract`**: the detailed contract (`docs/api/*.openapi.json`)
-  that publishes the request and response schemas. 127 routes have one today.
-  Some contracts are bound to the Go types by their own tests (shares, guest
-  packages, guest accounts, guest sign-up, partner branding, secure forms, MFA,
-  retention, namespace properties and receipts, record projections); the
-  index test checks every contract's routes, not the others' bodies. `null` means the bodies are not yet
-  published as a schema; the route still exists and still enforces
-  everything below.
+  that publishes the request and response schemas. Every route has one.
+  Most contracts are bound to the Go types by their own tests, which
+  regenerate the schemas from the types and fail on any difference; the
+  index test checks every contract's routes. Protocol routes (OpenID
+  Connect, SAML, RFC 8693, WebDAV, MCP, Prometheus) cite their standard for
+  what the standard defines.
 - **Refusals** are JSON `{"error":"code"}`. The code names the next step.
 
 The WebDAV view is registered for any method: reads and governed writes on
@@ -113,7 +122,6 @@ names are exactly the Go fields.
 
 ## Not yet done
 
-- Request and response schemas for the 7 routes whose contract is `null`: the workspace page and its assets, health, readiness, metrics, WebDAV and the MCP endpoint.
 - Proof that each command's idempotency key replays its original result is
   per feature (in each feature's tests), not one generic walk.
 - A side-by-side comparison with a licensed MOVEit Transfer REST API.
