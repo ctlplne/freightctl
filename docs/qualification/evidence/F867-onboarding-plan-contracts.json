@@ -12,7 +12,7 @@
   "focused_green": {
     "environment": "Development Mac; Go contract tests; the hash-pinned stock openapi-spec-validator; real PostgreSQL and HTTPS. No inference.",
     "contracts": "TestOnboardingPlanContractMatchesTypesAndRoutes and TestRouteIndexMatchesServedRoutes pass without regeneration. The stock validator reports 41 of 41 contracts valid with 623 operations. 107 operations remain null.",
-    "affected": "Full API integration suite (compiled integration binary,  s), including TestEveryRouteRefusesStrangersOverHTTPS and the onboarding journeys; API unit tests.",
+    "affected": "Full API integration suite (compiled integration binary, 246 s wall clock), including TestEveryRouteRefusesStrangersOverHTTPS and the onboarding journeys; API unit tests.",
     "red": "Renaming OnboardingProbeWorkRequest's definition_hash JSON field makes the contract test fail (OnboardingProbeWorkRequest drifted from its Go type). Restored.",
     "log": {
       "sha256": "8ed54cef5f541a6199877e4902d5ee3b87879f4efb445e04da52f415a113b1c9",
