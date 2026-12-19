@@ -1032,6 +1032,12 @@
                               "operation": {
                                 "type": "string"
                               },
+                              "owner_id": {
+                                "type": [
+                                  "null",
+                                  "string"
+                                ]
+                              },
                               "path": {
                                 "type": "string"
                               },
@@ -1284,6 +1290,12 @@
                       },
                       "operation": {
                         "type": "string"
+                      },
+                      "owner_id": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
                       },
                       "path": {
                         "type": "string"
@@ -1755,6 +1767,12 @@
                               "operation": {
                                 "type": "string"
                               },
+                              "owner_id": {
+                                "type": [
+                                  "null",
+                                  "string"
+                                ]
+                              },
                               "path": {
                                 "type": "string"
                               },
@@ -2007,6 +2025,12 @@
                       },
                       "operation": {
                         "type": "string"
+                      },
+                      "owner_id": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
                       },
                       "path": {
                         "type": "string"

@@ -166,7 +166,7 @@ func (t *Transaction) saveEntryProperties(ctx context.Context, old *PathEntry, n
 		_, err = t.Tx.Exec(ctx, `INSERT INTO namespace_entries(tenant_id,partner_id,entry_id,path,parent_path,kind,file_id,owner_actor_id,mode,modified_at,revision,deleted,changed_event_id,namespace_properties,group_id) VALUES($1,$2,$3,$4,$5,$6,nullif($7,'')::uuid,$8,$9,$10,$11,$12,$13,coalesce($14::jsonb,'{}'::jsonb),nullif($15,'')::uuid)`, t.Scope.Tenant, t.Scope.Partner, next.ID, next.Path, next.Parent, next.Kind, next.FileID, next.Owner, next.Mode, next.Modified, next.Revision, next.Deleted, next.EventID, encoded, next.Group)
 		return err
 	}
-	tag, err := t.Tx.Exec(ctx, `UPDATE namespace_entries SET path=$1,parent_path=$2,kind=$3,file_id=nullif($4,'')::uuid,mode=$5,modified_at=$6,revision=$7,deleted=$8,changed_event_id=$9,namespace_properties=coalesce($12::jsonb,namespace_properties),group_id=nullif($13,'')::uuid WHERE entry_id=$10 AND revision=$11`, next.Path, next.Parent, next.Kind, next.FileID, next.Mode, next.Modified, next.Revision, next.Deleted, next.EventID, old.ID, old.Revision, encoded, next.Group)
+	tag, err := t.Tx.Exec(ctx, `UPDATE namespace_entries SET path=$1,parent_path=$2,kind=$3,file_id=nullif($4,'')::uuid,mode=$5,modified_at=$6,revision=$7,deleted=$8,changed_event_id=$9,namespace_properties=coalesce($12::jsonb,namespace_properties),group_id=nullif($13,'')::uuid,owner_actor_id=$14 WHERE entry_id=$10 AND revision=$11`, next.Path, next.Parent, next.Kind, next.FileID, next.Mode, next.Modified, next.Revision, next.Deleted, next.EventID, old.ID, old.Revision, encoded, next.Group, next.Owner)
 	if err != nil {
 		return err
 	}
@@ -193,6 +193,10 @@ type PathCommand struct {
 	// Group, with setstat only, names the account group the entry gives its
 	// group bits to ("" for none, so every other account gets them).
 	Group *string `json:"group_id,omitempty"`
+	// Owner, with setstat only, gives the entry to another current account
+	// of this partner, whose owner bits then apply. Like chown, only an
+	// administrator may (migration 177 checks it again in PostgreSQL).
+	Owner *string `json:"owner_id,omitempty"`
 }
 type PathResult struct {
 	Entry    PathEntry `json:"entry"`
@@ -556,8 +560,23 @@ func (t *Transaction) ApplyPathCommand(ctx context.Context, key string, command 
 			if !t.Has("admin") && old.Owner != t.Actor {
 				return nil, ErrForbidden
 			}
-			if command.Mode == nil && command.Modified == nil && command.Group == nil {
+			if command.Mode == nil && command.Modified == nil && command.Group == nil && command.Owner == nil {
 				return nil, ErrState
+			}
+			if command.Owner != nil && *command.Owner != old.Owner {
+				// Like chown: only an administrator gives an entry away,
+				// and only to an account that may sign in here now.
+				if !t.Has("admin") {
+					return nil, ErrForbidden
+				}
+				var current bool
+				if err = t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM credentials WHERE actor_id=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>clock_timestamp()))`, *command.Owner).Scan(&current); err != nil {
+					return nil, err
+				}
+				if !current {
+					return nil, ErrNotFound
+				}
+				next.Owner = *command.Owner
 			}
 			if command.Group != nil {
 				// Like chgrp: an administrator may name any active group;

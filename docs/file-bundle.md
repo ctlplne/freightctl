@@ -129,7 +129,9 @@ however many paths name it. The sheet becomes `freightctl-estate-files-v2`.
 For every earlier revision it records the size, SHA-256, when it was
 published and by which account, and the bundle that holds it. For each
 file it also records the owner and mode. Account IDs are the source's:
-they are provenance, never identities in the destination. A revision
+they are provenance, never identities in the destination, until you say
+which destination account stands in for one
+([below](#bring-owners-and-modes-back)). A revision
 whose bytes retention deleted stays in the history with its digest,
 `bytes_deleted: true` and no bundle. At most 100 revisions per file are
 read (`history_truncated: true` if there were more), and at most 65,536
@@ -166,6 +168,59 @@ checks, as for any upload.
 nested folders as two bundles, lists them with stock `tar`, restores them
 byte for byte into a fresh workspace, replays a second run, and shows a
 one-byte change refusing exactly the five files of its bundle.
+
+### Bring owners and modes back
+
+A v2 sheet records each file's mode and owner, and the restore puts them
+back once the file's last revision is in place, the way a mover labels
+each box for the room it belongs in after unpacking it. The mode always
+comes back, as `tar` restores permission bits. The owner comes back only
+when you say who the old account is now: give `--accounts` the report
+`estate-restore` wrote, which pairs each account it restored (by source
+account ID) with the destination account it made.
+
+```sh
+freightctl estate-restore --tenant "$DEST_TENANT" --partner "$DEST_PARTNER" \
+  --input .private/estate.tar --bindings-file .private/bindings.json \
+  > .private/estate-restore-report.json
+freightctl estate-files-restore --tenant "$DEST_TENANT" --partner "$DEST_PARTNER" \
+  --input-dir .private/estate-files --accounts .private/estate-restore-report.json
+```
+
+Giving a file to another account works like `chown`: only an
+administrator may, and only to an account of the same partner that may
+sign in now. Any administrator can do it directly with the namespace
+command `{"operation":"setstat","path":"/team/a.csv","owner_id":"<account>","expected_revision":N}`
+(HTTPS `POST …/namespace/commands`, or the CLI's `namespace` command).
+The owner's bits then apply to the new owner, and the old owner gets
+whatever the mode gives every other account. The change is a
+`PathAttrsChanged` event naming the new owner and who made it, and
+PostgreSQL refuses it from anyone but a current administrator, to a
+revoked or unknown account, or as any change but an attribute change
+(migration 177).
+
+Each file's report gains `attributes`. `outcome` is `applied`,
+`unchanged` (it already matched, as on a rerun) or `refused` with the
+reason. `owner` is `restored` (the destination account the report names
+owns the file now), `kept` (that change was refused, so the restoring
+account keeps the file), `not_mapped` (the report names no destination
+account for that source account, so the restoring account keeps the
+file, and nobody gets more access than its mode gives) or `not_requested`
+(no `--accounts`). `mode` and `owner_id` are what the
+destination entry has afterwards. A path that now holds another revision
+is left alone. The command fails if any file kept the restorer's owner or
+mode because the change was refused, for example when the restoring
+account is not an administrator. `--accounts` needs a v2 sheet, because a
+v1 sheet records no owners. Folders the restore makes keep the default
+mode (0750) and the restoring account as owner, and an entry's account
+group is not carried.
+
+`TestEstateFilesBringOwnersAndModesBack` runs the whole sequence on real
+PostgreSQL: `estate-export` and `estate-restore` bring alice's account
+over, the files follow with their modes, alice's owner-only file is hers
+again and another account cannot read it, carol's file (her account was
+not brought) stays with the restorer, a rerun changes nothing, and a
+non-administrator's restore cannot give files away.
 
 ## Recover a revision with an audit link
 

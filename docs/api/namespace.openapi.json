@@ -73,6 +73,54 @@
         ],
         "type": "object"
       },
+      "FileUploadResult": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance": {
+            "type": "string"
+          },
+          "file": {
+            "additionalProperties": false,
+            "properties": {
+              "accepted_event_id": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "policy": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "size_bytes",
+              "sha256",
+              "policy",
+              "accepted_event_id"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "file",
+          "replayed",
+          "acceptance"
+        ],
+        "type": "object"
+      },
       "PathCommand": {
         "additionalProperties": false,
         "properties": {
@@ -113,6 +161,12 @@
           },
           "operation": {
             "type": "string"
+          },
+          "owner_id": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "path": {
             "type": "string"
@@ -373,54 +427,6 @@
           "entry",
           "changed",
           "replayed"
-        ],
-        "type": "object"
-      },
-      "FileUploadResult": {
-        "additionalProperties": false,
-        "properties": {
-          "acceptance": {
-            "type": "string"
-          },
-          "file": {
-            "additionalProperties": false,
-            "properties": {
-              "accepted_event_id": {
-                "type": "string"
-              },
-              "id": {
-                "type": "string"
-              },
-              "policy": {
-                "type": "string"
-              },
-              "sha256": {
-                "type": "string"
-              },
-              "size_bytes": {
-                "type": "integer"
-              }
-            },
-            "required": [
-              "id",
-              "size_bytes",
-              "sha256",
-              "policy",
-              "accepted_event_id"
-            ],
-            "type": [
-              "null",
-              "object"
-            ]
-          },
-          "replayed": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "file",
-          "replayed",
-          "acceptance"
         ],
         "type": "object"
       }

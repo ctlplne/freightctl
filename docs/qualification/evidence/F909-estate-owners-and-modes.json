@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "F909",
+  "observed_at": "2026-12-20",
+  "base_candidate": "3c72a3c",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J12 (F907's limit 'owner and mode are recorded, not applied'): files restored from an estate get their recorded mode and, mapped through the estate-restore report, their owners.",
+  "first_failures": [
+    "estate-files-restore left every restored file owned by the restoring account with the default mode (0640), so the owner of a private file, brought over as a destination account, could not read it.",
+    "Migration 4's namespace journal guard refused every owner change, so no ordinary command could give an entry to another account.",
+    "The first report design said an owner was restored as soon as a mapping existed, so a non-administrator's refused change still claimed success; owner is now restored only when the entry has the mapped owner (otherwise kept)."
+  ],
+  "contract": "setstat may carry owner_id: like chown, only an administrator gives an entry to another current account of the same partner (ErrForbidden otherwise; an unknown, revoked or other partner's account is ErrNotFound; owner_id on any other operation is ErrState). The change is one PathAttrsChanged event naming the new owner and the acting administrator. Migration 177 rechecks it in PostgreSQL: the journal guard allows an owner change only with PathAttrsChanged, and a new guard requires the event's actor to be the session's account and a current administrator and the new owner a current credential of the partner. estate-files-restore applies a v2 sheet's recorded mode to each restored file and, with --accounts <the report estate-restore wrote>, gives each file whose source owner that report restored to the destination account it made; each file reports attributes (applied, unchanged or refused; owner restored, kept, not_mapped or not_requested; the resulting mode and owner). A rerun changes nothing; a refused change makes the command fail; --accounts with a v1 sheet or a file that is not an estate-restore report is refused.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 177 and custody; stock tar. No inference.",
+    "journey": "TestEstateFilesBringOwnersAndModesBack: estate-export and estate-restore bring alice's account over as a new destination account (carol and the administrator unbound); estate-files-export --history and estate-files-restore --accounts <estate-restore report> put /team/alice.txt (0600), /team/carol.txt (0660) and /team/admin.txt (0644) back with those modes; alice's file is given to alice's new account, which downloads it while another account is refused; carol's file stays with the restorer (not_mapped); a rerun replays every file with attributes unchanged; a non-administrator's restore into /copy lands the bytes and carol's mode but cannot give alice's file away (owner kept, command fails).",
+    "store": "TestAdministratorGivesAnEntryToAnotherAccount: the owner itself, an unknown, a revoked and another partner's account are refused, owner_id on a rename and a malformed owner_id are refused, the administrator's change applies the new owner's bits and its event names who gave what to whom, a retry replays and the same key cannot name another owner; PostgreSQL refuses forged owner changes written through SaveEntry with a well-formed journal event by a non-administrator, to a revoked account and on a move (23514).",
+    "https": "TestAdministratorGivesAFileToAnotherAccountOverHTTPS: POST namespace/commands setstat owner_id answers permission_denied to the owner, not_found for an unknown account, operation_state_conflict on a rename, 200 with the new owner for the administrator and replayed:true on retry; afterwards the new owner downloads the owner-only file and the old owner is refused.",
+    "regression": "TestEstateFilesCarryEachFilesHistory and TestEstateFilesMoveAWholeFolderWithOrdinaryTools pass unchanged; the namespace contract is regenerated with owner_id and 51 contracts validate.",
+    "suites": "store integration suite 219 s passed (with the new owner test); API integration subset of 70 tests (MCP and namespace receipts, owner, projection, recheck, namespace, contracts) passed; custody namespace/portable subset of 8 passed; cmd estate tests 3 passed; unit tests of api, store, cmd, custody and architecture passed; 51 OpenAPI contracts valid",
+    "reds": [
+      "With the PostgreSQL owner guard disabled, a non-administrator's forged owner change is written.",
+      "Without the Go administrator check, the owner's own give-away reaches PostgreSQL, which refuses it (23514) instead of permission_denied.",
+      "Without the owner mapping, alice's restored file stays with the restorer."
+    ],
+    "log": {
+      "sha256": "f7aaa52987feec1bcd31e44b7fe1abdedeec9aebbc1d684a38bc7ad87aa04fd0",
+      "bytes": 2850
+    }
+  },
+  "limits": "Folders the restore makes keep the default mode and the restorer as owner; an entry's account group is not carried; SFTP SETSTAT still cannot change an owner (accounts are not numeric IDs); the browser has no owner control yet; deleted paths' histories are not carried; files of accounts not brought over stay with the restorer."
+}

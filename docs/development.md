@@ -124,7 +124,7 @@ Namespace HTTPS routes use the same bearer token and tenant/partner URL prefix a
 
 | Route | Contract |
 | --- | --- |
-| `POST .../namespace/commands` | Strict JSON command, `Idempotency-Key`; mkdir, publish, file copy, rename, remove, rmdir, setstat, properties,move_tree,complete remove_tree,full copy_tree and shallow copy_dir. Tree commands require exact expected_entry_id/revision. Collection replacement additionally requires replace:true,target_entry_id/target_revision,current management and complete actual target-tree authority. |
+| `POST .../namespace/commands` | Strict JSON command, `Idempotency-Key`; mkdir, publish, file copy, rename, remove, rmdir, setstat, properties,move_tree,complete remove_tree,full copy_tree and shallow copy_dir. setstat may carry `owner_id` to give the entry to another current account of the partner, administrators only, like chown (migration 177 checks it again). Tree commands require exact expected_entry_id/revision. Collection replacement additionally requires replace:true,target_entry_id/target_revision,current management and complete actual target-tree authority. |
 | `POST .../namespace/receipts` | Read-only original typed command plus its exact original `Idempotency-Key`;recover actor-private historical commit metadata,including after removal,without executing or needing current paths/custody. Current read/list/original operation grants and the original mount/authority meaning are required. |
 | `GET .../namespace/stat?path=...` | Inspect one virtual entry and its current revision. |
 | `GET .../namespace/properties?path=...` | Explicit authorized single-entry property-content snapshot; ordinary stat/list omit XML values. |

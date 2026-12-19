@@ -4447,6 +4447,12 @@
                 "null",
                 "string"
               ]
+            },
+            "owner_id": {
+              "type": [
+                "null",
+                "string"
+              ]
             }
           },
           "required": [

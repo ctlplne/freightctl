@@ -335,6 +335,62 @@ type estateFilesOutcome struct {
 	RevisionID string                  `json:"revision_id,omitempty"`
 	Acceptance string                  `json:"acceptance,omitempty"`
 	History    []estateRevisionOutcome `json:"history,omitempty"`
+	Attributes *estateAttributes       `json:"attributes,omitempty"`
+}
+
+// estateAttributes is what the restore did with a v2 file's recorded mode
+// and owner, after its last revision was in place. Outcome is applied (set
+// now), unchanged (already so: the file was made with them, or an earlier
+// run set them) or refused (why). Owner says whether the recorded owner
+// came back: restored (the destination account the --accounts report
+// names owns the file now), kept (the change was refused, so the account
+// that ran the restore keeps the file), not_mapped (the report names no
+// destination account for it, so the restoring account keeps it) or
+// not_requested (no --accounts report was given). Mode and owner_id are
+// what the destination entry has afterwards.
+type estateAttributes struct {
+	Outcome     string `json:"outcome"`
+	Owner       string `json:"owner"`
+	Mode        string `json:"mode,omitempty"`
+	OwnerID     string `json:"owner_id,omitempty"`
+	SourceOwner string `json:"source_owner_id,omitempty"`
+}
+
+// readEstateAccounts reads the report estate-restore wrote and returns,
+// for each account it restored, the destination account by source ID: the
+// forwarding list that says who owns each old owner's files now.
+func readEstateAccounts(name string) (map[string]string, error) {
+	const limit = 16 << 20
+	f, err := os.Open(name)
+	if err != nil {
+		return nil, errors.New("cannot open the --accounts report")
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() || st.Size() > limit {
+		return nil, errors.New("--accounts must name the report estate-restore wrote (a regular file of at most 16 MiB)")
+	}
+	var report estateRestoreReport
+	decoder := json.NewDecoder(io.LimitReader(f, limit))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&report) != nil || report.Profile != estateRestoreProfile {
+		return nil, errors.New("--accounts must name the report estate-restore wrote")
+	}
+	owners := map[string]string{}
+	for _, m := range report.Members {
+		if m.Kind != "account" || m.Outcome != "restored" && m.Outcome != "replayed" {
+			continue
+		}
+		var source custody.AccountExportReference
+		if json.Unmarshal(m.Source, &source) != nil || !store.ValidID(source.ID) || !store.ValidID(m.AccountID) {
+			return nil, errors.New("the --accounts report names a restored account without its source and destination IDs")
+		}
+		if prior, seen := owners[source.ID]; seen && prior != m.AccountID {
+			return nil, errors.New("the --accounts report gives one source account two destination accounts")
+		}
+		owners[source.ID] = m.AccountID
+	}
+	return owners, nil
 }
 
 // estateRevisionOutcome is what the restore did with one earlier revision.
@@ -352,12 +408,13 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 	f, sel := estateFilesFlags("estate-files-restore")
 	in := f.String("input-dir", "", "the directory estate-files-export wrote")
 	progress := f.Bool("progress", false, "report on standard error, at most every two seconds and when done, how many files are restored")
+	accounts := f.String("accounts", "", "the report estate-restore wrote: each file a restored account owned at the source is given to that account's destination account (needs admin)")
 	destination := f.String("destination-root", "/", "the folder to restore the export's folder into")
 	// The same destination bounds, and defaults, as bundle-restore.
 	maxFile := f.Int64("max-file-bytes", 64<<20, "destination file budget")
 	maxStored := f.Int64("max-stored-bytes", 1<<30, "destination custody quota")
 	maxEntries := f.Int("namespace-max-entries", 10000, "destination namespace quota")
-	const usage = "freightctl estate-files-restore --tenant <uuid> --partner <uuid> --input-dir <export dir> [--destination-root /] [--max-file-bytes N] [--max-stored-bytes N] [--namespace-max-entries N] [--token-file <token>] [--dsn-file <dsn>] [--storage <custody root>]"
+	const usage = "freightctl estate-files-restore --tenant <uuid> --partner <uuid> --input-dir <export dir> [--destination-root /] [--accounts <estate-restore report>] [--max-file-bytes N] [--max-stored-bytes N] [--namespace-max-entries N] [--token-file <token>] [--dsn-file <dsn>] [--storage <custody root>]"
 	if err := f.Parse(args); err != nil || f.NArg() != 0 || *in == "" {
 		return errors.New(usage)
 	}
@@ -395,6 +452,15 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 			}
 		}
 	}
+	var owners map[string]string
+	if *accounts != "" {
+		if sheet.SchemaVersion != 2 {
+			return errors.New("this export records no owners: export again with --history (freightctl-estate-files-v2) to bring owners back")
+		}
+		if owners, err = readEstateAccounts(*accounts); err != nil {
+			return err
+		}
+	}
 	sheetSHA := secure.Digest(raw)
 	bundles := map[string]estateFileBundle{}
 	for _, b := range sheet.Bundles {
@@ -430,8 +496,57 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 		}
 		return nil
 	}
+	// attributes gives a v2 file the mode its sheet recorded and, when the
+	// --accounts report names the destination account for its source
+	// owner, that owner, once its last revision is in place. Like a mover
+	// putting each box's label back: the contents come first, then whose
+	// room it goes in. A path that now holds another revision is left as
+	// it is, and nothing changes if the entry already matches.
+	attributes := func(file estateFile, destinationPath, revisionID string) *estateAttributes {
+		result := &estateAttributes{Owner: "not_requested", SourceOwner: file.Owner}
+		want, mapped := owners[file.Owner]
+		if owners != nil {
+			// Until the mapped owner is in place, the restorer keeps it.
+			result.Owner = map[bool]string{true: "kept", false: "not_mapped"}[mapped]
+		}
+		entry, err := service.StatPath(ctx, scope, destinationPath)
+		if err != nil {
+			result.Outcome = "refused: " + err.Error()
+			return result
+		}
+		if entry.FileID != revisionID {
+			result.Outcome = "refused: the path now holds another revision"
+			return result
+		}
+		command := store.PathCommand{Operation: "setstat", Path: destinationPath, ExpectedRevision: &entry.Revision}
+		if file.Mode != nil && *file.Mode != entry.Mode {
+			mode := *file.Mode
+			command.Mode = &mode
+		}
+		if mapped && want != entry.Owner {
+			command.Owner = &want
+		}
+		result.Outcome = "unchanged"
+		if command.Mode != nil || command.Owner != nil {
+			// The key names the exact change from the exact entry revision,
+			// so an answer lost in transit is replayed, never repeated.
+			change, _ := json.Marshal(command)
+			key := "estate-files-attrs:" + sheetSHA[:16] + ":" + secure.Digest(append([]byte(revisionID+"\n"), change...))[:32]
+			changed, err := service.PathCommand(ctx, scope, key, command)
+			if err != nil {
+				result.Outcome = "refused: " + err.Error()
+				return result
+			}
+			entry, result.Outcome = &changed.Entry, "applied"
+		}
+		if mapped && entry.Owner == want {
+			result.Owner = "restored"
+		}
+		result.Mode, result.OwnerID = fmt.Sprintf("%04o", entry.Mode), entry.Owner
+		return result
+	}
 	var outcomes []estateFilesOutcome
-	refused := 0
+	refused, kept := 0, 0
 	counts := map[string]int{}
 	var reported time.Time
 	report := func(done int) {
@@ -537,6 +652,19 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 			counts["refused"]++
 		} else {
 			counts[outcome.Outcome]++
+			if sheet.SchemaVersion == 2 {
+				outcome.Attributes = attributes(file, destinationPath, outcome.RevisionID)
+				switch a := outcome.Attributes; {
+				case a.Outcome == "applied" || a.Outcome == "unchanged":
+					counts["attributes_"+a.Outcome]++
+				default:
+					kept++
+					counts["attributes_refused"]++
+				}
+				if outcome.Attributes.Owner == "not_mapped" {
+					counts["owners_not_mapped"]++
+				}
+			}
 		}
 		outcomes = append(outcomes, outcome)
 	}
@@ -547,6 +675,9 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 	}
 	if refused > 0 {
 		return fmt.Errorf("%d of %d files were refused; see the report", refused, len(sheet.Files))
+	}
+	if kept > 0 {
+		return fmt.Errorf("%d of %d files were restored but kept the restorer's owner or mode; see the report", kept, len(sheet.Files))
 	}
 	return nil
 }

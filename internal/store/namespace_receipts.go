@@ -53,6 +53,13 @@ func (t *Transaction) pathCommandMeaning(command PathCommand) (PathCommand, stri
 		}
 		command.Group = &g
 	}
+	if command.Owner != nil {
+		o := strings.ToLower(*command.Owner)
+		if command.Operation != "setstat" || !ValidID(o) {
+			return command, "", "", ErrState
+		}
+		command.Owner = &o
+	}
 	if command.Modified != nil {
 		normalized := command.Modified.UTC().Truncate(time.Microsecond)
 		command.Modified = &normalized
