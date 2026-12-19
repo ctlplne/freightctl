@@ -41,7 +41,10 @@ func routingKeyCLI(t *testing.T) string {
 		t.Fatal(err)
 	}
 	binary := filepath.Join(t.TempDir(), "freightctl")
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	// One CPU and 192 MiB keep this build polite on a shared machine; with
+	// an empty build cache a race build so bounded takes minutes, so the
+	// limit only catches a build that hangs.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	command := exec.CommandContext(ctx, "sh", "scripts/go.sh", "build", "-p", "1", "-race", "-buildvcs=false", "-o", binary, "./cmd/freightctl")
 	command.Dir = root

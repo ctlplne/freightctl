@@ -707,8 +707,13 @@ func verifyRuntime(ctx context.Context, p *pgxpool.Pool) (string, error) {
 	if err != nil || rows.Err() != nil || matched != len(migrations) {
 		return "schema", errors.New("database schema version or digest differs; run the matching administrative migrations")
 	}
+	// A check that could not run says the database is unavailable; only a
+	// check that ran and answered "not isolated" names writer isolation.
 	var writerSafe bool
-	if err = p.QueryRow(ctx, `SELECT freightctl_account_writer_safe() AND freightctl_partner_writer_safe() AND freightctl_connection_writer_safe() AND freightctl_guest_writer_safe()`).Scan(&writerSafe); err != nil || !writerSafe {
+	if err = p.QueryRow(ctx, `SELECT freightctl_account_writer_safe() AND freightctl_partner_writer_safe() AND freightctl_connection_writer_safe() AND freightctl_guest_writer_safe()`).Scan(&writerSafe); err != nil {
+		return "database", errors.New("database unavailable")
+	}
+	if !writerSafe {
 		return "writer_isolation", ErrIsolation
 	}
 	return "", nil
@@ -953,8 +958,14 @@ func (s *Store) scopedTransaction(ctx context.Context, scope Scope, options pgx.
 	if err != nil {
 		return nil, err
 	}
+	// A check interrupted by a cancelled request or a lost connection
+	// reports that cause; only a check that answered "not isolated" is an
+	// isolation failure. Either way nothing runs without the check.
 	var writerSafe bool
-	if err = tx.QueryRow(ctx, `SELECT freightctl_account_writer_safe() AND freightctl_partner_writer_safe() AND freightctl_connection_writer_safe() AND freightctl_guest_writer_safe()`).Scan(&writerSafe); err != nil || !writerSafe {
+	if err = tx.QueryRow(ctx, `SELECT freightctl_account_writer_safe() AND freightctl_partner_writer_safe() AND freightctl_connection_writer_safe() AND freightctl_guest_writer_safe()`).Scan(&writerSafe); err != nil {
+		return nil, err
+	}
+	if !writerSafe {
 		return nil, ErrIsolation
 	}
 	if protected != len(domainTables) {

@@ -210,9 +210,12 @@ func TestFrozenDeliveryWorkerLosesItsFenceAndCannotPublish(t *testing.T) {
 	if !errors.As(err, &exit) || exit.ExitCode() <= 0 || first.stdout.Len() != 0 {
 		t.Fatalf("the stale worker did not stop cleanly without a receipt: %v %q", err, first.stdout.String())
 	}
-	// The resumed loop's lease check and its renewal race; either way the
-	// refusal is the fence: a failed renewal cancels the attempt.
-	if got := first.stderr.String(); got != "freightctl: "+store.ErrRevision.Error()+"\n" && got != "freightctl: "+context.Canceled.Error()+"\n" {
+	// The resumed loop's lease check and its renewal race. Either way the
+	// worker reports the fence: a refused renewal cancels the attempt with
+	// the refusal as its cause, so whatever the attempt was doing when it
+	// stopped (even its next transaction's isolation check), the report is
+	// the refusal, not "context canceled".
+	if got := first.stderr.String(); got != "freightctl: "+store.ErrRevision.Error()+"\n" {
 		t.Fatalf("the stale worker stopped for another reason: %q", got)
 	}
 	after := status(big.ID)

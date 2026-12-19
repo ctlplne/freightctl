@@ -570,7 +570,8 @@
         "docs/qualification/evidence/F823-reserved-reconciliation.json",
         "docs/qualification/evidence/F885-run-timeline.json",
         "docs/qualification/evidence/F891-database-full.json",
-        "docs/qualification/evidence/F895-arrival-words.json"
+        "docs/qualification/evidence/F895-arrival-words.json",
+        "docs/qualification/evidence/F900-honest-stop-reasons.json"
       ],
       "remaining_details": [
         "F007/F008 verify bounded leased/fenced SFTP intents and typed ordered workflow runs with registered connection versions, conservative ambiguity, same-step dispatch replay across restart, and queued cancellation. Finish unattended/fair scheduling, broader processing/conditions/loops/batches, active cancellation/rebinding, overlapping key rotations, receiver business contracts, remote quotas/retention/cleanup and distributed failures.",
@@ -645,7 +646,8 @@
         "F823: object-store deliveries may enter publishing as reserved_destination_already_published, after which PostgreSQL accepts only a reconciled receipt (migration 156).",
         "F885: each workflow run reads back as one timeline from its expected arrival through acceptance, checks, the run's and each step's delivery states to its observed outcome, over HTTPS, the CLI and the browser's schedule run view; proven with stock SFTP deliveries and the schedules browser journey.",
         "F891 (D204): a full PostgreSQL data volume is named at every boundary (HTTPS 507 database_storage_full, FTP 452, SFTP and CLI reasons), nothing is acknowledged that was not recorded, and the same keyed request succeeds once space returns without restart; proven on stock PostgreSQL with a full 160 MiB data volume. Owed: Linux CI, protocol clients against a full volume.",
-        "F895: a scheduled run's timeline says whether its source file came before it was due, late, or after its deadline; proven in the browser by the schedules journey."
+        "F895: a scheduled run's timeline says whether its source file came before it was due, late, or after its deadline; proven in the browser by the schedules journey.",
+        "F900: an attempt stopped by a refused lease renewal reports the refusal, and an interrupted isolation check reports its cause instead of an isolation failure; proven with a revoked connection, a slowed check and the frozen-worker journey."
       ]
     },
     {

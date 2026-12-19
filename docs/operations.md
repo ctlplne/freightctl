@@ -13,6 +13,11 @@ test checks that every one exists.
    seconds and names the first failing check: `database`, `runtime_role`,
    `row_security`, `schema`, `writer_isolation` or the custody storage
    identity (see [liveness and readiness](development.md#liveness-and-readiness)).
+   A check that could not run because the database stopped answering is
+   `database`; `writer_isolation` means the check ran and found a credential
+   writer that is not isolated. Every request runs the same check, so an
+   isolation check cut short by a cancelled request or a lost connection
+   reports that cause, never `database_isolation_unavailable`.
 2. **Does a whole transfer work end to end?** Run
    `freightctl transfer-canary` against the real listener: it uploads fresh
    bytes, downloads them, checks size and SHA-256 and deletes them, and

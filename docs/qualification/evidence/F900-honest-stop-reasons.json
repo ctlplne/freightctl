@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "F900",
+  "observed_at": "2026-12-19",
+  "base_candidate": "250ee4e",
+  "qualification_claim": false,
+  "scope": "GOAL §16 diagnosable failures and R004 fencing: a stopped attempt and an interrupted isolation check report their real cause.",
+  "first_failures": [
+    "On a cold build cache the frozen-worker fencing test's stale worker exited with 'required database isolation is not active': its refused lease renewal cancelled the attempt while the next transaction's writer-isolation check ran, and the store reported any failure of that check, including a cancellation, as an isolation failure (HTTPS 503 database_isolation_unavailable).",
+    "Readiness named writer_isolation when the check could not run at all.",
+    "A refused lease renewal was reported as a bare 'context canceled'.",
+    "The fencing test's race-built helper CLI had a 90-second build bound that a cold cache under load exceeded."
+  ],
+  "contract": "A transaction whose writer-isolation check fails to run returns that failure (a cancellation, deadline or lost connection); only a check that answered false is ErrIsolation. Readiness reports such a failure as 'database'. A refused lease renewal cancels its attempt with the refusal as the cause, and an attempt that ends in a cancellation reports that cause. The fencing test accepts only the fence refusal from the stale worker.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; stock OpenSSH for the fencing test. No inference.",
+    "store": "TestAnInterruptedIsolationCheckReportsWhatInterruptedIt slows the real check by three seconds without changing its answer: a transaction with a 1.5-second deadline is refused with the deadline, readiness says database, and with time to finish the same check admits the transaction.",
+    "renewal": "TestARefusedLeaseRenewalIsWhatTheStoppedAttemptReports holds an attempt in the SSH greeting of a receiver that never answers and revokes its connection: the next renewal is refused and the attempt stops after 5.1 s, inside its 15-second idle bound, reporting 'operation does not match the current resource state'.",
+    "fencing": "TestFrozenDeliveryWorkerLosesItsFenceAndCannotPublish passes four times in a row with the stale worker required to report the fence refusal.",
+    "suites": "Store suite 256 s; custody's three stock-FTPS client tests fail as they did in F810 (stock lftp 4.9.3 against the pinned 4.9.2 profile, macOS curl exit 18). Workflow suite 738 s with only the five FTPS tests that need the pinned independent AEAD recipient image (as in F889); the fencing test passes inside it. API suite 376 s: 1514 answers, contract checks clean. CLI suite 312 s.",
+    "reds": [
+      "Store: masking the check's failure again refuses with the isolation error (the transaction) and names writer_isolation (readiness); each caught separately.",
+      "Worker: cancelling without the cause makes the stopped attempt report 'context canceled'.",
+      "The fencing test alone cannot force the renewal side of its race: with the cause removed it still passed four times, because the lease check won each time. The renewal test above is the deterministic proof."
+    ],
+    "log": {
+      "sha256": "89b5ed24f9d433f79ab575a63e33f5553ca18c5651a62e592a1e6184be48046d",
+      "bytes": 17117
+    }
+  },
+  "limits": "Other surfaces that map a cancelled request to their own words are unchanged; the API's answer for a stopped attempt is now its refusal (409 operation_state_conflict or revision_conflict) where it was 503 operation_unavailable."
+}

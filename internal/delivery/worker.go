@@ -137,8 +137,20 @@ func receipt(d *store.Delivery, spec *Definition, reconciled bool) json.RawMessa
 // Work executes one intent, with one leased stream. It never scans unrelated
 // actors or retries an uncertain publication. Calls may be safely scheduled again.
 func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *store.Delivery, err error) {
+	// A refused lease renewal stops the attempt. The refusal is the cause
+	// of that stop, so the attempt reports it (usually the fence: another
+	// worker holds the lease) rather than a bare "context canceled".
+	ctx, refuse := context.WithCancelCause(ctx)
+	defer refuse(nil)
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
+	defer func() {
+		if err != nil && errors.Is(err, context.Canceled) {
+			if cause := context.Cause(ctx); cause != nil && !errors.Is(cause, context.Canceled) && !errors.Is(cause, context.DeadlineExceeded) {
+				err = cause
+			}
+		}
+	}()
 	// One attempt is one outbound span: AS2 and WebDAV receivers see its
 	// traceparent, a child of the HTTPS work request when there is one.
 	ctx, _, finish := tracecontext.Outbound(ctx, tracecontext.DeliveryAttempt)
@@ -196,7 +208,7 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 				return
 			case <-ticker.C:
 				if _, err := s.transition(ctx, scope, id, owner, fence, "renew", nil); err != nil {
-					cancel()
+					refuse(err)
 					return
 				}
 			}
