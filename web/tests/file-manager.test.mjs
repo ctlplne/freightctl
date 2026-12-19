@@ -61,3 +61,17 @@ test("a drag drops only on a folder that is neither dragged nor inside a dragged
   assert.equal(m.dropAllowed([], reports), false, "nothing dragged");
   assert.equal(m.dropAllowed([entry("/work/sub-two", "dir")], sub), true, "a sibling whose name starts the same");
 });
+
+test("an administrator gives one item to another account by its revision", () => {
+  const owned = { ...file, owner_actor_id: "11111111-1111-4111-8111-111111111111" };
+  const bob = "22222222-2222-4222-8222-222222222222";
+  assert.deepEqual(m.ownerCommand(owned, bob).command, { operation: "setstat", path: "/work/a.csv", owner_id: bob, expected_revision: 4 });
+  assert.deepEqual(m.ownerCommand(dir, bob).command, { operation: "setstat", path: "/work/sub", owner_id: bob, expected_revision: 2 });
+  assert.match(m.ownerCommand(owned, owned.owner_actor_id).problem, /already belongs/);
+  assert.match(m.ownerCommand(owned, "").problem, /Choose the account/);
+  assert.match(m.ownerCommand(owned, "bob").problem, /Choose the account/);
+  assert.match(m.itemRefusal("permission_denied", "setstat", true), /Only an administrator may give/);
+  assert.match(m.itemRefusal("not_found", "setstat", true), /cannot sign in now/);
+  assert.match(m.itemRefusal("permission_denied", "setstat"), /folder's creator or an administrator/);
+  assert.match(m.itemRefusal("revision_conflict", "setstat", true), /changed since this list/);
+});

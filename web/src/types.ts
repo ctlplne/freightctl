@@ -145,6 +145,8 @@ export interface Entry {
   file_id?: string;
   mode?: number;
   group_id?: string;
+  // The account whose owner bits apply.
+  owner_actor_id?: string;
 }
 export interface EntryPage {
   entries: Entry[];
@@ -426,6 +428,7 @@ export function asEntry(value: unknown): Entry {
     result.file_id = id(e, "file_id");
   if (e.mode !== undefined) result.mode = number(e, "mode", 0o7777);
   if (e.group_id !== undefined && e.group_id !== "") result.group_id = id(e, "group_id");
+  if (e.owner_actor_id !== undefined) result.owner_actor_id = id(e, "owner_actor_id");
   return result;
 }
 export function asEntryPage(value: unknown): EntryPage {

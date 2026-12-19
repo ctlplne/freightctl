@@ -12,7 +12,8 @@ export type PathCommandInput =
   | { operation: "remove"; path: string; expected_revision: number; file_id?: string }
   | { operation: "rmdir"; path: string; expected_revision: number }
   | { operation: "remove_tree"; path: string; expected_entry_id: string; expected_revision: number }
-  | { operation: "setstat"; path: string; mode: number; expected_revision: number; group_id?: string };
+  | { operation: "setstat"; path: string; mode: number; expected_revision: number; group_id?: string }
+  | { operation: "setstat"; path: string; owner_id: string; expected_revision: number };
 
 // Folder access in plain words: the owner bits always allow everything;
 // the group bits are every other account of the partner.
@@ -93,6 +94,16 @@ export function accessCommand(entry: Entry, mode: number, group?: string): { com
   return { command: { operation: "setstat", path: entry.path, mode, expected_revision: entry.revision, ...(groupChanges ? { group_id: group } : {}) } };
 }
 
+// Giving one file or folder to another account, like chown: only an
+// administrator may, and only to an account that may sign in now. The new
+// owner's bits then apply to it, and the old owner gets what the entry's
+// access gives every other account.
+export function ownerCommand(entry: Entry, owner: string): { command?: PathCommandInput; problem?: string } {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(owner)) return { problem: "Choose the account to give it to." };
+  if (owner === entry.owner_actor_id) return { problem: "It already belongs to that account." };
+  return { command: { operation: "setstat", path: entry.path, owner_id: owner, expected_revision: entry.revision } };
+}
+
 // The access levels in words for a folder limited to a named group.
 export function groupAccessWords(mode: number, group: string): string {
   switch (mode) {
@@ -108,7 +119,10 @@ export function groupAccessWords(mode: number, group: string): string {
 }
 
 // What each refusal means for one item, in the words of the action.
-export function itemRefusal(code: string, operation: PathCommandInput["operation"]): string {
+// giving says the command gives the item to another account.
+export function itemRefusal(code: string, operation: PathCommandInput["operation"], giving = false): string {
+  if (giving && code === "permission_denied") return "Only an administrator may give something to another account.";
+  if (giving && code === "not_found") return "That account cannot sign in now, or the item no longer exists. Refresh the list and choose again.";
   switch (code) {
     case "path_exists":
       return operation === "mkdir" ? "Something with that name is already in this folder." : "Something with that name is already there; nothing was replaced.";

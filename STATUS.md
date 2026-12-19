@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F910](docs/qualification/evidence/F910-browser-give-to-account.json)
+lets an administrator give a file or folder to another account in the browser.
+
 [F909](docs/qualification/evidence/F909-estate-owners-and-modes.json)
 brings restored files' owners and modes back.
 

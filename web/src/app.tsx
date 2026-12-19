@@ -1775,6 +1775,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                         api={api}
                         folder={folder}
                         selected={[...picked.values()]}
+                        admin={allowed("admin")}
                         onClear={() => setPicked(new Map())}
                         onDone={() => setRefresh((v) => v + 1)}
                         onNotice={(message) => {

@@ -3,7 +3,9 @@
 // API on real PostgreSQL: an account with manage_paths makes a shared
 // folder, renames a file, moves two files at once into another folder,
 // is told by item that a non-empty folder cannot be deleted while a file in
-// the same selection is deleted, and every action is announced.
+// the same selection is deleted, and every action is announced. That account
+// is not offered giving things away; an administrator, signed in in a second
+// sandboxed context, gives a folder to another account.
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
 import { lstat, readFile, writeFile } from "node:fs/promises";
@@ -18,12 +20,14 @@ const origin = new URL(config.origin);
 assert.equal(origin.origin, config.origin);
 assert.equal(origin.protocol, "https:");
 assert.equal(origin.hostname, "127.0.0.1");
-const info = await lstat(config.credential);
-assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 && info.size === 64);
+for (const credential of [config.credential, config.admin_credential]) {
+  const info = await lstat(credential);
+  assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 && info.size === 64);
+}
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, folder_made: false, renamed: false, moved: 0, dragged: false, refused_by_item: 0, deleted: 0, tree_deleted: false, access_set: false, revisions: 0, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, folder_made: false, renamed: false, moved: 0, dragged: false, refused_by_item: 0, deleted: 0, tree_deleted: false, access_set: false, revisions: 0, owner_given: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -45,25 +49,30 @@ try {
     args: ["--ignore-certificate-errors-spki-list=" + pin, "--disable-background-networking", "--disable-component-update", "--disable-sync", "--renderer-process-limit=1", "--js-flags=--max-old-space-size=128"],
   });
   summary.browser = browser.version();
-  const context = await browser.newContext({ serviceWorkers: "block" });
-  context.setDefaultTimeout(20000);
-  await context.route("**/*", (route) => {
-    if (new URL(route.request().url()).origin !== origin.origin) {
-      summary.external_requests++;
-      return route.abort();
-    }
-    return route.continue();
-  });
-  const page = await context.newPage();
-  await page.goto(origin.origin + "/");
-  const form = page.locator("form");
-  await form.getByLabel("Tenant ID").fill(config.tenant);
-  await form.getByLabel("Partner ID").fill(config.partner);
-  await form.getByLabel("Account credential file").setInputFiles(config.credential);
-  await form.getByRole("button", { name: "Connect" }).click();
-  await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
-  await page.getByRole("button", { name: "work folder" }).click();
-  const listing = page.getByRole("table").filter({ has: page.locator("caption", { hasText: "Published files in /work" }) });
+  // Each account signs in in its own sandboxed context, which may reach
+  // only the served origin.
+  async function signIn(credential) {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    context.setDefaultTimeout(20000);
+    await context.route("**/*", (route) => {
+      if (new URL(route.request().url()).origin !== origin.origin) {
+        summary.external_requests++;
+        return route.abort();
+      }
+      return route.continue();
+    });
+    const page = await context.newPage();
+    await page.goto(origin.origin + "/");
+    const form = page.locator("form");
+    await form.getByLabel("Tenant ID").fill(config.tenant);
+    await form.getByLabel("Partner ID").fill(config.partner);
+    await form.getByLabel("Account credential file").setInputFiles(credential);
+    await form.getByRole("button", { name: "Connect" }).click();
+    await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
+    await page.getByRole("button", { name: "work folder" }).click();
+    return { context, page, listing: page.getByRole("table").filter({ has: page.locator("caption", { hasText: "Published files in /work" }) }) };
+  }
+  const { page, listing } = await signIn(config.credential);
   await listing.getByLabel("Select a.csv", { exact: true }).waitFor();
 
   summary.phase = "new-folder";
@@ -187,6 +196,32 @@ try {
   await page.getByText("Access: 1 of 1 done.").waitFor();
   summary.access_set = true;
   await accessible(page, "after setting access");
+
+  summary.phase = "owner";
+  // This account manages paths but is not an administrator, so it is not
+  // offered giving the folder away.
+  await listing.getByLabel("Select reports", { exact: true }).check();
+  await actions.getByText("1 item selected in /work.").waitFor();
+  assert.equal(await actions.getByRole("button", { name: "Give to account…" }).count(), 0);
+  await listing.getByLabel("Select reports", { exact: true }).uncheck();
+  const administrator = await signIn(config.admin_credential);
+  await administrator.listing.getByLabel("Select reports", { exact: true }).check();
+  const adminActions = administrator.page.getByRole("region", { name: "Selected items" });
+  await adminActions.getByRole("button", { name: "Give to account…" }).click();
+  const give = adminActions.getByRole("form", { name: "Give reports to another account" });
+  await give.getByLabel("New owner").selectOption({ label: config.owner_label });
+  await accessible(administrator.page, "giving a folder to another account");
+  await give.getByRole("button", { name: "Give reports to " + config.owner_label }).click();
+  await administrator.page.getByText("Give: 1 of 1 done.").waitFor();
+  // The folder's own record names its new owner.
+  const [statCode, stat] = await administrator.page.evaluate(async (href) => {
+    const r = await fetch(href, { credentials: "same-origin" });
+    return [r.status, await r.json()];
+  }, `/v1/tenants/${config.tenant}/partners/${config.partner}/namespace/stat?path=${encodeURIComponent("/work/reports")}`);
+  assert.equal(statCode, 200);
+  assert.equal(stat.owner_actor_id, config.owner_id);
+  summary.owner_given = true;
+  await administrator.context.close();
 
   summary.phase = "archive";
   await page.getByRole("button", { name: "Workspace root" }).click();

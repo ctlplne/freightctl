@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { Api } from "./api";
-import { ApiError, type Entry } from "./types";
+import { ApiError, asAccountPage, type Account, type Entry } from "./types";
 import { operationKey } from "./crypto";
-import { accessCommand, accessWords, baseName, deleteCommand, folderAccess, groupAccessWords, itemRefusal, moveCommand, newFolderCommand, renameCommand, type PathCommandInput } from "./file-manager-plan";
+import { accessCommand, accessWords, baseName, deleteCommand, folderAccess, groupAccessWords, itemRefusal, moveCommand, newFolderCommand, ownerCommand, renameCommand, type PathCommandInput } from "./file-manager-plan";
 import type { AccountGroup } from "./account-group-types";
 import { FolderPicker } from "./folder-picker";
 import { FileRevisions } from "./file-revisions";
@@ -45,7 +45,7 @@ export function NewFolder({ api, folder, onDone, onNotice }: { api: Api; folder:
   );
 }
 
-type Mode = "rename" | "move" | "delete" | "access" | "revisions" | null;
+type Mode = "rename" | "move" | "delete" | "access" | "revisions" | "owner" | null;
 interface ItemResult {
   name: string;
   ok: boolean;
@@ -55,7 +55,7 @@ interface ItemResult {
 // Rename, move or delete the selected items. Each item is its own command
 // naming the revision the list showed; a refusal names that item and the
 // others continue. Retrying after a lost answer reuses each item's key.
-export function SelectionActions({ api, folder, selected, onClear, onDone, onNotice }: { api: Api; folder: string; selected: Entry[]; onClear: () => void; onDone: () => void; onNotice: (m: string) => void }) {
+export function SelectionActions({ api, folder, selected, admin = false, onClear, onDone, onNotice }: { api: Api; folder: string; selected: Entry[]; admin?: boolean; onClear: () => void; onDone: () => void; onNotice: (m: string) => void }) {
   const [mode, setMode] = useState<Mode>(null),
     [name, setName] = useState(""),
     [destination, setDestination] = useState(folder),
@@ -67,6 +67,9 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
     // null: this account cannot list groups, so the group is left as it is.
     [groups, setGroups] = useState<AccountGroup[] | null>(null),
     [group, setGroup] = useState(""),
+    // The accounts an administrator may give the item to (active ones).
+    [accounts, setAccounts] = useState<Account[] | null>(null),
+    [owner, setOwner] = useState(""),
     [problem, setProblem] = useState(""),
     [busy, setBusy] = useState(false);
   const keys = useRef(new Map<string, string>());
@@ -94,6 +97,14 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
       // keeps its group.
       api.accountGroups().then((g) => setGroups(g.filter((x) => x.state === "active")), () => setGroups(null));
     }
+    if (next === "owner") {
+      setOwner("");
+      setAccounts(null);
+      api
+        .request(`${api.prefix}/accounts?${new URLSearchParams({ limit: "100" })}`, {}, asAccountPage)
+        .then((p) => setAccounts(p.accounts.filter((a) => a.state === "active")))
+        .catch(() => setProblem("The account list could not be read."));
+    }
   }
   async function run(plans: { entry: Entry; command?: PathCommandInput; problem?: string }[], verb: string) {
     setBusy(true);
@@ -116,6 +127,7 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
         const c = p.command;
         let text = "Deleted.";
         if (c.operation === "rename") text = `Now ${r.path}.`;
+        else if (c.operation === "setstat" && "owner_id" in c) text = `Now belongs to ${accounts?.find((a) => a.id === c.owner_id)?.label ?? c.owner_id}.`;
         else if (c.operation === "setstat") {
           const named = c.group_id;
           text = `${named ? groupAccessWords(c.mode, groups?.find((g) => g.id === named)?.label ?? "the group") : accessWords(c.mode)}.`;
@@ -127,7 +139,7 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
           break;
         }
         keys.current.delete(meaning);
-        out.push({ name: label, ok: false, text: itemRefusal(e.code, p.command.operation) });
+        out.push({ name: label, ok: false, text: itemRefusal(e.code, p.command.operation, "owner_id" in p.command) });
       }
       setResults([...out]);
     }
@@ -148,6 +160,7 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
         <button type="button" disabled={busy} onClick={() => open("move")}>Move…</button>
         <button type="button" disabled={busy || folders.length !== selected.length} onClick={() => open("access")}>Access…</button>
         <button type="button" disabled={busy || !one || one.kind !== "file"} onClick={() => open("revisions")}>Revisions…</button>
+        {admin && <button type="button" disabled={busy || !one} onClick={() => open("owner")}>Give to account…</button>}
         <button type="button" className="secondary" disabled={busy} onClick={() => open("delete")}>Delete…</button>
         <button type="button" className="quiet" disabled={busy} onClick={() => { setMode(null); setResults([]); onClear(); }}>Clear selection</button>
       </div>
@@ -184,6 +197,22 @@ export function SelectionActions({ api, folder, selected, onClear, onDone, onNot
         </form>
       )}
       {mode === "revisions" && one && one.kind === "file" && <FileRevisions api={api} entry={one} />}
+      {mode === "owner" && one && (
+        <form aria-label={`Give ${baseName(one.path)} to another account`} onSubmit={(e) => { e.preventDefault(); const p = ownerCommand(one, owner); if (!p.command) setProblem(p.problem ?? ""); else void run([{ entry: one, ...p }], "Give"); }}>
+          <p>
+            Like handing over a key: the account you choose becomes the owner of {baseName(one.path)}, so its owner access applies to that account. The current owner then has only what the access level gives every other account. The change is recorded with your account's name.
+          </p>
+          {accounts === null ? (
+            <p role="status">Reading accounts…</p>
+          ) : (
+            <label>New owner<select value={owner} disabled={busy} onChange={(e) => { setOwner(e.target.value); setProblem(""); }}>
+              <option value="">Choose an account</option>
+              {accounts.filter((a) => a.id !== one.owner_actor_id).map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+            </select></label>
+          )}
+          <button type="submit" className="primary" disabled={busy || owner === ""}>Give {baseName(one.path)} to {accounts?.find((a) => a.id === owner)?.label ?? "this account"}</button>
+        </form>
+      )}
       {mode === "delete" && (
         <div role="group" aria-label={`Delete ${count}`}>
           <p>

@@ -27,7 +27,7 @@ import (
 // non-empty folder refused by item while a file is deleted. PostgreSQL
 // must agree on every name, mode and file identity.
 func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
-	service, scope, _, _ := browserAPI(t, 10*time.Minute)
+	service, scope, adminToken, _ := browserAPI(t, 10*time.Minute)
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
 	defer cancel()
 	private, err := os.MkdirTemp("../../.private", "freightctl-browser-files-")
@@ -70,6 +70,19 @@ func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
 		t.Fatal(err)
 	}
 	token.Close()
+	// The administrator signs in too, to give a folder to Bob.
+	adminCredential := filepath.Join(private, "admin.credential")
+	if len(adminToken.Bytes) != 64 {
+		t.Fatal("the fixture administrator's credential is not a 64-byte token")
+	}
+	if err = os.WriteFile(adminCredential, adminToken.Bytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bobID := secure.NewID()
+	if _, err = service.DB.ChangeAccount(ctx, scope, "files-bob", store.AccountCommand{Operation: "create", ID: bobID, CredentialHash: secure.Digest([]byte("files bob " + bobID)),
+		Policy: &store.AccountPolicy{Label: "Bob", Root: "/", Permissions: []string{"read", "list"}}}); err != nil {
+		t.Fatal(err)
+	}
 	shared := uint32(0o770)
 	for _, dir := range []string{"/work", "/archive", "/work/sub"} {
 		if _, err = service.PathCommand(ctx, scope, "files-mkdir"+secure.Digest([]byte(dir))[:16], store.PathCommand{Operation: "mkdir", Path: dir, Mode: &shared}); err != nil {
@@ -100,7 +113,7 @@ func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
 	}
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
-		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "result": result})
+		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "admin_credential": adminCredential, "owner_label": "Bob", "owner_id": bobID, "result": result})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -127,12 +140,13 @@ func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
 		Tree     bool   `json:"tree_deleted"`
 		Access   bool   `json:"access_set"`
 		Versions int    `json:"revisions"`
+		Owner    bool   `json:"owner_given"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Folder || !observed.Renamed || observed.Moved != 2 || !observed.Dragged ||
-		observed.Refused != 1 || observed.Deleted != 1 || !observed.Tree || !observed.Access || observed.Versions != 2 || observed.Axe != 5 || observed.External != 0 {
+		observed.Refused != 1 || observed.Deleted != 1 || !observed.Tree || !observed.Access || observed.Versions != 2 || !observed.Owner || observed.Axe != 6 || observed.External != 0 {
 		t.Fatalf("native file manager proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	tx, err := service.DB.Begin(ctx, scope)
@@ -147,8 +161,16 @@ func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
 		}
 		return e
 	}
-	if e := entry("/work/reports"); e == nil || e.Kind != "dir" || e.Mode != 0o750 {
-		t.Fatal("the folder's access was not set to 0750", e)
+	if e := entry("/work/reports"); e == nil || e.Kind != "dir" || e.Mode != 0o750 || e.Owner != bobID {
+		t.Fatal("the folder's access was not set to 0750, or it was not given to Bob", e)
+	}
+	administrator, err := service.DB.Identity(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var given int
+	if err = tx.Tx.QueryRow(ctx, `SELECT count(*) FROM events WHERE kind='PathAttrsChanged' AND actor_id=$1 AND payload->>'path'='/work/reports' AND payload->>'owner_actor_id'=$2`, administrator.Actor, bobID).Scan(&given); err != nil || given != 1 {
+		t.Fatal("the journal does not say the administrator gave the folder to Bob", given, err)
 	}
 	for name, path := range map[string]string{"b.csv": "/archive/b.csv", "c.csv": "/archive/c.csv", "e.csv": "/work/reports/e.csv"} {
 		if e := entry(path); e == nil || e.FileID != fileIDs[name] {
@@ -164,6 +186,6 @@ func TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes(t *testing.T) {
 	if err = tx.Tx.QueryRow(ctx, `SELECT count(*) FROM events WHERE kind IN ('PathMoved','PathRemoved') AND payload::text LIKE '%a-renamed.csv%'`).Scan(&renamedThenRemoved); err != nil || renamedThenRemoved < 2 {
 		t.Fatal("the rename and removal are not both in the event journal", renamedThenRemoved, err)
 	}
-	t.Logf("sandboxed %s, Node %s: made a shared folder, renamed a file, moved two at once keeping their stored files, deleted one file while a non-empty folder was refused by item, deleted that folder with its contents after typing delete, and narrowed a folder's access; %d axe checks",
+	t.Logf("sandboxed %s, Node %s: made a shared folder, renamed a file, moved two at once keeping their stored files, deleted one file while a non-empty folder was refused by item, deleted that folder with its contents after typing delete, narrowed a folder's access, and (as the administrator, after the manager was not offered it) gave that folder to Bob; %d axe checks",
 		observed.Browser, observed.Node, observed.Axe)
 }

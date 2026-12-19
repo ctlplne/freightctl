@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F910",
+  "observed_at": "2026-12-20",
+  "base_candidate": "b0aba24",
+  "qualification_claim": false,
+  "scope": "GOAL §9 human file exchange and the same typed workflow across UI, API and CLI: an administrator gives a file or folder to another account from the browser, as F909 made possible over HTTPS and the CLI.",
+  "first_failures": [
+    "F909's setstat owner_id existed only over HTTPS, the CLI and estate restore; the browser's Files view had no way to give an item to another account and did not read an entry's owner."
+  ],
+  "contract": "The Files view decodes each entry's owner_actor_id. For an account holding admin, one selected file or folder offers Give to account…, which lists the partner's active accounts except the current owner (GET .../accounts), explains what changes, and sends one setstat with owner_id and the revision the list showed (POST .../namespace/commands, one idempotency key per exact command, replayed after a lost answer). Results read 'Now belongs to <account>'; permission_denied and not_found get their own words for giving. Accounts without admin are not offered the control; PostgreSQL refuses the change from them anyway (F909).",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL and custody; Brave 159 with axe-core. No inference.",
+    "browser": "TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes: after the existing steps, the manager (manage_paths, not admin) selecting /work/reports is not offered Give to account…; the administrator, signed in in a second sandboxed context, gives the folder to Bob, the page's own stat read names Bob, a sixth axe audit of the open dialog is clean, and PostgreSQL shows /work/reports owned by Bob with one PathAttrsChanged event by the administrator naming Bob.",
+    "web": "411 web tests, including ownerCommand (file and folder, already the owner, no or malformed choice) and the giving-specific refusal words; typecheck; the rebuilt bundle verifies.",
+    "red": "With the control hidden the walk fails at its owner phase (protected log freightctl-browser-files-3166994171 retained). Restored; the rebuilt bundle verifies.",
+    "log": {
+      "sha256": "4a95575a94944cc181adaebe8e111391555d4b59c64bb82e3236861fa6336ab3",
+      "bytes": 1111
+    }
+  },
+  "limits": "The account list shows the first 100 active accounts with no search; accounts are named by label. No bulk give-away for several items; SFTP SETSTAT still cannot change owners."
+}
