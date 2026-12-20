@@ -441,16 +441,27 @@ export class Api {
       ...(signal ? { signal } : {}),
     }, (v) => asPublicRegistrationForm(v, f.form));
   }
-  async submitGuestRegistration(f: RegistrationFragment, key: string, input: RegistrationInput): Promise<RegistrationClaim> {
+  async submitGuestRegistration(f: RegistrationFragment, key: string, input: RegistrationInput, bits = 16): Promise<RegistrationClaim> {
     if (!/^[A-Za-z0-9._:-]{1,128}$/.test(key) || !validRegistrationInput(input)) throw new ApiError("invalid_registration", 400);
     // The proof of work binds this exact request; a retry with the same key
     // and contents in the same window sends the same proof.
-    const proof = await signupProof(f.form, key, input);
-    return this.request(`/v1/shared/${f.tenant}/${f.partner}/registration-forms/${f.form}/requests`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ secret: f.secret, key, name: input.name, email: input.email, organization: input.organization, message: input.message, ...proof }),
-    }, (v) => asRegistrationClaim(v, f.form));
+    const send = async (difficulty: number) => {
+      const proof = await signupProof(f.form, key, input, Date.now(), difficulty);
+      return this.request(`/v1/shared/${f.tenant}/${f.partner}/registration-forms/${f.form}/requests`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ secret: f.secret, key, name: input.name, email: input.email, organization: input.organization, message: input.message, ...proof }),
+      }, (v) => asRegistrationClaim(v, f.form));
+    };
+    try {
+      return await send(bits);
+    } catch (e) {
+      // The form asks for more work now (it is busy): read its current
+      // difficulty and solve once more. A second refusal is shown.
+      if (!(e instanceof ApiError) || e.code !== "registration_proof_too_weak") throw e;
+      const current = await this.viewGuestRegistration(f);
+      return send(Math.max(current.proof_bits, bits + 1));
+    }
   }
   async guestRegistrationStatus(f: RequestFragment, signal?: AbortSignal): Promise<RegistrationStatus> {
     return this.request(`/v1/shared/${f.tenant}/${f.partner}/registration-requests/${f.request}/status`, {

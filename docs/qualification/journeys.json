@@ -192,7 +192,8 @@
         "docs/qualification/evidence/F795-guest-sign-up.json",
         "docs/qualification/evidence/F816-signup-proof.json",
         "docs/qualification/evidence/F825-attention-digests.json",
-        "docs/qualification/evidence/F838-digest-sections.json"
+        "docs/qualification/evidence/F838-digest-sections.json",
+        "docs/qualification/evidence/F957-rising-signup-proof.json"
       ],
       "failures": [],
       "limits": [
@@ -213,7 +214,8 @@
         "F036 adds administrator-set independent exact-file dispatch approval across every current outbound SFTP intent path: direct CLI, ordinary workflow, onboarding test and production. Release/configuration approval remains cumulative. Actor-private redacted metadata disclosure grants no original file/delivery access. Reviewer credential rotation can obtain new explicit consent for the same untouched immutable intent; policy changes never silently rebind queued work or retry receipts. Shared worker/SQL guards enforce live authority before attempts and during effects. Actual uncertain publication with withdrawn consent reconciles read-only under the original expired lease without another attempt/fence/write; business acceptance stays unknown. Nine new real PostgreSQL/race cases pass within 63 focused workflow tests, plus 53 frontend contracts. 456 native steps in 242.06s on 343 unchanged inputs retain 1217 verified operation outputs, 14 unique browser reports and 49 selected WCAG states. Main schema 28 has 53 forced-RLS tables with counts/authority/existing grants preserved and no policy implicitly enabled. Full journeys, general workflow-step policy/delegation/environment promotion, independent humans/adoption and production/platform breadth remain open; scanner/models off and F026 full replay owner-deferred.",
         "F795: people outside the company ask for a guest account through a sign-up form and the inviter approves (claim plus passcode collects the credential) or declines, through HTTPS, CLI and the browser. Owed: email notice of new requests, an Attention item, anti-automation beyond the link secret and caps, native Linux/Windows browser runs.",
         "F796, F816 and F825 settle three of F795's owed items: waiting sign-up requests are an Attention section (guest_registration_requests), each public request carries a 16-bit proof of work bound to the request, and an inviter or manager can have their Attention list mailed as counts only (the request's own words are never mailed). Still owed: a rising difficulty or CAPTCHA under load, mailing the passcode, native Linux/Windows browser runs.",
-        "F838: attention digests may name the sections they mail, for example only sign-up requests waiting for a decision."
+        "F838: attention digests may name the sections they mail, for example only sign-up requests waiting for a decision.",
+        "F957: the sign-up proof of work rises with a form's recent accepted requests (16 to 22 bits), checked when the request is saved; no CAPTCHA; mailing the passcode and native browser runs remain owed."
       ]
     },
     {

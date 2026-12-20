@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "F957",
+  "observed_at": "2026-12-20",
+  "base_candidate": "10aca044",
+  "qualification_claim": false,
+  "scope": "GOAL §9 self-service registration and §11 security (J05, F796/F816/F825's 'Still owed: a rising difficulty or CAPTCHA under load'): the sign-up proof of work stiffens with use.",
+  "first_failures": [
+    "Recorded by F825: public sign-up requests carried a fixed 16-bit proof of work, so a sender with a valid link paid the same small price for every request however hard it flooded the form."
+  ],
+  "contract": "A form asks for 16 leading zero bits plus one each time the requests it accepted in the last ten minutes double past eight (17 at 8, 18 at 16, ...), at most 22 (store.SignupProofBits); only accepted requests count, so the price cannot be raised without doing the work through a valid link. The public view returns proof_bits. The API keeps its one-hash floor check before any database work and passes the proof's actual bits; the store's submit transaction refuses a new request below the form's current difficulty (registration_proof_too_weak, 400) and never refuses a replay of an accepted request for it. The browser solves with the form's proof_bits and, refused as too weak, reads the form again and solves once more by itself.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; stock curl against the real HTTPS API; sandboxed Brave for the sign-up walk. No inference.",
+    "store": "TestGuestRegistrationSignUpApproveRedeemDeclineAndDatabaseRefusals: a quiet form asks 16 bits; after eight accepted requests 17; a 16-bit request is refused, a replay of an accepted one is not, a 17-bit one is taken; SignupProofBits' steps and cap.",
+    "https": "TestGuestRegistrationOverHTTPSWithStockCurl: with stock curl, after eight accepted requests the view says proof_bits 17, a proof of exactly 16 bits answers 400 registration_proof_too_weak, and the same request solved to 17 bits answers 201.",
+    "browser": "Browser unit tests: proof_bits decoded within 16..22; an 18-bit proof meets 18 bits; a too-weak refusal reads the form again and resubmits with 17 bits; the native sign-up walk passes as before.",
+    "regression": "The CLI sign-up test, the guest-registration contract (regenerated) and all refusal-code, API, store, custody and CLI unit tests pass; 421 browser tests pass.",
+    "red": "With the store not enforcing the difficulty, both the HTTPS and store tests fail on the accepted 16-bit request.",
+    "log": {
+      "sha256": "f0b4cc1350da8bf8f9e6fdc53dab3fb87568e451c6ff2b20b4637b50be409a6d",
+      "bytes": 400
+    },
+    "surfaces_log": {
+      "sha256": "38814a91de635198d8a6ad9170c388c1866cf7a1e25025832c2399e848700a9a",
+      "bytes": 1120
+    },
+    "red_log": {
+      "sha256": "bbfc99d5b95e3c68d4cd6ab3639707b49e9b8cbd32b318c2305e5316cd014198",
+      "bytes": 862
+    }
+  },
+  "limits": "No CAPTCHA (a human test needs a third-party service or an accessible design of its own); difficulty is per form, from its accepted requests, not per sender; mailing the passcode and native Linux/Windows browser runs remain owed."
+}

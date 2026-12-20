@@ -4,6 +4,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +56,14 @@ func TestGuestRegistrationSignUpApproveRedeemDeclineAndDatabaseRefusals(t *testi
 		managerID = tx.Actor
 		tx.Tx.Rollback(ctx)
 	}
+	// submitWith sends a request whose proof of work has bits leading zero
+	// bits; submit sends one strong enough for any load.
+	var submitWith func(link *GuestRegistrationFormIssue, key string, in GuestRegistrationInput, bits int) (*GuestRegistrationReceipt, string, error)
 	submit := func(link *GuestRegistrationFormIssue, key string, in GuestRegistrationInput) (*GuestRegistrationReceipt, string, error) {
+		t.Helper()
+		return submitWith(link, key, in, MaxSignupProofBits)
+	}
+	submitWith = func(link *GuestRegistrationFormIssue, key string, in GuestRegistrationInput, bits int) (*GuestRegistrationReceipt, string, error) {
 		t.Helper()
 		digest, ok := secure.ShareSecretDigest(link.Secret)
 		if !ok {
@@ -70,7 +78,7 @@ func TestGuestRegistrationSignUpApproveRedeemDeclineAndDatabaseRefusals(t *testi
 			return nil, "", err
 		}
 		defer tx.Tx.Rollback(ctx)
-		receipt, claim, err := tx.SubmitGuestRegistration(ctx, link.Form.ID, key, in)
+		receipt, claim, err := tx.SubmitGuestRegistration(ctx, link.Form.ID, key, in, bits)
 		if err != nil || receipt.Replayed {
 			return receipt, "", err
 		}
@@ -384,6 +392,44 @@ func TestGuestRegistrationSignUpApproveRedeemDeclineAndDatabaseRefusals(t *testi
 	}
 	if w := attention(inviter); !w.Visible || len(w.Items) != 0 {
 		t.Fatalf("decided or expired requests still wait in attention: %+v", w)
+	}
+
+	// The proof of work stiffens with use: eight requests accepted in ten
+	// minutes raise the form's difficulty from 16 to 17 bits, a new request
+	// with a 16-bit proof is refused, one with 17 is taken, and a replay of
+	// an accepted request is never refused for the price it paid then.
+	busy := GuestRegistrationFormInput{Label: "Busy desk", Root: "/clients/acme", Permissions: []string{"read", "list"}, GuestSeconds: 86400, ExpiresInSeconds: 86400, MaxRequests: 20}
+	busyLink, err := f.db.PublishGuestRegistrationForm(ctx, inviter, "publish-busy", busy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := view(busyLink); err != nil || v.ProofBits != MinSignupProofBits {
+		t.Fatalf("a quiet form's difficulty: %+v %v", v, err)
+	}
+	for i := 0; i < 8; i++ {
+		if _, _, err = submitWith(busyLink, fmt.Sprintf("busy-%d", i), GuestRegistrationInput{Name: fmt.Sprintf("Reader %d", i), Email: "reader@busy.example"}, MinSignupProofBits); err != nil {
+			t.Fatal("a request at the starting difficulty", i, err)
+		}
+	}
+	if v, err := view(busyLink); err != nil || v.ProofBits != MinSignupProofBits+1 {
+		t.Fatalf("the difficulty after eight requests: %+v %v", v, err)
+	}
+	if _, _, err = submitWith(busyLink, "busy-weak", GuestRegistrationInput{Name: "Weak", Email: "weak@busy.example"}, MinSignupProofBits); !errors.Is(err, ErrRegistrationProofWeak) {
+		t.Fatal("a 16-bit proof under load", err)
+	}
+	if replay, _, err := submitWith(busyLink, "busy-0", GuestRegistrationInput{Name: "Reader 0", Email: "reader@busy.example"}, MinSignupProofBits); err != nil || !replay.Replayed {
+		t.Fatal("a replay was refused for its proof", err)
+	}
+	if _, _, err = submitWith(busyLink, "busy-strong", GuestRegistrationInput{Name: "Strong", Email: "strong@busy.example"}, MinSignupProofBits+1); err != nil {
+		t.Fatal("a 17-bit proof under load", err)
+	}
+	for bits, recent := range map[int]int{16: 7, 17: 15, 18: 16, 21: 255, 22: 256} {
+		if got := SignupProofBits(recent); got != bits {
+			t.Errorf("SignupProofBits(%d) = %d, want %d", recent, got, bits)
+		}
+	}
+	if got := SignupProofBits(1 << 30); got != MaxSignupProofBits {
+		t.Errorf("the difficulty is not capped: %d", got)
 	}
 
 	// Closing stops new requests but leaves taken ones decidable.

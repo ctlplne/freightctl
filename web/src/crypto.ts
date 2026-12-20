@@ -127,11 +127,14 @@ function zeroBits(digest: Uint8Array): number {
   }
   return bits;
 }
-export async function signupProof(form: string, key: string, input: { name: string; email: string; organization: string; message: string }, now = Date.now()): Promise<{ proof_window: number; proof_nonce: string }> {
+// bits is how many leading zero bits the form asks for now (its proof_bits:
+// 16, more under load, at most 22); each extra bit doubles the search.
+export async function signupProof(form: string, key: string, input: { name: string; email: string; organization: string; message: string }, now = Date.now(), bits = signupProofBits): Promise<{ proof_window: number; proof_nonce: string }> {
+  if (!Number.isInteger(bits) || bits < signupProofBits || bits > 22) throw new Error("invalid proof difficulty");
   const window = Math.floor(now / 1000 / 600);
   for (let n = 0; ; n++) {
     const nonce = n.toString(36);
-    if (zeroBits(sha256(signupProofMessage([form, String(window), key, input.name, input.email, input.organization, input.message, nonce]))) >= signupProofBits) return { proof_window: window, proof_nonce: nonce };
+    if (zeroBits(sha256(signupProofMessage([form, String(window), key, input.name, input.email, input.organization, input.message, nonce]))) >= bits) return { proof_window: window, proof_nonce: nonce };
     if (n % 4096 === 4095) await new Promise((resolve) => setTimeout(resolve, 0));
   }
 }

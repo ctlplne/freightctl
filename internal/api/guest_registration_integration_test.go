@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -244,6 +245,30 @@ func TestGuestRegistrationOverHTTPSWithStockCurl(t *testing.T) {
 	body, code = post("eve-status.json", "/registration-requests/"+eve.RequestID+"/status", registrationStatusRequest{Claim: eve.Claim})
 	if code != "200" || !strings.Contains(body, `"status":"declined"`) || !strings.Contains(body, `"invitation":null`) {
 		t.Fatalf("declined status answered %s %s", code, body)
+	}
+
+	// The proof of work stiffens with use: after eight accepted requests in
+	// ten minutes the form asks for 17 bits, a proof of exactly 16 is
+	// refused as too weak, and the same request solved to 17 is taken.
+	for i := 0; i < 6; i++ {
+		busy := registrationSubmitRequest{Secret: issue.Secret, Key: fmt.Sprintf("busy-%d", i), Name: fmt.Sprintf("Busy %d", i), Email: "busy@reader.example"}
+		solveSignupProof(time.Now(), issue.Form.ID, &busy)
+		if body, code = post(fmt.Sprintf("busy-%d.json", i), formPath+"/requests", busy); code != "201" {
+			t.Fatalf("busy request %d answered %s %s", i, code, body)
+		}
+	}
+	body, code = post("view-busy.json", formPath+"/view", registrationViewRequest{Secret: issue.Secret})
+	if code != "200" || json.Unmarshal([]byte(body), &public) != nil || public.ProofBits != store.MinSignupProofBits+1 {
+		t.Fatalf("the busy form's view answered %s %s", code, body)
+	}
+	weak := registrationSubmitRequest{Secret: issue.Secret, Key: "busy-weak", Name: "Weak Proof", Email: "weak@reader.example"}
+	solveSignupProofWith(time.Now(), issue.Form.ID, &weak, store.MinSignupProofBits, true)
+	if body, code = post("busy-weak.json", formPath+"/requests", weak); code != "400" || !strings.Contains(body, "registration_proof_too_weak") {
+		t.Fatalf("a 16-bit proof on a busy form answered %s %s", code, body)
+	}
+	solveSignupProofWith(time.Now(), issue.Form.ID, &weak, store.MinSignupProofBits+1, false)
+	if body, code = post("busy-strong.json", formPath+"/requests", weak); code != "201" {
+		t.Fatalf("a 17-bit proof on a busy form answered %s %s", code, body)
 	}
 
 	// A closed form refuses to show itself or take requests.

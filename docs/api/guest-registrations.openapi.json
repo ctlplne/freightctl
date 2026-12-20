@@ -955,6 +955,9 @@
               "null",
               "array"
             ]
+          },
+          "proof_bits": {
+            "type": "integer"
           }
         },
         "required": [
@@ -962,7 +965,8 @@
           "label",
           "permissions",
           "guest_expires_in_seconds",
-          "expires_at"
+          "expires_at",
+          "proof_bits"
         ],
         "type": "object"
       },
@@ -1422,6 +1426,11 @@
       "code": "registration_proof_invalid",
       "status": 400,
       "when": "The sign-up proof is missing, malformed, expired or for another form."
+    },
+    {
+      "code": "registration_proof_too_weak",
+      "status": 400,
+      "when": "The form is busy and asks for more proof bits than this request has; read the form again (proof_bits) and solve the proof once more."
     }
   ]
 }

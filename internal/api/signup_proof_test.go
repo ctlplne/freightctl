@@ -19,6 +19,19 @@ func solveSignupProof(now time.Time, form string, in *registrationSubmitRequest)
 	}
 }
 
+// solveSignupProofWith finds a proof with at least bits leading zero bits,
+// or, when exact, with exactly that many (to send one just too weak).
+func solveSignupProofWith(now time.Time, form string, in *registrationSubmitRequest, bits int, exact bool) {
+	in.ProofWindow = now.Unix() / signupProofWindow
+	for n := 0; ; n++ {
+		in.ProofNonce = strconv.FormatInt(int64(n), 36)
+		got := leadingZeroBits(secure.Digest(signupProofMessage(form, in.ProofWindow, *in)))
+		if got == bits || (!exact && got > bits) {
+			return
+		}
+	}
+}
+
 // The browser's signupProof (web/tests/guest-registration.test.mjs) must
 // hash exactly these bytes.
 func TestSignupProofBindsTheFormWindowKeyAndContents(t *testing.T) {

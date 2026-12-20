@@ -147,7 +147,7 @@ func TestGuestRegistrationCLIPublishesApprovesDeclinesAndKeepsSecretsOffStdout(t
 			t.Fatal(err)
 		}
 		defer tx.Tx.Rollback(ctx)
-		receipt, claim, err := tx.SubmitGuestRegistration(ctx, link.Form.ID, key, store.GuestRegistrationInput{Name: name, Email: email})
+		receipt, claim, err := tx.SubmitGuestRegistration(ctx, link.Form.ID, key, store.GuestRegistrationInput{Name: name, Email: email}, store.MaxSignupProofBits)
 		if err != nil {
 			t.Fatal(err)
 		}

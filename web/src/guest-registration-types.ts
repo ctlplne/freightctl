@@ -85,6 +85,9 @@ export interface PublicRegistrationForm {
   permissions: GuestPermission[];
   guest_expires_in_seconds: number;
   expires_at: string;
+  // The proof of work's leading zero bits the form asks for now: 16, more
+  // under load, at most 22 (internal/store SignupProofBits).
+  proof_bits: number;
 }
 export interface RegistrationInput {
   name: string;
@@ -258,13 +261,14 @@ export function asRegistrationRequestResult(value: unknown, expected: string): {
 }
 
 export function asPublicRegistrationForm(value: unknown, expected: string): PublicRegistrationForm {
-  const o = exact(value, ["id", "label", "permissions", "guest_expires_in_seconds", "expires_at"]);
+  const o = exact(value, ["id", "label", "permissions", "guest_expires_in_seconds", "expires_at", "proof_bits"]);
   const f: PublicRegistrationForm = {
     id: id(o.id),
     label: text(o.label, 128),
     permissions: permissions(o.permissions),
     guest_expires_in_seconds: seconds(o.guest_expires_in_seconds),
     expires_at: when(o.expires_at),
+    proof_bits: count(o.proof_bits, 16, 22),
   };
   if (f.id !== expected) bad();
   return f;

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/store"
 )
 
 // Sign-up proof of work: a public sign-up form can be reached by anyone who
@@ -21,7 +22,7 @@ import (
 // request, and the window keeps it from being prepared long in advance.
 // web/src/crypto.ts signupProof builds the same bytes.
 const (
-	signupProofBits   = 16
+	signupProofBits   = store.MinSignupProofBits
 	signupProofWindow = 600
 )
 
@@ -65,12 +66,24 @@ func leadingZeroBits(hex string) int {
 	return bits
 }
 
-// validSignupProof accepts a proof for the current ten-minute window or one
-// either side of it (a sender's clock may be a little off).
-func validSignupProof(now time.Time, form string, in registrationSubmitRequest) bool {
+// signupProofStrength checks a proof for the current ten-minute window or
+// one either side of it (a sender's clock may be a little off) and returns
+// how many leading zero bits it has, or -1. It costs one hash and no
+// database work: the floor is checked here, and the form's current
+// difficulty, which can be higher under load, when the request is saved.
+func signupProofStrength(now time.Time, form string, in registrationSubmitRequest) int {
 	current := now.Unix() / signupProofWindow
 	if in.ProofWindow < current-1 || in.ProofWindow > current+1 || !proofNonce.MatchString(in.ProofNonce) {
-		return false
+		return -1
 	}
-	return leadingZeroBits(secure.Digest(signupProofMessage(form, in.ProofWindow, in))) >= signupProofBits
+	bits := leadingZeroBits(secure.Digest(signupProofMessage(form, in.ProofWindow, in)))
+	if bits < signupProofBits {
+		return -1
+	}
+	return bits
+}
+
+// validSignupProof accepts a proof that meets the floor.
+func validSignupProof(now time.Time, form string, in registrationSubmitRequest) bool {
+	return signupProofStrength(now, form, in) >= 0
 }

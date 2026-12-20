@@ -106,8 +106,11 @@ test("an approval binds exactly the asked-for guest and its invitation, and show
 });
 
 test("the public shapes reveal only what the person needs and bind the right form and request", () => {
-  const view = { id: formID, label: "Supplier invoice uploads", permissions: ["list", "write"], guest_expires_in_seconds: 3 * 86400, expires_at: "2026-12-25T10:00:00Z" };
+  const view = { id: formID, label: "Supplier invoice uploads", permissions: ["list", "write"], guest_expires_in_seconds: 3 * 86400, expires_at: "2026-12-25T10:00:00Z", proof_bits: 16 };
   assert.equal(asPublicRegistrationForm(view, formID).label, "Supplier invoice uploads");
+  // The difficulty is the server's, bounded to what a browser can solve.
+  assert.equal(asPublicRegistrationForm({ ...view, proof_bits: 19 }, formID).proof_bits, 19);
+  for (const bits of [15, 23, 16.5, "16"]) assert.throws(() => asPublicRegistrationForm({ ...view, proof_bits: bits }, formID), /invalid_server_response/);
   assert.throws(() => asPublicRegistrationForm({ ...view, namespace_root: "/suppliers/inbound" }, formID), /invalid_server_response/);
   assert.throws(() => asPublicRegistrationForm(view, id(99)), /invalid_server_response/);
   const receipt = { request_id: requestID, form_id: formID, created_at: "2026-12-18T10:05:00Z", expires_at: "2026-12-25T10:05:00Z", replayed: false, claim };
@@ -184,7 +187,7 @@ test("the browser checks details the way the server does before sending", async 
   assert.equal(calls[2].options.body, JSON.stringify({ invitation_expires_in_seconds: 86400 }));
   await assert.rejects(api.approveGuestRegistration(requestID, 1, 60), /invalid_registration/);
   const visitor = client((path) => {
-    if (path.endsWith("/view")) return { id: formID, label: "Supplier invoice uploads", permissions: ["list", "write"], guest_expires_in_seconds: 3 * 86400, expires_at: "2026-12-25T10:00:00Z" };
+    if (path.endsWith("/view")) return { id: formID, label: "Supplier invoice uploads", permissions: ["list", "write"], guest_expires_in_seconds: 3 * 86400, expires_at: "2026-12-25T10:00:00Z", proof_bits: 16 };
     if (path.endsWith("/requests")) return { request_id: requestID, form_id: formID, created_at: "2026-12-18T10:05:00Z", expires_at: "2026-12-25T10:05:00Z", replayed: false, claim };
     if (path.endsWith("/status")) return { request_id: requestID, state: "pending", status: "pending", created_at: "2026-12-18T10:05:00Z", expires_at: "2026-12-25T10:05:00Z", invitation: null };
     throw new Error(path);
@@ -218,4 +221,38 @@ test("the sign-up proof hashes exactly the server's bytes and meets its difficul
   assert.match(proof.proof_nonce, /^[0-9a-z]{1,32}$/);
   const digest = createHash("sha256").update(c.signupProofMessage([form, String(proof.proof_window), "dana-1", input.name, input.email, input.organization, input.message, proof.proof_nonce])).digest();
   assert.ok(digest[0] === 0 && digest[1] === 0, "fewer than 16 leading zero bits");
+  // A busy form asks for more: 18 bits means the third byte starts with
+  // two zero bits too.
+  const harder = await c.signupProof(form, "dana-1", input, now, 18);
+  const hard = createHash("sha256").update(c.signupProofMessage([form, String(harder.proof_window), "dana-1", input.name, input.email, input.organization, input.message, harder.proof_nonce])).digest();
+  assert.ok(hard[0] === 0 && hard[1] === 0 && hard[2] < 0x40, "fewer than 18 leading zero bits");
+  for (const bits of [15, 23, 16.5]) await assert.rejects(c.signupProof(form, "dana-1", input, now, bits), /invalid proof difficulty/);
+});
+
+test("a busy form's refusal reads the form's difficulty again and solves the proof once more", async () => {
+  // Api and ApiError from one bundle, so the refusal is the class Api knows.
+  const together = await build({ stdin: { contents: 'export { Api } from "./src/api.ts"; export { ApiError } from "./src/types.ts";', resolveDir: new URL("..", import.meta.url).pathname, loader: "ts" },
+    bundle: true, write: false, format: "esm", target: "es2022" });
+  const { Api, ApiError } = await import("data:text/javascript;base64," + Buffer.from(together.outputFiles[0].contents).toString("base64"));
+  const api = new Api();
+  const calls = [];
+  let refused = false;
+  api.request = async (path, options, decode) => {
+    calls.push({ path, options });
+    if (path.endsWith("/view")) return decode({ id: formID, label: "Supplier invoice uploads", permissions: ["list", "write"], guest_expires_in_seconds: 3 * 86400, expires_at: "2026-12-25T10:00:00Z", proof_bits: 17 });
+    if (!refused) {
+      refused = true;
+      throw new ApiError("registration_proof_too_weak", 400);
+    }
+    return decode({ request_id: requestID, form_id: formID, created_at: "2026-12-18T10:05:00Z", expires_at: "2026-12-25T10:05:00Z", replayed: false, claim });
+  };
+  const input = { name: "Dana", email: "dana@supplier.example", organization: "", message: "" };
+  const got = await api.submitGuestRegistration({ tenant, partner, form: formID, secret }, "key-busy", input, 16);
+  assert.equal(got.claim, claim);
+  assert.deepEqual(calls.map((c) => c.path.split("/").pop()), ["requests", "view", "requests"]);
+  const second = JSON.parse(calls[2].options.body);
+  const { createHash } = await import("node:crypto");
+  const c = await load("src/crypto.ts");
+  const digest = createHash("sha256").update(c.signupProofMessage([formID, String(second.proof_window), "key-busy", input.name, input.email, input.organization, input.message, second.proof_nonce])).digest();
+  assert.ok(digest[0] === 0 && digest[1] === 0 && digest[2] < 0x80, "the second proof has fewer than 17 leading zero bits");
 });

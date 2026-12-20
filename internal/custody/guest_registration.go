@@ -53,7 +53,7 @@ func (s *Service) PublicGuestRegistrationForm(ctx context.Context, scope store.S
 // SubmitGuestRegistration records one request for access. The claim comes
 // back once in a protected buffer the caller shows to the person and closes;
 // a replay of the same key returns the request without it.
-func (s *Service) SubmitGuestRegistration(ctx context.Context, scope store.Scope, id, key string, in store.GuestRegistrationInput) (*store.GuestRegistrationReceipt, *secure.Secret, error) {
+func (s *Service) SubmitGuestRegistration(ctx context.Context, scope store.Scope, id, key string, in store.GuestRegistrationInput, proofBits int) (*store.GuestRegistrationReceipt, *secure.Secret, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	t, err := s.registrationTransaction(ctx, scope)
@@ -61,7 +61,7 @@ func (s *Service) SubmitGuestRegistration(ctx context.Context, scope store.Scope
 		return nil, nil, err
 	}
 	defer t.Tx.Rollback(ctx)
-	receipt, claim, err := t.SubmitGuestRegistration(ctx, id, key, in)
+	receipt, claim, err := t.SubmitGuestRegistration(ctx, id, key, in, proofBits)
 	if err != nil || receipt.Replayed {
 		return receipt, nil, err
 	}

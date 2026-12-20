@@ -158,7 +158,8 @@ func (s *Server) submitGuestRegistration(w http.ResponseWriter, r *http.Request)
 		failure(w, store.ErrRegistrationInput)
 		return
 	}
-	if !validSignupProof(time.Now(), r.PathValue("form"), in) {
+	strength := signupProofStrength(time.Now(), r.PathValue("form"), in)
+	if strength < 0 {
 		fail(w, 400, "registration_proof_invalid")
 		return
 	}
@@ -168,7 +169,7 @@ func (s *Server) submitGuestRegistration(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	receipt, claim, err := s.Service.SubmitGuestRegistration(r.Context(), scope, r.PathValue("form"), in.Key,
-		store.GuestRegistrationInput{Name: in.Name, Email: in.Email, Organization: in.Organization, Message: in.Message})
+		store.GuestRegistrationInput{Name: in.Name, Email: in.Email, Organization: in.Organization, Message: in.Message}, strength)
 	if err != nil {
 		failure(w, err)
 		return
@@ -218,6 +219,10 @@ func registrationStatus(err error) (int, string, bool) {
 		return 410, "registration_form_unavailable", true
 	case errors.Is(err, store.ErrRegistrationFormLimit):
 		return 429, "registration_form_limit", true
+	case errors.Is(err, store.ErrRegistrationProofWeak):
+		// The form asks for more work under load: read it again (its
+		// proof_bits) and solve the proof once more.
+		return 400, "registration_proof_too_weak", true
 	case errors.Is(err, store.ErrRegistrationNotFound):
 		return 404, "registration_request_not_found", true
 	case errors.Is(err, store.ErrRegistrationDecided):

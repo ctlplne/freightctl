@@ -41,10 +41,14 @@ var (
 	ErrRegistrationFormFull     = errors.New("this guest sign-up form has taken every request it allows")
 	ErrRegistrationUnavailable  = errors.New("this guest sign-up form no longer has its inviter's authority")
 	ErrRegistrationFormLimit    = errors.New("an inviter may have at most 20 open guest sign-up forms")
-	ErrRegistrationNotFound     = errors.New("no guest sign-up request matches")
-	ErrRegistrationDecided      = errors.New("this guest sign-up request was already decided")
-	ErrRegistrationExpired      = errors.New("this guest sign-up request has expired")
-	ErrRegistrationNotInviter   = errors.New("only the inviter whose form received a sign-up request can approve it")
+	// ErrRegistrationProofWeak: the request's proof of work has fewer zero
+	// bits than the form asks for now; read the form again and solve it
+	// with its current proof_bits.
+	ErrRegistrationProofWeak  = errors.New("this sign-up request's proof of work is weaker than the form now asks for")
+	ErrRegistrationNotFound   = errors.New("no guest sign-up request matches")
+	ErrRegistrationDecided    = errors.New("this guest sign-up request was already decided")
+	ErrRegistrationExpired    = errors.New("this guest sign-up request has expired")
+	ErrRegistrationNotInviter = errors.New("only the inviter whose form received a sign-up request can approve it")
 )
 
 const (
@@ -159,6 +163,41 @@ type PublicGuestRegistrationForm struct {
 	Permissions  []string  `json:"permissions"`
 	GuestSeconds int64     `json:"guest_expires_in_seconds"`
 	ExpiresAt    time.Time `json:"expires_at"`
+	// ProofBits is how many leading zero bits a request's proof of work
+	// needs now (SignupProofBits).
+	ProofBits int `json:"proof_bits"`
+}
+
+// Sign-up proof difficulty rises with use, like a turnstile that stiffens
+// as a crowd pushes through. A form asks for MinSignupProofBits, plus one
+// bit each time the requests it accepted in the last ten minutes double
+// past eight, up to MaxSignupProofBits. One more bit doubles the work, so
+// a sender flooding a form pays twice as much for each next batch, while a
+// person asking alone waits only a moment. Only accepted requests count,
+// so nobody can raise the price without doing the work through a valid
+// link.
+const (
+	MinSignupProofBits = 16
+	MaxSignupProofBits = 22
+	signupLoadWindow   = 10 * time.Minute
+)
+
+// SignupProofBits is the difficulty for a form that accepted recent
+// requests in the last ten minutes.
+func SignupProofBits(recent int) int {
+	bits := MinSignupProofBits
+	for n := recent; n >= 8 && bits < MaxSignupProofBits; n /= 2 {
+		bits++
+	}
+	return bits
+}
+
+// signupProofBits reads a form's recent load and returns its difficulty.
+func (t *Transaction) signupProofBits(ctx context.Context, form string) (int, error) {
+	var recent int
+	err := t.Tx.QueryRow(ctx, `SELECT count(*) FROM guest_registration_requests WHERE form_id=$1 AND created_at>clock_timestamp()-$2::bigint*interval '1 second'`,
+		form, int64(signupLoadWindow/time.Second)).Scan(&recent)
+	return SignupProofBits(recent), err
 }
 
 type GuestRegistrationInput struct {
@@ -772,7 +811,11 @@ func (t *Transaction) PublicGuestRegistrationForm(ctx context.Context, id string
 	if err = openRegistrationStatus(f); err != nil {
 		return nil, err
 	}
-	return &PublicGuestRegistrationForm{ID: f.ID, Label: f.Label, Permissions: f.Permissions, GuestSeconds: f.GuestSeconds, ExpiresAt: f.ExpiresAt}, nil
+	bits, err := t.signupProofBits(ctx, f.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &PublicGuestRegistrationForm{ID: f.ID, Label: f.Label, Permissions: f.Permissions, GuestSeconds: f.GuestSeconds, ExpiresAt: f.ExpiresAt, ProofBits: bits}, nil
 }
 
 func registrationRequestHash(form, key string) string {
@@ -784,7 +827,11 @@ func registrationRequestHash(form, key string) string {
 // in a protected buffer the caller must close after showing it. The same key
 // with the same details returns the original request without its claim
 // (which is not stored); with different details it is a conflict.
-func (t *Transaction) SubmitGuestRegistration(ctx context.Context, formID, key string, in GuestRegistrationInput) (*GuestRegistrationReceipt, *secure.Secret, error) {
+// proofBits is how many leading zero bits the request's proof of work has;
+// a new request needs at least the form's current difficulty
+// (SignupProofBits), while a replay of an accepted request is never
+// refused for it.
+func (t *Transaction) SubmitGuestRegistration(ctx context.Context, formID, key string, in GuestRegistrationInput, proofBits int) (*GuestRegistrationReceipt, *secure.Secret, error) {
 	if !ValidBrowserOperationKey(key) || !validRegistrationInput(in) {
 		return nil, nil, ErrRegistrationInput
 	}
@@ -807,6 +854,13 @@ func (t *Transaction) SubmitGuestRegistration(ctx context.Context, formID, key s
 	}
 	if err = openRegistrationStatus(f); err != nil {
 		return nil, nil, err
+	}
+	required, err := t.signupProofBits(ctx, f.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if proofBits < required {
+		return nil, nil, ErrRegistrationProofWeak
 	}
 	now, err := t.DatabaseTime(ctx)
 	if err != nil {

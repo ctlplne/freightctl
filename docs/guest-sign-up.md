@@ -76,6 +76,19 @@ a proof made for one request is useless for any other, so a script pays
 the same cost for every request it sends. A retry of the same request in
 the same window sends the same proof.
 
+**The price rises with use**, like a turnstile that stiffens as a crowd
+pushes through. The form's view tells the browser how many zero bits it
+asks for now (`proof_bits`): 16 while it is quiet, one more each time the
+requests it accepted in the last ten minutes double past eight (17 after
+8, 18 after 16, …), at most 22. Each extra bit doubles the work, so
+someone flooding a form pays twice as much for each next batch, while a
+person asking alone waits about a second. Only accepted requests count,
+so nobody can raise the price for others without doing the work through
+a valid link. When the request is saved, a proof weaker than the form asks
+for at that moment is refused (`registration_proof_too_weak`); the
+browser then reads the form again and solves once more by itself. A
+replay of a request already accepted is never refused for its proof.
+
 ## Approving
 
 The form's inviter approves. In one transaction freightctl:
@@ -165,6 +178,7 @@ such as `curl`.
 | `registration_request_decided` | 409 | it was already approved or declined |
 | `registration_form_closed` | 410 | the form is closed or expired; ask for a new link |
 | `registration_proof_invalid` | 400 | the request's proof of work is missing, stale or was made for other contents; the browser makes a new one when it sends again |
+| `registration_proof_too_weak` | 400 | the form is busy and asks for more proof of work now; read the form again (its `proof_bits`) and solve once more, as the browser does by itself |
 | `registration_form_full` | 410 | the form took every request it allows; ask for a new link |
 | `registration_form_unavailable` | 410 | the inviter's authority or delegation changed; ask for a new link |
 | `registration_request_expired` | 410 | nobody decided within 7 days; ask again |

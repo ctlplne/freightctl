@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F957](docs/qualification/evidence/F957-rising-signup-proof.json)
+raises the sign-up proof of work as a form gets busy.
+
 [F956](docs/qualification/evidence/F956-agent-workflow-rollback.json)
 lets agents propose a workflow rollback over MCP.
 

@@ -31,6 +31,7 @@ export const registrationMessages: Record<string, string> = {
   registration_form_not_found: "This sign-up link does not work. Check that you copied the whole link.",
   registration_form_closed: "This sign-up form is closed or has expired. Ask the person who shared it for a new link.",
   registration_form_full: "This sign-up form has taken all the requests it allows. Ask the person who shared it for a new link.",
+  registration_proof_too_weak: "This form is busy right now and asks your browser for a little more work before it accepts a request. Wait a moment and send it again.",
   registration_form_unavailable: "This sign-up form no longer works because its owner's access changed. Ask the person who shared it for a new link.",
   registration_form_limit: "You have 20 open sign-up forms. Close one you no longer need first.",
   registration_request_not_found: "This request does not exist. Check that you opened the whole request link.",
@@ -268,7 +269,7 @@ export function GuestSignUp({ fragment }: { fragment: RegistrationFragment }) {
     const meaning = JSON.stringify(input);
     if (!intent.current || intent.current.meaning !== meaning) intent.current = { meaning, key: operationKey() };
     try {
-      setClaim(await api.submitGuestRegistration(fragment, intent.current.key, input));
+      setClaim(await api.submitGuestRegistration(fragment, intent.current.key, input, form?.proof_bits ?? 16));
     } catch (e) {
       explain(e);
     } finally {
