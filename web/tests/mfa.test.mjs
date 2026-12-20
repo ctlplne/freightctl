@@ -14,7 +14,8 @@ const tenant = id(1), partner = id(2), me = id(3);
 const rfc6238Seed = "GEZDGNBVGY3TQOJQ".repeat(2);
 const secret = rfc6238Seed;
 const codes = Array.from({ length: 10 }, (_, i) => `AAAA-BBBB-CCCC-DDD${"ABCDEFGHIJ"[i]}`);
-const pending = { account_id: me, state: "pending", revision: 1, enrollment_id: id(7), recovery_codes_remaining: 10, failures: 0, last_operation: "enroll", changed_by: me };
+const keyID = "a".repeat(64);
+const pending = { account_id: me, state: "pending", revision: 1, enrollment_id: id(7), recovery_codes_remaining: 10, failures: 0, last_operation: "enroll", changed_by: me, key_id: keyID };
 const enrollment = (extra = {}) => ({ status: pending, secret, otpauth_uri: `otpauth://totp/freightctl:ops?algorithm=SHA1&digits=6&issuer=freightctl&period=30&secret=${secret}`, recovery_codes: codes, replayed: false, ...extra });
 function client(respond, permissions = ["read"]) {
   const api = new Api();
@@ -33,8 +34,12 @@ function client(respond, permissions = ["read"]) {
 
 test("status decoding refuses inconsistent or foreign MFA state", async () => {
   assert.equal(asMFAStatus({ account_id: me, state: "none", revision: 0, recovery_codes_remaining: 0, failures: 0 }, me).state, "none");
-  const active = { account_id: me, state: "active", revision: 4, enrollment_id: id(7), recovery_codes_remaining: 9, failures: 5, locked_until: "2026-12-03T10:15:00.123456Z", last_operation: "fail", changed_by: me };
+  const active = { account_id: me, state: "active", revision: 4, enrollment_id: id(7), recovery_codes_remaining: 9, failures: 5, locked_until: "2026-12-03T10:15:00.123456Z", last_operation: "fail", changed_by: me, key_id: keyID };
   assert.equal(asMFAStatus(active, me).locked_until, "2026-12-03T10:15:00.123456Z");
+  // A key rotation moves an enrollment to another key, made by an administrator.
+  const rekeyed = asMFAStatus({ ...active, revision: 5, last_operation: "rekey", changed_by: id(5), key_id: "b".repeat(64) }, me);
+  assert.equal(rekeyed.key_id, "b".repeat(64));
+  assert.equal(rekeyed.last_operation, "rekey");
   for (const bad of [
     { ...active, account_id: id(9) },
     { ...active, state: "on" },
@@ -43,6 +48,10 @@ test("status decoding refuses inconsistent or foreign MFA state", async () => {
     { ...active, enrollment_id: undefined },
     { ...active, last_operation: "guess" },
     { ...active, seed: "x" },
+    { ...active, key_id: undefined },
+    { ...active, key_id: "A".repeat(64) },
+    { ...active, key_id: "a".repeat(63) },
+    { account_id: me, state: "disabled", revision: 3, recovery_codes_remaining: 0, failures: 0, last_operation: "reset", changed_by: id(5), key_id: keyID },
     { account_id: me, state: "none", revision: 1, recovery_codes_remaining: 0, failures: 0 },
     { account_id: me, state: "disabled", revision: 3, enrollment_id: id(7), recovery_codes_remaining: 0, failures: 0, last_operation: "reset", changed_by: id(5) },
     { account_id: me, state: "disabled", revision: 3, recovery_codes_remaining: 2, failures: 0, last_operation: "reset", changed_by: id(5) },

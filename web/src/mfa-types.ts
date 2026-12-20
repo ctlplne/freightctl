@@ -5,7 +5,7 @@ import { instant } from "./audit-history-types";
 // shapes, so an inconsistent reply is an error, not something to show.
 export const mfaStates = ["none", "pending", "active", "disabled"] as const;
 export type MFAState = (typeof mfaStates)[number];
-export const mfaOperations = ["enroll", "confirm", "verify", "recover", "fail", "disable", "reset"] as const;
+export const mfaOperations = ["enroll", "confirm", "verify", "recover", "fail", "disable", "reset", "rekey"] as const;
 export interface MFAStatus {
   account_id: string;
   state: MFAState;
@@ -16,6 +16,8 @@ export interface MFAStatus {
   locked_until?: string;
   last_operation?: (typeof mfaOperations)[number];
   changed_by?: string;
+  // The deployment key the seed is sealed with, named by a keyed hash.
+  key_id?: string;
 }
 export interface MFAEnrollment {
   status: MFAStatus;
@@ -59,7 +61,7 @@ function count(value: unknown, minimum: number, maximum: number): number {
 }
 
 export function asMFAStatus(value: unknown, account?: string): MFAStatus {
-  const o = exact(value, ["account_id", "state", "revision", "recovery_codes_remaining", "failures"], ["enrollment_id", "locked_until", "last_operation", "changed_by"]);
+  const o = exact(value, ["account_id", "state", "revision", "recovery_codes_remaining", "failures"], ["enrollment_id", "locked_until", "last_operation", "changed_by", "key_id"]);
   if (typeof o.state !== "string" || !(mfaStates as readonly string[]).includes(o.state)) bad();
   const state = o.state as MFAState;
   const s: MFAStatus = {
@@ -87,6 +89,12 @@ export function asMFAStatus(value: unknown, account?: string): MFAStatus {
     s.changed_by = id(o.changed_by);
   }
   if ((state === "disabled" || state === "none") && (s.recovery_codes_remaining !== 0 || s.failures !== 0)) bad();
+  // Only an enrollment's seed is sealed, so only an enrollment names a key.
+  if ((state === "pending" || state === "active") !== (o.key_id !== undefined)) bad();
+  if (o.key_id !== undefined) {
+    if (typeof o.key_id !== "string" || !/^[0-9a-f]{64}$/.test(o.key_id)) bad();
+    s.key_id = o.key_id;
+  }
   return s;
 }
 export function asMFAEnrollment(value: unknown, account: string): MFAEnrollment {

@@ -347,7 +347,7 @@
     },
     {
       "path": "web/src/mfa-types.ts",
-      "sha256": "9aaf1d737b16483a12d667fdb2197d3f468f20933337ec73a6487287e775e56e"
+      "sha256": "836d7f41034cf26aa2a64878090358114bc60d9ffe402670e3035775b44c8e81"
     },
     {
       "path": "web/src/mfa.tsx",
@@ -646,8 +646,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "fd88051c45417b52066a8c1a2ae72da1885414c4432b2a02556125c9e9f39d79",
-      "size": 1409245
+      "sha256": "f66fbaa795d964fee0987da5596b8aa2b29967d632c29eee172ad66bfbf6fa17",
+      "size": 1409426
     },
     {
       "name": "app.js.LEGAL.txt",

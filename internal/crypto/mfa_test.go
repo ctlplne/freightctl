@@ -131,3 +131,73 @@ func TestMFARecoveryCodesAndProvisioning(t *testing.T) {
 		t.Fatal(uri)
 	}
 }
+
+// A rotation moves a seed to the new key without changing it: the same
+// codes come out, the old key can no longer open the moved seed, the seal
+// stays bound to its enrollment, and a ring opens only the key a seed names.
+func TestMFAKeyRotationResealsTheSameSeed(t *testing.T) {
+	dir := t.TempDir()
+	oldPath, newPath, otherPath := filepath.Join(dir, "old"), filepath.Join(dir, "new"), filepath.Join(dir, "other")
+	for _, p := range []string{oldPath, newPath, otherPath} {
+		if err := WriteToken(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, err := LoadMFAKey(oldPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	ring, err := LoadMFAKeys(newPath, oldPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ring.Close()
+	if ring.PreviousID() != old.ID() || ring.For(old.ID()) == nil || ring.For(ring.ID()) != ring || ring.For(strings.Repeat("0", 64)) != nil || ring.For("") != nil {
+		t.Fatal("the ring does not name its two keys")
+	}
+	if _, err = LoadMFAKeys(oldPath, oldPath); err == nil {
+		t.Fatal("a ring of one key twice")
+	}
+	aad := MFASeedAAD("t", "p", "a", "e1")
+	sealed, err := old.NewMFASeed(aad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := old.OpenMFASeed(sealed, aad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer before.Close()
+	moved, err := old.Reseal(sealed, aad, ring)
+	if err != nil || len(moved) != SealedMFASeedBytes {
+		t.Fatal("reseal", err)
+	}
+	after, err := ring.OpenMFASeed(moved, aad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer after.Close()
+	now := time.Unix(1_700_000_000, 0)
+	if string(before.Bytes) != string(after.Bytes) || string(totp(before.Bytes, now.Unix()/30)) != string(totp(after.Bytes, now.Unix()/30)) {
+		t.Fatal("the moved seed differs")
+	}
+	if _, err = old.OpenMFASeed(moved, aad); err == nil {
+		t.Fatal("the old key opened the moved seed")
+	}
+	if _, err = ring.OpenMFASeed(moved, MFASeedAAD("t", "p", "a", "e2")); err == nil {
+		t.Fatal("the moved seed opened for another enrollment")
+	}
+	if ring.For(old.ID()) == nil {
+		t.Fatal("the ring lost its previous key")
+	}
+	if _, err = ring.For(old.ID()).OpenMFASeed(sealed, aad); err != nil {
+		t.Fatal("the ring cannot open a seed still under the previous key", err)
+	}
+	if _, err = old.Reseal(sealed, aad, old); err == nil {
+		t.Fatal("resealed to the same key")
+	}
+	if _, err = ring.Reseal(sealed, aad, old); err == nil {
+		t.Fatal("resealed a seed the current key never sealed")
+	}
+}

@@ -357,6 +357,9 @@
        },
        "changed_by": {
         "type": "string"
+       },
+       "key_id": {
+        "type": "string"
        }
       },
       "required": [
@@ -431,6 +434,9 @@
        },
        "changed_by": {
         "type": "string"
+       },
+       "key_id": {
+        "type": "string"
        }
       },
       "required": [
@@ -487,6 +493,9 @@
       "type": "string"
      },
      "changed_by": {
+      "type": "string"
+     },
+     "key_id": {
       "type": "string"
      }
     },

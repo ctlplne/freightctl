@@ -49,6 +49,9 @@ type MFAStatus struct {
 	LockedUntil            *time.Time `json:"locked_until,omitempty"`
 	LastOperation          string     `json:"last_operation,omitempty"`
 	ChangedBy              string     `json:"changed_by,omitempty"`
+	// KeyID names the deployment key the seed is sealed with (a keyed hash,
+	// never the key), so a rotation's progress is visible per account.
+	KeyID string `json:"key_id,omitempty"`
 }
 
 // MFAEnrollment is shown once to the person enrolling: the base32 secret (or
@@ -90,6 +93,9 @@ func (r *mfaRow) status(account string) MFAStatus {
 	s := MFAStatus{AccountID: account, State: r.State, Revision: r.Revision, RecoveryCodesRemaining: len(r.Recovery), Failures: r.Failures, LockedUntil: r.LockedUntil, LastOperation: r.Operation, ChangedBy: r.ChangedBy}
 	if r.State != "disabled" {
 		s.EnrollmentID = r.Enrollment
+	}
+	if r.KeyID != nil {
+		s.KeyID = *r.KeyID
 	}
 	return s
 }
@@ -155,9 +161,10 @@ func (t *Transaction) saveMFA(ctx context.Context, account string, old, next *mf
 // counted-failure row and ErrMFAInvalid; the caller records it and commits,
 // so guessing is limited even though the request fails.
 func (t *Transaction) checkMFA(key *secure.MFAKey, account string, r *mfaRow, code string, now time.Time, recovery bool) (*mfaRow, error) {
-	if key == nil || r.KeyID == nil || key.ID() != *r.KeyID {
+	if r.KeyID == nil || key.For(*r.KeyID) == nil {
 		return nil, ErrMFAUnavailable
 	}
+	key = key.For(*r.KeyID)
 	if r.LockedUntil != nil && now.Before(*r.LockedUntil) {
 		return nil, ErrMFALocked
 	}
@@ -319,10 +326,10 @@ func (s *Store) BeginMFAEnrollment(ctx context.Context, scope Scope, key string,
 		label = t.Actor
 	}
 	present := func(r *mfaRow, replay bool) (*MFAEnrollment, error) {
-		if r.KeyID == nil || *r.KeyID != mfa.ID() {
+		if r.KeyID == nil || mfa.For(*r.KeyID) == nil {
 			return nil, ErrMFAUnavailable
 		}
-		seed, err := mfa.OpenMFASeed(r.Sealed, secure.MFASeedAAD(t.Scope.Tenant, t.Scope.Partner, t.Actor, r.Enrollment))
+		seed, err := mfa.For(*r.KeyID).OpenMFASeed(r.Sealed, secure.MFASeedAAD(t.Scope.Tenant, t.Scope.Partner, t.Actor, r.Enrollment))
 		if err != nil {
 			return nil, ErrMFAUnavailable
 		}
@@ -519,6 +526,110 @@ func (s *Store) ResetMFA(ctx context.Context, scope Scope, key, account string) 
 	out.Status = next.status(account)
 	if err = t.mfaReceipt(ctx, key, meaning, account, event, out); err != nil {
 		return nil, err
+	}
+	return out, t.Tx.Commit(ctx)
+}
+
+// MaxMFARekeyBatch bounds one rekey pass, so a rotation of many accounts is
+// a series of short transactions rather than one long one.
+const MaxMFARekeyBatch = 500
+
+// MFARekeyResult reports one rekey pass. Remaining enrollments are still
+// sealed with the previous key (another pass moves them); OtherKeys are
+// sealed with neither key and need an administrator reset; Unopened did not
+// open with the previous key they name and were left unchanged.
+type MFARekeyResult struct {
+	FromKeyID string `json:"from_key_id"`
+	ToKeyID   string `json:"to_key_id"`
+	Rekeyed   int    `json:"rekeyed"`
+	Remaining int    `json:"remaining"`
+	OtherKeys int    `json:"other_keys"`
+	Unopened  int    `json:"unopened"`
+	Replayed  bool   `json:"replayed"`
+}
+
+// RekeyMFA moves this partner's MFA enrollments from the previous
+// deployment key to the current one, like a locksmith re-cutting each lock
+// to the new key while both keys still open it: every seed is opened with
+// the key it names and sealed again with the new key, and nothing else about
+// the enrollment changes, so authenticator apps and recovery codes keep
+// working. keys must carry the previous key (secure.LoadMFAKeys). Only a
+// root admin with accounts_manage may do this, PostgreSQL checks each row's
+// exact rekey event, and an enrollment that a sign-in holds right now is
+// left for the next pass.
+func (s *Store) RekeyMFA(ctx context.Context, scope Scope, key string, keys *secure.MFAKey) (*MFARekeyResult, error) {
+	if keys == nil || keys.PreviousID() == "" {
+		return nil, ErrMFAUnavailable
+	}
+	from := keys.For(keys.PreviousID())
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = t.mfaBegin(ctx, key); err != nil {
+		return nil, err
+	}
+	if err = t.requireRoot("admin", "accounts_manage"); err != nil {
+		return nil, err
+	}
+	meaning := secure.Digest([]byte("mfa-rekey.v1\x00" + from.ID() + "\x00" + keys.ID()))
+	out := &MFARekeyResult{}
+	if _, replayed, err := t.mfaReplay(ctx, key, meaning, out); err != nil || replayed {
+		if err != nil {
+			return nil, err
+		}
+		out.Replayed = true
+		return out, t.Tx.Commit(ctx)
+	}
+	out.FromKeyID, out.ToKeyID = from.ID(), keys.ID()
+	rows, err := t.Tx.Query(ctx, `SELECT actor_id::text FROM account_mfa WHERE key_id=$1 AND state IN ('pending','active') ORDER BY actor_id LIMIT $2 FOR UPDATE SKIP LOCKED`, from.ID(), MaxMFARekeyBatch)
+	if err != nil {
+		return nil, err
+	}
+	accounts, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	var firstAccount, firstEvent string
+	for _, account := range accounts {
+		old, err := t.mfaRow(ctx, account, true)
+		if err != nil {
+			return nil, err
+		}
+		if old == nil || old.KeyID == nil || *old.KeyID != from.ID() {
+			continue
+		}
+		sealed, err := from.Reseal(old.Sealed, secure.MFASeedAAD(t.Scope.Tenant, t.Scope.Partner, account, old.Enrollment), keys)
+		if err != nil {
+			out.Unopened++
+			continue
+		}
+		next := *old
+		next.Recovery = slices.Clone(old.Recovery)
+		id := keys.ID()
+		next.Operation, next.KeyID, next.Sealed = "rekey", &id, sealed
+		event, err := t.saveMFA(ctx, account, old, &next)
+		if err != nil {
+			return nil, err
+		}
+		if firstEvent == "" {
+			firstAccount, firstEvent = account, event
+		}
+		out.Rekeyed++
+	}
+	if err = t.Tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE key_id=$1),count(*) FILTER (WHERE key_id NOT IN ($1,$2)) FROM account_mfa WHERE state IN ('pending','active')`,
+		from.ID(), keys.ID()).Scan(&out.Remaining, &out.OtherKeys); err != nil {
+		return nil, err
+	}
+	// A pass that moved nothing changed nothing, so it has no receipt to
+	// replay; a pass that moved something is answered the same way again.
+	if firstEvent != "" {
+		if err = t.mfaReceipt(ctx, key, meaning, firstAccount, firstEvent, out); err != nil {
+			return nil, err
+		}
 	}
 	return out, t.Tx.Commit(ctx)
 }

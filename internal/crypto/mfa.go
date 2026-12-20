@@ -37,10 +37,35 @@ var errMFAInput = errors.New("invalid multi-factor input")
 
 // MFAKey seals and opens TOTP seeds. Load it from a protected 64-hex-digit
 // reference written by WriteToken (the same format as every other freightctl
-// token file).
+// token file). During a rotation it may also carry the previous key, like a
+// locksmith holding the old and the new key while every lock is changed:
+// new seeds are always sealed with the current key, and a seed still sealed
+// with the previous one can be opened until it is moved (LoadMFAKeys).
 type MFAKey struct {
-	key *Secret
-	id  string
+	key      *Secret
+	id       string
+	previous *MFAKey
+}
+
+// LoadMFAKeys loads the current key and, when previous is not empty, the
+// key it replaces. The two must differ.
+func LoadMFAKeys(current, previous string) (*MFAKey, error) {
+	k, err := LoadMFAKey(current)
+	if err != nil || previous == "" {
+		return k, err
+	}
+	old, err := LoadMFAKey(previous)
+	if err != nil {
+		k.Close()
+		return nil, err
+	}
+	if old.id == k.id {
+		old.Close()
+		k.Close()
+		return nil, errors.New("the previous multi-factor key is the same as the current one")
+	}
+	k.previous = old
+	return k, nil
 }
 
 func LoadMFAKey(path string) (*MFAKey, error) {
@@ -68,9 +93,34 @@ func LoadMFAKey(path string) (*MFAKey, error) {
 // different key fails closed instead of rejecting every code as wrong.
 func (k *MFAKey) ID() string { return k.id }
 
+// PreviousID names the previous key, or is empty outside a rotation.
+func (k *MFAKey) PreviousID() string {
+	if k == nil || k.previous == nil {
+		return ""
+	}
+	return k.previous.id
+}
+
+// For returns the key named id, the current or the previous one, or nil, so
+// a seed is only ever opened with the key it says it was sealed with.
+func (k *MFAKey) For(id string) *MFAKey {
+	switch {
+	case k == nil || id == "":
+		return nil
+	case k.id == id:
+		return k
+	case k.previous != nil && k.previous.id == id:
+		return k.previous
+	}
+	return nil
+}
+
 func (k *MFAKey) Close() {
 	if k != nil && k.key != nil {
 		k.key.Close()
+	}
+	if k != nil && k.previous != nil {
+		k.previous.Close()
 	}
 }
 
@@ -124,6 +174,21 @@ func (k *MFAKey) OpenMFASeed(sealed []byte, aad string) (*Secret, error) {
 		return nil, errors.New("multi-factor seed does not open under this key and enrollment")
 	}
 	return ProtectBytes(seed), nil
+}
+
+// Reseal moves a seed sealed with k for aad to the key to, for the same
+// aad, without the seed leaving this package: it opens, seals again with a
+// fresh nonce, and clears the plaintext.
+func (k *MFAKey) Reseal(sealed []byte, aad string, to *MFAKey) ([]byte, error) {
+	if to == nil || to.id == k.id {
+		return nil, errMFAInput
+	}
+	seed, err := k.OpenMFASeed(sealed, aad)
+	if err != nil {
+		return nil, err
+	}
+	defer seed.Close()
+	return to.seal(seed.Bytes, aad)
 }
 
 // totp computes the RFC 6238 code for one 30-second step.

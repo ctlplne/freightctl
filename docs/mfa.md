@@ -93,6 +93,36 @@ codes. Losing the key turns every enrolled account's sign-in into
 started without the key, or with a different one, fails closed the same way;
 it never falls back to the credential alone.
 
+### Rotate the MFA key
+
+Rotate when the key may have been copied, or on a schedule. It works like a
+locksmith re-cutting each lock while holding both the old and the new key:
+nobody's authenticator app or recovery codes change, because the seed inside
+each seal stays the same and only the key around it changes.
+
+1. Make the new key: `freightctl token -token-file .private/mfa-2.key`.
+2. Restart the server with both keys, the new one current:
+   `freightctl serve ... -mfa-key-file .private/mfa-2.key -mfa-previous-key-file .private/mfa.key`.
+   New enrollments are sealed with the new key; every existing enrollment
+   still opens with the old one, so sign-in keeps working.
+3. For each partner, a root account manager moves the enrollments:
+   `freightctl mfa-rekey -token-file ADMIN -tenant T -partner P -mfa-key-file .private/mfa-2.key -mfa-previous-key-file .private/mfa.key -idempotency-key rotate-2027-01`.
+   It opens each seed with the old key and seals it with the new one, in
+   passes of at most 500 accounts, and prints `rekeyed`, `remaining` (still
+   under the old key), `other_keys` (sealed with neither key; those accounts
+   need `mfa-reset`) and `unopened`. An enrollment that is signing in at that
+   moment is left for the next pass; run the same command again, which
+   replays the passes already done and continues, until `remaining` is 0.
+   `mfa-status -account-id ID` shows each account's `key_id`.
+4. Restart the server with only the new key, then destroy the old key file
+   and any copy of it.
+
+PostgreSQL accepts a move only as the operation `rekey`, made by a root
+account manager with its exact `AccountMFAChanged` event, and only if the
+enrollment, state, step, failure count, lock and recovery codes are exactly
+the same (migration 180); a lock in force stays in force. A server holding
+only the old key after the move fails closed with `mfa_unavailable`.
+
 | Command | What it does |
 | --- | --- |
 | `mfa-status [-account-id ID]` | Your own state, or another account's for a root account manager |
@@ -100,6 +130,10 @@ it never falls back to the credential alone.
 | `mfa-confirm -mfa-key-file K -idempotency-key KEY -mfa-code-file F` | Turns MFA on after a code from the app; closes the account's browser sessions |
 | `mfa-disable -mfa-key-file K -idempotency-key KEY -mfa-code-file F` | Turns it off with a current code or an unused recovery code |
 | `mfa-reset -account-id ID -idempotency-key KEY` | Administrator reset of another account |
+| `mfa-rekey -mfa-key-file NEW -mfa-previous-key-file OLD -idempotency-key KEY` | Root account manager: moves this partner's enrollments from the old key to the new one ([rotate the MFA key](#rotate-the-mfa-key)) |
+
+`mfa-enroll`, `mfa-confirm` and `mfa-disable` also accept
+`-mfa-previous-key-file` during a rotation.
 
 `-mfa-code-file` is a protected file, or `-` for standard input, so codes
 never appear on a command line where other local users could see them.
@@ -126,6 +160,18 @@ agents authenticate with their own credentials.
 `TestAccountMFAEnrollSignInRecoverLockResetAndDatabaseRefusals` (real
 PostgreSQL), `TestMFAOverHTTPSWithAnIndependentAuthenticator` and
 `TestMFACLIEnrollConfirmResetKeepsSecretsOffStdout` exercise every step.
+`TestMFARekeyMovesEnrollmentsToTheNewKeyAndNothingElse` (real PostgreSQL)
+moves an active, a pending and a locked enrollment to a new key; the same
+codes and recovery codes then work with the new key alone, the old key
+fails closed, the lock holds, a replay answers the same, an ordinary
+account cannot rekey, and PostgreSQL refuses rekey rows that spend a
+recovery code, reset failures, move the step, keep the key, change the
+state or enrollment, or lift a lock.
+`TestMFAKeyRotationKeepsSignInWorkingAcrossServerRestarts` runs the
+operator's rotation with the real binary and stock curl: enroll with the
+old key, sign in through a server holding both keys, `mfa-rekey` (a rerun
+replays), then sign in with the new key alone by app code and recovery
+code, while a server holding only the old key answers `mfa_unavailable`.
 `TestMFAOverHTTPSWithAnIndependentAuthenticator` uses CPython's standard
 library as the phone app: it parses the `otpauth://` link and computes the
 codes. The `mfabrowser` build tag runs
@@ -138,5 +184,6 @@ Not yet done:
 - WebAuthn and passkeys;
 - RADIUS, and an MFA step at the identity provider (OIDC/SAML);
 - MFA for SFTP, FTPS and API credentials;
-- rotating the MFA key while keeping enrollments;
+- rotating the MFA key across every partner of a deployment in one command
+  (`mfa-rekey` runs per partner, as a root account manager of each);
 - a side-by-side comparison with a licensed GoAnywhere installation.

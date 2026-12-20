@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "id": "F965",
+  "observed_at": "2026-12-20",
+  "base_candidate": "e5260f7b",
+  "qualification_claim": false,
+  "scope": "GOAL §11 safe rotation of freightctl's own secrets with visible rotation status and overlap windows (docs/mfa.md listed 'rotating the MFA key while keeping enrollments' as not yet done): the deployment MFA key that seals every TOTP seed.",
+  "first_failures": [
+    "Recorded by docs/mfa.md: the MFA key could not be rotated; a new key made every enrolled account fail closed (mfa_unavailable) until an administrator reset each one, and PostgreSQL's MFA guard refused any change of key_id or sealed seed outside enroll, disable and reset.",
+    "While wiring the new key_id status field, the browser's exact decoder (web/src/mfa-types.ts) refused both the new field and the operation 'rekey'; a red check with the old decoder makes the real browser MFA journey fail at enrollment. The decoder now accepts key_id (64 lowercase hex, present exactly for pending and active enrollments) and 'rekey'.",
+    "The runbook test caught that the binary's command list did not name mfa-rekey."
+  ],
+  "contract": "secure.LoadMFAKeys loads the current key and an optional previous one (distinct); seeds are opened only with the key their row names (current or previous) and new seeds are sealed with the current key; MFAKey.Reseal moves a seed between keys inside internal/crypto. Migration 180 adds the operation 'rekey', allowed only for a root account manager with the exact AccountMFAChanged event and only when the enrollment, state, step, failures, lock and recovery digests are unchanged and the key and seal change. store.RekeyMFA moves up to 500 enrollments per pass (rows a sign-in holds are skipped), reports rekeyed, remaining, other_keys and unopened, and replays by idempotency key; freightctl mfa-rekey runs passes KEY.1, KEY.2, ... until none remain. serve and the MFA commands accept -mfa-previous-key-file; MFAStatus shows key_id.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL (dev database migrated to schema 180 with freightctl init); the real binary; stock curl; CPython as the independent authenticator in the HTTPS test; Brave (sandboxed) for the browser journey. No inference.",
+    "unit": "TestMFAKeyRotationResealsTheSameSeed: the resealed seed yields the same codes, the old key cannot open it, the AAD binding holds, a ring names exactly its two keys, a ring of one key twice is refused, and resealing to the same key or from a key that never sealed the seed is refused.",
+    "store": "TestMFARekeyMovesEnrollmentsToTheNewKeyAndNothingElse: active, pending and locked enrollments move (3 rekeyed, 0 remaining); everything but key, revision and last operation is unchanged; replay answers the same; a second pass moves nothing; app and recovery codes work with the new key alone, the old key fails closed, the lock holds, the pending enrollment confirms; an ordinary account and a missing previous key are refused; PostgreSQL refuses rekey rows that spend a recovery code, reset failures, move the step, keep the key, change the state, swap the enrollment or lift a lock (23514), and a rekey by an ordinary account (42501), beside a valid control.",
+    "process": "TestMFAKeyRotationKeepsSignInWorkingAcrossServerRestarts: enroll and confirm with the old key via the CLI; serve refuses a previous key without a current one; serve with both keys signs in by app code over stock curl; mfa-rekey without the previous key and by an ordinary account fail; mfa-rekey moves the enrollment and a rerun replays; serve with the new key alone signs in by app code and by recovery code; serve with only the old key answers 503 mfa_unavailable without spending the recovery code.",
+    "regression": "TestAccountMFAEnrollSignInRecoverLockResetAndDatabaseRefusals, TestMFAOverHTTPSWithAnIndependentAuthenticator, TestMFACLIEnrollConfirmResetKeepsSecretsOffStdout and the mfabrowser journey TestMFANativeBrowserEnrollsSignsInRecoversAndTurnsOff pass; web tests 421/421; contracts 51/51; go vet (with integration tags and for Windows) and the unit suite pass.",
+    "red": "With the ring ignoring its previous key, the store and process tests fail at the overlap sign-in (mfa_unavailable). With the guard's rekey shape check disabled, PostgreSQL accepts a rekey that spends a recovery code and the store test fails. With the old browser decoder, the browser journey fails at enrollment.",
+    "logs": {
+      "store": {
+        "sha256": "b2858daf116470ce996f0355938a6db029cfc92b25d3ae9ce4d84b972ce934aa",
+        "bytes": 350
+      },
+      "process": {
+        "sha256": "853ed8872e643c084fe73855565fd932b3832ca20f6354457087370c874fe08b",
+        "bytes": 334
+      },
+      "regression_api": {
+        "sha256": "f89cfb2e1542ffec7f7dad3aa7e46579d2c82181f511a058cf92df15d0f30e08",
+        "bytes": 182
+      },
+      "browser": {
+        "sha256": "c9a4585f38daae1df50b4a473694f4de1e0c89e4e8d1a6259666084480f79c27",
+        "bytes": 392
+      },
+      "first": [
+        {
+          "sha256": "b64aad24d67250df604f993f0d7621a9a592daf3c68bcd967db0642446d6be3b",
+          "bytes": 198
+        },
+        {
+          "sha256": "74baa59e497590cd88be3cbfa0c8ab21cf196af054f2c986adb36c9f91907e18",
+          "bytes": 206
+        }
+      ],
+      "red": [
+        {
+          "sha256": "f2de54381dce8ca2da462d55d0fd58bb3af404bf598cd9562720aef5653afbd4",
+          "bytes": 688
+        },
+        {
+          "sha256": "bcafa427d3741d6dca6a832f211f25a935c7e8cb6af249d8265b5de31fd62b30",
+          "bytes": 304
+        },
+        {
+          "sha256": "6f83e1acfb4c73d0a092f2711b148e15fa798fca5b25adab25e061dce535a950",
+          "bytes": 353
+        }
+      ]
+    }
+  },
+  "limits": "mfa-rekey runs per partner as a root account manager of each; there is no deployment-wide command. No browser or API view of a rotation beyond each account's key_id. One machine; native Linux and Windows runs owed by CI."
+}
