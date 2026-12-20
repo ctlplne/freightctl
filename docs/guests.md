@@ -183,6 +183,22 @@ request.
   and be revoked.
 - `TestGuestCLIDelegatesInvitesRecoversRevokesAndKeepsSecretsOffStdout`
   runs the manager and inviter CLI.
+- An open session stops like a visitor badge switched off while its holder
+  is still inside: the next door stays shut. Every bounded read (at most
+  256 KiB) and every upload write checks the guest again in PostgreSQL, so
+  a session that is already moving bytes stops within one read.
+  `TestGuestFTPSSessionStopsWhenTheGuestIsSuspendedOrRevoked` (stock curl
+  over FTPS) and `TestGuestSFTPSessionStopsWhenTheGuestIsSuspendedOrRevoked`
+  (stock OpenSSH `sftp`, with an SSH key enrolled for the guest) each start
+  a 24 MiB download at 2 MB/s. When the manager withdraws the delegation
+  part way, the download stops about a megabyte later, short of the end,
+  and a new sign-in is refused. Granting the delegation again lets the same
+  guest back in. Revoking the guest in the middle of a 24 MiB upload ends
+  the upload, nothing is published, and the guest cannot sign in again.
+  The FTPS test needs stock curl built on OpenSSL first on `PATH` (Linux, or
+  Homebrew's on macOS): freightctl requires each FTPS data connection to
+  reuse the control session's TLS 1.3 session, and macOS's own curl does
+  not.
 - The `sharebrowser` build tag runs
   `TestGuestNativeBrowserDelegatesInvitesRedeemsAndRevokes`. A real
   sandboxed Chromium-family browser drives three profiles: the manager
@@ -215,7 +231,5 @@ Not yet done:
 - guest sign-in through an external identity provider (SSO);
 - picking a delegation's folders from a list (the inviter is chosen by
   name, and an invitation's folder is offered from the delegated ones);
-- a test of an SFTP or FTPS session that is already open when its guest
-  is suspended or revoked;
 - runs on native Linux and Windows browsers, owed by CI;
 - a side-by-side comparison with a licensed MOVEit Transfer installation.

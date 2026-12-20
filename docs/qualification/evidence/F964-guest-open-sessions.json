@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "id": "F964",
+  "observed_at": "2026-12-20",
+  "base_candidate": "06f349c7",
+  "qualification_claim": false,
+  "scope": "GOAL §11 'Recheck live authorization before consequential actions and after changes to identity or configuration' for guests: an SFTP or FTPS session that is already moving bytes when its guest is suspended or revoked (listed as not yet done in docs/guests.md).",
+  "first_failures": [
+    "Recorded by docs/guests.md: no test showed an SFTP or FTPS session that was already open when its guest was suspended or revoked.",
+    "First FTPS run with macOS's own curl (SecureTransport/LibreSSL) failed on the first data connection with a TLS 'bad certificate' alert: freightctl requires each FTPS data connection to reuse the control session's TLS 1.3 session and that curl does not. The test now requires stock curl built on OpenSSL first on PATH (Homebrew's on this Mac; Linux in CI), as the AS3 journey already records."
+  ],
+  "contract": "No product change. Every bounded read (at most 256 KiB, RevisionReader.ReadAt) and every upload write (RevisionWriter.WriteAt via Reauthorize) runs the same PostgreSQL authentication that includes freightctl_guest_live, for token (FTPS) and SSH key (SFTP) sessions alike, so an open session stops within one bounded read or write of a suspension or revocation and an interrupted upload is never published.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL and custody; freightctl's FTPS and SFTP servers on loopback; stock curl 8.23.0 on OpenSSL (Homebrew) and stock OpenSSH sftp. No inference.",
+    "ftps": "TestGuestFTPSSessionStopsWhenTheGuestIsSuspendedOrRevoked: a redeemed guest's 24 MiB download at 2 MB/s is suspended (delegation withdrawn) after 1 MiB and stops at about 1.1 MiB with curl exit 56; a new sign-in exits 67; the delegation granted again lets the same guest list; revocation 1.5 s into a 24 MiB upload ends it (curl 55, broken pipe), nothing is published and sign-in exits 67.",
+    "sftp": "TestGuestSFTPSessionStopsWhenTheGuestIsSuspendedOrRevoked: the same walk with stock OpenSSH sftp (-l 16000) and an SSH key enrolled for the guest; the suspended download stops at about 1.5 MiB of 24 MiB, sign-in is refused until the delegation returns, and the revoked upload is not published.",
+    "regression": "TestPlainFTPCompatibilityIsOptInConfinedAndRecorded, TestGuestAccountsOverHTTPSWithStockCurl and TestGuestAccountsInviteRedeemRecoverRevokeAndDatabaseRefusals pass.",
+    "red": "With freightctl_guest_live removed from the token lookup, the suspended guest's FTPS download finishes all 24 MiB; removed from the SSH key lookup, the SFTP download does too. Both tests fail there.",
+    "ftps_log": {
+      "sha256": "7f438c0e6283bf3e19d27939753bb430e123c4659c6d6f7f0bb9d910fadc8cf5",
+      "bytes": 592
+    },
+    "sftp_log": {
+      "sha256": "dc1bfefcf42626ec9bc091170716c202aaf3af25b53aace0d58e0e2858a74ae5",
+      "bytes": 347
+    },
+    "regression_log": {
+      "sha256": "ce8b10dee238c2bebcbde5c08f56a6b33b544856791679dedb82095323e7b15f",
+      "bytes": 57
+    },
+    "first_log": {
+      "sha256": "bad0f50d823fcffbf69055f2d77848fe644754ed712366822655bd65ec0302ee",
+      "bytes": 460
+    },
+    "sftp_first_log": {
+      "sha256": "c79166891a043958738d0beb82711681361606e3152969e4d0a7b320ce326a74",
+      "bytes": 351
+    },
+    "red_logs": [
+      {
+        "sha256": "b61f577b53a2749b5585d4ee0f6b859f34928e9d1e19409d64c02dbb4e616638",
+        "bytes": 347
+      },
+      {
+        "sha256": "aa8223037e1f1803ff892c3c063a40d876d7d6f4449c988e6d3973657139bd4e",
+        "bytes": 349
+      }
+    ]
+  },
+  "limits": "One machine with loopback clients; native Linux and Windows runs owed by CI. Bytes already in socket buffers when the guest stops being live still arrive (about 0.1 to 0.5 MiB here)."
+}
