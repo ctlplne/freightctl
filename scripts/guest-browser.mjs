@@ -102,7 +102,18 @@ try {
   // The inviter is chosen by name from the partner's accounts, not typed.
   await delegate.getByLabel("Choose the inviter").selectOption(config.inviter_id);
   assert.equal(await delegate.getByLabel("Inviter account ID").inputValue(), config.inviter_id);
-  await delegate.getByLabel("Folders, one per line", { exact: false }).fill("/clients/acme");
+  // Folders are picked from Files, one at a time, and join the list once.
+  await delegate.getByRole("button", { name: "Add a folder from Files" }).click();
+  const picker = delegate.getByRole("group", { name: "Choose a folder" });
+  await picker.getByRole("button", { name: "Open clients" }).click();
+  await picker.getByRole("button", { name: "Open acme" }).click();
+  await picker.getByRole("button", { name: "Use /clients/acme" }).click();
+  assert.equal(await delegate.getByLabel("Folders, one per line", { exact: false }).inputValue(), "/clients/acme");
+  await delegate.getByRole("button", { name: "Add a folder from Files" }).click();
+  await delegate.getByRole("group", { name: "Choose a folder" }).getByRole("button", { name: "Open clients" }).click();
+  await delegate.getByRole("group", { name: "Choose a folder" }).getByRole("button", { name: "Open acme" }).click();
+  await delegate.getByRole("group", { name: "Choose a folder" }).getByRole("button", { name: "Use /clients/acme" }).click();
+  assert.equal(await delegate.getByLabel("Folders, one per line", { exact: false }).inputValue(), "/clients/acme", "a folder already listed is not added twice");
   await delegate.getByLabel("Upload files (write)").check();
   await delegate.getByLabel("Longest guest lifetime in days").fill("7");
   await delegate.getByLabel("Most open guests").fill("5");

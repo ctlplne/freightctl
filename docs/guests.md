@@ -105,8 +105,10 @@ invite guests**. There the manager picks the inviter by name from **Choose
 the inviter** (the partner's other active accounts, first 50; the account's
 label with the start of its ID, so two accounts with one label can be told
 apart), which fills **Inviter account ID**; typing an ID still works, and
-the server checks the account either way. The delegations table names each
-inviter too. The invitation link opens a page with no sign-in that asks
+the server checks the account either way. **Add a folder from Files** opens
+the same folder browser as the Files tab and adds the chosen folder to the
+list, once (up to 8); the list can still be edited by hand. The delegations
+table names each inviter too. The invitation link opens a page with no sign-in that asks
 for the passcode and offers **Download credential file**.
 
 **HTTPS API** (see [api.md](api.md) and `docs/api/guests.openapi.json`):
@@ -202,7 +204,8 @@ request.
 - The `sharebrowser` build tag runs
   `TestGuestNativeBrowserDelegatesInvitesRedeemsAndRevokes`. A real
   sandboxed Chromium-family browser drives three profiles: the manager
-  delegates, the inviter invites, and the guest redeems after a wrong
+  delegates (choosing the inviter by name and the folder from Files, where
+  choosing it again does not add it twice), the inviter invites, and the guest redeems after a wrong
   passcode, saves its credential file, signs in, sees only its folder,
   downloads a file natively and loses access when revoked. Six axe checks
   pass, and the database event history must match the screens.
@@ -229,7 +232,5 @@ Not yet done:
 - freightctl sending the invitation link or passcode by email (self-service
   sign-up is in [guest-sign-up.md](guest-sign-up.md));
 - guest sign-in through an external identity provider (SSO);
-- picking a delegation's folders from a list (the inviter is chosen by
-  name, and an invitation's folder is offered from the delegated ones);
 - runs on native Linux and Windows browsers, owed by CI;
 - a side-by-side comparison with a licensed MOVEit Transfer installation.

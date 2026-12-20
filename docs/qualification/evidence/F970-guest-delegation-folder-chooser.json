@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "F970",
+  "observed_at": "2026-12-20",
+  "base_candidate": "cd9a7890",
+  "qualification_claim": false,
+  "scope": "Portal usability for partner onboarding (docs/guests.md listed 'picking a delegation's folders from a list' as not yet done): the account manager chooses delegated folders from Files.",
+  "first_failures": [
+    "Recorded by docs/guests.md: a delegation's folders had to be typed as paths."
+  ],
+  "contract": "The Who may invite guests form gains Add a folder from Files, which opens the shared FolderPicker and appends the chosen folder to the delegation list once, up to 8; the list stays editable and the server checks every folder as before.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; the served UI in sandboxed Brave driven by the guest browser harness. No inference.",
+    "browser": "TestGuestNativeBrowserDelegatesInvitesRedeemsAndRevokes: the manager opens clients, then acme, and uses /clients/acme; choosing it again leaves the list unchanged; the delegation, invitation, redemption, download and revocation journey then passes with its axe checks. TestJ04InvitedGuestUploadsResumesSharesAndIsRevoked passes.",
+    "regression": "Web typecheck and 421 web tests pass; built assets verified.",
+    "red": "With the chooser's pick ignored, the browser journey fails at the manager step.",
+    "log": {
+      "sha256": "8f9932567b20a4a01fd890a1560a62cdee7e90ea4d47b1139204e208c61fe1d2",
+      "bytes": 1025
+    },
+    "first_log": {
+      "sha256": "caf544671abcbd7c0af71ef63aaaafe04ca518495f95225299f49bd58949796d",
+      "bytes": 513
+    },
+    "red_log": {
+      "sha256": "6137ef8f84b17916e9600f50f37e7700c7fde4f8c79ab361f347ffe0ce4eec48",
+      "bytes": 361
+    }
+  },
+  "limits": "Native Linux and Windows browser runs owed by CI."
+}

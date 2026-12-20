@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F970](docs/qualification/evidence/F970-guest-delegation-folder-chooser.json)
+lets an account manager pick guest delegation folders from Files.
+
 [F969](docs/qualification/evidence/F969-oftp2-certificate-reload.json)
 proves the OFTP2 listener takes a new certificate on SIGHUP too.
 

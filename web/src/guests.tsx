@@ -7,6 +7,7 @@ import { operationKey } from "./crypto";
 import { validPasscode } from "./share-types";
 import { shareMessages } from "./shares";
 import { GuestSignUps } from "./guest-registration";
+import { FolderPicker } from "./folder-picker";
 import {
   folderWithin,
   guestPermissions,
@@ -96,6 +97,7 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
     [issued, setIssued] = useState<GuestIssue | null>(null),
     [inviter, setInviter] = useState(""),
     [folders, setFolders] = useState(""),
+    [choosingFolder, setChoosingFolder] = useState(false),
     [delegated, setDelegated] = useState<GuestPermission[]>(["list", "read"]),
     [maxDays, setMaxDays] = useState(7),
     [maxGuests, setMaxGuests] = useState(10),
@@ -269,6 +271,15 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
             </label>
             <label>Inviter account ID<input value={inviter} onChange={(e) => setInviter(e.target.value.trim())} spellCheck={false} autoComplete="off" /></label>
             <label>Folders, one per line (at most {maxGuestFolders})<textarea value={folders} onChange={(e) => setFolders(e.target.value)} rows={3} spellCheck={false} placeholder="/clients/acme" /></label>
+            <button type="button" className="secondary" aria-expanded={choosingFolder} disabled={folderList.length >= maxGuestFolders} onClick={() => setChoosingFolder(!choosingFolder)}>Add a folder from Files</button>
+            {choosingFolder && (
+              <FolderPicker api={api} start="/" exclude={[]} onPick={(path) => {
+                // The picked folder joins the list once; the list stays the
+                // single source the delegation is saved from.
+                if (!folderList.includes(path) && folderList.length < maxGuestFolders) setFolders([...folderList, path].join("\n"));
+                setChoosingFolder(false);
+              }} />
+            )}
             <Permissions legend="Guests may be given" value={delegated} allowed={guestPermissions} onChange={setDelegated} />
             <label>Longest guest lifetime in days<input type="number" min={1} max={maxGuestDays} value={maxDays} onChange={(e) => setMaxDays(Number(e.target.value))} /></label>
             <label>Most open guests<input type="number" min={1} max={maxGuestsPerInviter} value={maxGuests} onChange={(e) => setMaxGuests(Number(e.target.value))} /></label>
