@@ -121,14 +121,14 @@ func TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys(t *t
 		defer l.Close()
 		return l.Addr().String()
 	}
-	linkPort, httpsRoute, sftpRoute := free(), free(), free()
+	linkPort, httpsRoute, sftpRoute, healthAddress := free(), free(), free(), free()
 	writeJSON := func(path string, v any) {
 		b, _ := json.Marshal(v)
 		if err := os.WriteFile(path, b, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	writeJSON(filepath.Join(edgeDir, "gateway.json"), map[string]any{"link_listen": linkPort,
+	writeJSON(filepath.Join(edgeDir, "gateway.json"), map[string]any{"link_listen": linkPort, "health_listen": healthAddress,
 		"identity":          map[string]string{"cert": filepath.Join(edgeDir, "edge.crt"), "key": filepath.Join(edgeDir, "edge.key")},
 		"link_fingerprints": []string{linkPin}, "pair_timeout_seconds": 2,
 		"routes": []map[string]any{{"name": "https", "listen": httpsRoute}, {"name": "sftp", "listen": sftpRoute, "max_sessions": 2}}})
@@ -199,6 +199,20 @@ func TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys(t *t
 	if err != nil || !bytes.Equal(got, payload) {
 		t.Fatal("HTTPS download through the gateway differs", err)
 	}
+	// The edge's own health, read with stock curl on its loopback address:
+	// ready while a link waits, and counting what crossed.
+	health := func(path string) (string, string) {
+		t.Helper()
+		out, err := exec.CommandContext(ctx, "curl", "--silent", "--max-time", "5", "--write-out", "\n%{http_code}", "http://"+healthAddress+path).Output()
+		if err != nil {
+			t.Fatal("curl the edge's health", err)
+		}
+		i := bytes.LastIndexByte(out, '\n')
+		return string(out[:i]), string(out[i+1:])
+	}
+	if body, code := health("/readyz"); code != "200" || !strings.Contains(body, `"ready":true`) {
+		t.Fatalf("edge readiness with a link: %s %s", code, body)
+	}
 	direct := func(path string) []byte {
 		t.Helper()
 		_, raw := exchangeAPIRequest(t, https, "GET", "/v1/tenants/"+scope.Tenant+"/partners/"+scope.Partner+"/namespace/file?path="+path, nil,
@@ -254,6 +268,9 @@ func TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys(t *t
 	if err = put("/while-link-down.dat"); err == nil {
 		t.Fatal("an upload crossed with no link")
 	}
+	if body, code := health("/readyz"); code != "503" || !strings.Contains(body, `"reason":"no_link"`) {
+		t.Fatalf("edge readiness with no link: %s %s", code, body)
+	}
 	exchangeAPIRequest(t, https, "GET", "/v1/tenants/"+scope.Tenant+"/partners/"+scope.Partner+"/namespace/stat?path=/while-link-down.dat", nil,
 		map[string]string{"Authorization": "Bearer " + token}, nil, 404)
 	link = launch(linkDir, "gateway-link", "link.json")
@@ -264,6 +281,19 @@ func TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys(t *t
 		if time.Now().After(deadline) {
 			t.Fatal("no recovery after the link restarted", err)
 		}
+	}
+	if body, code := health("/readyz"); code != "200" {
+		t.Fatalf("edge readiness after the link returned: %s %s", code, body)
+	}
+	metrics, _ := health("/metrics")
+	for _, want := range []string{`freightctl_gateway_sessions_total{route="https",outcome="closed"}`, `freightctl_gateway_sessions_total{route="sftp",outcome="closed"}`,
+		`freightctl_gateway_refusals_total{route="https",reason="no_link"}`, "freightctl_gateway_idle_links "} {
+		if !strings.Contains(metrics, want) {
+			t.Fatalf("edge metrics lack %s: %s", want, metrics)
+		}
+	}
+	if strings.Contains(metrics, apiAddress) || strings.Contains(metrics, "127.0.0.1") {
+		t.Fatal("the edge metrics name an address")
 	}
 
 	// Both identities rotate while a slow download crosses the gateway, each
@@ -276,7 +306,7 @@ func TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys(t *t
 	// refused, and a link still presenting the retired identity is refused.
 	edge2Pin, link2Pin := pin(edgeDir, "edge-2"), pin(linkDir, "link-2")
 	edgeConfig := func(identity string, routes []map[string]any, pins ...string) map[string]any {
-		return map[string]any{"link_listen": linkPort, "link_fingerprints": pins, "pair_timeout_seconds": 2, "routes": routes,
+		return map[string]any{"link_listen": linkPort, "health_listen": healthAddress, "link_fingerprints": pins, "pair_timeout_seconds": 2, "routes": routes,
 			"identity": map[string]string{"cert": filepath.Join(edgeDir, identity+".crt"), "key": filepath.Join(edgeDir, identity+".key")}}
 	}
 	edgeRoutes := []map[string]any{{"name": "https", "listen": httpsRoute}, {"name": "sftp", "listen": sftpRoute, "max_sessions": 2}}

@@ -59,6 +59,10 @@ type EdgeConfig struct {
 	MaxIdleLinks       int         `json:"max_idle_links"`
 	PairTimeoutSeconds int         `json:"pair_timeout_seconds"`
 	IdleTimeoutSeconds int         `json:"idle_timeout_seconds"`
+	// HealthListen, when set, serves /readyz and /metrics for the edge's
+	// own health (docs/gateway.md). It must be a loopback address: the
+	// edge's management view never faces the network it guards.
+	HealthListen string `json:"health_listen,omitempty"`
 }
 
 // LinkRoute maps a route name to the one internal service it may reach.
@@ -156,6 +160,14 @@ func (c *EdgeConfig) validate() error {
 		}
 	}
 	names, listens := map[string]bool{}, map[string]bool{c.LinkListen: fixedPort(c.LinkListen)}
+	if c.HealthListen != "" {
+		host, _, err := net.SplitHostPort(c.HealthListen)
+		ip := net.ParseIP(host)
+		if err != nil || !listenAddress(c.HealthListen) || ip == nil || !ip.IsLoopback() || listens[c.HealthListen] {
+			return ErrConfig
+		}
+		listens[c.HealthListen] = fixedPort(c.HealthListen)
+	}
 	for i := range c.Routes {
 		r := &c.Routes[i]
 		if !routeName.MatchString(r.Name) || !listenAddress(r.Listen) || names[r.Name] || listens[r.Listen] || !bounded(&r.MaxSessions, c.MaxSessions, 1, c.MaxSessions) {
@@ -217,7 +229,7 @@ func seconds(n int) time.Duration { return time.Duration(n) * time.Second }
 // sameEdgeShape reports whether next differs from cfg only in what reloads:
 // the identity and the pinned link fingerprints.
 func sameEdgeShape(cfg, next *EdgeConfig) bool {
-	return cfg.LinkListen == next.LinkListen && slices.Equal(cfg.Routes, next.Routes) && cfg.MaxSessions == next.MaxSessions &&
+	return cfg.LinkListen == next.LinkListen && cfg.HealthListen == next.HealthListen && slices.Equal(cfg.Routes, next.Routes) && cfg.MaxSessions == next.MaxSessions &&
 		cfg.MaxIdleLinks == next.MaxIdleLinks && cfg.PairTimeoutSeconds == next.PairTimeoutSeconds && cfg.IdleTimeoutSeconds == next.IdleTimeoutSeconds
 }
 

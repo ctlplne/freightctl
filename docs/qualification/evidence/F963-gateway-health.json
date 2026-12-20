@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "F963",
+  "observed_at": "2026-12-20",
+  "base_candidate": "d0080cfc",
+  "qualification_claim": false,
+  "scope": "GOAL §7 gateway failure behavior and §18 health and readiness endpoints (the gateway guide's 'there is no browser or API view of gateway health'): the edge reports its own readiness and counts.",
+  "first_failures": [
+    "Recorded by the gateway guide: nothing could ask an edge whether a partner connecting now would be carried; operators had only its logs.",
+    "While building it, the race detector found the metrics handler reading a counter map's field outside the lock while the first count could still create it; both maps are now read and written only under the mutex."
+  ],
+  "contract": "An optional health_listen (loopback addresses only; part of the configuration's shape, so changing it needs a restart) serves GET /readyz (200 ready with idle links and active sessions while at least one link waits, 503 reason no_link while none does) and GET /metrics (Prometheus text: freightctl_gateway_idle_links, active sessions by route, sessions_total by route and outcome, refusals_total by route and reason). Labels are route names and closed words only; no address or payload. Nothing else is served there.",
+  "focused_green": {
+    "environment": "Development Mac; separate edge and link processes on loopback; the real HTTPS API on real PostgreSQL; stock curl. No inference.",
+    "process": "TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys (extended): stock curl reads /readyz 200 while the link waits, 503 no_link after the link is killed, 200 after it returns; /metrics counts the HTTPS and SFTP sessions and the no_link refusal and names no address; the live identity rotation (F961) still passes with health_listen in the configuration.",
+    "unit": "TestGatewayHealthSaysWhetherAPartnerWouldBeCarried (race detector clean): not ready and a refusal counted as no_link before the link; ready and a closed session counted after; only GET /readyz and /metrics answer; non-loopback health addresses (0.0.0.0, a documentation address, a host name) are refused.",
+    "regression": "The gateway package passes under -race; CLI and architecture unit tests, go vet and Windows go vet pass.",
+    "red": "With /readyz always answering 200, both the unit and the process test fail at readiness with no link.",
+    "log": {
+      "sha256": "8162065ab341a3de6874cbfa3fd50432acd89d54d384eff4bcde29fc2db91aa0",
+      "bytes": 232
+    },
+    "unit_log": {
+      "sha256": "6d9d440030855a03aee184061e4897d29319436421489fbc64f009f77b5f5dc6",
+      "bytes": 194
+    },
+    "first_log": {
+      "sha256": "a6f770404d88ce75f4df3b2083b5d5370518c45e012bb585974f41c1ed5fed3e",
+      "bytes": 232
+    },
+    "red_log": {
+      "sha256": "66faf64452a6f23cd2f503a19b36a8f343dd8c12c0bef1609e2b040362523dcb",
+      "bytes": 657
+    }
+  },
+  "limits": "The edge's health is served only on its own loopback address; the internal server's browser and API show no gateway view, and the link has no health address of its own."
+}

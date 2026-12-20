@@ -25,6 +25,7 @@ type Edge struct {
 	ready      chan struct{}
 	mu         sync.Mutex
 	listeners  []net.Listener
+	stats      edgeStats
 }
 
 // NewEdge loads the identity and prepares the bounded pools.
@@ -83,6 +84,9 @@ func (e *Edge) Run(ctx context.Context) error {
 	for _, r := range e.cfg.Routes {
 		addresses = append(addresses, r.Listen)
 	}
+	if e.cfg.HealthListen != "" {
+		addresses = append(addresses, e.cfg.HealthListen)
+	}
 	for _, a := range addresses {
 		l, err := lc.Listen(ctx, "tcp", a)
 		if err != nil {
@@ -101,6 +105,10 @@ func (e *Edge) Run(ctx context.Context) error {
 	go func() { defer wg.Done(); e.acceptLinks(ctx, e.listeners[0]) }()
 	for i, r := range e.cfg.Routes {
 		go func() { defer wg.Done(); e.acceptClients(ctx, r, e.listeners[i+1]) }()
+	}
+	if e.cfg.HealthListen != "" {
+		wg.Add(1)
+		go func() { defer wg.Done(); e.serveHealth(ctx, e.listeners[len(e.listeners)-1]) }()
 	}
 	wg.Wait()
 	e.idle.closeAll()
@@ -183,6 +191,7 @@ func take(s chan struct{}) bool {
 }
 
 func (e *Edge) refuse(c net.Conn, route, reason string) {
+	e.stats.count(true, route, reason)
 	e.log.Warn("gateway session refused", "event", "session_refused", "route", route, "reason", reason, "client", c.RemoteAddr().String())
 	c.Close()
 }
@@ -235,6 +244,7 @@ func (e *Edge) serve(ctx context.Context, route string, client net.Conn) {
 			outcome = "shutdown"
 		}
 	}
+	e.stats.count(false, route, outcome)
 	e.log.Info("gateway session ended", "event", "session_ended", "route", route, "client", client.RemoteAddr().String(),
 		"bytes_from_client", in, "bytes_to_client", out, "duration_ms", time.Since(began).Milliseconds(), "outcome", outcome)
 }

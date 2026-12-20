@@ -93,6 +93,29 @@ Both write JSON log lines to standard error and stop on SIGINT or SIGTERM.
 Unknown configuration fields are refused, so a misplaced `target` in the edge
 file stops startup instead of being ignored.
 
+## The edge's own health
+
+Give the edge a `health_listen` address and it serves its own gauges there,
+like a panel inside the guard hut rather than on the outer wall: the
+address must be loopback (`127.0.0.1:9100`, `[::1]:9100`), so the view never
+faces the network the edge guards, and changing it needs a restart.
+
+- `GET /readyz` answers `200 {"ready":true,"idle_links":N,"active_sessions":M}`
+  while at least one link is waiting, so a partner connecting now would be
+  carried, and `503 {"ready":false,"reason":"no_link",…}` while none is.
+  Point a load balancer's or a supervisor's check at it.
+- `GET /metrics` is Prometheus text: `freightctl_gateway_idle_links`,
+  `freightctl_gateway_active_sessions{route}`,
+  `freightctl_gateway_sessions_total{route,outcome}` (`closed`,
+  `interrupted`, `shutdown`) and `freightctl_gateway_refusals_total{route,reason}`
+  (`no_link`, `capacity_gateway`, `capacity_route`, `link_refused_route`).
+  Route names and these closed words are the only labels: no client
+  address, internal address or payload appears.
+
+Nothing else is served there. The link has no health address of its own;
+its logs say when it cannot reach the edge, and the edge's `no_link`
+readiness says the same from the outside.
+
 ## Rotate identities without a restart
 
 Changing either identity is like changing the locks on the courier's door
@@ -140,6 +163,7 @@ compromised, restart the edge as well to end every session at once.
 | `pair_timeout_seconds` | 5 | 1–30 | How long a client waits for a link connection. |
 | `idle_timeout_seconds` | 300 | 10–3600 | A session with no bytes in either direction closes. |
 | `idle_links` (link) | 4 | 1–64 | Connections the link keeps waiting at the edge. |
+| `health_listen` (edge) | none | a loopback address | Where `/readyz` and `/metrics` answer (see [the edge's own health](#the-edges-own-health)). |
 | `max_sessions` (link) | 256 | 1–4096 | Concurrent internal connections the link opens. |
 
 At most 16 unauthenticated link handshakes run at once, each limited to five
@@ -180,9 +204,17 @@ started with the retired identity is refused.
 and TCP) keeps one echo session open through all four steps, opens a new
 session after each, and checks that the retired link identity can no longer
 join and that route or address changes are refused.
+The process test also reads the edge's `/readyz` and `/metrics` with stock
+curl: ready while the link waits, `503 no_link` once the link is killed,
+ready again after it returns, and metrics counting the HTTPS and SFTP
+sessions and the `no_link` refusal without naming any address.
+`TestGatewayHealthSaysWhetherAPartnerWouldBeCarried` checks the same in
+process, that only the two paths answer, and that a health address that is
+not loopback is refused.
 
 Not yet done: the internal server sees the link's address rather than the
 partner's (no PROXY protocol yet), FTPS data channels (passive ports) are not
-routed, rotation was proven on one machine (not across hosts), there is no browser or API view of
-gateway health, redundant edges and multi-host operation are untested, and
+routed, rotation was proven on one machine (not across hosts), the edge's
+health is served only on its own loopback address (no view in the internal
+server's browser or API), redundant edges and multi-host operation are untested, and
 there is no comparison with a licensed JSCAPE, MOVEit or GoAnywhere gateway.
