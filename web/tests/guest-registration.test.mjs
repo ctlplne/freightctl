@@ -256,3 +256,24 @@ test("a busy form's refusal reads the form's difficulty again and solves the pro
   const digest = createHash("sha256").update(c.signupProofMessage([formID, String(second.proof_window), "key-busy", input.name, input.email, input.organization, input.message, second.proof_nonce])).digest();
   assert.ok(digest[0] === 0 && digest[1] === 0 && digest[2] < 0x80, "the second proof has fewer than 17 leading zero bits");
 });
+
+test("an approval's emailed passcode is part of the request and its key, and goes only to the request's own address", async () => {
+  const email = approvedRequest().email;
+  const sent = { address: email, state: "sent", outcome: "250 accepted" };
+  const answer = (mail) => ({ request: approvedRequest(), guest: guest(), invitation: invitation(mail ? { mail } : {}), passcode: "K7M2Q-9XRTB", replayed: false });
+  const mailed = client(() => answer(sent));
+  const a = await mailed.api.approveGuestRegistration(requestID, 1, 86400, true);
+  assert.equal(a.invitation.mail.address, email);
+  assert.deepEqual(JSON.parse(mailed.calls[0].options.body), { invitation_expires_in_seconds: 86400, mail_passcode: true });
+  const plain = client(() => answer(undefined));
+  await plain.api.approveGuestRegistration(requestID, 1, 86400);
+  assert.deepEqual(JSON.parse(plain.calls[0].options.body), { invitation_expires_in_seconds: 86400 });
+  const key = (c) => new Headers(c.calls[0].options.headers).get("Idempotency-Key");
+  assert.notEqual(key(mailed), key(plain));
+  // The answer must show the email went to the request's own address, or
+  // that none was sent when none was asked for.
+  const elsewhere = client(() => answer({ ...sent, address: "someone@partner.example" }));
+  await assert.rejects(elsewhere.api.approveGuestRegistration(requestID, 1, 86400, true), /invalid_server_response/);
+  await assert.rejects(mailed.api.approveGuestRegistration(requestID, 1, 86400), /invalid_server_response/);
+  await assert.rejects(plain.api.approveGuestRegistration(requestID, 1, 86400, true), /invalid_server_response/);
+});

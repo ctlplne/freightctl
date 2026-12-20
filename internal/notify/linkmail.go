@@ -247,6 +247,40 @@ func (m *LinkMail) FormMessage(to, notification, tenant, partner, secret string,
 	return out.Bytes()
 }
 
+// RegistrationMessage is the email of an approved guest sign-up, to the
+// address the person gave: plain text with the form's name, the passcode and
+// how to use it. Unlike every other link email it carries the passcode and
+// never the link: the person kept the link when they asked, and the passcode
+// does nothing without it. Reaching them at that address is the check.
+func (m *LinkMail) RegistrationMessage(to, notification string, a store.GuestRegistrationApproval, now time.Time) []byte {
+	var body bytes.Buffer
+	qp := quotedprintable.NewWriter(&body)
+	fmt.Fprintf(qp, "Your request for guest access was approved: %s.\r\n\r\n", a.Request.FormLabel)
+	fmt.Fprintf(qp, "Your passcode is: %s\r\n\r\n", a.Passcode)
+	fmt.Fprintf(qp, "Open the request link you kept when you asked (it is not in this email) and enter this passcode to collect your guest credential. ")
+	fmt.Fprintf(qp, "It works until %s UTC, and five wrong tries lock it.\r\n\r\n", a.Invitation.ExpiresAt.UTC().Format("2006-01-02 15:04"))
+	fmt.Fprintf(qp, "If you did not ask for access, ignore this email: without the request link the passcode does nothing.\r\n")
+	qp.Close()
+	var out bytes.Buffer
+	for _, h := range [][2]string{
+		{"From", "<" + m.Relay.From + ">"},
+		{"To", "<" + to + ">"},
+		{"Subject", mime.QEncoding.Encode("utf-8", "Your guest access was approved")},
+		{"Date", now.UTC().Format(time.RFC1123Z)},
+		{"Message-ID", notification},
+		{"Auto-Submitted", "auto-generated"},
+		{"MIME-Version", "1.0"},
+		{"Content-Type", "text/plain; charset=utf-8"},
+		{"Content-Transfer-Encoding", "quoted-printable"},
+		{"Freightctl-Registration-Id", a.Request.ID},
+	} {
+		out.WriteString(h[0] + ": " + h[1] + "\r\n")
+	}
+	out.WriteString("\r\n")
+	out.Write(bytes.ReplaceAll(bytes.ReplaceAll(body.Bytes(), []byte("\r\n"), []byte("\n")), []byte("\n"), []byte("\r\n")))
+	return out.Bytes()
+}
+
 func plural(n int, word string) string {
 	if n == 1 {
 		return "1 " + word

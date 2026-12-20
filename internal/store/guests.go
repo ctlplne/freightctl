@@ -601,9 +601,13 @@ func (t *Transaction) issueInvitation(ctx context.Context, g *Guest, seconds int
 // holds that claim, so only a passcode is made and returned.
 //
 // mailTo, with domain naming the mail system, also records a "sending" email
-// attempt for the new link with its GuestInvitationMailStarted event.
+// attempt with its GuestInvitationMailStarted event: for an ordinary
+// invitation the email carries the new link; for an approved sign-up (with a
+// link digest) the person already holds the link, and the email carries only
+// the passcode. Either way the invitation stays shut until the attempt is
+// sent.
 func (t *Transaction) issueInvitationWith(ctx context.Context, g *Guest, seconds int64, linkDigest, mailTo, domain string) (*GuestIssue, string, error) {
-	if mailTo != "" && (linkDigest != "" || !ValidMailAddress(mailTo) || !ValidMailAddress("links@"+domain)) {
+	if mailTo != "" && (!ValidMailAddress(mailTo) || !ValidMailAddress("links@"+domain)) {
 		return nil, "", ErrGuestInput
 	}
 	var credential string

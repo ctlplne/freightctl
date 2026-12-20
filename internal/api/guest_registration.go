@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -15,6 +16,11 @@ import (
 // is the only authority to see what happened to it. An approved claim then
 // redeems through the ordinary invitation route with the passcode the
 // inviter sent separately.
+var (
+	errRegistrationMailUnavailable = errors.New("this server does not email sign-up passcodes")
+	errRegistrationMailFailed      = errors.New("the approval's email was not sent, so its new guest was closed")
+)
+
 var guestRegistrationRoutes = []string{
 	"GET /v1/tenants/{tenant}/partners/{partner}/guest-registrations",
 	"POST /v1/tenants/{tenant}/partners/{partner}/guest-registration-forms",
@@ -96,7 +102,14 @@ func (s *Server) guestRegistrations(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		var approval *store.GuestRegistrationApproval
-		if approval, err = s.Service.DB.ApproveGuestRegistration(r.Context(), scope, key, r.PathValue("request"), in); err == nil {
+		if !in.MailPasscode {
+			approval, err = s.Service.DB.ApproveGuestRegistration(r.Context(), scope, key, r.PathValue("request"), in)
+		} else if s.linkMail == nil {
+			err = errRegistrationMailUnavailable
+		} else if approval, err = s.Service.DB.ApproveMailedGuestRegistration(r.Context(), scope, key, r.PathValue("request"), in, s.linkMail.Domain(), s.linkMail.Allowed); err == nil && !approval.Replayed {
+			err = s.mailRegistration(r.Context(), scope, approval)
+		}
+		if err == nil {
 			result = approval
 			if !approval.Replayed {
 				status = 201
@@ -204,6 +217,48 @@ func (s *Server) guestRegistrationStatus(w http.ResponseWriter, r *http.Request)
 	respond(w, 200, result)
 }
 
+// mailRegistration emails an approval's passcode to the address the person
+// gave and settles the attempt: sent on 250 (the invitation can then be
+// redeemed with the claim they kept), or recalled on a refusal or no answer,
+// after revoking the new guest so its delegation slot frees; the person asks
+// again, or the inviter invites them directly. The link never goes in the
+// email: the person already holds it.
+func (s *Server) mailRegistration(ctx context.Context, scope store.Scope, a *store.GuestRegistrationApproval) error {
+	inv := a.Invitation
+	to := inv.Mail.Address
+	status, err := s.linkMail.Send(ctx, to, func(now time.Time) []byte {
+		return s.linkMail.RegistrationMessage(to, a.MailNotification(), *a, now)
+	})
+	settle, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	if err == nil && status == 250 {
+		if err = s.Service.DB.SettleGuestInvitationMail(settle, scope, a.Guest.ID, inv.ID, "sent", "250 accepted"); err != nil {
+			s.log.ErrorContext(ctx, "approval mail sent but not settled", "event", "registration_mail_settle_failed", "invitation", inv.ID)
+			return err
+		}
+		a.Invitation.Mail.State, a.Invitation.Mail.Outcome = "sent", "250 accepted"
+		for k := range a.Guest.Invitations {
+			if a.Guest.Invitations[k].ID == inv.ID {
+				a.Guest.Invitations[k].Mail = a.Invitation.Mail
+			}
+		}
+		s.log.InfoContext(ctx, "sign-up passcode mailed", "event", "registration_mail_sent", "request", a.Request.ID)
+		return nil
+	}
+	outcome := "relay_unavailable"
+	if err == nil {
+		outcome = "relay_refused"
+	}
+	if _, rerr := s.Service.DB.RevokeGuest(settle, scope, "registration-mail-revoke:"+a.Guest.ID, a.Guest.ID); rerr != nil {
+		s.log.ErrorContext(ctx, "approval mail failed and the new guest was not revoked", "event", "registration_mail_revoke_failed", "guest", a.Guest.ID)
+	}
+	if serr := s.Service.DB.SettleGuestInvitationMail(settle, scope, a.Guest.ID, inv.ID, "recalled", outcome); serr != nil {
+		s.log.ErrorContext(ctx, "approval mail failed and was not withdrawn", "event", "registration_mail_settle_failed", "invitation", inv.ID)
+	}
+	s.log.WarnContext(ctx, "sign-up passcode not mailed; new guest closed", "event", "registration_mail_failed", "request", a.Request.ID, "outcome", outcome, "status", status)
+	return errRegistrationMailFailed
+}
+
 // registrationStatus names each sign-up refusal.
 func registrationStatus(err error) (int, string, bool) {
 	switch {
@@ -231,6 +286,12 @@ func registrationStatus(err error) (int, string, bool) {
 		return 410, "registration_request_expired", true
 	case errors.Is(err, store.ErrRegistrationNotInviter):
 		return 403, "registration_not_inviter", true
+	case errors.Is(err, store.ErrRegistrationMailRecipient):
+		return 403, "registration_mail_recipient_not_allowed", true
+	case errors.Is(err, errRegistrationMailUnavailable):
+		return 409, "registration_mail_unavailable", true
+	case errors.Is(err, errRegistrationMailFailed):
+		return 502, "registration_mail_failed", true
 	}
 	return 0, "", false
 }

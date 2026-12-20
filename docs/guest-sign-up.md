@@ -107,6 +107,40 @@ enters the passcode and saves their own credential file. Five wrong
 passcodes lock the invitation, as for any guest. From then on they are an
 ordinary guest: [recover, revoke and delegation rules](guests.md) apply.
 
+### freightctl emails the passcode
+
+When `serve` has the same `--link-mail-config` as for
+[emailed share links](shares.md#freightctl-emails-the-link), the inviter can
+have freightctl email the passcode to the address the person gave:
+**Approve and email the passcode**, offered beside **Approve** only for a
+request at one of the allowed domains, or `"mail_passcode": true` over
+HTTPS.
+
+**ELI5:** the person keeps the claim ticket in their own hands. freightctl
+posts the second half, the passcode, to the address they wrote on the
+sheet. Only someone holding both halves gets in, so reaching them at that
+address is the identity check. This email is the one link email that
+carries a passcode, because it never carries a link.
+
+- **Which addresses.** The email goes only to the address in the request,
+  never one the inviter types. If that address is outside the allowed
+  domains, nothing is approved (`403 registration_mail_recipient_not_allowed`).
+  A server without the configuration refuses too
+  (`409 registration_mail_unavailable`).
+- **What the email holds.** It names the form and holds the passcode,
+  when it stops working, and a reminder to open the request link the person
+  kept. It never holds the link or the claim: freightctl stores only the
+  claim's fingerprint and could not send it.
+- **Until the relay answers.** The approval and its "sending" email attempt
+  are written together (`GuestInvitationMailStarted`). Until the relay
+  answers `250`, the invitation cannot be redeemed (`409
+  invitation_not_ready`), and PostgreSQL refuses it too.
+- **If the email fails.** On a refusal or no answer the new guest is
+  revoked and its invitation withdrawn, which frees the delegation's slot.
+  The inviter gets `502 registration_mail_failed`. The person can ask again
+  with the sign-up link, or the inviter can invite them directly.
+- **The inviter still sees the passcode once.** A replay emails nothing.
+
 As with any [guest invitation](guests.md), the passcode works only while the
 inviter's credential is unchanged. If it is replaced first (for people who
 sign in through a provider, at their next sign-in), the person sees that the
@@ -173,9 +207,11 @@ such as `curl`.
 | `invalid_registration` | 400 | fix the form's or the request's fields |
 | `guest_not_delegated` | 403 | stay inside your delegation, or ask an account manager to change it |
 | `registration_not_inviter` | 403 | only the form's inviter approves; you may decline |
+| `registration_mail_recipient_not_allowed` | 403 | the request's address is outside the domains this server may email; approve without email and pass the passcode on yourself (nothing was approved) |
 | `registration_form_not_found` | 404 | check the whole link was copied |
 | `registration_request_not_found` | 404 | check the whole request link was copied |
 | `registration_request_decided` | 409 | it was already approved or declined |
+| `registration_mail_unavailable` | 409 | this server does not email passcodes; approve without email (nothing was approved) |
 | `registration_form_closed` | 410 | the form is closed or expired; ask for a new link |
 | `registration_proof_invalid` | 400 | the request's proof of work is missing, stale or was made for other contents; the browser makes a new one when it sends again |
 | `registration_proof_too_weak` | 400 | the form is busy and asks for more proof of work now; read the form again (its `proof_bits`) and solve once more, as the browser does by itself |
@@ -184,6 +220,7 @@ such as `curl`.
 | `registration_request_expired` | 410 | nobody decided within 7 days; ask again |
 | `guest_limit` | 429 | the delegation's open-guest limit, at approval |
 | `registration_form_limit` | 429 | close a form first; at most 20 are open |
+| `registration_mail_failed` | 502 | the relay refused the email or did not answer: the new guest was revoked; the person asks again, or invite them directly |
 
 ## How the database enforces it
 
@@ -206,6 +243,29 @@ be deleted.
 
 ## Evidence and limits
 
+- Emailed passcodes. `TestMailedSignUpApprovalsStayShutUntilTheRelayTakesTheEmail`
+  runs on real PostgreSQL:
+  - An ordinary approval cannot carry the request to email.
+  - An outside address approves nothing.
+  - The approval and its attempt commit together, and a replay mails
+    nothing new.
+  - The person's own claim cannot redeem the invitation until the attempt
+    is sent.
+
+  `TestGuestSignUpApprovalsMailedThroughAStockRelay`
+  (`integration securemailpeer`) mails through stock nginx and a Python
+  standard-library SMTP server:
+  - The email holds the passcode, never the claim or a link.
+  - The person redeems with the kept claim and the emailed passcode.
+  - A server without link mail, or an outside address, approves nothing.
+  - A `550` revokes the new guest and withdraws its invitation.
+
+  `TestSignUpMailNativeBrowser` (`sharebrowser securemailpeer`) runs in
+  real browsers:
+  - The inviter is offered **Approve and email the passcode** only for an
+    allowed domain, and uses it.
+  - Dana opens the request link she kept, types the passcode from the
+    email, and signs in.
 - `TestGuestRegistrationSignUpApproveRedeemDeclineAndDatabaseRefusals` runs
   on real PostgreSQL. It covers invalid forms and requests, replay and
   conflict, a full form, approval by the inviter only, redemption with claim
@@ -234,8 +294,8 @@ be deleted.
 
 Not yet done:
 
-- freightctl sending the passcode by email. The inviter learns about new
-  requests from the Guests tab, Attention, or an
+- telling the inviter about a new request by email in words: the inviter
+  learns about new requests from the Guests tab, Attention, or an
   [attention digest](attention-digests.md) mailed as counts only; the
   request's own words are never mailed;
 - anti-automation beyond the link secret, the request cap, the shared

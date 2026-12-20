@@ -5,6 +5,7 @@ import { ApiError, type Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
 import { operationKey } from "./crypto";
 import { folderWithin, validFolder, type GuestDelegation, type GuestPermission } from "./guest-types";
+import { mailDomain, validMailAddress } from "./share-types";
 import { InvitationRedeem } from "./guests";
 import {
   maxRegistrationRequests,
@@ -38,6 +39,9 @@ export const registrationMessages: Record<string, string> = {
   registration_request_decided: "This request was already approved or declined.",
   registration_request_expired: "Nobody decided this request within seven days, so it expired. The person can ask again with the sign-up link.",
   registration_not_inviter: "Only the person whose sign-up form received this request can approve it. You can decline it.",
+  registration_mail_unavailable: "This server does not email passcodes. Approve without email and pass the passcode on yourself.",
+  registration_mail_recipient_not_allowed: "This server may email only the listed domains, and this request's address is not in them. Approve without email and pass the passcode on yourself. Nothing was approved.",
+  registration_mail_failed: "The email could not be sent (the mail server refused it or did not answer), so the new guest was closed. The person can ask again with the sign-up link, or you can invite them directly.",
 };
 
 const permissionWords: Record<GuestPermission, string> = { list: "see the folder's contents", read: "download files", write: "upload files" };
@@ -58,11 +62,14 @@ const may = (p: readonly GuestPermission[]) => p.map((v) => permissionWords[v]).
 // Sign-up forms and requests, inside the Guests tab. An inviter publishes a
 // form for one delegated folder and decides the requests it receives; an
 // account manager sees every form and request and may close or decline.
-export function GuestSignUps({ api, session, delegation, manager, onError, onNotice, onChanged }: {
+export function GuestSignUps({ api, session, delegation, manager, mailDomains = [], onError, onNotice, onChanged }: {
   api: Api;
   session: Session;
   delegation: GuestDelegation | null;
   manager: boolean;
+  // The domains this server may email; a request at one of them can be
+  // approved with its passcode emailed to the address the person gave.
+  mailDomains?: readonly string[];
   onError: (error: unknown) => void;
   onNotice: (message: string) => void;
   onChanged: () => void;
@@ -116,14 +123,18 @@ export function GuestSignUps({ api, session, delegation, manager, onError, onNot
       onNotice(`Closed ${f.label}. It takes no new requests; you can still decide the ones it already took.`);
     });
   }
-  function approve(r: RegistrationRequest) {
-    void run(() => api.approveGuestRegistration(r.id, r.revision, invitationLifetime), (a) => {
+  function approve(r: RegistrationRequest, mail = false) {
+    void run(() => api.approveGuestRegistration(r.id, r.revision, invitationLifetime, mail), (a) => {
       setApproved(a.passcode ? a : null);
       setReload((v) => v + 1);
       onChanged();
-      onNotice(a.replayed ? `${r.name} was already approved. The passcode was shown once; use Recover on their guest row to send a new invitation.` : `Approved ${r.name}. Send them the passcode now, by a different route than the sign-up link.`);
+      onNotice(a.replayed ? `${r.name} was already approved. The passcode was shown once; use Recover on their guest row to send a new invitation.`
+        : a.invitation.mail?.state === "sent" ? `Approved ${r.name} and emailed the passcode to ${a.invitation.mail.address}. They open the request link they kept and enter it.`
+        : `Approved ${r.name}. Send them the passcode now, by a different route than the sign-up link.`);
     });
   }
+  // A request's address can be emailed when this server mails its domain.
+  const mailable = (r: RegistrationRequest) => validMailAddress(r.email) && mailDomains.includes(mailDomain(r.email));
   function decline(r: RegistrationRequest) {
     void run(() => api.declineGuestRegistration(r.id, r.revision), () => {
       setReload((v) => v + 1);
@@ -222,6 +233,7 @@ export function GuestSignUps({ api, session, delegation, manager, onError, onNot
               <td><span>{requestStatusWords[r.status]}</span>{r.decided_at && <><br /><span className="help">{r.decided_at}</span></>}</td>
               <td>
                 {r.status === "pending" && mine(r.inviter_id) && <button type="button" disabled={busy} onClick={() => approve(r)} aria-label={`Approve ${r.name}`}>Approve</button>}
+                {r.status === "pending" && mine(r.inviter_id) && mailable(r) && <button type="button" className="secondary" disabled={busy} onClick={() => approve(r, true)} aria-label={`Approve and email the passcode to ${r.email}`}>Approve and email the passcode</button>}
                 {r.state === "pending" && (mine(r.inviter_id) || manager) && <button type="button" className="secondary" disabled={busy} onClick={() => decline(r)} aria-label={`Decline ${r.name}`}>Decline</button>}
               </td>
             </tr>

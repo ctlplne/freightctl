@@ -176,3 +176,22 @@ func TestFormMessageCarriesTheLinkButNeverThePasscode(t *testing.T) {
 		t.Fatalf("passcode form:\n%s", text)
 	}
 }
+
+func TestRegistrationMessageCarriesThePasscodeButNeverTheLink(t *testing.T) {
+	m := linkMailFixture()
+	a := store.GuestRegistrationApproval{Request: store.GuestRegistrationRequest{ID: "77777777-1111-4111-8111-111111111111", FormLabel: "Acme supplier access", Name: "Dana", Email: "dana@partner.example"},
+		Invitation: store.GuestInvitation{ID: "66666666-1111-4111-8111-111111111111", ExpiresAt: time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)}, Passcode: "K7M2Q-9XRTB"}
+	raw := m.RegistrationMessage("dana@partner.example", "<11111111-2222-4333-8444-555555555555@corp.example>", a, time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC))
+	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	subject, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
+	body, _ := io.ReadAll(quotedprintable.NewReader(msg.Body))
+	text := string(body)
+	if subject != "Your guest access was approved" || msg.Header.Get("Freightctl-Registration-Id") != a.Request.ID || msg.Header.Get("To") != "<dana@partner.example>" ||
+		!strings.Contains(text, "approved: Acme supplier access") || !strings.Contains(text, "Your passcode is: K7M2Q-9XRTB") ||
+		!strings.Contains(text, "until 2026-12-21 09:00 UTC") || strings.Contains(text, "#invite=") || strings.Contains(text, "#request=") || strings.Contains(text, "https://") {
+		t.Fatalf("%q\n%s", subject, text)
+	}
+}

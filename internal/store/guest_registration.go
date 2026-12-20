@@ -49,6 +49,9 @@ var (
 	ErrRegistrationDecided    = errors.New("this guest sign-up request was already decided")
 	ErrRegistrationExpired    = errors.New("this guest sign-up request has expired")
 	ErrRegistrationNotInviter = errors.New("only the inviter whose form received a sign-up request can approve it")
+	// ErrRegistrationMailRecipient: the request's address is not one this
+	// server may email; nothing was approved.
+	ErrRegistrationMailRecipient = errors.New("this server may not email that sign-up request's address")
 )
 
 const (
@@ -137,6 +140,10 @@ type GuestRegistrationOverview struct {
 
 type GuestRegistrationApproveInput struct {
 	InvitationSeconds int64 `json:"invitation_expires_in_seconds"`
+	// MailPasscode has freightctl email the passcode, and only the passcode,
+	// to the address the person gave (ApproveMailedGuestRegistration). They
+	// already hold the link: reaching them at that address is the check.
+	MailPasscode bool `json:"mail_passcode,omitempty"`
 }
 
 // GuestRegistrationApproval is shown once to the approving inviter. The
@@ -148,7 +155,13 @@ type GuestRegistrationApproval struct {
 	Invitation GuestInvitation          `json:"invitation"`
 	Passcode   string                   `json:"passcode,omitempty"`
 	Replayed   bool                     `json:"replayed"`
+	// notification is the Message-ID a mailed approval's email carries.
+	notification string
 }
+
+// MailNotification is the Message-ID recorded for a freshly mailed approval,
+// empty when the inviter passes the passcode on themselves.
+func (a *GuestRegistrationApproval) MailNotification() string { return a.notification }
 
 type GuestRegistrationRequestResult struct {
 	Request  GuestRegistrationRequest `json:"request"`
@@ -583,6 +596,26 @@ func (s *Store) GuestRegistrations(ctx context.Context, scope Scope) (*GuestRegi
 // invitation's link secret is the request's claim, which the person already
 // holds; the passcode is returned once for the caller to send another way.
 func (s *Store) ApproveGuestRegistration(ctx context.Context, scope Scope, key, id string, in GuestRegistrationApproveInput) (*GuestRegistrationApproval, error) {
+	if in.MailPasscode {
+		return nil, ErrRegistrationInput
+	}
+	return s.approveGuestRegistration(ctx, scope, key, id, in, "", nil)
+}
+
+// ApproveMailedGuestRegistration approves a request and records a "sending"
+// email of its passcode to the address the person gave, in the same
+// transaction. allowed decides whether this server may email that address
+// (ErrRegistrationMailRecipient, approving nothing, if not). The invitation
+// cannot be redeemed until SettleGuestInvitationMail records the relay's
+// acceptance. domain names the mail system in the Message-ID.
+func (s *Store) ApproveMailedGuestRegistration(ctx context.Context, scope Scope, key, id string, in GuestRegistrationApproveInput, domain string, allowed func(string) bool) (*GuestRegistrationApproval, error) {
+	if !in.MailPasscode || allowed == nil || !ValidMailAddress("links@"+domain) {
+		return nil, ErrRegistrationInput
+	}
+	return s.approveGuestRegistration(ctx, scope, key, id, in, domain, allowed)
+}
+
+func (s *Store) approveGuestRegistration(ctx context.Context, scope Scope, key, id string, in GuestRegistrationApproveInput, domain string, allowed func(string) bool) (*GuestRegistrationApproval, error) {
 	if !ValidID(id) || !validInvitationSeconds(in.InvitationSeconds) {
 		return nil, ErrRegistrationInput
 	}
@@ -612,6 +645,9 @@ func (s *Store) ApproveGuestRegistration(ctx context.Context, scope Scope, key, 
 		if err != nil {
 			return nil, err
 		}
+		if prior.Invitation.Mail, err = t.invitationMail(ctx, prior.Invitation.ID); err != nil {
+			return nil, err
+		}
 		return &GuestRegistrationApproval{Request: *r, Guest: *g, Invitation: prior.Invitation, Replayed: true}, t.Tx.Commit(ctx)
 	}
 	r, err := t.visibleRegistrationRequest(ctx, id, true)
@@ -626,6 +662,13 @@ func (s *Store) ApproveGuestRegistration(ctx context.Context, scope Scope, key, 
 		return nil, ErrRegistrationExpired
 	case "approved", "declined":
 		return nil, ErrRegistrationDecided
+	}
+	mailTo := ""
+	if in.MailPasscode {
+		if !allowed(r.Email) {
+			return nil, ErrRegistrationMailRecipient
+		}
+		mailTo = r.Email
 	}
 	var f GuestRegistrationForm
 	var claim string
@@ -659,7 +702,7 @@ func (s *Store) ApproveGuestRegistration(ctx context.Context, scope Scope, key, 
 		t.Scope.Tenant, t.Scope.Partner, g.ID, t.Actor, g.Label, g.Root, g.Permissions, g.CreatedAt, g.ExpiresAt, guestEvent); err != nil {
 		return nil, err
 	}
-	issue, _, err := t.issueInvitationWith(ctx, g, in.InvitationSeconds, claim, "", "")
+	issue, _, err := t.issueInvitationWith(ctx, g, in.InvitationSeconds, claim, mailTo, domain)
 	if err != nil {
 		return nil, err
 	}
@@ -684,7 +727,7 @@ func (s *Store) ApproveGuestRegistration(ctx context.Context, scope Scope, key, 
 	if err = t.Tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &GuestRegistrationApproval{Request: *decided, Guest: *g, Invitation: issue.Invitation, Passcode: issue.Passcode}, nil
+	return &GuestRegistrationApproval{Request: *decided, Guest: *g, Invitation: issue.Invitation, Passcode: issue.Passcode, notification: issue.notification}, nil
 }
 
 // DeclineGuestRegistration ends a request without granting anything. The

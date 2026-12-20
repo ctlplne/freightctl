@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F992](docs/qualification/evidence/F992-emailed-sign-up-passcodes.json)
+lets freightctl email an approved sign-up's passcode to the address the person gave.
+
 [F991](docs/qualification/evidence/F991-recover-only-active-guests.json)
 stops offering Recover for guests the server cannot recover.
 

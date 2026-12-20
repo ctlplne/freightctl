@@ -433,14 +433,20 @@ export class Api {
     return this.request(`${this.prefix}/guest-registration-forms/${id}/close`, { method: "POST", headers: { "Idempotency-Key": this.shareKey("guest-registration-close", [id, revision]) } },
       (v) => asRegistrationFormResult(v, id));
   }
-  async approveGuestRegistration(id: string, revision: number, invitationSeconds: number): Promise<RegistrationApproval> {
+  // mailPasscode has freightctl email the passcode to the address the person
+  // gave; the answer must show exactly that email, or none without it.
+  async approveGuestRegistration(id: string, revision: number, invitationSeconds: number, mailPasscode = false): Promise<RegistrationApproval> {
     if (!uuid(id) || !Number.isSafeInteger(invitationSeconds) || invitationSeconds < 300 || invitationSeconds > 7 * 86400) throw new ApiError("invalid_registration", 400);
-    const body = { invitation_expires_in_seconds: invitationSeconds };
+    const body = { invitation_expires_in_seconds: invitationSeconds, ...(mailPasscode ? { mail_passcode: true } : {}) };
     return this.request(`${this.prefix}/guest-registration-requests/${id}/approve`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("guest-registration-approve", [id, revision, body]) },
       body: JSON.stringify(body),
-    }, (v) => asRegistrationApproval(v, id));
+    }, (v) => {
+      const a = asRegistrationApproval(v, id);
+      if (mailPasscode ? a.invitation.mail?.address !== a.request.email : a.invitation.mail !== undefined) throw new ApiError("invalid_server_response", 502);
+      return a;
+    });
   }
   async declineGuestRegistration(id: string, revision: number) {
     if (!uuid(id)) throw new ApiError("invalid_registration", 400);

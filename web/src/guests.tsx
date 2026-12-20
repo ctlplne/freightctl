@@ -299,7 +299,7 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
           <button type="button" className="quiet" onClick={() => setRecovering(null)}>Cancel</button>
         </form>
       )}
-      <GuestSignUps api={api} session={session} delegation={delegation} manager={isManager} onError={onError} onNotice={onNotice} onChanged={() => setReload((v) => v + 1)} />
+      <GuestSignUps api={api} session={session} delegation={delegation} manager={isManager} mailDomains={mailDomains} onError={onError} onNotice={onNotice} onChanged={() => setReload((v) => v + 1)} />
       {isManager && (
         <section aria-label="Guest delegations">
           <h3>Who may invite guests</h3>

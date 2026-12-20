@@ -59,7 +59,7 @@
             }
           }
         },
-        "description": "Named refusal. 400 invalid_registration; 401 unauthorized; 403 guest_not_delegated (no active delegation covers this folder, these permissions or this lifetime) or registration_not_inviter (only the form's inviter approves); 404 registration_form_not_found, registration_request_not_found or not_found (a folder that does not exist); 409 idempotency_conflict or registration_request_decided; 410 registration_form_closed (closed or expired), registration_form_full, registration_form_unavailable (the inviter's authority or delegation changed) or registration_request_expired (undecided for seven days); 429 guest_limit (the delegation's open-guest limit, at approval) or registration_form_limit (20 open forms); 503 share_capacity_busy (public routes; retry after Retry-After)."
+        "description": "Named refusal. 400 invalid_registration; 401 unauthorized; 403 guest_not_delegated (no active delegation covers this folder, these permissions or this lifetime) registration_not_inviter (only the form's inviter approves) or registration_mail_recipient_not_allowed (mail_passcode, but the request's address is outside this server's link-mail domains; nothing was approved); 404 registration_form_not_found, registration_request_not_found or not_found (a folder that does not exist); 409 idempotency_conflict, registration_request_decided or registration_mail_unavailable (mail_passcode, but this server does not email; nothing was approved); 410 registration_form_closed (closed or expired), registration_form_full, registration_form_unavailable (the inviter's authority or delegation changed) or registration_request_expired (undecided for seven days); 429 guest_limit (the delegation's open-guest limit, at approval) or registration_form_limit (20 open forms); 502 registration_mail_failed (mail_passcode, but the relay refused the email or did not answer: the new guest was revoked and its invitation withdrawn, so the person asks again or is invited directly); 503 share_capacity_busy (public routes; retry after Retry-After)."
       }
     },
     "schemas": {
@@ -370,6 +370,9 @@
         "properties": {
           "invitation_expires_in_seconds": {
             "type": "integer"
+          },
+          "mail_passcode": {
+            "type": "boolean"
           }
         },
         "required": [

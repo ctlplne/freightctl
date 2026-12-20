@@ -278,8 +278,6 @@ request.
 
 Not yet done:
 
-- freightctl emailing the link from a self-service sign-up approval (an
-  ordinary invitation can be emailed: above);
 - guest sign-in through an external identity provider (SSO);
 - runs on native Linux and Windows browsers, owed by CI;
 - a side-by-side comparison with a licensed MOVEit Transfer installation.
