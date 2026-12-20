@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/portability"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/workflow"
@@ -225,6 +226,58 @@ func TestEstateAS2MDNIsKeptOnlyAsASignedMessage(t *testing.T) {
 	}{extra, signed}
 	for name, c := range refused {
 		if _, err := decodeEstateMember(manifest, c.member, c.body, &estateBindings{}); !errors.Is(err, portability.ErrEstate) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// An exchange endpoint member takes exactly one binding, the destination's
+// new endpoint ID, which lands in its create command; its participants stay
+// the source's account IDs until the restore maps them. A changed profile,
+// a name for another endpoint or an extra binding is refused.
+func TestEstateExchangeEndpointBindsOnlyItsNewID(t *testing.T) {
+	const tenant, partner, endpoint = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
+	const recipient, sender, bound = "44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555", "66666666-6666-4666-8666-666666666666"
+	doc := custody.PortableExchangeEndpoint{SchemaVersion: 1, Profile: custody.PortableExchangeEndpointProfile, SourceTenant: tenant, SourcePartner: partner,
+		Source:          store.ExchangeEndpointReference{ID: endpoint, Revision: 2, Hash: strings.Repeat("b", 64)},
+		SourceRecipient: recipient, SourceSenders: []string{sender},
+		Registration: store.ExchangeEndpointCommand{Operation: "create",
+			Definition: &store.ExchangeEndpointDefinition{Schema: 1, Profile: "custody-https-poll-v1", Senders: []store.ExchangeParticipant{}}},
+		RequiredBindings: []string{"endpoint_id"},
+	}
+	encode := func(v any) []byte {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	manifest := portability.EstateManifest{SourceTenant: tenant, SourcePartner: partner}
+	member := portability.EstateMember{Name: "exchange-endpoints/" + endpoint + ".json", Kind: "exchange_endpoint", Source: encode(doc.Source)}
+	bindings := func(v map[string]json.RawMessage) *estateBindings {
+		return &estateBindings{Members: map[string]map[string]json.RawMessage{member.Name: v}}
+	}
+	got, err := decodeEstateMember(manifest, member, encode(doc), bindings(map[string]json.RawMessage{"endpoint_id": json.RawMessage(`"` + bound + `"`)}))
+	if err != nil || got.endpoint == nil || !got.bound || got.endpointCmd.ID != bound || got.endpointCmd.Operation != "create" ||
+		got.endpointCmd.Definition == nil || got.endpointCmd.Definition.Profile != "custody-https-poll-v1" || got.endpoint.SourceRecipient != recipient {
+		t.Fatalf("decoded %+v %v", got, err)
+	}
+	if unbound, err := decodeEstateMember(manifest, member, encode(doc), &estateBindings{}); err != nil || unbound.bound || unbound.endpoint == nil {
+		t.Fatal("an unbound endpoint", err)
+	}
+	if _, err = decodeEstateMember(manifest, member, encode(doc), bindings(map[string]json.RawMessage{"endpoint_id": json.RawMessage(`"` + bound + `"`),
+		"definition.recipient.actor_id": json.RawMessage(`"` + sender + `"`)})); err == nil {
+		t.Fatal("a binding beyond the endpoint ID was accepted")
+	}
+	changed := doc
+	changed.Profile = "freightctl-portable-account-v1"
+	renamed := member
+	renamed.Name = "exchange-endpoints/" + bound + ".json"
+	for name, c := range map[string]struct {
+		m    portability.EstateMember
+		body []byte
+	}{"a changed profile": {member, encode(changed)}, "another endpoint's name": {renamed, encode(doc)}} {
+		if _, err := decodeEstateMember(manifest, c.m, c.body, &estateBindings{}); !errors.Is(err, portability.ErrEstate) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

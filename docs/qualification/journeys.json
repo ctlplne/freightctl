@@ -572,7 +572,8 @@
         "docs/qualification/evidence/F939-as2-mdns-with-the-estate.json",
         "docs/qualification/evidence/F941-estate-incoming-evidence.json",
         "docs/qualification/evidence/F942-exit-journey-schedule.json",
-        "docs/qualification/evidence/F945-estate-names-exchange-endpoints.json"
+        "docs/qualification/evidence/F945-estate-names-exchange-endpoints.json",
+        "docs/qualification/evidence/F946-estate-exchange-endpoints.json"
       ],
       "failures": [],
       "limits": [
@@ -607,7 +608,8 @@
         "F939: estate-receipts-export --storage files each delivery's signed AS2 MDN (positive or negative) beside its receipt, byte-equal to as2-mdn-export and verified from the archive with stock OpenSSL; estate-restore keeps it. Recipients' incoming exchange evidence and namespace receipts still move one at a time.",
         "F941: a recipient's live incoming exchange evidence moves with the estate, one receiving endpoint at a time (held and closed views named as skipped); namespace receipts still move one at a time by design.",
         "F942: the whole exit journey now carries an active schedule that waits for its workflow's approval, is restored by the same estate-restore run again, and runs in the destination when activated after its time.",
-        "F945: artifact exchange endpoints are named in the estate's skipped list (re_register) for the destination to register again; they are not carried."
+        "F945: artifact exchange endpoints are named in the estate's skipped list (re_register) for the destination to register again; they are not carried.",
+        "F946: artifact exchange endpoints now move with the estate (replacing F945's named skips): restored for the accounts the same run brings over, with their grants in the destination, and a restored sender's offer reaches the restored recipient."
       ]
     }
   ]

@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ctlplne/freightctl/internal/checks"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -65,7 +66,9 @@ type estateRestoreOutcome struct {
 	PartnerID string `json:"partner_id,omitempty"`
 	// An account group's new ID, and the source accounts of its members
 	// this run did not restore, which the group therefore leaves out.
-	GroupID        string   `json:"group_id,omitempty"`
+	GroupID string `json:"group_id,omitempty"`
+	// A restored exchange endpoint's ID in the destination.
+	EndpointID     string   `json:"endpoint_id,omitempty"`
 	MembersLeftOut []string `json:"members_left_out,omitempty"`
 	Detail         string   `json:"detail,omitempty"`
 }
@@ -211,28 +214,30 @@ func bindFields(template any, required []string, values map[string]json.RawMessa
 // estateMember is one member decoded, checked against its manifest entry
 // and bound to the destination's values.
 type estateMember struct {
-	partner    *workflow.PortablePartner
-	partnerCmd store.PartnerCommand
-	account    *custody.PortableAccount
-	group      *custody.PortableAccountGroup
-	groupCmd   store.AccountGroupCommand
-	connection *workflow.PortableConnection
-	intake     *checks.PortableIntakePolicy
-	output     *checks.PortableOutputPolicy
-	pgp        *checks.PortablePGPKey
-	workflow   *workflow.PortableWorkflow
-	schedule   *workflow.PortableSchedule
-	receipt    *delivery.PortableReceipt
-	history    *workflow.PortableRunHistory
-	evidence   *custody.PortableExchangeTrace
-	mdn        *estateMDNSource
-	accountCmd store.AccountCommand
-	tokenFile  string
-	register   workflow.ConnectionRequest
-	intakeReq  checks.PolicyRequest
-	outputReq  checks.OutputPolicyRequest
-	pgpReq     checks.PGPKeyRequest
-	bound      bool
+	partner     *workflow.PortablePartner
+	partnerCmd  store.PartnerCommand
+	account     *custody.PortableAccount
+	group       *custody.PortableAccountGroup
+	groupCmd    store.AccountGroupCommand
+	connection  *workflow.PortableConnection
+	intake      *checks.PortableIntakePolicy
+	output      *checks.PortableOutputPolicy
+	pgp         *checks.PortablePGPKey
+	workflow    *workflow.PortableWorkflow
+	schedule    *workflow.PortableSchedule
+	receipt     *delivery.PortableReceipt
+	history     *workflow.PortableRunHistory
+	evidence    *custody.PortableExchangeTrace
+	mdn         *estateMDNSource
+	endpoint    *custody.PortableExchangeEndpoint
+	endpointCmd store.ExchangeEndpointCommand
+	accountCmd  store.AccountCommand
+	tokenFile   string
+	register    workflow.ConnectionRequest
+	intakeReq   checks.PolicyRequest
+	outputReq   checks.OutputPolicyRequest
+	pgpReq      checks.PGPKeyRequest
+	bound       bool
 }
 
 // decodeEstateMember reads a member as its kind's portable document and
@@ -414,6 +419,22 @@ func decodeEstateMember(manifest portability.EstateManifest, m portability.Estat
 		}
 		p := out.evidence
 		profile, tenant, partner, source = p.Profile, p.Evidence.Tenant, p.Evidence.Partner, p.Source
+	case "exchange_endpoint":
+		// Who may offer artifacts to whom: the recipient and senders are
+		// the source's account IDs, mapped at restore to the accounts this
+		// run brings over. The destination binds the endpoint's new ID.
+		out.endpoint = &custody.PortableExchangeEndpoint{}
+		if err := decodeStrict(body, out.endpoint); err != nil || out.endpoint.Profile != custody.PortableExchangeEndpointProfile ||
+			!strings.HasSuffix(m.Name, "/"+out.endpoint.Source.ID+".json") || out.endpoint.Registration.Definition == nil {
+			return nil, portability.ErrEstate
+		}
+		p := out.endpoint
+		profile, tenant, partner, source = p.Profile, p.SourceTenant, p.SourcePartner, p.Source
+		if bound {
+			if err := bindFields(p.Registration, p.RequiredBindings, values, &out.endpointCmd); err != nil {
+				return nil, fmt.Errorf("%s: %w", m.Name, err)
+			}
+		}
 	case "as2_mdn":
 		// The receiver's own signed MDN for one source delivery, the exact
 		// MIME as2-mdn-export writes, kept as evidence. The manifest's source
@@ -497,7 +518,9 @@ func estateRestoreKey(archive, name string) string {
 // partner registration (a tenant directory administrator's command, with
 // no permission the source registration lacked), account-create for each
 // bound account, account-group-save for each bound group (with the members
-// whose accounts this run restored), connection-register for each bound
+// whose accounts this run restored), exchange-endpoint-command for each
+// bound exchange endpoint (its recipient and senders mapped the same way,
+// with their grants in the destination), connection-register for each bound
 // connection,
 // intake-policy-register, processing-output-policy-register and
 // pgp-key-register for each bound policy or key, workflow-draft for each
@@ -522,10 +545,23 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 	maxStored := f.Int64("max-stored-bytes", 1<<30, "total custody quota, including retained orphans")
 	input := f.String("input", "", "estate archive from estate-export")
 	bindingsFile := f.String("bindings-file", "", "protected destination bindings for that archive")
+	// The exchange settings, as the exchange commands take them: restoring
+	// an exchange endpoint checks it against the same limits.
+	exchangeEnabled := f.Bool("exchange-enabled", true, "enable registered artifact receive views; permissions are still required")
+	exchangeLifetime := f.Duration("exchange-max-lifetime", 24*time.Hour, "maximum new receive-view lifetime; positive whole seconds")
+	exchangeSenders := f.Int("exchange-max-senders", 16, "maximum explicit senders per receive endpoint, 1 to 128")
+	exchangeViews := f.Int("exchange-max-open-views", 128, "maximum unexpired receive views per sender, 1 to 10000")
+	exchangeEndpoints := f.Int("exchange-max-endpoints", 1000, "maximum registered receive endpoint IDs per partner, 1 to 10000")
 	if err := f.Parse(args); err != nil || f.NArg() != 0 || *input == "" || *bindingsFile == "" || !store.ValidID(*tenant) || !store.ValidID(*partner) ||
 		*maxFile < 1 || *maxFile > 1<<30 || *maxStored < *maxFile {
 		return errors.New("estate-restore needs -tenant, -partner, -input and -bindings-file")
 	}
+	exchangeSettings := custody.ExchangeSettings{}
+	if *exchangeEnabled {
+		exchangeSettings = custody.ExchangeSettings{MaxLifetime: *exchangeLifetime, MaxSenders: *exchangeSenders, MaxOpenViews: *exchangeViews, MaxEndpoints: *exchangeEndpoints}
+	}
+	exchangeLimits, _, exchangeErr := (&custody.Service{MaxFile: *maxFile, Exchanges: exchangeSettings}).ExchangeLimits()
+	exchangeOn := exchangeErr == nil
 	bindings, err := readEstateBindings(*bindingsFile)
 	if err != nil {
 		return err
@@ -696,6 +732,64 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 			}
 			made(result.Replayed)
 			outcome.GroupID = result.Group.ID
+		case member.endpoint != nil:
+			if !member.bound {
+				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.endpoint.RequiredBindings, ", ")
+				break
+			}
+			if !exchangeOn {
+				refuse(fmt.Errorf("artifact exchange is disabled in this restore: %w", store.ErrExchangeInput))
+				break
+			}
+			// Each participant keeps its place only if this run restored its
+			// account, with that account's grant in the destination.
+			participant := func(source string) (store.ExchangeParticipant, bool, error) {
+				to, ok := restoredAccounts[source]
+				if !ok {
+					return store.ExchangeParticipant{}, false, nil
+				}
+				a, err := db.Account(ctx, scope, to)
+				if err != nil {
+					return store.ExchangeParticipant{}, false, err
+				}
+				return store.ExchangeParticipant{Tenant: scope.Tenant, Partner: scope.Partner, Actor: to, AuthorityRevision: a.AuthorityRevision,
+					RootPolicyDigest: secure.Digest([]byte(a.Root))}, true, nil
+			}
+			recipient, ok, err := participant(member.endpoint.SourceRecipient)
+			if err != nil {
+				refuse(err)
+				break
+			}
+			if !ok {
+				outcome.Outcome, outcome.Detail = "waiting", "restore account "+member.endpoint.SourceRecipient+", the endpoint's recipient, in this run first"
+				break
+			}
+			cmd := member.endpointCmd
+			definition := *cmd.Definition
+			definition.Recipient, definition.Senders = recipient, []store.ExchangeParticipant{}
+			for _, source := range member.endpoint.SourceSenders {
+				sender, ok, err := participant(source)
+				if err != nil {
+					refuse(err)
+					break
+				}
+				if ok {
+					definition.Senders = append(definition.Senders, sender)
+				} else {
+					outcome.MembersLeftOut = append(outcome.MembersLeftOut, source)
+				}
+			}
+			if outcome.Outcome == "refused" {
+				break
+			}
+			cmd.Definition = &definition
+			result, err := db.RegisterExchangeEndpoint(ctx, scope, key, cmd, exchangeLimits, exchangeSettings.MaxEndpoints)
+			if err != nil {
+				refuse(err)
+				break
+			}
+			made(result.Replayed)
+			outcome.EndpointID = result.Endpoint.ID
 		case member.connection != nil:
 			if !member.bound {
 				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.connection.RequiredBindings, ", ")

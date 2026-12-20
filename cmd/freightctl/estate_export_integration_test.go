@@ -61,23 +61,10 @@ func qualifyEstateExport(t *testing.T, ctx context.Context, service *custody.Ser
 		t.Fatal(err)
 	}
 	// Nothing is skipped but the tenant's partner directory, which only a
-	// tenant directory administrator may read, and the exchange endpoints,
-	// each named to register again in the destination.
+	// tenant directory administrator may read.
 	skipped := []portability.EstateSkip{{Kind: "partner", Reason: "forbidden"}}
 	if identity.TenantAdministration {
 		skipped = []portability.EstateSkip{}
-	}
-	for after := ""; ; {
-		endpoints, err := service.DB.ExchangeEndpoints(ctx, scope, after, 100)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, e := range endpoints.Endpoints {
-			skipped = append(skipped, portability.EstateSkip{Kind: "exchange_endpoint", ID: e.ID, Reason: "re_register"})
-		}
-		if after = endpoints.Next; after == "" {
-			break
-		}
 	}
 	if !slices.Equal(receipt.Skipped, skipped) {
 		t.Fatalf("estate export skipped %v, want %v", receipt.Skipped, skipped)

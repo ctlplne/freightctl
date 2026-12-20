@@ -351,35 +351,37 @@ func TestEstateIncomingEvidenceNamesHeldAndClosedViews(t *testing.T) {
 	}
 }
 
-// An exchange endpoint is never carried: it is named once by its ID as
-// skipped (re_register), never as a member, and no other kind uses that
-// reason.
-func TestEstateNamesExchangeEndpointsToRegisterAgain(t *testing.T) {
+// An exchange endpoint is carried as a member right after the accounts it
+// names, with the account groups; a kind the caller may not list is
+// skipped as forbidden, and no endpoint is merely named to register again.
+func TestEstateExchangeEndpointsComeWithTheAccountGroups(t *testing.T) {
 	m, bodies := estateFixture(t)
 	const one = "55555555-5555-4555-8555-555555555555"
+	body := []byte(`{"profile":"freightctl-portable-exchange-endpoint-v1"}` + "\n")
+	endpoint := EstateMember{Name: "exchange-endpoints/" + one + ".json", Kind: "exchange_endpoint", Source: json.RawMessage(`{"id":"` + one + `"}`), Size: len(body), SHA256: secure.Digest(body)}
 	write := func(members []EstateMember, extra [][]byte, skipped []EstateSkip) error {
 		x := m
-		x.Members = append(append([]EstateMember{}, m.Members...), members...)
+		x.Members = members
 		x.Skipped = skipped
-		_, err := WriteEstate(&bytes.Buffer{}, x, append(append([][]byte{}, bodies...), extra...))
+		_, err := WriteEstate(&bytes.Buffer{}, x, extra)
 		return err
 	}
-	if err := write(nil, nil, []EstateSkip{{Kind: "exchange_endpoint", ID: one, Reason: "re_register"}, {Kind: "exchange_endpoint", Reason: "forbidden"}}); err != nil {
-		t.Fatal("an endpoint named to register again", err)
+	// The fixture's members are an account and a workflow.
+	if err := write([]EstateMember{m.Members[0], endpoint, m.Members[1]}, [][]byte{bodies[0], body, bodies[1]}, nil); err != nil {
+		t.Fatal("an endpoint after its accounts", err)
 	}
-	for name, skipped := range map[string][]EstateSkip{
-		"no ID":            {{Kind: "exchange_endpoint", Reason: "re_register"}},
-		"named twice":      {{Kind: "exchange_endpoint", ID: one, Reason: "re_register"}, {Kind: "exchange_endpoint", ID: one, Reason: "re_register"}},
-		"another kind":     {{Kind: "connection", ID: one, Reason: "re_register"}},
-		"an evidence skip": {{Kind: "exchange_endpoint", ID: one, Reason: "held"}},
-	} {
-		if err := write(nil, nil, skipped); !errors.Is(err, ErrEstate) {
-			t.Fatalf("a skip with %s was written", name)
-		}
+	if err := write([]EstateMember{endpoint, m.Members[0]}, [][]byte{body, bodies[0]}, nil); !errors.Is(err, ErrEstate) {
+		t.Fatal("an endpoint before the accounts it names was written")
 	}
-	body := []byte(`{"profile":"custody-https-poll-v1"}` + "\n")
-	member := EstateMember{Name: "exchange-endpoints/" + one + ".json", Kind: "exchange_endpoint", Source: json.RawMessage(`{"id":"` + one + `"}`), Size: len(body), SHA256: secure.Digest(body)}
-	if err := write([]EstateMember{member}, [][]byte{body}, nil); !errors.Is(err, ErrEstate) {
-		t.Fatal("an exchange endpoint was written as a member")
+	if err := write(nil, nil, []EstateSkip{{Kind: "exchange_endpoint", Reason: "forbidden"}}); err != nil {
+		t.Fatal("endpoints the caller may not list", err)
+	}
+	if err := write(nil, nil, []EstateSkip{{Kind: "exchange_endpoint", ID: one, Reason: "re_register"}}); !errors.Is(err, ErrEstate) {
+		t.Fatal("an endpoint named to register again was written")
+	}
+	misnamed := endpoint
+	misnamed.Name = "exchange-endpoints/" + one + ".mime"
+	if err := write([]EstateMember{misnamed}, [][]byte{body}, nil); !errors.Is(err, ErrEstate) {
+		t.Fatal("an endpoint with a .mime name was written")
 	}
 }

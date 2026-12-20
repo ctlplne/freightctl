@@ -665,15 +665,13 @@ connections and workflows are in that partner's own estate, exported by
 its own administrator.
 
 Artifact exchange endpoints, the registrations that say who may offer
-artifacts to whom, are not carried. Each pins its recipient and senders
-to their accounts' grants at registration, which the destination's own
-accounts replace, like a forwarding address that names people by their
-old badge numbers. So the manifest names each one under `skipped` with
-reason `re_register` and its `id`, never dropping it silently: once the
-accounts exist in the destination, its account manager registers each
-endpoint again with `exchange-endpoint-command`. An account that may not
-list endpoints sees the kind skipped as `forbidden`; any other account
-sees only the endpoints it takes part in.
+artifacts to whom, travel as `exchange-endpoints/<endpoint>.json`, right
+after the accounts. Each names its recipient and senders by the source's
+account IDs, like an address book copied to a new office that still
+lists people by their old staff numbers: provenance, never identities in
+the destination. An account manager's estate holds every active
+endpoint; any other account's only those it takes part in, and an
+account that may not list them sees the kind skipped as `forbidden`.
 
 ## Export delivery receipts with the estate
 
@@ -804,7 +802,8 @@ archives, and `estate-restore` reports each member `kept`.
 `estate-restore` rebuilds an estate archive in the destination through
 the same commands you would run by hand, in the archive's order:
 `partner-create` for partners,
-`account-create` for accounts, `connection-register` for connections,
+`account-create` for accounts, `exchange-endpoint-command` for exchange
+endpoints, `connection-register` for connections,
 `intake-policy-register` and `processing-output-policy-register` for
 policies, `pgp-key-register` for OpenPGP keys, `workflow-draft` for
 workflows and `workflow-schedule-draft` for schedules. It never approves or activates anything. Every workflow and
@@ -835,6 +834,7 @@ policy or an OpenPGP key. A protected bindings file holds them:
       "--new-token-file": ".private/clerk.token"
     },
     "account-groups/<source group ID>.json": {"id": "<new group ID>"},
+    "exchange-endpoints/<source endpoint ID>.json": {"endpoint_id": "<new endpoint ID>"},
     "connections/<source connection ID>-v<version>.json": {
       "host_public_file": "<path>", "key_file": "<path>", "key_public_file": "<path>"
     },
@@ -875,7 +875,15 @@ account, like a team list where everyone who moved keeps their place;
 the source accounts it could not map (not bound, so not brought) are
 listed in the group's `members_left_out` and get nothing, and its new ID
 is in `group_id`. The group's label must be free among the destination's
-active groups. An intake policy asks for `expected_version`, the
+active groups. An exchange endpoint asks only for its new `endpoint_id`.
+Its recipient and senders become the accounts this run restored, each
+with its grant in the destination (its authority revision and root, as
+the endpoint records them); senders the run could not map are listed in
+`members_left_out`, and an endpoint whose recipient was not restored
+waits (`waiting`) until a run restores that account. It is registered
+under the same exchange settings the exchange commands take
+(`--exchange-max-senders` and the rest, or `--exchange-enabled=false`,
+which refuses it); its new ID is in `endpoint_id`. An intake policy asks for `expected_version`, the
 destination's current intake version (0 when it has none), because
 registering it changes what the whole destination partner accepts; leave
 it out and the destination keeps its own. An output policy asks for the

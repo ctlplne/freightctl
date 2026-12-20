@@ -88,12 +88,13 @@ var (
 	estateKinds = map[string]string{"partner": "partners/", "account": "accounts/", "account_group": "account-groups/", "connection": "connections/", "intake_policy": "intake-policies/",
 		"output_policy": "output-policies/", "pgp_key": "openpgp-keys/", "workflow": "workflows/", "schedule": "schedules/", "delivery_receipt": "delivery-receipts/",
 		"as2_mdn": "as2-mdns/", "workflow_run_history": "workflow-run-histories/", "exchange_evidence": "exchange-evidence/",
-		// Never a member: an exchange endpoint is only ever named as skipped
-		// (re_register), so its folder has no member name.
 		"exchange_endpoint": "exchange-endpoints/"}
 	estateOrder = map[string]int{"partner": 0, "account": 1, "account_group": 2, "connection": 3, "intake_policy": 4, "output_policy": 5, "pgp_key": 6, "workflow": 7, "schedule": 8,
-		"delivery_receipt": 9, "as2_mdn": 9, "workflow_run_history": 10, "exchange_evidence": 11, "exchange_endpoint": 12}
-	estateName  = regexp.MustCompile(`^(?:(partners|accounts|account-groups|connections|intake-policies|output-policies|openpgp-keys|workflows|schedules|delivery-receipts|workflow-run-histories|exchange-evidence)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json|as2-mdns/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.mime)$`)
+		"delivery_receipt": 9, "as2_mdn": 9, "workflow_run_history": 10, "exchange_evidence": 11,
+		// An exchange endpoint names accounts, so it comes after them, with
+		// the account groups.
+		"exchange_endpoint": 2}
+	estateName  = regexp.MustCompile(`^(?:(partners|accounts|account-groups|exchange-endpoints|connections|intake-policies|output-policies|openpgp-keys|workflows|schedules|delivery-receipts|workflow-run-histories|exchange-evidence)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json|as2-mdns/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.mime)$`)
 	sha256Shape = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	uuidShape   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )
@@ -131,13 +132,6 @@ func estateManifestBytes(m EstateManifest) ([]byte, error) {
 				return nil, ErrEstate
 			}
 			unregistered[skip.ID] = true
-		case "re_register":
-			// An exchange endpoint the estate does not carry, named once by its
-			// ID so the destination registers it again.
-			if skip.Kind != "exchange_endpoint" || !uuidShape.MatchString(skip.ID) || unfiled[skip.ID] {
-				return nil, ErrEstate
-			}
-			unfiled[skip.ID] = true
 		case "held", "closed":
 			// A recipient's live view left out, named by its exchange once:
 			// its bytes are withheld, so the view is opaque, or it closed

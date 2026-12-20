@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F946",
+  "observed_at": "2026-12-20",
+  "base_candidate": "80e2d1b0",
+  "qualification_claim": false,
+  "scope": "GOAL §15 portable exports of partner identities and permission mappings, J12: artifact exchange endpoints move with the estate and work in the destination.",
+  "first_failures": [
+    "F945 only named exchange endpoints (re_register) for the destination to register again by hand, because each pins its participants to their accounts' grants. Account groups already showed how to map source accounts to the accounts a restore brings over, so endpoints can move the same way."
+  ],
+  "contract": "estate-export carries each active exchange endpoint the caller may see as exchange-endpoints/<endpoint>.json (kind exchange_endpoint, ranked with account groups after the accounts): profile freightctl-portable-exchange-endpoint-v1, the endpoint profile, the recipient and senders as source account IDs (provenance only), a create command without ID or participants, and one required binding, endpoint_id. estate-restore registers a bound endpoint with exchange-endpoint-command's store call, its recipient and senders mapped to the accounts the same run restored, each with its current authority revision and root digest in the destination; unmapped senders are reported in members_left_out, an unmapped recipient leaves it waiting, and it is checked against the exchange settings estate-restore now takes (the exchange commands' flags and defaults). F945's re_register skip reason is withdrawn from the format.",
+  "focused_green": {
+    "environment": "Development Mac; two clean installations in real PostgreSQL 16.15 at schema 179. No inference.",
+    "journey": "TestExitJourneyMovesAWorkspaceToACleanInstallation: the source registers an endpoint where bob may offer artifacts to alice; after the exit, the destination binds both accounts and the endpoint's new ID; the restore reports the endpoint restored under that ID with nobody left out, the destination endpoint names the destination's alice and bob with their current grants, bob's offer of a new file is accepted, and alice's incoming views list it as offered. TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload: right after registration the administrator's estate carries the endpoint with the source recipient and sender and the single endpoint_id binding. TestEstateExchangeEndpointBindsOnlyItsNewID and TestEstateExchangeEndpointsComeWithTheAccountGroups cover the binding and the format.",
+    "regression": "Every estate journey, the CLI exchange and processing journeys, and the CLI and portability unit tests pass.",
+    "red": "With every sender left out at restore, the destination refuses the endpoint and the exit journey fails.",
+    "log": {
+      "sha256": "13716eb5266fa70ea2061725dbfb5f0c9585324c1b5c99d6417283e4f797abc2",
+      "bytes": 18405
+    },
+    "red_log": {
+      "sha256": "97740d8e64fa72f3a0de191538c94c6c2100466fffc5ea9f6b64d2d12c87b699",
+      "bytes": 3116
+    }
+  },
+  "limits": "Only active endpoints move; revoked ones grant nothing and are left out. Participants that were not restored are left out rather than mapped to someone else, and the exporter's own account is not mapped implicitly. One machine, two installations; no native or independent replay."
+}

@@ -173,6 +173,34 @@ func runEstateExport(ctx context.Context, dsn, token, tenant, partner, output st
 			}
 		}
 	}
+	// Each active artifact exchange endpoint, who may offer artifacts to
+	// whom, with its recipient and senders as this workspace's account IDs.
+	// An account manager sees them all, others only those they take part
+	// in; a revoked endpoint lets nobody send and is left out.
+	for after := ""; ; {
+		page, err := db.ExchangeEndpoints(ctx, scope, after, 100)
+		if err != nil {
+			if forbidden("exchange_endpoint", after, err) {
+				break
+			}
+			return err
+		}
+		for _, e := range page.Endpoints {
+			if e.State != "active" {
+				continue
+			}
+			ref := store.ExchangeEndpointReference{ID: e.ID, Revision: e.Revision, Hash: e.Hash}
+			if err = add("exchange_endpoint", "exchange-endpoints/"+e.ID+".json", ref, func(w io.Writer) error {
+				_, err := accounts.PreparePortableExchangeEndpoint(ctx, scope, ref, w)
+				return err
+			}); err != nil {
+				return err
+			}
+		}
+		if after = page.Next; after == "" {
+			break
+		}
+	}
 	for after := ""; ; {
 		page, err := flows.CollectionConnections(ctx, scope, after, 100)
 		if err != nil {
@@ -295,28 +323,6 @@ func runEstateExport(ctx context.Context, dsn, token, tenant, partner, output st
 			}); err != nil {
 				return err
 			}
-		}
-		if after = page.Next; after == "" {
-			break
-		}
-	}
-	// Exchange endpoints, who may send to whom, are not carried: each one
-	// pins its recipient and senders to their accounts' current grants,
-	// which the destination's own accounts replace. Like a forwarding
-	// address that names people by their old badge numbers, it is noted
-	// rather than copied: the manifest names each one, so the destination's
-	// account manager registers it again (exchange-endpoint-command) once
-	// the accounts exist.
-	for after := ""; ; {
-		page, err := db.ExchangeEndpoints(ctx, scope, after, 100)
-		if err != nil {
-			if forbidden("exchange_endpoint", after, err) {
-				break
-			}
-			return err
-		}
-		for _, e := range page.Endpoints {
-			manifest.Skipped = append(manifest.Skipped, portability.EstateSkip{Kind: "exchange_endpoint", ID: e.ID, Reason: "re_register"})
 		}
 		if after = page.Next; after == "" {
 			break

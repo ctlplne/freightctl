@@ -193,6 +193,10 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 	step("two clean installations (init, setup-plan, setup)", func() {
 		source = cleanExitInstallation(t, ctx, adminRef, runtimeRef, dir, "source")
 		destination = cleanExitInstallation(t, ctx, adminRef, runtimeRef, dir, "destination")
+		// The exchange commands' default settings, on both installations.
+		for _, in := range []*exitInstallation{source, destination} {
+			in.custody.Exchanges = custody.ExchangeSettings{MaxLifetime: 24 * time.Hour, MaxSenders: 16, MaxOpenViews: 128, MaxEndpoints: 1000}
+		}
 	})
 	sourceKey, sourceKeyPub := filepath.Join(dir, "source-client"), filepath.Join(dir, "source-client.pub")
 	destinationKey, destinationKeyPub := filepath.Join(dir, "destination-client"), filepath.Join(dir, "destination-client.pub")
@@ -203,8 +207,18 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 	}
 	receiver := startStockSFTPReceiver(t, ctx, sourceKeyPub, destinationKeyPub)
 	settlement := []byte("account;amount\n0001;10.00\n0002;20.00\n")
-	var aliceID string
+	var aliceID, bobID string
 	var wf store.Configuration
+	// participant names an account as an exchange participant with its
+	// current grant in that installation.
+	participant := func(in *exitInstallation, id string) store.ExchangeParticipant {
+		t.Helper()
+		a, err := in.db.Account(ctx, in.scope, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return store.ExchangeParticipant{Tenant: in.scope.Tenant, Partner: in.scope.Partner, Actor: id, AuthorityRevision: a.AuthorityRevision, RootPolicyDigest: secure.Digest([]byte(a.Root))}
+	}
 	var sourceRun store.WorkflowRun
 	var payrollPartner *store.Partner
 	step("source workload: account, partner, files, connection, workflow run, direct delivery", func() {
@@ -228,6 +242,25 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 			t.Fatal(err)
 		}
 		payrollPartner = &registered.Partner
+		// An artifact exchange endpoint: bob may offer artifacts to alice.
+		bobToken := filepath.Join(dir, "bob.token")
+		if err = secure.WriteToken(bobToken); err != nil {
+			t.Fatal(err)
+		}
+		bobID = secure.NewID()
+		if _, err = source.db.ChangeAccount(ctx, source.scope, "exit-bob", store.AccountCommand{Operation: "create", ID: bobID, CredentialHash: hashOf(bobToken),
+			Policy: &store.AccountPolicy{Label: "bob", Root: "/", Permissions: []string{"deliver", "list", "read", "write"}}}); err != nil {
+			t.Fatal(err)
+		}
+		limits, _, err := source.custody.ExchangeLimits()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = source.db.RegisterExchangeEndpoint(ctx, source.scope, "exit-endpoint", store.ExchangeEndpointCommand{Operation: "create", ID: secure.NewID(),
+			Definition: &store.ExchangeEndpointDefinition{Schema: 1, Profile: "custody-https-poll-v1", Recipient: participant(source, aliceID),
+				Senders: []store.ExchangeParticipant{participant(source, bobID)}}}, limits, 1000); err != nil {
+			t.Fatal("the source exchange endpoint", err)
+		}
 		alice := store.Scope{Tenant: source.scope.Tenant, Partner: source.scope.Partner, TokenHash: hashOf(aliceToken)}
 		shared := uint32(0o777)
 		if _, err = source.custody.PathCommand(ctx, source.scope, "exit-mkdir-payroll", store.PathCommand{Operation: "mkdir", Path: "/payroll", Mode: &shared}); err != nil {
@@ -424,9 +457,9 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 	if err = json.Unmarshal(raw, &manifest); err != nil {
 		t.Fatal(err)
 	}
-	newPartner, newPartnerAdmin, newAlice := secure.NewID(), secure.NewID(), secure.NewID()
-	newPartnerToken, newAliceToken := filepath.Join(dir, "new-payroll-admin.token"), filepath.Join(dir, "new-alice.token")
-	for _, token := range []string{newPartnerToken, newAliceToken} {
+	newPartner, newPartnerAdmin, newAlice, newBob, newEndpoint := secure.NewID(), secure.NewID(), secure.NewID(), secure.NewID(), secure.NewID()
+	newPartnerToken, newAliceToken, newBobToken := filepath.Join(dir, "new-payroll-admin.token"), filepath.Join(dir, "new-alice.token"), filepath.Join(dir, "new-bob.token")
+	for _, token := range []string{newPartnerToken, newAliceToken, newBobToken} {
 		if err = secure.WriteToken(token); err != nil {
 			t.Fatal(err)
 		}
@@ -447,6 +480,12 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 				members[m.Name] = map[string]json.RawMessage{"account_id": value(newAlice), "policy.namespace_root": value("/"), "policy.permissions": value([]string{"list", "read", "write"}),
 					"--new-token-file": value(newAliceToken)}
 			}
+			if ref.ID == bobID {
+				members[m.Name] = map[string]json.RawMessage{"account_id": value(newBob), "policy.namespace_root": value("/"), "policy.permissions": value([]string{"deliver", "list", "read", "write"}),
+					"--new-token-file": value(newBobToken)}
+			}
+		case "exchange_endpoint":
+			members[m.Name] = map[string]json.RawMessage{"endpoint_id": value(newEndpoint)}
 		case "connection":
 			members[m.Name] = map[string]json.RawMessage{"host_public_file": value(receiver.hostPublic), "key_file": value(destinationKey), "key_public_file": value(destinationKeyPub)}
 		}
@@ -511,6 +550,44 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 		}
 	})
 	newAliceScope := store.Scope{Tenant: destination.scope.Tenant, Partner: destination.scope.Partner, TokenHash: hashOf(newAliceToken)}
+	step("the restored exchange endpoint lets the restored sender offer an artifact to the restored recipient", func() {
+		var outcome *estateRestoreOutcome
+		for i, m := range restored.Members {
+			if m.Kind == "exchange_endpoint" {
+				outcome = &restored.Members[i]
+			}
+		}
+		if outcome == nil || outcome.Outcome != "restored" || outcome.EndpointID != newEndpoint || len(outcome.MembersLeftOut) != 0 {
+			t.Fatalf("the exchange endpoint's restore: %+v", outcome)
+		}
+		endpoint, err := destination.db.ExchangeEndpoint(ctx, destination.scope, newEndpoint)
+		var definition store.ExchangeEndpointDefinition
+		if err != nil || json.Unmarshal(endpoint.Definition, &definition) != nil || definition.Recipient != participant(destination, newAlice) ||
+			len(definition.Senders) != 1 || definition.Senders[0] != participant(destination, newBob) {
+			t.Fatalf("the restored endpoint %+v %v", endpoint, err)
+		}
+		bob := store.Scope{Tenant: destination.scope.Tenant, Partner: destination.scope.Partner, TokenHash: hashOf(newBobToken)}
+		data := []byte("an artifact bob offers alice after the exit\n")
+		file, _, err := destination.custody.Accept(ctx, bob, "exit-exchange-artifact", int64(len(data)), secure.Digest(data), bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		offered, err := destination.custody.OfferExchange(ctx, bob, "exit-exchange-offer", store.ExchangeRequest{Schema: 1,
+			Artifact:  store.ExchangeArtifact{ID: file.ID, Size: file.Size, SHA256: file.SHA256, Policy: file.Policy},
+			Endpoint:  store.ExchangeEndpointReference{ID: endpoint.ID, Revision: endpoint.Revision, Hash: endpoint.Hash},
+			ExpiresAt: time.Now().UTC().Add(2 * time.Minute).Truncate(time.Microsecond), Receipt: "availability-only-v1"})
+		if err != nil {
+			t.Fatal("the restored sender's offer", err)
+		}
+		limits, _, err := destination.custody.ExchangeLimits()
+		if err != nil {
+			t.Fatal(err)
+		}
+		incoming, err := destination.db.IncomingExchanges(ctx, newAliceScope, newEndpoint, "", 10, limits)
+		if err != nil || len(incoming.Exchanges) != 1 || incoming.Exchanges[0].ID != offered.Exchange.ID || incoming.Exchanges[0].State != "offered" {
+			t.Fatalf("the restored recipient's incoming views: %+v %v", incoming, err)
+		}
+	})
 	if notes, err := destination.custody.StatPath(ctx, destination.scope, "/payroll/alice-notes.txt"); err != nil || notes.Owner != newAlice || notes.Mode != 0o600 {
 		t.Fatalf("alice's notes in the destination: %+v %v", notes, err)
 	}

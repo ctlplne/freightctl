@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,7 +19,6 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
-	"github.com/ctlplne/freightctl/internal/portability"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/workflow"
 	"github.com/jackc/pgx/v5"
@@ -179,14 +179,19 @@ func TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload(t 
 	if _, err = command(other, "exchange-endpoint-inspect", "-exchange-endpoint-id", endpointCommand.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal("unrelated CLI endpoint lookup", err)
 	}
-	// The estate does not carry the endpoint, but names it for the
-	// destination's account manager to register again.
+	// The estate carries the endpoint, with its recipient and sender as
+	// this workspace's account IDs.
 	estateArchive := filepath.Join(privateCLIDirectory(t), "estate.tar")
 	body, err = command(adminToken, "estate-export", "-output", estateArchive)
 	var exported estateExportReceipt
-	if err != nil || json.Unmarshal(body, &exported) != nil ||
-		!slices.Contains(exported.Skipped, portability.EstateSkip{Kind: "exchange_endpoint", ID: endpointCommand.ID, Reason: "re_register"}) {
-		t.Fatalf("estate-export did not name the exchange endpoint: %v %s", err, body)
+	if err != nil || json.Unmarshal(body, &exported) != nil || exported.Kinds["exchange_endpoint"] != 1 {
+		t.Fatalf("estate-export did not carry the exchange endpoint: %v %s", err, body)
+	}
+	carried, err := exec.Command("tar", "-xOf", estateArchive, "exchange-endpoints/"+endpointCommand.ID+".json").Output()
+	var portable custody.PortableExchangeEndpoint
+	if err != nil || json.Unmarshal(carried, &portable) != nil || portable.SourceRecipient != actorB.Actor || !slices.Equal(portable.SourceSenders, []string{actorA.Actor}) ||
+		portable.Registration.Definition == nil || len(portable.Registration.Definition.Senders) != 0 || !slices.Equal(portable.RequiredBindings, []string{"endpoint_id"}) {
+		t.Fatalf("the carried endpoint %s %v", carried, err)
 	}
 	data := []byte("exact inert CLI artifact\n")
 	ingressRequest := custody.IngressDescriptorRequest{Size: int64(len(data)), SHA256: secure.Digest(data), Key: "cli-source"}
