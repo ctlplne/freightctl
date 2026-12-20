@@ -25,7 +25,7 @@ for (const id of config.runs) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, listed: false, timeline: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, listed: false, filtered: false, timeline: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -75,6 +75,18 @@ try {
   assert.equal(await list.getByRole("row").count(), 3);
   summary.listed = true;
   await accessible(page, "the list of the account's runs");
+
+  summary.phase = "filter";
+  // Only the runs that need attention (none here), then every state again.
+  const filter = region.getByRole("combobox", { name: /Show runs/ });
+  await filter.selectOption("attention");
+  await list.getByRole("cell", { name: "You have no attention runs your current permissions can read." }).waitFor();
+  assert.equal(await list.getByRole("row").count(), 2);
+  await accessible(page, "the runs filtered to those that need attention");
+  await filter.selectOption("");
+  await row(config.runs[0]).waitFor();
+  assert.equal(await list.getByRole("row").count(), 3);
+  summary.filtered = true;
 
   summary.phase = "timeline";
   await list.getByRole("button", { name: `Show timeline of run ${config.runs[1]}` }).click();

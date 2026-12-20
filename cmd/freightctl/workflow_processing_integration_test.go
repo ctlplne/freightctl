@@ -255,6 +255,28 @@ func TestProcessingWorkflowCLIUsesApprovedTaskAndSeparateOutputRelease(t *testin
 	if _, err = command("workflow-run-list", "-run-limit", "101"); err == nil {
 		t.Fatal("workflow-run-list accepted a page of 101")
 	}
+	// --run-state keeps only runs in that state: the run is in its own
+	// state's list and in no other's; an unknown state is refused.
+	for _, state := range store.WorkflowRunStates {
+		raw, err = command("workflow-run-list", "-run-limit", "100", "-run-state", state)
+		var filtered workflow.RunPage
+		if err != nil || json.Unmarshal(raw, &filtered) != nil {
+			t.Fatalf("workflow-run-list --run-state %s: %v %s", state, err, raw)
+		}
+		found := false
+		for _, x := range filtered.Runs {
+			if x.State != state {
+				t.Fatalf("workflow-run-list --run-state %s listed a %s run", state, x.State)
+			}
+			found = found || x.ID == r.ID
+		}
+		if found != (state == status.Run.State) {
+			t.Fatalf("workflow-run-list --run-state %s: the %s run listed %t", state, status.Run.State, found)
+		}
+	}
+	if _, err = command("workflow-run-list", "-run-state", "done"); err == nil {
+		t.Fatal("workflow-run-list accepted an unknown state")
+	}
 	t.Run("estate run histories carry each run's whole history", func(t *testing.T) {
 		qualifyEstateRunHistories(t, ctx, scope, status, command, requestFile, refs[1], token, storage)
 	})

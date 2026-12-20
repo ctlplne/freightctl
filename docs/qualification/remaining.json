@@ -582,7 +582,8 @@
         "docs/qualification/evidence/F916-https-delivery-cancel.json",
         "docs/qualification/evidence/F918-cancel-uncertain-delivery.json",
         "docs/qualification/evidence/F924-workflow-run-list.json",
-        "docs/qualification/evidence/F937-lost-connection-every-way.json"
+        "docs/qualification/evidence/F937-lost-connection-every-way.json",
+        "docs/qualification/evidence/F944-run-state-filter.json"
       ],
       "remaining_details": [
         "F007/F008 verify bounded leased/fenced SFTP intents and typed ordered workflow runs with registered connection versions, conservative ambiguity, same-step dispatch replay across restart, and queued cancellation. Finish unattended/fair scheduling, broader processing/conditions/loops/batches, active cancellation/rebinding, overlapping key rotations, receiver business contracts, remote quotas/retention/cleanup and distributed failures.",
@@ -665,7 +666,8 @@
         "F916: HTTPS cancels a direct delivery with the same command, rules and journal as delivery-cancel, answering only its state and revision.",
         "F918: cancelling an ambiguous direct delivery over HTTPS and in the browser ends its record without undoing a possible delivery, and a publishing one is refused, both proven.",
         "F924: the caller's own workflow runs can be listed over the CLI and HTTPS as recorded, with grant-change hiding flagged.",
-        "F937: a lost PostgreSQL connection is reported as database_unavailable (and the CLI's lost-connection explanation) whichever way pgx surfaces it: every database socket marks its errors."
+        "F937: a lost PostgreSQL connection is reported as database_unavailable (and the CLI's lost-connection explanation) whichever way pgx surfaces it: every database socket marks its errors.",
+        "F944: the workflow run list filters by state on every surface."
       ]
     },
     {

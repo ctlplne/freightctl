@@ -81,6 +81,23 @@ func TestRunsListOnlyTheCallersOwnRunsUnderItsGrant(t *testing.T) {
 			t.Fatalf("page %+v: %v", bad, err)
 		}
 	}
+	// Filtered by state: the runs in their state page one at a time, none
+	// needs attention, and an unknown state is refused.
+	state := started[ids[0]].State
+	if started[ids[1]].State != state {
+		t.Fatalf("the two runs are in %s and %s", state, started[ids[1]].State)
+	}
+	if one, err := f.s.RunsInState(f.ctx, f.scope, "", state, 1); err != nil || len(one.Runs) != 1 || one.Runs[0].ID != ids[0] || one.Next != ids[0] {
+		t.Fatalf("first %s page %+v %v", state, one, err)
+	} else if two, err := f.s.RunsInState(f.ctx, f.scope, one.Next, state, 1); err != nil || len(two.Runs) != 1 || two.Runs[0].ID != ids[1] || two.Next != "" {
+		t.Fatalf("second %s page %+v %v", state, two, err)
+	}
+	if none, err := f.s.RunsInState(f.ctx, f.scope, "", "attention", 10); err != nil || len(none.Runs) != 0 {
+		t.Fatalf("runs needing attention %+v %v", none, err)
+	}
+	if _, err = f.s.RunsInState(f.ctx, f.scope, "", "done", 10); !errors.Is(err, ErrInput) {
+		t.Fatal("an unknown state", err)
+	}
 	// An account manager changes the starter's grant.
 	_, manager := account("manager", slices.Clone(store.DefaultPermissions)...)
 	who, err := f.s.Custody.DB.Identity(f.ctx, f.scope)

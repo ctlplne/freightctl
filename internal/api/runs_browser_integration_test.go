@@ -140,12 +140,13 @@ func TestWorkflowRunsNativeBrowser(t *testing.T) {
 		Browser  string `json:"browser"`
 		Node     string `json:"node"`
 		Listed   bool   `json:"listed"`
+		Filtered bool   `json:"filtered"`
 		Timeline bool   `json:"timeline"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Timeline || observed.Axe != 2 || observed.External != 0 {
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Filtered || !observed.Timeline || observed.Axe != 3 || observed.External != 0 {
 		t.Fatalf("native workflow runs proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	// Nothing was sent: both runs are still waiting for a worker.

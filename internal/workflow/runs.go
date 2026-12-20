@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -423,7 +424,14 @@ type RunPage struct {
 // needs: read, and one of workflow_manage, workflow_approve or
 // workflow_execute.
 func (s *Service) Runs(ctx context.Context, scope store.Scope, after string, limit int) (*RunPage, error) {
-	if (after != "" && !store.ValidID(after)) || limit < 1 || limit > 100 {
+	return s.RunsInState(ctx, scope, after, "", limit)
+}
+
+// RunsInState is Runs limited to one state (store.WorkflowRunStates), or
+// every state when state is empty, such as the runs that need attention.
+// Pages and next work the same way, over the runs in that state.
+func (s *Service) RunsInState(ctx context.Context, scope store.Scope, after, state string, limit int) (*RunPage, error) {
+	if (after != "" && !store.ValidID(after)) || limit < 1 || limit > 100 || (state != "" && !slices.Contains(store.WorkflowRunStates, state)) {
 		return nil, ErrInput
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -436,7 +444,7 @@ func (s *Service) Runs(ctx context.Context, scope store.Scope, after string, lim
 	if !t.Has("workflow_manage") && !t.Has("workflow_approve") && !t.Has("workflow_execute") {
 		return nil, store.ErrForbidden
 	}
-	rows, blocked, err := t.OwnedWorkflowRuns(ctx, after, limit+1)
+	rows, blocked, err := t.OwnedWorkflowRunsInState(ctx, after, state, limit+1)
 	if err != nil {
 		return nil, err
 	}

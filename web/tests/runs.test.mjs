@@ -54,4 +54,10 @@ test("the run list refuses anything it was not asked for or cannot place", () =>
     ["a next that is not the last row", page([run(1), run(2)], { next: run(1).id }), ""],
     ["no access flag", { runs: [run(1)] }, ""],
   ]) assert.throws(() => asRunPage(v, after, 2), undefined, name);
+  // Filtered by state: every row must be in that state, and an unknown
+  // filter is refused before any row is read.
+  assert.equal(asRunPage(page([run(1, { state: "attention", reason: "output_held" })]), "", 2, "attention").runs.length, 1);
+  assert.equal(asRunPage(page([]), "", 2, "kept_local").runs.length, 0);
+  assert.throws(() => asRunPage(page([run(1)]), "", 2, "attention"), undefined, "a queued run in an attention page");
+  assert.throws(() => asRunPage(page([]), "", 2, "done"), undefined, "an unknown filter");
 });

@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F944",
+  "observed_at": "2026-12-20",
+  "base_candidate": "31a9630b",
+  "qualification_claim": false,
+  "scope": "GOAL §16 search across surfaces and §18 searchable history: find one's own workflow runs by state, such as those needing attention.",
+  "first_failures": [
+    "F943 filtered deliveries by state and recorded that run lists had no such filter: finding the runs that need attention meant paging through every run."
+  ],
+  "contract": "workflow.Service.RunsInState with one of the six run states (queued, running, attention, succeeded, cancelled, kept_local) on every surface: workflow-run-list --run-state, GET workflow-runs?state= (an enum query parameter in the workflows contract), the MCP tool list_workflow_runs (state in its schema) and the browser's Show runs select, which restarts paging and whose decoder refuses any row in another state. The store query adds the state under the same actor, grant and root; an unknown state is refused.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; stock MCP Go SDK client; Brave 159.0.8154.113 with axe. No inference.",
+    "journey": "TestRunsListOnlyTheCallersOwnRunsUnderItsGrant: the two runs in their state page one at a time, none needs attention, an unknown state is refused. TestProcessingWorkflowCLIUsesApprovedTaskAndSeparateOutputRelease: for each of the six states, workflow-run-list --run-state lists only runs in that state and the run appears under exactly its own. The three MCP processing journeys: the agent's list in the run's recorded state equals GET workflow-runs?state=, and an unknown state is refused by the schema. TestWorkflowRunsNativeBrowser: in a real browser, Show runs set to attention shows the empty message, axe passes on it (3 checks in all), and every state brings both runs back.",
+    "regression": "The browser unit suite (419 tests, including filtered run pages), the 51 API contracts with the stock validator, and the API, workflow, store and CLI unit tests pass.",
+    "red": "With the store ignoring the run state, the attention list holds queued runs and the workflow test fails.",
+    "log": {
+      "sha256": "806571b04175109ed2a8387ca72399f3e73d3f0a761c7d741785ce9fb0d74e82",
+      "bytes": 10008
+    },
+    "red_log": {
+      "sha256": "34b08f8259a82f8a9c6d0694e83b75226e182893bb54a54c095a67cdcd9defe4",
+      "bytes": 924
+    }
+  },
+  "limits": "One state at a time; no filter by workflow, file or reason yet."
+}

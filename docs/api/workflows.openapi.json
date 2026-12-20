@@ -100,6 +100,23 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "type": "string"
         }
+      },
+      "runState": {
+        "description": "Only runs in this state, such as attention for those that need a person; every state when absent",
+        "in": "query",
+        "name": "state",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "running",
+            "attention",
+            "succeeded",
+            "cancelled",
+            "kept_local"
+          ]
+        }
       }
     },
     "responses": {
@@ -4401,6 +4418,9 @@
           },
           {
             "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/runState"
           }
         ],
         "responses": {

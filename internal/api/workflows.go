@@ -81,7 +81,7 @@ func (s *Server) workflow(w http.ResponseWriter, r *http.Request) {
 			limit, err = strconv.Atoi(text)
 		}
 		if err == nil {
-			result, err = service.Runs(r.Context(), identity, r.URL.Query().Get("after"), limit)
+			result, err = service.RunsInState(r.Context(), identity, r.URL.Query().Get("after"), r.URL.Query().Get("state"), limit)
 		} else {
 			err = workflow.ErrInput
 		}

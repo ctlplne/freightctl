@@ -22,7 +22,7 @@ const uuidShape =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
   hashShape = /^[0-9a-f]{64}$/,
   reasonShape = /^[a-z_]{1,64}$/,
-  runStates = [
+  runStatesList = [
     "queued",
     "running",
     "attention",
@@ -30,6 +30,9 @@ const uuidShape =
     "cancelled",
     "kept_local",
   ];
+
+// The states a run can be in, for the Runs filter.
+export const runStates: readonly string[] = runStatesList;
 
 function bad(): never {
   throw new ApiError("invalid_server_response", 502);
@@ -54,7 +57,14 @@ function count(v: unknown, min: number): number {
 // the limit asked for, each ID once and in ID order after `after`, a known
 // state, a reason of plain words, and a next that is exactly the last row
 // of a full page (the server never leaves a run out after choosing next).
-export function asRunPage(v: unknown, after: string, limit: number): RunPage {
+export function asRunPage(
+  v: unknown,
+  after: string,
+  limit: number,
+  state = "",
+): RunPage {
+  // A filter the server did not apply is refused, not shown as if it had.
+  if (state !== "" && !runStatesList.includes(state)) bad();
   if (typeof v !== "object" || v === null || Array.isArray(v)) bad();
   const o = v as Record<string, unknown>,
     keys = Object.keys(o).sort().join(",");
@@ -77,7 +87,8 @@ export function asRunPage(v: unknown, after: string, limit: number): RunPage {
       w = object(r.workflow, "hash,id,version");
     if (
       typeof r.state !== "string" ||
-      !runStates.includes(r.state) ||
+      !runStatesList.includes(r.state) ||
+      (state !== "" && r.state !== state) ||
       typeof r.reason !== "string" ||
       !reasonShape.test(r.reason) ||
       typeof r.changed_at !== "string" ||

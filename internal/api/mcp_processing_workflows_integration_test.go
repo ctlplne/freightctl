@@ -186,6 +186,22 @@ func mcpStockClientTypedProcessingProfile(t *testing.T, producerBound, composed 
 	if bad, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "freightctl.list_workflow_runs", Arguments: map[string]any{"limit": 101}}); err != nil || !bad.IsError {
 		t.Fatal("a malformed run page was answered", err)
 	}
+	// Filtered by the run's own state, the agent's page is the served one.
+	runState := ""
+	for _, x := range runs["runs"].([]any) {
+		if row := x.(map[string]any); row["id"] == run {
+			runState = row["state"].(string)
+		}
+	}
+	inState := call("list_workflow_runs", map[string]any{"limit": 100, "state": runState})
+	_, servedInState := exchangeAPIRequest(t, server, "GET", prefix+"/workflow-runs?limit=100&state="+runState, nil, map[string]string{"Authorization": "Bearer " + string(token.Bytes)}, nil, 200)
+	var httpsInState map[string]any
+	if json.Unmarshal(servedInState, &httpsInState) != nil || !reflect.DeepEqual(inState, httpsInState) {
+		t.Fatalf("the agent's %s runs %v differ from the served ones %s", runState, inState, servedInState)
+	}
+	if bad, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "freightctl.list_workflow_runs", Arguments: map[string]any{"state": "done"}}); err != nil || !bad.IsError {
+		t.Fatal("an unknown run state was answered", err)
+	}
 	if composed {
 		if _, err := control.Run(ctx, actor, file, "tools-composed-source-check"); err != nil {
 			t.Fatal(err)

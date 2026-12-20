@@ -212,7 +212,7 @@ func (s *Server) callMCPTool(ctx context.Context, scope store.Scope, name string
 		if name == "freightctl.list_outbound_deliveries" {
 			return (&delivery.Service{Custody: s.Service}).DeliveriesInState(ctx, scope, args.After, args.State, limit)
 		}
-		return (&workflow.Service{Custody: s.Service, Processor: s.Checks}).Runs(ctx, scope, args.After, limit)
+		return (&workflow.Service{Custody: s.Service, Processor: s.Checks}).RunsInState(ctx, scope, args.After, args.State, limit)
 	case "freightctl.notification_subscriptions":
 		list, err := s.Service.DB.ListNotificationSubscriptions(ctx, scope)
 		if err != nil {

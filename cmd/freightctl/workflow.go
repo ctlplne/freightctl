@@ -183,7 +183,7 @@ func runWorkflow(ctx context.Context, command, dsn, token, tenant, partner, stor
 // runWorkflowRunList prints one page of the caller's own workflow runs, the
 // same page GET workflow-runs answers: each run's workflow revision, input
 // file, recorded state, reason, revision and latest change.
-func runWorkflowRunList(ctx context.Context, dsn, token, tenant, partner, after string, limit int, stdout io.Writer) error {
+func runWorkflowRunList(ctx context.Context, dsn, token, tenant, partner, after, state string, limit int, stdout io.Writer) error {
 	secret, err := secure.ReadSecret(token, 64)
 	if err != nil {
 		return err
@@ -195,7 +195,7 @@ func runWorkflowRunList(ctx context.Context, dsn, token, tenant, partner, after 
 		return err
 	}
 	defer db.Pool.Close()
-	page, err := (&workflow.Service{Custody: &custody.Service{DB: db}}).Runs(ctx, scope, after, limit)
+	page, err := (&workflow.Service{Custody: &custody.Service{DB: db}}).RunsInState(ctx, scope, after, state, limit)
 	if err != nil {
 		return err
 	}

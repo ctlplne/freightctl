@@ -4967,7 +4967,7 @@
   },
   {
     "name": "freightctl.list_workflow_runs",
-    "description": "List the workflow runs the calling account started under its current grant, a page at a time in ID order (limit 1-100, 50 by default; after = the previous page's next): workflow reference, file, state, reason, revision and last change, as workflow-run-list prints them. blocked_by_access_change says unfinished runs from an earlier grant are left out. Needs read and one of workflow_manage, workflow_approve or workflow_execute. Changes nothing; listing grants no approval or execution.",
+    "description": "List the workflow runs the calling account started under its current grant, a page at a time in ID order (limit 1-100, 50 by default; after = the previous page's next; state = only runs in that state, such as attention): workflow reference, file, state, reason, revision and last change, as workflow-run-list prints them. blocked_by_access_change says unfinished runs from an earlier grant are left out. Needs read and one of workflow_manage, workflow_approve or workflow_execute. Changes nothing; listing grants no approval or execution.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -4980,6 +4980,17 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 100
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "running",
+            "attention",
+            "succeeded",
+            "cancelled",
+            "kept_local"
+          ]
         }
       },
       "required": []

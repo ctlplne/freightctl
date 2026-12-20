@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -163,13 +164,23 @@ type OwnedWorkflowRun struct {
 // says whether a grant change has left any unfinished run out (a run
 // started under an earlier grant can no longer be read or worked).
 func (t *Transaction) OwnedWorkflowRuns(ctx context.Context, after string, limit int) ([]OwnedWorkflowRun, bool, error) {
-	if (after != "" && !ValidID(after)) || limit < 1 || limit > 101 {
+	return t.OwnedWorkflowRunsInState(ctx, after, "", limit)
+}
+
+// WorkflowRunStates are the states a workflow run can be in (migration 32).
+var WorkflowRunStates = []string{"queued", "running", "attention", "succeeded", "cancelled", "kept_local"}
+
+// OwnedWorkflowRunsInState is OwnedWorkflowRuns limited to one state, or
+// every state when state is empty.
+func (t *Transaction) OwnedWorkflowRunsInState(ctx context.Context, after, state string, limit int) ([]OwnedWorkflowRun, bool, error) {
+	if (after != "" && !ValidID(after)) || limit < 1 || limit > 101 || (state != "" && !slices.Contains(WorkflowRunStates, state)) {
 		return nil, false, ErrNotFound
 	}
 	rows, err := t.Tx.Query(ctx, `SELECT r.run_id::text,r.workflow_id::text,r.workflow_version,r.workflow_hash,r.file_id::text,r.state,r.reason,r.revision,e.happened_at
 		FROM workflow_runs r JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(r.tenant_id,r.partner_id,r.changed_event_id)
 		WHERE r.actor_id=$1 AND r.authority_revision=$2 AND r.namespace_root=$3 AND ($4::uuid IS NULL OR r.run_id>$4::uuid)
-		ORDER BY r.run_id LIMIT $5`, t.Actor, t.AuthorityRevision, t.Root, nullableID(after), limit)
+		AND ($6='' OR r.state=$6)
+		ORDER BY r.run_id LIMIT $5`, t.Actor, t.AuthorityRevision, t.Root, nullableID(after), limit, state)
 	if err != nil {
 		return nil, false, err
 	}

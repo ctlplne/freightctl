@@ -246,6 +246,7 @@ func run(args []string) error {
 	runID := f.String("run-id", "", "durable workflow run UUID")
 	runAfter := f.String("run-after", "", "last run UUID from the previous workflow-run-list page")
 	runLimit := f.Int("run-limit", 50, "own runs per workflow-run-list page, at most 100")
+	runState := f.String("run-state", "", "workflow-run-list: only runs in this state (queued, running, attention, succeeded, cancelled or kept_local)")
 	processingReviewID := f.String("processing-review-id", "", "exact independent processing review UUID")
 	processingProposalID := f.String("processing-proposal-id", "", "exact named-executor processing definition proposal UUID")
 	processingProposalAfter := f.String("processing-proposal-after", "", "last private processing definition proposal UUID")
@@ -525,7 +526,7 @@ func run(args []string) error {
 	case "delivery-list":
 		return runDeliveryList(ctx, *dsn, *token, *tenant, *partner, *deliveryAfter, *deliveryState, *deliveryLimit, os.Stdout)
 	case "workflow-run-list":
-		return runWorkflowRunList(ctx, *dsn, *token, *tenant, *partner, *runAfter, *runLimit, os.Stdout)
+		return runWorkflowRunList(ctx, *dsn, *token, *tenant, *partner, *runAfter, *runState, *runLimit, os.Stdout)
 	case "restore-hold":
 		// Deployment maintenance right after a restore from backup, before
 		// any freightctl process starts.

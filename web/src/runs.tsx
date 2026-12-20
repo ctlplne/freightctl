@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Api } from "./api";
 import { RunTimelinePanel } from "./run-timeline";
-import { asRunPage, runStateWords, type RunListItem, type RunPage } from "./runs-types";
+import {
+  asRunPage,
+  runStates,
+  runStateWords,
+  type RunListItem,
+  type RunPage,
+} from "./runs-types";
 
 // The account's own workflow runs, like the job tickets in one's own tray:
 // each run's workflow, input file, recorded state and latest change, twenty
@@ -18,6 +24,7 @@ export function WorkflowRuns({
 }) {
   const [page, setPage] = useState<RunPage | null>(null),
     [after, setAfter] = useState(""),
+    [state, setState] = useState(""),
     [shown, setShown] = useState<RunListItem | null>(null),
     [reload, setReload] = useState(0);
   const timelineHeading = useRef<HTMLHeadingElement>(null);
@@ -26,9 +33,9 @@ export function WorkflowRuns({
       limit = 20;
     api
       .request(
-        `${api.prefix}/workflow-runs?limit=${limit}&after=${after}`,
+        `${api.prefix}/workflow-runs?limit=${limit}&after=${after}${state ? `&state=${state}` : ""}`,
         { signal: c.signal },
-        (v) => asRunPage(v, after, limit),
+        (v) => asRunPage(v, after, limit, state),
       )
       .then((p) => {
         if (!c.signal.aborted) setPage(p);
@@ -37,7 +44,7 @@ export function WorkflowRuns({
         if (!c.signal.aborted) onError(e);
       });
     return () => c.abort();
-  }, [api, refresh, reload, after]);
+  }, [api, refresh, reload, after, state]);
   useEffect(() => {
     if (shown) timelineHeading.current?.focus();
   }, [shown]);
@@ -49,6 +56,24 @@ export function WorkflowRuns({
         last recorded. Open a run's timeline to see every moment from its file
         to its outcome.
       </p>
+      <label>
+        Show runs{" "}
+        <select
+          value={state}
+          onChange={(e) => {
+            // A new filter starts again from the first page.
+            setAfter("");
+            setState(e.target.value);
+          }}
+        >
+          <option value="">in every state</option>
+          {runStates.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+      </label>
       {page === null ? (
         <p>Loading your runs…</p>
       ) : (
@@ -69,7 +94,9 @@ export function WorkflowRuns({
                 <td colSpan={5}>
                   {after
                     ? "No more runs."
-                    : "You have no runs your current permissions can read."}
+                    : state
+                      ? `You have no ${state} runs your current permissions can read.`
+                      : "You have no runs your current permissions can read."}
                 </td>
               </tr>
             )}
