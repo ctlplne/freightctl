@@ -1,10 +1,12 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/workflow"
@@ -33,9 +35,18 @@ var formPublicRoutes = []string{
 
 const formSecretHeader = "X-Freightctl-Form-Secret"
 
+var (
+	errFormMailUnavailable = errors.New("this server does not email form links")
+	errFormMailRecipient   = errors.New("this server may not email a form link to that address")
+	errFormMailFailed      = errors.New("the form's email was not sent, so the form was closed")
+)
+
 type formList struct {
 	Forms []store.Form `json:"forms"`
 	Limit int          `json:"limit"`
+	// MailDomains are the domains freightctl may email a form link to;
+	// absent when this server does not email links.
+	MailDomains []string `json:"mail_domains,omitempty"`
 }
 
 // FormSubmissionPage is one page of a form's submissions in ordinal order.
@@ -74,7 +85,11 @@ func (s *Server) forms(w http.ResponseWriter, r *http.Request) {
 	case formRoutes[0]:
 		var list []store.Form
 		if list, err = s.Service.DB.Forms(r.Context(), scope); err == nil {
-			result = formList{Forms: list, Limit: 200}
+			answer := formList{Forms: list, Limit: 200}
+			if s.linkMail != nil {
+				answer.MailDomains = s.linkMail.RecipientDomains
+			}
+			result = answer
 		}
 	case formRoutes[1]:
 		var in store.FormInput
@@ -83,7 +98,16 @@ func (s *Server) forms(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		var issue *store.FormIssue
-		if issue, err = s.Service.DB.PublishForm(r.Context(), scope, key, in); err == nil {
+		if in.MailTo == "" {
+			issue, err = s.Service.DB.PublishForm(r.Context(), scope, key, in)
+		} else if s.linkMail == nil {
+			err = errFormMailUnavailable
+		} else if !s.linkMail.Allowed(in.MailTo) {
+			err = errFormMailRecipient
+		} else if issue, err = s.Service.DB.PublishMailedForm(r.Context(), scope, key, in, s.linkMail.Domain()); err == nil && !issue.Replayed {
+			err = s.mailForm(r.Context(), scope, issue)
+		}
+		if err == nil {
 			result = issue
 			if !issue.Replayed {
 				status = 201
@@ -277,6 +301,42 @@ func (s *Server) uploadFormFile(w http.ResponseWriter, r *http.Request) {
 	respond(w, 200, result)
 }
 
+// mailForm emails a freshly published form's link through the configured
+// relay and settles the attempt. Only the relay's 250 opens the form; a
+// refusal, or no answer, closes the form first and then settles, so a link
+// that may never have arrived cannot be used later.
+func (s *Server) mailForm(ctx context.Context, scope store.Scope, issue *store.FormIssue) error {
+	f := issue.Form
+	to := f.Mail.Address
+	status, err := s.linkMail.Send(ctx, to, func(now time.Time) []byte {
+		return s.linkMail.FormMessage(to, issue.MailNotification(), scope.Tenant, scope.Partner, issue.Secret, f, now)
+	})
+	settle, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	if err == nil && status == 250 {
+		if err = s.Service.DB.SettleFormMail(settle, scope, f.ID, "sent", "250 accepted"); err != nil {
+			s.log.ErrorContext(ctx, "form mail sent but not settled", "event", "form_mail_settle_failed", "form", f.ID)
+			return err
+		}
+		issue.Form.Mail.State, issue.Form.Mail.Outcome = "sent", "250 accepted"
+		s.log.InfoContext(ctx, "form link mailed", "event", "form_mail_sent", "form", f.ID)
+		return nil
+	}
+	outcome := "relay_unavailable"
+	if err == nil {
+		outcome = "relay_refused"
+	}
+	if _, cerr := s.Service.DB.CloseForm(settle, scope, "form-mail-close:"+f.ID, f.ID); cerr != nil && !errors.Is(cerr, store.ErrFormClosed) {
+		s.log.ErrorContext(ctx, "form mail failed and the form was not closed", "event", "form_mail_close_failed", "form", f.ID)
+		return errFormMailFailed
+	}
+	if serr := s.Service.DB.SettleFormMail(settle, scope, f.ID, "recalled", outcome); serr != nil {
+		s.log.ErrorContext(ctx, "form closed but its mail not settled", "event", "form_mail_settle_failed", "form", f.ID)
+	}
+	s.log.WarnContext(ctx, "form link not mailed; form closed", "event", "form_mail_failed", "form", f.ID, "outcome", outcome, "status", status)
+	return errFormMailFailed
+}
+
 // formStatus names each form refusal so the owner or submitter knows the
 // next step.
 func formStatus(err error) (int, string, bool) {
@@ -307,6 +367,14 @@ func formStatus(err error) (int, string, bool) {
 		return 409, "form_submission_conflict", true
 	case errors.Is(err, store.ErrFormUnavailable):
 		return 410, "form_unavailable", true
+	case errors.Is(err, store.ErrFormNotReady):
+		return 409, "form_not_ready", true
+	case errors.Is(err, errFormMailUnavailable):
+		return 409, "form_mail_unavailable", true
+	case errors.Is(err, errFormMailRecipient):
+		return 403, "form_mail_recipient_not_allowed", true
+	case errors.Is(err, errFormMailFailed):
+		return 502, "form_mail_failed", true
 	}
 	return 0, "", false
 }

@@ -43,6 +43,7 @@ var (
 	ErrFormUnavailable    = errors.New("this form no longer has its owner's authority")
 	ErrFormPasscode       = errors.New("the form's passcode was not accepted")
 	ErrFormLocked         = errors.New("this form is locked for 15 minutes after five wrong passcodes in a row")
+	ErrFormNotReady       = errors.New("this form's email is not confirmed sent yet")
 )
 
 const (
@@ -97,6 +98,9 @@ type FormInput struct {
 	// PasscodeRequired adds a passcode on top of the link, shown once at
 	// publishing and sent to submitters separately.
 	PasscodeRequired bool `json:"passcode_required,omitempty"`
+	// MailTo asks freightctl to email the link to this address
+	// (PublishMailedForm); the form stays shut until the relay takes it.
+	MailTo string `json:"mail_to,omitempty"`
 }
 
 // Form is the owner's view. Status is derived: open, full, expired or closed.
@@ -123,7 +127,10 @@ type Form struct {
 	PasscodeRequired bool       `json:"passcode_required,omitempty"`
 	PasscodeFailures int        `json:"passcode_failures,omitempty"`
 	LockedUntil      *time.Time `json:"locked_until,omitempty"`
-	passcodeHash     string
+	// Mail is freightctl's own email of the link, shown only to the owner;
+	// absent when the owner sends the link themselves.
+	Mail         *ShareMail `json:"mail,omitempty"`
+	passcodeHash string
 }
 
 // FormIssue is shown once: freightctl keeps only the link secret's digest.
@@ -132,7 +139,13 @@ type FormIssue struct {
 	Secret   string `json:"link_secret,omitempty"`
 	Passcode string `json:"passcode,omitempty"`
 	Replayed bool   `json:"replayed"`
+	// notification is the Message-ID a mailed form's email carries.
+	notification string
 }
+
+// MailNotification is the Message-ID recorded for a freshly mailed form,
+// empty for one whose owner sends the link.
+func (i *FormIssue) MailNotification() string { return i.notification }
 
 type FormResult struct {
 	Form     Form `json:"form"`
@@ -484,6 +497,24 @@ func (t *Transaction) requireFormOwner() error {
 
 // PublishForm creates a form and returns its link secret once.
 func (s *Store) PublishForm(ctx context.Context, scope Scope, key string, in FormInput) (*FormIssue, error) {
+	if in.MailTo != "" {
+		return nil, ErrFormInput
+	}
+	return s.publishForm(ctx, scope, key, in, "")
+}
+
+// PublishMailedForm creates a form that freightctl will email to in.MailTo:
+// the form and its "sending" attempt commit together, and nobody can read,
+// answer or try a passcode on it until SettleFormMail records the relay's
+// acceptance. domain names the mail system in the Message-ID.
+func (s *Store) PublishMailedForm(ctx context.Context, scope Scope, key string, in FormInput, domain string) (*FormIssue, error) {
+	if !ValidMailAddress(in.MailTo) || !ValidMailAddress("links@"+domain) {
+		return nil, ErrFormInput
+	}
+	return s.publishForm(ctx, scope, key, in, domain)
+}
+
+func (s *Store) publishForm(ctx context.Context, scope Scope, key string, in FormInput, domain string) (*FormIssue, error) {
 	in, ok := normalizeFormInput(in)
 	if !ok {
 		return nil, ErrFormInput
@@ -566,7 +597,20 @@ func (s *Store) PublishForm(ctx context.Context, scope Scope, key string, in For
 	if err = t.formReceipt(ctx, key, meaning, f.ID, event, FormIssue{Form: Form{ID: f.ID}}); err != nil {
 		return nil, err
 	}
-	return &FormIssue{Form: *f, Secret: string(secret.Bytes), Passcode: formPasscode}, t.Tx.Commit(ctx)
+	notification := ""
+	if in.MailTo != "" {
+		notification = "<" + secure.NewID() + "@" + domain + ">"
+		started, err := t.Append(ctx, "SecureFormMailStarted", f.ID, map[string]string{"form_id": f.ID, "address": in.MailTo, "notification_id": notification})
+		if err != nil {
+			return nil, err
+		}
+		if _, err = t.Tx.Exec(ctx, `INSERT INTO secure_form_mails(tenant_id,partner_id,form_id,actor_id,address,notification_id,state,outcome,started_event_id)
+			VALUES($1,$2,$3,$4,$5,$6,'sending','',$7)`, t.Scope.Tenant, t.Scope.Partner, f.ID, t.Actor, in.MailTo, notification, started); err != nil {
+			return nil, err
+		}
+		f.Mail = &ShareMail{Address: in.MailTo, State: "sending"}
+	}
+	return &FormIssue{Form: *f, Secret: string(secret.Bytes), Passcode: formPasscode, notification: notification}, t.Tx.Commit(ctx)
 }
 
 func (t *Transaction) ownedForm(ctx context.Context, id string, lock bool) (*Form, error) {
@@ -577,7 +621,56 @@ func (t *Transaction) ownedForm(ctx context.Context, id string, lock bool) (*For
 	if lock {
 		q += ` FOR UPDATE`
 	}
-	return scanForm(t.Tx.QueryRow(ctx, q, id, t.Actor))
+	f, err := scanForm(t.Tx.QueryRow(ctx, q, id, t.Actor))
+	if err != nil {
+		return nil, err
+	}
+	if f.Mail, err = t.formMail(ctx, f.ID); err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+// formMail is the form's own email attempt, or nil when its owner sends the
+// link themselves. Rows are visible only under the owner's own credential.
+func (t *Transaction) formMail(ctx context.Context, id string) (*ShareMail, error) {
+	m := &ShareMail{}
+	err := t.Tx.QueryRow(ctx, `SELECT address,state,outcome FROM secure_form_mails WHERE form_id=$1`, id).Scan(&m.Address, &m.State, &m.Outcome)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// SettleFormMail records how the relay answered a form's email: "sent" with
+// the relay's 250, or "recalled" (relay_refused, relay_unavailable,
+// relay_ambiguous) after the form itself was closed. An attempt settles once.
+func (s *Store) SettleFormMail(ctx context.Context, scope Scope, id, state, outcome string) error {
+	if !ValidID(id) || state != "sent" && state != "recalled" {
+		return ErrFormInput
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return err
+	}
+	defer t.Tx.Rollback(ctx)
+	settled, err := t.Append(ctx, "SecureFormMailSettled", id, map[string]string{"form_id": id, "state": state, "outcome": outcome})
+	if err != nil {
+		return err
+	}
+	tag, err := t.Tx.Exec(ctx, `UPDATE secure_form_mails SET state=$2,outcome=$3,settled_event_id=$4 WHERE form_id=$1 AND state='sending'`, id, state, outcome, settled)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrFormNotFound
+	}
+	return t.Tx.Commit(ctx)
 }
 
 // Forms lists the caller's forms, newest first.
@@ -603,6 +696,32 @@ func (s *Store) Forms(ctx context.Context, scope Scope) ([]Form, error) {
 	rows.Close()
 	if err = rows.Err(); err != nil {
 		return nil, err
+	}
+	// Each form's own email attempt, read in one query for the whole page.
+	ids := make([]string, len(out))
+	for i := range out {
+		ids[i] = out[i].ID
+	}
+	mails, err := t.Tx.Query(ctx, `SELECT form_id::text,address,state,outcome FROM secure_form_mails WHERE form_id=ANY($1::uuid[])`, ids)
+	if err != nil {
+		return nil, err
+	}
+	byForm := map[string]*ShareMail{}
+	for mails.Next() {
+		var id string
+		m := &ShareMail{}
+		if err = mails.Scan(&id, &m.Address, &m.State, &m.Outcome); err != nil {
+			mails.Close()
+			return nil, err
+		}
+		byForm[id] = m
+	}
+	mails.Close()
+	if err = mails.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Mail = byForm[out[i].ID]
 	}
 	return out, t.Tx.Commit(ctx)
 }
@@ -769,7 +888,8 @@ func (s *Store) FormScope(ctx context.Context, tenant, partner, id, secretDigest
 }
 
 // openForm reads a form for a submitter (already authenticated as the owner
-// through FormScope) and refuses one that is closed, expired or full.
+// through FormScope) and refuses one that is closed, expired or full, or
+// whose email freightctl has not yet handed to the relay.
 func (t *Transaction) openForm(ctx context.Context, id string, lock bool) (*Form, error) {
 	f, err := t.ownedForm(ctx, id, lock)
 	if err != nil {
@@ -783,6 +903,9 @@ func (t *Transaction) openForm(ctx context.Context, id string, lock bool) (*Form
 		return nil, ErrFormClosed
 	case "full":
 		return nil, ErrFormFull
+	}
+	if f.Mail != nil && f.Mail.State == "sending" {
+		return nil, ErrFormNotReady
 	}
 	return f, nil
 }
@@ -818,6 +941,14 @@ func (t *Transaction) ReceiveSubmission(ctx context.Context, formID, key string,
 	}
 	if err = t.requireFormOwner(); err != nil {
 		return nil, err
+	}
+	// A form freightctl was asked to email opens only once the relay took
+	// the email; until then not even a passcode is judged or counted.
+	if f.Mail != nil && f.Mail.State == "sending" {
+		if f.Status == "closed" || f.Status == "expired" {
+			return nil, ErrFormClosed
+		}
+		return nil, ErrFormNotReady
 	}
 	if f.PasscodeRequired {
 		now, err := t.DatabaseTime(ctx)

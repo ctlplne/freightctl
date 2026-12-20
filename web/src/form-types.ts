@@ -1,6 +1,7 @@
 import { ApiError, uuid } from "./types";
 import { bad, count, exact, id, oneOf, when } from "./package-types";
 import { validFolder } from "./guest-types";
+import { asMailDomains, asShareMail, validMailAddress, type ShareMail } from "./share-types";
 
 // Secure forms. An owner publishes questions, an inbox folder, file limits
 // and an approved workflow version; someone without an account answers
@@ -45,6 +46,14 @@ export interface FormInput {
   max_submissions: number;
   expires_in_seconds: number;
   passcode_required?: boolean;
+  // freightctl emails the link to this address; the form opens once the
+  // mail server has taken the email.
+  mail_to?: string;
+}
+export interface FormListAnswer {
+  forms: Form[];
+  // The domains this server may email a form link to; empty when none.
+  mail_domains: string[];
 }
 export interface Submission {
   id: string;
@@ -83,6 +92,8 @@ export interface Form {
   passcode_required?: boolean;
   passcode_failures?: number;
   locked_until?: string;
+  // freightctl's own email of the link, shown only to the owner.
+  mail?: ShareMail;
 }
 export interface FormIssue {
   form: Form;
@@ -191,7 +202,8 @@ export function validFormInput(i: FormInput): boolean {
     && i.extensions.length >= 1 && i.extensions.length <= 16 && i.extensions.every((e, n) => extensionPattern.test(e) && (n === 0 || i.extensions[n - 1]! < e))
     && uuid(i.workflow.id) && Number.isSafeInteger(i.workflow.version) && i.workflow.version >= 1 && sha.test(i.workflow.hash)
     && Number.isSafeInteger(i.max_submissions) && i.max_submissions >= 1 && i.max_submissions <= maxFormSubmissions
-    && Number.isSafeInteger(i.expires_in_seconds) && i.expires_in_seconds >= 3600 && i.expires_in_seconds <= maxFormDays * 86400;
+    && Number.isSafeInteger(i.expires_in_seconds) && i.expires_in_seconds >= 3600 && i.expires_in_seconds <= maxFormDays * 86400
+    && (i.mail_to === undefined || validMailAddress(i.mail_to));
 }
 
 function realDate(s: string): boolean {
@@ -316,7 +328,7 @@ export function asSubmission(value: unknown, form?: string): Submission {
 }
 
 export function asForm(value: unknown, expected?: string): Form {
-  const o = exact(value, ["id", "title", "instructions", "fields", "inbox", "max_bytes", "extensions", "workflow", "max_submissions", "submissions", "created_at", "expires_at", "state", "status", "revision", "last_operation"], ["recent_submissions", "passcode_required", "passcode_failures", "locked_until"]);
+  const o = exact(value, ["id", "title", "instructions", "fields", "inbox", "max_bytes", "extensions", "workflow", "max_submissions", "submissions", "created_at", "expires_at", "state", "status", "revision", "last_operation"], ["recent_submissions", "passcode_required", "passcode_failures", "locked_until", "mail"]);
   const w = exact(o.workflow, ["id", "version", "hash"]);
   if (typeof o.inbox !== "string" || !validFolder(o.inbox) || o.inbox === "/") bad();
   const f: Form = {
@@ -356,11 +368,17 @@ export function asForm(value: unknown, expected?: string): Form {
     if (!Array.isArray(o.recent_submissions) || o.recent_submissions.length > 50) bad();
     f.recent_submissions = o.recent_submissions.map((s) => asSubmission(s, f.id));
   }
+  if (o.mail !== undefined) {
+    f.mail = asShareMail(o.mail);
+    // A failed email closed the form; one not yet sent was never answered
+    // and never judged a passcode.
+    if ((f.mail.state === "recalled" && f.state !== "closed") || (f.mail.state === "sending" && (f.submissions !== 0 || f.passcode_failures !== undefined))) bad();
+  }
   if (expected !== undefined && f.id !== expected) bad();
   return f;
 }
 
-export function asFormIssue(value: unknown): FormIssue {
+export function asFormIssue(value: unknown, input?: FormInput): FormIssue {
   const o = exact(value, ["form", "replayed"], ["link_secret", "passcode"]);
   if (typeof o.replayed !== "boolean" || o.replayed !== (o.link_secret === undefined)) bad();
   const issue: FormIssue = { form: asForm(o.form), replayed: o.replayed };
@@ -371,6 +389,8 @@ export function asFormIssue(value: unknown): FormIssue {
     if (typeof o.passcode !== "string" || !/^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/.test(o.passcode)) bad();
     issue.passcode = o.passcode;
   }
+  // The email went (or was tried) exactly where it was asked to, or nowhere.
+  if (input && (input.mail_to === undefined ? issue.form.mail !== undefined : issue.form.mail?.address !== input.mail_to)) bad();
   return issue;
 }
 export function asFormResult(value: unknown, expected: string): FormResult {
@@ -378,10 +398,10 @@ export function asFormResult(value: unknown, expected: string): FormResult {
   if (typeof o.replayed !== "boolean") bad();
   return { form: asForm(o.form, expected), replayed: o.replayed };
 }
-export function asFormList(value: unknown): Form[] {
-  const o = exact(value, ["forms", "limit"]);
+export function asFormList(value: unknown): FormListAnswer {
+  const o = exact(value, ["forms", "limit"], ["mail_domains"]);
   if (o.limit !== 200 || !Array.isArray(o.forms) || o.forms.length > 200) bad();
-  return o.forms.map((f) => asForm(f));
+  return { forms: o.forms.map((f) => asForm(f)), mail_domains: asMailDomains(o.mail_domains) };
 }
 export function asFormSubmissionPage(value: unknown, expected: string, after: number): FormSubmissionPage {
   const o = exact(value, ["form", "submissions", "next_after"]);

@@ -162,7 +162,11 @@ reference to a mode-600 file pinned by its SHA-256):
 
 `link_base_url` is this server's public origin, never taken from a request,
 so nobody can make freightctl mail out links to another site. Add
-`"starttls": true` for a submission port (587).
+`"starttls": true` for a submission port (587). The same configuration
+emails [guest invitations](guests.md#freightctl-emails-the-invitation),
+[guest package links](packages.md#freightctl-emails-the-link) and
+[secure form links](forms.md#freightctl-emails-the-link), each held shut the
+same way until the relay takes the email.
 
 ## With curl (no browser)
 

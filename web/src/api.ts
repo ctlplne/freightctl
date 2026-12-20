@@ -24,7 +24,7 @@ import {
 } from "./activity-report-types";
 import { asAttention } from "./attention-types";
 import { asMFAEnrollment, asMFAResult, asMFAStatus, validMFACode, type MFAEnrollment, type MFAResult, type MFAStatus } from "./mfa-types";
-import { asForm, asFormIssue, asFormList, asFormResult, asFormSubmissionPage, asFormSubmissionResult, asFormWorkflowChoice, asPublicForm, asSubmission, asSubmissionReceipt, maxBrowserFormBytes, validFormFileName, validFormInput, type Form, type FormFragment, type FormInput, type FormIssue, type FormResult, type FormSubmissionPage, type FormSubmissionResult, type FormWorkflowChoice, type PublicForm, type Submission, type SubmissionReceipt } from "./form-types";
+import { asForm, asFormIssue, asFormList, asFormResult, asFormSubmissionPage, asFormSubmissionResult, asFormWorkflowChoice, asPublicForm, asSubmission, asSubmissionReceipt, maxBrowserFormBytes, validFormFileName, validFormInput, type Form, type FormFragment, type FormInput, type FormIssue, type FormListAnswer, type FormResult, type FormSubmissionPage, type FormSubmissionResult, type FormWorkflowChoice, type PublicForm, type Submission, type SubmissionReceipt } from "./form-types";
 import { asDelegationList, asDelegationResult, asGuest, asGuestCredential, asGuestIssue, asGuestOverview, asGuestResult, validDelegationInput, validGuestInput, type GuestCredential, type GuestDelegation, type GuestDelegationInput, type GuestInput, type GuestIssue, type GuestOverview, type InvitationFragment } from "./guest-types";
 import type { PathCommandInput } from "./file-manager-plan";
 import { asLoginNamePage, validLoginName } from "./sftp-alias-types";
@@ -482,19 +482,20 @@ export class Api {
   }
   // Secure forms, owner side. Keys come from the caller, the exact input and
   // a per-form nonce, so a double click replays instead of publishing twice.
-  async forms(signal?: AbortSignal): Promise<Form[]> {
+  async forms(signal?: AbortSignal): Promise<FormListAnswer> {
     return this.request(`${this.prefix}/forms`, { method: "GET", ...(signal ? { signal } : {}) }, asFormList);
   }
   async publishForm(input: FormInput, nonce: string): Promise<FormIssue> {
     if (!validFormInput(input)) throw new ApiError("invalid_form_command", 400);
     const body = { title: input.title, instructions: input.instructions, fields: input.fields, inbox: input.inbox, max_bytes: input.max_bytes, extensions: input.extensions,
       workflow: input.workflow, max_submissions: input.max_submissions, expires_in_seconds: input.expires_in_seconds,
-      ...(input.passcode_required === true ? { passcode_required: true } : {}) };
+      ...(input.passcode_required === true ? { passcode_required: true } : {}),
+      ...(input.mail_to !== undefined ? { mail_to: input.mail_to } : {}) };
     return this.request(`${this.prefix}/forms`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("form-publish", [body, nonce]) },
       body: JSON.stringify(body),
-    }, asFormIssue);
+    }, (v) => asFormIssue(v, input));
   }
   async formStatus(id: string, signal?: AbortSignal): Promise<Form> {
     if (!uuid(id)) throw new ApiError("invalid_form_command", 400);

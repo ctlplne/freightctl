@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "id": "F986",
+  "observed_at": "2026-12-20",
+  "base_candidate": "c0b2a0b0",
+  "qualification_claim": false,
+  "scope": "GOAL §9 (secure forms and mail-oriented transfer) and parity row H-FORMS (validated fields and upload limits create an approved workflow run): a form owner had to deliver the form link themselves; docs/forms.md listed 'freightctl sending the form link by email' as not done, the last link type freightctl could not email.",
+  "first_failures": [
+    "Recorded by docs/forms.md: freightctl could not email a secure form link itself.",
+    "The first HTTPS run of the new journey panicked reading the owner's list: Forms() scanned rows directly and never loaded the email state that the single-form reads carried. The list now reads every form's attempt in one query, and the store test checks the list too.",
+    "A first red attempt disabled the ready trigger in the development database and the store test still passed: the workflow tests build their own template database from the embedded migrations. The test now logs which guard refused each raw row, and the recorded red removes the trigger from migration 187 itself before the template is built."
+  ],
+  "contract": "With serve --link-mail-config (F982), publishing a form accepts mail_to. Outside the recipient domains nothing is published (403 form_mail_recipient_not_allowed); without the configuration likewise (409 form_mail_unavailable). The form and its 'sending' secure_form_mails attempt commit together with a SecureFormMailStarted event (migration 187: owner-only RLS, guards, event completeness, pinned search_path). Until the relay answers 250, the public view, a submission and any passcode are refused before anything is judged or counted (409 form_not_ready), and PostgreSQL refuses the form's submit and fail rows even with their exact events. On a refusal or no answer (including a reply lost after the relay kept the email) the API closes the form first, then settles 'recalled' (502 form_mail_failed). The email names the form, its question count, accepted file types and size limit, the #form link and its expiry, and never the passcode; a replay mails nothing; only the owner sees the email state.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL (schema 187); the real HTTPS API; stock nginx 1.31.6 (TLS 1.3) in front of a Python 3.9.6 standard-library SMTP server as the relay; Brave Browser 159.1.101.67 under Playwright on Node v26.0.0. No inference.",
+    "store": "TestMailedFormsStayShutUntilTheRelayTakesTheEmail (internal/workflow): an ordinary publish cannot carry an address; a mailed passcode form shows no questions, takes no submission and judges or counts no passcode while sending; raw submit and fail rows with their exact events are refused while sending and accepted once sent; a recall before closing, a second settlement and an attempt added after publishing are refused; a refused email closes the form; the owner's list shows each state.",
+    "https": "TestSecureFormsMailedThroughAStockRelay: domains offered only when configured; an outside address and a server without link mail publish nothing; the email carries the exact #form link, which opens the form, and no passcode; a replay mails nothing; a 550 closes the form; a relay that keeps the email but loses its 250 also closes it, and that delivered link answers 410 form_closed.",
+    "browser": "TestFormMailNativeBrowser: the Publish a form panel offers 'Email the link to' with the configured domain and keeps Publish off for an outside address; the owner's list says where it was emailed; a fresh browser opens the link from the spooled email, types the passcode and sends a file whose receipt shows its exact SHA-256 and whose workflow starts; three axe checks pass and no request leaves the origin.",
+    "unit": "TestFormMessageCarriesTheLinkButNeverThePasscode; 435 web tests including the form mail-state decoder (a recalled email needs a closed form; a sending one has no submissions or counted passcodes) and mail_to as part of the request and its key.",
+    "regression": "The existing form browser, HTTPS curl and workflow form tests, the package mail HTTPS journey, the clean-database migration and fixed search-path tests, the form contract (regenerated with additions only) and the refusal-code documentation test pass; 51 of 51 contracts valid.",
+    "red": "Four reds, each restored and compared byte for byte afterwards: without closing the form on a failed email, the delivered-but-unconfirmed link answers 409 instead of 410 form_closed; without the Go check on submissions, a passcode is judged while sending and only PostgreSQL stops the count; without the ready trigger in migration 187, PostgreSQL accepts a submission row while sending; without the email field, the browser journey stops at the owner.",
+    "log": {
+      "sha256": "aacceba90c2172f4f9a4ff23dd2e5c56aa14811f9a2e2d2221b0926a3defacfd",
+      "bytes": 3298
+    },
+    "red_logs": {
+      "no_close": {
+        "sha256": "8da227bf55ce5106e23d7dfdac05fa9bc35be147ec542f42ee1bc64b687362b1",
+        "bytes": 281
+      },
+      "no_go_check": {
+        "sha256": "4c270aff07686697040463a5d67da7e91cc43943cba261c894469bbe91afd283",
+        "bytes": 366
+      },
+      "no_trigger": {
+        "sha256": "d661df1092ab5b0832dd4f60d7820aa00e331a87b401d39fcbef1db736d98f21",
+        "bytes": 309
+      },
+      "no_field": {
+        "sha256": "c987ea976f4e8607ef335fa50db84f41e3245211df999821b77e1796ddeee590",
+        "bytes": 306
+      }
+    }
+  },
+  "limits": "One relay per deployment. Only the owner sees the email state. The email cannot carry the passcode by design. Guest sign-up page links and sign-up approvals are not emailed. No licensed product comparison; native Linux and Windows browser runs are owed by CI."
+}

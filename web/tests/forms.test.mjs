@@ -265,3 +265,38 @@ test("owner requests carry stable keys and the submitter's secret stays out of e
   await assert.rejects(pub.api.submitForm(fragment, "k-4", {}, declared, [".pdf"], "not a code"), /form_passcode_rejected/);
   assert.equal(pub.calls.length, before);
 });
+
+test("a form freightctl emails carries its mail state for the owner, fitting the form", () => {
+  const sent = { address: "ana@partner.example", state: "sent", outcome: "250 accepted" };
+  assert.deepEqual(T.asForm(form({ mail: sent })).mail, sent);
+  assert.deepEqual(T.asForm(form({ state: "closed", status: "closed", last_operation: "close", revision: 2, mail: { address: "ana@partner.example", state: "recalled", outcome: "relay_unavailable" } })).mail.state, "recalled");
+  for (const bad of [
+    form({ mail: { address: "ana@partner.example", state: "recalled", outcome: "relay_refused" } }),
+    form({ submissions: 1, last_operation: "submit", revision: 2, mail: { address: "ana@partner.example", state: "sending" } }),
+    form({ passcode_required: true, passcode_failures: 1, last_operation: "fail", revision: 2, mail: { address: "ana@partner.example", state: "sending" } }),
+    form({ mail: { address: "ana@partner.example", state: "sending", outcome: "250 accepted" } }),
+    form({ mail: { address: "ana@Partner.example", state: "sent", outcome: "250 accepted" } }),
+  ]) assert.throws(() => T.asForm(JSON.parse(JSON.stringify(bad))), /invalid_server_response/, JSON.stringify(bad.mail));
+  assert.deepEqual(T.asFormList({ forms: [], limit: 200 }).mail_domains, []);
+  assert.deepEqual(T.asFormList({ forms: [form({ mail: sent })], limit: 200, mail_domains: ["partner.example"] }).mail_domains, ["partner.example"]);
+  const asked = { ...input, mail_to: "ana@partner.example" };
+  assert.ok(T.validFormInput(asked) && !T.validFormInput({ ...input, mail_to: "nope" }));
+  // The answer must show the email went exactly where it was asked to.
+  assert.throws(() => T.asFormIssue({ form: form(), link_secret: secret, replayed: false }, asked), /invalid_server_response/);
+  assert.throws(() => T.asFormIssue({ form: form({ mail: { ...sent, address: "bob@partner.example" } }), link_secret: secret, replayed: false }, asked), /invalid_server_response/);
+  assert.throws(() => T.asFormIssue({ form: form({ mail: sent }), link_secret: secret, replayed: false }, input), /invalid_server_response/);
+  assert.equal(T.asFormIssue({ form: form({ mail: sent }), link_secret: secret, replayed: false }, asked).form.mail.state, "sent");
+});
+
+test("the form's email address is part of the request and its key", async () => {
+  const mailed = { address: "ana@partner.example", state: "sent", outcome: "250 accepted" };
+  const { api, calls } = client(() => ({ form: form({ mail: mailed }), link_secret: secret, replayed: false }));
+  await api.publishForm({ ...input, mail_to: "ana@partner.example" }, "nonce-1");
+  assert.equal(JSON.parse(calls[0].options.body).mail_to, "ana@partner.example");
+  const plain = client(() => ({ form: form(), link_secret: secret, replayed: false }));
+  await plain.api.publishForm(input, "nonce-1");
+  assert.equal(JSON.parse(plain.calls[0].options.body).mail_to, undefined);
+  assert.notEqual(calls[0].options.headers["Idempotency-Key"], plain.calls[0].options.headers["Idempotency-Key"]);
+  await assert.rejects(api.publishForm({ ...input, mail_to: "bad" }, "n"), /invalid_form_command/);
+  assert.equal(calls.length, 1);
+});

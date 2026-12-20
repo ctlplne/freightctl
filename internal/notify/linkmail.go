@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ctlplne/freightctl/internal/store"
@@ -203,6 +204,41 @@ func (m *LinkMail) PackageMessage(to, notification, tenant, partner, secret stri
 		{"Content-Type", "text/plain; charset=utf-8"},
 		{"Content-Transfer-Encoding", "quoted-printable"},
 		{"Freightctl-Package-Id", p.ID},
+	} {
+		out.WriteString(h[0] + ": " + h[1] + "\r\n")
+	}
+	out.WriteString("\r\n")
+	out.Write(bytes.ReplaceAll(bytes.ReplaceAll(body.Bytes(), []byte("\r\n"), []byte("\n")), []byte("\n"), []byte("\r\n")))
+	return out.Bytes()
+}
+
+// FormMessage is a secure form's email: plain text, the form's title, how
+// many questions it asks and which file it takes, the link (its secret after
+// "#"), and when it stops working. A passcode form's email says the passcode
+// comes another way and never contains it.
+func (m *LinkMail) FormMessage(to, notification, tenant, partner, secret string, f store.Form, now time.Time) []byte {
+	var body bytes.Buffer
+	qp := quotedprintable.NewWriter(&body)
+	fmt.Fprintf(qp, "You were asked to fill in a secure form through freightctl: %s.\r\n\r\n", f.Title)
+	fmt.Fprintf(qp, "It asks %s and takes one file (%s), up to %d bytes.\r\n\r\n", plural(len(f.Fields), "question"), strings.Join(f.Extensions, ", "), f.MaxBytes)
+	fmt.Fprintf(qp, "Open this link to fill it in:\r\n%s/#form=%s/%s/%s/%s\r\n\r\n", m.LinkBase, tenant, partner, f.ID, secret)
+	if f.PasscodeRequired {
+		fmt.Fprintf(qp, "You also need a passcode. The person who asked gives it to you another way, for example by phone. It is never in this email.\r\n\r\n")
+	}
+	fmt.Fprintf(qp, "The link works until %s UTC.\r\nIf you did not expect this request, do not open the link.\r\n", f.ExpiresAt.UTC().Format("2006-01-02 15:04"))
+	qp.Close()
+	var out bytes.Buffer
+	for _, h := range [][2]string{
+		{"From", "<" + m.Relay.From + ">"},
+		{"To", "<" + to + ">"},
+		{"Subject", mime.QEncoding.Encode("utf-8", "Please fill in: "+f.Title)},
+		{"Date", now.UTC().Format(time.RFC1123Z)},
+		{"Message-ID", notification},
+		{"Auto-Submitted", "auto-generated"},
+		{"MIME-Version", "1.0"},
+		{"Content-Type", "text/plain; charset=utf-8"},
+		{"Content-Transfer-Encoding", "quoted-printable"},
+		{"Freightctl-Form-Id", f.ID},
 	} {
 		out.WriteString(h[0] + ": " + h[1] + "\r\n")
 	}

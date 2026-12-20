@@ -74,6 +74,39 @@ guessing without letting a stranger who has the link close the form for
 good. The owner sees the count and the lock in the forms table. The file
 upload that follows a received submission needs only the link secret.
 
+## freightctl emails the link
+
+With the same `--link-mail-config` as for
+[emailed share links](shares.md#freightctl-emails-the-link), the owner can
+have freightctl email the form link: **Email the link to (optional)** on the
+**Publish a form** panel, or `"mail_to"` over HTTPS.
+
+**ELI5:** the questionnaire gets a posted invitation card. It stays locked
+until the post office has taken the card. If the post office refuses the
+card, or the desk cannot tell whether it went, the desk closes the
+questionnaire for good, so a card that might be lying somewhere can never
+open it later.
+
+- Only addresses in the configured domains are accepted. Anything else
+  publishes nothing (`403 form_mail_recipient_not_allowed`), and a server
+  without the configuration refuses it (`409 form_mail_unavailable`).
+- The email names the form and how many questions it asks, says which
+  file types and size it takes, carries the link and says when it stops
+  working. A passcode form's email says the passcode comes another way; it
+  never contains the passcode.
+- The form and its "sending" email attempt are written together
+  (`SecureFormMailStarted`). Until the relay answers `250`, nobody can read
+  the questions, submit, or have a passcode judged or counted
+  (`409 form_not_ready`). PostgreSQL also refuses a submission or a counted
+  passcode for such a form.
+- On a refusal or no answer the form is closed first, and the attempt is
+  recorded as `recalled` (`relay_refused` or `relay_unavailable`). The owner
+  gets `502 form_mail_failed` and publishes again. This includes the case
+  where the relay took the email but its reply was lost: that email's link
+  answers `410 form_closed`.
+- The link and any passcode are still shown once to the owner. Only the
+  owner sees the email state, in the forms table.
+
 ## One submission, step by step
 
 1. **Received.** The submitter's browser fingerprints the chosen file
@@ -167,6 +200,10 @@ the download was cut short.
 | `form_workflow_not_approved` | 409 | approve that workflow version first; it must be yours |
 | `form_submission_conflict` | 409 | that key was used for other answers or another file; start a new submission |
 | `form_submission_state` | 409 | the step does not fit: bytes after the one-hour window, or a start before the bytes arrived |
+| `form_not_ready` | 409 | freightctl has not yet confirmed the form's email was sent; try again in a minute |
+| `form_mail_unavailable` | 409 | this server does not email links; leave the address empty and send the link yourself |
+| `form_mail_recipient_not_allowed` | 403 | email only the listed domains, or send the link yourself |
+| `form_mail_failed` | 502 | the relay refused the email or did not answer, so the form was closed; publish a new one |
 | `form_closed` | 410 | closed or expired; ask the owner for a new link |
 | `form_full` | 410 | every submission is used; ask the owner |
 | `form_unavailable` | 410 | the owner's credential or access changed; ask the owner |
@@ -199,6 +236,19 @@ in the same transaction:
 
 Deletes are refused. A submitter can read a form only through the link
 fingerprint, and only as the owner whose live credential it names.
+
+Migration 187 adds `secure_form_mails`: one attempt per form, visible only
+under the owner's own credential.
+
+- **Starting:** an attempt starts only with the form's own `publish`
+  (revision 1, no submissions, within a minute) and its exact
+  `SecureFormMailStarted` event.
+- **Settling:** it settles once, with a `SecureFormMailSettled` event:
+  - `sent` needs a `250` reply.
+  - `recalled` needs the form already closed.
+- **Refusals:** while an attempt is not `sent`, PostgreSQL refuses the
+  form's `submit` and `fail` changes, even when they carry their exact
+  events. Deletes are refused, and neither event can exist without its row.
 
 ## Evidence and limits
 
@@ -235,9 +285,35 @@ fingerprint, and only as the owner whose live credential it names.
   from the approved list, typing neither. Four axe checks pass, and the database event history must
   match the screens.
 
+- Emailed links: `TestMailedFormsStayShutUntilTheRelayTakesTheEmail` (real
+  PostgreSQL) keeps a passcode form shut while its email is unconfirmed:
+  - No questions are shown, and no submission or passcode is judged or
+    counted.
+  - Raw SQL submission and failure rows carrying their exact events are
+    refused, and the same rows pass once the email is sent.
+  - A recall before the form is closed is refused, as are a second
+    settlement and an attempt added after publishing.
+  - A refused email closes the form, and the owner's list shows each
+    state.
+
+  `TestSecureFormsMailedThroughAStockRelay` (`integration securemailpeer`)
+  mails through stock nginx and a Python standard-library SMTP server:
+  - The link from the email opens the form, and the email holds no
+    passcode.
+  - A replay sends no second email.
+  - A `550` closes the form.
+  - When the relay keeps the email but loses its reply, the form is
+    closed too, and that delivered link answers `form_closed`.
+
+  `TestFormMailNativeBrowser` (`sharebrowser securemailpeer`) runs in real
+  browsers:
+  - The owner emails the link from the panel; an outside address keeps
+    **Publish form** off.
+  - A fresh browser opens the emailed link, types the passcode and sends a
+    file that starts the workflow.
+
 Not yet done:
 
-- freightctl sending the form link by email;
 - a sign-in on top of the link (a guest account or SSO);
 - files over 1 GiB from the browser page (the HTTPS route takes up to 10 GiB);
 - more than one file per submission, or resumable uploads;

@@ -6,6 +6,8 @@ import { auditHistorySessionStamp } from "./audit-history-types";
 import { digestFile, operationKey } from "./crypto";
 import { FolderPicker } from "./folder-picker";
 import { asSchedulableWorkflows, type SchedulableWorkflow } from "./schedules-types";
+import { mailDomain, validMailAddress } from "./share-types";
+import { mailWords } from "./shares";
 import {
   collectAnswers,
   fieldIDFor,
@@ -45,6 +47,10 @@ export const formMessages: Record<string, string> = {
   integrity_mismatch: "The file changed while it was being sent. Choose it again and resend.",
   form_passcode_rejected: "That passcode was not accepted. Check it with the person who sent the link (it was sent separately) and type it again; five wrong passcodes in a row lock the form for 15 minutes.",
   form_locked: "This form is locked for up to 15 minutes after five wrong passcodes in a row. Wait, then type the passcode again.",
+  form_not_ready: "This form is not ready yet: its email has not been confirmed. Try again in a minute; if it keeps failing, ask the person who sent it for a new link.",
+  form_mail_unavailable: "This server does not email links. Leave the email empty, then copy the link and send it yourself.",
+  form_mail_recipient_not_allowed: "This server may email links only to the listed domains. Leave the email empty and send the link yourself, or ask an administrator to add the domain.",
+  form_mail_failed: "The email could not be sent (the mail server refused it or did not answer), so the form was closed and nobody can use it. Publish a new form.",
 };
 
 // The Forms tab needs what publishing needs: read and write for the inbox
@@ -86,6 +92,8 @@ function toField(d: Draft, taken: string[]): FormField {
 // starts your approved workflow on the exact file that arrived.
 export function SecureForms({ api, session, onError, onNotice }: { api: Api; session: Session; onError: (error: unknown) => void; onNotice: (message: string) => void }) {
   const [forms, setForms] = useState<Form[]>([]),
+    [mailDomains, setMailDomains] = useState<string[]>([]),
+    [mailTo, setMailTo] = useState(""),
     [title, setTitle] = useState(""),
     [instructions, setInstructions] = useState(""),
     [drafts, setDrafts] = useState<Draft[]>([{ label: "", kind: "text", required: true, options: "" }]),
@@ -125,7 +133,11 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
   }
   useEffect(() => {
     const c = new AbortController();
-    api.forms(c.signal).then((f) => current() && setForms(f)).catch((e) => current() && !c.signal.aborted && onError(e));
+    api.forms(c.signal).then((a) => {
+      if (!current()) return;
+      setForms(a.forms);
+      setMailDomains(a.mail_domains);
+    }).catch((e) => current() && !c.signal.aborted && onError(e));
     return () => c.abort();
   }, [api, session, reload]);
   useEffect(() => {
@@ -139,8 +151,10 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
   const fields: FormField[] = [];
   for (const d of drafts) if (d.label.trim() !== "") fields.push(toField(d, fields.map((f) => f.id)));
   const extensions = normalizeExtensions(types);
-  const input = workflow && extensions ? { title: title.trim(), instructions, fields, inbox, max_bytes: maxBytes, extensions, workflow: { id: workflow.id, version: workflow.version, hash: workflow.hash }, max_submissions: limit, expires_in_seconds: lifetime, ...(askPasscode ? { passcode_required: true } : {}) } : null;
-  const valid = input !== null && validFormInput(input);
+  const mailing = mailTo.trim() !== "";
+  const mailOK = !mailing || (validMailAddress(mailTo.trim()) && mailDomains.includes(mailDomain(mailTo.trim())));
+  const input = workflow && extensions ? { title: title.trim(), instructions, fields, inbox, max_bytes: maxBytes, extensions, workflow: { id: workflow.id, version: workflow.version, hash: workflow.hash }, max_submissions: limit, expires_in_seconds: lifetime, ...(askPasscode ? { passcode_required: true } : {}), ...(mailing ? { mail_to: mailTo.trim() } : {}) } : null;
+  const valid = input !== null && validFormInput(input) && mailOK;
   const change = (n: number, patch: Partial<Draft>) => setDrafts((list) => list.map((d, i) => (i === n ? { ...d, ...patch } : d)));
   function check(id = workflowID, version = workflowVersion) {
     setWorkflow(null);
@@ -154,8 +168,11 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
     void run(() => api.publishForm(input, nonce.current), (issue) => {
       nonce.current = operationKey();
       setIssued(issue);
+      setMailTo("");
       setReload((v) => v + 1);
-      onNotice(issue.replayed ? "That form was already published. Its link was shown once and cannot be shown again; close it and publish a new one if the link was lost." : `Published “${issue.form.title}”. Copy the link now: it is shown only once.`);
+      onNotice(issue.replayed ? "That form was already published. Its link was shown once and cannot be shown again; close it and publish a new one if the link was lost."
+        : issue.form.mail?.state === "sent" ? `Published “${issue.form.title}” and emailed its link to ${issue.form.mail.address}.${issue.passcode ? " Give them the passcode another way, for example by phone: it is not in the email." : ""} The link is also shown once below.`
+        : `Published “${issue.form.title}”. Copy the link now: it is shown only once.`);
     });
   }
   function open(f: Form) {
@@ -251,6 +268,15 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
         <label>Most submissions<input type="number" min={1} max={10000} value={limit} onChange={(e) => setLimit(Number(e.target.value))} /></label>
         <label className="schedule-checkbox"><input type="checkbox" checked={askPasscode} onChange={(e) => setAskPasscode(e.target.checked)} aria-describedby="form-passcode-help" />Ask submitters for a passcode too</label>
         <p id="form-passcode-help" className="help">Like a combination lock under the link's key: freightctl shows a passcode once, which you send separately (by phone or another channel). Five wrong passcodes in a row lock the form for 15 minutes.</p>
+        {mailDomains.length > 0 && (
+          <>
+            <label>Email the link to (optional)<input type="email" value={mailTo} onChange={(e) => setMailTo(e.target.value)} placeholder={"name@" + mailDomains[0]} autoComplete="off" spellCheck={false} aria-describedby="form-mail-help" /></label>
+            <p id="form-mail-help" className="help">
+              freightctl emails the link, never the passcode, and only to addresses at {mailDomains.join(", ")}. The form opens once the mail server has taken the email; if the mail server refuses or does not answer, the form is closed.
+            </p>
+            {mailing && !mailOK && <p role="status">Use an address at {mailDomains.join(", ")}.</p>}
+          </>
+        )}
         <button type="submit" disabled={busy || !valid}>Publish form</button>
       </form>
       {issued && link && (
@@ -269,7 +295,7 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
             <tr key={f.id}>
               <td>{f.title}<br /><code className="help">{f.id}</code></td>
               <td><code>{f.inbox}</code></td>
-              <td>{statusWords[f.status]}{f.locked_until ? `, locked until ${f.locked_until} after five wrong passcodes` : f.passcode_failures ? `, ${f.passcode_failures} wrong passcode${f.passcode_failures === 1 ? "" : "s"} in a row` : ""}</td>
+              <td>{statusWords[f.status]}{f.mail && `, ${mailWords(f.mail)}`}{f.locked_until ? `, locked until ${f.locked_until} after five wrong passcodes` : f.passcode_failures ? `, ${f.passcode_failures} wrong passcode${f.passcode_failures === 1 ? "" : "s"} in a row` : ""}</td>
               <td>{f.submissions} of {f.max_submissions}</td>
               <td>{f.expires_at}</td>
               <td>

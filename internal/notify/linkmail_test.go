@@ -148,3 +148,31 @@ func TestPackageMessageListsTheFilesButNeverThePasscode(t *testing.T) {
 		t.Fatalf("%q\n%s", subject, text)
 	}
 }
+
+func TestFormMessageCarriesTheLinkButNeverThePasscode(t *testing.T) {
+	m := linkMailFixture()
+	secret := strings.Repeat("f", 64)
+	f := store.Form{ID: "99999999-1111-4111-8111-111111111111", Title: "Quarterly statement", Extensions: []string{".csv", ".pdf"}, MaxBytes: 1048576,
+		Fields: []store.FormField{{ID: "account", Label: "Account", Kind: "text"}, {ID: "period", Label: "Period", Kind: "date"}}, ExpiresAt: time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC)}
+	read := func(f store.Form) (string, string, *mail.Message) {
+		t.Helper()
+		raw := m.FormMessage("ana@partner.example", "<11111111-2222-4333-8444-555555555555@corp.example>", "tenant", "partner", secret, f, time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC))
+		msg, err := mail.ReadMessage(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		subject, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
+		body, _ := io.ReadAll(quotedprintable.NewReader(msg.Body))
+		return subject, string(body), msg
+	}
+	subject, text, msg := read(f)
+	if subject != "Please fill in: Quarterly statement" || msg.Header.Get("Freightctl-Form-Id") != f.ID ||
+		!strings.Contains(text, "https://files.corp.example/#form=tenant/partner/"+f.ID+"/"+secret) || !strings.Contains(text, "asks 2 questions and takes one file (.csv, .pdf), up to 1048576 bytes") ||
+		!strings.Contains(text, "until 2026-12-27 09:00 UTC") || strings.Contains(strings.ToLower(text), "passcode") {
+		t.Fatalf("%q\n%s", subject, text)
+	}
+	f.PasscodeRequired = true
+	if _, text, _ = read(f); !strings.Contains(text, "You also need a passcode") || !strings.Contains(text, "never in this email") || strings.Contains(strings.ToLower(text), "passcode:") {
+		t.Fatalf("passcode form:\n%s", text)
+	}
+}

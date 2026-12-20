@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F986](docs/qualification/evidence/F986-emailed-form-links.json)
+lets freightctl email secure form links too.
+
 [F985](docs/qualification/evidence/F985-container-evaluation-deployment.json)
 builds a non-root, shell-free container image and a four-container evaluation deployment with PostgreSQL behind the gateway edge.
 

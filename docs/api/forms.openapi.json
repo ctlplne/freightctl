@@ -87,7 +87,7 @@
             }
           }
         },
-        "description": "Named refusal. 400 invalid_form_command, form_answers_invalid (a missing required answer, an unknown or duplicate key, a wrong type or an invalid email, number, date or choice) or form_file_invalid (a file name, extension, size or Content-Length outside the form's limits or the declaration); 401 unauthorized or form_passcode_rejected (a passcode form was given a wrong or missing passcode; each one counts); 403 permission_denied; 404 form_not_found (wrong link), form_submission_not_found or not_found (a missing inbox folder); 409 idempotency_conflict, form_submission_conflict (that submission key was used for other answers or another file), form_submission_state (the step needs another state, or the one-hour upload window passed) or form_workflow_not_approved; 410 form_closed (closed or expired), form_full (all submissions used) or form_unavailable (the owner's credential or authority changed); 413 evidence_bound_exceeded; 429 form_locked (five wrong passcodes in a row lock a passcode form for 15 minutes, even for the right passcode); 422 integrity_mismatch (the bytes do not hash to the declared SHA-256); 503 form_capacity_busy (retry after 5 seconds)."
+        "description": "Named refusal. 400 invalid_form_command, form_answers_invalid (a missing required answer, an unknown or duplicate key, a wrong type or an invalid email, number, date or choice) or form_file_invalid (a file name, extension, size or Content-Length outside the form's limits or the declaration); 401 unauthorized or form_passcode_rejected (a passcode form was given a wrong or missing passcode; each one counts); 403 permission_denied or form_mail_recipient_not_allowed (mail_to is outside this server's link-mail domains; nothing was published); 404 form_not_found (wrong link), form_submission_not_found or not_found (a missing inbox folder); 409 idempotency_conflict, form_submission_conflict (that submission key was used for other answers or another file), form_submission_state (the step needs another state, or the one-hour upload window passed), form_workflow_not_approved, form_mail_unavailable (this server does not email links; nothing was published) or form_not_ready (freightctl has not yet confirmed the form's email was sent; nothing was judged or counted, try again in a minute); 410 form_closed (closed or expired), form_full (all submissions used) or form_unavailable (the owner's credential or authority changed); 413 evidence_bound_exceeded; 429 form_locked (five wrong passcodes in a row lock a passcode form for 15 minutes, even for the right passcode); 422 integrity_mismatch (the bytes do not hash to the declared SHA-256); 502 form_mail_failed (the relay refused the email or did not answer, so the form was closed; publish a new one); 503 form_capacity_busy (retry after 5 seconds)."
       }
     },
     "schemas": {
@@ -178,6 +178,28 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "mail": {
+            "additionalProperties": false,
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "outcome": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "address",
+              "state"
+            ],
+            "type": [
+              "null",
+              "object"
             ]
           },
           "max_bytes": {
@@ -379,6 +401,9 @@
           "instructions": {
             "type": "string"
           },
+          "mail_to": {
+            "type": "string"
+          },
           "max_bytes": {
             "type": "integer"
           },
@@ -504,6 +529,28 @@
                 "type": [
                   "null",
                   "string"
+                ]
+              },
+              "mail": {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "address",
+                  "state"
+                ],
+                "type": [
+                  "null",
+                  "object"
                 ]
               },
               "max_bytes": {
@@ -740,6 +787,28 @@
                     "string"
                   ]
                 },
+                "mail": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "address": {
+                      "type": "string"
+                    },
+                    "outcome": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "state"
+                  ],
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                },
                 "max_bytes": {
                   "type": "integer"
                 },
@@ -883,6 +952,15 @@
           },
           "limit": {
             "type": "integer"
+          },
+          "mail_domains": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           }
         },
         "required": [
@@ -970,6 +1048,28 @@
                 "type": [
                   "null",
                   "string"
+                ]
+              },
+              "mail": {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "address",
+                  "state"
+                ],
+                "type": [
+                  "null",
+                  "object"
                 ]
               },
               "max_bytes": {
@@ -1197,6 +1297,28 @@
                 "type": [
                   "null",
                   "string"
+                ]
+              },
+              "mail": {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "address",
+                  "state"
+                ],
+                "type": [
+                  "null",
+                  "object"
                 ]
               },
               "max_bytes": {
