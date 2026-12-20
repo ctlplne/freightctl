@@ -518,7 +518,8 @@
         "docs/qualification/evidence/F962-agent-rotation-live-job.json",
         "docs/qualification/evidence/F963-gateway-health.json",
         "docs/qualification/evidence/F974-ftps-through-gateway.json",
-        "docs/qualification/evidence/F975-gateway-proxy-protocol.json"
+        "docs/qualification/evidence/F975-gateway-proxy-protocol.json",
+        "docs/qualification/evidence/F980-active-ftps-through-gateway.json"
       ],
       "failures": [],
       "limits": [
@@ -547,7 +548,8 @@
         "F962: an agent rotated in the middle of a 160 MiB upload finishes the job on its first lease (one machine).",
         "F963: the gateway edge serves loopback-only readiness (no_link) and Prometheus metrics; no view in the internal server.",
         "F974: FTPS control and passive data cross the gateway (port-range routes) for stock curl on one machine; active mode does not.",
-        "F975: the gateway names clients with PROXY v2 headers that serve-ftps reads from the trusted link; HTTPS and SFTP do not read them yet."
+        "F975: the gateway names clients with PROXY v2 headers that serve-ftps reads from the trusted link; HTTPS and SFTP do not read them yet.",
+        "F980: active-mode FTPS crosses the gateway (the edge dials back only a client connected on the route); proven on one machine's loopback, not a real DMZ firewall."
       ]
     },
     {

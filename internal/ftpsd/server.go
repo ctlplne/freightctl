@@ -8,11 +8,13 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strconv"
 	"sync"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/gateway"
 	"github.com/ctlplne/freightctl/internal/proxyhdr"
 	"github.com/ctlplne/freightctl/internal/store"
 	ftp "github.com/fclairamb/ftpserverlib"
@@ -40,6 +42,13 @@ type Options struct {
 	// reads it (plain FTP networks, active-mode destinations, logs). From
 	// any other peer the same bytes are never read as a header.
 	ProxyFrom []*net.IPNet
+	// ActiveRelay is the gateway link's active_listen for this server's
+	// route (an IP literal and port). When set, an active-mode data
+	// connection is asked of the link, whose edge dials the client back,
+	// because behind a DMZ gateway only the edge can reach the client; the
+	// server never dials the client itself. It needs EnableActive and
+	// ProxyFrom, so the PORT/EPRT address is checked against the real client.
+	ActiveRelay string
 }
 
 // PassiveRange is a run of passive data ports. The server listens on
@@ -108,6 +117,13 @@ func New(service *custody.Service, options Options) (*Server, error) {
 	}
 	if len(options.ProxyFrom) > 16 {
 		return nil, errSession
+	}
+	if options.ActiveRelay != "" {
+		host, port, err := net.SplitHostPort(options.ActiveRelay)
+		n, perr := strconv.Atoi(port)
+		if err != nil || perr != nil || n < 1 || n > 65535 || net.ParseIP(host) == nil || !options.EnableActive || len(options.ProxyFrom) == 0 {
+			return nil, errSession
+		}
 	}
 	for _, n := range options.ProxyFrom {
 		if n == nil || n.IP == nil || n.Mask == nil {
@@ -423,6 +439,19 @@ func (p *passiveListener) Accept() (net.Conn, error) {
 // proxyHeaderTimeout bounds how long a trusted forwarder may take to send
 // its PROXY header.
 const proxyHeaderTimeout = 5 * time.Second
+
+// DialActive opens an active-mode data connection for the protocol engine.
+// Without a relay it dials the client from the control connection's local
+// address, as the engine would; with Options.ActiveRelay it asks the gateway
+// link, whose edge dials the client back, and never dials directly.
+func (d *sessionDriver) DialActive(raddr *net.TCPAddr, timeout time.Duration) (net.Conn, error) {
+	if relay := d.server.options.ActiveRelay; relay != "" {
+		return gateway.DialRelay(d.ctx, relay, raddr, timeout)
+	}
+	local := d.listener.Addr().(*net.TCPAddr)
+	dialer := net.Dialer{Timeout: timeout, LocalAddr: &net.TCPAddr{IP: local.IP}}
+	return dialer.DialContext(d.ctx, "tcp", raddr.String())
+}
 
 // Both data directions use the same bounded socket owner; the method name
 // also satisfies the protocol engine's active-connection wrapper extension.

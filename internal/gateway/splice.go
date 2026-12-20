@@ -6,6 +6,8 @@ import (
 	"io"
 	"net"
 	"os"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -104,6 +106,68 @@ func readHeader(c net.Conn) (string, error) {
 		line = append(line, one[0])
 	}
 	return "", ErrProtocol
+}
+
+// Dial-out requests: the link sends "DIAL <route> <ip> <port>\n" to the edge
+// on a connection that agreed the dial purpose, and the internal server sends
+// "DIAL <ip> <port>\n" to the link's active_listen. Either answer is one
+// byte, replyReady once the client connection is open or replyRefused; after
+// replyReady the bytes are the data connection's own.
+const dialLimit = 128
+
+// readLine reads one line of at most dialLimit bytes, byte by byte, so no
+// byte that follows it is consumed by a buffer.
+func readLine(c net.Conn) (string, error) {
+	var line []byte
+	one := make([]byte, 1)
+	for len(line) <= dialLimit {
+		if _, err := io.ReadFull(c, one); err != nil {
+			return "", err
+		}
+		if one[0] == '\n' {
+			return string(line), nil
+		}
+		line = append(line, one[0])
+	}
+	return "", ErrProtocol
+}
+
+// dialTarget parses "<ip> <port>": a canonical IP literal and a canonical
+// port from 1 to 65535.
+func dialTarget(ipText, portText string) (net.IP, int, error) {
+	ip := net.ParseIP(ipText)
+	port, err := strconv.Atoi(portText)
+	if ip == nil || ip.String() != ipText || err != nil || port < 1 || port > 65535 || strconv.Itoa(port) != portText {
+		return nil, 0, ErrProtocol
+	}
+	return ip, port, nil
+}
+
+// readDial reads the link's "DIAL <route> <ip> <port>" request.
+func readDial(c net.Conn) (string, net.IP, int, error) {
+	line, err := readLine(c)
+	if err != nil {
+		return "", nil, 0, err
+	}
+	f := strings.Split(line, " ")
+	if len(f) != 4 || f[0] != "DIAL" || !routeName.MatchString(f[1]) {
+		return "", nil, 0, ErrProtocol
+	}
+	ip, port, err := dialTarget(f[2], f[3])
+	return f[1], ip, port, err
+}
+
+// readLocalDial reads the internal server's "DIAL <ip> <port>" request.
+func readLocalDial(c net.Conn) (net.IP, int, error) {
+	line, err := readLine(c)
+	if err != nil {
+		return nil, 0, err
+	}
+	f := strings.Split(line, " ")
+	if len(f) != 3 || f[0] != "DIAL" {
+		return nil, 0, ErrProtocol
+	}
+	return dialTarget(f[1], f[2])
 }
 
 // ErrProtocol reports a malformed edge/link exchange.

@@ -7,6 +7,7 @@ import (
 	"math/big"
 	"net"
 	"os"
+	"time"
 
 	"github.com/spf13/afero"
 )
@@ -56,6 +57,14 @@ type MainDriverExtensionPassiveWrapper interface {
 // cancellation controls to an active data socket, before TLS wraps it.
 type MainDriverExtensionActiveWrapper interface {
 	WrapActiveConnection(conn net.Conn) (net.Conn, error)
+}
+
+// MainDriverExtensionActiveDialer lets the driver open an active data
+// connection itself, for example through a gateway that alone can reach the
+// client. The engine still applies the active wrapper and TLS to what it
+// returns; an error fails the transfer and nothing is dialed directly.
+type MainDriverExtensionActiveDialer interface {
+	DialActive(raddr *net.TCPAddr, timeout time.Duration) (net.Conn, error)
 }
 
 // MainDriverExtensionUserVerifier is an extension that allows to control user access

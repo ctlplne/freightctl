@@ -170,6 +170,25 @@ func pinnedPeer(c net.Conn, pins map[string]bool) bool {
 	return len(certs) == 1 && pins[fingerprint(certs[0].Raw)]
 }
 
+// GatewayDialProtocol is the ALPN name a link connection offers when it
+// carries one request for the edge to dial out (an active-mode FTP data
+// connection back to a connected client) instead of waiting in the idle pool.
+// Like a courier who walks out with a letter instead of waiting for one, the
+// purpose is fixed during the authenticated handshake, before any byte of
+// the request.
+const GatewayDialProtocol = "freightctl-gateway-dial/1"
+
+// ErrGatewayDialUnsupported reports an edge that did not agree to the dial
+// purpose (for example an older edge).
+var ErrGatewayDialUnsupported = errors.New("the gateway edge does not offer dialing out")
+
+// GatewayDialPurpose reports whether an accepted link connection negotiated
+// GatewayDialProtocol.
+func GatewayDialPurpose(c net.Conn) bool {
+	t, ok := c.(*tls.Conn)
+	return ok && t.ConnectionState().NegotiatedProtocol == GatewayDialProtocol
+}
+
 // GatewayEdge accepts link connections from pinned link identities only.
 type GatewayEdge struct{ state atomic.Pointer[gatewayState] }
 
@@ -192,6 +211,9 @@ func (e *GatewayEdge) Reload(certPath, keyPath string, linkPins []string) error 
 	if err != nil {
 		return err
 	}
+	// A link that offers no ALPN waits in the idle pool as before; one that
+	// offers the dial purpose gets it.
+	c.NextProtos = []string{GatewayDialProtocol}
 	var next uint64
 	if old := e.state.Load(); old != nil {
 		next = old.generation + 1
@@ -255,7 +277,28 @@ func (l *GatewayLink) Pinned(c net.Conn) bool { return pinnedPeer(c, l.state.Loa
 
 // Dial opens one link connection and completes the handshake.
 func (l *GatewayLink) Dial(ctx context.Context, address string) (net.Conn, error) {
-	d := tls.Dialer{NetDialer: &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 15 * time.Second}, Config: l.state.Load().config}
+	return l.dial(ctx, address, l.state.Load().config)
+}
+
+// DialPurpose opens one link connection that carries a single dial-out
+// request (GatewayDialProtocol). An edge that does not agree to the purpose
+// is refused with ErrGatewayDialUnsupported.
+func (l *GatewayLink) DialPurpose(ctx context.Context, address string) (net.Conn, error) {
+	config := l.state.Load().config.Clone()
+	config.NextProtos = []string{GatewayDialProtocol}
+	c, err := l.dial(ctx, address, config)
+	if err != nil {
+		return nil, err
+	}
+	if !GatewayDialPurpose(c) {
+		c.Close()
+		return nil, ErrGatewayDialUnsupported
+	}
+	return c, nil
+}
+
+func (l *GatewayLink) dial(ctx context.Context, address string, config *tls.Config) (net.Conn, error) {
+	d := tls.Dialer{NetDialer: &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 15 * time.Second}, Config: config}
 	c, err := d.DialContext(ctx, "tcp", address)
 	if err != nil {
 		var identity *tls.AlertError

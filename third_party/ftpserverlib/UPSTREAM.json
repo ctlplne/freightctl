@@ -48,7 +48,7 @@
     {
       "path": "driver.go",
       "upstream_sha256": "ad619b40b03f45b77b102475beb8372e3b1be12f306bddd313687a24579269a0",
-      "local_sha256": "45bea785f447128cea811e42a7d5595c52b6c16956613d1bd6e9911b3cc171ef"
+      "local_sha256": "a2a7e4edebb2bcfe70ad18d54713cff3ad1564119188b92a5e9e8483457c5182"
     },
     {
       "path": "driver_test.go",
@@ -148,7 +148,7 @@
     {
       "path": "transfer_active.go",
       "upstream_sha256": "08dedb19823dca72d8e0e3bcca780d6dd16e83ee9a87b01c776541707c9b0937",
-      "local_sha256": "2eb1b1a21506316162cee3ea2759190d1891114151b4bad64f15f786a41f23ba"
+      "local_sha256": "118c0013ac959d773ada9348a6b5a203bfbe2a29923ea436b6bfad52a8a43fdd"
     },
     {
       "path": "transfer_active_test.go",
@@ -184,7 +184,7 @@
   "added_files": [
     {
       "path": "freightctl_active_test.go",
-      "sha256": "397c63d162cf8ebecb3adc670f5a3a84db97ed8f1647e137007aef8c9e42f47e"
+      "sha256": "55a65339e746752915a761638b9f4127f3fdb76af3d248c74da5a11ada427044"
     },
     {
       "path": "freightctl_passive_test.go",

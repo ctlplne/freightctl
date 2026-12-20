@@ -142,6 +142,68 @@ data connections miss and the session fails.
 ranges over 64 ports, on port 0, past 65535, with clashing names or
 overlapping ports.
 
+## Active-mode FTPS through the gateway
+
+In active mode (PORT or EPRT) the client listens and the server calls it
+back for each listing or file. Behind a DMZ gateway the internal server
+cannot reach the internet, so the callback has to start at the edge. Think
+of a receptionist who returns a call: the edge dials back only a guest who
+is standing in its lobby right now.
+
+- On the edge route add `"active_data": true` (single-port routes only).
+- On the link's route of the same name add `"active_listen"`, an IP literal
+  and port where the internal server asks for callbacks, and
+  `"active_from"`, the one to sixteen networks allowed to ask (the FTPS
+  server's host). Anyone else is cut off without a byte.
+- Start `serve-ftps` with `--ftps-active`, `--ftps-proxy-from` set to the
+  link's host and `--ftps-active-relay` set to the link's `active_listen`.
+
+  ```json
+  {"routes": [{"name": "ftps", "listen": "0.0.0.0:990", "proxy_protocol": true, "active_data": true}]}
+  ```
+
+  ```json
+  {"routes": [{"name": "ftps", "target": "10.0.0.5:2990",
+               "active_listen": "10.0.0.6:2120", "active_from": ["10.0.0.5/32"]}]}
+  ```
+
+What happens for each data connection:
+
+1. The server checks the PORT/EPRT address against the real client, which
+   the PROXY header named, and the port against 1024–65535.
+2. It sends `DIAL <ip> <port>` to the link's `active_listen`. The link
+   checks the source network and the port.
+3. The link opens a new mutually authenticated TLS 1.3 connection to the
+   edge that agrees the dial purpose during the handshake (ALPN
+   `freightctl-gateway-dial/1`), and sends `DIAL <route> <ip> <port>`.
+4. The edge dials back only when the route has `active_data`, the port is
+   1024–65535, a client from that exact address is connected on that route
+   right now, and the gateway and route session limits have room. Each
+   callback counts as a session on the route.
+5. One byte answers each step. After `R` the connection carries the data
+   connection's own bytes, and TLS still runs end to end between client and
+   server, resuming the control session. The edge and link never read it.
+
+A refusal fails that transfer (`425`); the server never dials the client
+itself. The edge logs refusals as `dial_refused` with `active_disabled`,
+`active_port`, `active_destination`, `client_unreachable`,
+`capacity_gateway` or `capacity_route`, and finished callbacks as
+`active_session_ended`; the link logs `active_relay_refused` and
+`active_relay_ended`.
+
+`TestGatewayCarriesActiveFTPSDataToStockCurl` runs separate edge and link
+processes in front of the product FTPS server: stock curl built on OpenSSL
+lists, uploads 3 MiB over EPRT and downloads it over PORT with the exact
+bytes, every data connection is dialed back by the edge, and neither log
+holds the credential. With the edge route's `active_data` off, even the
+listing fails with 425, which shows the server never dials the client
+directly. `TestGatewayDialsBackOnlyToAClientConnectedOnTheRouteNow` checks
+each edge rule and that a client's address stops counting once it leaves;
+without the connected-client rule it fails.
+`TestGatewayRelayServesOnlyItsNetworks` and
+`TestGatewayActiveConfigurationIsStrict` cover the relay's networks and the
+configuration.
+
 ## Who connected (PROXY protocol)
 
 Through the gateway, every client reaches the internal server from the
@@ -242,6 +304,8 @@ compromised, restart the edge as well to end every session at once.
 | `idle_links` (link) | 4 | 1–64 | Connections the link keeps waiting at the edge. |
 | `health_listen` (edge) | none | a loopback address | Where `/readyz` and `/metrics` answer (see [the edge's own health](#the-edges-own-health)). |
 | route `proxy_protocol` (edge) | false | true or false | Write a PROXY protocol version 2 header naming the client before its first byte (see [who connected](#who-connected-proxy-protocol)). |
+| route `active_data` (edge) | false | true or false | Dial back for active-mode FTP data to a client connected on this route (see [active-mode FTPS](#active-mode-ftps-through-the-gateway)). |
+| route `active_listen`, `active_from` (link) | none | IP:port; 1–16 networks | Where and from which networks the internal server asks for active-mode callbacks. |
 | route `ports` (edge and link) | 1 | 1–64 | A run of consecutive ports starting at `listen` (edge) or `target` (link), carried port for port (see [FTPS through the gateway](#ftps-through-the-gateway)). At most 128 client ports in all. |
 | `max_sessions` (link) | 256 | 1–4096 | Concurrent internal connections the link opens. |
 
@@ -292,8 +356,7 @@ process, that only the two paths answer, and that a health address that is
 not loopback is refused.
 
 Not yet done: the HTTPS API and SFTP server do not read PROXY headers (they
-see the link's address; only `serve-ftps` reads them), active-mode FTPS (PORT/EPRT) through the
-gateway, rotation was proven on one machine (not across hosts), the edge's
+see the link's address; only `serve-ftps` reads them), rotation was proven on one machine (not across hosts), the edge's
 health is served only on its own loopback address (no view in the internal
 server's browser or API), redundant edges and multi-host operation are untested, and
 there is no comparison with a licensed JSCAPE, MOVEit or GoAnywhere gateway.

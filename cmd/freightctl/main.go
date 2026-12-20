@@ -377,6 +377,7 @@ func run(args []string) error {
 	ftpsProxyFrom := f.String("ftps-proxy-from", "", "serve-ftps: comma-separated networks of forwarders, such as the gateway link, whose connections begin with a PROXY protocol v2 header naming the real client; required from them, never read from anyone else")
 	ftpsPublicHost := f.String("ftps-public-host", "", "serve-ftps: the IPv4 address PASV replies name, such as the gateway edge's (default: the listen address)")
 	ftpsActive := f.Bool("ftps-active", false, "allow encrypted active callbacks only to the control peer's numeric address and unprivileged ports")
+	ftpsActiveRelay := f.String("ftps-active-relay", "", "serve-ftps: the gateway link's active_listen (IP:port) for this server's route; active-mode data connections are asked of the link, whose edge dials the client back, and never dialed directly; requires -ftps-active and -ftps-proxy-from")
 	ftpsConnections := f.Int("ftps-max-connections", 16, "maximum concurrent FTPS control connections in the initial pool profile")
 	ftpsWriters := f.Int("ftps-max-writers", 2, "maximum open FTPS custody writers")
 	ftpsList := f.Int("ftps-list-limit", 1000, "maximum entries buffered for one FTP directory listing")
@@ -959,7 +960,7 @@ func run(args []string) error {
 			return err
 		}
 		defer disk.Close()
-		service, err := ftpsd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes}, ftpsd.Options{Identity: identity, Implicit: *ftpsImplicit, EnableActive: *ftpsActive, MaxConnections: *ftpsConnections, MaxWriters: *ftpsWriters, ListLimit: *ftpsList, SessionLimit: *ftpsSession, IdleLimit: *ftpsIdle, Plain: plain, AS3: as3, Passive: passive, ProxyFrom: proxyFrom})
+		service, err := ftpsd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes}, ftpsd.Options{Identity: identity, Implicit: *ftpsImplicit, EnableActive: *ftpsActive, MaxConnections: *ftpsConnections, MaxWriters: *ftpsWriters, ListLimit: *ftpsList, SessionLimit: *ftpsSession, IdleLimit: *ftpsIdle, Plain: plain, AS3: as3, Passive: passive, ProxyFrom: proxyFrom, ActiveRelay: *ftpsActiveRelay})
 		if err != nil {
 			return err
 		}

@@ -2280,7 +2280,8 @@
         "docs/qualification/evidence/F962-agent-rotation-live-job.json",
         "docs/qualification/evidence/F963-gateway-health.json",
         "docs/qualification/evidence/F974-ftps-through-gateway.json",
-        "docs/qualification/evidence/F975-gateway-proxy-protocol.json"
+        "docs/qualification/evidence/F975-gateway-proxy-protocol.json",
+        "docs/qualification/evidence/F980-active-ftps-through-gateway.json"
       ],
       "remaining_details": [
         "F015 restores fresh independent native GnuPG verification and a complete 27/27 implemented-core run on unchanged source. Parent-death, sandbox, runtime-pin and resource refusal gates pass. Historical Docker/aged-fixture failures remain recorded; default Docker startup on this host is unresolved. No model or scanner engine started. CI is wired and structure-linted but GitHub execution and native Linux qualification remain unverified. Complete product requirements stay open.",
@@ -2358,7 +2359,8 @@
         "F962: agent identity rotation during a live upload, proven on one machine.",
         "F963: gateway edge readiness and metrics on a loopback health address.",
         "F974: the gateway carries FTPS passive data through port-range routes; serve-ftps fixes and maps its passive ports.",
-        "F975: PROXY protocol v2 from the gateway edge, read by serve-ftps from trusted forwarders only; HTTPS and SFTP remain."
+        "F975: PROXY protocol v2 from the gateway edge, read by serve-ftps from trusted forwarders only; HTTPS and SFTP remain.",
+        "F980: active-mode FTPS (PORT/EPRT) through the gateway: serve-ftps --ftps-active-relay asks the link, which asks the edge on a dial-purpose connection, and the edge dials back only a client connected on that active_data route. HTTPS and SFTP PROXY reading, multi-host and real-DMZ runs remain."
       ]
     },
     {

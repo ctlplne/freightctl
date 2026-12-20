@@ -116,3 +116,32 @@ func TestPlainFTPNetworksFollowTheClientATrustedForwarderNames(t *testing.T) {
 		t.Fatalf("a direct unlisted client: %q", replies)
 	}
 }
+
+// An active relay is only for a server that allows active mode and reads
+// the real client from a trusted forwarder, and it must be an IP literal.
+func TestActiveRelayNeedsActiveModeAndATrustedForwarder(t *testing.T) {
+	f := plainSetup(t)
+	identity, err := secure.LoadFTPSIdentity(f.cert, f.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, loopback, _ := net.ParseCIDR("127.0.0.1/32")
+	options := func(active bool, relay string, from ...*net.IPNet) ftpsd.Options {
+		return ftpsd.Options{Identity: identity, MaxConnections: 4, MaxWriters: 1, ListLimit: 100, SessionLimit: 30 * time.Second, IdleLimit: 5 * time.Second,
+			EnableActive: active, ActiveRelay: relay, ProxyFrom: from}
+	}
+	if _, err = ftpsd.New(f.service, options(true, "127.0.0.1:2120", loopback)); err != nil {
+		t.Fatal("a valid relay was refused:", err)
+	}
+	for name, o := range map[string]ftpsd.Options{
+		"without active mode":  options(false, "127.0.0.1:2120", loopback),
+		"without a forwarder":  options(true, "127.0.0.1:2120"),
+		"a hostname":           options(true, "localhost:2120", loopback),
+		"no port":              options(true, "127.0.0.1", loopback),
+		"an out-of-range port": options(true, "127.0.0.1:70000", loopback),
+	} {
+		if _, err = ftpsd.New(f.service, o); err == nil {
+			t.Fatal(name, "was accepted")
+		}
+	}
+}

@@ -55,6 +55,12 @@ type EdgeRoute struct {
 	// naming the client's address before the client's first byte, so a
 	// server that trusts the link can see who connected (docs/gateway.md).
 	ProxyProtocol bool `json:"proxy_protocol,omitempty"`
+	// ActiveData lets the link ask the edge to dial back to a client that is
+	// connected on this route right now, for an active-mode FTP data
+	// connection (PORT/EPRT): only to that client's address, only to ports
+	// 1024-65535, and within this route's session limit. Single-port routes
+	// only.
+	ActiveData bool `json:"active_data,omitempty"`
 }
 
 // EdgeConfig configures the perimeter process. It holds file references and
@@ -80,6 +86,33 @@ type LinkRoute struct {
 	Target string `json:"target"`
 	// Ports > 1: a run of consecutive target ports matching the edge's.
 	Ports int `json:"ports,omitempty"`
+	// ActiveListen, when set, is where the internal server asks for
+	// active-mode data connections on this route: the link carries each
+	// request to the edge, which dials the client back (docs/gateway.md).
+	// It must be an IP literal and port; ActiveFrom names the one to
+	// sixteen networks allowed to ask. Single-port routes only.
+	ActiveListen string   `json:"active_listen,omitempty"`
+	ActiveFrom   []string `json:"active_from,omitempty"`
+}
+
+// MaxActiveFrom bounds a route's active_from networks.
+const MaxActiveFrom = 16
+
+// activeFrom parses a route's active_from networks, or nil if any is
+// malformed or the count is out of range.
+func activeFrom(nets []string) []*net.IPNet {
+	if len(nets) < 1 || len(nets) > MaxActiveFrom {
+		return nil
+	}
+	out := make([]*net.IPNet, 0, len(nets))
+	for _, n := range nets {
+		_, parsed, err := net.ParseCIDR(n)
+		if err != nil || parsed.String() != n {
+			return nil
+		}
+		out = append(out, parsed)
+	}
+	return out
 }
 
 // MaxRoutePorts bounds one port-range route; MaxListeners bounds every
@@ -240,6 +273,9 @@ func (c *EdgeConfig) validate() error {
 		if !routeName.MatchString(r.Name) || !listenAddress(r.Listen) || !bounded(&r.MaxSessions, c.MaxSessions, 1, c.MaxSessions) {
 			return ErrConfig
 		}
+		if r.ActiveData && r.Ports > 1 {
+			return ErrConfig
+		}
 	}
 	// Every port, named and expanded, is distinct from every other.
 	expanded := expandEdge(c.Routes)
@@ -288,10 +324,22 @@ func (c *LinkConfig) validate() error {
 		!bounded(&c.IdleLinks, 4, 1, 64) || !bounded(&c.MaxSessions, 256, 1, 4096) || !bounded(&c.IdleTimeoutSeconds, 300, 10, 3600) {
 		return ErrConfig
 	}
+	actives := map[string]bool{}
 	for _, r := range c.Routes {
 		if r.Ports < 0 || r.Ports > MaxRoutePorts || r.Ports > 1 && shift(r.Target, r.Ports-1) == "" || !routeName.MatchString(r.Name) {
 			return ErrConfig
 		}
+		if r.ActiveListen == "" {
+			if len(r.ActiveFrom) != 0 {
+				return ErrConfig
+			}
+			continue
+		}
+		host, _, err := net.SplitHostPort(r.ActiveListen)
+		if err != nil || net.ParseIP(host) == nil || !listenAddress(r.ActiveListen) || r.Ports > 1 || activeFrom(r.ActiveFrom) == nil || actives[r.ActiveListen] {
+			return ErrConfig
+		}
+		actives[r.ActiveListen] = true
 	}
 	seen := map[string]bool{}
 	expanded := expandLink(c.Routes)
@@ -322,6 +370,9 @@ func sameEdgeShape(cfg, next *EdgeConfig) bool {
 // sameLinkShape reports whether next differs from cfg only in what reloads:
 // the identity and the pinned gateway fingerprints.
 func sameLinkShape(cfg, next *LinkConfig) bool {
-	return cfg.Gateway == next.Gateway && slices.Equal(cfg.Routes, next.Routes) && cfg.IdleLinks == next.IdleLinks &&
+	same := func(a, b LinkRoute) bool {
+		return a.Name == b.Name && a.Target == b.Target && a.Ports == b.Ports && a.ActiveListen == b.ActiveListen && slices.Equal(a.ActiveFrom, b.ActiveFrom)
+	}
+	return cfg.Gateway == next.Gateway && slices.EqualFunc(cfg.Routes, next.Routes, same) && cfg.IdleLinks == next.IdleLinks &&
 		cfg.MaxSessions == next.MaxSessions && cfg.IdleTimeoutSeconds == next.IdleTimeoutSeconds
 }

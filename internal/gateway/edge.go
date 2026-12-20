@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"strconv"
 	"sync"
 	"time"
 
@@ -28,6 +29,12 @@ type Edge struct {
 	listeners  []net.Listener
 	stats      edgeStats
 	clients    []EdgeRoute
+	// active are the routes that allow dial-out (active_data); connected
+	// counts each one's clients by address, so a dial-out request can name
+	// only a client that is connected on that route right now.
+	active    map[string]bool
+	connMu    sync.Mutex
+	connected map[string]map[string]int
 }
 
 // NewEdge loads the identity and prepares the bounded pools.
@@ -40,8 +47,12 @@ func NewEdge(cfg *EdgeConfig, log *slog.Logger) (*Edge, error) {
 		handshakes: make(chan struct{}, 16), routes: map[string]chan struct{}{}, ready: make(chan struct{})}
 	// A port-range route listens on each of its ports as its own route.
 	e.clients = expandEdge(cfg.Routes)
+	e.active, e.connected = map[string]bool{}, map[string]map[string]int{}
 	for _, r := range e.clients {
 		e.routes[r.Name] = make(chan struct{}, r.MaxSessions)
+		if r.ActiveData {
+			e.active[r.Name], e.connected[r.Name] = true, map[string]int{}
+		}
 	}
 	return e, nil
 }
@@ -152,6 +163,12 @@ func (e *Edge) acceptLinks(ctx context.Context, l net.Listener) {
 				e.log.Warn("gateway link refused", "event", "link_refused", "remote", raw.RemoteAddr().String())
 				return
 			}
+			// A link connection that agreed the dial purpose carries one
+			// request; its handshake slot also covers reading that request.
+			if secure.GatewayDialPurpose(c) {
+				e.dialRequest(ctx, c)
+				return
+			}
 			if !e.idle.add(c) {
 				e.log.Warn("gateway idle link pool full", "event", "link_pool_full")
 			}
@@ -236,6 +253,13 @@ func (e *Edge) pair(ctx context.Context, route string) (net.Conn, string) {
 func (e *Edge) serve(ctx context.Context, r EdgeRoute, client net.Conn) {
 	route := r.Name
 	began := time.Now()
+	if r.ActiveData {
+		if a, ok := client.RemoteAddr().(*net.TCPAddr); ok {
+			ip := a.IP.String()
+			e.connect(route, ip, 1)
+			defer e.connect(route, ip, -1)
+		}
+	}
 	link, reason := e.pair(ctx, route)
 	if link == nil {
 		e.refuse(client, route, reason)
@@ -265,6 +289,108 @@ func (e *Edge) serve(ctx context.Context, r EdgeRoute, client net.Conn) {
 	e.stats.count(false, route, outcome)
 	e.log.Info("gateway session ended", "event", "session_ended", "route", route, "client", client.RemoteAddr().String(),
 		"bytes_from_client", in, "bytes_to_client", out, "duration_ms", time.Since(began).Milliseconds(), "outcome", outcome)
+}
+
+// connect adds delta to the count of route's clients at ip.
+func (e *Edge) connect(route, ip string, delta int) {
+	e.connMu.Lock()
+	defer e.connMu.Unlock()
+	if n := e.connected[route][ip] + delta; n > 0 {
+		e.connected[route][ip] = n
+	} else {
+		delete(e.connected[route], ip)
+	}
+}
+
+// isConnected reports whether a client at ip is connected on route now.
+func (e *Edge) isConnected(route string, ip net.IP) bool {
+	e.connMu.Lock()
+	defer e.connMu.Unlock()
+	return e.connected[route][ip.String()] > 0
+}
+
+// dialRequest reads one "DIAL <route> <ip> <port>" request from the link and
+// dials the client back only when every rule holds: the route allows active
+// data, the port is unprivileged, the address is a client connected on that
+// route right now, and the gateway and route session limits have room. A
+// refusal is one byte; nothing is dialed.
+func (e *Edge) dialRequest(ctx context.Context, link net.Conn) {
+	link.SetDeadline(time.Now().Add(5 * time.Second))
+	route, ip, port, err := readDial(link)
+	if err != nil {
+		link.Close()
+		e.log.Warn("gateway dial refused", "event", "dial_refused", "reason", "protocol")
+		return
+	}
+	reason := ""
+	switch {
+	case !e.active[route]:
+		reason = "active_disabled"
+	case port < 1024:
+		reason = "active_port"
+	case !e.isConnected(route, ip):
+		reason = "active_destination"
+	}
+	if reason != "" {
+		e.refuseDial(link, route, reason)
+		return
+	}
+	if !take(e.sessions) {
+		e.refuseDial(link, route, "capacity_gateway")
+		return
+	}
+	if !take(e.routes[route]) {
+		<-e.sessions
+		e.refuseDial(link, route, "capacity_route")
+		return
+	}
+	go func() {
+		defer func() { <-e.routes[route]; <-e.sessions }()
+		e.dialOut(ctx, link, route, ip, port)
+	}()
+}
+
+// dialOut opens the connection to the client and splices it to the link.
+func (e *Edge) dialOut(ctx context.Context, link net.Conn, route string, ip net.IP, port int) {
+	began := time.Now()
+	d := net.Dialer{Timeout: 5 * time.Second}
+	client, err := d.DialContext(ctx, "tcp", net.JoinHostPort(ip.String(), strconv.Itoa(port)))
+	if err != nil {
+		e.refuseDial(link, route, "client_unreachable")
+		return
+	}
+	link.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err = link.Write([]byte{replyReady}); err != nil {
+		link.Close()
+		client.Close()
+		return
+	}
+	link.SetDeadline(time.Time{})
+	toClient, fromClient, err := splice(ctx, link, client, seconds(e.cfg.IdleTimeoutSeconds))
+	outcome := "active_closed"
+	if err != nil {
+		outcome = "active_interrupted"
+		if errors.Is(err, context.Canceled) {
+			outcome = "active_shutdown"
+		}
+	}
+	e.stats.count(false, route, outcome)
+	e.log.Info("gateway active session ended", "event", "active_session_ended", "route", route, "client", client.RemoteAddr().String(),
+		"bytes_from_client", fromClient, "bytes_to_client", toClient, "duration_ms", time.Since(began).Milliseconds(), "outcome", outcome)
+}
+
+// refuseDial answers a dial request with one refusal byte. Only configured
+// routes are counted, so metric labels stay a closed vocabulary.
+func (e *Edge) refuseDial(link net.Conn, route, reason string) {
+	link.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	link.Write([]byte{replyRefused})
+	link.Close()
+	if _, known := e.routes[route]; known {
+		e.stats.count(true, route, reason)
+	} else {
+		route = ""
+	}
+	e.log.Warn("gateway dial refused", "event", "dial_refused", "route", route, "reason", reason)
 }
 
 // IdleLinks reports how many authenticated link connections are waiting.

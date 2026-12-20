@@ -119,7 +119,13 @@ func (a *activeTransferHandler) Open() (net.Conn, error) {
 		dialer.LocalAddr = &net.TCPAddr{IP: a.laddr}
 	}
 
-	conn, err := dialer.Dial("tcp", a.raddr.String())
+	var conn net.Conn
+	var err error
+	if custom, ok := a.driver.(MainDriverExtensionActiveDialer); ok {
+		conn, err = custom.DialActive(a.raddr, timeout)
+	} else {
+		conn, err = dialer.Dial("tcp", a.raddr.String())
+	}
 	if err != nil {
 		return nil, newNetworkError("could not establish active connection", err)
 	}

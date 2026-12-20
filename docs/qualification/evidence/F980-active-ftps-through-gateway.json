@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "F980",
+  "observed_at": "2026-12-20",
+  "base_candidate": "8f2e03ad",
+  "qualification_claim": false,
+  "scope": "GOAL §6 FTPS 'correct passive and active data-channel handling ... gateway and firewall operation' and §7 gateway: behind the DMZ gateway an active-mode (PORT/EPRT) data connection needs the server to reach the client, which only the edge can; docs/gateway.md listed 'active-mode FTPS (PORT/EPRT) through the gateway' as not done.",
+  "first_failures": [
+    "Recorded by docs/gateway.md: 'Not yet done: ... active-mode FTPS (PORT/EPRT) through the gateway'. The FTPS server dialed the client itself, which a DMZ deployment blocks."
+  ],
+  "contract": "An edge route with active_data lets the link ask the edge to dial back for an active-mode data connection. The link carries each request from its route's active_listen (an IP literal; only from 1-16 active_from networks) on a new mutually authenticated TLS 1.3 connection that agrees the dial purpose by ALPN (freightctl-gateway-dial/1; links offering no ALPN still wait in the idle pool). The edge dials back only when the route has active_data, the port is 1024-65535, a client from that exact address is connected on that route right now, and the gateway and route session limits have room; one byte answers each step and the data connection's TLS stays end to end. serve-ftps --ftps-active-relay (needs --ftps-active and --ftps-proxy-from) sends every active-mode dial through the relay via a narrow MainDriverExtensionActiveDialer hook in the pinned FTP engine and never dials the client directly; a refusal fails that transfer with 425.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; the product FTPS server in process; separate gateway and gateway-link processes built from this tree; stock curl 8.23.0 built on OpenSSL in active mode (--ftp-port). No inference.",
+    "process": "TestGatewayCarriesActiveFTPSDataToStockCurl: stock curl lists, uploads 3 MiB over EPRT and downloads it over PORT with exact bytes, the edge logs a dial-back and the link a relay for each data connection, and neither log holds the credential.",
+    "unit": "TestGatewayDialsBackOnlyToAClientConnectedOnTheRouteNow (no dial-back before a client connects; data both ways once it does; the edge refuses a privileged port, a route without active_data, an address not connected and an unknown route even from a pinned link asking directly; malformed requests get no answer; the relay refuses a privileged port; the address stops counting once the client leaves); TestGatewayRelayServesOnlyItsNetworks; TestGatewayActiveConfigurationIsStrict; TestFreightctlActiveDialerReplacesTheDirectDial in the pinned engine; TestActiveRelayNeedsActiveModeAndATrustedForwarder.",
+    "regression": "TestFTPSStockCurlExplicitImplicitAndActiveCustody (direct active mode through the new dial hook's default path), TestGatewayCarriesFTPSControlAndPassiveDataToStockCurl, TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys, TestPlainFTPNetworksFollowTheClientATrustedForwarderNames, the gateway, proxyhdr, architecture and engine suites, the engine inventory check and go vet (also for Windows) pass.",
+    "red": "With the edge route's active_data off, the process journey fails at the first listing with 425, which shows the server never dials the client directly even when it could; without the edge's connected-client rule, the unit test fails because the edge dials an address with no connected client.",
+    "log": {
+      "sha256": "985d52f2ecfe911a9f74632e4e117df900015e996bdd3d85b206625941a480f7",
+      "bytes": 1566
+    },
+    "red_logs": [
+      {
+        "sha256": "3323a6ad13a3b8e613b43869b2eff1d5263256bc20973cc3477f2cee2dcd6aec",
+        "bytes": 349
+      },
+      {
+        "sha256": "17c46a6a352cc0815ce763b7d00d4dd87b16dec9286dc3c16fea4211440a2a96",
+        "bytes": 266
+      }
+    ]
+  },
+  "limits": "One machine: the client, edge, link and server share loopback, so the process journey proves the path and the refusal rules but not a real DMZ firewall; IPv6 clients and multiple edges are untested; no comparison with a licensed gateway."
+}
