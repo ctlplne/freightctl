@@ -595,7 +595,7 @@
     },
     {
       "path": "web/src/share-types.ts",
-      "sha256": "232d97c6413861b118189c1e830779bc412bb2665de108b6e0e141dd86237e04"
+      "sha256": "a347b67895ce86e52d75a807d29d079909d45c3171fac3e931eb4d5a0f606083"
     },
     {
       "path": "web/src/shared-refusals.ts",
@@ -603,7 +603,7 @@
     },
     {
       "path": "web/src/shares.tsx",
-      "sha256": "541c312fa7e1d46f6bf2da1b4a6854e5fc712cc978a8821d8b6077b7ccb5f3c8"
+      "sha256": "46e9159ef6553a5bf98187762c2df48591cab4b1c4b666d16e40a1b0500e774a"
     },
     {
       "path": "web/src/ssh-metadata.ts",
@@ -646,8 +646,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "f66fbaa795d964fee0987da5596b8aa2b29967d632c29eee172ad66bfbf6fa17",
-      "size": 1409426
+      "sha256": "8799a315b868e69a4602f05ea5a3672357a9a686910c6e55bbe1738bedfc7929",
+      "size": 1409814
     },
     {
       "name": "app.js.LEGAL.txt",

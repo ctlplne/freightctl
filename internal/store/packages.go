@@ -52,9 +52,17 @@ type PackageDecision struct {
 	ManifestSHA256 string `json:"manifest_sha256"`
 }
 
+// PackageRetrieval is one attempt to download one member. Package downloads
+// do not resume (share links do), so it carries no resume counts.
 type PackageRetrieval struct {
-	ShareRetrieval
-	Member int `json:"member"`
+	ID         string     `json:"id"`
+	Ordinal    int        `json:"ordinal"`
+	State      string     `json:"state"`
+	BytesSent  int64      `json:"bytes_sent"`
+	AdmittedAt time.Time  `json:"admitted_at"`
+	StartedAt  *time.Time `json:"started_at,omitempty"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	Member     int        `json:"member"`
 }
 
 // PackageMember is one line of the list on the lid.

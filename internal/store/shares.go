@@ -30,6 +30,8 @@ var (
 	ErrSharePasscode    = errors.New("share passcode not accepted")
 	ErrShareLimit       = errors.New("too many open share links")
 	ErrShareTicket      = errors.New("this download ticket expired or was already used")
+	// ErrShareRange: an interrupted download cannot continue from that byte.
+	ErrShareRange = errors.New("this download cannot resume from that byte: resume from no later than the bytes already received, or enter the passcode again for a new download")
 )
 
 const (
@@ -44,6 +46,8 @@ const (
 	// ShareTicket is how long an admitted retrieval waits for its bytes to
 	// be requested; 089_file_shares.sql enforces the same 60 seconds.
 	ShareTicket = 60 * time.Second
+	// ShareMaxResumes bounds how often one interrupted retrieval continues.
+	ShareMaxResumes = 8
 )
 
 type ShareInput struct {
@@ -55,10 +59,15 @@ type ShareInput struct {
 }
 
 type ShareRetrieval struct {
-	ID         string     `json:"id"`
-	Ordinal    int        `json:"ordinal"`
-	State      string     `json:"state"`
-	BytesSent  int64      `json:"bytes_sent"`
+	ID        string `json:"id"`
+	Ordinal   int    `json:"ordinal"`
+	State     string `json:"state"`
+	BytesSent int64  `json:"bytes_sent"`
+	// Resumes counts how often an interrupted attempt continued; BytesTotal
+	// is every byte streamed by every attempt (bytes resent after a break
+	// are counted again). Both are omitted for a retrieval never resumed.
+	Resumes    int        `json:"resumes,omitempty"`
+	BytesTotal int64      `json:"bytes_total,omitempty"`
 	AdmittedAt time.Time  `json:"admitted_at"`
 	StartedAt  *time.Time `json:"started_at,omitempty"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
@@ -143,7 +152,7 @@ func (t *Transaction) shareRow(ctx context.Context, id string, lock bool) (*shar
 }
 
 func (t *Transaction) shareRetrievals(ctx context.Context, id string) ([]ShareRetrieval, error) {
-	rows, err := t.Tx.Query(ctx, `SELECT retrieval_id::text,ordinal,state,bytes_sent,admitted_at,started_at,finished_at FROM file_share_retrievals WHERE share_id=$1 ORDER BY ordinal LIMIT $2`, id, shareRetrievalsMax)
+	rows, err := t.Tx.Query(ctx, `SELECT retrieval_id::text,ordinal,state,bytes_sent,resumes,bytes_total,admitted_at,started_at,finished_at FROM file_share_retrievals WHERE share_id=$1 ORDER BY ordinal LIMIT $2`, id, shareRetrievalsMax)
 	if err != nil {
 		return nil, err
 	}
@@ -151,8 +160,11 @@ func (t *Transaction) shareRetrievals(ctx context.Context, id string) ([]ShareRe
 	out := []ShareRetrieval{}
 	for rows.Next() {
 		var r ShareRetrieval
-		if err = rows.Scan(&r.ID, &r.Ordinal, &r.State, &r.BytesSent, &r.AdmittedAt, &r.StartedAt, &r.FinishedAt); err != nil {
+		if err = rows.Scan(&r.ID, &r.Ordinal, &r.State, &r.BytesSent, &r.Resumes, &r.BytesTotal, &r.AdmittedAt, &r.StartedAt, &r.FinishedAt); err != nil {
 			return nil, err
+		}
+		if r.Resumes == 0 {
+			r.BytesTotal = 0
 		}
 		r.AdmittedAt = r.AdmittedAt.UTC()
 		for _, at := range []**time.Time{&r.StartedAt, &r.FinishedAt} {
@@ -555,6 +567,68 @@ func (t *Transaction) StartShareStream(ctx context.Context, id, retrieval string
 	return err
 }
 
+// ShareResumeAllowance is how many bytes beyond the file's size one
+// retrieval may stream across its attempts: half the file, at most 256 MiB.
+// It covers what was still in flight (socket buffers) when a connection
+// broke, and is always less than a second copy, so one retrieval can never
+// become a stream of copies (migration 181 enforces the same bound).
+func ShareResumeAllowance(size int64) int64 { return min(256<<20, size/2) }
+
+// ResumeShareStream continues an interrupted retrieval from offset, like
+// picking a book up at the page you stopped on rather than borrowing it
+// again: the same retrieval, no passcode and no further download, while
+// the link is active and unexpired. The offset must be no later than the
+// bytes already sent, the retrieval may resume at most ShareMaxResumes
+// times, and its bytes across all attempts stay within the file's size plus
+// ShareResumeAllowance. Otherwise ErrShareRange.
+func (t *Transaction) ResumeShareStream(ctx context.Context, id, retrieval string, offset int64) error {
+	if t.Scope.ShareSecretHash == "" || !ValidID(retrieval) {
+		return ErrShareTicket
+	}
+	share, err := scanShare(t.Tx.QueryRow(ctx, `SELECT `+shareColumns+` FROM file_shares WHERE share_id=$1 AND secret_hash=$2 AND actor_id=$3`, id, t.Scope.ShareSecretHash, t.Actor))
+	if err != nil {
+		return err
+	}
+	if share.State != "active" || share.Status == "expired" {
+		return share.usable()
+	}
+	var state string
+	var sent, total int64
+	var resumes int
+	err = t.Tx.QueryRow(ctx, `SELECT state,bytes_sent,bytes_total,resumes FROM file_share_retrievals WHERE share_id=$1 AND retrieval_id=$2 FOR UPDATE`, id, retrieval).Scan(&state, &sent, &total, &resumes)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && state != "interrupted" {
+		return ErrShareTicket
+	}
+	if err != nil {
+		return err
+	}
+	if resumes >= ShareMaxResumes || offset < 0 || offset > sent || offset >= share.FileSize || total+(share.FileSize-offset) > share.FileSize+ShareResumeAllowance(share.FileSize) {
+		return ErrShareRange
+	}
+	event, err := t.Append(ctx, "FileShareRetrievalResumed", id, map[string]any{"retrieval_id": retrieval, "offset": offset})
+	if err != nil {
+		return err
+	}
+	_, err = t.Tx.Exec(ctx, `UPDATE file_share_retrievals SET state='started',started_event_id=$3,started_at=clock_timestamp(),resumes=resumes+1,resume_offset=$4,finished_event_id=NULL,finished_at=NULL WHERE share_id=$1 AND retrieval_id=$2`,
+		id, retrieval, event, offset)
+	return err
+}
+
+// ShareRetrievalState reports whether a retrieval is a fresh ticket
+// ("admitted") or an interrupted attempt that may resume.
+func (t *Transaction) ShareRetrievalState(ctx context.Context, id, retrieval string) (string, error) {
+	if !ValidID(retrieval) {
+		return "", ErrShareTicket
+	}
+	var state string
+	err := t.Tx.QueryRow(ctx, `SELECT r.state FROM file_share_retrievals r JOIN file_shares s USING(tenant_id,partner_id,share_id) WHERE r.share_id=$1 AND r.retrieval_id=$2 AND s.secret_hash=$3 AND s.actor_id=$4`,
+		id, retrieval, t.Scope.ShareSecretHash, t.Actor).Scan(&state)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrShareTicket
+	}
+	return state, err
+}
+
 func (r *shareRow) usable() error {
 	switch r.Status {
 	case "available":
@@ -597,10 +671,12 @@ func (t *Transaction) ShareReadable(ctx context.Context, id, retrieval string) e
 	return nil
 }
 
-// FinishShareRetrieval records how a retrieval ended: completed when every
-// byte was written to the connection, otherwise interrupted with the count.
-// "Completed" means freightctl sent it all, not that the recipient kept it.
-func (s *Store) FinishShareRetrieval(ctx context.Context, scope Scope, id, retrieval string, sent int64, size int64) error {
+// FinishShareRetrieval records how an attempt ended, given the bytes it
+// wrote from where it began: completed once every byte of the file has been
+// written to a connection, otherwise interrupted with the length sent so
+// far. "Completed" means freightctl sent it all, not that the recipient
+// kept it.
+func (s *Store) FinishShareRetrieval(ctx context.Context, scope Scope, id, retrieval string, written int64, size int64) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	// Recording the outcome needs the creator's credential to still be
@@ -611,18 +687,27 @@ func (s *Store) FinishShareRetrieval(ctx context.Context, scope Scope, id, retri
 		return err
 	}
 	defer t.Tx.Rollback(ctx)
+	var offset, before, total int64
+	err = t.Tx.QueryRow(ctx, `SELECT resume_offset,bytes_sent,bytes_total FROM file_share_retrievals WHERE share_id=$1 AND retrieval_id=$2 AND state='started' FOR UPDATE`, id, retrieval).Scan(&offset, &before, &total)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrShareUnavailable
+	}
+	if err != nil {
+		return err
+	}
+	if written < 0 || offset+written > size {
+		return ErrShareInput
+	}
+	sent := max(before, offset+written)
 	state := "interrupted"
 	if sent == size {
 		state = "completed"
 	}
-	if sent < 0 || sent > size {
-		return ErrShareInput
-	}
-	event, err := t.Append(ctx, "FileShareRetrievalFinished", id, map[string]any{"retrieval_id": retrieval, "state": state, "bytes_sent": sent})
+	event, err := t.Append(ctx, "FileShareRetrievalFinished", id, map[string]any{"retrieval_id": retrieval, "state": state, "bytes_sent": sent, "bytes_total": total + written})
 	if err != nil {
 		return err
 	}
-	tag, err := t.Tx.Exec(ctx, `UPDATE file_share_retrievals SET state=$3,bytes_sent=$4,finished_event_id=$5,finished_at=clock_timestamp() WHERE share_id=$1 AND retrieval_id=$2 AND state='started'`, id, retrieval, state, sent, event)
+	tag, err := t.Tx.Exec(ctx, `UPDATE file_share_retrievals SET state=$3,bytes_sent=$4,bytes_total=$5,finished_event_id=$6,finished_at=clock_timestamp() WHERE share_id=$1 AND retrieval_id=$2 AND state='started'`, id, retrieval, state, sent, total+written, event)
 	if err != nil {
 		return err
 	}

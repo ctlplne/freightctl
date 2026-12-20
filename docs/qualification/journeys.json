@@ -152,7 +152,8 @@
         "docs/qualification/evidence/F951-package-files-from-files.json",
         "docs/qualification/evidence/F955-guest-inviter-chooser.json",
         "docs/qualification/evidence/F959-form-choosers.json",
-        "docs/qualification/evidence/F964-guest-open-sessions.json"
+        "docs/qualification/evidence/F964-guest-open-sessions.json",
+        "docs/qualification/evidence/F968-share-download-resume.json"
       ],
       "failures": [],
       "limits": [
@@ -165,7 +166,8 @@
         "F951: a guest package's files are chosen from Files (a file row's Guest package, and a picker per file) instead of typed IDs; the approver is still typed.",
         "F955: the guest inviter is chosen by name in the browser (first 50 accounts; typing still works); package approvers are still typed.",
         "F959: a secure form's inbox and workflow are chosen from Files and the approved workflows in the browser; typing still works.",
-        "F964: a guest's open FTPS or SFTP session stops within one bounded read or write of suspension or revocation (stock curl and OpenSSH, one machine)."
+        "F964: a guest's open FTPS or SFTP session stops within one bounded read or write of suspension or revocation (stock curl and OpenSSH, one machine).",
+        "F968: a cut share download resumes as the same download with stock curl -C -; browser download managers cannot resume yet."
       ]
     },
     {

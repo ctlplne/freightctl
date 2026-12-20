@@ -218,7 +218,7 @@
     "/v1/shared/{tenant}/{partner}/{share}/retrievals/{retrieval}": {
       "get": {
         "operationId": "streamShareRetrieval",
-        "summary": "Recipient: spend the ticket and receive the whole verified revision as an attachment",
+        "summary": "Recipient: spend the ticket and receive the verified revision as an attachment, or continue an interrupted retrieval from a byte already sent",
         "security": [],
         "parameters": [
           {
@@ -242,11 +242,41 @@
               "type": "string",
               "pattern": "^[0-9a-f]{64}$"
             }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": false,
+            "description": "Only bytes=N- is understood (what curl -C - and browser download managers send). On a fresh ticket N must be 0; on an interrupted retrieval it continues the same download (no passcode, no further download) from no later than the bytes already sent, at most 8 times, while every attempt together streams at most the file size plus half of it (at most 256 MiB). Other forms are ignored.",
+            "schema": {
+              "type": "string",
+              "pattern": "^bytes=[0-9]{1,18}-$"
+            }
+          },
+          {
+            "name": "If-Range",
+            "in": "header",
+            "required": false,
+            "description": "The ETag of a previous response: the quoted SHA-256 of the file. Any other value refuses the resume with 416 share_range_not_satisfiable.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "application/octet-stream with Content-Length, Content-Disposition attachment filename, X-Content-SHA256 and X-File-Revision-ID. A link recalled or expired mid-stream ends the body early.",
+            "description": "application/octet-stream with Content-Length, Content-Disposition attachment filename, Accept-Ranges bytes, a strong ETag (the quoted SHA-256 of the file), X-Content-SHA256 and X-File-Revision-ID. A link recalled or expired mid-stream ends the body early.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/octet-stream"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "A Range request: the bytes from N to the end, with Content-Range bytes N-(size-1)/size, Content-Length size-N and the same headers as 200. X-Content-SHA256 is the whole file's digest.",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -323,7 +353,7 @@
     },
     "responses": {
       "Refusal": {
-        "description": "Named refusal. 400 invalid_share_command; 401 unauthorized or share_passcode_rejected; 403 permission_denied (the creator needs read and deliver); 404 share_not_found or not_found; 409 idempotency_conflict; 410 share_expired, share_used_up, share_recalled, share_locked (five wrong passcodes), share_ticket_expired (not requested within 60 seconds, or already used) or share_unavailable (the creator's credential or authority changed, or the file is no longer readable); 429 share_limit (200 open links per account); 503 share_capacity_busy (retry after 5 seconds).",
+        "description": "Named refusal. 400 invalid_share_command; 401 unauthorized or share_passcode_rejected; 403 permission_denied (the creator needs read and deliver); 404 share_not_found or not_found; 409 idempotency_conflict; 410 share_expired, share_used_up, share_recalled, share_locked (five wrong passcodes), share_ticket_expired (not requested within 60 seconds, or already used) or share_unavailable (the creator's credential or authority changed, or the file is no longer readable); 416 share_range_not_satisfiable (a resume from beyond the bytes sent, past its 8 resumes or its byte allowance, from a non-zero byte on a fresh ticket, or with an If-Range naming another file: start a new download); 429 share_limit (200 open links per account); 503 share_capacity_busy (retry after 5 seconds).",
         "content": {
           "application/json": {
             "schema": {
@@ -403,6 +433,12 @@
                   "type": "string"
                 },
                 "bytes_sent": {
+                  "type": "integer"
+                },
+                "resumes": {
+                  "type": "integer"
+                },
+                "bytes_total": {
                   "type": "integer"
                 },
                 "admitted_at": {
@@ -606,6 +642,12 @@
                     "bytes_sent": {
                       "type": "integer"
                     },
+                    "resumes": {
+                      "type": "integer"
+                    },
+                    "bytes_total": {
+                      "type": "integer"
+                    },
                     "admitted_at": {
                       "type": "string"
                     },
@@ -748,6 +790,12 @@
                       "bytes_sent": {
                         "type": "integer"
                       },
+                      "resumes": {
+                        "type": "integer"
+                      },
+                      "bytes_total": {
+                        "type": "integer"
+                      },
                       "admitted_at": {
                         "type": "string"
                       },
@@ -878,6 +926,12 @@
                       "type": "string"
                     },
                     "bytes_sent": {
+                      "type": "integer"
+                    },
+                    "resumes": {
+                      "type": "integer"
+                    },
+                    "bytes_total": {
                       "type": "integer"
                     },
                     "admitted_at": {

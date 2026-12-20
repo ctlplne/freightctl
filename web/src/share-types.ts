@@ -12,6 +12,11 @@ export interface ShareRetrieval {
   ordinal: number;
   state: (typeof retrievalStates)[number];
   bytes_sent: number;
+  // An interrupted attempt continued from where it stopped: how often, and
+  // every byte streamed by every attempt (bytes resent after a break count
+  // again). Both are present only once a retrieval was resumed.
+  resumes?: number;
+  bytes_total?: number;
   admitted_at: string;
   started_at?: string;
   finished_at?: string;
@@ -118,13 +123,21 @@ export function validPasscode(code: string): boolean {
 }
 
 function asRetrieval(value: unknown, size: number): ShareRetrieval {
-  const o = exact(value, ["id", "ordinal", "state", "bytes_sent", "admitted_at"], ["started_at", "finished_at"]);
+  const o = exact(value, ["id", "ordinal", "state", "bytes_sent", "admitted_at"], ["started_at", "finished_at", "resumes", "bytes_total"]);
   const r: ShareRetrieval = { id: id(o.id), ordinal: count(o.ordinal, 1, 20), state: oneOf(o.state, retrievalStates), bytes_sent: count(o.bytes_sent, 0, size), admitted_at: when(o.admitted_at) };
+  // A resumed retrieval streams at most the file plus half of it (at most
+  // 256 MiB) across its attempts, and never fewer bytes than it has sent.
+  if ((o.resumes === undefined) !== (o.bytes_total === undefined)) bad();
+  if (o.resumes !== undefined) {
+    r.resumes = count(o.resumes, 1, 8);
+    r.bytes_total = count(o.bytes_total, r.bytes_sent, size + Math.min(256 * 1024 * 1024, Math.floor(size / 2)));
+  }
   if (o.started_at !== undefined) r.started_at = when(o.started_at);
   if (o.finished_at !== undefined) r.finished_at = when(o.finished_at);
   const finished = r.state === "completed" || r.state === "interrupted";
   if ((r.state === "admitted") !== (r.started_at === undefined) || finished !== (r.finished_at !== undefined)) bad();
   if ((r.state === "completed") !== (finished && r.bytes_sent === size)) bad();
+  if (r.resumes === undefined && r.state === "started" && r.bytes_sent !== 0) bad();
   return r;
 }
 

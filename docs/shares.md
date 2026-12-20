@@ -51,9 +51,22 @@ forwarding, no listing and no authority to run it.
      browser can follow the ticket without the secret in a URL.
   2. `GET /v1/shared/{tenant}/{partner}/{share}/retrievals/{retrieval}` with
      the `X-Freightctl-Share-Secret` header or that cookie streams the whole
-     revision once, as an attachment named `file_name`. Range requests and
-     resume are not offered: an interrupted download needs a new passcode
-     entry, which uses another download.
+     revision once, as an attachment named `file_name`, with
+     `Accept-Ranges: bytes` and a strong `ETag` (the quoted SHA-256).
+- **Resume a cut download:** like picking a book up at the page you stopped
+  on rather than borrowing it again. If the connection breaks, the same
+  retrieval URL with the link secret and `Range: bytes=N-` (what
+  `curl -C -` sends) continues from byte N with `206 Partial Content` and
+  `Content-Range`. It is the same download: no passcode, and the download
+  count does not change. N must be no later than the bytes already sent;
+  a retrieval resumes at most 8 times, only while the link is active and
+  unexpired, and all its attempts together stream at most the file's size
+  plus half of it (at most 256 MiB), which covers what was still in flight
+  when the connection broke but is always less than a second copy, so one
+  retrieval never becomes a stream of copies. An `If-Range` must name the
+  same ETag. Otherwise the answer is `416 share_range_not_satisfiable` and
+  a new passcode entry (another download) starts over. The creator's view
+  shows each retrieval's `resumes` and `bytes_total` once it was resumed.
 - **Every attempt is recorded:** admitted (passcode accepted), started (bytes
   requested), then `completed` (every byte written to the connection) or
   `interrupted` (the client went away, or the link was recalled or lost its
@@ -64,7 +77,8 @@ forwarding, no listing and no authority to run it.
 - **Enforced in the database:** migration 89 adds `file_shares`,
   `file_share_retrievals` and `file_share_commands` (95 tables, 94 with
   forced row security). Guards accept only exact `FileShareChanged`,
-  `FileShareRetrievalStarted` and `FileShareRetrievalFinished` events,
+  `FileShareRetrievalStarted`, `FileShareRetrievalResumed` (migration 181)
+  and `FileShareRetrievalFinished` events,
   written in the same transaction as the row change. They refuse a link
   whose file row, digest or creator authority does not match, a download
   count above the limit, a lock that does not equal five failures, a ticket
@@ -143,6 +157,7 @@ Refusals tell the recipient what to do next:
 | `share_limit` | 429 | the sender already has 200 open links |
 | `share_expired`, `share_used_up`, `share_locked`, `share_recalled` | 410 | ask the sender for a new link |
 | `share_ticket_expired` | 410 | the 60-second ticket was used or expired; enter the passcode again |
+| `share_range_not_satisfiable` | 416 | this download cannot resume from that byte (beyond what was sent, past its 8 resumes or byte allowance, a non-zero byte on a fresh ticket, or another file's `If-Range`); enter the passcode again |
 | `share_unavailable` | 410 | the sender's credential or access changed |
 | `share_capacity_busy` | 503 | try again in a few seconds |
 
@@ -158,6 +173,19 @@ Refusals tell the recipient what to do next:
   a download mid-stream.
 - `TestShareCLIIssuesListsRecallsAndKeepsSecretsOffStdout` covers the sender
   CLI.
+- `TestShareDownloadResumesWithStockCurl` cuts a 24 MiB download by stock
+  curl (about 1.5 MB was still in flight) and `curl -C -` finishes it with
+  `206` to the exact bytes, one download used: a link allowing one download
+  then refuses a new passcode entry, and the finished retrieval cannot be
+  resumed again. On a second link, resumes from beyond the bytes sent, from
+  the start after most of the file was sent, and with another file's
+  `If-Range` are refused (`416`) before a resume from where curl stopped
+  completes. `TestShareRetrievalResumesWithinItsAllowanceAndDatabaseRefusals`
+  checks the rules on real PostgreSQL, and raw SQL resume and finish rows
+  that break one rule each (beyond the bytes sent, past the allowance, an
+  event naming another offset, a skipped resume count, a recalled link, a
+  prefix that does not follow, a completion short of the end) are refused
+  beside valid controls.
 - The `sharebrowser` build tag runs
   `TestShareNativeBrowserCreatesDownloadsAndRecalls`. A real sandboxed
   Chromium-family browser drives the served UI as the sender and, in a
@@ -166,7 +194,9 @@ Refusals tell the recipient what to do next:
 
 Not yet done:
 
-- Range and resume for large files;
+- resuming in a browser's own download manager: the page drops the secret
+  cookie once the download starts, so only clients that send the secret
+  header (such as `curl -C -`) can resume;
 - freightctl sending the link or passcode by email (secure mail);
 - links that collect files from outsiders (upload requests);
 - recipient identity checks beyond the passcode (guest accounts, SSO);

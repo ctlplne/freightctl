@@ -149,8 +149,30 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// streamShare spends the ticket and sends the whole verified revision. There
-// is no Range support: every attempt is a full, counted retrieval.
+// resumeOffset reads a resume request: only "Range: bytes=N-" (what curl -C
+// and browser download managers send) is understood. Any other Range form
+// is ignored, as HTTP allows, and so is a Range whose If-Range names
+// another file.
+func resumeOffset(r *http.Request) (int64, bool) {
+	v := r.Header.Get("Range")
+	if !strings.HasPrefix(v, "bytes=") || !strings.HasSuffix(v, "-") || len(r.Header.Values("Range")) != 1 {
+		return 0, false
+	}
+	digits := v[len("bytes=") : len(v)-1]
+	if digits == "" || len(digits) > 18 || strings.Trim(digits, "0123456789") != "" {
+		return 0, false
+	}
+	var n int64
+	for _, c := range digits {
+		n = n*10 + int64(c-'0')
+	}
+	return n, true
+}
+
+// streamShare spends the ticket and sends the verified revision. A
+// retrieval cut part way may continue with "Range: bytes=N-" from no later
+// than the bytes already sent (206 Partial Content), within the limits of
+// store.ResumeShareStream; it is the same download, not another one.
 func (s *Server) streamShare(w http.ResponseWriter, r *http.Request) {
 	if !s.shareSlot(w) {
 		return
@@ -164,25 +186,41 @@ func (s *Server) streamShare(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	tenant, partner, id := r.PathValue("tenant"), r.PathValue("partner"), r.PathValue("share")
-	stream, err := s.Service.OpenShareStream(r.Context(), tenant, partner, id, secret, r.PathValue("retrieval"))
+	offset, resume := resumeOffset(r)
+	stream, err := s.Service.OpenShareStreamFrom(r.Context(), tenant, partner, id, secret, r.PathValue("retrieval"), offset, resume)
 	if err != nil {
 		failure(w, err)
+		return
+	}
+	// The link is bound to one immutable revision, so its digest is a strong
+	// validator: a client holding bytes of anything else must start over.
+	etag := `"` + stream.File.SHA256 + `"`
+	if ifRange := r.Header.Get("If-Range"); resume && ifRange != "" && ifRange != etag {
+		_ = stream.Finish(0)
+		failure(w, store.ErrShareRange)
 		return
 	}
 	h := w.Header()
 	h.Set("Content-Type", "application/octet-stream")
 	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": stream.Name}))
-	h.Set("Content-Length", formatSize(stream.File.Size))
+	h.Set("Content-Length", formatSize(stream.File.Size-stream.Offset))
+	h.Set("Accept-Ranges", "bytes")
+	h.Set("ETag", etag)
 	h.Set("X-Content-SHA256", stream.File.SHA256)
 	h.Set("X-File-Revision-ID", stream.File.ID)
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	h.Set("X-Content-Type-Options", "nosniff")
 	// The ticket is spent; drop the secret cookie as the bytes go out.
 	http.SetCookie(w, &http.Cookie{Name: shareSecretCookie, Value: "", Path: "/v1/shared/" + tenant + "/" + partner + "/" + id + "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
-	w.WriteHeader(200)
+	status := 200
+	if resume && stream.File.Size > 0 {
+		status = 206
+		h.Set("Content-Range", "bytes "+formatSize(stream.Offset)+"-"+formatSize(stream.File.Size-1)+"/"+formatSize(stream.File.Size))
+	}
+	w.WriteHeader(status)
 	// 256 KiB is the largest bounded read; each read rechecks authority.
 	counter := &countingWriter{w: w}
-	_, _ = io.CopyBuffer(counter, io.NewSectionReader(stream.Reader, 0, stream.File.Size), make([]byte, 256<<10))
+	_, _ = io.CopyBuffer(counter, io.NewSectionReader(stream.Reader, stream.Offset, stream.File.Size-stream.Offset), make([]byte, 256<<10))
 	if err = stream.Finish(counter.n); err != nil {
 		s.log.Warn("share retrieval outcome not recorded", "share_id", id, "retrieval_id", stream.Retrieval, "error", err.Error())
 	}
@@ -224,6 +262,8 @@ func shareStatus(err error) (int, string, bool) {
 		return 410, "share_locked", true
 	case errors.Is(err, store.ErrShareTicket):
 		return 410, "share_ticket_expired", true
+	case errors.Is(err, store.ErrShareRange):
+		return 416, "share_range_not_satisfiable", true
 	case errors.Is(err, store.ErrShareUnavailable):
 		return 410, "share_unavailable", true
 	}

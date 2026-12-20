@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "id": "F968",
+  "observed_at": "2026-12-20",
+  "base_candidate": "cff5af03",
+  "qualification_claim": false,
+  "scope": "GOAL browser and partner transfers with resume, for share links (docs/shares.md listed 'Range and resume for large files' as not yet done): an interrupted share download continues instead of costing another download.",
+  "first_failures": [
+    "Recorded by docs/shares.md: every share download attempt was a full, counted retrieval; a cut connection meant a new passcode entry and another download.",
+    "While wiring the new resumes and bytes_total fields, the shares contract and the browser's exact share decoder both refused them (the decoder would have broken the Share links page for any resumed retrieval), and PackageRetrieval, which embedded ShareRetrieval, drifted from the package contract; the decoder and contract now accept them, and packages keep their own retrieval type.",
+    "The existing store share test built raw finish rows in the old event shape; it now carries bytes_total."
+  ],
+  "contract": "Migration 181 adds resumes (0-8), resume_offset and bytes_total to file_share_retrievals and a guard branch for interrupted -> started with an exact FileShareRetrievalResumed {offset, retrieval_id} event: the link active and unexpired, the offset no later than bytes_sent and before the end, resumes advancing by one, and all attempts together streaming at most file_size + min(256 MiB, file_size/2). Finishes carry bytes_total and keep bytes_sent = max(previous, offset + written). GET .../retrievals/{retrieval} sends Accept-Ranges and a strong ETag (the quoted SHA-256); Range: bytes=N- on an interrupted retrieval answers 206 with Content-Range from N; a fresh ticket accepts only N=0; anything else that is refused answers 416 share_range_not_satisfiable. The creator's view shows resumes and bytes_total.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL (dev database migrated to schema 181 with freightctl init); the HTTPS API; stock curl; Brave (sandboxed) for the browser regressions. No inference.",
+    "api": "TestShareDownloadResumesWithStockCurl: a 24 MiB download cut by curl's time limit (about 1.1 to 1.5 MB still in flight) is finished by curl -C - with 206 to the exact bytes; the link's one download is used once, so a new passcode entry answers 410 and the completed retrieval cannot resume; on a second link, resumes beyond the bytes sent, from the start after more than the allowance was streamed, and with another file's If-Range answer 416, then a resume from where curl stopped completes.",
+    "store": "TestShareRetrievalResumesWithinItsAllowanceAndDatabaseRefusals: admitted and running retrievals cannot resume; beyond the bytes sent, past the allowance and negative offsets are refused; two resumes complete the file with exact bytes_sent and bytes_total, one download used; raw SQL resume rows (beyond the bytes sent, past the allowance, an event naming another offset, a skipped resume count, a recalled link) and finish rows (a prefix that does not follow, a completion short of the end, a shorter prefix, more bytes than remain) are refused (23514) beside valid controls.",
+    "regression": "TestShareLinksIssueRetrieveLimitLockRecallAndDatabaseRefusals, TestShareLinksOverHTTPSWithStockCurl, TestShareCLIIssuesListsRecallsAndKeepsSecretsOffStdout, TestShareNativeBrowserCreatesDownloadsAndRecalls, TestJ04InvitedGuestUploadsResumesSharesAndIsRevoked, TestGuestPackagesApproveRetrieveConfineAndDatabaseRefusals, TestGuestPackagesOverHTTPSWithStockCurl and TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls pass; web tests 421/421; contracts 51/51; the unit suite and go vet (also for Windows) pass.",
+    "red": "Without the allowance check in Go and SQL, a resume from the start is accepted; without it in SQL alone, PostgreSQL accepts a forged resume past the allowance; with the handler ignoring Range, curl's resume gets 410. Each fails its test.",
+    "logs": {
+      "api": {
+        "sha256": "8c3308080246f8a7b1600570e5460a6c54c6f34611f9bed8b92b9e4bac3f5c02",
+        "bytes": 346
+      },
+      "store": {
+        "sha256": "2d6ff10b271bd8a341d90be4c537ba37d0cdcdbc1a2191b83d5dd1301e921a87",
+        "bytes": 368
+      },
+      "regression": [
+        {
+          "sha256": "a4bc7abc5141c314226f7abe9da0c11cc3a35ab19cfa2cddb91f031c66a21771",
+          "bytes": 2275
+        },
+        {
+          "sha256": "b538fe217ef2116503a5d996bd2a838052d9e74ed601012aac9e8df30b744109",
+          "bytes": 792
+        }
+      ],
+      "first": [
+        {
+          "sha256": "2f043f9fe51435102c39a55789fd69d78b96d84e874babbcc31b2ac47156bbca",
+          "bytes": 344
+        },
+        {
+          "sha256": "208e111e5b24dfd3ca4b061c8057cb03b714fedf653352519398d779f5683f64",
+          "bytes": 216
+        }
+      ],
+      "red": [
+        {
+          "sha256": "e96929ee5cc7f264845def7854010d2dcaf27641e2e9ad9b2857b08fb64169f6",
+          "bytes": 283
+        },
+        {
+          "sha256": "fe037cd2d79d23612388b54126a1b08e3740149184d281bae2c242b9e8bc7663",
+          "bytes": 317
+        },
+        {
+          "sha256": "04c81833ec25c6e4db7a4e9fe6ebb2beb7d166e14873ce828432b755f62d80b1",
+          "bytes": 326
+        }
+      ]
+    }
+  },
+  "limits": "Browser download managers cannot resume yet (the page drops the secret cookie when a download starts; clients sending the secret header can). Package downloads do not resume. A refused If-Range counts as one of the 8 resumes. One machine; native Linux and Windows runs owed by CI."
+}

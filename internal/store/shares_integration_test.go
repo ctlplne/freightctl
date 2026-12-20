@@ -522,13 +522,15 @@ func TestShareLinksIssueRetrieveLimitLockRecallAndDatabaseRefusals(t *testing.T)
 	if err = stream(fscope, id, onTime); err != nil {
 		t.Fatal(err)
 	}
+	// A first attempt streams from byte 0, so what it streamed in all
+	// (bytes_total, migration 181) is what it sent.
 	finishRaw := func(state string, sent int64) func(tx *Transaction) error {
 		return func(tx *Transaction) error {
-			event, err := tx.Append(ctx, "FileShareRetrievalFinished", id, map[string]any{"retrieval_id": onTime, "state": state, "bytes_sent": sent})
+			event, err := tx.Append(ctx, "FileShareRetrievalFinished", id, map[string]any{"retrieval_id": onTime, "state": state, "bytes_sent": sent, "bytes_total": sent})
 			if err != nil {
 				return err
 			}
-			_, err = tx.Tx.Exec(ctx, `UPDATE file_share_retrievals SET state=$3,bytes_sent=$4,finished_event_id=$5,finished_at=clock_timestamp() WHERE share_id=$1 AND retrieval_id=$2`, id, onTime, state, sent, event)
+			_, err = tx.Tx.Exec(ctx, `UPDATE file_share_retrievals SET state=$3,bytes_sent=$4,bytes_total=$4,finished_event_id=$5,finished_at=clock_timestamp() WHERE share_id=$1 AND retrieval_id=$2`, id, onTime, state, sent, event)
 			return err
 		}
 	}

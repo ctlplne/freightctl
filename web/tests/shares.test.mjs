@@ -37,6 +37,21 @@ test("share decoder accepts the exact shape and refuses inconsistent ones", () =
     { id: id(8), ordinal: 2, state: "interrupted", bytes_sent: 3, admitted_at: "2026-12-03T10:02:00Z", started_at: "2026-12-03T10:02:01Z", finished_at: "2026-12-03T10:02:02Z" },
   ] });
   assert.equal(asShare(finished).retrievals.length, 2);
+  // A retrieval cut and resumed: the same download, with its resume count
+  // and every byte streamed (at most the file plus half of it).
+  const resumed = share({ downloads: 1, completed_retrievals: 1, retrievals: [
+    { id: id(7), ordinal: 1, state: "completed", bytes_sent: 10, resumes: 2, bytes_total: 14, admitted_at: "2026-12-03T10:01:00Z", started_at: "2026-12-03T10:05:01Z", finished_at: "2026-12-03T10:05:02Z" },
+  ] });
+  assert.equal(asShare(resumed).retrievals[0].resumes, 2);
+  assert.equal(asShare(share({ downloads: 1, retrievals: [{ id: id(7), ordinal: 1, state: "started", bytes_sent: 6, resumes: 1, bytes_total: 6, admitted_at: "2026-12-03T10:01:00Z", started_at: "2026-12-03T10:05:01Z" }] })).retrievals[0].state, "started");
+  for (const bad of [
+    { ...resumed.retrievals[0], bytes_total: undefined },
+    { ...resumed.retrievals[0], resumes: undefined },
+    { ...resumed.retrievals[0], resumes: 9 },
+    { ...resumed.retrievals[0], bytes_total: 16 },
+    { ...resumed.retrievals[0], bytes_total: 9 },
+    { id: id(7), ordinal: 1, state: "started", bytes_sent: 6, admitted_at: "2026-12-03T10:01:00Z", started_at: "2026-12-03T10:05:01Z" },
+  ]) assert.throws(() => asShare(JSON.parse(JSON.stringify(share({ downloads: 1, completed_retrievals: bad.state === "completed" ? 1 : 0, retrievals: [bad] })))), /invalid_server_response/, JSON.stringify(bad));
   for (const bad of [
     share({ extra: 1 }),
     share({ downloads: 3 }),

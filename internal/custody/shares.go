@@ -61,13 +61,24 @@ type ShareStream struct {
 	Reader    *RevisionReader
 	ShareID   string
 	Retrieval string
-	scope     store.Scope
-	service   *Service
-	pkg       bool
+	// Offset is where this attempt begins: 0, or a resumed retrieval's
+	// first byte.
+	Offset  int64
+	scope   store.Scope
+	service *Service
+	pkg     bool
 }
 
 // OpenShareStream spends an admitted retrieval's ticket and opens the bytes.
 func (s *Service) OpenShareStream(ctx context.Context, tenant, partner, id, secret, retrieval string) (*ShareStream, error) {
+	return s.OpenShareStreamFrom(ctx, tenant, partner, id, secret, retrieval, 0, false)
+}
+
+// OpenShareStreamFrom opens a retrieval from offset. Without resume it
+// spends a fresh ticket and offset must be 0. With resume (an HTTP Range
+// request) a fresh ticket still starts from 0, and an interrupted
+// retrieval continues from offset if store.ResumeShareStream allows it.
+func (s *Service) OpenShareStreamFrom(ctx context.Context, tenant, partner, id, secret, retrieval string, offset int64, resume bool) (*ShareStream, error) {
 	admission, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	scope, t, err := s.shareTransaction(admission, tenant, partner, id, secret)
@@ -75,7 +86,23 @@ func (s *Service) OpenShareStream(ctx context.Context, tenant, partner, id, secr
 		return nil, err
 	}
 	defer t.Tx.Rollback(admission)
-	if err = t.StartShareStream(admission, id, retrieval); err != nil {
+	state := "admitted"
+	if resume {
+		if state, err = t.ShareRetrievalState(admission, id, retrieval); err != nil {
+			return nil, err
+		}
+	}
+	switch {
+	case state == "admitted" && offset != 0:
+		return nil, store.ErrShareRange
+	case state == "admitted":
+		err = t.StartShareStream(admission, id, retrieval)
+	case state == "interrupted":
+		err = t.ResumeShareStream(admission, id, retrieval, offset)
+	default:
+		err = store.ErrShareTicket
+	}
+	if err != nil {
 		return nil, err
 	}
 	var fileID, name string
@@ -107,11 +134,12 @@ func (s *Service) OpenShareStream(ctx context.Context, tenant, partner, id, secr
 		return nil, err
 	}
 	reader := &RevisionReader{service: s, ctx: ctx, scope: scope, file: f, data: data, shareID: id, shareRetrieval: retrieval}
-	return &ShareStream{File: f, Name: name, Reader: reader, ShareID: id, Retrieval: retrieval, scope: scope, service: s}, nil
+	return &ShareStream{File: f, Name: name, Reader: reader, ShareID: id, Retrieval: retrieval, Offset: offset, scope: scope, service: s}, nil
 }
 
 // Finish records the outcome with a fresh bounded context, so a client that
-// hung up still leaves an "interrupted" record.
+// hung up still leaves an "interrupted" record. sent counts the bytes this
+// attempt wrote from its Offset.
 func (r *ShareStream) Finish(sent int64) error {
 	r.Reader.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
