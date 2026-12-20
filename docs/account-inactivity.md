@@ -357,5 +357,5 @@ only the caller's tenant and partner.
 
 Not yet done:
 
-- separate rules for groups or templates, and exemptions beyond managers;
+- separate rules for templates (groups have their own, [stricter rule](#a-stricter-rule-for-one-group)), and exemptions beyond managers;
 - runs on native Linux and Windows, owed by CI.
