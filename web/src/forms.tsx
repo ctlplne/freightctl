@@ -38,6 +38,8 @@ export const formMessages: Record<string, string> = {
   form_full: "This form has received all the submissions it accepts. Ask the person who sent it.",
   form_answers_invalid: "Some answers were not accepted. Check the questions marked as needing attention.",
   form_file_invalid: "That file does not fit this form: check its type and size, and choose it again.",
+  form_file_too_large: "That file is larger than this server stores, so it was not sent. Send a smaller file, or ask the person who sent the link how to deliver a larger one.",
+  form_max_bytes_over_server_limit: "A form cannot promise a larger file than this server stores. Choose a smaller largest file, or ask your operator to raise --max-file-bytes.",
   form_workflow_not_approved: "That workflow version is not approved, or it is not yours. Approve it in Workflows first, then check it again here.",
   form_submission_not_found: "That submission does not exist.",
   form_submission_state: "That step does not fit the submission's state. If its file never arrived within one hour, the submitter must send the form again.",
@@ -62,6 +64,13 @@ export function formsAllowed(session: Session): boolean {
 
 const lifetimes: [string, number][] = [["1 day", 86400], ["7 days", 7 * 86400], ["30 days", 30 * 86400], ["90 days", 90 * 86400]];
 const sizes: [string, number][] = [["1 MiB", 1048576], ["10 MiB", 10485760], ["100 MiB", 104857600], ["1 GiB", 1073741824]];
+// The sizes a form may promise on this server: never more than it stores
+// (serve --max-file-bytes), and its own limit is offered when it is not one
+// of the round sizes.
+export function offeredFormSizes(serverLimit: number): [string, number][] {
+  const fit = sizes.filter(([, n]) => n <= serverLimit);
+  return serverLimit < 1 || fit.some(([, n]) => n === serverLimit) ? fit : [...fit, [`${bytes(serverLimit)} (this server's largest)`, serverLimit]];
+}
 const kindWords: Record<FormKind, string> = {
   text: "Short text",
   paragraph: "Paragraph",
@@ -98,7 +107,7 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
     [instructions, setInstructions] = useState(""),
     [drafts, setDrafts] = useState<Draft[]>([{ label: "", kind: "text", required: true, options: "" }]),
     [inbox, setInbox] = useState(""),
-    [maxBytes, setMaxBytes] = useState(10485760),
+    [maxBytes, setMaxBytes] = useState(Math.min(10485760, session.limits.max_file_bytes)),
     [types, setTypes] = useState(".pdf"),
     [workflowID, setWorkflowID] = useState(""),
     [workflowVersion, setWorkflowVersion] = useState(1),
@@ -234,7 +243,7 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
         {types !== "" && !extensions && <p role="note">List 1 to 16 extensions such as .pdf or .csv: a dot, then up to ten lowercase letters or digits.</p>}
         <label>Largest file
           <select value={maxBytes} onChange={(e) => setMaxBytes(Number(e.target.value))}>
-            {sizes.map(([l, n]) => <option key={n} value={n}>{l}</option>)}
+            {offeredFormSizes(session.limits.max_file_bytes).map(([l, n]) => <option key={n} value={n}>{l}</option>)}
           </select>
         </label>
         <fieldset>

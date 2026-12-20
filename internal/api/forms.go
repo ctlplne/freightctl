@@ -97,6 +97,11 @@ func (s *Server) forms(w http.ResponseWriter, r *http.Request) {
 			err = store.ErrFormInput
 			break
 		}
+		// A form never promises a larger file than this server stores.
+		if in.MaxBytes > s.Service.MaxFile {
+			err = store.ErrFormMaxBytesOverServer
+			break
+		}
 		var issue *store.FormIssue
 		if in.MailTo == "" {
 			issue, err = s.Service.DB.PublishForm(r.Context(), scope, key, in)
@@ -239,6 +244,8 @@ func (s *Server) viewForm(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
+	// The page shows the largest file this server will actually take.
+	form.MaxBytes = min(form.MaxBytes, s.Service.MaxFile)
 	respond(w, 200, form)
 }
 
@@ -357,6 +364,10 @@ func formStatus(err error) (int, string, bool) {
 		return 400, "form_answers_invalid", true
 	case errors.Is(err, store.ErrFormFile):
 		return 400, "form_file_invalid", true
+	case errors.Is(err, store.ErrFormMaxBytesOverServer):
+		return 400, "form_max_bytes_over_server_limit", true
+	case errors.Is(err, store.ErrFormFileTooLarge):
+		return 413, "form_file_too_large", true
 	case errors.Is(err, store.ErrFormWorkflow):
 		return 409, "form_workflow_not_approved", true
 	case errors.Is(err, store.ErrSubmissionNotFound):

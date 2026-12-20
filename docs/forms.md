@@ -37,8 +37,16 @@ sign in.
   `<inbox>/<n>-<first 8 characters of its ID>-<file name>`, so two people
   sending `invoice.pdf` never collide.
 - **File limits:** 1 to 16 allowed extensions such as `.pdf` and a largest
-  size of up to 10 GiB. The browser page sends files up to 1 GiB; larger files
-  go through the HTTPS route with a stock client such as `curl`.
+  size no larger than this server stores (`serve --max-file-bytes`: 64 MiB
+  unless the operator sets it, at most 1 GiB). Like a post office that will
+  not print "parcels up to 10 kg" on a counter whose scale stops at 1 kg,
+  publishing a larger limit is refused (`form_max_bytes_over_server_limit`),
+  and the page offers only sizes the server stores. A form published before
+  the operator lowered the server's limit shows the server's limit on its
+  page, and a declared file over it is refused (`413 form_file_too_large`)
+  before a submission is recorded, so it neither uses up the form nor waits
+  for bytes that would be refused. The CLI's `form-publish` does not know
+  the server's flag, so that check happens at submission.
 - **An approved workflow version** the owner holds, named by ID, version and
   definition hash. Every accepted file starts exactly one run of that version
   on that exact file revision.
@@ -302,6 +310,10 @@ under the owner's own credential.
   inbox, a reader without permissions, replay and conflict, every answer type
   and invalid file, wrong length and wrong bytes, the limit, close, and raw
   SQL forgeries beside valid controls, and an owner whose permissions change.
+- `TestFormLimitsFollowTheServersLargestFile` (server limit 8 MiB): publishing
+  16 MiB is refused, a 16 MiB form written through the store shows 8 MiB on its
+  page, and a declared 8 MiB + 1 byte file is refused with 413 before it is
+  recorded, while a small one is received.
 - `TestSecureFormsOverHTTPSWithStockCurl` has stock `curl` read the form,
   submit, have tampered and short bytes refused, upload, retry and be refused
   after close; the owner pages, exports and restarts.
@@ -360,7 +372,9 @@ under the owner's own credential.
 Not yet done:
 
 - a sign-in on top of the link (a guest account or SSO);
-- files over 1 GiB from the browser page (the HTTPS route takes up to 10 GiB);
+- files larger than the server stores (at most 1 GiB), and chunked uploads
+  that survive a lost connection (each file is one request, which the server
+  bounds at 90 seconds);
 - more than one file in a single submission (a file request sends each file
   as its own submission), or resumable uploads;
 - runs on native Linux and Windows browsers, owed by CI;

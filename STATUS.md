@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1004](docs/qualification/evidence/F1004-form-limits-follow-the-server.json)
+stops forms from promising larger files than the server stores.
+
 [F1003](docs/qualification/evidence/F1003-transfer-load-textfile.json)
 lets transfer-load write its results for Prometheus.
 

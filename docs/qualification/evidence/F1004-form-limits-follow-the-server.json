@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "id": "F1004",
+  "observed_at": "2026-12-21",
+  "base_candidate": "71fae336",
+  "qualification_claim": false,
+  "scope": "Parity row H-FORMS: a form's largest file (up to 10 GiB in the form) was never compared with what the server stores (serve --max-file-bytes, at most 1 GiB, 64 MiB by default). docs/forms.md claimed the HTTPS route takes up to 10 GiB.",
+  "first_failures": [
+    "Found while estimating larger browser form uploads: custody refuses any file over its MaxFile, but a submission was checked only against the form's own limit (internal/store/forms.go). On a default server, a form offering 100 MiB (one of the page's own sizes) recorded a 100 MiB submission, counted it toward the form's limit, and the upload was then refused as invalid input, leaving the submission waiting for bytes that could never be stored. The 10 GiB claim in docs/forms.md was wrong for every server."
+  ],
+  "contract": "Publishing a form over HTTPS whose max_bytes exceeds the server's MaxFile is refused (400 form_max_bytes_over_server_limit). The public form page answers max_bytes as the smaller of the form's and the server's limit, so the page refuses a larger file before sending. A submission declaring a file over the server's MaxFile is refused (413 form_file_too_large) before anything is recorded, and the upload step refuses such a size too. The owner's publish page offers only sizes the server stores, adding the server's own limit when it is not a round size. The CLI's form-publish writes through the store without the server's flag; the submission-time check covers forms it makes.",
+  "focused_green": {
+    "environment": "Development Mac; Go 1.27.5; PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1; on-disk custody with an 8 MiB largest file; Node v26.0.0 with Playwright driving Brave 159.0.8154.113 (Chromium) sandboxed and headless. No inference.",
+    "api": "TestFormLimitsFollowTheServersLargestFile: publishing 16 MiB is refused and exactly 8 MiB is published; a 16 MiB form written through the store shows 8 MiB on its page; a declared 8 MiB + 1 byte file is refused with 413 and the form still counts no submissions; a 4 KiB file is received as submission 1. Every answer is checked against the forms contract, which now names both codes. 43 form, contract and route-index tests pass, including the stock-curl form journeys.",
+    "browser": "TestFormNativeBrowserPublishesSubmitsStartsExportsAndCloses (the publish page offers exactly 1 MiB and '8.0 MiB (this server's largest)') and TestFormFileRequestNativeBrowser pass.",
+    "web": "445 of 445 web tests (offeredFormSizes for 64 MiB, exactly 1 GiB and 512 KiB), typecheck, and the built assets verify; 51 of 51 contracts are valid.",
+    "red": "Three reds, each restored and compared byte for byte: without the submission check an over-limit file is recorded (201); without the publish check a 16 MiB form is published (201); without the page clamp the page offers 16 MiB.",
+    "logs": {
+      "api": {
+        "sha256": "c21e6fae6171c88f9354b6cba9340ef02719a27dc65a86e3cb8bad33b0b076e3",
+        "bytes": 5292
+      },
+      "store_workflow": {
+        "sha256": "1135ab94b8583d5b5a6576404c805fcd425ce62f0a6e6203c1011107f552dc9d",
+        "bytes": 194
+      },
+      "browser": {
+        "sha256": "a18db77f53368aa1018c3f92cb4299e61d5954ac3beec843b12824b5826aecca",
+        "bytes": 657
+      },
+      "unit": {
+        "sha256": "62fa685f775e0e297af9dbe43252cd77d8b16aa66179e5e6f3beff3b6356bc4c",
+        "bytes": 292
+      },
+      "web": {
+        "sha256": "1b732dc954d64920e82270b0beb2d7f338f3a9de39e37ed5b50c764bdaae304d",
+        "bytes": 45557
+      },
+      "contracts": {
+        "sha256": "bdbdda61bd4214cf663e3c75ce0ff3535e1b11c2d5da5d6fc5da2d56036626ba",
+        "bytes": 2611
+      }
+    },
+    "red_logs": {
+      "no_submission_check": {
+        "sha256": "73ea7d0b6ef0f1b22e2fb6c931963d8ed14dc728cfe66e4771241eb6a98f94e2",
+        "bytes": 286
+      },
+      "no_publish_check": {
+        "sha256": "52e282345e2213bd3eebd2fe7332b0de123e0bf9da8bddc515df2b1e7d66fe28",
+        "bytes": 286
+      },
+      "no_page_clamp": {
+        "sha256": "dabf041b794ff57220b7d3d829e2c80752236fa8e0b4fede3cd5b5ffc7d25a6f",
+        "bytes": 480
+      }
+    }
+  },
+  "limits": "Submissions recorded before this fix for files over the server's limit stay in received until their one-hour upload window passes. Files larger than the server stores, and chunked uploads that survive a lost connection, remain open."
+}

@@ -102,6 +102,8 @@ try {
   assert.equal(await publish.getByLabel("Inbox folder").inputValue(), "/forms");
   await publish.getByLabel("Allowed file types").fill(".csv");
   await publish.getByLabel("Largest file").selectOption({ label: "1 MiB" });
+  // The form offers only sizes this server stores (8 MiB in this fixture).
+  assert.deepEqual(await publish.getByLabel("Largest file").locator("option").allTextContents(), ["1 MiB", "8.0 MiB (this server's largest)"]);
   assert.ok(await publish.getByRole("button", { name: "Publish form" }).isDisabled(), "publishing waits for a checked workflow");
   await publish.getByLabel("Choose the workflow").selectOption({ label: config.workflow_name + ", version " + config.workflow_version });
   await publish.getByText("Approved: “" + config.workflow_name + "”", { exact: false }).waitFor();

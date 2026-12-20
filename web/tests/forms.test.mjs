@@ -300,3 +300,15 @@ test("the form's email address is part of the request and its key", async () => 
   await assert.rejects(api.publishForm({ ...input, mail_to: "bad" }, "n"), /invalid_form_command/);
   assert.equal(calls.length, 1);
 });
+
+test("a form offers only the sizes this server stores", async () => {
+  const bundle = await build({ entryPoints: ["src/forms.tsx"], absWorkingDir: new URL("..", import.meta.url).pathname, bundle: true, write: false, format: "esm", target: "es2022", jsx: "automatic" });
+  const { offeredFormSizes } = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
+  // serve's default, 64 MiB: the round sizes up to it, then its own.
+  assert.deepEqual(offeredFormSizes(64 << 20).map(([, n]) => n), [1048576, 10485760, 64 << 20]);
+  assert.match(offeredFormSizes(64 << 20)[2][0], /^64\.0 MiB \(this server's largest\)$/);
+  // Exactly a round size: no extra entry.
+  assert.deepEqual(offeredFormSizes(1073741824).map(([, n]) => n), [1048576, 10485760, 104857600, 1073741824]);
+  // Below the smallest round size: only the server's own.
+  assert.deepEqual(offeredFormSizes(524288).map(([, n]) => n), [524288]);
+});

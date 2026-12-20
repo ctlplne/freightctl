@@ -57,6 +57,13 @@ func (s *Service) PublicForm(ctx context.Context, scope store.Scope, id string) 
 func (s *Service) ReceiveFormSubmission(ctx context.Context, scope store.Scope, id, key string, in store.SubmissionInput) (*store.SubmissionReceipt, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+	// A file the server could never store is refused before a submission is
+	// recorded, so it neither counts toward the form's limit nor waits
+	// forever for bytes that would be refused. The form's own limit may be
+	// larger when it was published before the server's was lowered.
+	if in.FileSize > s.MaxFile {
+		return nil, store.ErrFormFileTooLarge
+	}
 	t, err := s.formTransaction(ctx, scope)
 	if err != nil {
 		return nil, err
@@ -92,6 +99,9 @@ func (s *Service) AcceptFormSubmission(ctx context.Context, scope store.Scope, f
 	}
 	if size != sub.FileSize {
 		return nil, nil, store.ErrFormFile
+	}
+	if size > s.MaxFile {
+		return nil, nil, store.ErrFormFileTooLarge
 	}
 	path := store.SubmissionPath(f, sub)
 	file, _, err := s.AcceptAt(ctx, scope, "form-submission-"+id, size, sub.FileSHA256, body, UploadTarget{Path: path, RequireAbsent: true})

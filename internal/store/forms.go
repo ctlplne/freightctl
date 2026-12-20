@@ -30,12 +30,18 @@ import (
 // form's workflow runs on those bytes), every step under the owner's own
 // current credential. Migration 92 enforces each transition.
 var (
-	ErrFormInput          = errors.New("invalid secure form command")
-	ErrFormNotFound       = errors.New("secure form not found")
-	ErrFormClosed         = errors.New("this form is closed or has expired")
-	ErrFormFull           = errors.New("this form has received its maximum number of submissions")
-	ErrFormAnswers        = errors.New("the form's answers are not valid")
-	ErrFormFile           = errors.New("the file does not meet the form's limits")
+	ErrFormInput    = errors.New("invalid secure form command")
+	ErrFormNotFound = errors.New("secure form not found")
+	ErrFormClosed   = errors.New("this form is closed or has expired")
+	ErrFormFull     = errors.New("this form has received its maximum number of submissions")
+	ErrFormAnswers  = errors.New("the form's answers are not valid")
+	ErrFormFile     = errors.New("the file does not meet the form's limits")
+	// ErrFormMaxBytesOverServer: a form may not promise a larger file than
+	// the server it runs on stores (serve --max-file-bytes).
+	ErrFormMaxBytesOverServer = errors.New("the form's largest file is more than this server stores")
+	// ErrFormFileTooLarge: the declared file is larger than the server
+	// stores, so it is refused before a submission is recorded.
+	ErrFormFileTooLarge   = errors.New("the file is larger than this server stores")
 	ErrFormWorkflow       = errors.New("the form's workflow is not an approved version you hold")
 	ErrSubmissionNotFound = errors.New("form submission not found")
 	ErrSubmissionState    = errors.New("this submission is not in the state that step needs")
