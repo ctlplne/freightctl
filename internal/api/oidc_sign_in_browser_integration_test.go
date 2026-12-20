@@ -132,7 +132,7 @@ func TestOIDCSignInNativeBrowserFollowsTheProviderButton(t *testing.T) {
 	}
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
-		"dex_origin": "https://" + dex.Host, "dex_certificate_der": base64.StdEncoding.EncodeToString(block.Bytes),
+		"provider": "oidc", "provider_origin": "https://" + dex.Host, "provider_certificate_der": base64.StdEncoding.EncodeToString(block.Bytes), "provider_user_field": "login",
 		"ana_password": filepath.Join(private, "ana.password"), "carl_password": filepath.Join(private, "carl.password"), "result": result})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
@@ -144,7 +144,7 @@ func TestOIDCSignInNativeBrowserFollowsTheProviderButton(t *testing.T) {
 	defer log.Close()
 	run, cancel := context.WithTimeout(ctx, 150*time.Second)
 	defer cancel()
-	child := exec.CommandContext(run, "node", "../../scripts/oidc-sign-in-browser.mjs", config)
+	child := exec.CommandContext(run, "node", "../../scripts/provider-sign-in-browser.mjs", config)
 	child.Cancel = func() error { return child.Process.Signal(os.Interrupt) }
 	child.WaitDelay = 5 * time.Second
 	child.Stdout, child.Stderr = log, log

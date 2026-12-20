@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "F978",
+  "observed_at": "2026-12-20",
+  "base_candidate": "7c7c1e16",
+  "qualification_claim": false,
+  "scope": "GOAL §8 identity providers in the browser surface (parity row I-SAML): F976 put the SAML button on the sign-in page but recorded that it had not been walked through a real IdP in a real browser.",
+  "first_failures": [
+    "Recorded by F976 and docs/saml-sign-in.md: 'The SAML button has not yet been walked through a real IdP in a real browser.'"
+  ],
+  "contract": "With --saml-config the sign-in page's SAML button (a plain link to /v1/saml/start) carries a person's browser through the IdP's Redirect binding, the IdP's own login page and its auto-submitting POST binding back to the ACS, ending in the same Strict session cookie a credential file gives; a refused ACS post from that page navigation returns to /#sign-in-refused=<code>, which the page explains and removes.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; the real HTTPS API serving the embedded page; Brave Browser 159.1.101.67 (Chromium, sandboxed, headless) under Playwright on Node v26.0.0; stock Keycloak 26.8.2 pinned by digest in a task-owned container (1 GiB, one CPU, loopback HTTPS with a task-owned certificate). No inference.",
+    "saml_browser": "TestSAMLSignInNativeBrowserFollowsTheProviderButton: the page shows one SAML button pointing at /v1/saml/start and no other choice; a Keycloak user in no group signs in at Keycloak and comes back to the sign-in page with the reason in words and a clean address bar; an operator in a fresh browser context lands in the workspace, survives a reload and is signed out; only the freightctl and Keycloak origins are contacted; no password in any address; axe clean on two views; PostgreSQL records exactly one session, active then revoked.",
+    "shared": "The OIDC and SAML walks now share scripts/provider-sign-in-browser.mjs (renamed from the F976 OIDC script; the provider's form is submitted with Enter, as a person would). The Keycloak start moved into the startKeycloak helper, as the Dex start moved into startDex in F976.",
+    "regression": "TestSAMLSignInThroughStockKeycloak after the helper extraction, TestOIDCSignInNativeBrowserFollowsTheProviderButton on the shared script, the architecture and saml unit suites, and vet for every affected tag set pass.",
+    "red": "With SAML ACS refusals answering raw JSON again, the SAML walk fails at no-role.",
+    "log": {
+      "sha256": "e27f64bdd8ca54230fc26b70ba238f5a0147dc1fc688aaad9f0e5e8aa44301cd",
+      "bytes": 647
+    },
+    "red_log": {
+      "sha256": "d4a7b7c79be59219565497a9d03f21da49710b1d1c76352e7e4623de65edf37d",
+      "bytes": 359
+    }
+  },
+  "limits": "The IdPs here are on 127.0.0.1, so no walk exercises a cross-site return trip; no encrypted assertions or single logout (docs/saml-sign-in.md). One machine; no licensed product comparison."
+}

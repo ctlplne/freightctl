@@ -21,7 +21,10 @@ When `serve` has `--saml-config`, the sign-in page shows **Sign in with
 single sign-on (SAML)** under **Or sign in with your organization**. The page
 first asks `GET /v1/sign-in/methods` (public, never cached, four yes/no
 answers and no names or addresses) and shows the button only when this
-server has a SAML IdP. The button is a plain link to `/v1/saml/start`.
+server has a SAML IdP. The button is a plain link to `/v1/saml/start`: the
+browser carries the request to the IdP, signs in there, and the IdP's page
+posts the signed response back, which ends in the same Strict session
+cookie a credential file gives.
 
 ## What happens
 
@@ -227,6 +230,18 @@ REST API. The test checks:
 `internal/saml` unit tests cover strict configuration, the `AuthnRequest`, the
 sealed attempt, and every profile rule.
 
+`TestSAMLSignInNativeBrowserFollowsTheProviderButton` (build tags
+`integration samlpeer sharebrowser`) walks a real Chromium-family browser
+from the embedded sign-in page through the same Keycloak: the Redirect
+binding out, Keycloak's own login page, and its auto-submitting POST binding
+back to the ACS. The page shows the SAML button and nothing else. A person in
+no group comes back to the sign-in page with the reason in words and a clean
+address bar. An operator lands in the workspace, stays signed in across a
+reload and is signed out by **Sign out**. Only freightctl and Keycloak are
+contacted, no password appears in an address, axe finds no WCAG 2.2 AA
+violation, and PostgreSQL records exactly one session, opened and then
+revoked.
+
 ## Limits
 
 - One tenant, partner and IdP per `serve`.
@@ -237,6 +252,3 @@ sealed attempt, and every profile rule.
 - No signed `AuthnRequest`, and no SAML single logout (SLO).
 - No SCIM or other pre-provisioning: accounts appear at first sign-in.
 - The IdP's MFA is trusted; there is no step-up.
-- The SAML button has not yet been walked through a real IdP in a real
-  browser. Its route is the one `TestSAMLSignInThroughStockKeycloak` proves,
-  and its refusal path is the same code the OIDC browser walk proves.

@@ -1451,7 +1451,8 @@
       "state": "implementing",
       "evidence": [
         "docs/qualification/evidence/F703-saml-keycloak-sign-in.json",
-        "docs/qualification/evidence/F782-person-sign-in-renewal.json"
+        "docs/qualification/evidence/F782-person-sign-in-renewal.json",
+        "docs/qualification/evidence/F978-browser-saml-sign-in.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"

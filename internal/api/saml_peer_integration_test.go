@@ -180,45 +180,20 @@ func editResponse(t *testing.T, response string, pattern *regexp.Regexp, replace
 	return base64.StdEncoding.EncodeToString(edited)
 }
 
-func TestSAMLSignInThroughStockKeycloak(t *testing.T) {
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Fatal("docker is required for the Keycloak peer")
-	}
-	ctx := context.Background()
-	service, adminScope, _, _ := browserAPI(t, time.Minute)
-	dir := t.TempDir()
-	anaPW, benPW, adminPW := secure.NewID(), secure.NewID(), secure.NewID()
+// keycloakPerson is a Keycloak user for the realm import; an empty group
+// leaves the person in no group.
+type keycloakPerson struct{ name, password, group string }
 
-	// A limited manager: an account administrator at / holding read, list
-	// and write but not audit_read, so it can delegate only those.
-	managerPath := filepath.Join(dir, "manager")
-	if err := secure.WriteToken(managerPath); err != nil {
-		t.Fatal(err)
-	}
-	manager, err := secure.ReadSecret(managerPath, 64)
-	if err != nil {
-		t.Fatal(err)
-	}
-	managerHash := secure.Digest(manager.Bytes)
-	manager.Close()
-	if _, err = service.DB.ChangeAccount(ctx, adminScope, "create-saml-manager", store.AccountCommand{Operation: "create", ID: secure.NewID(), CredentialHash: managerHash,
-		Policy: &store.AccountPolicy{Label: "saml manager", Root: "/", Permissions: []string{"accounts_manage", "admin", "list", "read", "write"}}}); err != nil {
-		t.Fatal(err)
-	}
-	cookieKey := filepath.Join(dir, "cookie-key")
-	if err = secure.WriteToken(cookieKey); err != nil {
-		t.Fatal(err)
-	}
-
-	// freightctl's HTTPS listener comes first: Keycloak's client registration
-	// names its entity ID and ACS URL.
-	var handler http.Handler = http.NotFoundHandler()
-	api := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
-	api.StartTLS()
-	t.Cleanup(api.Close)
-	apiCA := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: api.Certificate().Raw})
-	spEntity, otherEntity, acs := api.URL+"/saml", api.URL+"/other-sp", api.URL+saml.ACSPath
-
+// startKeycloak runs the pinned stock Keycloak image as a task-owned
+// container (1 GiB, one CPU, loopback HTTPS with a task-owned certificate)
+// whose "freightctl" realm holds the given people, the operator and auditor
+// groups, and one SAML client per entity ID posting to acs. It waits for the
+// realm's SAML descriptor and returns the base URL, the IdP signing
+// certificate (PEM) and a transport that trusts freightctl (apiCA) and
+// Keycloak.
+func startKeycloak(t *testing.T, dir string, apiCA []byte, acs, adminPW string, entities []string, people []keycloakPerson) (string, []byte, *http.Transport) {
+	t.Helper()
+	var err error
 	kcDir := filepath.Join(dir, "keycloak")
 	// Keycloak runs as its own uid. Chmod after Mkdir: CI runs with umask
 	// 077, which would leave the mounted directories closed to it.
@@ -245,14 +220,25 @@ func TestSAMLSignInThroughStockKeycloak(t *testing.T) {
 				{"name": "groups", "protocol": "saml", "protocolMapper": "saml-group-membership-mapper", "config": map[string]string{"attribute.name": "groups", "full.path": "false", "single": "false", "attribute.nameformat": "Basic"}},
 				{"name": "email", "protocol": "saml", "protocolMapper": "saml-user-property-mapper", "config": map[string]string{"user.attribute": "email", "attribute.name": "email", "attribute.nameformat": "Basic"}}}}
 	}
-	person := func(name, password, group string) map[string]any {
-		return map[string]any{"username": name, "enabled": true, "email": name + "@example.test", "emailVerified": true, "firstName": name, "lastName": "Example",
-			"credentials": []map[string]any{{"type": "password", "value": password, "temporary": false}}, "groups": []string{"/" + group}}
+	person := func(p keycloakPerson) map[string]any {
+		groups := []string{}
+		if p.group != "" {
+			groups = append(groups, "/"+p.group)
+		}
+		return map[string]any{"username": p.name, "enabled": true, "email": p.name + "@example.test", "emailVerified": true, "firstName": p.name, "lastName": "Example",
+			"credentials": []map[string]any{{"type": "password", "value": p.password, "temporary": false}}, "groups": groups}
+	}
+	var users, clients []map[string]any
+	for _, p := range people {
+		users = append(users, person(p))
+	}
+	for _, e := range entities {
+		clients = append(clients, client(e))
 	}
 	realm, _ := json.Marshal(map[string]any{"realm": "freightctl", "enabled": true,
 		"groups":  []map[string]string{{"name": "freightctl-operators"}, {"name": "freightctl-auditors"}},
-		"users":   []map[string]any{person("ana", anaPW, "freightctl-operators"), person("ben", benPW, "freightctl-auditors")},
-		"clients": []map[string]any{client(spEntity), client(otherEntity)}})
+		"users":   users,
+		"clients": clients})
 	writeFile(t, filepath.Join(kcDir, "import", "freightctl-realm.json"), string(realm))
 	for _, f := range []string{"tls.crt", "tls.key", "import/freightctl-realm.json"} {
 		if err = os.Chmod(filepath.Join(kcDir, f), 0o644); err != nil {
@@ -294,7 +280,8 @@ func TestSAMLSignInThroughStockKeycloak(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: trust}}
+	trusting := &http.Transport{TLSClientConfig: trust}
+	plain := &http.Client{Timeout: 10 * time.Second, Transport: trusting.Clone()}
 	var descriptor []byte
 	for i := 0; ; i++ {
 		resp, err := plain.Get(kcBase + "/realms/freightctl/protocol/saml/descriptor")
@@ -319,6 +306,51 @@ func TestSAMLSignInThroughStockKeycloak(t *testing.T) {
 		t.Fatal(err)
 	}
 	idpPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	return kcBase, idpPEM, trusting
+}
+
+func TestSAMLSignInThroughStockKeycloak(t *testing.T) {
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Fatal("docker is required for the Keycloak peer")
+	}
+	ctx := context.Background()
+	service, adminScope, _, _ := browserAPI(t, time.Minute)
+	dir := t.TempDir()
+	anaPW, benPW, adminPW := secure.NewID(), secure.NewID(), secure.NewID()
+
+	// A limited manager: an account administrator at / holding read, list
+	// and write but not audit_read, so it can delegate only those.
+	managerPath := filepath.Join(dir, "manager")
+	if err := secure.WriteToken(managerPath); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := secure.ReadSecret(managerPath, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	managerHash := secure.Digest(manager.Bytes)
+	manager.Close()
+	if _, err = service.DB.ChangeAccount(ctx, adminScope, "create-saml-manager", store.AccountCommand{Operation: "create", ID: secure.NewID(), CredentialHash: managerHash,
+		Policy: &store.AccountPolicy{Label: "saml manager", Root: "/", Permissions: []string{"accounts_manage", "admin", "list", "read", "write"}}}); err != nil {
+		t.Fatal(err)
+	}
+	cookieKey := filepath.Join(dir, "cookie-key")
+	if err = secure.WriteToken(cookieKey); err != nil {
+		t.Fatal(err)
+	}
+
+	// freightctl's HTTPS listener comes first: Keycloak's client registration
+	// names its entity ID and ACS URL.
+	var handler http.Handler = http.NotFoundHandler()
+	api := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
+	api.StartTLS()
+	t.Cleanup(api.Close)
+	apiCA := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: api.Certificate().Raw})
+	spEntity, otherEntity, acs := api.URL+"/saml", api.URL+"/other-sp", api.URL+saml.ACSPath
+
+	kcBase, idpPEM, trusting := startKeycloak(t, dir, apiCA, acs, adminPW, []string{spEntity, otherEntity},
+		[]keycloakPerson{{"ana", anaPW, "freightctl-operators"}, {"ben", benPW, "freightctl-auditors"}})
+	plain := &http.Client{Timeout: 10 * time.Second, Transport: trusting.Clone()}
 	writeFile(t, filepath.Join(dir, "idp.pem"), string(idpPEM))
 	idpTrust, err := secure.NewSAMLTrust(idpPEM)
 	if err != nil {
@@ -347,7 +379,7 @@ func TestSAMLSignInThroughStockKeycloak(t *testing.T) {
 	serve(signer)
 	newBrowser := func() *http.Client {
 		jar, _ := cookiejar.New(nil)
-		return &http.Client{Jar: jar, Timeout: 20 * time.Second, Transport: &http.Transport{TLSClientConfig: trust},
+		return &http.Client{Jar: jar, Timeout: 20 * time.Second, Transport: trusting.Clone(),
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
 	signInSAML := func(user, password string) (*http.Response, string, string) {
