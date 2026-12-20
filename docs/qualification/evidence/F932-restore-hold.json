@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F932",
+  "observed_at": "2026-12-20",
+  "base_candidate": "26bde40",
+  "qualification_claim": false,
+  "scope": "GOAL §17 and §5 J11 (restore into a clean environment, reconcile in-flight work, no duplicate external effects): in-flight deliveries wait for their owner after a restore from backup.",
+  "first_failures": [
+    "After a restore from backup, a delivery the backup listed as queued, retrying or staging went straight back to work. When its receiver still held the copy a lost attempt had published, the reserved-name check (F786, F823, F824) recognised it; when the receiver had already taken it away, nothing could tell and the delivery sent a second copy, a duplicate business effect (the limit F823 recorded)."
+  ],
+  "contract": "restore-hold (deployment maintenance with the admin reference, run before any freightctl process starts) moves every delivery in queued, retry or staging, except an AS2 contracted replay, to blocked with observation {code: held_after_restore, previous_state}, each through its own journaled DeliveryTransitioned event under the delivery's actor, all in one transaction; staging loses its lease. Drafts, publishing, ambiguous and finished deliveries stay. A second run holds nothing new. Migration 178 adds exactly two ways out of that hold to the delivery guard: blocked(held_after_restore) to queued with released_after_restore, no lease and next_at now, or to cancelled with cancelled_after_restore; fence and attempts never change. delivery-release and POST outbound-deliveries/{delivery}/release return a held delivery to the queue (the worker still checks dispatch approval), and delivery-cancel and POST .../cancel cancel it, both by its owner with delivery management; any other delivery is an operation state conflict.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL migrated to schema 178 (fresh task-owned databases); task-owned stock OpenSSH sshd on loopback; HTTPS test server. No inference.",
+    "journey": "TestRestoreHoldStopsInFlightDeliveriesUntilTheirOwnerDecides: on a clean installation three queued deliveries are held (held_after_restore:queued, one revision later, fence and attempts unchanged) and a draft is left alone; a second hold holds nothing; a worker refuses a held delivery and the stock receiver gets nothing; the released one is delivered with the exact bytes; the cancelled one ends cancelled_after_restore; a second release and both release and cancel of a delivery blocked by a foreign file at its reserved name are refused. TestReleaseHeldDeliveryOverHTTPS: over HTTPS a limited account is refused, the release answers queued at the next revision and replays under the same key, a second release and a never-held draft are operation_state_conflict, and a held delivery is cancelled.",
+    "regression": "The cancel HTTPS test, the route-wide stranger test, the dispatch contract and route index tests, the clean-database migration and delivery fencing store tests, the whole delivery integration suite, the operations documentation check and CLI, delivery, store, API and architecture unit tests pass; 51 contracts validate (766 operations).",
+    "red": "With the service's held check removed from release, releasing the delivery blocked by a foreign file is still refused, by the migration 178 guard ('invalid delivery state or fence', 23514): the database, not only the service, keeps the hold's way out narrow.",
+    "log": {
+      "sha256": "86a24190175018433629cdce17ad60632ed08f41d4b6e4a91e160569af2acdc6",
+      "bytes": 1670
+    }
+  },
+  "limits": "The hold must be run by the operator after a restore; freightctl does not detect a restore by itself. Workflow-run deliveries are held the same way but their release through the run's own view is not exercised here; the browser does not show held deliveries specially yet; schedules, collections and message protocols keep their existing restore handling."
+}

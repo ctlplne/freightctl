@@ -6509,6 +6509,51 @@
         "summary": "Cancel a delivery: a draft, queued, retrying, staging or ambiguous delivery becomes cancelled; a publishing one is refused (operation_state_conflict). Cancelling an ambiguous delivery ends its record and every recovery of it without undoing a delivery the receiver may already hold. Needs read, deliver, admin and connections_manage at the root, as delivery-cancel does."
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/release": {
+      "post": {
+        "operationId": "releaseOutboundDelivery",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/delivery"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryChanged"
+                }
+              }
+            },
+            "description": "The delivery is queued again (state queued, one revision later, observation released_after_restore); only a delivery that restore-hold stopped after a restore from backup can be released, after its owner confirmed with the receiver that the copy the lost records cannot show did not arrive."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Return a delivery held after a restore to the queue"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy": {
       "get": {
         "operationId": "getDispatchPolicy",

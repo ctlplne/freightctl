@@ -445,7 +445,7 @@ func (s *Service) Status(ctx context.Context, scope store.Scope, id string) (*st
 	return d, t.Tx.Commit(ctx)
 }
 func (s *Service) Command(ctx context.Context, scope store.Scope, id, key, action, hash string, revision int64) (*Result, error) {
-	if !keyPattern.MatchString(key) || (action != "approve" && action != "cancel" && action != "retry") {
+	if !keyPattern.MatchString(key) || (action != "approve" && action != "cancel" && action != "retry" && action != "release") {
 		return nil, ErrInput
 	}
 	// Lock receipt before the intent in every command to keep lock ordering stable.
@@ -510,6 +510,18 @@ func (s *Service) Command(ctx context.Context, scope store.Scope, id, key, actio
 		if err = queueAS2Replay(ctx, t, d, &spec); err != nil {
 			return nil, err
 		}
+	case "release":
+		// A delivery held after a restore goes back to the queue only when
+		// its owner says so, having asked the receiver whether the copy
+		// the lost records cannot show did arrive.
+		if !heldAfterRestore(d) {
+			return nil, store.ErrState
+		}
+		now, err := t.DatabaseTime(ctx)
+		if err != nil {
+			return nil, err
+		}
+		d.State, d.Observation, d.LeaseOwner, d.LeaseUntil, d.NextAt = "queued", json.RawMessage(`{"code":"released_after_restore"}`), "", nil, now
 	case "cancel":
 		switch d.State {
 		case "draft", "queued", "retry", "ambiguous":
@@ -518,6 +530,13 @@ func (s *Service) Command(ctx context.Context, scope store.Scope, id, key, actio
 			if err = CancelWhileStaging(ctx, t, d, "cancelled_while_staging"); err != nil {
 				return nil, err
 			}
+		case "blocked":
+			// Only a hold after a restore can be cancelled this way; other
+			// blocks keep their own recovery paths.
+			if !heldAfterRestore(d) {
+				return nil, store.ErrState
+			}
+			d.State, d.Observation = "cancelled", json.RawMessage(`{"code":"cancelled_after_restore"}`)
 		default:
 			return nil, store.ErrState
 		}
@@ -807,4 +826,13 @@ func (s *Service) checkLease(ctx context.Context, scope store.Scope, id, owner s
 }
 func finalPath(d *store.Delivery, spec *Definition) string {
 	return path.Join(spec.Directory, d.ID+"-"+spec.Filename)
+}
+
+// heldAfterRestore says a delivery is blocked because restore-hold stopped
+// it after a restore from backup.
+func heldAfterRestore(d *store.Delivery) bool {
+	var o struct {
+		Code string `json:"code"`
+	}
+	return d.State == "blocked" && json.Unmarshal(d.Observation, &o) == nil && o.Code == "held_after_restore"
 }

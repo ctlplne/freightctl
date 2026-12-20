@@ -11690,6 +11690,57 @@
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/cancel"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/release": {
+      "post": {
+        "operationId": "postOutboundDeliveriesDeliveryRelease",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "delivery",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "outbound-deliveries"
+        ],
+        "x-freightctl-contract": [
+          "outbound-dispatch.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/release"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy": {
       "get": {
         "operationId": "getOutboundDispatchPolicy",
@@ -18026,6 +18077,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 384,
-  "x-freightctl-schema-routes": 384
+  "x-freightctl-route-count": 385,
+  "x-freightctl-schema-routes": 385
 }

@@ -59,6 +59,11 @@ test checks that every one exists.
   `pg_dump` and a copy of the custody directory that keeps modes and
   ownership, then start again; see [upgrading with work in flight](upgrades.md)
   for the exact order and the restore drill.
+- **After any restore, hold before starting.** Run `freightctl restore-hold
+  --admin-dsn-file <admin reference>` before any freightctl process starts:
+  deliveries the backup lists as queued, retrying or staging wait as
+  `held_after_restore` until their owner checks with the receiver and
+  releases or cancels each ([going back](upgrades.md#going-back)).
 - **Exact file revisions out and back.** `freightctl bundle-export` and
   `freightctl bundle-restore` move chosen revisions with their digests
   ([file bundles](file-bundle.md)).

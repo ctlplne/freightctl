@@ -47,7 +47,9 @@ Migrations only move forward; there is no schema downgrade. The supported
 way back is the pre-upgrade backup:
 1. Restore it with stock `pg_restore` into a database and put the copied
    custody directory back.
-2. Run the old program against it.
+2. Before starting any freightctl process, run
+   `freightctl restore-hold --admin-dsn-file <admin reference>` (see below).
+3. Run the old program against it.
 
 What the new release did after the backup is not in the restored database,
 so the restored records can be behind what partners already received. The
@@ -67,8 +69,29 @@ back as exactly its bytes is recorded as reconciled, and nothing is sent.
 For the object stores, it must also carry this delivery's own metadata.
 Anything else at the name still blocks, untouched. PostgreSQL accepts only
 a reconciled receipt after that step (migration 156), so it can never pass
-for a fresh upload. A receiver that already removed the earlier copy
-still gets a second one: only a receiver contract could prevent that.
+for a fresh upload.
+
+A receiver that already removed the earlier copy leaves nothing to
+recognise, and only a receiver contract could tell. So after any restore
+from backup, before any freightctl process starts, run `freightctl
+restore-hold --admin-dsn-file <admin reference>`. Like stopping every parcel
+still on the depot's list until someone rings its recipient, it moves every
+delivery the backup lists as queued, retrying or staging to `blocked` with
+the observation `held_after_restore` (and the state it was in), each
+through its own journaled transition, in one transaction. Drafts, deliveries
+being published, ambiguous and finished ones stay as they are: drafts never
+sent anything, and the others already wait for an observation. An AS2
+contracted replay keeps its own receiver contract. It prints how many it
+held; running it again holds nothing new. Workers refuse a held delivery.
+For each one, its owner asks the receiver whether the copy arrived, then
+either `delivery-release` (back to the queue, `released_after_restore`; the
+worker still checks dispatch approval before sending) or `delivery-cancel`
+(`cancelled_after_restore`), both with `--delivery-id`, `--definition-hash`,
+`--expected-revision` and `--idempotency-key`, or over HTTPS `POST
+.../outbound-deliveries/<delivery>/release` and `/cancel`. Migration 178
+allows exactly these two ways out of the hold and nothing else, so a
+delivery blocked for any other reason cannot be released this way, even
+by a changed program.
 
 ## Proof
 
