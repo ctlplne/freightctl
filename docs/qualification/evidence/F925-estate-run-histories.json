@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F925",
+  "observed_at": "2026-12-20",
+  "base_candidate": "8ff8026",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J12 and §15 (execution history exported in documented formats and moved with ordinary tools): workflow run histories move with the estate.",
+  "first_failures": [
+    "A run's committed history could be exported only page by page with workflow-run-history-export, naming each run, its workflow hash and revision window; nothing gathered a workspace's run histories.",
+    "The first export built its workflow service without custody storage or the checks processor, so reading a processing run's history failed with a state conflict; it now opens --storage as workflow-run-history-export does."
+  ],
+  "contract": "estate-run-histories-export writes one estate archive holding, as workflow_run_history members after every other kind, the committed history of each run the account started under its current grant, in run ID order after --run-after, through each run's revision when listed: one member per page of at most 64 transitions (workflow-run-histories/<run>-v<page>.json), each byte for byte what workflow-run-history-export writes for that selection. A run is never split across archives: at most --histories-limit pages (1 to 5000, default 1000), and next names the last whole run included. A run whose history cannot be read stops the export with its ID. estate-verify, stock tar and SHA-256 check the archives; estate-restore reports each page kept and refuses bindings for one.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL schema 177; real custody; CLI through its real flag parsing; stock tar. No inference.",
+    "journey": "TestProcessingWorkflowCLIUsesApprovedTaskAndSeparateOutputRelease (estate run histories subtest): after the processing run succeeds and is released, the archive holds its history as one page byte-equal to the run's own history export, with every transition and no next page; stock tar lists it after manifest.json; estate-verify passes; one-page archives hold one run each; estate-restore keeps every page; limits 0 and 5001 are refused. TestEstateRunHistoriesPageWholeRunsAcrossArchives: three queued runs page one per archive with next naming each archive's run until the last, which names none; a limit of three holds all three.",
+    "unit": "TestEstateRunHistoriesComeAfterReceipts.",
+    "regression": "Every estate test, the delivery-list CLI test, CLI, portability and architecture unit tests pass.",
+    "red": "With next never set, the three-run paging test fails at its first archive (the processing journey alone, with one run, did not catch it, so the paging test was added).",
+    "log": {
+      "sha256": "085d665325615204737c03754b20a53caa24e111195048780628e29db04a6b04",
+      "bytes": 12589
+    }
+  },
+  "limits": "Namespace command receipts, AS2 MDN files, exchange evidence and the signed audit export still move one at a time beside the estate; runs started under an earlier grant are not listed; a run whose history cannot be read stops the export rather than being skipped with a named reason."
+}

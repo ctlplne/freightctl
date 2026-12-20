@@ -255,6 +255,9 @@ func TestProcessingWorkflowCLIUsesApprovedTaskAndSeparateOutputRelease(t *testin
 	if _, err = command("workflow-run-list", "-run-limit", "101"); err == nil {
 		t.Fatal("workflow-run-list accepted a page of 101")
 	}
+	t.Run("estate run histories carry each run's whole history", func(t *testing.T) {
+		qualifyEstateRunHistories(t, ctx, scope, status, command, requestFile, refs[1], token, storage)
+	})
 	t.Run("export immutable workflow run history in ordered pages", func(t *testing.T) {
 		qualifyPortableRunHistory(t, ctx, service, scope, status, pinnedQueued, queuedHistory, command, requestFile)
 	})

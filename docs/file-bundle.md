@@ -699,6 +699,39 @@ preparation event, as a single export is. Receipts are history:
 the archives with the signed audit export that names each receipt's
 completion event.
 
+## Export workflow run histories with the estate
+
+A run's history is every state change it went through, like the stamps
+on a job ticket. `estate-run-histories-export` files the committed
+history of each workflow run you started under your current grant into
+estate archives, in run ID order. Each run's history is one member per
+page of at most 64 transitions (`workflow-run-histories/<run>-v1.json`,
+then `-v2` and so on), each exactly what `workflow-run-history-export`
+writes for that page, through the run's revision when it was listed. A
+run is never split across archives: each holds at most
+`--histories-limit` pages (1000 by default, at most 5000), and the next
+archive starts with the run that did not fit.
+
+```sh
+umask 077
+freightctl estate-run-histories-export --tenant "$TENANT" --partner "$PARTNER" \
+  --output .private/run-histories-1.tar
+# if it printed "next", continue after that run:
+freightctl estate-run-histories-export --tenant "$TENANT" --partner "$PARTNER" \
+  --run-after "$NEXT" --output .private/run-histories-2.tar
+freightctl estate-verify -input .private/run-histories-1.tar
+tar -xOf .private/run-histories-1.tar "workflow-run-histories/$RUN_ID-v1.json" | jq .transitions
+```
+
+Pass the same `--storage` as `workflow-run-history-export`: reading a
+processing run's history observes its task, which checks the custody
+storage the run was bound to. A run whose history cannot be read under
+your current grant stops the export with its ID rather than being left
+out silently; continue after it with `--run-after`. As with receipts,
+`estate-verify`, stock `tar` and SHA-256 check the archives, every page
+is recorded as a preparation event, and `estate-restore` reports each
+page `kept` and makes nothing from it.
+
 ## Restore an estate in another workspace
 
 `estate-restore` rebuilds an estate archive in the destination through
@@ -819,9 +852,9 @@ Then each member reports one outcome:
 - `waiting`: a schedule whose restored workflow is not yet approved in
   the destination, or whose recorded directory the destination does not
   have yet; `detail` says which.
-- `kept`: a delivery receipt. It stays in the archive as evidence of
-  what the source's receiver said; nothing is recreated from it, and it
-  takes no bindings.
+- `kept`: a delivery receipt or a page of a run's history. It stays in
+  the archive as evidence of what happened in the source; nothing is
+  recreated from it, and it takes no bindings.
 - `refused`: the destination said no, and `detail` says why. The command
   prints the whole report, then exits with an error.
 

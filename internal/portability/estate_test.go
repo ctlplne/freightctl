@@ -204,3 +204,25 @@ func TestEstateReceiptsComeLast(t *testing.T) {
 		t.Fatal("a receipt filed as a schedule was written")
 	}
 }
+
+// Run history pages come after delivery receipts, each page under its run
+// with a -v page number.
+func TestEstateRunHistoriesComeAfterReceipts(t *testing.T) {
+	m, bodies := estateFixture(t)
+	receiptBody := []byte(`{"profile":"freightctl-portable-delivery-receipt-v1"}` + "\n")
+	historyBody := []byte(`{"profile":"freightctl-portable-workflow-run-history-v1"}` + "\n")
+	receipt := EstateMember{Name: "delivery-receipts/77777777-7777-4777-8777-777777777777.json", Kind: "delivery_receipt",
+		Source: json.RawMessage(`{"id":"77777777-7777-4777-8777-777777777777"}`), Size: len(receiptBody), SHA256: secure.Digest(receiptBody)}
+	history := EstateMember{Name: "workflow-run-histories/88888888-8888-4888-8888-888888888888-v1.json", Kind: "workflow_run_history",
+		Source: json.RawMessage(`{"run_id":"88888888-8888-4888-8888-888888888888"}`), Size: len(historyBody), SHA256: secure.Digest(historyBody)}
+	ordered := m
+	ordered.Members = []EstateMember{m.Members[0], m.Members[1], receipt, history}
+	if _, err := WriteEstate(&bytes.Buffer{}, ordered, [][]byte{bodies[0], bodies[1], receiptBody, historyBody}); err != nil {
+		t.Fatal(err)
+	}
+	swapped := m
+	swapped.Members = []EstateMember{m.Members[0], m.Members[1], history, receipt}
+	if _, err := WriteEstate(&bytes.Buffer{}, swapped, [][]byte{bodies[0], bodies[1], historyBody, receiptBody}); !errors.Is(err, ErrEstate) {
+		t.Fatal("a run history before a receipt was written")
+	}
+}

@@ -5,14 +5,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"strconv"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/checks"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/delivery"
 	"github.com/ctlplne/freightctl/internal/portability"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
 // estateReceiptsReceipt is what estate-receipts-export prints: enough to
@@ -106,6 +110,104 @@ func runEstateReceiptsExport(ctx context.Context, dsn, token, tenant, partner, o
 		receipt.Members = len(manifest.Members)
 		if receipt.Members > 0 {
 			receipt.Kinds["delivery_receipt"] = receipt.Members
+		}
+		receipt.ManifestSHA256, receipt.SHA256 = report.ManifestSHA256, report.ArchiveSHA256
+		return receipt, nil
+	}, stdout)
+}
+
+// runEstateRunHistoriesExport writes one estate archive holding the
+// committed history of each workflow run the account started under its
+// current grant, in run ID order after `after`, through each run's revision
+// when listed: like a binder of job tickets, every state change a run went
+// through. A run's history is one member per page of at most
+// store.MaxWorkflowRunHistoryPage transitions (workflow-run-histories/
+// <run>-v1.json, -v2 and so on), each exactly what
+// workflow-run-history-export writes for that page, and a run is never
+// split across archives: at most `limit` members, and the next archive
+// starts with the run that did not fit. A run whose history cannot be read
+// under the current grant stops the export with its ID rather than being
+// left out silently.
+func runEstateRunHistoriesExport(ctx context.Context, dsn, token, tenant, partner, storage, output, after string, limit int, stdout io.Writer) error {
+	if err := validatePortableOutput(output); err != nil {
+		return err
+	}
+	if limit < 1 || limit > portability.MaxEstateMembers || (after != "" && !store.ValidID(after)) {
+		return errors.New("estate-run-histories-export needs --histories-limit from 1 to 5000 and, to continue, a run UUID in --run-after")
+	}
+	secret, err := secure.ReadSecret(token, 64)
+	if err != nil {
+		return err
+	}
+	scope := store.Scope{Tenant: tenant, Partner: partner, TokenHash: secure.Digest(secret.Bytes)}
+	secret.Close()
+	db, err := store.Open(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer db.Pool.Close()
+	// Reading a processing run's history observes its task, which checks
+	// the custody storage the run was bound to, as workflow-run-history-
+	// export does.
+	c := &custody.Service{DB: db}
+	if storage != "" {
+		if disk, err := custody.OpenExisting(storage); err == nil {
+			defer disk.Close()
+			c.Disk = disk
+		}
+	}
+	flows := &workflow.Service{Custody: c, Processor: &checks.Service{Custody: c}}
+	manifest := portability.EstateManifest{Schema: 1, Profile: portability.EstateProfile, SourceTenant: tenant, SourcePartner: partner,
+		CreatedAt: time.Now().UTC().Truncate(time.Second), Members: []portability.EstateMember{}, Skipped: []portability.EstateSkip{}}
+	var bodies [][]byte
+	receipt := &estateReceiptsReceipt{Profile: portability.EstateProfile, Kinds: map[string]int{}}
+	last := ""
+	page := int64(store.MaxWorkflowRunHistoryPage)
+	for cursor := after; ; {
+		listed, err := flows.Runs(ctx, scope, cursor, 100)
+		if err != nil {
+			return err
+		}
+		receipt.BlockedByAccessChange = receipt.BlockedByAccessChange || listed.BlockedByAccessChange
+		for _, r := range listed.Runs {
+			pages := int((r.Revision + page - 1) / page)
+			if len(manifest.Members)+pages > limit {
+				if len(manifest.Members) == 0 {
+					return fmt.Errorf("run %s has %d history pages, more than --histories-limit %d", r.ID, pages, limit)
+				}
+				receipt.Next = last
+				break
+			}
+			for k := 1; k <= pages; k++ {
+				selection := workflow.RunHistorySelection{RunID: r.ID, WorkflowHash: r.Workflow.Hash, ThroughRevision: r.Revision,
+					AfterRevision: int64(k-1) * page, Limit: store.MaxWorkflowRunHistoryPage}
+				var body bytes.Buffer
+				if _, err = flows.PreparePortableRunHistory(ctx, scope, selection, &body); err != nil {
+					return fmt.Errorf("run %s: its history cannot be read under the current grant; continue after it with --run-after %s: %w", r.ID, r.ID, err)
+				}
+				source, err := json.Marshal(selection)
+				if err != nil {
+					return err
+				}
+				manifest.Members = append(manifest.Members, portability.EstateMember{Name: "workflow-run-histories/" + r.ID + "-v" + strconv.Itoa(k) + ".json",
+					Kind: "workflow_run_history", Source: source, Size: body.Len(), SHA256: secure.Digest(body.Bytes())})
+				bodies = append(bodies, body.Bytes())
+			}
+			last = r.ID
+		}
+		if receipt.Next != "" || listed.Next == "" {
+			break
+		}
+		cursor = listed.Next
+	}
+	return writePortableArtifact(ctx, output, "estate-run-histories", func(staged io.Writer) (*estateReceiptsReceipt, error) {
+		report, err := portability.WriteEstate(staged, manifest, bodies)
+		if err != nil {
+			return nil, err
+		}
+		receipt.Members = len(manifest.Members)
+		if receipt.Members > 0 {
+			receipt.Kinds["workflow_run_history"] = receipt.Members
 		}
 		receipt.ManifestSHA256, receipt.SHA256 = report.ManifestSHA256, report.ArchiveSHA256
 		return receipt, nil
