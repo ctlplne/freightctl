@@ -14,14 +14,16 @@ import (
 )
 
 // A whole-estate export puts every portable resource one account may read
-// (accounts, connections, intake and output policies, OpenPGP public keys,
-// workflows, schedules) into one archive that
-// ordinary tar and sha256sum can open: manifest.json first, naming each
-// member's kind, source, size and SHA-256, then the members in that order.
-// Each member is exactly what the resource's own portable export writes.
-// Members are grouped by kind in dependency order (accounts, connections,
-// intake policies, output policies, OpenPGP keys, workflows, schedules), so
-// a restore can rebind each member to the ones before it in a single pass.
+// (the tenant's partner registrations when that account is a tenant
+// directory administrator, accounts, account groups, connections, intake
+// and output policies, OpenPGP public keys, workflows, schedules) into one
+// archive that ordinary tar and sha256sum can open: manifest.json first,
+// naming each member's kind, source, size and SHA-256, then the members in
+// that order. Each member is exactly what the resource's own portable
+// export writes. Members are grouped by kind in dependency order
+// (partners, accounts, account groups, connections, intake policies,
+// output policies, OpenPGP keys, workflows, schedules), so a restore can
+// rebind each member to the ones before it in a single pass.
 const (
 	EstateProfile     = "freightctl-portable-estate-v1"
 	MaxEstateMembers  = 5000
@@ -40,11 +42,16 @@ type EstateMember struct {
 	SHA256 string          `json:"sha256"`
 }
 
-// EstateSkip names a kind of resource left out, and why (forbidden: the
-// exporting account may not read it).
+// EstateSkip names what was left out, and why. Reason forbidden: the
+// exporting account may not read that kind at all (no ID). Reason
+// no_registration: a partner made at installation or by deployment
+// maintenance rather than registered through partner-create has no
+// registration record to carry, so the estate names its ID instead of
+// silently dropping it.
 type EstateSkip struct {
 	Kind   string `json:"kind"`
 	Reason string `json:"reason"`
+	ID     string `json:"id,omitempty"`
 }
 
 type EstateManifest struct {
@@ -64,13 +71,16 @@ type EstateReport struct {
 }
 
 var (
+	// Partner registrations come first: each one is a whole other
+	// workspace of the tenant and depends on nothing else in the estate.
 	// Account groups come right after accounts: a group's members are
 	// accounts, so a restore makes the accounts first.
-	estateKinds = map[string]string{"account": "accounts/", "account_group": "account-groups/", "connection": "connections/", "intake_policy": "intake-policies/",
+	estateKinds = map[string]string{"partner": "partners/", "account": "accounts/", "account_group": "account-groups/", "connection": "connections/", "intake_policy": "intake-policies/",
 		"output_policy": "output-policies/", "pgp_key": "openpgp-keys/", "workflow": "workflows/", "schedule": "schedules/"}
-	estateOrder = map[string]int{"account": 0, "account_group": 1, "connection": 2, "intake_policy": 3, "output_policy": 4, "pgp_key": 5, "workflow": 6, "schedule": 7}
-	estateName  = regexp.MustCompile(`^(accounts|account-groups|connections|intake-policies|output-policies|openpgp-keys|workflows|schedules)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json$`)
+	estateOrder = map[string]int{"partner": 0, "account": 1, "account_group": 2, "connection": 3, "intake_policy": 4, "output_policy": 5, "pgp_key": 6, "workflow": 7, "schedule": 8}
+	estateName  = regexp.MustCompile(`^(partners|accounts|account-groups|connections|intake-policies|output-policies|openpgp-keys|workflows|schedules)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json$`)
 	sha256Shape = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	uuidShape   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )
 
 func estateManifestBytes(m EstateManifest) ([]byte, error) {
@@ -89,8 +99,24 @@ func estateManifestBytes(m EstateManifest) ([]byte, error) {
 		seen[member.Name] = true
 		rank = estateOrder[member.Kind]
 	}
+	unregistered := map[string]bool{}
 	for _, skip := range m.Skipped {
-		if _, ok := estateKinds[skip.Kind]; !ok || skip.Reason != "forbidden" {
+		if _, ok := estateKinds[skip.Kind]; !ok {
+			return nil, ErrEstate
+		}
+		switch skip.Reason {
+		case "forbidden":
+			if skip.ID != "" {
+				return nil, ErrEstate
+			}
+		case "no_registration":
+			// Only a partner can lack a registration, each is named once,
+			// and never the exporting partner, whose estate this is.
+			if skip.Kind != "partner" || !uuidShape.MatchString(skip.ID) || unregistered[skip.ID] || skip.ID == m.SourcePartner {
+				return nil, ErrEstate
+			}
+			unregistered[skip.ID] = true
+		default:
 			return nil, ErrEstate
 		}
 	}

@@ -53,7 +53,10 @@ type estateRestoreOutcome struct {
 	Source      json.RawMessage     `json:"source"`
 	Outcome     string              `json:"outcome"`
 	Destination *workflow.Reference `json:"destination,omitempty"`
-	AccountID   string              `json:"account_id,omitempty"`
+	// A new account's ID, or a restored partner's administrator account.
+	AccountID string `json:"account_id,omitempty"`
+	// A restored partner's new ID in the destination tenant.
+	PartnerID string `json:"partner_id,omitempty"`
 	// An account group's new ID, and the source accounts of its members
 	// this run did not restore, which the group therefore leaves out.
 	GroupID        string   `json:"group_id,omitempty"`
@@ -176,6 +179,8 @@ func bindFields(template any, required []string, values map[string]json.RawMessa
 // estateMember is one member decoded, checked against its manifest entry
 // and bound to the destination's values.
 type estateMember struct {
+	partner    *workflow.PortablePartner
+	partnerCmd store.PartnerCommand
 	account    *custody.PortableAccount
 	group      *custody.PortableAccountGroup
 	groupCmd   store.AccountGroupCommand
@@ -204,6 +209,36 @@ func decodeEstateMember(manifest portability.EstateManifest, m portability.Estat
 	var profile, tenant, partner string
 	var source any
 	switch m.Kind {
+	case "partner":
+		// A partner registration belongs to the tenant, so its file names
+		// the source tenant but not the exporting partner; the manifest's
+		// checksum vouches for which estate it came in.
+		out.partner = &workflow.PortablePartner{}
+		if err := decodeStrict(body, out.partner); err != nil || out.partner.Profile != workflow.PortablePartnerProfile {
+			return nil, portability.ErrEstate
+		}
+		p := out.partner
+		if p.SourceRegistration == nil || p.SourceRegistration.ID != p.Source.ID || !strings.HasSuffix(m.Name, "/"+p.Source.ID+".json") {
+			return nil, portability.ErrEstate
+		}
+		profile, tenant, partner, source = p.Profile, p.SourceTenant, manifest.SourcePartner, p.Source
+		if bound {
+			if err := bindFields(p.Registration, p.RequiredBindings, values, &out.partnerCmd); err != nil {
+				return nil, fmt.Errorf("%s: %w", m.Name, err)
+			}
+			if out.partnerCmd.Credential != "" {
+				return nil, fmt.Errorf("%s: %w", m.Name, workflow.ErrInput)
+			}
+			// The destination may give the new partner's administrator
+			// fewer permissions than the source registration did, never
+			// one it did not have.
+			for _, permission := range out.partnerCmd.Permissions {
+				if !slices.Contains(p.SourceRegistration.Permissions, permission) {
+					return nil, fmt.Errorf("%s: permission %q is wider than the source registration: %w", m.Name, permission, workflow.ErrInput)
+				}
+			}
+			json.Unmarshal(values["--new-token-file"], &out.tokenFile)
+		}
 	case "account":
 		out.account = &custody.PortableAccount{}
 		if err := decodeStrict(body, out.account); err != nil {
@@ -368,7 +403,9 @@ func estateRestoreKey(archive, name string) string {
 }
 
 // runEstateRestore rebuilds an estate archive in the destination through
-// the ordinary commands, in dependency order: account-create for each
+// the ordinary commands, in dependency order: partner-create for each bound
+// partner registration (a tenant directory administrator's command, with
+// no permission the source registration lacked), account-create for each
 // bound account, account-group-save for each bound group (with the members
 // whose accounts this run restored), connection-register for each bound
 // connection,
@@ -487,6 +524,30 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 			outcome.Outcome, outcome.Detail = "refused", err.Error()
 		}
 		switch {
+		case member.partner != nil:
+			if !member.bound {
+				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.partner.RequiredBindings, ", ")
+				break
+			}
+			credential, err := secure.ReadSecret(member.tokenFile, 64)
+			if err != nil {
+				refuse(errors.New("cannot read the new partner administrator's token file"))
+				break
+			}
+			if len(credential.Bytes) != 64 {
+				credential.Close()
+				refuse(store.ErrPartnerInput)
+				break
+			}
+			member.partnerCmd.Credential = secure.Digest(credential.Bytes)
+			credential.Close()
+			result, err := db.RegisterPartner(ctx, scope, key, member.partnerCmd)
+			if err != nil {
+				refuse(err)
+				break
+			}
+			made(result.Replayed)
+			outcome.PartnerID, outcome.AccountID = result.Partner.ID, result.Partner.Admin
 		case member.account != nil:
 			if !member.bound {
 				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.account.RequiredBindings, ", ")

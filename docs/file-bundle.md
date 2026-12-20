@@ -442,7 +442,9 @@ reviewed request and a freshly generated protected `--new-token-file`.
 Keep the source event and new registration receipt together for mapping
 later workflow and connection references. Bootstrap entries without an
 ordinary registration event and later account changes need separate
-recovery.
+recovery. `estate-export` from the control partner carries every
+registered partner this way at once, and `estate-restore` registers the
+ones you bind (see below).
 
 ## Preserve an original namespace command receipt
 
@@ -597,7 +599,9 @@ values and their hashes stay with the source.
 
 Each export above takes one resource you name. `estate-export` takes
 them all, each written exactly as its own export command writes it,
-into one tar archive: every account, each active account group (its
+into one tar archive: for a tenant directory administrator, every other
+registered partner (exactly what `partner-export` writes for it), then
+every account, each active account group (its
 label and its members as the source's account IDs), the newest active
 revision of each connection, the partner's intake policy if one is in force, each
 active output policy and OpenPGP public key, the newest approved revision
@@ -608,11 +612,13 @@ Unapproved workflow drafts are left out; export one with
 `workflow-export` if you want it. Think of a moving box with a packing
 list taped on top: `manifest.json` comes first and names each member's
 kind, source ID and version, size and SHA-256, then the members follow
-in that order. Kinds come in dependency order (accounts, account groups,
-connections, intake policies, output policies, OpenPGP keys, workflows,
-schedules), so whoever unpacks meets each account before the groups it
-belongs to, and each connection, policy and key before the workflows
-that use it.
+in that order. Kinds come in dependency order (partners, accounts,
+account groups, connections, intake policies, output policies, OpenPGP
+keys, workflows, schedules), so whoever unpacks meets each account
+before the groups it belongs to, and each connection, policy and key
+before the workflows that use it. Partners come first because each is
+a whole other workspace of the tenant and needs nothing else in the
+archive.
 
 ```sh
 umask 077
@@ -636,21 +642,33 @@ recorded as a preparation event, as a single export is.
 
 The archive holds only what the calling account could read when it ran.
 A kind the account may not list appears under `skipped` with reason
-`forbidden` rather than failing the export: accounts need an account
+`forbidden` rather than failing the export: partners need a tenant
+directory administrator, accounts an account
 manager, policies a partner administrator who manages intake, keys one
 who manages OpenPGP keys, and
 connections, workflows and schedules need a workflow permission (manage,
 approve or execute) and are only the calling account's own. If authority
 changes part way through a kind, the export fails instead of handing over
 half of it. File bytes are not in the archive; export them as file
-bundles above. Partner mappings belong to the tenant, not to one partner's
-estate: export them with `partner-export` from the control partner. Credential values and their
+bundles above. Credential values and their
 hashes stay with the source, as in each single export.
+
+The partner directory belongs to the tenant, like the list of tenants in
+a building's lobby, so only a tenant directory administrator's estate
+(the control partner's) holds it. The exporting partner is not a
+member: it is the estate's own workspace, named by `source_partner_id`,
+and the rest of the archive is its contents. A partner made at
+installation or by deployment maintenance has no registration record to
+carry, so it appears under `skipped` with reason `no_registration` and
+its `id`, never silently dropped. Each other partner's own accounts,
+connections and workflows are in that partner's own estate, exported by
+its own administrator.
 
 ## Restore an estate in another workspace
 
 `estate-restore` rebuilds an estate archive in the destination through
 the same commands you would run by hand, in the archive's order:
+`partner-create` for partners,
 `account-create` for accounts, `connection-register` for connections,
 `intake-policy-register` and `processing-output-policy-register` for
 policies, `pgp-key-register` for OpenPGP keys, `workflow-draft` for
@@ -669,6 +687,12 @@ policy or an OpenPGP key. A protected bindings file holds them:
   "schema_version": 1,
   "estate_sha256": "<the archive's SHA-256>",
   "members": {
+    "partners/<source partner ID>.json": {
+      "partner_id": "<new partner ID>", "admin_id": "<new administrator ID>",
+      "--new-token-file": ".private/payroll-admin.token",
+      "permissions": ["accounts_manage", "admin", "list", "read", "write"],
+      "expected_authority_revision": 1, "expected_tenant_revision": 1
+    },
     "accounts/<source account ID>.json": {
       "account_id": "<new account ID>",
       "policy.namespace_root": "/",
@@ -693,7 +717,20 @@ A member's bindings fill exactly the names its `required_bindings`
 lists (`tar -xOf .private/estate.tar "$MEMBER" | jq .required_bindings`):
 all of them and nothing else, so a bindings file cannot move a peer or
 widen a permission the source recorded. A member with no entry is left
-out and reported `unbound`. Workflows take no member entry. A connection
+out and reported `unbound`. Workflows take no member entry.
+A partner asks for what `partner-create` asks for: the new partner's
+ID, its first administrator's account ID and token file, that
+administrator's permissions, and the two revisions the destination's
+`partner-list` reports (`authority_revision` and
+`tenant_administration_revision`), which prove you reviewed the
+directory as it is now. Its labels come from the source. The
+permissions may be fewer than the source registration's
+(`source_registration.permissions` in the member), never one more: a
+wider list refuses the whole run before anything is made. Only a tenant
+directory administrator can restore a partner; anyone else's run reports
+it `refused`. The report's `partner_id` and `account_id` name the new
+partner and its administrator, who then restores that partner's own
+estate into it with the new token. A connection
 restored in the same run replaces the exact source revision it came
 from automatically, and `references`, keyed by source ID, covers the
 rest. A token file holds a fresh 64-byte token, as
@@ -736,8 +773,9 @@ that the bindings name that archive's SHA-256, and checks that every
 binding fits its member. Any problem refuses the run with nothing made.
 Then each member reports one outcome:
 
-- `restored`: made now; `destination` names the new revision, or
-  `account_id` the new account.
+- `restored`: made now; `destination` names the new revision,
+  `account_id` the new account, or `partner_id` and `account_id` a new
+  partner and its first administrator.
 - `replayed`: made by an earlier run with the same archive and
   bindings, and returned again unchanged. Each member's command uses an
   idempotency key made from the archive's SHA-256 and the member's name,

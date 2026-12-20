@@ -137,3 +137,44 @@ func TestEstatePoliciesComeBeforeTheWorkflowsThatUseThem(t *testing.T) {
 		t.Fatal("an output policy filed as an intake policy was written")
 	}
 }
+
+// Partner registrations come before everything else, and a partner with no
+// registration to carry is named once by ID under skipped, never the
+// exporting partner and never for another kind or reason.
+func TestEstatePartnersComeFirstAndUnregisteredOnesAreNamed(t *testing.T) {
+	m, bodies := estateFixture(t)
+	partner := []byte(`{"profile":"freightctl-portable-partner-v1"}` + "\n")
+	member := EstateMember{Name: "partners/55555555-5555-4555-8555-555555555555.json", Kind: "partner", Source: json.RawMessage(`{"id":"55555555-5555-4555-8555-555555555555"}`),
+		Size: len(partner), SHA256: secure.Digest(partner)}
+	first := m
+	first.Members = []EstateMember{member, m.Members[0], m.Members[1]}
+	first.Skipped = []EstateSkip{{Kind: "partner", Reason: "no_registration", ID: "66666666-6666-4666-8666-666666666666"}, {Kind: "schedule", Reason: "forbidden"}}
+	var buf bytes.Buffer
+	if _, err := WriteEstate(&buf, first, [][]byte{partner, bodies[0], bodies[1]}); err != nil {
+		t.Fatal(err)
+	}
+	report, err := VerifyEstate(bytes.NewReader(buf.Bytes()))
+	if err != nil || len(report.Manifest.Members) != 3 || report.Manifest.Skipped[0].ID != "66666666-6666-4666-8666-666666666666" {
+		t.Fatalf("partners first did not verify: %+v %v", report, err)
+	}
+	late := m
+	late.Members = []EstateMember{m.Members[0], member, m.Members[1]}
+	if _, err = WriteEstate(&bytes.Buffer{}, late, [][]byte{bodies[0], partner, bodies[1]}); !errors.Is(err, ErrEstate) {
+		t.Fatal("a partner after an account was written")
+	}
+	for name, skipped := range map[string][]EstateSkip{
+		"no ID":                    {{Kind: "partner", Reason: "no_registration"}},
+		"not a partner":            {{Kind: "account", Reason: "no_registration", ID: "66666666-6666-4666-8666-666666666666"}},
+		"forbidden with an ID":     {{Kind: "partner", Reason: "forbidden", ID: "66666666-6666-4666-8666-666666666666"}},
+		"named twice":              {{Kind: "partner", Reason: "no_registration", ID: "66666666-6666-4666-8666-666666666666"}, {Kind: "partner", Reason: "no_registration", ID: "66666666-6666-4666-8666-666666666666"}},
+		"the exporting partner":    {{Kind: "partner", Reason: "no_registration", ID: m.SourcePartner}},
+		"an unknown reason":        {{Kind: "partner", Reason: "lost", ID: "66666666-6666-4666-8666-666666666666"}},
+		"an ID that is not a UUID": {{Kind: "partner", Reason: "no_registration", ID: "../66666666"}},
+	} {
+		bad := m
+		bad.Skipped = skipped
+		if _, err := WriteEstate(&bytes.Buffer{}, bad, bodies); !errors.Is(err, ErrEstate) {
+			t.Errorf("%s was written", name)
+		}
+	}
+}

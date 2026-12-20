@@ -31,8 +31,10 @@ type estateExportReceipt struct {
 }
 
 // runEstateExport gathers every portable resource the account may read into
-// one archive: each account, each active account group, the newest active
-// revision of each connection,
+// one archive: for a tenant directory administrator, every other partner's
+// registration (the partner mapping partner-export writes), then each
+// account, each active account group, the newest active revision of each
+// connection,
 // the partner's current intake policy, each active output policy and
 // OpenPGP public key, the newest approved revision of each workflow and the
 // newest revision of
@@ -89,6 +91,45 @@ func runEstateExport(ctx context.Context, dsn, token, tenant, partner, output st
 			return true
 		}
 		return false
+	}
+	// The tenant's partner directory, like a building's list of tenants:
+	// only a tenant directory administrator may read it, and everyone else
+	// sees the kind skipped. The exporting partner is the estate's own
+	// workspace (source_partner_id), so it is not a member; the restore
+	// puts its contents into whichever partner runs it. A partner made at
+	// installation or by deployment maintenance has no registration record
+	// to carry and is named under skipped instead.
+	for after := ""; ; {
+		page, err := db.Partners(ctx, scope, after, 100)
+		if err != nil {
+			if forbidden("partner", after, err) {
+				break
+			}
+			return err
+		}
+		for _, p := range page.Partners {
+			switch {
+			case p.ID == partner:
+			case p.Event == "":
+				manifest.Skipped = append(manifest.Skipped, portability.EstateSkip{Kind: "partner", Reason: "no_registration", ID: p.ID})
+			default:
+				// The member's source is the registration's own reference,
+				// known once its export is prepared.
+				var ref workflow.Reference
+				if err = add("partner", "partners/"+p.ID+".json", &ref, func(w io.Writer) error {
+					receipt, err := flows.PreparePortablePartner(ctx, scope, p.ID, p.Event, w)
+					if err == nil {
+						ref = receipt.Source
+					}
+					return err
+				}); err != nil {
+					return err
+				}
+			}
+		}
+		if after = page.Next; after == "" {
+			break
+		}
 	}
 	for after := ""; ; {
 		page, err := db.Accounts(ctx, scope, after, 100)

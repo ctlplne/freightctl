@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "F920",
+  "observed_at": "2026-12-20",
+  "base_candidate": "799db5e",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J12 and §15 (export partner mappings in documented formats and recover them with ordinary tools): the estate carries the tenant's partner registrations and estate-restore registers them through the ordinary partner registration.",
+  "first_failures": [
+    "estate-export carried one partner's accounts, groups, connections, policies, keys, workflows and schedules but not the tenant's partner directory, so moving a tenant meant exporting each partner mapping by hand with partner-export and its registration event ID, outside the checksummed archive."
+  ],
+  "contract": "For a tenant directory administrator, estate-export writes every other registered partner first as partners/<id>.json, byte-identical to partner-export (freightctl-portable-partner-v1, recorded with a PortablePartnerExportPrepared event); the exporting partner is the estate's own workspace and is not a member; a partner made by installation or deployment maintenance has no registration record and is named under skipped with reason no_registration and its id; any other account sees the partner kind skipped as forbidden. The manifest refuses a no_registration skip without a UUID, for another kind, twice, or naming the exporting partner. estate-restore binds exactly the export's required_bindings (partner_id, admin_id, --new-token-file, permissions, expected_authority_revision, expected_tenant_revision) and refuses the whole run before anything is made when a binding names a permission the source registration lacked; it then calls the ordinary partner registration under the caller's own tenant directory authority with a replay-safe key, keeps the source's labels, and reports partner_id and the administrator's account_id.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL schema 177 with row-level security and the partner projection trigger; stock tar. No inference.",
+    "journey": "TestEstateCarriesTheTenantsPartnerMappings: in a source tenant whose control administrator holds directory authority, two registered partners and one maintenance-made partner; a clerk's estate names partner forbidden; the administrator's estate holds both registrations first (stock tar order), each byte-equal to partner-export, and names the maintenance-made partner no_registration. In a second tenant, a binding wider than the source refuses the whole run with no partner made; a stale reviewed authority revision is refused with the other partner reported unbound; the reviewed run registers the payroll partner with the source labels and the narrowed permissions; its new administrator signs in only with the new token, holds exactly the narrowed permissions and cannot read the tenant directory, and neither tenant's control token signs in to it; a rerun replays; an administrator without directory authority is refused.",
+    "unit": "TestEstatePartnersComeFirstAndUnregisteredOnesAreNamed and TestEstatePartnerBindingsNeverWidenTheSourceRegistration.",
+    "regression": "Every estate test, the processing and artifact-exchange journeys that export and restore estates (whose export now names partner forbidden for an administrator without directory authority, and nothing else), CLI, portability and architecture unit tests pass.",
+    "red": [
+      "Without the no-widening check, the journey's wider binding is accepted and the unit test passes a wider permission: both fail.",
+      "With partners left out of the export, the journey finds no partner members and fails.",
+      "Naming the exporting partner as no_registration is refused by the manifest check, so the export fails."
+    ],
+    "log": {
+      "sha256": "467af169e189f1e510d8c840a0bb556a59f5c6b7e3d0b05629a599c8d1fef12d",
+      "bytes": 16155
+    }
+  },
+  "limits": "Partners made by installation or deployment maintenance are named, not carried; each partner's own contents still move as that partner's own estate, exported and restored by its own administrator; receipts and audit records are not in the estate archive yet."
+}

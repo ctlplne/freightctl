@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -42,7 +43,7 @@ func qualifyEstateExport(t *testing.T, ctx context.Context, service *custody.Ser
 	archive := filepath.Join(dir, "estate.tar")
 	raw, err := command("estate-export", "--output", archive)
 	var receipt estateExportReceipt
-	if err != nil || json.Unmarshal(raw, &receipt) != nil || receipt.Profile != portability.EstateProfile || len(receipt.Skipped) != 0 {
+	if err != nil || json.Unmarshal(raw, &receipt) != nil || receipt.Profile != portability.EstateProfile {
 		t.Fatalf("estate export: %v %s", err, raw)
 	}
 	for kind, n := range want {
@@ -58,6 +59,15 @@ func qualifyEstateExport(t *testing.T, ctx context.Context, service *custody.Ser
 	identity, err := service.DB.Identity(ctx, scope)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Nothing is skipped but the tenant's partner directory, which only a
+	// tenant directory administrator may read.
+	skipped := []portability.EstateSkip{{Kind: "partner", Reason: "forbidden"}}
+	if identity.TenantAdministration {
+		skipped = []portability.EstateSkip{}
+	}
+	if !slices.Equal(receipt.Skipped, skipped) {
+		t.Fatalf("estate export skipped %v, want %v", receipt.Skipped, skipped)
 	}
 	ref, err := secure.ReadSecret(ownerDSN, 4096)
 	if err != nil {

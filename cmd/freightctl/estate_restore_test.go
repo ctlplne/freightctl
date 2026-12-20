@@ -2,10 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/ctlplne/freightctl/internal/portability"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
@@ -84,5 +87,77 @@ func TestEstateRebinderUsesOnlyExactRestoredRevisions(t *testing.T) {
 		if got, ok := bind(c.kind, c.source); ok != c.ok || got != c.want {
 			t.Errorf("%s: %+v %v", name, got, ok)
 		}
+	}
+}
+
+// A partner member binds only what its export asks for, and the new
+// partner's administrator may get fewer permissions than the source
+// registration gave, never one it did not have. A member filed under
+// another partner's name, or from another tenant, is not the estate's.
+func TestEstatePartnerBindingsNeverWidenTheSourceRegistration(t *testing.T) {
+	const tenant, control, sourcePartner = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
+	registered := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	doc := workflow.PortablePartner{SchemaVersion: 1, Profile: workflow.PortablePartnerProfile, SourceTenant: tenant,
+		Source: workflow.Reference{ID: sourcePartner, Version: 1, Hash: strings.Repeat("a", 64)},
+		SourceRegistration: &store.Partner{ID: sourcePartner, Label: "Payroll partner", Admin: "44444444-4444-4444-8444-444444444444", AdminLabel: "Payroll administrator",
+			Root: "/", Permissions: []string{"read", "write", "list", "admin", "accounts_manage"}, Event: "55555555-5555-4555-8555-555555555555", RegisteredAt: &registered},
+		Registration:     store.PartnerCommand{Label: "Payroll partner", AdminLabel: "Payroll administrator"},
+		RequiredBindings: []string{"partner_id", "admin_id", "--new-token-file", "permissions", "expected_authority_revision", "expected_tenant_revision"},
+	}
+	encode := func(v any) []byte {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	body := encode(doc)
+	manifest := portability.EstateManifest{SourceTenant: tenant, SourcePartner: control}
+	member := portability.EstateMember{Name: "partners/" + sourcePartner + ".json", Kind: "partner", Source: encode(doc.Source)}
+	values := func() map[string]json.RawMessage {
+		return map[string]json.RawMessage{"partner_id": json.RawMessage(`"66666666-6666-4666-8666-666666666666"`), "admin_id": json.RawMessage(`"77777777-7777-4777-8777-777777777777"`),
+			"--new-token-file": json.RawMessage(`".private/payroll-admin.token"`), "permissions": json.RawMessage(`["list","read","admin","accounts_manage"]`),
+			"expected_authority_revision": json.RawMessage(`1`), "expected_tenant_revision": json.RawMessage(`1`)}
+	}
+	bindings := func(v map[string]json.RawMessage) *estateBindings {
+		return &estateBindings{Members: map[string]map[string]json.RawMessage{member.Name: v}}
+	}
+	got, err := decodeEstateMember(manifest, member, body, bindings(values()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := got.partnerCmd
+	if got.partner == nil || !got.bound || c.Partner != "66666666-6666-4666-8666-666666666666" || c.Admin != "77777777-7777-4777-8777-777777777777" ||
+		c.Label != "Payroll partner" || c.AdminLabel != "Payroll administrator" || c.Credential != "" || c.ExpectedAuthority != 1 || c.ExpectedTenant != 1 ||
+		!reflect.DeepEqual(c.Permissions, []string{"list", "read", "admin", "accounts_manage"}) || got.tokenFile != ".private/payroll-admin.token" {
+		t.Fatalf("bound %+v token %q", c, got.tokenFile)
+	}
+	if unbound, err := decodeEstateMember(manifest, member, body, &estateBindings{}); err != nil || unbound.bound || unbound.partner == nil {
+		t.Fatalf("an unbound partner member: %+v %v", unbound, err)
+	}
+	for name, change := range map[string]func(map[string]json.RawMessage){
+		"wider than the source": func(v map[string]json.RawMessage) {
+			v["permissions"] = json.RawMessage(`["list","read","admin","accounts_manage","workflow_approve"]`)
+		},
+		"not a binding": func(v map[string]json.RawMessage) {
+			v["credential_sha256"] = json.RawMessage(`"` + strings.Repeat("b", 64) + `"`)
+		},
+		"is missing": func(v map[string]json.RawMessage) { delete(v, "admin_id") },
+	} {
+		v := values()
+		change(v)
+		if _, err := decodeEstateMember(manifest, member, body, bindings(v)); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	renamed := member
+	renamed.Name = "partners/88888888-8888-4888-8888-888888888888.json"
+	if _, err := decodeEstateMember(manifest, renamed, body, &estateBindings{}); !errors.Is(err, portability.ErrEstate) {
+		t.Errorf("a partner filed under another partner's name: %v", err)
+	}
+	other := manifest
+	other.SourceTenant = "99999999-9999-4999-8999-999999999999"
+	if _, err := decodeEstateMember(other, member, body, &estateBindings{}); !errors.Is(err, portability.ErrEstate) {
+		t.Errorf("a partner from another tenant: %v", err)
 	}
 }
