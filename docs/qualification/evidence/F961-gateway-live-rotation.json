@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "F961",
+  "observed_at": "2026-12-20",
+  "base_candidate": "4f79627c",
+  "qualification_claim": false,
+  "scope": "GOAL §7 'Qualify gateway and agent identity rotation during live workloads' (the gateway guide's 'identity rotation needs a restart'): edge and link identities rotate while sessions run.",
+  "first_failures": [
+    "Recorded by the gateway guide: rotating the edge's or the link's identity meant restarting it, dropping every session; and the link pinned exactly one gateway identity, so a new edge identity could not be trusted before the old one was retired."
+  ],
+  "contract": "SIGHUP makes freightctl gateway and gateway-link re-read their configuration file and swap in its identity and pinned fingerprints (internal/crypto keeps the TLS state behind an atomic pointer) for every handshake from then on; running sessions continue. The edge closes waiting links whose identity is no longer pinned; the link sends every waiting connection back to redial (a dial that raced a reload redials too). The link may pin up to four gateway identities (gateway_fingerprints, with or without gateway_fingerprint); duplicate pins are refused. A reload that changes listeners, routes, limits or the gateway address is refused (reload_refused, restart_needed) and changes nothing, as are invalid files and identities that do not load. The documented four-step rotation retires the old identities without a restart.",
+  "focused_green": {
+    "environment": "Development Mac; freightctl built and run as separate edge and link processes on loopback; the real HTTPS API on real PostgreSQL behind them; stock curl. No inference.",
+    "process": "TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys (extended): while stock curl downloads 1 MB at 100 KB/s through the edge, both identities rotate in four SIGHUP steps; the download is still running when the rotation completes and finishes byte-identical; a new upload crosses afterwards; a reload adding a route is refused with restart_needed; a link started with the retired identity is refused; the current link keeps serving; the edge's folder ends holding only its new identity and configuration.",
+    "unit": "TestGatewayIdentitiesRotateWithoutDroppingRunningSessions (real TLS and TCP, race detector clean): one echo session open through all four steps, a new session after each, the retired link identity cannot join while the new one can, and route or gateway-address changes are refused.",
+    "regression": "The gateway package passes under -race; crypto, CLI and architecture unit tests, go vet and Windows go vet pass.",
+    "red": "With the edge's reload not swapping its TLS state, the unit test finds no idle link after the link switches identity and the process test finds no new session after the rotation.",
+    "log": {
+      "sha256": "af52f359c24f0d06246d1efbe5dab29ab50171ed56bce63aabc8f2b867079894",
+      "bytes": 232
+    },
+    "unit_log": {
+      "sha256": "705c149390be6583371da368e0f2f7100f5e849bf884507e04dfa895435cabfd",
+      "bytes": 208
+    },
+    "first_log": {
+      "sha256": "34faf20d5647731de5d13120cdb7ed1ebe4f54733dc6cc864ec98a314fafdaf5",
+      "bytes": 232
+    },
+    "red_log": {
+      "sha256": "a96b17d25446f3edbe14b399a0ee3023d32826265d96c402a38cf4d87be17bab",
+      "bytes": 595
+    }
+  },
+  "limits": "One machine, loopback: rotation across separate hosts, redundant edges and agent identity rotation during live workloads (agents rotate through agent-rotate) are separate records. A session already running when its link identity is retired finishes; ending it at once still needs a restart. No PROXY protocol, FTPS data-channel routing or gateway health view yet."
+}

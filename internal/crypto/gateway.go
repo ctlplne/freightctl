@@ -16,6 +16,7 @@ import (
 	"net"
 	"os"
 	"regexp"
+	"sync/atomic"
 	"time"
 
 	"github.com/ctlplne/freightctl/internal/protectedfs"
@@ -107,27 +108,35 @@ func fingerprint(der []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func gatewayTLS(certPath, keyPath string, pins []string) (*tls.Config, error) {
+// gatewayState is one identity and its pins. A reload builds a new one and
+// swaps it in whole, so a handshake never sees half of each.
+type gatewayState struct {
+	config     *tls.Config
+	pins       map[string]bool
+	generation uint64
+}
+
+func gatewayTLS(certPath, keyPath string, pins []string) (*tls.Config, map[string]bool, error) {
 	if len(pins) == 0 || len(pins) > 4 {
-		return nil, ErrGatewayIdentity
+		return nil, nil, ErrGatewayIdentity
 	}
 	allowed := map[string]bool{}
 	for _, p := range pins {
-		if !ValidGatewayFingerprint(p) {
-			return nil, ErrGatewayIdentity
+		if !ValidGatewayFingerprint(p) || allowed[p] {
+			return nil, nil, ErrGatewayIdentity
 		}
 		allowed[p] = true
 	}
 	pair, err := tls.LoadX509KeyPair(certPath, keyPath)
 	if err != nil {
-		return nil, ErrGatewayIdentity
+		return nil, nil, ErrGatewayIdentity
 	}
 	if pair.Leaf, err = x509.ParseCertificate(pair.Certificate[0]); err != nil {
-		return nil, ErrGatewayIdentity
+		return nil, nil, ErrGatewayIdentity
 	}
 	now := time.Now()
 	if now.Before(pair.Leaf.NotBefore) || now.After(pair.Leaf.NotAfter) {
-		return nil, ErrGatewayIdentity
+		return nil, nil, ErrGatewayIdentity
 	}
 	return &tls.Config{
 		MinVersion:             tls.VersionTLS13,
@@ -147,26 +156,58 @@ func gatewayTLS(certPath, keyPath string, pins []string) (*tls.Config, error) {
 			}
 			return nil
 		},
-	}, nil
+	}, allowed, nil
+}
+
+// pinnedPeer reports whether an established connection's peer certificate is
+// one of pins.
+func pinnedPeer(c net.Conn, pins map[string]bool) bool {
+	t, ok := c.(*tls.Conn)
+	if !ok {
+		return false
+	}
+	certs := t.ConnectionState().PeerCertificates
+	return len(certs) == 1 && pins[fingerprint(certs[0].Raw)]
 }
 
 // GatewayEdge accepts link connections from pinned link identities only.
-type GatewayEdge struct{ config *tls.Config }
+type GatewayEdge struct{ state atomic.Pointer[gatewayState] }
 
 // NewGatewayEdge loads the gateway's own identity and the pinned links (one
 // to four, so an old and a new link identity can overlap during rotation).
 func NewGatewayEdge(certPath, keyPath string, linkPins []string) (*GatewayEdge, error) {
-	c, err := gatewayTLS(certPath, keyPath, linkPins)
-	if err != nil {
+	e := &GatewayEdge{}
+	if err := e.Reload(certPath, keyPath, linkPins); err != nil {
 		return nil, err
 	}
-	return &GatewayEdge{config: c}, nil
+	return e, nil
 }
+
+// Reload swaps in a new identity and pinned links for every handshake from
+// now on. Connections already made keep the identity they were made with;
+// Pinned tells whether one's link is still pinned. A reload that fails
+// changes nothing.
+func (e *GatewayEdge) Reload(certPath, keyPath string, linkPins []string) error {
+	c, allowed, err := gatewayTLS(certPath, keyPath, linkPins)
+	if err != nil {
+		return err
+	}
+	var next uint64
+	if old := e.state.Load(); old != nil {
+		next = old.generation + 1
+	}
+	e.state.Store(&gatewayState{config: c, pins: allowed, generation: next})
+	return nil
+}
+
+// Pinned reports whether an established link connection's identity is still
+// among the pinned links.
+func (e *GatewayEdge) Pinned(c net.Conn) bool { return pinnedPeer(c, e.state.Load().pins) }
 
 // Accept completes the mutual TLS 1.3 handshake on an accepted TCP
 // connection within the context's deadline.
 func (e *GatewayEdge) Accept(ctx context.Context, raw net.Conn) (net.Conn, error) {
-	c := tls.Server(raw, e.config)
+	c := tls.Server(raw, e.state.Load().config)
 	if err := c.HandshakeContext(ctx); err != nil {
 		c.Close()
 		return nil, ErrGatewayIdentity
@@ -174,21 +215,47 @@ func (e *GatewayEdge) Accept(ctx context.Context, raw net.Conn) (net.Conn, error
 	return c, nil
 }
 
-// GatewayLink dials the gateway and accepts only the pinned gateway identity.
-type GatewayLink struct{ config *tls.Config }
+// GatewayLink dials the gateway and accepts only a pinned gateway identity
+// (one to four, so an old and a new gateway identity can overlap during
+// rotation).
+type GatewayLink struct{ state atomic.Pointer[gatewayState] }
 
-func NewGatewayLink(certPath, keyPath, gatewayPin string) (*GatewayLink, error) {
-	c, err := gatewayTLS(certPath, keyPath, []string{gatewayPin})
-	if err != nil {
+func NewGatewayLink(certPath, keyPath string, gatewayPins []string) (*GatewayLink, error) {
+	l := &GatewayLink{}
+	if err := l.Reload(certPath, keyPath, gatewayPins); err != nil {
 		return nil, err
 	}
-	c.ClientAuth = tls.NoClientCert
-	return &GatewayLink{config: c}, nil
+	return l, nil
 }
+
+// Reload swaps in a new identity and pinned gateways for every dial from now
+// on; connections already made keep theirs. A reload that fails changes
+// nothing.
+func (l *GatewayLink) Reload(certPath, keyPath string, gatewayPins []string) error {
+	c, allowed, err := gatewayTLS(certPath, keyPath, gatewayPins)
+	if err != nil {
+		return err
+	}
+	c.ClientAuth = tls.NoClientCert
+	var next uint64
+	if old := l.state.Load(); old != nil {
+		next = old.generation + 1
+	}
+	l.state.Store(&gatewayState{config: c, pins: allowed, generation: next})
+	return nil
+}
+
+// Generation counts reloads, so a connection dialed while one happened can
+// tell it was made with the identity before it.
+func (l *GatewayLink) Generation() uint64 { return l.state.Load().generation }
+
+// Pinned reports whether an established connection's gateway is still
+// pinned.
+func (l *GatewayLink) Pinned(c net.Conn) bool { return pinnedPeer(c, l.state.Load().pins) }
 
 // Dial opens one link connection and completes the handshake.
 func (l *GatewayLink) Dial(ctx context.Context, address string) (net.Conn, error) {
-	d := tls.Dialer{NetDialer: &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 15 * time.Second}, Config: l.config}
+	d := tls.Dialer{NetDialer: &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 15 * time.Second}, Config: l.state.Load().config}
 	c, err := d.DialContext(ctx, "tcp", address)
 	if err != nil {
 		var identity *tls.AlertError

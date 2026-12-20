@@ -19,6 +19,7 @@ import (
 	"net"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 
@@ -27,6 +28,10 @@ import (
 
 // ErrConfig reports a configuration the gateway refuses to run with.
 var ErrConfig = errors.New("gateway configuration is invalid")
+
+// ErrReloadShape reports a reloaded configuration that changes more than the
+// identity and the pins: listeners, routes and limits need a restart.
+var ErrReloadShape = errors.New("only the identity and the pinned fingerprints reload; listeners, routes and limits need a restart")
 
 var routeName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
@@ -64,13 +69,17 @@ type LinkRoute struct {
 
 // LinkConfig configures the internal process.
 type LinkConfig struct {
-	Gateway            string      `json:"gateway"`
-	GatewayFingerprint string      `json:"gateway_fingerprint"`
-	Identity           Identity    `json:"identity"`
-	Routes             []LinkRoute `json:"routes"`
-	IdleLinks          int         `json:"idle_links"`
-	MaxSessions        int         `json:"max_sessions"`
-	IdleTimeoutSeconds int         `json:"idle_timeout_seconds"`
+	Gateway            string `json:"gateway"`
+	GatewayFingerprint string `json:"gateway_fingerprint,omitempty"`
+	// GatewayFingerprints pins further gateway identities (with
+	// gateway_fingerprint, one to four in all), so a new gateway identity
+	// can be trusted before the old one is retired.
+	GatewayFingerprints []string    `json:"gateway_fingerprints,omitempty"`
+	Identity            Identity    `json:"identity"`
+	Routes              []LinkRoute `json:"routes"`
+	IdleLinks           int         `json:"idle_links"`
+	MaxSessions         int         `json:"max_sessions"`
+	IdleTimeoutSeconds  int         `json:"idle_timeout_seconds"`
 }
 
 func decode(path string, v any) error {
@@ -166,8 +175,26 @@ func LoadLinkConfig(path string) (*LinkConfig, error) {
 	return &c, c.validate()
 }
 
+// Pins is every pinned gateway identity, gateway_fingerprint first.
+func (c *LinkConfig) Pins() []string {
+	var pins []string
+	if c.GatewayFingerprint != "" {
+		pins = append(pins, c.GatewayFingerprint)
+	}
+	return append(pins, c.GatewayFingerprints...)
+}
+
 func (c *LinkConfig) validate() error {
-	if !address(c.Gateway) || !secure.ValidGatewayFingerprint(c.GatewayFingerprint) || !identity(c.Identity) ||
+	pins := c.Pins()
+	if len(pins) < 1 || len(pins) > 4 {
+		return ErrConfig
+	}
+	for i, p := range pins {
+		if !secure.ValidGatewayFingerprint(p) || slices.Contains(pins[:i], p) {
+			return ErrConfig
+		}
+	}
+	if !address(c.Gateway) || !identity(c.Identity) ||
 		len(c.Routes) < 1 || len(c.Routes) > 32 ||
 		!bounded(&c.IdleLinks, 4, 1, 64) || !bounded(&c.MaxSessions, 256, 1, 4096) || !bounded(&c.IdleTimeoutSeconds, 300, 10, 3600) {
 		return ErrConfig
@@ -186,3 +213,17 @@ func (c *LinkConfig) validate() error {
 }
 
 func seconds(n int) time.Duration { return time.Duration(n) * time.Second }
+
+// sameEdgeShape reports whether next differs from cfg only in what reloads:
+// the identity and the pinned link fingerprints.
+func sameEdgeShape(cfg, next *EdgeConfig) bool {
+	return cfg.LinkListen == next.LinkListen && slices.Equal(cfg.Routes, next.Routes) && cfg.MaxSessions == next.MaxSessions &&
+		cfg.MaxIdleLinks == next.MaxIdleLinks && cfg.PairTimeoutSeconds == next.PairTimeoutSeconds && cfg.IdleTimeoutSeconds == next.IdleTimeoutSeconds
+}
+
+// sameLinkShape reports whether next differs from cfg only in what reloads:
+// the identity and the pinned gateway fingerprints.
+func sameLinkShape(cfg, next *LinkConfig) bool {
+	return cfg.Gateway == next.Gateway && slices.Equal(cfg.Routes, next.Routes) && cfg.IdleLinks == next.IdleLinks &&
+		cfg.MaxSessions == next.MaxSessions && cfg.IdleTimeoutSeconds == next.IdleTimeoutSeconds
+}

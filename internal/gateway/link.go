@@ -24,15 +24,19 @@ type Link struct {
 	// IdleRecycle closes an unused link connection so the edge's pool never
 	// holds connections a middlebox has silently dropped. Zero means five minutes.
 	IdleRecycle time.Duration
+	// waiting are the connections waiting at the edge for a session, so a
+	// reload can send each back to redial with the new identity.
+	waitMu  sync.Mutex
+	waiting map[net.Conn]bool
 }
 
 // NewLink loads the identity and the route map.
 func NewLink(cfg *LinkConfig, log *slog.Logger) (*Link, error) {
-	t, err := secure.NewGatewayLink(cfg.Identity.Cert, cfg.Identity.Key, cfg.GatewayFingerprint)
+	t, err := secure.NewGatewayLink(cfg.Identity.Cert, cfg.Identity.Key, cfg.Pins())
 	if err != nil {
 		return nil, err
 	}
-	l := &Link{cfg: cfg, tls: t, log: log, targets: map[string]string{}, sessions: make(chan struct{}, cfg.MaxSessions)}
+	l := &Link{cfg: cfg, tls: t, log: log, targets: map[string]string{}, sessions: make(chan struct{}, cfg.MaxSessions), waiting: map[net.Conn]bool{}}
 	for _, r := range cfg.Routes {
 		l.targets[r.Name] = r.Target
 	}
@@ -54,6 +58,7 @@ func (l *Link) Run(ctx context.Context) error {
 			defer wg.Done()
 			backoff := time.Second
 			for ctx.Err() == nil {
+				generation := l.tls.Generation()
 				c, err := l.tls.Dial(ctx, l.cfg.Gateway)
 				if err != nil {
 					reason := "unreachable"
@@ -70,7 +75,13 @@ func (l *Link) Run(ctx context.Context) error {
 				}
 				stop := context.AfterFunc(ctx, func() { c.Close() })
 				c.SetReadDeadline(time.Now().Add(recycle))
+				l.wait(c, true)
+				if l.tls.Generation() != generation {
+					// Dialed while a reload happened: redial with the new identity.
+					c.SetReadDeadline(time.Now())
+				}
 				route, err := readHeader(c)
+				l.wait(c, false)
 				stop()
 				if err != nil {
 					c.Close()
@@ -96,6 +107,40 @@ func (l *Link) Run(ctx context.Context) error {
 	}
 	wg.Wait()
 	return ctx.Err()
+}
+
+func (l *Link) wait(c net.Conn, waiting bool) {
+	l.waitMu.Lock()
+	defer l.waitMu.Unlock()
+	if waiting {
+		l.waiting[c] = true
+	} else {
+		delete(l.waiting, c)
+	}
+}
+
+// Reload applies a re-read configuration to every dial from now on: the
+// link's own identity and the pinned gateway fingerprints. Sessions already
+// running keep going; every connection still waiting at the edge redials at
+// once, so the edge meets the new identity, and a gateway identity no
+// longer pinned gets no new connection. Anything else (the gateway address,
+// routes, limits) needs a restart, so a configuration that changes it is
+// refused with ErrReloadShape and nothing changes.
+func (l *Link) Reload(next *LinkConfig) error {
+	if !sameLinkShape(l.cfg, next) {
+		return ErrReloadShape
+	}
+	if err := l.tls.Reload(next.Identity.Cert, next.Identity.Key, next.Pins()); err != nil {
+		return err
+	}
+	l.waitMu.Lock()
+	redial := len(l.waiting)
+	for c := range l.waiting {
+		c.SetReadDeadline(time.Now())
+	}
+	l.waitMu.Unlock()
+	l.log.Info("gateway link reloaded", "event", "link_reloaded", "gateway_pins", len(next.Pins()), "waiting_links_redialed", redial)
+	return nil
 }
 
 func (l *Link) serve(ctx context.Context, route string, edge net.Conn) {

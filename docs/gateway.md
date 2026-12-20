@@ -93,6 +93,43 @@ Both write JSON log lines to standard error and stop on SIGINT or SIGTERM.
 Unknown configuration fields are refused, so a misplaced `target` in the edge
 file stops startup instead of being ignored.
 
+## Rotate identities without a restart
+
+Changing either identity is like changing the locks on the courier's door
+while the mail keeps moving: each side first learns to accept the new key
+beside the old one, then starts using the new key, then forgets the old.
+`SIGHUP` tells a running edge or link to read its configuration file again
+and use its `identity` and pinned fingerprints for every handshake from then
+on. Sessions already crossing the gateway keep going. The link also sends
+every connection still waiting at the edge back to redial, so the edge meets
+its new identity at once, and the edge closes waiting links whose identity
+it no longer pins. Anything else in the file (listeners, routes, limits, the
+gateway address) needs a restart: a reload that changes it is refused with
+`"event":"reload_refused","reason":"restart_needed"`, and the process keeps
+running exactly as it was. A file that does not validate, or an identity that
+does not load, is refused the same way (`invalid_configuration`,
+`identity`).
+
+The link may pin up to four gateway identities with `gateway_fingerprints`
+(alone or beside `gateway_fingerprint`), as the edge already pins up to four
+link identities. Rotate both identities in four steps:
+
+1. Create the new identities with `gateway-identity`. In the edge file, add
+   the new link fingerprint beside the old one; `kill -HUP` the edge.
+2. In the link file, switch `identity` to the new link files and pin the new
+   edge fingerprint beside the old (`gateway_fingerprints`); `kill -HUP` the
+   link. Its waiting connections redial with the new identity.
+3. In the edge file, switch `identity` to the new edge files and keep only
+   the new link fingerprint; `kill -HUP` the edge. Waiting links with the old
+   identity are closed.
+4. In the link file, keep only the new edge fingerprint; `kill -HUP` the
+   link. Then remove the old identity files.
+
+Each step logs `edge_reloaded` or `link_reloaded` with how many waiting
+links it dropped or redialed. A session that was already running when its
+link identity was retired finishes; if you retire an identity because it was
+compromised, restart the edge as well to end every session at once.
+
 ## Limits and failure behaviour
 
 | Setting | Default | Range | Meaning |
@@ -134,8 +171,18 @@ its log contain the token, payload, internal addresses or the server host key.
 Unit tests cover unknown routes, unpinned identities in both directions, route
 limits, link loss and idle-link recycling.
 
+The same process test then rotates both identities with the four `SIGHUP`
+steps while stock curl downloads the 1 MB file at 100 KB/s through the
+edge: the download finishes byte for byte, a new upload crosses afterwards,
+a reload that would add a route is refused with `restart_needed`, and a link
+started with the retired identity is refused.
+`TestGatewayIdentitiesRotateWithoutDroppingRunningSessions` (unit, real TLS
+and TCP) keeps one echo session open through all four steps, opens a new
+session after each, and checks that the retired link identity can no longer
+join and that route or address changes are refused.
+
 Not yet done: the internal server sees the link's address rather than the
 partner's (no PROXY protocol yet), FTPS data channels (passive ports) are not
-routed, identity rotation needs a restart, there is no browser or API view of
+routed, rotation was proven on one machine (not across hosts), there is no browser or API view of
 gateway health, redundant edges and multi-host operation are untested, and
 there is no comparison with a licensed JSCAPE, MOVEit or GoAnywhere gateway.

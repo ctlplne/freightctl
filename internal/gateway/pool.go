@@ -103,6 +103,24 @@ func (p *pool) take(ctx context.Context, deadline time.Time) net.Conn {
 	}
 }
 
+// prune closes every idle connection keep refuses (for example one whose
+// link identity is no longer pinned) and reports how many it closed. Each
+// watcher then removes its own, as for any closed link.
+func (p *pool) prune(keep func(net.Conn) bool) int {
+	p.mu.Lock()
+	var drop []*pooled
+	for _, item := range p.items {
+		if !keep(item.c) {
+			drop = append(drop, item)
+		}
+	}
+	p.mu.Unlock()
+	for _, item := range drop {
+		item.c.Close()
+	}
+	return len(drop)
+}
+
 func (p *pool) closeAll() {
 	p.mu.Lock()
 	items := p.items

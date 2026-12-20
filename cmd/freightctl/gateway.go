@@ -50,6 +50,12 @@ func runGateway(command string, args []string, stdout, stderr io.Writer) error {
 		log := slog.New(slog.NewJSONHandler(stderr, nil))
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
+		// SIGHUP re-reads the configuration file and reloads its identity
+		// and pins for new handshakes without dropping running sessions
+		// (docs/gateway.md); anything else in it needs a restart.
+		hangup := make(chan os.Signal, 1)
+		signal.Notify(hangup, syscall.SIGHUP)
+		defer signal.Stop(hangup)
 		var err error
 		if command == "gateway" {
 			var cfg *gateway.EdgeConfig
@@ -60,6 +66,13 @@ func runGateway(command string, args []string, stdout, stderr io.Writer) error {
 			if edge, err = gateway.NewEdge(cfg, log); err != nil {
 				return err
 			}
+			go reloadOnHangup(ctx, hangup, log, func() error {
+				next, err := gateway.LoadEdgeConfig(*config)
+				if err != nil {
+					return err
+				}
+				return edge.Reload(next)
+			})
 			err = edge.Run(ctx)
 		} else {
 			var cfg *gateway.LinkConfig
@@ -70,6 +83,13 @@ func runGateway(command string, args []string, stdout, stderr io.Writer) error {
 			if link, err = gateway.NewLink(cfg, log); err != nil {
 				return err
 			}
+			go reloadOnHangup(ctx, hangup, log, func() error {
+				next, err := gateway.LoadLinkConfig(*config)
+				if err != nil {
+					return err
+				}
+				return link.Reload(next)
+			})
 			err = link.Run(ctx)
 		}
 		if errors.Is(err, context.Canceled) {
@@ -78,4 +98,29 @@ func runGateway(command string, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	return errors.New("unknown gateway command")
+}
+
+// reloadOnHangup applies each SIGHUP until ctx ends. A refused reload is
+// logged with why and changes nothing: the process keeps its identity and
+// pins.
+func reloadOnHangup(ctx context.Context, hangup <-chan os.Signal, log *slog.Logger, reload func() error) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-hangup:
+			if err := reload(); err != nil {
+				reason := "error"
+				switch {
+				case errors.Is(err, gateway.ErrReloadShape):
+					reason = "restart_needed"
+				case errors.Is(err, gateway.ErrConfig):
+					reason = "invalid_configuration"
+				case errors.Is(err, secure.ErrGatewayIdentity):
+					reason = "identity"
+				}
+				log.Warn("gateway reload refused", "event", "reload_refused", "reason", reason)
+			}
+		}
+	}
 }

@@ -256,13 +256,116 @@ func TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys(t *t
 	}
 	exchangeAPIRequest(t, https, "GET", "/v1/tenants/"+scope.Tenant+"/partners/"+scope.Partner+"/namespace/stat?path=/while-link-down.dat", nil,
 		map[string]string{"Authorization": "Bearer " + token}, nil, 404)
-	launch(linkDir, "gateway-link", "link.json")
+	link = launch(linkDir, "gateway-link", "link.json")
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(200 * time.Millisecond) {
 		if err = put("/after-link-restart.dat"); err == nil {
 			break
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("no recovery after the link restarted", err)
+		}
+	}
+
+	// Both identities rotate while a slow download crosses the gateway, each
+	// process told by SIGHUP (docs/gateway.md, "Rotate identities without a
+	// restart"): the edge pins the new link identity beside the old; the
+	// link presents its new identity and pins the new edge identity beside
+	// the old; the edge presents its new identity and retires the old link
+	// pin; the link retires the old edge pin. The download finishes intact,
+	// new sessions cross afterwards, a reload that would change a route is
+	// refused, and a link still presenting the retired identity is refused.
+	edge2Pin, link2Pin := pin(edgeDir, "edge-2"), pin(linkDir, "link-2")
+	edgeConfig := func(identity string, routes []map[string]any, pins ...string) map[string]any {
+		return map[string]any{"link_listen": linkPort, "link_fingerprints": pins, "pair_timeout_seconds": 2, "routes": routes,
+			"identity": map[string]string{"cert": filepath.Join(edgeDir, identity+".crt"), "key": filepath.Join(edgeDir, identity+".key")}}
+	}
+	edgeRoutes := []map[string]any{{"name": "https", "listen": httpsRoute}, {"name": "sftp", "listen": sftpRoute, "max_sessions": 2}}
+	linkConfig := func(identity string, pins ...string) map[string]any {
+		return map[string]any{"gateway": linkPort, "gateway_fingerprints": pins, "idle_links": 2,
+			"identity": map[string]string{"cert": filepath.Join(linkDir, identity+".crt"), "key": filepath.Join(linkDir, identity+".key")},
+			"routes":   []map[string]string{{"name": "https", "target": apiAddress}, {"name": "sftp", "target": sshListener.Addr().String()}}}
+	}
+	logged := func(p *proc, event string, n int) {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			data, _ := os.ReadFile(p.log)
+			if bytes.Count(data, []byte(`"event":"`+event+`"`)) >= n {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s did not log %s %d times", filepath.Base(p.log), event, n)
+			}
+		}
+	}
+	hangup := func(p *proc, path string, config map[string]any, event string, n int) {
+		t.Helper()
+		writeJSON(path, config)
+		if err := p.cmd.Process.Signal(syscall.SIGHUP); err != nil {
+			t.Fatal(err)
+		}
+		logged(p, event, n)
+	}
+	slowOut := filepath.Join(private, "slow-download.dat")
+	slow := exec.CommandContext(ctx, "curl", "--silent", "--show-error", "--fail", "--max-time", "60", "--limit-rate", "100k", "--cacert", caPath, "-H", "@"+headerFile,
+		"-o", slowOut, base+"/namespace/file?path=/via-gateway-https.dat")
+	if err = slow.Start(); err != nil {
+		t.Fatal(err)
+	}
+	slowDone := make(chan error, 1)
+	go func() { slowDone <- slow.Wait() }()
+	time.Sleep(500 * time.Millisecond) // the download is under way
+	hangup(edge, filepath.Join(edgeDir, "gateway.json"), edgeConfig("edge", edgeRoutes, linkPin, link2Pin), "edge_reloaded", 1)
+	hangup(link, filepath.Join(linkDir, "link.json"), linkConfig("link-2", edgePin, edge2Pin), "link_reloaded", 1)
+	hangup(edge, filepath.Join(edgeDir, "gateway.json"), edgeConfig("edge-2", edgeRoutes, link2Pin), "edge_reloaded", 2)
+	hangup(link, filepath.Join(linkDir, "link.json"), linkConfig("link-2", edge2Pin), "link_reloaded", 2)
+	select {
+	case err = <-slowDone:
+		t.Fatal("the slow download ended before the rotation finished", err)
+	default:
+	}
+	if err = <-slowDone; err != nil {
+		t.Fatal("the download running through the rotation failed", err)
+	}
+	if got, err := os.ReadFile(slowOut); err != nil || !bytes.Equal(got, payload) {
+		t.Fatal("the download running through the rotation differs", err)
+	}
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		if err = put("/after-rotation.dat"); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no new session after the rotation", err)
+		}
+	}
+	if !bytes.Equal(direct("/after-rotation.dat"), payload) {
+		t.Fatal("bytes after the rotation differ")
+	}
+	changedRoutes := append(append([]map[string]any{}, edgeRoutes...), map[string]any{"name": "extra", "listen": free()})
+	hangup(edge, filepath.Join(edgeDir, "gateway.json"), edgeConfig("edge-2", changedRoutes, link2Pin), "reload_refused", 1)
+	if data, _ := os.ReadFile(edge.log); !bytes.Contains(data, []byte(`"reason":"restart_needed"`)) {
+		t.Fatal("the refused reload does not say a restart is needed")
+	}
+	writeJSON(filepath.Join(edgeDir, "gateway.json"), edgeConfig("edge-2", edgeRoutes, link2Pin))
+	writeJSON(filepath.Join(linkDir, "retired.json"), linkConfig("link", edge2Pin))
+	retired := launch(linkDir, "gateway-link", "retired.json")
+	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		data, _ := os.ReadFile(retired.log)
+		if bytes.Contains(data, []byte(`"event":"link_dropped"`)) || bytes.Contains(data, []byte(`"event":"link_connect_failed"`)) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("a link presenting the retired identity was not refused")
+		}
+	}
+	retired.cmd.Process.Kill()
+	<-retired.done
+	if err = put("/after-retired-link.dat"); err != nil {
+		t.Fatal("the current link stopped serving", err)
+	}
+	// The procedure ends by removing the retired identity's files.
+	for _, f := range []string{"edge.crt", "edge.key"} {
+		if err = os.Remove(filepath.Join(edgeDir, f)); err != nil {
+			t.Fatal(err)
 		}
 	}
 
@@ -279,8 +382,9 @@ func TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys(t *t
 		t.Fatal("gateway ignored SIGTERM")
 	}
 
-	// The perimeter folder still holds exactly its three original files, and
-	// none of them names an internal service or holds a server key or credential.
+	// The perimeter folder holds exactly its identity (rotated) and its
+	// configuration, and none of them names an internal service or holds a
+	// server key or credential.
 	entries, err := os.ReadDir(edgeDir)
 	if err != nil {
 		t.Fatal(err)
@@ -298,7 +402,7 @@ func TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys(t *t
 			}
 		}
 	}
-	if strings.Join(names, ",") != "edge.crt,edge.key,gateway.json" {
+	if strings.Join(names, ",") != "edge-2.crt,edge-2.key,gateway.json" {
 		t.Fatalf("perimeter folder changed: %v", names)
 	}
 	edgeLog, err := os.ReadFile(edge.log)

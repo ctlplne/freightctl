@@ -41,6 +41,26 @@ func NewEdge(cfg *EdgeConfig, log *slog.Logger) (*Edge, error) {
 	return e, nil
 }
 
+// Reload applies a re-read configuration to every link handshake from now
+// on: the edge's own identity and the pinned link fingerprints, like
+// changing the lock on the courier's door without closing the mail slot.
+// Sessions already running keep going. Waiting links whose identity is no
+// longer pinned are closed at once, so a retired link identity serves no
+// new session. Anything else (listeners, routes, limits) needs a restart,
+// so a configuration that changes it is refused with ErrReloadShape and
+// nothing changes.
+func (e *Edge) Reload(next *EdgeConfig) error {
+	if !sameEdgeShape(e.cfg, next) {
+		return ErrReloadShape
+	}
+	if err := e.tls.Reload(next.Identity.Cert, next.Identity.Key, next.LinkFingerprints); err != nil {
+		return err
+	}
+	dropped := e.idle.prune(e.tls.Pinned)
+	e.log.Info("gateway edge reloaded", "event", "edge_reloaded", "link_pins", len(next.LinkFingerprints), "idle_links_dropped", dropped)
+	return nil
+}
+
 // Ready is closed once every listener is bound.
 func (e *Edge) Ready() <-chan struct{} { return e.ready }
 
