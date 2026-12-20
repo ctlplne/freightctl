@@ -127,6 +127,31 @@ Read exact versions with `workflow-status --workflow-id ID --version N`. Compare
 
 `workflow-approve --workflow-id ID --version N --definition-hash HASH --expected-revision REV --idempotency-key APPROVAL_KEY` approves only the reviewed definition and current actor authority. `workflow-revoke` uses the same exact preconditions. A **version** identifies immutable definition contents; a **revision** counts its state changes, such as approval and revocation. Changing an account policy invalidates its frozen approval authority; an old approval cannot silently adopt the new policy. Draft a newly reviewed version rather than modifying an old approval.
 
+### Roll back to an earlier version
+
+Rolling back is taking last month's approved floor plan out of the drawer
+and putting it on the desk for signing again: nothing is approved or
+switched back by itself. `workflow-rollback --workflow-id ID --version
+OLD --definition-hash OLD_HASH --expected-version NEWEST --idempotency-key
+KEY` (or `POST .../workflows/ID/OLD/rollback` with
+`{"definition_hash":"OLD_HASH","expected_version":NEWEST}`) drafts version
+OLD's exact definition again as a new version after NEWEST. The new
+version is an ordinary draft with OLD's very hash; approve it with
+`workflow-approve` as any draft, after `workflow-diff` shows what changes
+back. Until then nothing runs under it, and runs keep the versions they
+were approved under, so going back is a new decision, never a silent
+change.
+
+The request names OLD's hash, so what is drafted is exactly what you
+looked at (another hash is refused with `revision_conflict`), and the
+newest version you saw, so a version someone added meanwhile is never
+skipped (also `revision_conflict`). Rolling back to the newest version
+itself is invalid. The draft passes the same checks as any draft, so a
+version whose connection or key has since been revoked is refused rather
+than brought back with it. A retry with the same key replays the first
+answer. A `WorkflowRollbackDrafted` event records the restored version,
+its hash and the new version number.
+
 ## Create and execute a run
 
 Use the approved reference and exact accepted source ID:
@@ -180,6 +205,7 @@ All routes use the existing tenant/partner prefix, scoped bearer token and TLS. 
 | `GET workflows/ID/VERSION/diff?against=OLD` | Compare two authorized versions without external contact. |
 | `POST workflows/ID/VERSION/approve` | Approve the reviewed hash/state under current authority. |
 | `POST workflows/ID/VERSION/revoke` | Revoke that exact approval. |
+| `POST workflows/ID/VERSION/rollback` | Draft that version's exact definition again as the newest version, for an ordinary approval. |
 | `POST workflow-runs/preview` | Read-only exact-input preview with potential and selected effects; see [approved routing programs](workflow-programs.md). |
 | `GET workflow-runs?after=ID&limit=N` | The caller's own runs under its current grant, a page at a time, as recorded. |
 | `POST workflow-runs` | Atomically create the frozen run and its selected delivery intents. |

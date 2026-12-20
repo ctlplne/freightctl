@@ -14,7 +14,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
-func runWorkflow(ctx context.Context, command, dsn, token, tenant, partner, storage, input, key, workflowID, connectionID, runID, hash, output string, version, againstVersion int, revision, maxFile, maxStored int64) error {
+func runWorkflow(ctx context.Context, command, dsn, token, tenant, partner, storage, input, key, workflowID, connectionID, runID, hash, output string, version, againstVersion, expectedVersion int, revision, maxFile, maxStored int64) error {
 	if maxFile < 1 || maxFile > 1<<30 {
 		return errors.New("invalid workflow file budget")
 	}
@@ -130,6 +130,10 @@ func runWorkflow(ctx context.Context, command, dsn, token, tenant, partner, stor
 			return err
 		}
 		result, err = service.Draft(ctx, scope, key, r)
+	case "workflow-rollback":
+		// --version is the earlier version to bring back, --definition-hash
+		// its hash, and --expected-version the newest version you saw.
+		result, err = service.Rollback(ctx, scope, key, workflowID, version, workflow.RollbackRequest{Hash: hash, ExpectedVersion: expectedVersion})
 	case "workflow-status":
 		result, err = service.Configuration(ctx, scope, workflowID, version)
 	case "workflow-approve":

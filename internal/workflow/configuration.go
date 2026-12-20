@@ -485,6 +485,65 @@ func (s *Service) Draft(ctx context.Context, scope store.Scope, key string, r Dr
 	return result(t, ctx, key, meaning, c.ID, c)
 }
 
+// Rollback drafts an earlier version's exact definition again, as the
+// newest version: like taking last month's approved floor plan out of the
+// drawer and putting it on the desk for signing. Nothing is approved or
+// re-enabled by it. The new version is an ordinary draft that needs an
+// ordinary approval, and runs keep the versions they were approved under,
+// so going back is a new decision, never a silent change. The draft passes
+// the same checks as any draft, so a connection or key that has since been
+// revoked refuses it rather than coming back with it. The event records
+// which version it restores.
+func (s *Service) Rollback(ctx context.Context, scope store.Scope, key, id string, version int, r RollbackRequest) (*Result, error) {
+	if !keyPattern.MatchString(key) || !store.ValidID(id) || version < 1 || r.ExpectedVersion <= version || !hashPattern.MatchString(r.Hash) {
+		return nil, ErrInput
+	}
+	t, err := s.beginWorkflow(ctx, scope, "workflow_manage")
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	_, meaning, _ := digest(struct {
+		Kind    string
+		ID      string
+		Version int
+		Request RollbackRequest
+	}{"rollback_workflow", id, version, r})
+	if prior, err := replay(t, ctx, key, meaning); err != nil || prior != nil {
+		return prior, err
+	}
+	earlier, err := t.Configuration(ctx, false, id, version, false)
+	if err != nil {
+		return nil, err
+	}
+	if err = workflowConfigurationScope(t, earlier); err != nil {
+		return nil, err
+	}
+	if earlier.Hash != r.Hash {
+		return nil, store.ErrRevision
+	}
+	var d Definition
+	if err = Decode(earlier.Definition, &d); err != nil {
+		return nil, err
+	}
+	if err = workflowDefinitionScope(t, d); err != nil {
+		return nil, err
+	}
+	c, err := StageDraft(ctx, t, DraftRequest{ID: id, ExpectedVersion: r.ExpectedVersion, Definition: d})
+	if err != nil {
+		return nil, err
+	}
+	// The draft must be the very definition that version held. A definition
+	// that normalizes differently today is refused, not quietly changed.
+	if c.Hash != earlier.Hash {
+		return nil, store.ErrState
+	}
+	if _, err = t.Append(ctx, "WorkflowRollbackDrafted", id, map[string]any{"workflow_id": id, "restored_version": version, "definition_hash": earlier.Hash, "new_version": c.Version}); err != nil {
+		return nil, err
+	}
+	return result(t, ctx, key, meaning, c.ID, c)
+}
+
 // StageDraft participates in its caller's transaction. Model adoption receives
 // only draft creation, with exactly the same normalization and permission gates.
 // It never approves a definition, creates a run or executes an external effect.

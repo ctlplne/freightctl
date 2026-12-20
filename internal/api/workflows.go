@@ -41,6 +41,7 @@ var workflowRoutes = []string{
 	"GET /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}",
 	"POST /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}/approve",
 	"POST /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}/revoke",
+	"POST /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}/rollback",
 	"GET /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}/diff",
 	"GET /v1/tenants/{tenant}/partners/{partner}/connections/{connection}/{version}",
 	"POST /v1/tenants/{tenant}/partners/{partner}/connections/{connection}/{version}/revoke",
@@ -139,6 +140,13 @@ func (s *Server) workflow(w http.ResponseWriter, r *http.Request) {
 			var decision workflow.Decision
 			if err = workflowInput(w, r, &decision); err == nil {
 				result, err = service.RevokeConnection(r.Context(), identity, r.PathValue("connection"), version, r.Header.Get("Idempotency-Key"), decision)
+			}
+		case "POST /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}/rollback":
+			// Drafts {version}'s exact definition again as the newest
+			// version, for an ordinary approval.
+			var request workflow.RollbackRequest
+			if err = workflowInput(w, r, &request); err == nil {
+				result, err = service.Rollback(r.Context(), identity, r.Header.Get("Idempotency-Key"), r.PathValue("workflow"), version, request)
 			}
 		default:
 			var decision workflow.Decision

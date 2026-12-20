@@ -65,6 +65,15 @@ type Decision struct {
 	Hash     string `json:"definition_hash"`
 	Revision int64  `json:"expected_revision"`
 }
+
+// RollbackRequest brings an earlier version's exact definition back as a new
+// draft. Hash is that earlier version's definition hash, so what is drafted
+// is exactly what the caller looked at; ExpectedVersion is the newest
+// version the caller saw, so a version added meanwhile is never skipped.
+type RollbackRequest struct {
+	Hash            string `json:"definition_hash"`
+	ExpectedVersion int    `json:"expected_version"`
+}
 type RunRequest struct {
 	Workflow Reference `json:"workflow"`
 	FileID   string    `json:"file_id"`

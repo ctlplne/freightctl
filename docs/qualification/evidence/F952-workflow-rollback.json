@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "F952",
+  "observed_at": "2026-12-20",
+  "base_candidate": "b383d233",
+  "qualification_claim": false,
+  "scope": "GOAL §8 'Provide drafts, validation, diffs, test runs, promotion, approvals, rollback to a prior definition': an earlier workflow version can be brought back as a new draft for an ordinary approval.",
+  "first_failures": [
+    "Found in review against GOAL §8: workflows had drafts, validation, diffs and approvals but no rollback to a prior definition; going back meant exporting an old version and drafting it again by hand, with nothing recording that it was a rollback."
+  ],
+  "contract": "Rollback (workflow-rollback --workflow-id ID --version OLD --definition-hash OLD_HASH --expected-version NEWEST, or POST .../workflows/ID/OLD/rollback {definition_hash, expected_version}) needs workflow_manage and drafts version OLD's exact definition as version NEWEST+1 in one transaction through the ordinary draft path (same scope and connection checks), refusing another hash or a stale newest version (revision_conflict), a rollback to the newest version (invalid_typed_workflow), a definition that would normalize to another hash, and a version whose connection was since revoked. It approves nothing: the draft needs an ordinary approval, nothing runs under it before, and runs keep their approved versions. The same key replays; the same key with another meaning is idempotency_conflict. A WorkflowRollbackDrafted event records the restored version, its hash and the new version.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; HTTPS through the real API server; the CLI parsed and run in process. No inference.",
+    "service": "TestRollbackDraftsAnEarlierVersionForANewApproval: refusals (another hash, a version added meanwhile, the newest itself, an unknown workflow, an approve-only account) draft nothing; version 3 holds version 1's exact bytes and hash as a draft; a retry replays and another meaning conflicts; the event records 1, 3 and the hash; a run under the draft is refused until approval, then runs as version 3; after the connection is revoked, rolling back to version 2 is refused.",
+    "https": "TestWorkflowRollbackHTTPSDraftsTheEarlierDefinitionForApproval: the route drafts version 3 from version 1, replays, answers revision_conflict and invalid_typed_workflow, and GET reads version 3 back as a draft.",
+    "cli": "qualifyWorkflowRollbackCLI in TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload: workflow-rollback drafts version 3, replays, refuses a stale --expected-version, workflow-approve approves it, and workflow-diff 2→3 shows the filename back to version 1's.",
+    "regression": "API contracts validate (51 of 51, 768 operations); the route index is regenerated; workflow, API, CLI and architecture unit tests pass.",
+    "red": "With the definition-hash check removed, another hash and a stale view are drafted instead of refused and the service test fails.",
+    "log": {
+      "sha256": "cb4e5bcc3632f9929bd6522407f040ae52dcfa3c33d0d82fca23e20444941db7",
+      "bytes": 193
+    },
+    "https_log": {
+      "sha256": "1c8614a5e95c7aeaf3669af6765f67414efde4e288ddac49ce3a5c6c859c0248",
+      "bytes": 214
+    },
+    "cli_log": {
+      "sha256": "790e6cac5dba79b576353c4b59af632f7dbc0d6fc96c090290ace543db048f44",
+      "bytes": 5317
+    },
+    "red_log": {
+      "sha256": "5478197b1d5e92244ea52455c48d0f65eacdee50a6639210364fd977fbd71d3b",
+      "bytes": 486
+    }
+  },
+  "limits": "HTTPS and the CLI only: the browser has no workflow drafting or approval screens yet, and agents (propose_workflow) have no rollback tool. The restored draft is approved like any draft; no automatic rollback on failure exists."
+}

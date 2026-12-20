@@ -4303,6 +4303,22 @@
           "status"
         ],
         "type": "object"
+      },
+      "RollbackRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "definition_hash": {
+            "type": "string"
+          },
+          "expected_version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "definition_hash",
+          "expected_version"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -4947,6 +4963,54 @@
           }
         },
         "summary": "Revoke one revision"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}/rollback": {
+      "post": {
+        "operationId": "rollbackWorkflow",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/workflow"
+          },
+          {
+            "$ref": "#/components/parameters/version"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RollbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The new draft version holding the earlier version's exact definition"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Draft an earlier version's exact definition again as the newest version, for an ordinary approval"
       }
     }
   },
