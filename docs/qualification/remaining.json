@@ -578,7 +578,8 @@
         "docs/qualification/evidence/F903-worker-database-partition.json",
         "docs/qualification/evidence/F904-database-unavailable.json",
         "docs/qualification/evidence/F916-https-delivery-cancel.json",
-        "docs/qualification/evidence/F918-cancel-uncertain-delivery.json"
+        "docs/qualification/evidence/F918-cancel-uncertain-delivery.json",
+        "docs/qualification/evidence/F924-workflow-run-list.json"
       ],
       "remaining_details": [
         "F007/F008 verify bounded leased/fenced SFTP intents and typed ordered workflow runs with registered connection versions, conservative ambiguity, same-step dispatch replay across restart, and queued cancellation. Finish unattended/fair scheduling, broader processing/conditions/loops/batches, active cancellation/rebinding, overlapping key rotations, receiver business contracts, remote quotas/retention/cleanup and distributed failures.",
@@ -659,7 +660,8 @@
         "F903: a delivery worker cut off from PostgreSQL mid-transfer stops writing within one chunk, never publishes, and the job is finished under the next fence once its lease passes; proven with a cut relay and stock OpenSSH on one machine.",
         "F904: a lost PostgreSQL connection is named as such: HTTPS 503 database_unavailable, an operator explanation from the CLI, and fixed SFTP and FTP (451) replies; proven with cut relays.",
         "F916: HTTPS cancels a direct delivery with the same command, rules and journal as delivery-cancel, answering only its state and revision.",
-        "F918: cancelling an ambiguous direct delivery over HTTPS and in the browser ends its record without undoing a possible delivery, and a publishing one is refused, both proven."
+        "F918: cancelling an ambiguous direct delivery over HTTPS and in the browser ends its record without undoing a possible delivery, and a publishing one is refused, both proven.",
+        "F924: the caller's own workflow runs can be listed over the CLI and HTTPS as recorded, with grant-change hiding flagged."
       ]
     },
     {

@@ -226,6 +226,33 @@ func processingWorkflowHTTPSScenario(t *testing.T, producerBound, composed, sche
 			t.Fatal("the served timeline is out of order")
 		}
 	}
+	// The run is in the account's own run list, as recorded, without
+	// knowing its ID beforehand; a malformed page request is refused.
+	_, raw = exchangeAPIRequest(t, server, "GET", prefix+"/workflow-runs?limit=100", nil, map[string]string{"Authorization": "Bearer " + string(token.Bytes)}, nil, 200)
+	var runs workflow.RunPage
+	if json.Unmarshal(raw, &runs) != nil || runs.BlockedByAccessChange {
+		t.Fatalf("served run list %s", raw)
+	}
+	recorded, err := (&workflow.Service{Custody: service, Processor: control}).Status(ctx, actor, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := false
+	for _, r := range runs.Runs {
+		if r.ID == run.ID {
+			listed = r.Workflow == (workflow.Reference{ID: recorded.Run.WorkflowID, Version: recorded.Run.WorkflowVersion, Hash: recorded.Run.WorkflowHash}) &&
+				r.FileID == recorded.Run.FileID && r.State == recorded.Run.State && r.Reason == recorded.Run.Reason && r.Revision == recorded.Run.Revision && !r.ChangedAt.IsZero()
+		}
+	}
+	if !listed {
+		t.Fatalf("the run is not listed as recorded: %s", raw)
+	}
+	for _, query := range []string{"?limit=0", "?limit=101", "?after=x"} {
+		_, raw = exchangeAPIRequest(t, server, "GET", prefix+"/workflow-runs"+query, nil, map[string]string{"Authorization": "Bearer " + string(token.Bytes)}, nil, 400)
+		if !bytes.Contains(raw, []byte("invalid_typed_workflow")) {
+			t.Fatalf("a malformed run list request: %s", raw)
+		}
+	}
 	if composed {
 		if _, err = control.Run(ctx, actor, result.Processing.FileID, "composed-source-check"); err != nil {
 			t.Fatal(err)

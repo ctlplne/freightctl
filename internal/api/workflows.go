@@ -44,6 +44,7 @@ var workflowRoutes = []string{
 	"GET /v1/tenants/{tenant}/partners/{partner}/workflows/{workflow}/{version}/diff",
 	"GET /v1/tenants/{tenant}/partners/{partner}/connections/{connection}/{version}",
 	"POST /v1/tenants/{tenant}/partners/{partner}/connections/{connection}/{version}/revoke",
+	"GET /v1/tenants/{tenant}/partners/{partner}/workflow-runs",
 	"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs",
 	"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/preview",
 	"GET /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}",
@@ -71,6 +72,18 @@ func (s *Server) workflow(w http.ResponseWriter, r *http.Request) {
 		var request workflow.DraftRequest
 		if err = workflowInput(w, r, &request); err == nil {
 			result, err = service.Draft(r.Context(), identity, r.Header.Get("Idempotency-Key"), request)
+		}
+	case "GET /v1/tenants/{tenant}/partners/{partner}/workflow-runs":
+		// The caller's own runs, a page at a time, as workflow-run-list
+		// prints them.
+		limit := 50
+		if text := r.URL.Query().Get("limit"); text != "" {
+			limit, err = strconv.Atoi(text)
+		}
+		if err == nil {
+			result, err = service.Runs(r.Context(), identity, r.URL.Query().Get("after"), limit)
+		} else {
+			err = workflow.ErrInput
 		}
 	case "POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs":
 		var request workflow.RunRequest

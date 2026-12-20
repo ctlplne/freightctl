@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F924",
+  "observed_at": "2026-12-20",
+  "base_candidate": "33dcf86",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J03 (observe scheduled and processing runs) and J12 (run histories need an enumerable run set): the caller's own workflow runs can be listed over the CLI and HTTPS.",
+  "first_failures": [
+    "There was no way to list workflow runs: workflow-run-status, the timeline and run history export all needed a run ID from the run, schedule tick or collection that started it."
+  ],
+  "contract": "workflow-run-list (--run-after, --run-limit 1..100) and GET workflow-runs?after=&limit= answer one RunPage in run ID order: each run's workflow reference, input file ID, recorded state, reason and revision, and changed_at (the time of the change that made that revision, read in the same statement). It needs read and one of workflow_manage, workflow_approve or workflow_execute, as reading one run does; the workflow_runs identity_scope row-level security confines rows to their own actor. Only runs started under the caller's current authority revision and root are rows; blocked_by_access_change is true when an unfinished run is left out by a grant change. The RunPage contract schema is generated from the Go type and the route index includes the route.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL schema 177 (fresh per-test databases for the workflow package); HTTPS test server; CLI through its real flag parsing. No inference.",
+    "journey": "TestRunsListOnlyTheCallersOwnRunsUnderItsGrant: two runs page in ID order with limit 1, each as recorded; another account with run permission lists none; an account with only read and list is refused; limits 0 and 101 and a malformed after are refused; after an account manager changes the starter's grant, the list is empty and blocked_by_access_change is true. The four HTTPS processing journeys (ordinary, producer-bound, composed, scheduled) and the CLI processing journey each find their run in the list as recorded without knowing its ID, and refuse malformed page requests.",
+    "regression": "TestRunTimelineFromExpectedArrivalToOutcome, the workflows contract and route index tests, and API, workflow, store, architecture and CLI unit tests pass; 51 contracts validate (762 operations).",
+    "red": "With the grant filter removed from the query, the runs started under the old grant stay listed after the grant change, and the service test fails.",
+    "log": {
+      "sha256": "31e67397d93154dec230d6933e62288b626987f745362070cb6342b7930c02a3",
+      "bytes": 8401
+    }
+  },
+  "limits": "The browser does not list runs yet; the list shows each run's recorded projection, not the live observation; run histories still export one run at a time."
+}

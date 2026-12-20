@@ -154,6 +154,8 @@ Run creation and execution need `workflow_execute`, `read` and `deliver`; they d
 - `steps`: each exact delivery identity, state, attempt count and recorded observation.
 - `observed_state` and `observed_reason`: the deterministic state computed from current receipts and configuration.
 
+`workflow-run-list` (pages with `--run-after ID --run-limit N`, at most 100) or `GET .../workflow-runs?after=ID&limit=N` lists the runs you started, like the job tickets in your own tray, in run ID order: each run's workflow revision, input file, recorded `state`, `reason` and `revision`, and `changed_at`, the time of the change that made that revision. It needs what reading one run needs (`read` and one of `workflow_manage`, `workflow_approve` or `workflow_execute`), and row-level security shows each account only its own runs. The list shows the recorded projection; `workflow-run-status` gives the live observation. A run started under an earlier grant is left out, and `blocked_by_access_change` is true when such a run is unfinished, because the current grant can neither read nor work it.
+
 A new run with no dispatch or attempt is `queued`. A persisted dispatch is `running`; its reason distinguishes preparation from bytes in progress or waiting for another worker. Revocation, a blocked delivery or an uncertain publication needs `attention`. `succeeded` means every required integrity receipt exists. It does not mean the receiving business application processed the file.
 
 If a process dies after a delivery receipt commits but before the run projection updates, the GET can truthfully report an observed success while showing the older stored projection. Retrying the same dispatch key repairs the projection without resending bytes. Such a completed run cannot be relabelled cancelled just because the projection lagged.
@@ -179,6 +181,7 @@ All routes use the existing tenant/partner prefix, scoped bearer token and TLS. 
 | `POST workflows/ID/VERSION/approve` | Approve the reviewed hash/state under current authority. |
 | `POST workflows/ID/VERSION/revoke` | Revoke that exact approval. |
 | `POST workflow-runs/preview` | Read-only exact-input preview with potential and selected effects; see [approved routing programs](workflow-programs.md). |
+| `GET workflow-runs?after=ID&limit=N` | The caller's own runs under its current grant, a page at a time, as recorded. |
 | `POST workflow-runs` | Atomically create the frozen run and its selected delivery intents. |
 | `GET workflow-runs/ID` | Current run projection, steps and derived observations. |
 | `POST workflow-runs/ID/work` | Persist one dispatch decision and execute its existing bounded intent. |

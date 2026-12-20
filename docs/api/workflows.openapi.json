@@ -1,6 +1,16 @@
 {
   "components": {
     "parameters": {
+      "after": {
+        "description": "The last ID of the previous page (its next)",
+        "in": "query",
+        "name": "after",
+        "required": false,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
       "against": {
         "description": "The earlier revision number to compare with",
         "in": "query",
@@ -29,6 +39,18 @@
         "schema": {
           "pattern": "^[A-Za-z0-9._:-]{1,128}$",
           "type": "string"
+        }
+      },
+      "limit": {
+        "description": "How many (1 to 100)",
+        "in": "query",
+        "name": "limit",
+        "required": false,
+        "schema": {
+          "default": 50,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         }
       },
       "partner": {
@@ -2751,6 +2773,81 @@
         ],
         "type": "object"
       },
+      "RunPage": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked_by_access_change": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": "string"
+          },
+          "runs": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "changed_at": {
+                  "type": "string"
+                },
+                "file_id": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "workflow": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "hash": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "version",
+                    "hash"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "id",
+                "workflow",
+                "file_id",
+                "state",
+                "reason",
+                "revision",
+                "changed_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "runs",
+          "blocked_by_access_change"
+        ],
+        "type": "object"
+      },
       "RunPreview": {
         "additionalProperties": false,
         "properties": {
@@ -4290,6 +4387,39 @@
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/workflow-runs": {
+      "get": {
+        "operationId": "listWorkflowRuns",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/after"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunPage"
+                }
+              }
+            },
+            "description": "One page of the caller's own runs in run ID order: each run's workflow revision, input file, recorded state, reason, revision and latest change. blocked_by_access_change says an unfinished run started under an earlier grant is left out."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "The caller's own workflow runs, a page at a time"
+      },
       "post": {
         "operationId": "runWorkflow",
         "parameters": [

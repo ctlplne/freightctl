@@ -394,6 +394,67 @@ func (s *Service) Status(ctx context.Context, scope store.Scope, id string) (*Ru
 	return view, t.Tx.Commit(ctx)
 }
 
+// RunListItem is one of the caller's own workflow runs as recorded: which
+// workflow revision ran over which file, the run's recorded state, reason
+// and revision, and when that revision was made. workflow-run-status gives
+// the live observation of its steps.
+type RunListItem struct {
+	ID        string    `json:"id"`
+	Workflow  Reference `json:"workflow"`
+	FileID    string    `json:"file_id"`
+	State     string    `json:"state"`
+	Reason    string    `json:"reason"`
+	Revision  int64     `json:"revision"`
+	ChangedAt time.Time `json:"changed_at"`
+}
+
+// RunPage is one page of RunListItem in run ID order. Next, when set, is
+// the after value for the following page. BlockedByAccessChange says an
+// unfinished run started under an earlier grant is left out: the current
+// grant can neither read nor work it.
+type RunPage struct {
+	Runs                  []RunListItem `json:"runs"`
+	Next                  string        `json:"next,omitempty"`
+	BlockedByAccessChange bool          `json:"blocked_by_access_change"`
+}
+
+// Runs lists the workflow runs the caller started under its current grant,
+// like the job tickets in one's own tray. It needs what reading one run
+// needs: read, and one of workflow_manage, workflow_approve or
+// workflow_execute.
+func (s *Service) Runs(ctx context.Context, scope store.Scope, after string, limit int) (*RunPage, error) {
+	if (after != "" && !store.ValidID(after)) || limit < 1 || limit > 100 {
+		return nil, ErrInput
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.beginWorkflow(ctx, scope, "read")
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if !t.Has("workflow_manage") && !t.Has("workflow_approve") && !t.Has("workflow_execute") {
+		return nil, store.ErrForbidden
+	}
+	rows, blocked, err := t.OwnedWorkflowRuns(ctx, after, limit+1)
+	if err != nil {
+		return nil, err
+	}
+	page := &RunPage{Runs: make([]RunListItem, 0, min(limit, len(rows))), BlockedByAccessChange: blocked}
+	if len(rows) > limit {
+		page.Next = rows[limit-1].ID
+		rows = rows[:limit]
+	}
+	for _, r := range rows {
+		page.Runs = append(page.Runs, RunListItem{ID: r.ID, Workflow: Reference{ID: r.WorkflowID, Version: r.WorkflowVersion, Hash: r.WorkflowHash},
+			FileID: r.FileID, State: r.State, Reason: r.Reason, Revision: r.Revision, ChangedAt: r.ChangedAt.UTC()})
+	}
+	if err = t.Reauthorize(ctx); err != nil {
+		return nil, err
+	}
+	return page, t.Tx.Commit(ctx)
+}
+
 func (s *Service) readRunStatus(ctx context.Context, t *store.Transaction, id string) (*RunView, error) {
 	if !t.Has("workflow_manage") && !t.Has("workflow_approve") && !t.Has("workflow_execute") {
 		return nil, store.ErrForbidden

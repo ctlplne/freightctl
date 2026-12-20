@@ -74,6 +74,7 @@ func TestWorkflowContractMatchesTypesAndRoutes(t *testing.T) {
 		"Preview":         func() (*jsonschema.Schema, error) { return contractFor[workflow.Preview](conditionRef) },
 		"PreviewRequest":  func() (*jsonschema.Schema, error) { return contractFor[workflow.PreviewRequest](conditionRef) },
 		"Result":          func() (*jsonschema.Schema, error) { return contractFor[workflow.Result](conditionRef) },
+		"RunPage":         func() (*jsonschema.Schema, error) { return contractFor[workflow.RunPage](conditionRef) },
 		"RunPreview":      func() (*jsonschema.Schema, error) { return contractFor[workflow.RunPreview](conditionRef) },
 		"RunRequest":      func() (*jsonschema.Schema, error) { return contractFor[workflow.RunRequest](conditionRef) },
 		"RunView":         func() (*jsonschema.Schema, error) { return contractFor[workflow.RunView](conditionRef) },
@@ -101,7 +102,7 @@ func TestWorkflowContractMatchesTypesAndRoutes(t *testing.T) {
 		}
 	}
 	if update {
-		if len(schemas) != 16 {
+		if len(schemas) != 17 {
 			t.Fatal("unexpected schema set", len(schemas))
 		}
 		var out bytes.Buffer

@@ -236,6 +236,25 @@ func TestProcessingWorkflowCLIUsesApprovedTaskAndSeparateOutputRelease(t *testin
 	if err != nil || json.Unmarshal(raw, &status) != nil || status.ObservedState != "succeeded" || status.ObservedReason != "transformed_output_released" {
 		t.Fatal("CLI separate release not observed", err)
 	}
+	// workflow-run-list prints the run as recorded, found without its ID,
+	// and refuses a page larger than 100.
+	raw, err = command("workflow-run-list", "-run-limit", "100")
+	var runs workflow.RunPage
+	listed := false
+	if err == nil && json.Unmarshal(raw, &runs) == nil {
+		for _, x := range runs.Runs {
+			if x.ID == r.ID {
+				listed = x.State == status.Run.State && x.Reason == status.Run.Reason && x.Revision == status.Run.Revision &&
+					x.Workflow == (workflow.Reference{ID: r.WorkflowID, Version: r.WorkflowVersion, Hash: r.WorkflowHash}) && x.FileID == r.FileID
+			}
+		}
+	}
+	if !listed {
+		t.Fatalf("workflow-run-list: %v %s", err, raw)
+	}
+	if _, err = command("workflow-run-list", "-run-limit", "101"); err == nil {
+		t.Fatal("workflow-run-list accepted a page of 101")
+	}
 	t.Run("export immutable workflow run history in ordered pages", func(t *testing.T) {
 		qualifyPortableRunHistory(t, ctx, service, scope, status, pinnedQueued, queuedHistory, command, requestFile)
 	})

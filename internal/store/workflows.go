@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -141,6 +142,56 @@ func (t *Transaction) WorkflowRun(ctx context.Context, id string, lock bool) (*W
 	err = json.Unmarshal(source, &r.Source)
 	return r, err
 }
+
+// OwnedWorkflowRun is one of the caller's own workflow runs as recorded:
+// its workflow revision, input file, state and reason, revision, and the
+// time of the change that made that revision, read in one statement.
+type OwnedWorkflowRun struct {
+	ID              string
+	WorkflowID      string
+	WorkflowVersion int
+	WorkflowHash    string
+	FileID          string
+	State           string
+	Reason          string
+	Revision        int64
+	ChangedAt       time.Time
+}
+
+// OwnedWorkflowRuns lists, by ID after the given one, the runs the caller
+// started under its current authority revision and namespace root, and
+// says whether a grant change has left any unfinished run out (a run
+// started under an earlier grant can no longer be read or worked).
+func (t *Transaction) OwnedWorkflowRuns(ctx context.Context, after string, limit int) ([]OwnedWorkflowRun, bool, error) {
+	if (after != "" && !ValidID(after)) || limit < 1 || limit > 101 {
+		return nil, false, ErrNotFound
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT r.run_id::text,r.workflow_id::text,r.workflow_version,r.workflow_hash,r.file_id::text,r.state,r.reason,r.revision,e.happened_at
+		FROM workflow_runs r JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(r.tenant_id,r.partner_id,r.changed_event_id)
+		WHERE r.actor_id=$1 AND r.authority_revision=$2 AND r.namespace_root=$3 AND ($4::uuid IS NULL OR r.run_id>$4::uuid)
+		ORDER BY r.run_id LIMIT $5`, t.Actor, t.AuthorityRevision, t.Root, nullableID(after), limit)
+	if err != nil {
+		return nil, false, err
+	}
+	out := make([]OwnedWorkflowRun, 0, limit)
+	for rows.Next() {
+		var r OwnedWorkflowRun
+		if err = rows.Scan(&r.ID, &r.WorkflowID, &r.WorkflowVersion, &r.WorkflowHash, &r.FileID, &r.State, &r.Reason, &r.Revision, &r.ChangedAt); err != nil {
+			rows.Close()
+			return nil, false, err
+		}
+		out = append(out, r)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return nil, false, err
+	}
+	var blocked bool
+	err = t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM workflow_runs WHERE actor_id=$1 AND state NOT IN ('succeeded','cancelled','kept_local')
+		AND (authority_revision<>$2 OR namespace_root<>$3))`, t.Actor, t.AuthorityRevision, t.Root).Scan(&blocked)
+	return out, blocked, err
+}
+
 func (t *Transaction) SaveWorkflowRun(ctx context.Context, r *WorkflowRun, previous int64) error {
 	event, err := t.Append(ctx, "WorkflowRunChanged", r.ID, r)
 	if err != nil {

@@ -179,3 +179,25 @@ func runWorkflow(ctx context.Context, command, dsn, token, tenant, partner, stor
 	}
 	return json.NewEncoder(os.Stdout).Encode(result)
 }
+
+// runWorkflowRunList prints one page of the caller's own workflow runs, the
+// same page GET workflow-runs answers: each run's workflow revision, input
+// file, recorded state, reason, revision and latest change.
+func runWorkflowRunList(ctx context.Context, dsn, token, tenant, partner, after string, limit int, stdout io.Writer) error {
+	secret, err := secure.ReadSecret(token, 64)
+	if err != nil {
+		return err
+	}
+	scope := store.Scope{Tenant: tenant, Partner: partner, TokenHash: secure.Digest(secret.Bytes)}
+	secret.Close()
+	db, err := store.Open(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer db.Pool.Close()
+	page, err := (&workflow.Service{Custody: &custody.Service{DB: db}}).Runs(ctx, scope, after, limit)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(stdout).Encode(page)
+}

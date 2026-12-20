@@ -99,7 +99,8 @@
         "docs/qualification/evidence/F918-cancel-uncertain-delivery.json",
         "docs/qualification/evidence/F919-queue-delivery.json",
         "docs/qualification/evidence/F921-delivery-list.json",
-        "docs/qualification/evidence/F922-browser-delivery-list.json"
+        "docs/qualification/evidence/F922-browser-delivery-list.json",
+        "docs/qualification/evidence/F924-workflow-run-list.json"
       ],
       "failures": [],
       "limits": [
@@ -117,7 +118,8 @@
         "F918 (D206): a direct delivery whose outcome is uncertain can be cancelled over HTTPS and in the browser too, after a review that says the receiver may already hold the file; a publishing one is refused.",
         "F919: a draft direct delivery is queued over HTTPS and from the browser (delivery-approve's faces); creating one stays CLI-only because its request names server-side key files.",
         "F921: delivery-list and GET outbound-deliveries list the caller's own direct deliveries with state, latest change, source and effect, never the definition, and flag unfinished deliveries hidden by a grant change. The browser does not list them yet.",
-        "F922: the browser's Approvals view lists the account's own deliveries with what each sends where, its state and latest change, and inspects one from its row; the native walk queues and cancels from the list."
+        "F922: the browser's Approvals view lists the account's own deliveries with what each sends where, its state and latest change, and inspects one from its row; the native walk queues and cancels from the list.",
+        "F924: workflow-run-list and GET workflow-runs list the caller's own runs as recorded under its current grant and flag unfinished runs hidden by a grant change. The browser does not list runs yet."
       ]
     },
     {
