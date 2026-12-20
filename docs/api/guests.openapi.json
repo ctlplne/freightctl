@@ -69,7 +69,7 @@
             }
           }
         },
-        "description": "Named refusal. 400 invalid_guest_command; 401 unauthorized or invitation_passcode_rejected; 403 permission_denied (delegations need admin and accounts_manage at the partner root) or guest_not_delegated (no active delegation covers this folder, these permissions or this lifetime); 404 guest_not_found, invitation_not_found or not_found (a folder that does not exist); 409 idempotency_conflict or guest_closed (revoked, expired, or no longer covered); 410 invitation_expired, invitation_used (redeemed or withdrawn), invitation_locked (five wrong passcodes) or invitation_unavailable (the inviter's credential or authority changed); 429 guest_limit (the delegation's open-guest limit); 503 share_capacity_busy (retry after 5 seconds)."
+        "description": "Named refusal. 400 invalid_guest_command; 401 unauthorized or invitation_passcode_rejected; 403 permission_denied (delegations need admin and accounts_manage at the partner root) or guest_not_delegated (no active delegation covers this folder, these permissions or this lifetime), or invitation_mail_recipient_not_allowed (mail_to is outside the server's recipient domains; nothing was issued); 404 guest_not_found, invitation_not_found or not_found (a folder that does not exist); 409 idempotency_conflict, guest_closed (revoked, expired, or no longer covered), invitation_mail_unavailable (this server does not email invitations; nothing was issued) or invitation_not_ready (the invitation's email is not confirmed sent yet: try again in a minute, or ask the inviter for a new one); 410 invitation_expired, invitation_used (redeemed or withdrawn), invitation_locked (five wrong passcodes) or invitation_unavailable (the inviter's credential or authority changed); 429 guest_limit (the delegation's open-guest limit); 502 invitation_mail_failed (the relay refused the email or did not answer, so the invitation was withdrawn: a new guest is revoked and invited again; after a failed recovery the guest keeps the current credential and Recover sends a new one); 503 share_capacity_busy (retry after 5 seconds)."
       }
     },
     "schemas": {
@@ -108,6 +108,28 @@
                 },
                 "id": {
                   "type": "string"
+                },
+                "mail": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "address": {
+                      "type": "string"
+                    },
+                    "outcome": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "state"
+                  ],
+                  "type": [
+                    "null",
+                    "object"
+                  ]
                 },
                 "passcode_failures": {
                   "type": "integer"
@@ -431,6 +453,9 @@
           "label": {
             "type": "string"
           },
+          "mail_to": {
+            "type": "string"
+          },
           "namespace_root": {
             "type": "string"
           },
@@ -480,6 +505,28 @@
                     },
                     "id": {
                       "type": "string"
+                    },
+                    "mail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "address": {
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "address",
+                        "state"
+                      ],
+                      "type": [
+                        "null",
+                        "object"
+                      ]
                     },
                     "passcode_failures": {
                       "type": "integer"
@@ -568,6 +615,28 @@
               },
               "id": {
                 "type": "string"
+              },
+              "mail": {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "address",
+                  "state"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
               },
               "passcode_failures": {
                 "type": "integer"
@@ -701,6 +770,28 @@
                       "id": {
                         "type": "string"
                       },
+                      "mail": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "address": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "address",
+                          "state"
+                        ],
+                        "type": [
+                          "null",
+                          "object"
+                        ]
+                      },
                       "passcode_failures": {
                         "type": "integer"
                       },
@@ -781,6 +872,15 @@
               "null",
               "array"
             ]
+          },
+          "mail_domains": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           }
         },
         "required": [
@@ -795,6 +895,9 @@
         "properties": {
           "invitation_expires_in_seconds": {
             "type": "integer"
+          },
+          "mail_to": {
+            "type": "string"
           }
         },
         "required": [
@@ -829,6 +932,28 @@
                     },
                     "id": {
                       "type": "string"
+                    },
+                    "mail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "address": {
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "address",
+                        "state"
+                      ],
+                      "type": [
+                        "null",
+                        "object"
+                      ]
                     },
                     "passcode_failures": {
                       "type": "integer"

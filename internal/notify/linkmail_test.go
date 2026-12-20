@@ -101,3 +101,27 @@ func TestShareMessageCarriesTheLinkButNeverThePasscode(t *testing.T) {
 		t.Fatalf("body:\n%s", text)
 	}
 }
+
+// An invitation's email carries the link that collects the guest's own
+// credential and says how to sign in afterwards; never the passcode.
+func TestInvitationMessageCarriesTheLinkButNeverThePasscode(t *testing.T) {
+	m := linkMailFixture()
+	secret := strings.Repeat("d", 64)
+	for _, purpose := range []string{"invite", "recover"} {
+		i := store.GuestInvitation{ID: "77777777-1111-4111-8111-111111111111", Purpose: purpose, ExpiresAt: time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)}
+		raw := m.InvitationMessage("ana@partner.example", "<11111111-2222-4333-8444-555555555555@corp.example>", "tenant", "partner", secret, i, time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC))
+		msg, err := mail.ReadMessage(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		subject, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
+		body, _ := io.ReadAll(quotedprintable.NewReader(msg.Body))
+		text := string(body)
+		want := map[string]string{"invite": "You are invited to exchange files", "recover": "Collect your new freightctl credential"}[purpose]
+		if subject != want || msg.Header.Get("Freightctl-Invitation-Id") != i.ID || msg.Header.Get("To") != "<ana@partner.example>" ||
+			!strings.Contains(text, "https://files.corp.example/#invite=tenant/partner/"+i.ID+"/"+secret) || !strings.Contains(text, "2026-12-21 09:00 UTC") ||
+			!strings.Contains(text, "never in this email") || strings.Contains(strings.ToLower(text), "passcode:") {
+			t.Fatalf("%s: %q\n%s", purpose, subject, text)
+		}
+	}
+}

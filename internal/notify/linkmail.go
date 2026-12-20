@@ -133,6 +133,47 @@ func (m *LinkMail) ShareMessage(to, notification, tenant, partner, secret string
 	return out.Bytes()
 }
 
+// InvitationMessage is a guest invitation's email: plain text, the link that
+// collects the guest's own credential (its secret after "#"), when the
+// invitation stops working, and how the guest signs in afterwards. It says
+// the passcode comes another way and never contains it.
+func (m *LinkMail) InvitationMessage(to, notification, tenant, partner, secret string, i store.GuestInvitation, now time.Time) []byte {
+	var body bytes.Buffer
+	qp := quotedprintable.NewWriter(&body)
+	what := "You are invited to exchange files through freightctl."
+	if i.Purpose == "recover" {
+		what = "A new credential was arranged for your freightctl guest account. Collecting it replaces the old one."
+	}
+	fmt.Fprintf(qp, "%s\r\n\r\nOpen this link to collect your credential:\r\n%s/#invite=%s/%s/%s/%s\r\n\r\n", what, m.LinkBase, tenant, partner, i.ID, secret)
+	fmt.Fprintf(qp, "You also need a passcode. The person who invited you gives it to you another way, for example by phone. It is never in this email.\r\n\r\n")
+	fmt.Fprintf(qp, "The link works once, until %s UTC. The page gives you a credential file to save; then sign in at %s with the tenant ID, the partner ID and that file.\r\n",
+		i.ExpiresAt.UTC().Format("2006-01-02 15:04"), m.LinkBase)
+	fmt.Fprintf(qp, "If you did not expect this invitation, do not open the link.\r\n")
+	qp.Close()
+	subject := "You are invited to exchange files"
+	if i.Purpose == "recover" {
+		subject = "Collect your new freightctl credential"
+	}
+	var out bytes.Buffer
+	for _, h := range [][2]string{
+		{"From", "<" + m.Relay.From + ">"},
+		{"To", "<" + to + ">"},
+		{"Subject", mime.QEncoding.Encode("utf-8", subject)},
+		{"Date", now.UTC().Format(time.RFC1123Z)},
+		{"Message-ID", notification},
+		{"Auto-Submitted", "auto-generated"},
+		{"MIME-Version", "1.0"},
+		{"Content-Type", "text/plain; charset=utf-8"},
+		{"Content-Transfer-Encoding", "quoted-printable"},
+		{"Freightctl-Invitation-Id", i.ID},
+	} {
+		out.WriteString(h[0] + ": " + h[1] + "\r\n")
+	}
+	out.WriteString("\r\n")
+	out.Write(bytes.ReplaceAll(bytes.ReplaceAll(body.Bytes(), []byte("\r\n"), []byte("\n")), []byte("\n"), []byte("\r\n")))
+	return out.Bytes()
+}
+
 func plural(n int, word string) string {
 	if n == 1 {
 		return "1 " + word

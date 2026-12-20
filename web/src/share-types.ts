@@ -205,7 +205,7 @@ export function asShare(value: unknown, expected?: string): Share {
   return s;
 }
 
-function asShareMail(value: unknown): ShareMail {
+export function asShareMail(value: unknown): ShareMail {
   const o = exact(value, ["address", "state"], ["outcome"]);
   if (typeof o.address !== "string" || !validMailAddress(o.address)) bad();
   const m: ShareMail = { address: o.address, state: oneOf(o.state, ["sending", "sent", "recalled"] as const) };
@@ -239,10 +239,16 @@ export function asShareResult(value: unknown, expected: string): ShareResult {
 export function asShareList(value: unknown): ShareListAnswer {
   const o = exact(value, ["shares", "limit"], ["mail_domains"]);
   if (o.limit !== 100 || !Array.isArray(o.shares) || o.shares.length > 100) bad();
-  const domains = o.mail_domains === undefined ? [] : o.mail_domains;
-  if (!Array.isArray(domains) || domains.length > 64 || (o.mail_domains !== undefined && domains.length === 0)
-    || domains.some((d, i) => typeof d !== "string" || d.length > 253 || !mailDomainPattern.test(d) || domains.indexOf(d) !== i)) bad();
-  return { shares: o.shares.map((s) => asShare(s)), mail_domains: domains as string[] };
+  return { shares: o.shares.map((s) => asShare(s)), mail_domains: asMailDomains(o.mail_domains) };
+}
+
+// The domains a server may email links to: absent means none; present means
+// one to 64 distinct lower-case domains.
+export function asMailDomains(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length === 0 || value.length > 64
+    || value.some((d, i) => typeof d !== "string" || d.length > 253 || !mailDomainPattern.test(d) || value.indexOf(d) !== i)) bad();
+  return value as string[];
 }
 
 export function asShareAdmission(value: unknown, f: ShareFragment): ShareAdmission {

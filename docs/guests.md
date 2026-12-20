@@ -83,6 +83,35 @@ authority changes, unused invitations stop working (`invitation_unavailable`),
 but guests who already signed up keep working while the delegation still
 covers them.
 
+## freightctl emails the invitation
+
+When `serve` has the same `--link-mail-config` as for
+[emailed share links](shares.md#freightctl-emails-the-link), the inviter can
+have freightctl email the invitation link. The **Invite a guest** form shows
+**Email the invitation to (optional)** with the allowed domains; over HTTPS
+add `"mail_to"` to the invite or recover request.
+
+- Only addresses in the configured domains are accepted; anything else is
+  refused before anyone is invited (`403
+  invitation_mail_recipient_not_allowed`), and a server without the
+  configuration refuses it (`409 invitation_mail_unavailable`).
+- The invitation and its "sending" email attempt are written together
+  (`GuestInvitationMailStarted`). Until the relay answers `250`, the
+  invitation cannot be accepted, not even to try a passcode (`409
+  invitation_not_ready`), and PostgreSQL refuses a redemption too.
+- On `250` the attempt becomes `sent` and the guest can accept it. On a
+  refusal or no answer the invitation is withdrawn in the same transaction
+  (`relay_refused` or `relay_unavailable`) and the inviter gets `502
+  invitation_mail_failed`. A new guest whose first invitation failed is
+  revoked too, so the inviter simply invites them again; after a failed
+  mailed recovery the guest keeps the current credential and Recover sends
+  a new one.
+- The email carries the link, when it stops working and how to sign in
+  afterwards. It never contains the passcode: the inviter still sees it
+  once and passes it on another way. **Guests** shows each invitation's
+  email: emailed, not confirmed yet, or failed with the invitation
+  withdrawn. Only the inviter sees the email state.
+
 ## Recovery and revocation
 
 - **Recover** issues a fresh invitation for the same guest, with a new link
@@ -175,6 +204,17 @@ request.
 
 ## Evidence and limits
 
+- Emailed invitations: `TestMailedInvitationsStayShutUntilTheRelayTakesTheEmail`
+  (real PostgreSQL) keeps a mailed invitation shut while unconfirmed, even to
+  PostgreSQL directly, settles it once, withdraws it on failure and refuses
+  raw changes to an attempt; `TestGuestInvitationsMailedThroughAStockRelay`
+  (`integration securemailpeer`) mails through stock nginx and a Python
+  standard-library SMTP server, redeems the emailed link, and shows a `550`
+  revoking the new guest and a lost reply on a mailed recovery leaving the
+  guest active; `TestGuestInvitationMailNativeBrowser` (`sharebrowser
+  securemailpeer`) invites from the browser form, opens the link from the
+  spooled email in a fresh browser, saves the credential and signs in.
+
 - `TestGuestAccountsInviteRedeemRecoverRevokeAndDatabaseRefusals` runs on
   real PostgreSQL. It covers invalid input, replay, redemption, used, locked
   and expired invitations, inviter rotation, suspension by each delegation
@@ -229,8 +269,8 @@ request.
 
 Not yet done:
 
-- freightctl sending the invitation link or passcode by email (self-service
-  sign-up is in [guest-sign-up.md](guest-sign-up.md));
+- freightctl emailing the link from a self-service sign-up approval (an
+  ordinary invitation can be emailed: above);
 - guest sign-in through an external identity provider (SSO);
 - runs on native Linux and Windows browsers, owed by CI;
 - a side-by-side comparison with a licensed MOVEit Transfer installation.

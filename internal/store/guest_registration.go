@@ -659,7 +659,7 @@ func (s *Store) ApproveGuestRegistration(ctx context.Context, scope Scope, key, 
 		t.Scope.Tenant, t.Scope.Partner, g.ID, t.Actor, g.Label, g.Root, g.Permissions, g.CreatedAt, g.ExpiresAt, guestEvent); err != nil {
 		return nil, err
 	}
-	issue, _, err := t.issueInvitationWith(ctx, g, in.InvitationSeconds, claim)
+	issue, _, err := t.issueInvitationWith(ctx, g, in.InvitationSeconds, claim, "", "")
 	if err != nil {
 		return nil, err
 	}

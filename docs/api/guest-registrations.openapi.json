@@ -102,6 +102,28 @@
                     "id": {
                       "type": "string"
                     },
+                    "mail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "address": {
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "address",
+                        "state"
+                      ],
+                      "type": [
+                        "null",
+                        "object"
+                      ]
+                    },
                     "passcode_failures": {
                       "type": "integer"
                     },
@@ -189,6 +211,28 @@
               },
               "id": {
                 "type": "string"
+              },
+              "mail": {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "address",
+                  "state"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
               },
               "passcode_failures": {
                 "type": "integer"

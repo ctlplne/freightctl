@@ -158,3 +158,31 @@ test("API methods send exact bodies, stable keys, and refuse bad input before th
   await assert.rejects(anonymous.redeemInvitation(f, "short"), /invalid_share_passcode/);
   assert.equal(calls.length, 8);
 });
+
+test("an emailed invitation carries its mail state, and the state must fit the invitation", async () => {
+  const { asInvitation } = await load("src/guest-types.ts");
+  const sent = { address: "ana@partner.example", state: "sent", outcome: "250 accepted" };
+  assert.deepEqual(asInvitation(invitation({ mail: sent })).mail, sent);
+  assert.equal(asInvitation(invitation({ state: "withdrawn", status: "withdrawn", mail: { address: "ana@partner.example", state: "recalled", outcome: "relay_refused" } })).mail.state, "recalled");
+  for (const bad of [
+    invitation({ mail: { address: "ana@partner.example", state: "recalled", outcome: "relay_refused" } }),
+    invitation({ state: "redeemed", status: "redeemed", mail: { address: "ana@partner.example", state: "sending" } }),
+    invitation({ passcode_failures: 1, mail: { address: "ana@partner.example", state: "sending" } }),
+    invitation({ mail: { address: "ana", state: "sent", outcome: "250 accepted" } }),
+  ]) assert.throws(() => asInvitation(JSON.parse(JSON.stringify(bad))), /invalid_server_response/, JSON.stringify(bad.mail));
+  assert.deepEqual(asGuestOverview({ delegation: null, account_manager: false, guests: [] }).mail_domains, []);
+  assert.deepEqual(asGuestOverview({ delegation: null, account_manager: false, guests: [], mail_domains: ["partner.example"] }).mail_domains, ["partner.example"]);
+  assert.throws(() => asGuestOverview({ delegation: null, account_manager: false, guests: [], mail_domains: [] }), /invalid_server_response/);
+});
+
+test("the invitation's email address is part of the request, its key and its answer", async () => {
+  const mailed = { address: "ana@partner.example", state: "sent", outcome: "250 accepted" };
+  const { api, calls } = client(() => ({ guest: guest({ invitations: [invitation({ mail: mailed })] }), invitation: invitation({ mail: mailed }), link_secret: secret, passcode: "K7M2Q-9XRTB", replayed: false }));
+  await api.inviteGuest({ ...input, mail_to: "ana@partner.example" }, "nonce-1");
+  assert.equal(JSON.parse(calls[0].options.body).mail_to, "ana@partner.example");
+  await assert.rejects(api.inviteGuest({ ...input, mail_to: "eve@partner.example" }, "nonce-2"), /invalid_server_response/);
+  await assert.rejects(api.inviteGuest(input, "nonce-3"), /invalid_server_response/);
+  const before = calls.length;
+  await assert.rejects(api.inviteGuest({ ...input, mail_to: "not an address" }, "n"), /invalid_guest_command/);
+  assert.equal(calls.length, before);
+});

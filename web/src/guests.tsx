@@ -4,8 +4,8 @@ import { Api } from "./api";
 import { ApiError, asAccountPage, type Account, type Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
 import { operationKey } from "./crypto";
-import { validPasscode } from "./share-types";
-import { shareMessages } from "./shares";
+import { mailDomain, validMailAddress, validPasscode } from "./share-types";
+import { mailWords, shareMessages } from "./shares";
 import { GuestSignUps } from "./guest-registration";
 import { FolderPicker } from "./folder-picker";
 import {
@@ -29,6 +29,10 @@ import {
 
 // Refusals only guest accounts return, in words that say what to do next.
 export const guestMessages: Record<string, string> = {
+  invitation_mail_unavailable: "This server does not email invitations. Copy the link and send it yourself.",
+  invitation_mail_recipient_not_allowed: "This server may email invitations only to the listed domains. Leave the email empty and send the link yourself, or ask an administrator to add the domain.",
+  invitation_mail_failed: "The email could not be sent (the mail server refused it or did not answer), so the invitation was withdrawn. A new guest was closed: invite them again. For a recovery, the guest keeps their current credential: use Recover to send a new one.",
+  invitation_not_ready: "This invitation is not ready yet: its email has not been confirmed. Try again in a minute; if it keeps failing, ask the person who invited you for a new one.",
   invalid_guest_command: "That guest request was not valid. Check the name (plain text, at most 128 characters), that the folder starts with / and sits inside a folder delegated to you, the permissions, and the lifetimes (the invitation cannot outlive the account).",
   guest_not_found: "This guest does not exist, or you did not invite them.",
   guest_not_delegated: "That is outside what you may grant. You can invite guests only into folders an account manager delegated to you, with no more than the delegated permissions and days, and only folders that exist. An account manager can change your delegation.",
@@ -94,6 +98,7 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
     [permissions, setPermissions] = useState<GuestPermission[]>(["list", "read"]),
     [lifetime, setLifetime] = useState(7 * 86400),
     [invitationLifetime, setInvitationLifetime] = useState(86400),
+    [mailTo, setMailTo] = useState(""),
     [issued, setIssued] = useState<GuestIssue | null>(null),
     [inviter, setInviter] = useState(""),
     [folders, setFolders] = useState(""),
@@ -141,8 +146,11 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
     return () => c.abort();
   }, [api, session, reload]);
   const delegation = overview?.delegation?.state === "active" ? overview.delegation : null;
-  const input = { label, namespace_root: folder, permissions, expires_in_seconds: lifetime, invitation_expires_in_seconds: invitationLifetime };
-  const valid = validGuestInput(input, delegation);
+  const mailDomains = overview?.mail_domains ?? [];
+  const mailing = mailTo.trim() !== "";
+  const mailOK = !mailing || (validMailAddress(mailTo.trim()) && mailDomains.includes(mailDomain(mailTo.trim())));
+  const input = { label, namespace_root: folder, permissions, expires_in_seconds: lifetime, invitation_expires_in_seconds: invitationLifetime, ...(mailing ? { mail_to: mailTo.trim() } : {}) };
+  const valid = validGuestInput(input, delegation) && mailOK;
   const folderList = folders.split("\n").map((f) => f.trim()).filter((f) => f !== "");
   const delegationInput = { inviter_id: inviter, folders: folderList, permissions: delegated, max_days: maxDays, max_guests: maxGuests };
   const delegationValid = validDelegationInput(delegationInput);
@@ -152,8 +160,11 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
     void run(() => api.inviteGuest(input, nonce.current), (issue) => {
       nonce.current = operationKey();
       setIssued(issue);
+      setMailTo("");
       setReload((v) => v + 1);
-      onNotice(issue.replayed ? "That guest was already invited. The link and passcode were shown once and cannot be shown again; use Recover to send a new invitation." : `Invited ${issue.guest.label}. Copy the link and the passcode now and send them by different routes.`);
+      onNotice(issue.replayed ? "That guest was already invited. The link and passcode were shown once and cannot be shown again; use Recover to send a new invitation."
+        : issue.invitation.mail?.state === "sent" ? `Invited ${issue.guest.label} and emailed the link to ${issue.invitation.mail.address}. Give them the passcode another way, for example by phone: it is not in the email. It is shown only once.`
+        : `Invited ${issue.guest.label}. Copy the link and the passcode now: they are shown only once.`);
     });
   }
   function recover(g: Guest) {
@@ -216,6 +227,15 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
                 {invitationLifetimes.map(([l, s]) => <option key={s} value={s}>{l}</option>)}
               </select>
             </label>
+            {mailDomains.length > 0 && (
+              <>
+                <label>Email the invitation to (optional)<input type="email" value={mailTo} onChange={(e) => setMailTo(e.target.value)} placeholder={"name@" + mailDomains[0]} autoComplete="off" spellCheck={false} aria-describedby="guest-mail-help" /></label>
+                <p id="guest-mail-help" className="help">
+                  freightctl emails the link, never the passcode, and only to addresses at {mailDomains.join(", ")}. The invitation opens once the mail server has taken the email; if it refuses, the invitation is withdrawn and the new guest closed, so you can invite them again.
+                </p>
+                {mailing && !mailOK && <p role="status">Use an address at {mailDomains.join(", ")}.</p>}
+              </>
+            )}
             <button type="submit" disabled={busy || !valid}>Invite guest</button>
           </form>
         </>
@@ -241,7 +261,7 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
                 <td><code>{g.namespace_root}</code></td>
                 <td>{g.permissions.join(", ")}</td>
                 <td>{statusWords[g.status]}</td>
-                <td>{latest ? `${latest.purpose === "recover" ? "Recovery" : "Invitation"} ${invitationWords[latest.status]}${latest.passcode_failures ? `, ${latest.passcode_failures} wrong passcodes` : ""}` : "None"}</td>
+                <td>{latest ? `${latest.purpose === "recover" ? "Recovery" : "Invitation"} ${invitationWords[latest.status]}${latest.passcode_failures ? `, ${latest.passcode_failures} wrong passcodes` : ""}${latest.mail ? `, ${mailWords(latest.mail)}` : ""}` : "None"}</td>
                 <td>{g.expires_at}</td>
                 <td>
                   {mine && (g.status === "invited" || g.status === "active") && <button type="button" className="secondary" disabled={busy} onClick={() => recover(g)} aria-label={`Recover ${g.label} with a new invitation`}>Recover</button>}

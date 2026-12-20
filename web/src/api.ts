@@ -310,13 +310,18 @@ export class Api {
     return this.request(`${this.prefix}/guests`, { method: "GET", ...(signal ? { signal } : {}) }, asGuestOverview);
   }
   async inviteGuest(input: GuestInput, nonce: string): Promise<GuestIssue> {
-    if (!validGuestInput(input)) throw new ApiError("invalid_guest_command", 400);
-    const body = { label: input.label, namespace_root: input.namespace_root, permissions: input.permissions, expires_in_seconds: input.expires_in_seconds, invitation_expires_in_seconds: input.invitation_expires_in_seconds };
+    if (!validGuestInput(input) || (input.mail_to !== undefined && !validMailAddress(input.mail_to))) throw new ApiError("invalid_guest_command", 400);
+    const body = { label: input.label, namespace_root: input.namespace_root, permissions: input.permissions, expires_in_seconds: input.expires_in_seconds, invitation_expires_in_seconds: input.invitation_expires_in_seconds,
+      ...(input.mail_to !== undefined ? { mail_to: input.mail_to } : {}) };
     return this.request(`${this.prefix}/guests`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("guest-invite", [body, nonce]) },
       body: JSON.stringify(body),
-    }, (v) => asGuestIssue(v));
+    }, (v) => {
+      const issue = asGuestIssue(v);
+      if (input.mail_to === undefined ? issue.invitation.mail !== undefined : issue.invitation.mail?.address !== input.mail_to) throw new ApiError("invalid_server_response", 502);
+      return issue;
+    });
   }
   async guestStatus(id: string, signal?: AbortSignal) {
     if (!uuid(id)) throw new ApiError("invalid_guest_command", 400);

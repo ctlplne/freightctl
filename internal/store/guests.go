@@ -37,6 +37,7 @@ var (
 	ErrInvitationNotFound = errors.New("no guest invitation matches")
 	ErrInvitationExpired  = errors.New("this guest invitation has expired")
 	ErrInvitationUsed     = errors.New("this guest invitation was already used or withdrawn")
+	ErrInvitationNotReady = errors.New("this guest invitation's email is not confirmed sent yet")
 	ErrInvitationLocked   = errors.New("this guest invitation is locked after five wrong passcodes")
 	ErrInvitationPasscode = errors.New("guest invitation passcode not accepted")
 	ErrInvitationInviter  = errors.New("this guest invitation no longer has its inviter's authority")
@@ -87,10 +88,15 @@ type GuestInput struct {
 	Permissions       []string `json:"permissions"`
 	ExpiresInSeconds  int64    `json:"expires_in_seconds"`
 	InvitationSeconds int64    `json:"invitation_expires_in_seconds"`
+	// MailTo asks freightctl to email the invitation link to this address
+	// itself (InviteMailedGuest). The passcode never goes in that email.
+	MailTo string `json:"mail_to,omitempty"`
 }
 
 type GuestRecoverInput struct {
 	InvitationSeconds int64 `json:"invitation_expires_in_seconds"`
+	// MailTo emails the recovery invitation's link (RecoverMailedGuest).
+	MailTo string `json:"mail_to,omitempty"`
 }
 
 type GuestInvitation struct {
@@ -101,6 +107,9 @@ type GuestInvitation struct {
 	Failures  int       `json:"passcode_failures"`
 	CreatedAt time.Time `json:"created_at"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// Mail is freightctl's own email of the link, shown to the inviter; the
+	// invitation cannot be redeemed until it is "sent".
+	Mail *ShareMail `json:"mail,omitempty"`
 }
 
 // Guest is the inviter's (or account manager's) view. Status is derived:
@@ -129,7 +138,13 @@ type GuestIssue struct {
 	Secret     string          `json:"link_secret,omitempty"`
 	Passcode   string          `json:"passcode,omitempty"`
 	Replayed   bool            `json:"replayed"`
+	// notification is the Message-ID a mailed invitation's email carries.
+	notification string
 }
+
+// MailNotification is the Message-ID recorded for a freshly mailed
+// invitation, or "" when freightctl was not asked to email it.
+func (i *GuestIssue) MailNotification() string { return i.notification }
 
 type GuestResult struct {
 	Guest    Guest `json:"guest"`
@@ -142,6 +157,9 @@ type GuestOverview struct {
 	Delegation *GuestDelegation `json:"delegation"`
 	Manager    bool             `json:"account_manager"`
 	Guests     []Guest          `json:"guests"`
+	// MailDomains are the domains freightctl may email an invitation to;
+	// absent when this server does not email links. The API fills it in.
+	MailDomains []string `json:"mail_domains,omitempty"`
 }
 
 // GuestRedemption is returned to the guest once. Credential is the new
@@ -452,7 +470,74 @@ func (t *Transaction) guestInvitations(ctx context.Context, id string) ([]GuestI
 		}
 		out = append(out, i)
 	}
-	return out, rows.Err()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for k := range out {
+		if out[k].Mail, err = t.invitationMail(ctx, out[k].ID); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// invitationMail is the invitation's own email attempt as its inviter sees
+// it, or nil when freightctl was not asked to email it (or the caller is not
+// the inviter).
+func (t *Transaction) invitationMail(ctx context.Context, id string) (*ShareMail, error) {
+	m := &ShareMail{}
+	err := t.Tx.QueryRow(ctx, `SELECT address,state,outcome FROM guest_invitation_mails WHERE invitation_id=$1`, id).Scan(&m.Address, &m.State, &m.Outcome)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// SettleGuestInvitationMail records how the relay answered an invitation's
+// email: "sent" with the relay's 250, or "recalled" (relay_refused,
+// relay_unavailable) after withdrawing the guest's pending invitation in the
+// same transaction. The guest stays invited; Recover sends a new one.
+func (s *Store) SettleGuestInvitationMail(ctx context.Context, scope Scope, guest, id, state, outcome string) error {
+	if !ValidID(guest) || !ValidID(id) || state != "sent" && state != "recalled" {
+		return ErrGuestInput
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return err
+	}
+	defer t.Tx.Rollback(ctx)
+	if state == "recalled" {
+		if _, err = t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, t.Scope.Tenant+":"+t.Scope.Partner+":guests"); err != nil {
+			return err
+		}
+		var pending bool
+		if err = t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM guest_invitations WHERE invitation_id=$1 AND guest_id=$2 AND inviter_id=$3 AND state='pending')`, id, guest, t.Actor).Scan(&pending); err != nil {
+			return err
+		}
+		if pending {
+			if err = t.withdrawPending(ctx, guest); err != nil {
+				return err
+			}
+		}
+	}
+	settled, err := t.Append(ctx, "GuestInvitationMailSettled", id, map[string]string{"invitation_id": id, "state": state, "outcome": outcome})
+	if err != nil {
+		return err
+	}
+	tag, err := t.Tx.Exec(ctx, `UPDATE guest_invitation_mails SET state=$2,outcome=$3,settled_event_id=$4 WHERE invitation_id=$1 AND state='sending'`, id, state, outcome, settled)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrInvitationNotFound
+	}
+	return t.Tx.Commit(ctx)
 }
 
 // visibleGuest reads a guest the caller invited, or any guest for an account
@@ -508,13 +593,19 @@ func (t *Transaction) withdrawPending(ctx context.Context, guest string) error {
 // issueInvitation writes a pending invitation under the caller's exact
 // current credential and returns its secrets once.
 func (t *Transaction) issueInvitation(ctx context.Context, g *Guest, seconds int64) (*GuestIssue, string, error) {
-	return t.issueInvitationWith(ctx, g, seconds, "")
+	return t.issueInvitationWith(ctx, g, seconds, "", "", "")
 }
 
 // issueInvitationWith is issueInvitation with an optional link digest. An
 // approved sign-up request passes its claim's digest: the person already
 // holds that claim, so only a passcode is made and returned.
-func (t *Transaction) issueInvitationWith(ctx context.Context, g *Guest, seconds int64, linkDigest string) (*GuestIssue, string, error) {
+//
+// mailTo, with domain naming the mail system, also records a "sending" email
+// attempt for the new link with its GuestInvitationMailStarted event.
+func (t *Transaction) issueInvitationWith(ctx context.Context, g *Guest, seconds int64, linkDigest, mailTo, domain string) (*GuestIssue, string, error) {
+	if mailTo != "" && (linkDigest != "" || !ValidMailAddress(mailTo) || !ValidMailAddress("links@"+domain)) {
+		return nil, "", ErrGuestInput
+	}
 	var credential string
 	if err := t.Tx.QueryRow(ctx, `SELECT token_hash FROM credentials WHERE actor_id=$1`, t.Actor).Scan(&credential); err != nil {
 		return nil, "", err
@@ -556,7 +647,20 @@ func (t *Transaction) issueInvitationWith(ctx context.Context, g *Guest, seconds
 		t.Scope.Tenant, t.Scope.Partner, i.ID, g.ID, t.Actor, credential, t.AuthorityRevision, purpose, secretDigest, passcodeDigest, now, expires, event); err != nil {
 		return nil, "", err
 	}
-	return &GuestIssue{Invitation: i, Secret: secretText, Passcode: string(passcode.Bytes)}, event, nil
+	notification := ""
+	if mailTo != "" {
+		notification = "<" + secure.NewID() + "@" + domain + ">"
+		started, err := t.Append(ctx, "GuestInvitationMailStarted", i.ID, map[string]string{"invitation_id": i.ID, "address": mailTo, "notification_id": notification})
+		if err != nil {
+			return nil, "", err
+		}
+		if _, err = t.Tx.Exec(ctx, `INSERT INTO guest_invitation_mails(tenant_id,partner_id,invitation_id,actor_id,address,notification_id,state,outcome,started_event_id)
+			VALUES($1,$2,$3,$4,$5,$6,'sending','',$7)`, t.Scope.Tenant, t.Scope.Partner, i.ID, t.Actor, mailTo, notification, started); err != nil {
+			return nil, "", err
+		}
+		i.Mail = &ShareMail{Address: mailTo, State: "sending"}
+	}
+	return &GuestIssue{Invitation: i, Secret: secretText, Passcode: string(passcode.Bytes), notification: notification}, event, nil
 }
 
 func validInvitationSeconds(seconds int64) bool {
@@ -566,6 +670,24 @@ func validInvitationSeconds(seconds int64) bool {
 // InviteGuest creates a guest inside the caller's delegation and its first
 // invitation. The link secret and passcode are returned once.
 func (s *Store) InviteGuest(ctx context.Context, scope Scope, key string, in GuestInput) (*GuestIssue, error) {
+	if in.MailTo != "" {
+		return nil, ErrGuestInput
+	}
+	return s.inviteGuest(ctx, scope, key, in, "")
+}
+
+// InviteMailedGuest is InviteGuest for an invitation freightctl will email to
+// in.MailTo: the invitation and its "sending" attempt commit together, and
+// the invitation cannot be redeemed until SettleGuestInvitationMail records
+// the relay's acceptance. domain names the mail system in the Message-ID.
+func (s *Store) InviteMailedGuest(ctx context.Context, scope Scope, key string, in GuestInput, domain string) (*GuestIssue, error) {
+	if !ValidMailAddress(in.MailTo) || !ValidMailAddress("links@"+domain) {
+		return nil, ErrGuestInput
+	}
+	return s.inviteGuest(ctx, scope, key, in, domain)
+}
+
+func (s *Store) inviteGuest(ctx context.Context, scope Scope, key string, in GuestInput, domain string) (*GuestIssue, error) {
 	perms, ok := guestPermissions(in.Permissions)
 	if !ok || !validGuestLabel(in.Label) || !guestFolder(in.Root) || in.ExpiresInSeconds < int64(GuestMinLifetime/time.Second) ||
 		in.ExpiresInSeconds > GuestMaxDays*24*60*60 || !validInvitationSeconds(in.InvitationSeconds) || in.InvitationSeconds > in.ExpiresInSeconds {
@@ -591,6 +713,9 @@ func (s *Store) InviteGuest(ctx context.Context, scope Scope, key string, in Gue
 		}
 		g, err := t.visibleGuest(ctx, prior.Guest.ID, false)
 		if err != nil {
+			return nil, err
+		}
+		if prior.Invitation.Mail, err = t.invitationMail(ctx, prior.Invitation.ID); err != nil {
 			return nil, err
 		}
 		return &GuestIssue{Guest: *g, Invitation: prior.Invitation, Replayed: true}, t.Tx.Commit(ctx)
@@ -636,7 +761,7 @@ func (s *Store) InviteGuest(ctx context.Context, scope Scope, key string, in Gue
 		t.Scope.Tenant, t.Scope.Partner, g.ID, t.Actor, g.Label, g.Root, g.Permissions, g.CreatedAt, g.ExpiresAt, event); err != nil {
 		return nil, err
 	}
-	issue, _, err := t.issueInvitation(ctx, g, in.InvitationSeconds)
+	issue, _, err := t.issueInvitationWith(ctx, g, in.InvitationSeconds, "", in.MailTo, domain)
 	if err != nil {
 		return nil, err
 	}
@@ -652,6 +777,22 @@ func (s *Store) InviteGuest(ctx context.Context, scope Scope, key string, in Gue
 // replaces the guest's credential; the old one stops at that moment. A
 // pending invitation for the guest is withdrawn first.
 func (s *Store) RecoverGuest(ctx context.Context, scope Scope, key, id string, in GuestRecoverInput) (*GuestIssue, error) {
+	if in.MailTo != "" {
+		return nil, ErrGuestInput
+	}
+	return s.recoverGuest(ctx, scope, key, id, in, "")
+}
+
+// RecoverMailedGuest is RecoverGuest for a recovery invitation freightctl
+// will email to in.MailTo, held shut until the relay takes the email.
+func (s *Store) RecoverMailedGuest(ctx context.Context, scope Scope, key, id string, in GuestRecoverInput, domain string) (*GuestIssue, error) {
+	if !ValidMailAddress(in.MailTo) || !ValidMailAddress("links@"+domain) {
+		return nil, ErrGuestInput
+	}
+	return s.recoverGuest(ctx, scope, key, id, in, domain)
+}
+
+func (s *Store) recoverGuest(ctx context.Context, scope Scope, key, id string, in GuestRecoverInput, domain string) (*GuestIssue, error) {
 	if !ValidID(id) || !validInvitationSeconds(in.InvitationSeconds) {
 		return nil, ErrGuestInput
 	}
@@ -666,7 +807,11 @@ func (s *Store) RecoverGuest(ctx context.Context, scope Scope, key, id string, i
 	if err = t.guestBegin(ctx, key); err != nil {
 		return nil, err
 	}
-	meaning := secure.Digest([]byte("guest-recover.v1\x00" + id + "\x00" + strconv.FormatInt(in.InvitationSeconds, 10)))
+	text := "guest-recover.v1\x00" + id + "\x00" + strconv.FormatInt(in.InvitationSeconds, 10)
+	if in.MailTo != "" {
+		text += "\x00" + in.MailTo
+	}
+	meaning := secure.Digest([]byte(text))
 	var prior GuestIssue
 	if replayed, err := t.guestReplay(ctx, key, meaning, &prior); err != nil || replayed {
 		if err != nil {
@@ -674,6 +819,9 @@ func (s *Store) RecoverGuest(ctx context.Context, scope Scope, key, id string, i
 		}
 		g, err := t.visibleGuest(ctx, id, false)
 		if err != nil {
+			return nil, err
+		}
+		if prior.Invitation.Mail, err = t.invitationMail(ctx, prior.Invitation.ID); err != nil {
 			return nil, err
 		}
 		return &GuestIssue{Guest: *g, Invitation: prior.Invitation, Replayed: true}, t.Tx.Commit(ctx)
@@ -688,7 +836,7 @@ func (s *Store) RecoverGuest(ctx context.Context, scope Scope, key, id string, i
 	if err = t.withdrawPending(ctx, id); err != nil {
 		return nil, err
 	}
-	issue, event, err := t.issueInvitation(ctx, g, in.InvitationSeconds)
+	issue, event, err := t.issueInvitationWith(ctx, g, in.InvitationSeconds, "", in.MailTo, domain)
 	if err != nil {
 		return nil, err
 	}
@@ -896,6 +1044,13 @@ func (s *Store) RedeemGuestInvitation(ctx context.Context, tenant, partner, id, 
 		return nil, nil, ErrInvitationUsed
 	case !i.ExpiresAt.After(now):
 		return nil, nil, ErrInvitationExpired
+	}
+	// An invitation freightctl was asked to email opens only once the relay
+	// took the email; until then not even a passcode is counted.
+	if mail, err := t.invitationMail(ctx, i.ID); err != nil {
+		return nil, nil, err
+	} else if mail != nil && mail.State != "sent" {
+		return nil, nil, ErrInvitationNotReady
 	}
 	digest, ok := secure.SharePasscodeDigest(passcode)
 	if !ok || !secure.EqualDigest(digest, passcodeHash) {

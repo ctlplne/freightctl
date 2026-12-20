@@ -1,5 +1,6 @@
 import { uuid } from "./types";
 import { bad, count, exact, id, oneOf, text, when } from "./package-types";
+import { asMailDomains, asShareMail, type ShareMail } from "./share-types";
 
 // Temporary guest accounts. An account manager delegates folders to a
 // regular account, the inviter. The inviter invites a guest into one of those
@@ -36,6 +37,7 @@ export interface GuestInput {
   permissions: GuestPermission[];
   expires_in_seconds: number;
   invitation_expires_in_seconds: number;
+  mail_to?: string;
 }
 export interface GuestInvitation {
   id: string;
@@ -45,6 +47,8 @@ export interface GuestInvitation {
   passcode_failures: number;
   created_at: string;
   expires_at: string;
+  // freightctl's own email of the link, shown to the inviter.
+  mail?: ShareMail;
 }
 export interface Guest {
   id: string;
@@ -71,6 +75,8 @@ export interface GuestOverview {
   delegation: GuestDelegation | null;
   account_manager: boolean;
   guests: Guest[];
+  // The domains this server may email an invitation to; empty when none.
+  mail_domains: string[];
 }
 export interface GuestCredential {
   account_id: string;
@@ -149,7 +155,7 @@ export function asDelegation(value: unknown, expected?: string): GuestDelegation
 }
 
 export function asInvitation(value: unknown): GuestInvitation {
-  const o = exact(value, ["id", "purpose", "state", "status", "passcode_failures", "created_at", "expires_at"]);
+  const o = exact(value, ["id", "purpose", "state", "status", "passcode_failures", "created_at", "expires_at"], ["mail"]);
   const i: GuestInvitation = {
     id: id(o.id),
     purpose: oneOf(o.purpose, ["invite", "recover"] as const),
@@ -161,6 +167,11 @@ export function asInvitation(value: unknown): GuestInvitation {
   };
   if ((i.state === "locked") !== (i.passcode_failures === 5)) bad();
   if (i.status !== i.state && !(i.state === "pending" && i.status === "expired")) bad();
+  if (o.mail !== undefined) {
+    i.mail = asShareMail(o.mail);
+    // A failed email withdrew the invitation; one not sent was never redeemed.
+    if ((i.mail.state === "recalled" && i.state !== "withdrawn") || (i.mail.state !== "sent" && (i.state === "redeemed" || i.passcode_failures !== 0))) bad();
+  }
   return i;
 }
 
@@ -208,9 +219,10 @@ export function asGuestResult(value: unknown, expected: string): { guest: Guest;
 }
 
 export function asGuestOverview(value: unknown): GuestOverview {
-  const o = exact(value, ["delegation", "account_manager", "guests"]);
+  const o = exact(value, ["delegation", "account_manager", "guests"], ["mail_domains"]);
   if (typeof o.account_manager !== "boolean" || !Array.isArray(o.guests) || o.guests.length > 200) bad();
-  return { delegation: o.delegation === null ? null : asDelegation(o.delegation), account_manager: o.account_manager, guests: o.guests.map((g) => asGuest(g)) };
+  return { delegation: o.delegation === null ? null : asDelegation(o.delegation), account_manager: o.account_manager, guests: o.guests.map((g) => asGuest(g)),
+    mail_domains: asMailDomains(o.mail_domains) };
 }
 
 export function asDelegationResult(value: unknown, expected: string): { delegation: GuestDelegation; replayed: boolean } {

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "F983",
+  "observed_at": "2026-12-20",
+  "base_candidate": "568d13e0",
+  "qualification_claim": false,
+  "scope": "GOAL §9 ('Invitation, account recovery ... must work end to end') and parity row H-TEMP (invite, expire, recover and revoke temporary users): an inviter had to deliver the invitation link themselves; docs/guests.md listed 'freightctl sending the invitation link or passcode by email' as not done.",
+  "first_failures": [
+    "Recorded by docs/guests.md: freightctl could not email an invitation link itself.",
+    "Found while writing the HTTPS journey: Recover works only for active guests, so after a failed email on a first invitation the guest would stay invited with nothing redeemable and the planned 'use Recover' advice would have been wrong. The API now revokes a new guest whose first invitation email failed."
+  ],
+  "contract": "With serve --link-mail-config (F982), the invite and recover requests accept mail_to. Outside the recipient domains nothing is issued (403 invitation_mail_recipient_not_allowed); without the configuration likewise (409 invitation_mail_unavailable). The invitation and its 'sending' guest_invitation_mails attempt commit together with a GuestInvitationMailStarted event (migration 185, inviter-only RLS, guards, settle-once). It cannot be redeemed, nor a passcode judged, until the relay's 250 settles it 'sent' (409 invitation_not_ready; PostgreSQL's freightctl_invitation_mail_ready refuses the redemption too). A refusal or no answer settles it 'recalled' and withdraws the invitation in the same transaction (502 invitation_mail_failed); a new guest whose first invitation failed is revoked as well, while a guest whose mailed recovery failed keeps the current credential. The email carries the link, its expiry and how to sign in afterwards, never the passcode.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL (schema 185); the real HTTPS API; stock nginx 1.31.6 (TLS 1.3) in front of a Python standard-library SMTP server as the relay; Brave Browser 159.1.101.67 under Playwright on Node v26.0.0. No inference.",
+    "store": "TestMailedInvitationsStayShutUntilTheRelayTakesTheEmail: shut while sending (no credential, no passcode counted); PostgreSQL refuses the redemption with its own message even with an exact redeem event; settles once; a failed email withdraws the invitation and leaves the guest invited at the store level; a mailed recovery is shut the same way; raw SQL that changes the address, forges 'sent' or deletes an attempt is refused.",
+    "https": "TestGuestInvitationsMailedThroughAStockRelay: domains offered only when configured; an outside address and a server without link mail invite nobody; a mailed invitation's email holds the #invite link and not the passcode, and the link redeems (201 with a credential); a replay mails nothing; a 550 withdraws the invitation and revokes the new guest; a mailed recovery whose reply is lost is withdrawn while the guest stays active.",
+    "browser": "TestGuestInvitationMailNativeBrowser: the Invite a guest form offers 'Email the invitation to' with the configured domain and keeps Invite off for an outside address; the guest opens the link from the spooled email in a fresh browser, accepts with the passcode, saves the credential file and signs in; axe clean on two views; no request leaves the origin.",
+    "unit": "TestInvitationMessageCarriesTheLinkButNeverThePasscode (invite and recover wording); 431 web tests including the invitation mail-state decoder and the invite request's mail_to.",
+    "regression": "Every guest journey (browser delegation and invitation, registration browser and HTTPS, SFTP session stop, HTTPS with stock curl, packages, J04) and the share-mail and stop-notice mail journeys pass; the guest and guest-registration contracts regenerated with only additions; 51 of 51 contracts valid.",
+    "red": "With a failed invitation email neither revoking the new guest nor settling, the HTTPS journey finds both invitations still pending with unsettled attempts.",
+    "log": {
+      "sha256": "378819dd3ecdcb222b4e3555db792f086d48451a75bf727d79e275496287194c",
+      "bytes": 2140
+    },
+    "red_log": {
+      "sha256": "a616c1721cb4b094cba029c271cb0d1cf50846c2610e56d66874d174acc105bf",
+      "bytes": 356
+    }
+  },
+  "limits": "Only the inviter sees an invitation's email state (account managers see the invitation without it). Recover from the browser does not offer email yet (HTTPS does). Self-service sign-up approvals and packages and forms are not emailed. One relay per deployment. No licensed product comparison."
+}
