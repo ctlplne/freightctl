@@ -63,7 +63,10 @@ test checks that every one exists.
   --admin-dsn-file <admin reference>` before any freightctl process starts:
   deliveries the backup lists as queued, retrying or staging wait as
   `held_after_restore` until their owner checks with the receiver and
-  releases or cancels each ([going back](upgrades.md#going-back)).
+  releases or cancels each ([going back](upgrades.md#going-back)). Until it
+  runs, a dump restored into a new database refuses every new delivery
+  attempt with `restore_not_acknowledged`; a physical restore is not
+  detected, so run it yourself after one.
 - **Exact file revisions out and back.** `freightctl bundle-export` and
   `freightctl bundle-restore` move chosen revisions with their digests
   ([file bundles](file-bundle.md)).

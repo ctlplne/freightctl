@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "F935",
+  "observed_at": "2026-12-20",
+  "base_candidate": "686a2ae",
+  "qualification_claim": false,
+  "scope": "GOAL §17 and J11: a database restored from a backup cannot start any delivery until restore-hold has run, so the hold cannot be forgotten.",
+  "first_failures": [
+    "restore-hold (F932) protected a restore only if the operator remembered to run it; a restored database otherwise went straight back to sending.",
+    "The workflow tests clone a migrated template database, and a clone has a new OID, so with detection in place their deliveries were refused and their pristine-template check counted the new identity row as domain state. The fixture now acknowledges its clone with restore-hold, as any copied database needs, and the check treats installation_identity as deployment state.",
+    "The first run of the new journey left a restored database behind: its cleanup used a pool the test had already closed. The pool is now closed inside the cleanup, and the leftover (a task-owned database) was dropped.",
+    "A first full workflow run failed broadly because migration 179's text was edited while it ran (to schema-qualify the new function and pin its search path): CLI binaries the tests built afterwards carried a different migration digest than the databases the test binary had migrated, so their startup gate refused them. The rerun on the final code, with no edits during it, is the evidence; the earlier log is kept."
+  ],
+  "contract": "Migration 179 records the database's own OID in installation_identity (forced row security, readable by every role, changed only by deployment maintenance) and adds freightctl_restore_acknowledged(); the delivery guard refuses every move to staging (every new attempt) while the recorded OID is not this database's, with SQLSTATE 55000 naming restore-hold, mapped to store.ErrRestoreUnacknowledged and over HTTPS to 409 restore_not_acknowledged (documented in the shared refusal table). Migrating records an identity only when none exists, so init cannot acknowledge a restore. restore-hold reports restored, holds in-flight deliveries and records the new OID, acknowledging the restore. Drafts, status, release and cancel are unaffected.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 migrated to schema 179; stock pg_dump and pg_restore 16.15 in the task container; task-owned stock OpenSSH sshd on loopback. No inference.",
+    "journey": "TestRestoredDatabaseRefusesDeliveriesUntilRestoreHold: a clean installation with a queued delivery is backed up with stock pg_dump and a mode-keeping custody copy and restored with stock pg_restore into a new database; work on the restored delivery and on one approved after the restore is refused with ErrRestoreUnacknowledged even after init runs again, and the stock receiver gets nothing; restore-hold reports restored, holds both and acknowledges; a second run reports not restored and holds nothing; the released delivery is delivered with the exact bytes. TestScheduledDeliveryRestoredFromBackupDoesNotSendASecondCopy now runs restore-hold on its restored database (holding nothing, acknowledging it) and still records the receiver's copy without a second send.",
+    "regression": "The restore-hold journeys, the exit journey, the receipts journey, the delivery HTTPS, readiness and route-wide stranger tests, the clean-database migration and delivery fencing store tests, the retention restore drill, and CLI, store, delivery, API, architecture and workflow unit tests pass. The full workflow integration suite (259 tests, cloned databases acknowledged by restore-hold) passes except five FTPS-encryption tests that stop at their fixture check before touching PostgreSQL: this machine's PGP peer is the native-macOS fixture without the Docker image they pin, and the pinned AEAD image is absent; they run where those fixtures exist.",
+    "red": "With the guard's restore check disabled in migration 179's SQL, the restored delivery is worked before restore-hold, and the journey fails.",
+    "red_log": {
+      "sha256": "cbed6a47bd6760f5f60f92fe908ca793c6c75789c0260db93125ee20b312e409",
+      "bytes": 328
+    },
+    "edited_mid_run_log": {
+      "sha256": "1cc5dc9308976568e8d75bb45e967de22590a17349f95315f995c0a078a74c92",
+      "bytes": 10192
+    },
+    "log": {
+      "sha256": "a8267def734b64cea01a5d1feeb9983c28e8f937d8c63fc1096f75446448e61f",
+      "bytes": 4287
+    },
+    "workflow_suite_log": {
+      "sha256": "93899f864c1c74d53638175b5947287fbc89aea2aed18b3bca118abc16c28571",
+      "bytes": 97177
+    }
+  },
+  "limits": "Detection relies on the database OID, so it covers logical restores (stock pg_dump and pg_restore into a new database, and CREATE DATABASE ... TEMPLATE copies). A physical restore (base backup replayed from WAL) and a promoted replica keep every OID and are not detected; the operator still runs restore-hold after them. The WAL timeline is readable by the runtime role, but a timeline change cannot tell a physical restore from an ordinary failover, so holding on it is left for an owner decision. A dump restored into the very database it came from keeps the OID and is not detected; a backup taken before migration 179 and migrated after its restore records the restored database's identity, so that one restore is not detected; and PostgreSQL before 15 renumbers database OIDs during pg_upgrade, which would ask for a needless restore-hold. Only delivery attempts are gated; other outward effects (mail notices, agent jobs, onward copies) keep their own handling."
+}

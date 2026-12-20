@@ -11,6 +11,9 @@ import (
 type RestoreHold struct {
 	Held    int            `json:"held"`
 	ByState map[string]int `json:"by_state"`
+	// Restored says this database's identity differed from the recorded
+	// one (it was restored into a new database); the hold acknowledged it.
+	Restored bool `json:"restored"`
 }
 
 // restoreHeld is the observation a held delivery carries: why it stopped
@@ -33,7 +36,10 @@ type restoreHeld struct {
 // ones are left as they are: drafts never sent anything, and the others
 // already wait for an observation. Its owner then releases each held
 // delivery (delivery-release) or cancels it (delivery-cancel) after asking
-// the receiver whether it arrived. It needs the admin reference.
+// the receiver whether it arrived. Last, it records this database's own
+// identity (migration 179), which acknowledges the restore: until then
+// PostgreSQL refuses every new delivery attempt in a database restored or
+// copied into a new one. It needs the admin reference.
 func HoldAfterRestore(ctx context.Context, adminPath string) (*RestoreHold, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
@@ -80,6 +86,11 @@ func HoldAfterRestore(ctx context.Context, adminPath string) (*RestoreHold, erro
 		return nil, err
 	}
 	result := &RestoreHold{ByState: map[string]int{}}
+	var recorded, current uint32
+	if err = tx.QueryRow(ctx, `SELECT coalesce((SELECT database_oid FROM installation_identity),0),(SELECT oid FROM pg_database WHERE datname=current_database())`).Scan(&recorded, &current); err != nil {
+		return nil, err
+	}
+	result.Restored = recorded != current
 	for i := range all {
 		h := &all[i]
 		if _, err = tx.Exec(ctx, `SELECT set_config('freightctl.tenant_id',$1,true),set_config('freightctl.partner_id',$2,true),set_config('freightctl.actor_id',$3,true)`, h.tenant, h.partner, h.actor); err != nil {
@@ -98,6 +109,12 @@ func HoldAfterRestore(ctx context.Context, adminPath string) (*RestoreHold, erro
 		}
 		result.Held++
 		result.ByState[state]++
+	}
+	// Acknowledge the restore: this database's own identity is recorded
+	// again, and new delivery attempts may start (migration 179).
+	if _, err = tx.Exec(ctx, `INSERT INTO installation_identity(singleton,database_oid,recorded_at) VALUES(true,$1,clock_timestamp())
+		ON CONFLICT (singleton) DO UPDATE SET database_oid=EXCLUDED.database_oid,recorded_at=EXCLUDED.recorded_at`, current); err != nil {
+		return nil, err
 	}
 	return result, tx.Commit(ctx)
 }

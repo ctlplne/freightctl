@@ -171,6 +171,7 @@ shared layers, so any route may give them:
 | `browser_origin_denied` | 403 | A browser-session request came from another origin | Use the workspace's own address |
 | `not_found` | 404 | Nothing by that ID or path that this account may see; other accounts' things answer the same | Check the ID or path |
 | `idempotency_conflict` | 409 | The `Idempotency-Key` was used before for a different request | Use a new key for a new request |
+| `restore_not_acknowledged` | 409 | The database was restored from a backup and `restore-hold` has not run, so no delivery may start | The operator runs `freightctl restore-hold` ([going back](upgrades.md#going-back)) |
 | `revision_conflict` | 409 | The resource changed since the revision the request named | Read it again and retry with the current revision |
 | `operation_state_conflict` | 409 | The resource's state does not allow this now (held, released, revoked, finished) | Read its state first |
 | `path_exists` | 409 | Something already has that path or name | Choose another, or replace it where replacing is allowed |

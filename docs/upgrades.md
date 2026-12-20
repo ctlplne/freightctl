@@ -96,6 +96,22 @@ allows exactly these two ways out of the hold and nothing else, so a
 delivery blocked for any other reason cannot be released this way, even
 by a changed program.
 
+Forgetting the hold is not possible either. Migration 179 records the
+database's own identity (its OID). A dump restored into a new database
+carries the old identity, like a photocopied ledger whose page header
+still names the original book, so until `restore-hold` runs, PostgreSQL
+refuses every new delivery attempt with `restore_not_acknowledged` (409
+over HTTPS; the CLI names `restore-hold`). Drafts, status, releases and
+cancellations still work. `restore-hold` reports `"restored": true`, holds
+what was in flight and records the new identity, which acknowledges the
+restore; running `init` again does not. A database copied with
+`CREATE DATABASE ... TEMPLATE` counts as restored too. Only these logical
+copies are detected. A physical restore (a base backup replayed from WAL)
+and a promoted replica keep every identity, so after a physical restore run
+`restore-hold` yourself; a dump restored into the very database it came
+from is not detected either, so restore into a new database as the drill
+does.
+
 ## Proof
 
 `python3 -I scripts/qualify-upgrade-queued-work.py` runs this on one machine.

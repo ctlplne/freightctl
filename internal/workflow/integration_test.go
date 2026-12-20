@@ -95,6 +95,12 @@ func setup(t *testing.T) *fixture {
 	if err := store.Migrate(ctx, paths[0], filepath.Join(filepath.Dir(adminRef), "pg-runtime-password")); err != nil {
 		t.Fatal(err)
 	}
+	// A clone of the template is a copy of a database, which migration 179
+	// treats like a restore until restore-hold acknowledges it; the pristine
+	// template holds no deliveries, so nothing is held.
+	if held, err := store.HoldAfterRestore(ctx, paths[0]); err != nil || held.Held != 0 || !held.Restored {
+		t.Fatal("acknowledge the cloned test database", held, err)
+	}
 	db, err := store.Open(ctx, paths[1])
 	if err != nil {
 		t.Fatal(err)

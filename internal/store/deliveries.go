@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Delivery is a projection of immutable transition events. Definition is frozen
@@ -200,6 +201,10 @@ func (t *Transaction) SaveDelivery(ctx context.Context, d *Delivery, previous in
 	tag, err := t.Tx.Exec(ctx, `UPDATE delivery_intents SET state=$1,revision=$2,fence=$3,attempts=$4,lease_owner=nullif($5,'')::uuid,lease_until=$6,next_at=$7,observation=$8,changed_event_id=$9 WHERE delivery_id=$10 AND actor_id=$11 AND revision=$12`, d.State, d.Revision, d.Fence, d.Attempts, d.LeaseOwner, d.LeaseUntil, d.NextAt, d.Observation, event, d.ID, t.Actor, previous)
 	if err == nil && tag.RowsAffected() != 1 {
 		return ErrRevision
+	}
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "55000" {
+		return ErrRestoreUnacknowledged
 	}
 	return err
 }

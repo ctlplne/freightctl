@@ -478,7 +478,8 @@
         "docs/qualification/evidence/F903-worker-database-partition.json",
         "docs/qualification/evidence/F932-restore-hold.json",
         "docs/qualification/evidence/F933-browser-held-release.json",
-        "docs/qualification/evidence/F934-restore-hold-workflow-run.json"
+        "docs/qualification/evidence/F934-restore-hold-workflow-run.json",
+        "docs/qualification/evidence/F935-restore-acknowledgement.json"
       ],
       "failures": [],
       "limits": [
@@ -499,7 +500,8 @@
         "F903: a worker-to-database partition is shown on one machine with a loopback relay; partitions between real hosts remain owed.",
         "F932: after a restore from backup, restore-hold holds every queued, retrying or staging delivery (held_after_restore) until its owner releases or cancels it, with migration 178 allowing only those two ways out; this closes the duplicate-send gap when a receiver already took the earlier copy, given the operator runs the hold.",
         "F933: the browser shows a delivery held after a restore, explains why, and lets its owner release or cancel it after the receiver's word.",
-        "F934: a workflow run's step held after a restore keeps the run in attention without sending, and after its owner releases it the run's next work delivers it once."
+        "F934: a workflow run's step held after a restore keeps the run in attention without sending, and after its owner releases it the run's next work delivers it once.",
+        "F935 (migration 179): a database restored with stock pg_restore into a new database refuses every new delivery attempt until restore-hold acknowledges it, even after init; detection uses the database OID, so physical restores, promoted replicas and a restore into the same database are not detected and still need restore-hold run by the operator."
       ]
     },
     {

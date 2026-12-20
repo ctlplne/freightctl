@@ -691,6 +691,8 @@ func errorStatus(err error) (int, string) {
 		return 409, "dispatch_approval_required"
 	case errors.Is(err, store.ErrState):
 		return 409, "operation_state_conflict"
+	case errors.Is(err, store.ErrRestoreUnacknowledged):
+		return 409, "restore_not_acknowledged"
 	case errors.Is(err, audit.ErrSegmentInput):
 		return 400, "invalid_audit_segment_request"
 	case errors.Is(err, audit.ErrLateEvent):

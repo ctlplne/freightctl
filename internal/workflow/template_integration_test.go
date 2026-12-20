@@ -118,7 +118,9 @@ func initializeWorkflowTemplate(ctx context.Context, admin *pgxpool.Pool, adminR
 	if tables < 107 || rls != tables-1 || len(unprotected) != 1 || unprotected[0] != "freightctl_schema" {
 		return errors.New("empty workflow template schema or RLS profile differs")
 	}
-	rows, err := conn.Query(ctx, `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relname<>'freightctl_schema' ORDER BY c.relname`)
+	// The migration ledger and the installation's own identity (migration
+	// 179) are deployment state, not domain state.
+	rows, err := conn.Query(ctx, `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relname NOT IN ('freightctl_schema','installation_identity') ORDER BY c.relname`)
 	if err != nil {
 		return err
 	}
