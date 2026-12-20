@@ -407,12 +407,15 @@ func TestEstateFilesBringOwnersAndModesBack(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(out, estateFilesManifest))
 	var v2 map[string]any
 	if err != nil || json.Unmarshal(raw, &v2) != nil {
-		t.Fatal("read the v3 sheet", err)
+		t.Fatal("read the v4 sheet", err)
 	}
+	// v2 knew neither groups nor legal holds.
 	v2["schema_version"], v2["profile"] = 2, estateFilesHistory
+	delete(v2, "legal_holds")
 	for _, list := range []string{"files", "folders"} {
 		for _, e := range v2[list].([]any) {
 			delete(e.(map[string]any), "group_id")
+			delete(e.(map[string]any), "legal_holds")
 		}
 	}
 	for _, b := range v2["bundles"].([]any) {

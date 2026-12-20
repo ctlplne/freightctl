@@ -35,9 +35,16 @@ const (
 	estateFilesHistory = "freightctl-estate-files-v2"
 	// v3 adds each file's and folder's account group, so a restore never
 	// opens a group's entry to every account.
-	estateFilesGroups        = "freightctl-estate-files-v3"
-	estateFilesManifest      = "estate-files.json"
-	maxEstateFiles           = 64 * 1024
+	estateFilesGroups = "freightctl-estate-files-v3"
+	// v4 adds each revision's active legal holds (their case references)
+	// and whether the export could read them, so a restore places them on
+	// the restored files instead of silently letting them go.
+	estateFilesHolds    = "freightctl-estate-files-v4"
+	estateFilesManifest = "estate-files.json"
+	maxEstateFiles      = 64 * 1024
+	// maxEstateFileHolds bounds the active legal holds one revision lists;
+	// the export refuses more rather than write a sheet the restore refuses.
+	maxEstateFileHolds       = 1024
 	maxEstateFilesSheetBytes = 32 << 20
 )
 
@@ -52,6 +59,11 @@ type estateFilesSheet struct {
 	// Folders, with --history (v2): every folder below the root, with its
 	// owner and mode, so empty folders and private folders come back too.
 	Folders []estateFolder `json:"folders,omitempty"`
+	// LegalHolds (v4) is "included" when the export read every revision's
+	// legal holds, or "not_read" when its account may not read them (root
+	// admin, inspect or audit_read): then the sheet lists none, and the
+	// destination must learn of any holds from the source another way.
+	LegalHolds string `json:"legal_holds,omitempty"`
 }
 
 // estateFolder is one folder below an export's root. Its owner is the
@@ -97,6 +109,9 @@ type estateFile struct {
 	HistoryTruncated bool             `json:"history_truncated,omitempty"`
 	// Group (v3) is the source account group the entry names, if any.
 	Group string `json:"group_id,omitempty"`
+	// LegalHolds (v4) are the case references of the current revision's
+	// active legal holds, sorted.
+	LegalHolds []string `json:"legal_holds,omitempty"`
 }
 
 // estateRevision is one earlier revision of a file. A revision whose bytes
@@ -109,6 +124,9 @@ type estateRevision struct {
 	PublishedBy  string    `json:"published_by"`
 	BytesDeleted bool      `json:"bytes_deleted,omitempty"`
 	Bundle       string    `json:"bundle,omitempty"`
+	// LegalHolds (v4) are this revision's active legal holds' case
+	// references, sorted.
+	LegalHolds []string `json:"legal_holds,omitempty"`
 }
 
 type estateFilesSelectors struct {
@@ -155,7 +173,7 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 	f, sel := estateFilesFlags("estate-files-export")
 	root := f.String("root", "/", "the folder whose files to export, with everything below it")
 	progress := f.Bool("progress", false, "report on standard error, after each bundle, how many files and bytes are packed")
-	history := f.Bool("history", false, "also pack every earlier revision of each file, with who published it and when, and each file's and folder's owner, mode and account group (freightctl-estate-files-v3)")
+	history := f.Bool("history", false, "also pack every earlier revision of each file, with who published it and when, its legal holds, and each file's and folder's owner, mode and account group (freightctl-estate-files-v4)")
 	out := f.String("output-dir", "", "a new, empty, private directory for the bundles and estate-files.json")
 	const usage = "freightctl estate-files-export --tenant <uuid> --partner <uuid> --output-dir <new private dir> [--root /] [--history] [--progress] [--token-file <token>] [--dsn-file <dsn>] [--storage <custody root>]"
 	if err := f.Parse(args); err != nil || f.NArg() != 0 || *out == "" {
@@ -246,6 +264,39 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 		index[id] = len(items)
 		items = append(items, packed{id: id, bytes: bytes, refs: []reference{r}})
 	}
+	// holdsOf reads a revision's active legal holds; an account that may not
+	// read holds is noted once and none are listed.
+	holdsRead, holdsAsked := "included", 0
+	holdsOf := func(revision string) ([]string, error) {
+		if holdsRead != "included" {
+			return nil, nil
+		}
+		holdsAsked++
+		view, err := db.FileRetention(ctx, scope, revision)
+		if errors.Is(err, store.ErrForbidden) {
+			// Authority lost part way through would leave some holds listed
+			// and others not: the export fails instead.
+			if holdsAsked > 1 {
+				return nil, errors.New("this account's authority changed while it read legal holds: export again")
+			}
+			holdsRead = "not_read"
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		var refs []string
+		for _, hold := range view.Holds {
+			if hold.ReleasedAt == nil {
+				refs = append(refs, hold.CaseReference)
+			}
+		}
+		slices.Sort(refs)
+		if refs = slices.Compact(refs); len(refs) > maxEstateFileHolds {
+			return nil, fmt.Errorf("more than %d active legal holds on one revision", maxEstateFileHolds)
+		}
+		return refs, nil
+	}
 	for i := range files {
 		file := &files[i]
 		if *history {
@@ -263,10 +314,16 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 				r := h.Revisions[j]
 				file.History = append(file.History, estateRevision{RevisionID: r.RevisionID, Bytes: r.SizeBytes, SHA256: r.SHA256, PublishedAt: r.PublishedAt, PublishedBy: r.PublishedBy, BytesDeleted: r.BytesDeleted})
 			}
+			if file.LegalHolds, err = holdsOf(file.RevisionID); err != nil {
+				return fmt.Errorf("read the legal holds of %s: %w", file.Path, err)
+			}
 			for j := range file.History {
 				earlier := &file.History[j]
 				if earlier.BytesDeleted {
 					continue
+				}
+				if earlier.LegalHolds, err = holdsOf(earlier.RevisionID); err != nil {
+					return fmt.Errorf("read the legal holds of an earlier revision of %s: %w", file.Path, err)
 				}
 				if earlier.Bytes > portability.MaxPayloadBytes {
 					return fmt.Errorf("an earlier revision of %s is larger than one bundle holds (1 GiB)", file.Path)
@@ -289,7 +346,8 @@ func runEstateFilesExport(args []string, output, stderr io.Writer) error {
 	sheet := estateFilesSheet{SchemaVersion: 1, Profile: estateFilesProfile, SourceTenant: scope.Tenant, SourcePartner: scope.Partner, Root: start}
 	unit := "files"
 	if *history {
-		sheet.SchemaVersion, sheet.Profile, unit = 3, estateFilesGroups, "revisions"
+		sheet.SchemaVersion, sheet.Profile, unit = 4, estateFilesHolds, "revisions"
+		sheet.LegalHolds = holdsRead
 	}
 	for first := 0; first < len(items); {
 		last, payload := first, int64(0)
@@ -374,6 +432,9 @@ type estateFilesOutcome struct {
 	Acceptance string                  `json:"acceptance,omitempty"`
 	History    []estateRevisionOutcome `json:"history,omitempty"`
 	Attributes *estateAttributes       `json:"attributes,omitempty"`
+	// LegalHolds says what became of the current revision's legal holds
+	// (v4): placed (each is held on the restored file) or refused (why).
+	LegalHolds string `json:"legal_holds,omitempty"`
 }
 
 // estateAttributes is what the restore did with a v2 file's recorded mode
@@ -465,6 +526,7 @@ type estateRevisionOutcome struct {
 	SourceRevisionID string `json:"source_revision_id"`
 	RevisionID       string `json:"revision_id,omitempty"`
 	Outcome          string `json:"outcome"`
+	LegalHolds       string `json:"legal_holds,omitempty"`
 }
 
 // runEstateFilesRestore puts every file of an estate-files export at the
@@ -505,9 +567,25 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&sheet) != nil || !(sheet.SchemaVersion == 1 && sheet.Profile == estateFilesProfile || sheet.SchemaVersion == 2 && sheet.Profile == estateFilesHistory ||
-		sheet.SchemaVersion == 3 && sheet.Profile == estateFilesGroups) ||
+		sheet.SchemaVersion == 3 && sheet.Profile == estateFilesGroups || sheet.SchemaVersion == 4 && sheet.Profile == estateFilesHolds) ||
 		len(sheet.Files) == 0 || len(sheet.Files) > maxEstateFiles {
 		return portability.ErrBundle
+	}
+	// A v4 sheet says whether it read legal holds; only then may it list
+	// any, each an opaque case reference, sorted and once.
+	if (sheet.SchemaVersion == 4) != (sheet.LegalHolds == "included" || sheet.LegalHolds == "not_read") {
+		return portability.ErrBundle
+	}
+	holdsListed := func(refs []string) bool {
+		if len(refs) > 0 && sheet.LegalHolds != "included" || len(refs) > maxEstateFileHolds {
+			return false
+		}
+		for i, r := range refs {
+			if !store.ValidCaseReference(r) || i > 0 && refs[i-1] >= r {
+				return false
+			}
+		}
+		return true
 	}
 	if sheet.SchemaVersion == 1 && len(sheet.Folders) > 0 || len(sheet.Folders) > maxEstateFiles {
 		return portability.ErrBundle
@@ -522,11 +600,12 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 	for _, file := range sheet.Files {
 		// A v1 sheet carries no history; a v2 sheet's history is complete.
 		if sheet.SchemaVersion == 1 && (len(file.History) > 0 || file.Owner != "" || file.Mode != nil || file.PublishedAt != nil || file.PublishedBy != "" || file.HistoryTruncated) ||
-			file.Group != "" && (sheet.SchemaVersion < 3 || !store.ValidID(file.Group)) {
+			file.Group != "" && (sheet.SchemaVersion < 3 || !store.ValidID(file.Group)) || !holdsListed(file.LegalHolds) {
 			return portability.ErrBundle
 		}
 		for _, r := range file.History {
-			if !store.ValidID(r.RevisionID) || len(r.SHA256) != 64 || r.Bytes < 0 || r.BytesDeleted != (r.Bundle == "") {
+			if !store.ValidID(r.RevisionID) || len(r.SHA256) != 64 || r.Bytes < 0 || r.BytesDeleted != (r.Bundle == "") || !holdsListed(r.LegalHolds) ||
+				r.BytesDeleted && len(r.LegalHolds) > 0 {
 				return portability.ErrBundle
 			}
 		}
@@ -534,7 +613,7 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 	var owners, groups map[string]string
 	if *accounts != "" {
 		if sheet.SchemaVersion < 2 {
-			return errors.New("this export records no owners: export again with --history (freightctl-estate-files-v3) to bring owners back")
+			return errors.New("this export records no owners: export again with --history (freightctl-estate-files-v4) to bring owners back")
 		}
 		if owners, groups, err = readEstateAccounts(*accounts); err != nil {
 			return err
@@ -659,7 +738,7 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 		return result
 	}
 	var outcomes []estateFilesOutcome
-	refused, kept := 0, 0
+	refused, kept, holdsRefused := 0, 0, 0
 	counts := map[string]int{}
 	var reported time.Time
 	report := func(done int) {
@@ -725,6 +804,28 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 			}
 			return restored, replayed, ""
 		}
+		// place holds a restored revision under each legal hold its source
+		// revision had, by the ordinary hold command (root admin and
+		// audit_read). The key names the restored file and the case, so a
+		// rerun (which restores the same file again) replays it, and a
+		// source revision two paths shared, which becomes two destination
+		// files, is held twice: once on each copy of the bytes. A hold that
+		// cannot be placed fails the run.
+		place := func(restored string, refs []string) string {
+			for _, ref := range refs {
+				key := "estate-files:" + sheetSHA[:16] + ":hold:" + secure.Digest([]byte(restored + "\n" + ref))[:32]
+				if _, err := db.PlaceLegalHold(ctx, scope, key, restored, ref); err != nil {
+					counts["legal_holds_refused"]++
+					holdsRefused++
+					return "refused: " + err.Error()
+				}
+				counts["legal_holds_placed"]++
+			}
+			if len(refs) == 0 {
+				return ""
+			}
+			return "placed"
+		}
 		var previous *custody.FileCondition
 		step := 0
 		for _, earlier := range file.History {
@@ -746,6 +847,7 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 			if replayed {
 				result.Outcome = "replayed"
 			}
+			result.LegalHolds = place(restored.ID, earlier.LegalHolds)
 			outcome.History = append(outcome.History, result)
 			previous = &custody.FileCondition{ID: restored.ID, SHA256: restored.SHA256}
 		}
@@ -758,6 +860,7 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 				if replayed {
 					outcome.Outcome = "replayed"
 				}
+				outcome.LegalHolds = place(restored.ID, file.LegalHolds)
 			}
 		}
 		if outcome.Outcome != "restored" && outcome.Outcome != "replayed" {
@@ -818,11 +921,19 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 	if len(folderOutcomes) > 0 {
 		summary["folders"] = folderOutcomes
 	}
+	// The export could not read legal holds, so none were placed: the
+	// report says so rather than letting silence read as "none held".
+	if sheet.LegalHolds == "not_read" {
+		summary["legal_holds"] = "not_read_at_source"
+	}
 	if err = json.NewEncoder(output).Encode(summary); err != nil {
 		return err
 	}
 	if refused > 0 {
 		return fmt.Errorf("%d of %d files and folders were refused; see the report", refused, len(sheet.Files)+len(sheet.Folders))
+	}
+	if holdsRefused > 0 {
+		return fmt.Errorf("%d restored revisions are missing a legal hold their source had; see the report", holdsRefused)
 	}
 	if kept > 0 {
 		return fmt.Errorf("%d of %d files and folders were restored but kept the restorer's owner or mode; see the report", kept, len(sheet.Files)+len(sheet.Folders))

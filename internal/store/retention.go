@@ -48,6 +48,10 @@ const maxDeletionObjects = 4200
 var retentionKey = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 var caseReference = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$`)
 
+// ValidCaseReference says a legal hold's case reference has its shape: an
+// opaque reference, never free text.
+func ValidCaseReference(reference string) bool { return caseReference.MatchString(reference) }
+
 type RetentionPolicy struct {
 	Revision           int64     `json:"revision"`
 	MinimumSeconds     int64     `json:"minimum_seconds"`

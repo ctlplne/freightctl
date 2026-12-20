@@ -125,13 +125,21 @@ of moving a filing cabinet with every old version kept in the folder,
 oldest at the back. Each file's earlier revisions (the ones
 [`namespace-revisions`](#see-a-files-earlier-revisions) lists) are packed
 into the same bundles, oldest first, and each revision is packed once
-however many paths name it. The sheet becomes `freightctl-estate-files-v3`.
+however many paths name it. The sheet becomes `freightctl-estate-files-v4`.
 For every earlier revision it records the size, SHA-256, when it was
 published and by which account, and the bundle that holds it. For each
 file it also records the owner, mode and account group, and it lists
 every folder below the root with its owner, mode and group, empty
-folders included. (A `freightctl-estate-files-v2` sheet, written before
-groups were recorded, restores too.) Account and group IDs are the source's:
+folders included. Each revision also lists the case references of its
+active legal holds, and the sheet says `legal_holds: "included"`; an
+account that may not read holds (root `admin`, `inspect` or `audit_read`)
+writes `legal_holds: "not_read"` and lists none, so a missing hold is never
+mistaken for none. `estate-files-restore` places each hold on the
+restored revision with the ordinary hold command (root `admin` and
+`audit_read`), reports `legal_holds: "placed"` or why it was refused, and
+fails the run if any hold could not be placed: a held file must not land
+unheld. (A `freightctl-estate-files-v2` or `-v3` sheet, written before
+groups or holds were recorded, restores too.) Account and group IDs are the source's:
 they are provenance, never identities in the destination, until you say
 which destination account stands in for one
 ([below](#bring-owners-and-modes-back)). A revision
@@ -883,7 +891,11 @@ for `expected_revision`, the destination's current policy revision (0 when
 it never set one), because saving it replaces the destination's own rule,
 as `set-retention-policy` would; leave it out and the destination keeps its
 own. Its minimum and expiry come from the source, and the report's
-`retention_revision` names the revision saved. An exchange endpoint asks only for its new `endpoint_id`.
+`retention_revision` names the revision saved. Legal holds are not in the
+estate archive: they name files, so they travel with the files in
+`estate-files-export --history` bundles and are placed again by
+`estate-files-restore` ([carry each file's history](#carry-each-files-history)).
+An exchange endpoint asks only for its new `endpoint_id`.
 Its recipient and senders become the accounts this run restored, each
 with its grant in the destination (its authority revision and root, as
 the endpoint records them); senders the run could not map are listed in

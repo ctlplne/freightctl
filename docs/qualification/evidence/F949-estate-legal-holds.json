@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "id": "F949",
+  "observed_at": "2026-12-20",
+  "base_candidate": "8f436ee7",
+  "qualification_claim": false,
+  "scope": "GOAL §15 preserve retention obligations on exit, J12: legal holds move with the files they hold.",
+  "first_failures": [
+    "Recorded by F948 itself: legal holds did not move with the estate (they name files, which get new IDs in the destination), so a held file landed unheld and could be swept after the move unless someone placed each hold again by hand.",
+    "While building it, the first command key (the source revision and the case) would have refused the second copy of a revision two paths share, because the restore makes them two destination files and the same key cannot mean two files. The key now names the restored file; the red below proves the history test catches it.",
+    "The owners test rewrites a fresh export as a v2 sheet; it kept the new top-level legal_holds word, and the restore (correctly) refused a v2 sheet carrying it. The rewrite now drops the v4 fields as it already dropped the v3 ones."
+  ],
+  "contract": "estate-files-export --history writes freightctl-estate-files-v4: each current and earlier revision lists the case references of its active legal holds (sorted, once, at most 1,024, the same bound the restore checks; released holds are left out), and the sheet says legal_holds included, or not_read when the account may not read holds (root admin, inspect or audit_read), in which case none are listed; losing that authority part way fails the export. estate-files-restore accepts v1 to v4, refuses a sheet whose hold lists break those rules (unsorted, repeated, free text, over the bound, on deleted bytes, or listed though not read), and places each hold on the restored revision with the ordinary hold command and its authority (root admin and audit_read), keyed by the restored file and the case so a rerun replays. Each outcome says legal_holds placed or why it was refused, a refused hold fails the run, and a not_read sheet's report says legal_holds not_read_at_source.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179 with real custody storage. No inference.",
+    "journey": "TestExitJourneyMovesAWorkspaceToACleanInstallation: the source places a legal hold on the settlement file; after the exit, the restored settlement file in the clean destination is held under the same case.",
+    "history": "TestEstateFilesCarryEachFilesHistory: two holds on a current revision, one on an earlier draft, one on a revision two paths share and one released again; the destination holds each restored revision under exactly its source cases, both copies of the shared bytes are held, the released hold stays behind, a rerun replays without new holds, and a reader's export says not_read and its restore says not_read_at_source.",
+    "sheet": "TestEstateFilesSheetListsLegalHoldsOnlyAsRead: the sheet rules, checked before the restore opens the database.",
+    "regression": "Every estate files test (whole folder, history, owners and modes) and the exit journey pass; CLI, store, portability and architecture unit tests pass.",
+    "red": "With the restore placing no holds, the exit journey fails on the unheld settlement file; with the key naming only the case, the history restore refuses the shared revision's second copy; with an unread export not saying so, a reader's export fails; with hold lists unchecked, the sheet test fails on unsorted, repeated, free-text and unread lists.",
+    "log": {
+      "sha256": "e2fd9e20df57c494e09537d083ac164a66e45a6e7f8c3db6e5daf3b6701b22c3",
+      "bytes": 3808
+    },
+    "owners_log": {
+      "sha256": "d34d79fed8d9947a9a63246b1f39790efc39b90c758d719e31d6798d06b18d51",
+      "bytes": 681
+    },
+    "first_journey_log": {
+      "sha256": "2a26c289e548ae9231abbdb71d4a072c82eaf3365c212471f60c80599b4c1862",
+      "bytes": 2661
+    },
+    "red_logs": {
+      "unheld": {
+        "sha256": "f7d55350eb4bcf3454b2b9a687600425c5c2454cafe58f1e83f0f61d638ea7aa",
+        "bytes": 675
+      },
+      "shared_key": {
+        "sha256": "0289efb3d49d2a235dba40857b33d31a40c9446ab491c2886b1d0609bb348533",
+        "bytes": 1486
+      },
+      "silent_unread": {
+        "sha256": "0d9b0228778dc7fcc96d5c452aaaeced4d9afcb171f8bb673de996c764d35459",
+        "bytes": 363
+      },
+      "sheet": {
+        "sha256": "29cdb8c0a661ee45fedfc6ef5b9ca415f4752e556cd74e4cdcc81f4f6540ea67",
+        "bytes": 647
+      }
+    }
+  },
+  "limits": "Holds travel only in estate-files-export --history bundles (v4); a v1 to v3 sheet carries none. An export by an account that may not read holds carries none and says so; the destination must then learn the holds another way. A hold's own history (who placed it, when) stays in the source's signed audit export; the destination records the restorer placing it."
+}

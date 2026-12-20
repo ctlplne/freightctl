@@ -576,7 +576,8 @@
         "docs/qualification/evidence/F942-exit-journey-schedule.json",
         "docs/qualification/evidence/F945-estate-names-exchange-endpoints.json",
         "docs/qualification/evidence/F946-estate-exchange-endpoints.json",
-        "docs/qualification/evidence/F948-estate-retention-policy.json"
+        "docs/qualification/evidence/F948-estate-retention-policy.json",
+        "docs/qualification/evidence/F949-estate-legal-holds.json"
       ],
       "failures": [],
       "limits": [
@@ -613,7 +614,8 @@
         "F942: the whole exit journey now carries an active schedule that waits for its workflow's approval, is restored by the same estate-restore run again, and runs in the destination when activated after its time.",
         "F945: artifact exchange endpoints are named in the estate's skipped list (re_register) for the destination to register again; they are not carried.",
         "F946: artifact exchange endpoints now move with the estate (replacing F945's named skips): restored for the accounts the same run brings over, with their grants in the destination, and a restored sender's offer reaches the restored recipient.",
-        "F948: the partner's retention policy moves with the estate when the destination binds its current revision; legal holds do not move yet."
+        "F948: the partner's retention policy moves with the estate when the destination binds its current revision; legal holds do not move yet.",
+        "F949: legal holds move with the files they hold in estate-files --history bundles (v4) and are placed again on the restored revisions; an export that may not read holds says so."
       ]
     }
   ]

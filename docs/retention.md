@@ -104,9 +104,23 @@ The partner's retention policy moves with the estate
 ([file bundles](file-bundle.md#restore-an-estate-in-another-workspace)):
 `estate-export` carries its current revision, and `estate-restore` saves it
 in the destination when the destination binds its own current revision
-(`expected_revision`), so a rule is never replaced unseen. Legal holds name
-files, and files get new IDs in the destination, so they do not move with
-the estate: place them again on the restored files.
+(`expected_revision`), so a rule is never replaced unseen.
+
+Legal holds travel with the files they hold. A hold names a file, and a
+restored file gets a new ID in the destination, so the hold cannot simply
+be copied; instead `estate-files-export --history` writes each revision's
+active holds (their case references) into the files sheet, and
+`estate-files-restore` places each one again on the restored revision with
+the ordinary hold command, like re-taping the "do not destroy" note onto
+each box after the move. Released holds stay behind: they no longer keep
+anything. Two paths that shared one revision become two destination files,
+and each is held. The restore needs root `admin` and `audit_read` to place
+holds; if a hold cannot be placed the run fails and says which file is
+missing it, so a held file never lands unheld. An export run by an account
+that may not read holds writes `legal_holds: "not_read"`, and its restore
+report says `legal_holds: "not_read_at_source"`: there, ask the source's
+auditor for the holds and place them yourself
+([file bundles](file-bundle.md#carry-each-files-history)).
 
 ## Portable bundle restores
 

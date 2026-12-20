@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -269,7 +270,11 @@ func TestEstateFilesCarryEachFilesHistory(t *testing.T) {
 	}
 	notes := publish(source, "/notes.txt", "first draft\n", "second draft\n", "final text\n")
 	old := publish(source, "/old.txt", "kept only as a digest\n", "what remains\n")
-	publish(source, "/single.txt", "one edition\n")
+	single := publish(source, "/single.txt", "one edition\n")
+	// /single-copy.txt names the very revision /single.txt names.
+	if _, err = service.CopyFileIfCurrent(ctx, source, "history-copy", "/single.txt", "/single-copy.txt", single[0].ID, single[0].SHA256); err != nil {
+		t.Fatal(err)
+	}
 	sourceIdentity, err := db.Identity(ctx, source)
 	if err != nil {
 		t.Fatal(err)
@@ -279,6 +284,21 @@ func TestEstateFilesCarryEachFilesHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err = service.DeleteFile(ctx, source, "history-delete", old[0].ID, "operator"); err != nil {
+		t.Fatal(err)
+	}
+	// Legal holds: two on the current notes, one on an earlier draft, one
+	// on the revision both single paths name, and one on /old.txt that is
+	// released again and so must not travel.
+	for i, h := range []struct{ file, ref string }{{notes[2].ID, "CASE-B"}, {notes[2].ID, "CASE-A"}, {notes[1].ID, "CASE-OLD"}, {single[0].ID, "CASE-SHARED"}, {old[1].ID, "CASE-GONE"}} {
+		if _, err = db.PlaceLegalHold(ctx, source, fmt.Sprintf("history-hold-%d", i), h.file, h.ref); err != nil {
+			t.Fatal(h.ref, err)
+		}
+	}
+	gone, err := db.FileRetention(ctx, source, old[1].ID)
+	if err != nil || len(gone.Holds) != 1 {
+		t.Fatal(gone, err)
+	}
+	if _, err = db.ReleaseLegalHold(ctx, source, "history-release", gone.Holds[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	selectors := func(scope store.Scope, token string) []string {
@@ -301,7 +321,7 @@ func TestEstateFilesCarryEachFilesHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	var sheet estateFilesSheet
-	if err = json.Unmarshal(raw, &sheet); err != nil || sheet.SchemaVersion != 3 || sheet.Profile != estateFilesGroups || len(sheet.Files) != 3 {
+	if err = json.Unmarshal(raw, &sheet); err != nil || sheet.SchemaVersion != 4 || sheet.Profile != estateFilesHolds || sheet.LegalHolds != "included" || len(sheet.Files) != 4 {
 		t.Fatalf("history sheet: %v %s", err, raw)
 	}
 	byPath := map[string]estateFile{}
@@ -314,11 +334,16 @@ func TestEstateFilesCarryEachFilesHistory(t *testing.T) {
 		n.Owner != sourceIdentity.Actor || n.Mode == nil || n.PublishedAt == nil || n.PublishedBy != sourceIdentity.Actor || n.HistoryTruncated {
 		t.Fatalf("/notes.txt in the sheet: %+v", n)
 	}
-	if o := byPath["/old.txt"]; len(o.History) != 1 || !o.History[0].BytesDeleted || o.History[0].Bundle != "" || o.History[0].SHA256 != old[0].SHA256 {
+	if !slices.Equal(n.LegalHolds, []string{"CASE-A", "CASE-B"}) || len(n.History[0].LegalHolds) != 0 || !slices.Equal(n.History[1].LegalHolds, []string{"CASE-OLD"}) {
+		t.Fatalf("/notes.txt legal holds in the sheet: %+v", n)
+	}
+	if o := byPath["/old.txt"]; len(o.History) != 1 || !o.History[0].BytesDeleted || o.History[0].Bundle != "" || o.History[0].SHA256 != old[0].SHA256 || len(o.LegalHolds) != 0 {
 		t.Fatalf("/old.txt in the sheet: %+v", o)
 	}
-	if s := byPath["/single.txt"]; len(s.History) != 0 {
-		t.Fatalf("/single.txt in the sheet: %+v", s)
+	for _, p := range []string{"/single.txt", "/single-copy.txt"} {
+		if s := byPath[p]; len(s.History) != 0 || s.RevisionID != single[0].ID || !slices.Equal(s.LegalHolds, []string{"CASE-SHARED"}) {
+			t.Fatalf("%s in the sheet: %+v", p, s)
+		}
 	}
 	listing, err := exec.Command("tar", "-tf", filepath.Join(out, "files-0001.tar")).Output()
 	if err != nil || strings.Count(string(listing), "files/") != 5 {
@@ -345,11 +370,17 @@ func TestEstateFilesCarryEachFilesHistory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("restore: %v %+v", err, first)
 	}
-	if o := first["/notes.txt"]; o.Outcome != "restored" || len(o.History) != 2 || o.History[0].Outcome != "restored" || o.History[1].Outcome != "restored" {
+	if o := first["/notes.txt"]; o.Outcome != "restored" || len(o.History) != 2 || o.History[0].Outcome != "restored" || o.History[1].Outcome != "restored" ||
+		o.LegalHolds != "placed" || o.History[0].LegalHolds != "" || o.History[1].LegalHolds != "placed" {
 		t.Fatalf("/notes.txt restore: %+v", o)
 	}
-	if o := first["/old.txt"]; o.Outcome != "restored" || len(o.History) != 1 || o.History[0].Outcome != "bytes_deleted_at_source" {
+	if o := first["/old.txt"]; o.Outcome != "restored" || len(o.History) != 1 || o.History[0].Outcome != "bytes_deleted_at_source" || o.LegalHolds != "" {
 		t.Fatalf("/old.txt restore: %+v", o)
+	}
+	for _, p := range []string{"/single.txt", "/single-copy.txt"} {
+		if o := first[p]; o.Outcome != "restored" || o.LegalHolds != "placed" {
+			t.Fatalf("%s restore: %+v", p, o)
+		}
 	}
 	// The destination's own revision list holds the same bytes in order.
 	h, err := service.ReadEntryRevisions(ctx, destination, "/notes.txt")
@@ -364,12 +395,57 @@ func TestEstateFilesCarryEachFilesHistory(t *testing.T) {
 	if r := first["/notes.txt"]; r.History[0].RevisionID != h.Revisions[2].RevisionID || r.History[1].RevisionID != h.Revisions[1].RevisionID || r.RevisionID != h.Revisions[0].RevisionID {
 		t.Fatalf("the restore report does not name the destination's revisions: %+v %+v", r, h.Revisions)
 	}
+	// Each restored revision is held under exactly the cases its source
+	// revision was; each copy of the shared bytes is held on its own.
+	held := func(file string) []string {
+		t.Helper()
+		v, err := db.FileRetention(ctx, destination, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var refs []string
+		for _, hold := range v.Holds {
+			if hold.ReleasedAt == nil {
+				refs = append(refs, hold.CaseReference)
+			}
+		}
+		slices.Sort(refs)
+		return refs
+	}
+	notesNow := h.Revisions[0].RevisionID
+	if a, b, c := held(notesNow), held(h.Revisions[1].RevisionID), held(h.Revisions[2].RevisionID); !slices.Equal(a, []string{"CASE-A", "CASE-B"}) ||
+		!slices.Equal(b, []string{"CASE-OLD"}) || len(c) != 0 {
+		t.Fatalf("destination /notes.txt holds: %v %v %v", a, b, c)
+	}
+	copies := map[string]bool{}
+	for _, p := range []string{"/single.txt", "/single-copy.txt", "/old.txt"} {
+		entry, err := service.StatPath(ctx, destination, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{"CASE-SHARED"}
+		if p == "/old.txt" {
+			want = nil
+		} else {
+			copies[entry.FileID] = true
+		}
+		if got := held(entry.FileID); !slices.Equal(got, want) {
+			t.Fatalf("destination %s holds: %v", p, got)
+		}
+	}
+	if len(copies) != 2 {
+		t.Fatalf("the two single paths are one destination file: %v", copies)
+	}
 	if h, err = service.ReadEntryRevisions(ctx, destination, "/old.txt"); err != nil || len(h.Revisions) != 1 || h.Revisions[0].SHA256 != old[1].SHA256 {
 		t.Fatalf("destination /old.txt revisions: %+v %v", h, err)
 	}
 	again, err := restore(destination, destinationToken)
-	if err != nil || again["/notes.txt"].Outcome != "replayed" || again["/notes.txt"].History[0].Outcome != "replayed" || again["/notes.txt"].History[1].Outcome != "replayed" {
+	if err != nil || again["/notes.txt"].Outcome != "replayed" || again["/notes.txt"].History[0].Outcome != "replayed" || again["/notes.txt"].History[1].Outcome != "replayed" ||
+		again["/notes.txt"].LegalHolds != "placed" || again["/single-copy.txt"].LegalHolds != "placed" {
 		t.Fatalf("second restore: %v %+v", err, again["/notes.txt"])
+	}
+	if v, err := db.FileRetention(ctx, destination, notesNow); err != nil || len(v.Holds) != 2 {
+		t.Fatalf("a rerun changed the current notes' holds: %+v %v", v, err)
 	}
 	if h, err = service.ReadEntryRevisions(ctx, destination, "/notes.txt"); err != nil || len(h.Revisions) != 3 {
 		t.Fatalf("a rerun changed the history: %+v %v", h, err)
@@ -385,5 +461,53 @@ func TestEstateFilesCarryEachFilesHistory(t *testing.T) {
 	if h, err = service.ReadEntryRevisions(ctx, occupied, "/notes.txt"); err != nil || len(h.Revisions) != 1 || h.Revisions[0].RevisionID != mine[0].ID {
 		t.Fatalf("the occupied path changed: %+v %v", h, err)
 	}
-	t.Logf("3 files, 5 revisions with bytes and 1 deleted one exported as one stock-tar bundle and a v2 sheet; history replayed in order, rerun replayed, an occupied path left as it was")
+
+	// An account that may not read legal holds exports the files but says
+	// it did not read their holds, and a restore of that export says so too.
+	readerToken := filepath.Join(t.TempDir(), "history-reader.token")
+	if err = secure.WriteToken(readerToken); err != nil {
+		t.Fatal(err)
+	}
+	secret, err := secure.ReadSecret(readerToken, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readerHash := secure.Digest(secret.Bytes)
+	secret.Close()
+	if _, err = db.ChangeAccount(ctx, source, "history-reader", store.AccountCommand{Operation: "create", ID: secure.NewID(), CredentialHash: readerHash,
+		Policy: &store.AccountPolicy{Label: "reader", Root: "/", Permissions: []string{"read", "list"}}}); err != nil {
+		t.Fatal(err)
+	}
+	unread := filepath.Join(privateCLIDirectory(t), "estate-history-unread")
+	if err = os.Mkdir(unread, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	buf.Reset()
+	if err = runEstateFilesExport(append(selectors(source, readerToken), "-output-dir", unread, "-history"), &buf, io.Discard); err != nil {
+		t.Fatalf("a reader's export: %v %s", err, buf.Bytes())
+	}
+	if raw, err = os.ReadFile(filepath.Join(unread, estateFilesManifest)); err != nil {
+		t.Fatal(err)
+	}
+	var unreadSheet estateFilesSheet
+	if err = json.Unmarshal(raw, &unreadSheet); err != nil || unreadSheet.LegalHolds != "not_read" || len(unreadSheet.Files) != 4 {
+		t.Fatalf("a reader's sheet: %v %s", err, raw)
+	}
+	for _, f := range unreadSheet.Files {
+		if len(f.LegalHolds) != 0 || len(f.History) > 0 && len(f.History[len(f.History)-1].LegalHolds) != 0 {
+			t.Fatalf("a reader's sheet lists holds: %+v", f)
+		}
+	}
+	fresh, freshToken := tenant("history-unread")
+	buf.Reset()
+	if err = runEstateFilesRestore(append(selectors(fresh, freshToken), "-input-dir", unread), &buf, io.Discard); err != nil {
+		t.Fatalf("restore a reader's export: %v %s", err, buf.Bytes())
+	}
+	var unreadReport struct {
+		LegalHolds string `json:"legal_holds"`
+	}
+	if json.Unmarshal(buf.Bytes(), &unreadReport) != nil || unreadReport.LegalHolds != "not_read_at_source" {
+		t.Fatalf("restore of a reader's export: %s", buf.Bytes())
+	}
+	t.Logf("4 files (two naming one revision), 5 revisions with bytes and 1 deleted one exported as one stock-tar bundle and a v4 sheet; history replayed in order with each revision's legal holds placed again (the shared revision held on both destination copies, a released hold left behind), rerun replayed, an occupied path left as it was, and a reader's export says it did not read holds")
 }

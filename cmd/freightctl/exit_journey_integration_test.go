@@ -209,6 +209,7 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 	settlement := []byte("account;amount\n0001;10.00\n0002;20.00\n")
 	var aliceID, bobID string
 	retentionMinimum, retentionExpiry := int64(24*3600), int64(30*24*3600)
+	const exitHoldCase = "CASE-2026-0117"
 	var wf store.Configuration
 	// participant names an account as an exchange participant with its
 	// current grant in that installation.
@@ -277,6 +278,10 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 			return f
 		}
 		file := publish(source.scope, "/payroll/settlement.csv", settlement, 0o640)
+		// A legal hold keeps the settlement file whatever the rule says.
+		if _, err = source.db.PlaceLegalHold(ctx, source.scope, "exit-hold", file.ID, exitHoldCase); err != nil {
+			t.Fatal("the source legal hold", err)
+		}
 		// The partner's retention rule: every file kept at least a day, and
 		// due for the sweep after thirty.
 		if _, err = source.db.SetRetentionPolicy(ctx, source.scope, "exit-retention", store.RetentionPolicyCommand{MinimumSeconds: retentionMinimum,
@@ -560,6 +565,13 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 		}
 	})
 	newAliceScope := store.Scope{Tenant: destination.scope.Tenant, Partner: destination.scope.Partner, TokenHash: hashOf(newAliceToken)}
+	// The restored settlement file carries the source's legal hold.
+	if entry, err := destination.custody.StatPath(ctx, destination.scope, "/payroll/settlement.csv"); err != nil {
+		t.Fatal(err)
+	} else if view, err := destination.db.FileRetention(ctx, destination.scope, entry.FileID); err != nil || len(view.Holds) != 1 || view.Holds[0].CaseReference != exitHoldCase ||
+		view.Holds[0].ReleasedAt != nil {
+		t.Fatalf("the restored settlement file's legal holds %+v %v", view, err)
+	}
 	if policy, err := destination.db.RetentionPolicy(ctx, destination.scope); err != nil || policy == nil || policy.Revision != 1 || policy.MinimumSeconds != retentionMinimum ||
 		policy.ExpireAfterSeconds == nil || *policy.ExpireAfterSeconds != retentionExpiry {
 		t.Fatalf("the destination's retention policy %+v %v", policy, err)
