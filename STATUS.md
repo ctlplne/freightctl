@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F998](docs/qualification/evidence/F998-passkeys.json)
+lets people use a passkey or security key instead of the two-step code.
+
 [F997](docs/qualification/evidence/F997-mail-tables-row-security-recheck.json)
 puts the four email tables back under the per-transaction row-security recheck.
 

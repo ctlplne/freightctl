@@ -24,6 +24,7 @@ import {
 } from "./activity-report-types";
 import { asAttention } from "./attention-types";
 import { asMFAEnrollment, asMFAResult, asMFAStatus, validMFACode, type MFAEnrollment, type MFAResult, type MFAStatus } from "./mfa-types";
+import { asPasskeyCeremony, asPasskeyList, asPasskeyResult, validPasskeyLabel, type Passkey, type PasskeyCeremony, type PasskeyResult } from "./passkey-types";
 import { asForm, asFormIssue, asFormList, asFormResult, asFormSubmissionPage, asFormSubmissionResult, asFormWorkflowChoice, asPublicForm, asSubmission, asSubmissionReceipt, maxBrowserFormBytes, validFormFileName, validFormInput, type Form, type FormFragment, type FormInput, type FormIssue, type FormListAnswer, type FormResult, type FormSubmissionPage, type FormSubmissionResult, type FormWorkflowChoice, type PublicForm, type Submission, type SubmissionReceipt } from "./form-types";
 import { asDelegationList, asDelegationResult, asGuest, asGuestCredential, asGuestIssue, asGuestOverview, asGuestResult, validDelegationInput, validGuestInput, type GuestCredential, type GuestDelegation, type GuestDelegationInput, type GuestInput, type GuestIssue, type GuestOverview, type InvitationFragment } from "./guest-types";
 import type { PathCommandInput } from "./file-manager-plan";
@@ -196,6 +197,28 @@ export class Api {
       headers: { "Content-Type": "application/json", "Idempotency-Key": "browser-mfa-disable-" + operationKey() },
       body: JSON.stringify({ code }),
     }, (v) => asMFAResult(v, self, "disabled"));
+  }
+  // Passkeys: listed and managed from a session that passed two-step
+  // sign-in. Adding is two calls around the browser's own prompt: a
+  // challenge, then the device's answer to it.
+  async passkeys(signal?: AbortSignal): Promise<Passkey[]> {
+    return this.request(`${this.prefix}/mfa/passkeys`, { method: "GET", ...(signal ? { signal } : {}) }, asPasskeyList);
+  }
+  async beginPasskeyRegistration(): Promise<PasskeyCeremony> {
+    const self = this.session?.identity.actor_id ?? "";
+    return this.request(`${this.prefix}/mfa/passkeys/registration`, { method: "POST" }, (v) => asPasskeyCeremony(v, true, self));
+  }
+  async addPasskey(label: string, answer: { client_data_json: string; attestation_object: string }): Promise<PasskeyResult> {
+    if (!validPasskeyLabel(label)) throw new ApiError("invalid_passkey_label", 400);
+    return this.request(`${this.prefix}/mfa/passkeys`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.mfaKey("passkey-add", [label, answer.client_data_json]) },
+      body: JSON.stringify({ label, client_data_json: answer.client_data_json, attestation_object: answer.attestation_object }),
+    }, (v) => asPasskeyResult(v, "active"));
+  }
+  async removePasskey(id: string): Promise<PasskeyResult> {
+    if (!uuid(id)) throw new ApiError("invalid_passkey_command", 400);
+    return this.request(`${this.prefix}/mfa/passkeys/${id}`, { method: "DELETE", headers: { "Idempotency-Key": this.mfaKey("passkey-remove", [id]) } }, (v) => asPasskeyResult(v, "removed"));
   }
   async resetMFA(account: string, revision: number): Promise<MFAResult> {
     const id = this.mfaAccount(account);
@@ -944,11 +967,15 @@ export class Api {
     file: File,
     signal: AbortSignal,
     mfaCode = "",
+    // Instead of a code: answers a passkey challenge (the browser's prompt)
+    // and returns the packed answer for the session request.
+    passkey?: (ceremony: PasskeyCeremony, signal: AbortSignal) => Promise<string>,
   ): Promise<Session> {
     if (!uuid(tenant) || !uuid(partner) || file.size > 128 || file.size < 64)
       throw new ApiError("invalid_credential_file", 400);
     if (mfaCode !== "" && !validMFACode(mfaCode, true))
       throw new ApiError("invalid_mfa_code", 400);
+    if (mfaCode !== "" && passkey) throw new ApiError("invalid_mfa_code", 400);
     const bytes = new Uint8Array(await file.arrayBuffer());
     let token = "";
     try {
@@ -975,6 +1002,15 @@ export class Api {
           key: operationKey(),
         };
       token = new TextDecoder().decode(bytes.subarray(0, 64));
+      let answer = "";
+      if (passkey) {
+        const ceremony = await this.request(
+          `/v1/tenants/${tenant}/partners/${partner}/mfa/passkeys/sign-in`,
+          { method: "POST", headers: { Authorization: `Bearer ${token}` }, signal },
+          (v) => asPasskeyCeremony(v, false),
+        );
+        answer = await passkey(ceremony, signal);
+      }
       const s = await this.request(
         `/v1/tenants/${tenant}/partners/${partner}/browser-session`,
         {
@@ -983,6 +1019,7 @@ export class Api {
             Authorization: `Bearer ${token}`,
             "Idempotency-Key": this.loginAttempt.key,
             ...(mfaCode ? { "X-Freightctl-MFA-Code": mfaCode } : {}),
+            ...(answer ? { "X-Freightctl-MFA-Passkey": answer } : {}),
           },
           signal,
         },

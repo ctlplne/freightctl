@@ -42,10 +42,12 @@ func replayCommand(t *testing.T, server *httptest.Server, method, path string, c
 	// Documented exceptions, each for a stated reason:
 	//   - a one-time code (TOTP or recovery) is spent once (docs/mfa.md), so
 	//     a sign-in or MFA confirmation that carried one asks for a new code,
-	//     and a confirmation also ends the session it was sent from;
+	//     and a confirmation also ends the session it was sent from; a
+	//     passkey's answer is bound to a single-use challenge in the same
+	//     way, so a sign-in that carried one asks for a new answer;
 	//   - the deletion ledger's key is a prefix for one key per file, and
 	//     each run reports what it found (docs/retention.md).
-	if headers["X-Freightctl-MFA-Code"] != "" || strings.HasSuffix(route, "/mfa/confirmation$") || strings.HasSuffix(route, "/retention/deletion-ledger/reapply$") {
+	if headers["X-Freightctl-MFA-Code"] != "" || headers["X-Freightctl-MFA-Passkey"] != "" || strings.HasSuffix(route, "/mfa/confirmation$") || strings.HasSuffix(route, "/retention/deletion-ledger/reapply$") {
 		return
 	}
 	r, err := http.NewRequest(method, server.URL+path, bytes.NewReader(body))

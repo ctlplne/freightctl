@@ -95,6 +95,13 @@ func (s *Server) authenticateBrowser(w http.ResponseWriter, r *http.Request) (*h
 	if r.URL.Path == "/v1/ldap/sign-in" {
 		return r, true
 	}
+	// The list of ways in is the same for everyone and names no one, so a
+	// current or stale session cookie neither changes nor blocks it: a page
+	// still holding a revoked session's cookie must keep its sign-in
+	// buttons, and a signed-in page may ask whether passkeys are offered.
+	if r.Method == http.MethodGet && r.URL.Path == "/v1/sign-in/methods" {
+		return r, true
+	}
 	// Share-link routes take no session: the link secret is their only
 	// authority, so a recipient who is also signed in is not asked for CSRF.
 	if sharedPath(r.URL.Path) {
@@ -197,13 +204,22 @@ func (s *Server) createBrowserSession(w http.ResponseWriter, r *http.Request) {
 	}
 	defer token.Close()
 	// For an account with MFA on, the second factor rides in a header so the
-	// request body stays empty; the store spends it once.
+	// request body stays empty; the store spends it once. It is a code or a
+	// passkey's answer, never both.
 	code := r.Header.Get("X-Freightctl-MFA-Code")
-	if len(code) > 32 {
+	if len(code) > 32 || len(r.Header.Values("X-Freightctl-MFA-Code")) > 1 || len(r.Header.Values(passkeyHeader)) > 1 {
 		fail(w, 400, "invalid_browser_session_request")
 		return
 	}
-	session, identity, now, err := s.Service.DB.CreateBrowserSessionMFA(r.Context(), scope, r.Header.Get("Idempotency-Key"), secure.Digest(token.Bytes), s.BrowserSessionLifetime, store.MFAProof{Code: code, Key: s.mfaKey})
+	var passkey *store.PasskeyAssertion
+	if raw := r.Header.Get(passkeyHeader); raw != "" {
+		var ok bool
+		if passkey, ok = parsePasskeyHeader(raw); !ok || code != "" {
+			fail(w, 400, "invalid_browser_session_request")
+			return
+		}
+	}
+	session, identity, now, err := s.Service.DB.CreateBrowserSessionMFA(r.Context(), scope, r.Header.Get("Idempotency-Key"), secure.Digest(token.Bytes), s.BrowserSessionLifetime, store.MFAProof{Code: code, Key: s.mfaKey, Passkey: passkey, Origin: s.passkeyOrigin})
 	if err != nil {
 		failure(w, err)
 		return

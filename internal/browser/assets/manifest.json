@@ -87,11 +87,11 @@
     },
     {
       "path": "web/src/api.ts",
-      "sha256": "725eaa260009cd96107bb7c129c9949aae349be9198f406fa6384f88c9336ea9"
+      "sha256": "990215477732786b486ef236167de4543bdc44d06b55bdade09b4588ddbc80de"
     },
     {
       "path": "web/src/app.tsx",
-      "sha256": "352e06509c35e764cf913f50876780ae0898e368c19d92a966315528cf665463"
+      "sha256": "e0872250e27638fc6008d7fde277a33f98bd5ef1f2d57fb39ceb4b2127e307ba"
     },
     {
       "path": "web/src/arrivals-types.ts",
@@ -351,7 +351,7 @@
     },
     {
       "path": "web/src/mfa.tsx",
-      "sha256": "35da25ddae477a47ad758bd471a05ca1c228263948179b037f6bd26992bdc4ab"
+      "sha256": "f6c457f3d4ad373a5a0ee965a029fcdf5104bb651c7dedc439ec2a130bfab300"
     },
     {
       "path": "web/src/migration-comparisons.tsx",
@@ -486,6 +486,14 @@
       "sha256": "2e1926d12c123ef0549351a89f2c83dbf1c873efacef817622517bd14de7dc3a"
     },
     {
+      "path": "web/src/passkey-types.ts",
+      "sha256": "41a737f84a8d48534b9d612203bc60f9560234f7a5ff06bb38f74f371ccbd651"
+    },
+    {
+      "path": "web/src/passkeys.tsx",
+      "sha256": "dccfd19778ec9c08f642fd872cc958d481f606657c5e1459c4b008c599195846"
+    },
+    {
       "path": "web/src/processing-api.ts",
       "sha256": "7a7f16a33f1a14291188ff812efec161c768a34ff7ce11fc09d76694155eb717"
     },
@@ -607,7 +615,7 @@
     },
     {
       "path": "web/src/sign-in-choices.tsx",
-      "sha256": "8a2999db1113f5fb2c89ea6c1026a395c6955eaee9d8f83eea0668ea3a452354"
+      "sha256": "44398e1774b37fbf4da60e79ffdd99549037c109ccf4efd05b5b3542f3665428"
     },
     {
       "path": "web/src/ssh-metadata.ts",
@@ -650,8 +658,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "ca778eeac6450b53648d78b614f35ed5660b4fd5801aed7a21743ae7bff73e0a",
-      "size": 1438146
+      "sha256": "e0caf159ea77508a83f0ae3e98fabd92e709c62a5467f2be566b28cf22bd3146",
+      "size": 1449491
     },
     {
       "name": "app.js.LEGAL.txt",

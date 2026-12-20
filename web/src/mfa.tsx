@@ -4,6 +4,7 @@ import type { Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
 import { digestBytes } from "./crypto";
 import { validMFACode, type MFAEnrollment, type MFAStatus } from "./mfa-types";
+import { Passkeys } from "./passkeys";
 
 // Refusals the MFA routes return, in words that say what to do next.
 export const mfaMessages: Record<string, string> = {
@@ -37,6 +38,7 @@ export function TwoStepSignIn({ api, session, onError, onNotice, onSignedOut }: 
     [account, setAccount] = useState(""),
     [other, setOther] = useState<MFAStatus | null>(null),
     [confirmReset, setConfirmReset] = useState(false),
+    [passkeysOffered, setPasskeysOffered] = useState(false),
     [busy, setBusy] = useState(false);
   const stamp = auditHistorySessionStamp(session),
     owner = useRef(stamp);
@@ -57,6 +59,7 @@ export function TwoStepSignIn({ api, session, onError, onNotice, onSignedOut }: 
   useEffect(() => {
     const c = new AbortController();
     api.mfaStatus("", c.signal).then((s) => current() && setStatus(s)).catch((e) => current() && onError(e));
+    api.signInMethods(c.signal).then((m) => current() && setPasskeysOffered(m.passkeys)).catch(() => current() && setPasskeysOffered(false));
     return () => c.abort();
   }, [api, session]);
   useEffect(() => () => { if (codesURL) URL.revokeObjectURL(codesURL); }, [codesURL]);
@@ -85,7 +88,7 @@ export function TwoStepSignIn({ api, session, onError, onNotice, onSignedOut }: 
       setStatus(r.status);
       setOffCode("");
       setEnrollment(null);
-      onNotice("Two-step sign-in is off. Your recovery codes no longer work.");
+      onNotice("Two-step sign-in is off. Your recovery codes and passkeys no longer work.");
     });
   }
   return (
@@ -120,6 +123,7 @@ export function TwoStepSignIn({ api, session, onError, onNotice, onSignedOut }: 
           <p className="help">Turning it on closes every browser session that was opened without a code, including this one.</p>
         </section>
       )}
+      {status?.state === "active" && passkeysOffered && <Passkeys api={api} session={session} onError={onError} onNotice={onNotice} />}
       {status?.state === "active" && (
         <section aria-label="Turn off two-step sign-in">
           <label htmlFor="mfa-off-code">Current code or a recovery code</label>

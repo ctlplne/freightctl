@@ -50,6 +50,7 @@ type Server struct {
 	log                    *slog.Logger
 	spans                  *otlp.Exporter
 	mfaKey                 *secure.MFAKey
+	passkeyOrigin          store.PasskeyOrigin
 	shareSlots             chan struct{}
 	formSlots              chan struct{}
 	uploadSlots            chan struct{}
@@ -84,6 +85,10 @@ type Options struct {
 	// MFAKey opens sealed TOTP seeds. Nil leaves enrollment unavailable and
 	// makes sign-in for an account with MFA on fail closed (503).
 	MFAKey *secure.MFAKey
+	// PasskeyOrigin is the exact https origin people's browsers show for
+	// this server (serve --passkey-origin), from store.NewPasskeyOrigin. The
+	// zero value leaves passkeys unavailable (503 passkeys_unavailable).
+	PasskeyOrigin store.PasskeyOrigin
 	// OIDC, when set, enables directory sign-in at /v1/oidc/start and
 	// /v1/oidc/callback. Nil answers both with 404.
 	OIDC *oidc.Handler
@@ -132,7 +137,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 		return nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
 	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
-		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, certificateNotAfter: o.CertificateNotAfter, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4), uploadSlots: make(chan struct{}, uploadBodySlots), downloadSlots: make(chan struct{}, downloadRangeSlots), lanes: map[string]int{}, oidc: o.OIDC, linkMail: o.LinkMail, oidcExchange: o.OIDCExchange, exchangeSlots: make(chan struct{}, 4), ldap: o.LDAP, radius: o.RADIUS, saml: o.SAML}
+		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, certificateNotAfter: o.CertificateNotAfter, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, passkeyOrigin: o.PasskeyOrigin, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4), uploadSlots: make(chan struct{}, uploadBodySlots), downloadSlots: make(chan struct{}, downloadRangeSlots), lanes: map[string]int{}, oidc: o.OIDC, linkMail: o.LinkMail, oidcExchange: o.OIDCExchange, exchangeSlots: make(chan struct{}, 4), ldap: o.LDAP, radius: o.RADIUS, saml: o.SAML}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -329,6 +334,9 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc(formPublicRoutes[2], s.uploadFormFile)
 	for _, pattern := range mfaRoutes {
 		m.HandleFunc(pattern, s.mfa)
+	}
+	for _, pattern := range passkeyRoutes {
+		m.HandleFunc(pattern, s.passkeys)
 	}
 	m.HandleFunc(workspaceRoutes[0], s.partners)
 	m.HandleFunc(workspaceRoutes[1], s.partners)
@@ -614,6 +622,9 @@ func errorStatus(err error) (int, string) {
 		return code, message
 	}
 	if code, message, ok := mfaStatus(err); ok {
+		return code, message
+	}
+	if code, message, ok := passkeyStatus(err); ok {
 		return code, message
 	}
 	if code, message, ok := formStatus(err); ok {

@@ -7,19 +7,21 @@ import (
 
 // SignInMethods tells the sign-in page which ways in this server offers,
 // like the sign at a door listing which keys it takes: a button for each
-// identity provider (OIDC, SAML) and a form for each directory (LDAP,
-// RADIUS). It names no tenant, partner, provider or address, and the
-// account credential file always works.
+// identity provider (OIDC, SAML), a form for each directory (LDAP,
+// RADIUS), and whether a passkey may stand in for the two-step code. It
+// names no tenant, partner, provider or address, and the account
+// credential file always works.
 type SignInMethods struct {
-	OIDC   bool `json:"oidc"`
-	SAML   bool `json:"saml"`
-	LDAP   bool `json:"ldap"`
-	RADIUS bool `json:"radius"`
+	OIDC     bool `json:"oidc"`
+	SAML     bool `json:"saml"`
+	LDAP     bool `json:"ldap"`
+	RADIUS   bool `json:"radius"`
+	Passkeys bool `json:"passkeys"`
 }
 
 func (s *Server) signInMethods(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	respond(w, 200, SignInMethods{OIDC: s.oidc != nil, SAML: s.saml != nil, LDAP: s.ldap != nil, RADIUS: s.radius != nil})
+	respond(w, 200, SignInMethods{OIDC: s.oidc != nil, SAML: s.saml != nil, LDAP: s.ldap != nil, RADIUS: s.radius != nil, Passkeys: s.passkeyOrigin.Configured()})
 }
 
 // refusalCode is the shape of every refusal code this server writes.

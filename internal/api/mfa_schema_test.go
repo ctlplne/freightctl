@@ -13,7 +13,8 @@ import (
 )
 
 // TestMFAContractMatchesTypesAndRoutes keeps docs/api/mfa.openapi.json bound
-// to the routes the server registers and the types it returns.
+// to the routes the server registers (two-step sign-in and its passkeys) and
+// the types it returns.
 func TestMFAContractMatchesTypesAndRoutes(t *testing.T) {
 	raw, err := os.ReadFile("../../docs/api/mfa.openapi.json")
 	if err != nil {
@@ -34,7 +35,7 @@ func TestMFAContractMatchesTypesAndRoutes(t *testing.T) {
 			documented = append(documented, strings.ToUpper(method)+" "+path)
 		}
 	}
-	registered := append([]string(nil), mfaRoutes...)
+	registered := append(append([]string(nil), mfaRoutes...), passkeyRoutes...)
 	sort.Strings(documented)
 	sort.Strings(registered)
 	if !reflect.DeepEqual(documented, registered) {
@@ -45,6 +46,14 @@ func TestMFAContractMatchesTypesAndRoutes(t *testing.T) {
 		"MFAEnrollment":  func() (*jsonschema.Schema, error) { return contractFor[store.MFAEnrollment](nil) },
 		"MFAResult":      func() (*jsonschema.Schema, error) { return contractFor[store.MFAResult](nil) },
 		"MFACodeRequest": func() (*jsonschema.Schema, error) { return contractFor[mfaCodeRequest](nil) },
+		"PasskeyList":    func() (*jsonschema.Schema, error) { return contractFor[passkeyList](nil) },
+		"PasskeyCeremony": func() (*jsonschema.Schema, error) {
+			return contractFor[store.PasskeyCeremony](nil)
+		},
+		"PasskeyResult": func() (*jsonschema.Schema, error) { return contractFor[store.PasskeyResult](nil) },
+		"PasskeyRegistrationRequest": func() (*jsonschema.Schema, error) {
+			return contractFor[passkeyRegistrationRequest](nil)
+		},
 	} {
 		schema, err := build()
 		if err != nil {

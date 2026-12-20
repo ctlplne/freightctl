@@ -8002,6 +8002,227 @@
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/mfa/enrollment"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/mfa/passkeys": {
+      "get": {
+        "operationId": "getMfaPasskeys",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "mfa"
+        ],
+        "x-freightctl-contract": [
+          "mfa.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/mfa/passkeys"
+      },
+      "post": {
+        "operationId": "postMfaPasskeys",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "mfa"
+        ],
+        "x-freightctl-contract": [
+          "mfa.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/mfa/passkeys"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/mfa/passkeys/registration": {
+      "post": {
+        "operationId": "postMfaPasskeysRegistration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "mfa"
+        ],
+        "x-freightctl-contract": [
+          "mfa.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/mfa/passkeys/registration"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/mfa/passkeys/sign-in": {
+      "post": {
+        "operationId": "postMfaPasskeysSignIn",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "mfa"
+        ],
+        "x-freightctl-contract": [
+          "mfa.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/mfa/passkeys/sign-in"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/mfa/passkeys/{passkey}": {
+      "delete": {
+        "operationId": "deleteMfaPasskeysPasskey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "passkey",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "mfa"
+        ],
+        "x-freightctl-contract": [
+          "mfa.openapi.json"
+        ],
+        "x-freightctl-pattern": "DELETE /v1/tenants/{tenant}/partners/{partner}/mfa/passkeys/{passkey}"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/migration-freeze-windows": {
       "get": {
         "operationId": "getMigrationFreezeWindows",
@@ -18161,6 +18382,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 387,
-  "x-freightctl-schema-routes": 387
+  "x-freightctl-route-count": 392,
+  "x-freightctl-schema-routes": 392
 }

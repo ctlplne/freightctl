@@ -59,8 +59,9 @@ func (s *Store) CreateBrowserSession(ctx context.Context, scope Scope, key, hash
 
 // CreateBrowserSessionMFA admits a session; for an account with MFA on it
 // first spends a fresh TOTP step or one recovery code (a wrong code is
-// counted and committed), and the new row names that verification event. A
-// retried request key also needs a fresh code before it returns its session.
+// counted and committed) or one passkey answer to a fresh sign-in
+// challenge, and the new row names that verification event. A retried
+// request key also needs a fresh proof before it returns its session.
 func (s *Store) CreateBrowserSessionMFA(ctx context.Context, scope Scope, key, hash string, lifetime time.Duration, proof MFAProof) (*BrowserSession, *Identity, time.Time, error) {
 	if lifetime < time.Second || lifetime > 10*time.Minute || lifetime%time.Second != 0 || !ValidBrowserOperationKey(key) || !browserSecretHash.MatchString(hash) || scope.TokenHash == "" || scope.BrowserSessionID != "" || scope.BrowserSessionHash != "" {
 		return nil, nil, time.Time{}, ErrUnauthorized
@@ -84,7 +85,16 @@ func (s *Store) CreateBrowserSessionMFA(ctx context.Context, scope Scope, key, h
 		return nil, nil, now, err
 	}
 	var mfaEvent *string
-	if mfa != nil && mfa.State == "active" {
+	if mfa != nil && mfa.State == "active" && proof.Passkey != nil {
+		if proof.Code != "" {
+			return nil, nil, now, ErrMFAInput
+		}
+		event, err := t.usePasskey(ctx, proof.Passkey, proof.Origin)
+		if err != nil {
+			return nil, nil, now, err
+		}
+		mfaEvent = &event
+	} else if mfa != nil && mfa.State == "active" {
 		if proof.Code == "" {
 			return nil, nil, now, ErrMFARequired
 		}

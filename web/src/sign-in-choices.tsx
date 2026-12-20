@@ -3,21 +3,23 @@ import { Api } from "./api";
 import { ApiError, asSession, type Session } from "./types";
 
 // The ways in a server offers besides the account credential file, like the
-// sign at a door listing which keys it takes. The answer names no tenant,
-// partner, provider or address.
+// sign at a door listing which keys it takes, and whether a passkey may
+// stand in for the two-step code. The answer names no tenant, partner,
+// provider or address.
 export interface SignInMethods {
   oidc: boolean;
   saml: boolean;
   ldap: boolean;
   radius: boolean;
+  passkeys: boolean;
 }
 
 export function asSignInMethods(value: unknown): SignInMethods {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ApiError("invalid_server_response", 502);
   const o = value as Record<string, unknown>;
-  const keys = ["oidc", "saml", "ldap", "radius"];
+  const keys = ["oidc", "saml", "ldap", "radius", "passkeys"];
   if (Object.keys(o).length !== keys.length || !keys.every((k) => typeof o[k] === "boolean")) throw new ApiError("invalid_server_response", 502);
-  return { oidc: o.oidc as boolean, saml: o.saml as boolean, ldap: o.ldap as boolean, radius: o.radius as boolean };
+  return { oidc: o.oidc as boolean, saml: o.saml as boolean, ldap: o.ldap as boolean, radius: o.radius as boolean, passkeys: o.passkeys as boolean };
 }
 
 // The same rules the server applies before it contacts the directory.

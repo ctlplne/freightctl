@@ -9,10 +9,11 @@ import (
 	"github.com/ctlplne/freightctl/internal/oidc"
 	"github.com/ctlplne/freightctl/internal/radius"
 	"github.com/ctlplne/freightctl/internal/saml"
+	"github.com/ctlplne/freightctl/internal/store"
 )
 
 // The sign-in page's list of ways in follows exactly what is configured,
-// carries nothing but four booleans, and is never cached.
+// carries nothing but five booleans, and is never cached.
 func TestSignInMethodsNameExactlyWhatIsConfigured(t *testing.T) {
 	for _, c := range []struct {
 		s    *Server
@@ -21,13 +22,15 @@ func TestSignInMethodsNameExactlyWhatIsConfigured(t *testing.T) {
 		{&Server{}, SignInMethods{}},
 		{&Server{oidc: &oidc.Handler{}, ldap: &ldap.Authenticator{}}, SignInMethods{OIDC: true, LDAP: true}},
 		{&Server{saml: &saml.Handler{}, radius: &radius.Authenticator{}}, SignInMethods{SAML: true, RADIUS: true}},
+		{&Server{passkeyOrigin: store.PasskeyOrigin{Origin: "https://files.example.test", RPID: "files.example.test"}}, SignInMethods{Passkeys: true}},
+		{&Server{passkeyOrigin: store.PasskeyOrigin{Origin: "https://10.0.0.1", RPID: "10.0.0.1"}}, SignInMethods{}},
 	} {
 		w := httptest.NewRecorder()
 		c.s.signInMethods(w, httptest.NewRequest("GET", "/v1/sign-in/methods", nil))
 		var got SignInMethods
 		var keys map[string]any
 		if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(w.Body.Bytes(), &got) != nil ||
-			json.Unmarshal(w.Body.Bytes(), &keys) != nil || len(keys) != 4 || got != c.want {
+			json.Unmarshal(w.Body.Bytes(), &keys) != nil || len(keys) != 5 || got != c.want {
 			t.Fatalf("%d %q %s, want %+v", w.Code, w.Header().Get("Cache-Control"), w.Body, c.want)
 		}
 	}

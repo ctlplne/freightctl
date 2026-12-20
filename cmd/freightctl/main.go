@@ -335,6 +335,7 @@ func run(args []string) error {
 	oidcConfig := f.String("oidc-config", "", "OIDC directory sign-in configuration JSON (issuer, client, group-to-role delegation); serve enables /v1/oidc/start and /v1/oidc/callback with it")
 	oidcExchangeConfig := f.String("oidc-token-exchange-config", "", "agent sign-in configuration JSON (issuer, token profile, audience, required scope, approved clients with permissions and namespace root); serve enables POST /v1/oidc/token-exchange, which exchanges an identity provider access token for a delegated account credential")
 	mfaKeyFile := f.String("mfa-key-file", "", "protected 64-hex-digit key reference (freightctl token) that seals TOTP seeds; serve needs it for MFA enrollment and for sign-in of accounts with MFA on")
+	passkeyOrigin := f.String("passkey-origin", "", "serve: the exact https origin people's browsers show for this server, with a host name (for example https://files.example.com); lets accounts with two-step sign-in on add passkeys and security keys and use them instead of a code")
 	mfaPreviousKeyFile := f.String("mfa-previous-key-file", "", "during an MFA key rotation: the key reference -mfa-key-file replaces; seeds still sealed with it keep working until mfa-rekey moves them")
 	mfaCodeFile := f.String("mfa-code-file", "", "protected file holding a six-digit code or a recovery code, or - to read it from standard input")
 	shareID := f.String("share-id", "", "exact share link UUID")
@@ -1138,6 +1139,11 @@ func run(args []string) error {
 			if *radiusConfig != "" {
 				if options.RADIUS, err = loadRADIUS(*radiusConfig, db); err != nil {
 					return err
+				}
+			}
+			if *passkeyOrigin != "" {
+				if options.PasskeyOrigin, err = store.NewPasskeyOrigin(*passkeyOrigin); err != nil {
+					return errors.New("-passkey-origin must be this server's https origin with a host name and no path, such as https://files.example.com: browsers refuse passkeys on bare IP addresses (see docs/mfa.md)")
 				}
 			}
 			if *linkMailConfig != "" {

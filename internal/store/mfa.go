@@ -37,6 +37,10 @@ const (
 type MFAProof struct {
 	Code string
 	Key  *secure.MFAKey
+	// Passkey, instead of Code, is a passkey's sign-in answer, checked as
+	// the relying party Origin.
+	Passkey *PasskeyAssertion
+	Origin  PasskeyOrigin
 }
 
 type MFAStatus struct {
@@ -454,6 +458,10 @@ func (s *Store) changeMFA(ctx context.Context, scope Scope, key, code string, mf
 		next.State = "active"
 	} else {
 		next.State, next.KeyID, next.Sealed, next.Recovery, next.Failures, next.LockedUntil = "disabled", nil, nil, []string{}, 0, nil
+		// No passkey outlives the two-step sign-in it belongs to.
+		if _, err = t.removeAllPasskeys(ctx, t.Actor); err != nil {
+			return nil, err
+		}
 	}
 	event, err := t.saveMFA(ctx, t.Actor, old, next)
 	if err != nil {
@@ -519,6 +527,11 @@ func (s *Store) ResetMFA(ctx context.Context, scope Scope, key, account string) 
 	}
 	next := *old
 	next.Operation, next.State, next.KeyID, next.Sealed, next.Recovery, next.Failures, next.LockedUntil = "reset", "disabled", nil, nil, []string{}, 0, nil
+	// A reset is for a person who lost their second step; their passkeys go
+	// with it, exactly as when they turn it off themselves.
+	if _, err = t.removeAllPasskeys(ctx, account); err != nil {
+		return nil, err
+	}
 	event, err := t.saveMFA(ctx, account, old, &next)
 	if err != nil {
 		return nil, err

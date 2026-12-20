@@ -24,12 +24,13 @@ function client(respond) {
   return { api, calls };
 }
 
-test("the methods answer is exactly four booleans and nothing else", () => {
-  assert.deepEqual(asSignInMethods({ oidc: true, saml: false, ldap: true, radius: false }), { oidc: true, saml: false, ldap: true, radius: false });
+test("the methods answer is exactly five booleans and nothing else", () => {
+  assert.deepEqual(asSignInMethods({ oidc: true, saml: false, ldap: true, radius: false, passkeys: true }), { oidc: true, saml: false, ldap: true, radius: false, passkeys: true });
   for (const bad of [
-    { oidc: true, saml: false, ldap: true },
-    { oidc: "yes", saml: false, ldap: true, radius: false },
-    { oidc: true, saml: false, ldap: true, radius: false, issuer: "https://idp.example" },
+    { oidc: true, saml: false, ldap: true, radius: false },
+    { oidc: "yes", saml: false, ldap: true, radius: false, passkeys: false },
+    { oidc: true, saml: false, ldap: true, radius: false, passkeys: "no" },
+    { oidc: true, saml: false, ldap: true, radius: false, passkeys: false, issuer: "https://idp.example" },
     [],
     null,
   ]) assert.throws(() => asSignInMethods(bad), /invalid_server_response/, JSON.stringify(bad));
@@ -43,7 +44,7 @@ test("a directory sign-in follows the server's input rules", () => {
 });
 
 test("the password travels only in the body and a bad one never leaves the page", async () => {
-  const { api, calls } = client((path) => (path === "/v1/sign-in/methods" ? { oidc: false, saml: false, ldap: true, radius: false } : session));
+  const { api, calls } = client((path) => (path === "/v1/sign-in/methods" ? { oidc: false, saml: false, ldap: true, radius: false, passkeys: false } : session));
   assert.equal((await api.signInMethods()).ldap, true);
   const s = await api.directorySignIn("ana", "correct horse");
   assert.equal(s.session.state, "active");

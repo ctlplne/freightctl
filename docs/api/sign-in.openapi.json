@@ -68,7 +68,7 @@
             }
           }
         },
-        "description": "Named refusal, as {\"error\": code}. 400 invalid_browser_session_request, invalid_browser_logout_request, invalid_ldap_sign_in_request, invalid_radius_sign_in_request, invalid_oidc_request, invalid_saml_request, saml_state_invalid or invalid_token_exchange_request; 401 unauthorized or saml_response_rejected; 403 browser_origin_denied, csrf_required or mfa_required, mfa_code_rejected or mfa_locked; 404 not_found, ldap_not_configured, radius_not_configured, oidc_not_configured, saml_not_configured or oidc_token_exchange_not_configured; 503 oidc_token_exchange_busy or share_capacity_busy."
+        "description": "Named refusal, as {\"error\": code}. 400 invalid_browser_session_request, invalid_browser_logout_request, invalid_ldap_sign_in_request, invalid_radius_sign_in_request, invalid_oidc_request, invalid_saml_request, saml_state_invalid or invalid_token_exchange_request; 401 unauthorized, saml_response_rejected or passkey_rejected (a refused or replayed passkey answer); 403 browser_origin_denied, csrf_required or mfa_required, mfa_code_rejected or mfa_locked; 404 not_found, ldap_not_configured, radius_not_configured, oidc_not_configured, saml_not_configured or oidc_token_exchange_not_configured; 503 oidc_token_exchange_busy, share_capacity_busy or passkeys_unavailable (serve has no --passkey-origin)."
       }
     },
     "schemas": {
@@ -308,6 +308,9 @@
           "oidc": {
             "type": "boolean"
           },
+          "passkeys": {
+            "type": "boolean"
+          },
           "radius": {
             "type": "boolean"
           },
@@ -319,7 +322,8 @@
           "oidc",
           "saml",
           "ldap",
-          "radius"
+          "radius",
+          "passkeys"
         ],
         "type": "object"
       },
@@ -396,7 +400,7 @@
     }
   },
   "info": {
-    "description": "Structural interface. Every way into the browser ends the same way: a short-lived session cookie (__Host-freightctl-session: Secure, HttpOnly, SameSite=Strict) and a CSRF token that each change must echo in X-CSRF-Token. The ways in are an account credential exchanged for a session (with a two-step code when the account uses one), a directory (LDAP), a RADIUS server with optional challenge, OpenID Connect and SAML 2.0 redirects, and, for agents, the RFC 8693 token exchange that returns a freightctl credential. Directory and RADIUS sign-ins are same-origin JSON; passwords are read once into protected memory and never logged. Routes without a provider configured answer 404 <provider>_not_configured.",
+    "description": "Structural interface. Every way into the browser ends the same way: a short-lived session cookie (__Host-freightctl-session: Secure, HttpOnly, SameSite=Strict) and a CSRF token that each change must echo in X-CSRF-Token. The ways in are an account credential exchanged for a session (with a two-step code or a passkey when the account uses two-step sign-in), a directory (LDAP), a RADIUS server with optional challenge, OpenID Connect and SAML 2.0 redirects, and, for agents, the RFC 8693 token exchange that returns a freightctl credential. Directory and RADIUS sign-ins are same-origin JSON; passwords are read once into protected memory and never logged. Routes without a provider configured answer 404 <provider>_not_configured.",
     "title": "freightctl sign-in and browser sessions",
     "version": "1"
   },
@@ -876,12 +880,12 @@
           }
         },
         "security": [],
-        "summary": "Which ways in this server offers: a button for each identity provider (OIDC, SAML) and a form for each directory (LDAP, RADIUS); it names no tenant, partner, provider or address, and the account credential file always works"
+        "summary": "Which ways in this server offers: a button for each identity provider (OIDC, SAML) a form for each directory (LDAP, RADIUS), and whether a passkey may stand in for the two-step code; it names no tenant, partner, provider or address, and the account credential file always works"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/browser-session": {
       "post": {
-        "description": "Same-origin only. Send the credential as a bearer token and a fresh Idempotency-Key; when the account uses two-step sign-in, also X-Freightctl-MFA-Code.",
+        "description": "Same-origin only. Send the credential as a bearer token and a fresh Idempotency-Key; when the account uses two-step sign-in, also X-Freightctl-MFA-Code, or instead X-Freightctl-MFA-Passkey with a passkey's answer to a challenge from POST /mfa/passkeys/sign-in (never both).",
         "operationId": "createBrowserSession",
         "parameters": [
           {
@@ -900,6 +904,17 @@
             "required": false,
             "schema": {
               "maxLength": 32,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A passkey's navigator.credentials.get answer when the account uses two-step sign-in: credential ID, authenticator data, client data JSON and signature, each base64url without padding, joined by dots",
+            "in": "header",
+            "name": "X-Freightctl-MFA-Passkey",
+            "required": false,
+            "schema": {
+              "maxLength": 8192,
+              "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
               "type": "string"
             }
           }

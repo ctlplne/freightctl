@@ -1,9 +1,9 @@
 {
  "openapi": "3.1.0",
  "info": {
-  "title": "freightctl two-step sign-in (local TOTP MFA)",
+  "title": "freightctl two-step sign-in (local TOTP MFA and passkeys)",
   "version": "1",
-  "description": "Structural interface. The account credential is the house key; an authenticator app is a second lock whose six-digit RFC 6238 code changes every 30 seconds. Once an account turns MFA on, PostgreSQL refuses a new browser session unless that sign-in just spent a fresh code or one single-use recovery code (sent in the X-Freightctl-MFA-Code header of POST /browser-session). API and CLI calls that present the credential itself are unchanged. Seeds are sealed under a deployment key outside the database; a server without the matching key answers 503 mfa_unavailable. Cookie-authenticated calls also need same-origin and X-CSRF-Token."
+  "description": "Structural interface. The account credential is the house key; an authenticator app is a second lock whose six-digit RFC 6238 code changes every 30 seconds. Once an account turns MFA on, PostgreSQL refuses a new browser session unless that sign-in just spent a fresh code or one single-use recovery code (sent in the X-Freightctl-MFA-Code header of POST /browser-session). API and CLI calls that present the credential itself are unchanged. Seeds are sealed under a deployment key outside the database; a server without the matching key answers 503 mfa_unavailable. Passkeys and security keys (WebAuthn, attestation none; ES256, RS256 or Ed25519) are a second way through the same second step, offered only when serve has --passkey-origin set to the exact https origin people's browsers show: an account with two-step sign-in on adds one from a browser session that already passed the second step (never with the credential alone), and at sign-in answers a fresh single-use challenge instead of typing a code (sent in the X-Freightctl-MFA-Passkey header of POST /browser-session). Turning two-step sign-in off, or an administrator's reset, removes every passkey in the same transaction. Cookie-authenticated calls also need same-origin and X-CSRF-Token."
  },
  "paths": {
   "/v1/tenants/{tenant}/partners/{partner}/mfa": {
@@ -247,6 +247,193 @@
      }
     }
    }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/mfa/passkeys": {
+   "get": {
+    "operationId": "listPasskeys",
+    "summary": "The caller's own active passkeys: name, relying party, algorithm and dates, never key material",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Active passkeys, oldest first",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PasskeyList"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   },
+   "post": {
+    "operationId": "addPasskey",
+    "summary": "Finish adding a passkey: the browser's navigator.credentials.create answer (attestation none) to the challenge from /registration, from a browser session that passed two-step sign-in",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "$ref": "#/components/parameters/key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PasskeyRegistrationRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The new passkey; a retried key returns it with replayed true",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PasskeyResult"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/mfa/passkeys/registration": {
+   "post": {
+    "operationId": "beginPasskeyRegistration",
+    "summary": "Start adding a passkey (no body): a single-use challenge for four minutes, this server's relying party ID, an opaque user handle and the passkeys already added (to exclude); needs two-step sign-in on and a browser session",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Options for navigator.credentials.create",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PasskeyCeremony"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/mfa/passkeys/{passkey}": {
+   "delete": {
+    "operationId": "removePasskey",
+    "summary": "Remove one of the caller's own passkeys (no body), from a browser session; sessions it opened end when they expire",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "$ref": "#/components/parameters/passkey"
+     },
+     {
+      "$ref": "#/components/parameters/key"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The removed passkey; a retried key returns it with replayed true",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PasskeyResult"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/mfa/passkeys/sign-in": {
+   "post": {
+    "operationId": "beginPasskeySignIn",
+    "summary": "Start signing in with a passkey (no body), with the account credential as for POST /browser-session: a single-use challenge and the passkeys that may answer at this address",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Options for navigator.credentials.get",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PasskeyCeremony"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
   }
  },
  "components": {
@@ -295,11 +482,21 @@
      "type": "string",
      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
     }
+   },
+   "passkey": {
+    "name": "passkey",
+    "in": "path",
+    "required": true,
+    "description": "Passkey UUID from the list",
+    "schema": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
    }
   },
   "responses": {
    "Refusal": {
-    "description": "Named refusal. 400 invalid_mfa_command; 401 unauthorized; 403 permission_denied; 404 not_found; 409 mfa_state_conflict or idempotency_conflict; 422 mfa_required or mfa_code_rejected (the caller stays signed in); 429 mfa_locked (five misses lock for 15 minutes); 503 mfa_unavailable.",
+    "description": "Named refusal. 400 invalid_mfa_command or invalid_passkey_command; 401 unauthorized; 403 permission_denied or passkey_session_required (add and remove passkeys from a browser session that passed two-step sign-in); 404 not_found or passkey_not_found (no passkey for this account at this address); 409 mfa_state_conflict, idempotency_conflict, passkey_needs_mfa (turn two-step sign-in on first) or passkey_limit (ten per account); 422 mfa_required, mfa_code_rejected or passkey_rejected (the caller stays signed in); 429 mfa_locked (five misses lock for 15 minutes) or passkey_challenge_limit (ten unanswered passkey challenges; each lasts four minutes); 503 mfa_unavailable or passkeys_unavailable (serve has no --passkey-origin).",
     "content": {
      "application/json": {
       "schema": {
@@ -518,6 +715,178 @@
     "required": [
      "error"
     ]
+   },
+   "PasskeyCeremony": {
+    "type": "object",
+    "properties": {
+     "challenge": {
+      "type": "string"
+     },
+     "rp_id": {
+      "type": "string"
+     },
+     "user_id": {
+      "type": "string"
+     },
+     "user_name": {
+      "type": "string"
+     },
+     "credential_ids": {
+      "type": [
+       "null",
+       "array"
+      ],
+      "items": {
+       "type": "string"
+      }
+     },
+     "timeout_ms": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "challenge",
+     "rp_id",
+     "credential_ids",
+     "timeout_ms"
+    ],
+    "additionalProperties": false
+   },
+   "PasskeyList": {
+    "type": "object",
+    "properties": {
+     "passkeys": {
+      "type": [
+       "null",
+       "array"
+      ],
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "label": {
+         "type": "string"
+        },
+        "rp_id": {
+         "type": "string"
+        },
+        "algorithm": {
+         "type": "integer"
+        },
+        "backup_eligible": {
+         "type": "boolean"
+        },
+        "created_at": {
+         "type": "string"
+        },
+        "state": {
+         "type": "string"
+        },
+        "revision": {
+         "type": "integer"
+        },
+        "last_operation": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "label",
+        "rp_id",
+        "algorithm",
+        "backup_eligible",
+        "created_at",
+        "state",
+        "revision",
+        "last_operation"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "passkeys"
+    ],
+    "additionalProperties": false
+   },
+   "PasskeyRegistrationRequest": {
+    "type": "object",
+    "properties": {
+     "label": {
+      "type": "string"
+     },
+     "client_data_json": {
+      "type": "string"
+     },
+     "attestation_object": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "label",
+     "client_data_json",
+     "attestation_object"
+    ],
+    "additionalProperties": false
+   },
+   "PasskeyResult": {
+    "type": "object",
+    "properties": {
+     "passkey": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "label": {
+        "type": "string"
+       },
+       "rp_id": {
+        "type": "string"
+       },
+       "algorithm": {
+        "type": "integer"
+       },
+       "backup_eligible": {
+        "type": "boolean"
+       },
+       "created_at": {
+        "type": "string"
+       },
+       "state": {
+        "type": "string"
+       },
+       "revision": {
+        "type": "integer"
+       },
+       "last_operation": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "label",
+       "rp_id",
+       "algorithm",
+       "backup_eligible",
+       "created_at",
+       "state",
+       "revision",
+       "last_operation"
+      ],
+      "additionalProperties": false
+     },
+     "replayed": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "passkey",
+     "replayed"
+    ],
+    "additionalProperties": false
    }
   }
  }

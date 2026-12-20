@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "id": "F998",
+  "observed_at": "2026-12-20",
+  "base_candidate": "51d6a5de",
+  "qualification_claim": false,
+  "scope": "GOAL §11 (multi-factor authentication) and parity row I-LOCAL-MFA: docs/mfa.md listed WebAuthn and passkeys as not done; F996 added only the verification core. This slice wires passkeys and security keys into two-step sign-in: PostgreSQL records and guards, store commands, HTTPS routes, the session header, the browser steps and a real-browser proof.",
+  "first_failures": [
+    "Recorded by docs/mfa.md and F996: no passkey enrollment, sign-in, storage or browser steps.",
+    "The first real-browser run stopped at add-passkey: the passkey panel never appeared. GET /v1/sign-in/methods answered 401 whenever any browser session cookie was present, because cookie authentication refused every /v1/ path outside the session's tenant routes. A signed-in page could not learn that passkeys were offered, and (pre-existing) a sign-in page still holding a revoked session's cookie lost its OIDC, SAML, LDAP and RADIUS buttons the same way. The route is now served whatever cookie is present: it is the same for everyone and names no one.",
+    "The first red run of the store test hung until Go's ten-minute timeout: an assertion stopped the test while its own transaction was open, and closing the pool waited on that connection. The test now rolls back every transaction it opens on cleanup; the leftover database of the hung run was dropped by name."
+  ],
+  "first_failure_logs": {
+    "browser_add_passkey": {
+      "sha256": "3c0d7ea4575187d5bfe6b222b34070f8937b6e67d37d2cbf9be5894d8fe126e3",
+      "bytes": 626
+    }
+  },
+  "contract": "serve -passkey-origin names the exact https origin people's browsers show (a host name, never an IP address; never taken from a request); its host is the relying party ID. Passkeys exist only beside an active two-step sign-in: GET/POST /mfa/passkeys, POST /mfa/passkeys/registration and DELETE /mfa/passkeys/{id} need a browser session (which already passed the second step), and POST /mfa/passkeys/sign-in takes the account credential like POST browser-session. A sign-in sends the answer in X-Freightctl-MFA-Passkey instead of (never with) X-Freightctl-MFA-Code. Migration 188 (account_passkeys, passkey_challenges, passkey_commands) accepts only exact AccountPasskeyChanged events; inserts a passkey only by its own account, while two-step sign-in is on, from a live browser session admitted with a second step (freightctl.browser_session_hash), and only in the transaction whose xmin spent a register challenge; a use must advance the counter (or stay at zero) and spend a sign-in challenge in the same transaction; rows are never deleted; the guard share-locks the account's two-step row so turning it off and adding a key serialize; a deferred trigger refuses to commit two-step sign-in turned off while a passkey is active (disable and reset remove them in the same transaction). The browser-session guard accepts a passkey use event under a minute old that is still that passkey's latest change, one session per event. Challenges are 32 random bytes, four minutes, single use, stored as SHA-256, at most ten open per account. At most ten passkeys per account. Attestation none only; user verification not required.",
+  "focused_green": {
+    "environment": "Development Mac; Go 1.27.5; PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1 (fresh databases migrated from nothing per test); Node v26.0.0 with Playwright driving Brave 159.0.8154.113 (Chromium) in its sandbox, headless; no inference.",
+    "store": "TestPasskeysAddSignInRemoveAndDatabaseRefusals with the software ES256 key in internal/crypto/webauthntest: refuses passkeys without two-step sign-in, with the credential alone, without an origin, from a look-alike origin, with a padded label, a spent register challenge, a session's sign-in ceremony, a look-alike page's answer, a code and a passkey together, a replayed answer, a counter that did not advance, another address and another port; signs in once; then, with direct SQL as the runtime role, PostgreSQL refuses a change without its event, a use without a spent challenge, a deleted row, a credential-only insert with an exact event and a spent challenge, and turning two-step sign-in off with a passkey left. Removal, turning off and an administrator reset remove every key; nine events in all. The related store suite (17 tests: MFA, browser sessions, row security over 151 tables, fixed name resolution of every function, migrations) passes.",
+    "api": "TestPasskeysOverHTTPS over the real HTTPS API: sign-in methods name passkeys only with an origin and answer a signed-in page; adding is refused with the credential alone (403 passkey_session_required) and without an origin (503 passkeys_unavailable); a key is added, listed, used once instead of a code, refused with a code, malformed, twice and replayed (401 passkey_rejected), removed, and then has nothing to sign in with (404 passkey_not_found). Every answer is checked against the documented contracts and every keyed command is replayed. 45 related API tests pass; unit tests of api, store, crypto, architecture and cmd pass; 51 of 51 OpenAPI contracts are valid.",
+    "browser": "TestPasskeyNativeBrowserAddsSignsInAndRemoves (-race, mfabrowser) serves the UI at https://localhost and uses the browser's own WebAuthn virtual authenticator (CTAP2, USB, presence simulated, no PIN) through the DevTools protocol: two-step sign-in turned on with a code, a key added from that session (the authenticator holds one non-resident credential for localhost), a sign-in with the key instead of a code (counter 2), the key removed, and the removed key refused at the next sign-in while a code still works; two axe checks (WCAG 2.2 AA tags) pass and nothing leaves the machine. PostgreSQL then shows register, use, remove and one session admitted by the use event. TestMFANativeBrowserEnrollsSignsInRecoversAndTurnsOff still passes. The CI step that runs it now runs both.",
+    "web": "442 of 442 web tests (decoders, base64url, keyed add and remove, the passkey sign-in requests), typecheck, and the built assets verify.",
+    "red": "Six reds, each restored and compared byte for byte: without the database's session rule a credential-only insert succeeds; without the Go session check the credential alone begins adding a key; without the session guard's passkey branch PostgreSQL refuses the passkey sign-in (42501); without the spent-challenge rule a forged use is accepted; without removing keys when turning off, PostgreSQL refuses to commit (23514); without the cookie exemption the methods list answers a signed-in page 401.",
+    "logs": {
+      "store": {
+        "sha256": "262159acbd24010974cca3aaeeed8eabe6098eb15d3ceb866176db306d2b4b04",
+        "bytes": 3187
+      },
+      "api": {
+        "sha256": "da82952eae65ca329abfb2bf533d6cd570d338239a3a353fce8e7115f5358f48",
+        "bytes": 5597
+      },
+      "browser": {
+        "sha256": "6bb601ae41d36b0ccb8269837de6073618ef1d00e8298e70e6668f1814788b18",
+        "bytes": 706
+      },
+      "unit": {
+        "sha256": "f42594a3eb26d0e2c67d0513ee88d78f4781d82be83984fe69f87e3487d24d5d",
+        "bytes": 372
+      },
+      "web": {
+        "sha256": "70e45ac619a7a9e473d7163d57f9fdd886f93628dec9f4fdb959c04ccff6409c",
+        "bytes": 45294
+      },
+      "contracts": {
+        "sha256": "127fd4c409066e7e741aed47428ae237076a79f988b37ee73d843419cb391c54",
+        "bytes": 2610
+      }
+    },
+    "red_logs": {
+      "no_session_guard": {
+        "sha256": "191bcd22e1a139453a6eed3c13deb1318b55dff3167a956d6371f272f99a5233",
+        "bytes": 270
+      },
+      "no_go_session_check": {
+        "sha256": "79678796c9bd9b94177cba0cb9fa435ad8ceec1b8acb7f41fc8129441a46ad7d",
+        "bytes": 276
+      },
+      "no_session_passkey_branch": {
+        "sha256": "765caccbf60442d34bb8daeb5c312eced4e0577af16b0c2a598abd3ff3bb1d35",
+        "bytes": 319
+      },
+      "no_use_challenge": {
+        "sha256": "6eaf3177c693406cc5a57edbc95a2feb71119bd97e677da20945f8a3246dd79d",
+        "bytes": 265
+      },
+      "no_disable_removal": {
+        "sha256": "b2d0c69ca4e51db358fd61a04abd495b9ca6c732dc9d73156e2d506a0db1d6c8",
+        "bytes": 343
+      },
+      "no_methods_cookie_exemption": {
+        "sha256": "fa2d2a02a966e8c00b9c94beca39d7e6d4f6bf20d41089338419307bd38e7605",
+        "bytes": 227
+      }
+    }
+  },
+  "limits": "The browser proof uses Chromium's virtual authenticator, not a physical security key, a phone or a platform passkey; no other browser engine was driven. Attestation formats other than none are refused, so no claim is made about a key's make. Passkeys are a second factor only: signing in without the credential file is not offered. An administrator cannot remove one person's single key (a reset removes all). Removing a key does not end sessions it already opened; they end at their normal expiry. While running the whole internal/api integration package by mistake, TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys reported a data race in its own cleanup (gateway_integration_test.go:155-157: exec.Cmd.Wait in a goroutine against a cleanup read); it predates this slice and is deferred to FINISH with the other non-security CI repairs, as are the FTPS tests that need Homebrew curl first on PATH and the XLSX test that needs stock XLSX sources."
+}

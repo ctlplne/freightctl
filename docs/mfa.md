@@ -65,6 +65,73 @@ To turn it off, enter a current code or an unused recovery code under **Turn
 off two-step sign-in**. A wrong code there keeps you signed in and shows why
 it was refused.
 
+## Passkeys and security keys
+
+A passkey or a security key (WebAuthn) is a second way through the same
+second step. Think of the second lock taking either the six-digit
+combination or a key only your own device can cut. The device makes a key
+pair and keeps the private half; freightctl keeps only the public half. At
+each sign-in freightctl sends a fresh random challenge, the device signs it,
+and freightctl checks the signature, so a copied answer never works twice.
+The credential file is still the first step.
+
+**Turn it on for the server.** Passkeys work only at one exact web address,
+which the operator names:
+
+```bash
+freightctl serve ... -mfa-key-file .private/mfa.key -passkey-origin https://files.example.com
+```
+
+The value is the `https` origin people's browsers show (scheme, host name
+and port, no path). Its host name becomes the relying party ID, and every
+passkey is bound to it: a look-alike site cannot use it, and if the
+address changes, people add their keys again. Browsers refuse passkeys on
+bare IP addresses, so the origin needs a host name (`localhost` works for
+evaluation). freightctl never takes it from a request. Without the flag the
+page offers no passkeys and the routes answer `passkeys_unavailable` (503).
+
+**Add one.** Two-step sign-in must be on. Sign in with a code, open
+**Sign-in security**, type a name under **Name for a new key** and choose
+**Add a passkey or security key**, then touch the key or unlock the passkey
+when the browser asks. Adding needs a browser session that already passed
+the second step, so someone holding only the credential file cannot add
+their own key. An account holds at most ten.
+
+**Sign in with one.** After you choose the credential file and the page asks
+for the **Authentication code**, choose **Use a passkey or security key**
+instead of typing a code.
+
+**Remove one** with its **Remove** button. It stops opening new sessions at
+once; browser sessions it already opened end when they expire. Turning
+two-step sign-in off, or an administrator's reset, removes every passkey of
+the account in the same database transaction.
+
+How it is checked:
+
+- **Registration** accepts attestation `none` only, so freightctl makes no
+  claim about a key's make. The key must be ES256, RS256 (at least 2048 bits)
+  or Ed25519. freightctl does not require a PIN or biometric (user
+  verification): the key is the second factor and the credential file is the
+  first.
+- **Each answer** is checked for the exact challenge, the exact origin, the
+  SHA-256 of the relying party ID, user presence and the signature. A
+  signature counter that stops rising (once the key counts) is refused as a
+  possible cloned key. A wrong answer is not counted toward the code
+  lockout, because a signature cannot be guessed; a passkey still opens
+  during a code lockout.
+- **Challenges** are 32 random bytes, single use and valid for four minutes.
+  Only their SHA-256 is stored. At most ten may be open per account.
+- **Enforced in the database:** migration 188 (`account_passkeys`,
+  `passkey_challenges`) accepts only exact `AccountPasskeyChanged` events. A
+  passkey row is inserted only by its own account, while two-step sign-in is
+  on, from a live browser session admitted with a second step, and only in the
+  transaction that spent a register challenge. A use must advance the counter
+  and spend a sign-in challenge in the same transaction. Rows are never
+  deleted. Turning two-step sign-in off cannot commit while a passkey of the
+  account is still active. A browser session may name a passkey's use event,
+  under a minute old and still that passkey's latest change, as its second
+  step; each such event admits one session.
+
 ## Lost the phone and every recovery code
 
 An administrator with root `admin` and `accounts_manage` opens **Sign-in
@@ -86,6 +153,9 @@ freightctl token -token-file .private/mfa.key
 ```bash
 freightctl serve ... -mfa-key-file .private/mfa.key
 ```
+
+`-passkey-origin` adds passkeys and security keys; see
+[Passkeys and security keys](#passkeys-and-security-keys).
 
 Keep the MFA key out of backups of the database: anyone holding both can mint
 codes. Losing the key turns every enrolled account's sign-in into
@@ -179,6 +249,16 @@ codes. The `mfabrowser` build tag runs
 Chromium-family browser drives the served UI, and Node's own HMAC computes the
 codes from the key shown on the page.
 
+Passkeys: `TestPasskeysAddSignInRemoveAndDatabaseRefusals` (real PostgreSQL,
+with the software security key in `internal/crypto/webauthntest`) adds,
+uses and removes keys and forges each step PostgreSQL must refuse on its own.
+`TestPasskeysOverHTTPS` runs the same over the HTTPS API.
+`TestPasskeyNativeBrowserAddsSignsInAndRemoves` (`mfabrowser` tag) drives the
+served UI at `https://localhost` in a real sandboxed Chromium-family browser
+whose own WebAuthn virtual authenticator is the security key: it turns
+two-step sign-in on, adds a key, signs in with it instead of a code, removes
+it, and sees the removed key refused.
+
 **MFA at an identity provider.** People who sign in through an identity
 provider pass its own extra step, and freightctl can require it. OIDC
 sign-in uses
@@ -190,12 +270,11 @@ the RADIUS server's own code step ([RADIUS sign-in](radius-sign-in.md)).
 
 Not yet done:
 
-- WebAuthn and passkeys. The verification core is in place
-  (`internal/crypto/webauthn.go`): attestation `none` registration;
-  assertions checked for challenge, origin, relying party, user presence and
-  verification, a rising signature counter and an ES256, RS256 or Ed25519
-  signature. Enrollment, sign-in with it, its PostgreSQL record and the
-  browser steps are not built yet;
+- passkeys as the only factor (signing in without the credential file),
+  attestation formats other than `none`, an administrator removing one
+  person's single passkey (a reset removes all of them), and a proof with a
+  physical security key or a phone (the browser proof uses Chromium's virtual
+  authenticator);
 - MFA for SFTP, FTPS and API credentials;
 - rotating the MFA key across every partner of a deployment in one command
   (`mfa-rekey` runs per partner, as a root account manager of each);

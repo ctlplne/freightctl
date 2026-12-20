@@ -11,6 +11,8 @@ import { Attention } from "./attention";
 import { Retention, retentionAllowed, retentionMessages } from "./retention";
 import { sharedRefusalMessages } from "./shared-refusals";
 import { TwoStepSignIn, mfaMessages } from "./mfa";
+import { passkeyMessages } from "./passkeys";
+import { answerPasskeySignIn, passkeysSupported } from "./passkey-types";
 import { SignInChoices, parseSignInRefusal, signInMessages } from "./sign-in-choices";
 import {
   ShareLinks,
@@ -110,6 +112,7 @@ const aborted = (error: unknown) =>
 const messages: Record<string, string> = {
   ...retentionMessages,
   ...mfaMessages,
+  ...passkeyMessages,
   ...shareMessages,
   ...notificationMessages,
   ...packageMessages,
@@ -217,7 +220,8 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
     [partner, setPartner] = useState(signIn?.partner ?? ""),
     [credential, setCredential] = useState<File | null>(null),
     [mfaNeeded, setMfaNeeded] = useState(false),
-    [mfaCode, setMfaCode] = useState("");
+    [mfaCode, setMfaCode] = useState(""),
+    [passkeysOffered, setPasskeysOffered] = useState(false);
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [signingIn, setSigningIn] = useState(false);
@@ -400,6 +404,16 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
       .finally(() => {
         if (!c.signal.aborted) setStarting(false);
       });
+    // Whether a passkey may stand in for the code: the server must offer it
+    // and this browser must be able to ask a key.
+    api
+      .signInMethods(c.signal)
+      .then((m) => {
+        if (!c.signal.aborted) setPasskeysOffered(m.passkeys && passkeysSupported());
+      })
+      .catch(() => {
+        if (!c.signal.aborted) setPasskeysOffered(false);
+      });
     return () => c.abort();
   }, []);
   // The partner's sign: its name in the header and its accent on buttons.
@@ -488,6 +502,11 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
 
   async function login(event: FormEvent) {
     event.preventDefault();
+    await connect(false);
+  }
+  // Connect with the credential file, plus the second step when the account
+  // uses one: the typed code, or (withPasskey) the browser's passkey prompt.
+  async function connect(withPasskey: boolean) {
     if (!credential || signingIn) return;
     const c = new AbortController();
     active.current = c;
@@ -500,7 +519,8 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
         partner.trim().toLowerCase(),
         credential,
         c.signal,
-        mfaNeeded ? mfaCode.trim() : "",
+        mfaNeeded && !withPasskey ? mfaCode.trim() : "",
+        withPasskey ? answerPasskeySignIn : undefined,
       );
       if (!c.signal.aborted) {
         epoch.current++;
@@ -516,7 +536,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
       // only types the code; every other outcome forgets it.
       if (
         e instanceof ApiError &&
-        ["mfa_required", "mfa_code_rejected", "invalid_mfa_code"].includes(
+        ["mfa_required", "mfa_code_rejected", "invalid_mfa_code", "passkey_rejected", "passkey_not_found", "passkey_cancelled", "passkey_wrong_address", "passkey_browser_refused", "passkey_challenge_limit"].includes(
           e.code,
         )
       ) {
@@ -1220,6 +1240,16 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                     Six digits from your authenticator app, or one unused
                     recovery code. Each code works once.
                   </p>
+                  {passkeysOffered && (
+                    <button
+                      type="button"
+                      className="wide"
+                      disabled={signingIn || !credential}
+                      onClick={() => void connect(true)}
+                    >
+                      Use a passkey or security key
+                    </button>
+                  )}
                 </>
               )}
               <button
