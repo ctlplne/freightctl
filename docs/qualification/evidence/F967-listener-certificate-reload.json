@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "id": "F967",
+  "observed_at": "2026-12-20",
+  "base_candidate": "e610d52c",
+  "qualification_claim": false,
+  "scope": "GOAL §11 safe rotation of freightctl's own TLS identities during active sessions, for the listeners F966 left needing a restart: serve-ftps, serve-smtps, serve-oftp2 and serve-pesit.",
+  "first_failures": [
+    "Recorded by F966 and docs/receiver-certificates.md: the FTPS, SMTPS, OFTP2 and PeSIT listeners read their certificate only at start, so a renewal needed a restart that cut every session."
+  ],
+  "contract": "secure.FTPSIdentity holds its pair behind an atomic pointer and reloads from the same paths with the same bounded, protected-key rules plus a validity check (ErrServingCertificate otherwise, current kept). BindFTPSControl snapshots the current certificate for one session's control and data configurations; ImplicitTLSListener (SMTPS, OFTP2, PeSIT) reads the current certificate at each handshake. cmd's reloadCertificateOnHangup is shared by serve and these listeners: SIGHUP reloads, logs tls_reloaded or tls_reload_refused with the listener name, and rewrites a --metrics-file.",
+  "focused_green": {
+    "environment": "Development Mac; the real binary on real PostgreSQL; stock curl 8.23.0 on OpenSSL (Homebrew) for FTPS, macOS curl for SMTPS, stock OpenSSL 3.6 s_client for PeSIT. No inference.",
+    "ftps": "TestServeFTPSReloadsItsCertificateWhileATransferRuns: a 6 MiB FTPS download at 1 MB/s under way when the certificate is renewed finishes with the exact bytes; a new session trusting only the old certificate exits 60 and one trusting the new lists; the --metrics-file shows the new expiry; a mismatched key is refused (tls_reload_refused) and the new certificate stays; one tls_reloaded with listener serve-ftps.",
+    "smtps": "TestSMTPSMailDropAcceptsStockClientsIntoCustody (extended): after renewal and SIGHUP, stock curl sends mail verifying the renewed certificate, curl trusting only the old one exits 60, and the listener textfile shows the renewed expiry.",
+    "pesit": "TestServePeSITReloadsItsCertificate: openssl s_client verifies only the first certificate before, only the new one after, and the new one still after a refused mismatched pair.",
+    "unit": "TestFTPSIdentityReloadKeepsOpenSessionsOnTheirCertificate (race detector clean): a session bound before the reload keeps its certificate for control and data, one bound after gets the new one, the implicit TLS listener presents the new one, and mismatched and expired replacements are refused.",
+    "regression": "internal/ftpsd integration tests (plain FTP, guest FTPS sessions), TestNativeAS3FTPSReceive (cmspeer, stock curl on OpenSSL), TestOFTP2DeliveryResumesACutFileWhereTheReceiverHoldsIt (oftppeer), TestAS1DeliveryIndependentApprovalLostReplyAndSignedReceiptReconcile (as1peer), TestSecureMailStockClientsSendLinksThroughAStockRelayAndWithdrawThemOnFailure (securemailpeer, stock nginx), the F966 serve test and the listener metrics test pass; unit tests and go vet (also for Windows) pass.",
+    "red": "With FTPSIdentity.Reload not storing the new pair, the unit test and the FTPS, SMTPS and PeSIT process tests all fail at the new certificate.",
+    "log": {
+      "sha256": "87a6b03503e8470fddc6319308496ead69eb91ce1418413e2132dd1d7c2c63b0",
+      "bytes": 2675
+    },
+    "unit_log": {
+      "sha256": "7150a295b6a86395ffe925bcde426ba560c14d7f6f61b9ba295dbd7772884965",
+      "bytes": 207
+    },
+    "regression_logs": [
+      {
+        "sha256": "cd24707e32caceaf16ef0dae23889ea1501a507bea6fe8bafe7abbdd75927dfd",
+        "bytes": 6292
+      },
+      {
+        "sha256": "c160190d1ca8514905142802f9a430171b771da885206ab6535cb10248a0d160",
+        "bytes": 1077
+      }
+    ],
+    "first_logs": [
+      {
+        "sha256": "a0b6ce706d4681d0f7edcffe4c69cecc3e33c5eb6533ae69722e313875eae3c9",
+        "bytes": 197
+      },
+      {
+        "sha256": "a6136b02ccb456457360acf56d6d0590db939913737c2c37fcfdb0817ec93f97",
+        "bytes": 2439
+      },
+      {
+        "sha256": "af14218de4ac29a322b61495f6023fa6841749be7b399774e97a60f1d7fb66f4",
+        "bytes": 162
+      }
+    ],
+    "red_log": {
+      "sha256": "e695288157f44c4e6f6fdb814b2dd63a3ec68ed3217e2144fc0a99d97c161fed",
+      "bytes": 6429
+    }
+  },
+  "limits": "serve-oftp2 has no process test of its own (it uses the same listener and reload code as SMTPS and PeSIT); the Docker-based PeSIT delivery peer was not rerun. One machine; native Linux and Windows service-manager reloads are owed."
+}

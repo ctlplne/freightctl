@@ -20,6 +20,7 @@ import (
 
 type smtpsOptions struct {
 	DSN, Storage, Listen, Cert, Key, Config, LogFormat string
+	MetricsFile                                        string
 	MaxFile, MaxStored                                 int64
 	NamespaceMax                                       int
 }
@@ -85,14 +86,16 @@ func runServeSMTPS(ctx context.Context, o smtpsOptions) error {
 	if err != nil {
 		return errors.New("cannot open mail drop listener")
 	}
-	listener, err := secure.NewSMTPSListener(tcp, o.Cert, o.Key)
+	identity, err := secure.LoadFTPSIdentity(o.Cert, o.Key)
 	if err != nil {
 		tcp.Close()
 		return err
 	}
+	listener := identity.ImplicitTLSListener(tcp)
 	defer listener.Close()
 	stop, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	reloadCertificateOnHangup(stop, "serve-smtps", identity, slog.New(logs), o.MetricsFile, o.Cert)
 	fmt.Println("freightctl SMTPS mail drop listening on", tcp.Addr(), "(implicit TLS 1.3, AUTH PLAIN; development profile)")
 	return server.Serve(stop, listener)
 }

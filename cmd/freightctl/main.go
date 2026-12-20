@@ -903,13 +903,13 @@ func run(args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(report)
 	case "serve-oftp2":
-		return runServeOFTP2(ctx, oftpReceiveOptions{DSN: *dsn, Storage: *storage, Listen: *listen, Cert: *cert, Key: *key, Config: *requestFile,
+		return runServeOFTP2(ctx, oftpReceiveOptions{DSN: *dsn, Storage: *storage, Listen: *listen, Cert: *cert, Key: *key, Config: *requestFile, MetricsFile: *listenerMetrics,
 			Tenant: *tenant, Partner: *partner, Token: *token, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMax: *namespaceMax})
 	case "serve-pesit":
-		return runServePeSIT(ctx, pesitReceiveOptions{DSN: *dsn, Storage: *storage, Listen: *listen, Cert: *cert, Key: *key, Config: *requestFile,
+		return runServePeSIT(ctx, pesitReceiveOptions{DSN: *dsn, Storage: *storage, Listen: *listen, Cert: *cert, Key: *key, Config: *requestFile, MetricsFile: *listenerMetrics,
 			Tenant: *tenant, Partner: *partner, Token: *token, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMax: *namespaceMax})
 	case "serve-smtps":
-		return runServeSMTPS(ctx, smtpsOptions{DSN: *dsn, Storage: *storage, Listen: *listen, Cert: *cert, Key: *key, Config: *requestFile, LogFormat: *logFormat, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMax: *namespaceMax})
+		return runServeSMTPS(ctx, smtpsOptions{DSN: *dsn, Storage: *storage, Listen: *listen, Cert: *cert, Key: *key, Config: *requestFile, LogFormat: *logFormat, MetricsFile: *listenerMetrics, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMax: *namespaceMax})
 	case "serve-ftps":
 		host, _, err := net.SplitHostPort(*listen)
 		if err != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() {
@@ -957,6 +957,9 @@ func run(args []string) error {
 		defer listener.Close()
 		stop, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer cancel()
+		// SIGHUP reloads the certificate for new control sessions; a session
+		// already open keeps its certificate for its data connections.
+		reloadCertificateOnHangup(stop, "serve-ftps", identity, slog.New(slog.NewJSONHandler(os.Stderr, nil)), *listenerMetrics, *cert)
 		fmt.Println("freightctl FTPS custody listening on", listener.Addr().String(), "(TLS1.3 session-bound data; development profile)")
 		if plain != nil {
 			fmt.Fprintln(os.Stderr, "freightctl WARNING: plain FTP compatibility ("+ftpsd.PlainProfile+") is on for", *plainNetworks+". Clients there may send passwords and files unencrypted; only folder-confined read/list/write/manage_paths credentials can log in that way.")
@@ -1152,32 +1155,8 @@ func run(args []string) error {
 			_ = server.Shutdown(shutdown)
 		}()
 		// SIGHUP reloads the certificate and key from the same paths: open
-		// sessions keep theirs and new handshakes get the new one. A pair
-		// that does not match, or is not valid now, is refused and logged,
-		// and the current certificate stays.
-		hangup := make(chan os.Signal, 1)
-		signal.Notify(hangup, syscall.SIGHUP)
-		defer signal.Stop(hangup)
-		tlsLog := slog.New(logs)
-		go func() {
-			for {
-				select {
-				case <-stop.Done():
-					return
-				case <-hangup:
-					if err := serving.Reload(); err != nil {
-						tlsLog.Warn("TLS certificate reload refused; the current certificate stays", "event", "tls_reload_refused", "reason", "unusable_certificate", "fingerprint", serving.Fingerprint())
-						continue
-					}
-					tlsLog.Info("TLS certificate reloaded", "event", "tls_reloaded", "fingerprint", serving.Fingerprint(), "not_after", serving.NotAfter().UTC().Format(time.RFC3339))
-					if *listenerMetrics != "" {
-						if err := writeListenerCertificateMetrics(*listenerMetrics, args[0], *cert); err != nil {
-							tlsLog.Warn("TLS certificate expiry file not rewritten", "event", "tls_metrics_file_failed")
-						}
-					}
-				}
-			}
-		}()
+		// sessions keep theirs and new handshakes get the new one.
+		reloadCertificateOnHangup(stop, args[0], serving, slog.New(logs), *listenerMetrics, *cert)
 		if args[0] != "serve" {
 			protocol := "AS2"
 			if args[0] == "serve-as4" || args[0] == "serve-as4-pull" {

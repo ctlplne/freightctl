@@ -425,6 +425,53 @@ func TestSMTPSMailDropAcceptsStockClientsIntoCustody(t *testing.T) {
 		t.Fatalf("capacity: %q", greetings)
 	}
 
+	// 7b. The certificate is renewed without a restart: the files are
+	// replaced and SIGHUP is sent. A new session verifying the new
+	// certificate sends mail; curl trusting only the old one is refused
+	// (exit 60); the listener's expiry file follows.
+	oldCert := filepath.Join(dir, "smtps-old.crt")
+	if raw, err := os.ReadFile(cert); err != nil || os.WriteFile(oldCert, raw, 0o600) != nil {
+		t.Fatal("keep the old certificate", err)
+	}
+	renewed, renewedKey := filepath.Join(dir, "smtps-2.crt"), filepath.Join(dir, "smtps-2.key")
+	renewedUntil := time.Now().Add(72 * time.Hour)
+	if err := secure.DevCertificateValid(renewed, renewedKey, time.Now().Add(-time.Minute), renewedUntil); err != nil {
+		t.Fatal(err)
+	}
+	for from, to := range map[string]string{renewed: cert, renewedKey: key} {
+		raw, err := os.ReadFile(from)
+		if err != nil || os.WriteFile(to, raw, 0o600) != nil {
+			t.Fatal("replace the certificate files", err)
+		}
+	}
+	daemon.Process.Signal(syscall.SIGHUP)
+	writeNetrc(token.Bytes)
+	reloaded := false
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		if text, _ := os.ReadFile(logPath); strings.Contains(string(text), `"event":"tls_reloaded"`) {
+			reloaded = true
+			break
+		}
+	}
+	if !reloaded {
+		t.Fatal("serve-smtps did not reload its certificate")
+	}
+	renewedMessage := buildMail("<renewed-"+secure.NewID()+"@partner.example>", plainAttachment("after-renewal.csv", "id\r\n1"))
+	if err := curlSend(renewedMessage); err != nil {
+		t.Fatalf("a new session with the renewed certificate: %v", err)
+	}
+	old := exec.CommandContext(ctx, curl, "--silent", "--show-error", "--ssl-reqd", "--cacert", oldCert, "--netrc-file", netrc,
+		"--login-options", "AUTH=PLAIN", "--mail-from", "sender@partner.example", "--mail-rcpt", "invoices@files.example.net", "--upload-file", oldCert, "smtps://"+address)
+	if err := old.Run(); err == nil {
+		t.Fatal("curl trusting only the old certificate was not refused")
+	} else if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 60 {
+		t.Fatalf("curl trusting only the old certificate: %v, want exit 60", err)
+	}
+	if text, err := os.ReadFile(listenerMetrics); err != nil ||
+		!strings.Contains(string(text), fmt.Sprintf("freightctl_tls_certificate_expiry_timestamp_seconds{listener=\"serve-smtps\"} %d\n", renewedUntil.Unix())) {
+		t.Fatalf("listener certificate textfile after the renewal: %v %q", err, text)
+	}
+
 	// 8. SIGTERM ends the daemon cleanly; the log names outcomes, never secrets.
 	daemon.Process.Signal(syscall.SIGTERM)
 	select {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"os/signal"
@@ -18,6 +19,7 @@ import (
 
 type pesitReceiveOptions struct {
 	DSN, Storage, Listen, Cert, Key, Config, Tenant, Partner, Token string
+	MetricsFile                                                     string
 	MaxFile, MaxStored                                              int64
 	NamespaceMax                                                    int
 }
@@ -71,14 +73,16 @@ func runServePeSIT(ctx context.Context, o pesitReceiveOptions) error {
 	if err != nil {
 		return errors.New("cannot open PeSIT listener")
 	}
-	listener, err := secure.NewPeSITListener(tcp, o.Cert, o.Key)
+	identity, err := secure.LoadFTPSIdentity(o.Cert, o.Key)
 	if err != nil {
 		tcp.Close()
 		return err
 	}
+	listener := identity.ImplicitTLSListener(tcp)
 	defer listener.Close()
 	stop, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	reloadCertificateOnHangup(stop, "serve-pesit", identity, slog.New(slog.NewJSONHandler(os.Stderr, nil)), o.MetricsFile, o.Cert)
 	fmt.Println("freightctl PeSIT receiver listening on", tcp.Addr(), "(TLS 1.3; development profile)")
 	return server.Serve(stop, listener)
 }

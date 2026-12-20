@@ -1,7 +1,6 @@
 package crypto
 
 import (
-	"crypto/tls"
 	"net"
 )
 
@@ -17,10 +16,7 @@ func NewSMTPSListener(inner net.Listener, certFile, keyFile string) (net.Listene
 	if err != nil {
 		return nil, err
 	}
-	c := TLSConfig()
-	c.Certificates = []tls.Certificate{identity.certificate}
-	c.SessionTicketsDisabled = true
-	return tls.NewListener(inner, c), nil
+	return identity.ImplicitTLSListener(inner), nil
 }
 
 // NewOFTPListener wraps a TCP listener in TLS 1.3 for OFTP2 (RFC 5024

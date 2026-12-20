@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"sync/atomic"
+	"time"
 
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 )
@@ -18,8 +19,16 @@ type TLSConfiguration = tls.Config
 
 // FTPSIdentity owns the parsed server key inside the cryptographic boundary.
 // TLS makes its own key objects; clearing the PEM buffer cannot erase those
-// library-owned objects. A server retains this identity for its bounded lifetime.
-type FTPSIdentity struct{ certificate tls.Certificate }
+// library-owned objects. A server retains this identity for its bounded
+// lifetime. Reload swaps in a renewed certificate from the same paths
+// without a restart, like changing the name plate on a shop door while
+// customers are inside: each FTPS control session keeps the certificate it
+// started with for itself and its data connections, and the implicit TLS
+// listeners (SMTPS, OFTP2, PeSIT) read the current one at each handshake.
+type FTPSIdentity struct {
+	certFile, keyFile string
+	current           atomic.Pointer[tls.Certificate]
+}
 
 var errFTPSIdentity = errors.New("invalid FTPS certificate or protected key reference")
 var errFTPSBinding = errors.New("FTPS data connection is not bound to an authenticated control session")
@@ -27,6 +36,49 @@ var errFTPSBinding = errors.New("FTPS data connection is not bound to an authent
 // LoadFTPSIdentity accepts a bounded regular certificate file and a protected
 // key reference. Neither pathname nor library parsing error reaches the peer.
 func LoadFTPSIdentity(certFile, keyFile string) (*FTPSIdentity, error) {
+	pair, err := loadFTPSPair(certFile, keyFile)
+	if err != nil {
+		return nil, err
+	}
+	i := &FTPSIdentity{certFile: certFile, keyFile: keyFile}
+	i.current.Store(pair)
+	return i, nil
+}
+
+// Reload reads the same two paths again with the same rules and, if they
+// hold a matching pair that is valid now, presents it from the next
+// session on. Otherwise it returns ErrServingCertificate and the current
+// certificate stays.
+func (i *FTPSIdentity) Reload() error {
+	pair, err := loadFTPSPair(i.certFile, i.keyFile)
+	if err != nil {
+		return ErrServingCertificate
+	}
+	if now := time.Now(); now.Before(pair.Leaf.NotBefore) || now.After(pair.Leaf.NotAfter) {
+		return ErrServingCertificate
+	}
+	i.current.Store(pair)
+	return nil
+}
+
+// Fingerprint is the SHA-256 of the presented certificate, for logs.
+func (i *FTPSIdentity) Fingerprint() string { return Digest(i.current.Load().Leaf.Raw) }
+
+// NotAfter is when the presented certificate stops being valid.
+func (i *FTPSIdentity) NotAfter() time.Time { return i.current.Load().Leaf.NotAfter }
+
+// ImplicitTLSListener wraps a TCP listener in TLS 1.3 from the first byte
+// (SMTPS, OFTP2, PeSIT), presenting the current certificate at each
+// handshake. No session tickets, so a resumed connection cannot skip the
+// full handshake.
+func (i *FTPSIdentity) ImplicitTLSListener(inner net.Listener) net.Listener {
+	c := TLSConfig()
+	c.GetCertificate = func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return i.current.Load(), nil }
+	c.SessionTicketsDisabled = true
+	return tls.NewListener(inner, c)
+}
+
+func loadFTPSPair(certFile, keyFile string) (*tls.Certificate, error) {
 	info, err := os.Lstat(certFile)
 	if err != nil || !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > 128<<10 {
 		return nil, errFTPSIdentity
@@ -53,10 +105,10 @@ func LoadFTPSIdentity(certFile, keyFile string) (*FTPSIdentity, error) {
 	}
 	defer key.Close()
 	pair, err := tls.X509KeyPair(cert, key.Bytes)
-	if err != nil || len(pair.Certificate) > 8 {
+	if err != nil || len(pair.Certificate) > 8 || pair.Leaf == nil {
 		return nil, errFTPSIdentity
 	}
-	return &FTPSIdentity{certificate: pair}, nil
+	return &pair, nil
 }
 
 // FTPSChannelBinding gives exactly one control connection its own unpredictable
@@ -74,7 +126,7 @@ type FTPSChannelBinding struct {
 // configuration is used for that control connection and its data connections.
 func (i *FTPSIdentity) BindFTPSControl(local net.Addr) (*FTPSChannelBinding, error) {
 	tcp, ok := local.(*net.TCPAddr)
-	if i == nil || len(i.certificate.Certificate) == 0 || !ok || tcp == nil || tcp.IP == nil || tcp.Port < 1 || tcp.Port > 65535 {
+	if i == nil || i.current.Load() == nil || !ok || tcp == nil || tcp.IP == nil || tcp.Port < 1 || tcp.Port > 65535 {
 		return nil, errFTPSBinding
 	}
 	controlAddress := tcp.String()
@@ -87,8 +139,11 @@ func (i *FTPSIdentity) BindFTPSControl(local net.Addr) (*FTPSChannelBinding, err
 	copy(tickets[0][:], key.Bytes)
 	defer Clear(tickets[0][:])
 	b := &FTPSChannelBinding{}
+	// The session keeps the certificate current at its start for its control
+	// connection and every data connection, even if a reload follows.
+	certificate := *i.current.Load()
 	control := TLSConfig()
-	control.Certificates = []tls.Certificate{i.certificate}
+	control.Certificates = []tls.Certificate{certificate}
 	control.SetSessionTicketKeys(tickets[:])
 	control.VerifyConnection = func(state tls.ConnectionState) error {
 		if b.phase.Load() == 2 || state.Version != tls.VersionTLS13 || state.DidResume {
@@ -97,7 +152,7 @@ func (i *FTPSIdentity) BindFTPSControl(local net.Addr) (*FTPSChannelBinding, err
 		return nil
 	}
 	data := TLSConfig()
-	data.Certificates = []tls.Certificate{i.certificate}
+	data.Certificates = []tls.Certificate{certificate}
 	data.SetSessionTicketKeys(tickets[:])
 	data.VerifyConnection = func(state tls.ConnectionState) error {
 		if b.phase.Load() != 1 || state.Version != tls.VersionTLS13 || !state.DidResume {

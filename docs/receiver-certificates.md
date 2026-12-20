@@ -84,9 +84,10 @@ route before registering a new connection version that pins the new key.
   `FreightctlCertificateExpiring` (warning, inside 14 days, held an hour) and
   `FreightctlCertificateExpired` (critical) for either.
 
-  To renew `serve`'s certificate (and the AS2 and AS4 listeners', which
-  share its HTTPS server), replace both files at the paths given to
-  `--cert` and `--key`, then send the process `SIGHUP`
+  To renew a listener's certificate (`serve` and the AS2 and AS4 listeners
+  that share its HTTPS server, `serve-ftps`, `serve-smtps`, `serve-oftp2`
+  and `serve-pesit`), replace both files at the paths given to `--cert` and
+  `--key`, then send the process `SIGHUP`
   (`kill -HUP <pid>`, or `systemctl reload` with `ExecReload=/bin/kill -HUP $MAINPID`).
   It is like changing the name plate on a shop door while customers are
   inside: open connections and downloads keep their TLS session and finish,
@@ -101,9 +102,11 @@ route before registering a new connection version that pins the new key.
   signal; if the signal arrives between the two, the mismatch is refused and
   another `SIGHUP` after the second file applies it. At start, only a
   matching pair is required, so a server with an expired certificate still
-  starts and reports it. The other TLS listeners (`serve-ftps`,
-  `serve-smtps`, `serve-oftp2`, `serve-pesit`) still read their certificate
-  only at start: renew it and restart the listener.
+  starts and reports it. An FTPS session keeps the certificate it started
+  with for its control connection and every data connection (each data
+  connection resumes the control session's TLS session), and the next
+  session gets the new one; SMTPS, OFTP2 and PeSIT present the new
+  certificate at the next handshake.
 
   ```sh
   freightctl serve-ftps ... --cert /etc/freightctl/ftps.crt --key /etc/freightctl/ftps.key \
@@ -118,6 +121,20 @@ route before registering a new connection version that pins the new key.
   can read are each refused and logged while the new certificate stays.
   `TestServingCertificateReloadsWithoutDroppingConnections` checks the same
   with an open TLS connection that keeps echoing across the swap.
+  `TestServeFTPSReloadsItsCertificateWhileATransferRuns` renews `serve-ftps`
+  while stock curl (built on OpenSSL) downloads 6 MiB at 1 MB/s over FTPS:
+  the download finishes with the exact bytes, a new session trusting only
+  the old certificate is refused (exit 60), the `--metrics-file` expiry
+  follows, and a mismatched key is refused. `TestSMTPSMailDropAcceptsStockClientsIntoCustody`
+  renews `serve-smtps` and stock curl then sends mail verifying the new
+  certificate while the old one is refused; `TestServePeSITReloadsItsCertificate`
+  renews `serve-pesit` and stock `openssl s_client` verifies the new
+  certificate and not the old one. `TestFTPSIdentityReloadKeepsOpenSessionsOnTheirCertificate`
+  shows an FTPS session bound before the reload keeps its certificate for
+  control and data, one bound after gets the new one, and the implicit TLS
+  listener used by SMTPS, OFTP2 and PeSIT hands each new handshake the
+  current certificate. OFTP2 has no process test of its own; it uses the
+  same listener and reload code as SMTPS and PeSIT.
 
 - **Certificates deliveries pin.** AS1, AS3, AS4, OFTP2 and the AS2 receipt
   signer name certificates by protected reference and SHA-256: a partner's

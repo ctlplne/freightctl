@@ -35,7 +35,7 @@ func NativeProofTLS(certFile, keyFile string) (client, server *TLSConfiguration,
 		return nil, nil, err
 	}
 	server = TLSConfig()
-	server.Certificates = []tls.Certificate{identity.certificate}
+	server.Certificates = []tls.Certificate{*identity.current.Load()}
 	return client, server, nil
 }
 
