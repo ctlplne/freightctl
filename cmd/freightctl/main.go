@@ -24,6 +24,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/durablefs"
 	"github.com/ctlplne/freightctl/internal/ftpsd"
+	"github.com/ctlplne/freightctl/internal/notify"
 	"github.com/ctlplne/freightctl/internal/otlp"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 	"github.com/ctlplne/freightctl/internal/sftpd"
@@ -329,6 +330,7 @@ func run(args []string) error {
 	metricsToken := f.String("metrics-token-file", "", "protected bearer token reference that enables GET /metrics for scrapers; empty leaves metrics disabled")
 	ldapConfig := f.String("ldap-config", "", "LDAP directory sign-in configuration JSON (ldaps URL, service bind, user and group search, group-to-role delegation); serve enables POST /v1/ldap/sign-in with it")
 	samlConfig := f.String("saml-config", "", "SAML 2.0 sign-in configuration JSON (IdP entity, SSO URL, pinned signing certificate, SP entity and ACS URL, group-to-role delegation); serve enables /v1/saml/start, /v1/saml/acs and /v1/saml/metadata with it")
+	linkMailConfig := f.String("link-mail-config", "", "serve: link mail configuration JSON (link_base_url, the relay with a pinned CA and From address, recipient_domains); lets a share link's creator have freightctl email the link to its recipient, never the passcode")
 	radiusConfig := f.String("radius-config", "", "RADIUS sign-in configuration JSON (RadSec address, server name, pinned CA, client certificate and key reference, Class-to-role delegation); serve enables POST /v1/radius/sign-in and /v1/radius/sign-in/challenge with it")
 	oidcConfig := f.String("oidc-config", "", "OIDC directory sign-in configuration JSON (issuer, client, group-to-role delegation); serve enables /v1/oidc/start and /v1/oidc/callback with it")
 	oidcExchangeConfig := f.String("oidc-token-exchange-config", "", "agent sign-in configuration JSON (issuer, token profile, audience, required scope, approved clients with permissions and namespace root); serve enables POST /v1/oidc/token-exchange, which exchanges an identity provider access token for a delegated account credential")
@@ -1136,6 +1138,11 @@ func run(args []string) error {
 			if *radiusConfig != "" {
 				if options.RADIUS, err = loadRADIUS(*radiusConfig, db); err != nil {
 					return err
+				}
+			}
+			if *linkMailConfig != "" {
+				if options.LinkMail, err = notify.LoadLinkMail(*linkMailConfig); err != nil {
+					return errors.New("-link-mail-config is invalid: see docs/shares.md for its fields")
 				}
 			}
 			if *otlpEndpoint != "" {

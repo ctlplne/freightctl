@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "F982",
+  "observed_at": "2026-12-20",
+  "base_candidate": "46a6ba7a",
+  "qualification_claim": false,
+  "scope": "GOAL §9 human file exchange ('Invitation ... must work end to end'; secure packages and mail-oriented workflows) and parity row H-SHARE (the competitor's Secure Mail emails the recipient the link): freightctl issued share links but the creator had to deliver them; docs/shares.md listed 'freightctl sending the link or passcode by email' as not done.",
+  "first_failures": [
+    "Recorded by docs/shares.md (and packages, forms and guests docs): freightctl could not email a link itself."
+  ],
+  "contract": "serve --link-mail-config (strict JSON: schema_version 1, link_base_url as an https origin never taken from a request, the relay as a pinned-CA mail channel with its From address and optional login pinned by SHA-256, and 1-64 exact recipient_domains) lets a share's creator add mail_to. Outside the domains the request is refused before anything is issued (403 share_mail_recipient_not_allowed); without the configuration it is refused (409 share_mail_unavailable). The share and its 'sending' file_share_mails attempt commit together with a FileShareMailStarted event (migration 184, creator-only RLS, guards, settle-once). The link cannot be retrieved, nor a passcode judged, until the relay's 250 settles the attempt 'sent' (409 share_not_ready; PostgreSQL's freightctl_share_mail_ready refuses the retrieval too). A refusal or no answer recalls the link first and settles 'recalled' with relay_refused or relay_unavailable (502 share_mail_failed). The email is plain text with the file, the link and its limits, and never the passcode. A replay answers the recorded state and mails nothing.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL (schema 184); the real HTTPS API; stock nginx 1.31.6 (TLS 1.3 stream and mail proxy) in front of a Python standard-library SMTP server as the relay; Brave Browser 159.1.101.67 under Playwright on Node v26.0.0. No inference.",
+    "store": "TestMailedShareLinksStayShutUntilTheRelayTakesTheEmail: a mailed link is shut (no download, no passcode counted) while sending, PostgreSQL refuses its retrieval past the Go check, it settles once, a failed email settles 'recalled' only after the link is recalled, a replay reports the state, and raw SQL that changes an attempt's address, reopens it, deletes it or invents a sent attempt is refused.",
+    "https": "TestShareLinksMailedThroughAStockRelay: the list offers the domains only when configured; an outside address and a server without link mail issue nothing; a mailed link is sent, its email carries the link and not the passcode, and the link opens; a replay mails nothing; a 550 and a reply lost after the end of data (the email was kept by the relay) both recall the link, and the lost email's link is refused (410).",
+    "browser": "TestShareMailNativeBrowserEmailsTheLink: the Share links form offers 'Email the link to' with the configured domain, keeps Create off for an outside address, emails the link; a fresh browser opens the link read from the relay's spool, types the passcode the creator saw, and downloads the exact bytes; axe clean on two views; no request leaves the origin.",
+    "unit": "TestLinkMailConfigurationIsStrict and TestShareMessageCarriesTheLinkButNeverThePasscode; 429 web tests including the exact mail-state decoder (states must fit the link), the issue check that the mail address is the one asked for, the domain list, and mail_to being part of the request and its idempotency key.",
+    "regression": "The share, share resume, package and secure-mail browser and HTTPS journeys, the stop-notice mail journey and the share store tests pass; the share contract (schemas merged in its own key order by scripts/merge-contract-schemas.py) and 51 of 51 contracts are valid. TestShareDownloadResumesWithStockCurl failed once while running beside the store package (its message was not captured) and then passed four times, alone and beside the store package again.",
+    "red": "Without the recall on a failed email, the HTTPS journey finds refused and lost emails' links still active with unsettled attempts; with the form never offering the email field, the browser walk fails at its first step.",
+    "log": {
+      "sha256": "6b94ffbdcb6fa6e3589713cbbcd31aae6cca316219841afc57b5b399ad1813e7",
+      "bytes": 1647
+    },
+    "red_logs": [
+      {
+        "sha256": "4471e156957b94e39b8e0516700b94c5495b631619a52df5435b6f4347702bca",
+        "bytes": 350
+      },
+      {
+        "sha256": "9720e8f44033a03245b7c87f5d241a4001e6b685e40f56b7ba338c37b3650aa8",
+        "bytes": 340
+      }
+    ]
+  },
+  "limits": "Share links only: packages, forms and guest invitations still need their creator to send the link. The relay outcome cannot tell 'unreachable' from 'went silent after the message' (both relay_unavailable, both recall). One relay and From address per deployment. No licensed product comparison."
+}

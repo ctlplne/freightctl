@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -23,6 +24,7 @@ var (
 	ErrShareInput       = errors.New("invalid share command")
 	ErrShareNotFound    = errors.New("no share link matches")
 	ErrShareUnavailable = errors.New("this share link no longer has its creator's authority")
+	ErrShareNotReady    = errors.New("this share link's email is not confirmed sent yet")
 	ErrShareExpired     = errors.New("this share link has expired")
 	ErrShareUsedUp      = errors.New("this share link has no downloads left")
 	ErrShareRecalled    = errors.New("this share link was recalled")
@@ -56,7 +58,33 @@ type ShareInput struct {
 	Recipient        string `json:"recipient"`
 	ExpiresInSeconds int64  `json:"expires_in_seconds"`
 	MaxDownloads     int    `json:"max_downloads"`
+	// MailTo asks freightctl to email the link to this address itself
+	// (CreateMailedShare). The passcode never goes in that email.
+	MailTo string `json:"mail_to,omitempty"`
 }
+
+// ShareMail is freightctl's own email of a link: to whom, and whether the
+// relay took it ("sent"), it is not confirmed yet ("sending"), or it failed
+// and the link was recalled ("recalled", with the outcome). A link whose
+// email is not "sent" cannot be retrieved.
+type ShareMail struct {
+	Address string `json:"address"`
+	State   string `json:"state"`
+	Outcome string `json:"outcome,omitempty"`
+}
+
+// mailAddressPattern is a plain dot-atom address with a lower-case domain,
+// the only form freightctl writes into a mail header.
+var mailAddressPattern = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+/=?^_{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_{|}~-]+)*@[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+
+// ValidMailAddress reports whether v is an address freightctl may email a
+// link to: a plain dot-atom address, at most 200 bytes, lower-case domain.
+func ValidMailAddress(v string) bool {
+	return len(v) >= 3 && len(v) <= 200 && mailAddressPattern.MatchString(v)
+}
+
+// MailDomain is the domain part of a valid address.
+func MailDomain(v string) string { return v[strings.LastIndexByte(v, '@')+1:] }
 
 type ShareRetrieval struct {
 	ID        string `json:"id"`
@@ -94,6 +122,7 @@ type Share struct {
 	LastOperation string           `json:"last_operation"`
 	Completed     int              `json:"completed_retrievals"`
 	Retrievals    []ShareRetrieval `json:"retrievals,omitempty"`
+	Mail          *ShareMail       `json:"mail,omitempty"`
 }
 
 // ShareIssue is shown once. The link secret and passcode are not stored and
@@ -103,7 +132,13 @@ type ShareIssue struct {
 	Secret   string `json:"link_secret,omitempty"`
 	Passcode string `json:"passcode,omitempty"`
 	Replayed bool   `json:"replayed"`
+	// notification is the Message-ID a mailed link's email must carry.
+	notification string
 }
+
+// MailNotification is the Message-ID recorded for a freshly mailed link, or
+// "" for a link freightctl was not asked to email (and for a replay).
+func (i *ShareIssue) MailNotification() string { return i.notification }
 
 type ShareResult struct {
 	Share    Share `json:"share"`
@@ -268,6 +303,25 @@ func (t *Transaction) shareReceipt(ctx context.Context, key, meaning, share, eve
 // CreateShare issues a link for one file revision the caller can read now.
 // The link secret and passcode are returned once and never stored.
 func (s *Store) CreateShare(ctx context.Context, scope Scope, key string, in ShareInput) (*ShareIssue, error) {
+	if in.MailTo != "" {
+		return nil, ErrShareInput
+	}
+	return s.createShare(ctx, scope, key, in, "")
+}
+
+// CreateMailedShare issues a link that freightctl will email to in.MailTo:
+// the share and its "sending" mail attempt (with its FileShareMailStarted
+// event) commit together, and the link cannot be retrieved until
+// SettleShareMail records the relay's acceptance. domain names the mail
+// system in the attempt's Message-ID.
+func (s *Store) CreateMailedShare(ctx context.Context, scope Scope, key string, in ShareInput, domain string) (*ShareIssue, error) {
+	if !ValidMailAddress(in.MailTo) || !ValidMailAddress("links@"+domain) {
+		return nil, ErrShareInput
+	}
+	return s.createShare(ctx, scope, key, in, domain)
+}
+
+func (s *Store) createShare(ctx context.Context, scope Scope, key string, in ShareInput, domain string) (*ShareIssue, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if !ValidID(in.FileID) || !ValidShareFileName(in.FileName) || !validRecipient(in.Recipient) || in.MaxDownloads < 1 || in.MaxDownloads > ShareMaxDownloads ||
@@ -291,6 +345,9 @@ func (s *Store) CreateShare(ctx context.Context, scope Scope, key string, in Sha
 		}
 		r, err := t.shareRow(ctx, prior.Share.ID, false)
 		if err != nil {
+			return nil, err
+		}
+		if r.Mail, err = t.shareMail(ctx, r.ID); err != nil {
 			return nil, err
 		}
 		return &ShareIssue{Share: r.Share, Replayed: true}, t.Tx.Commit(ctx)
@@ -338,6 +395,22 @@ func (s *Store) CreateShare(ctx context.Context, scope Scope, key string, in Sha
 	if err = t.shareReceipt(ctx, key, meaning, sh.ID, event, ShareResult{Share: sh}); err != nil {
 		return nil, err
 	}
+	if in.MailTo != "" {
+		notification := "<" + secure.NewID() + "@" + domain + ">"
+		started, err := t.Append(ctx, "FileShareMailStarted", sh.ID, map[string]string{"share_id": sh.ID, "address": in.MailTo, "notification_id": notification})
+		if err != nil {
+			return nil, err
+		}
+		if _, err = t.Tx.Exec(ctx, `INSERT INTO file_share_mails(tenant_id,partner_id,share_id,actor_id,address,notification_id,state,outcome,started_event_id)
+			VALUES($1,$2,$3,$4,$5,$6,'sending','',$7)`, t.Scope.Tenant, t.Scope.Partner, sh.ID, t.Actor, in.MailTo, notification, started); err != nil {
+			return nil, err
+		}
+		sh.Mail = &ShareMail{Address: in.MailTo, State: "sending"}
+		if err = t.Tx.Commit(ctx); err != nil {
+			return nil, err
+		}
+		return &ShareIssue{Share: sh, Secret: string(secret.Bytes), Passcode: string(passcode.Bytes), notification: notification}, nil
+	}
 	if err = t.Tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -370,7 +443,55 @@ func (s *Store) Shares(ctx context.Context, scope Scope) ([]Share, error) {
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
+	for i := range out {
+		if out[i].Mail, err = t.shareMail(ctx, out[i].ID); err != nil {
+			return nil, err
+		}
+	}
 	return out, t.Tx.Commit(ctx)
+}
+
+// shareMail is the link's own email attempt, or nil when freightctl was not
+// asked to email it.
+func (t *Transaction) shareMail(ctx context.Context, id string) (*ShareMail, error) {
+	m := &ShareMail{}
+	err := t.Tx.QueryRow(ctx, `SELECT address,state,outcome FROM file_share_mails WHERE share_id=$1`, id).Scan(&m.Address, &m.State, &m.Outcome)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// SettleShareMail records how the relay answered a link's email: "sent"
+// with the relay's 250 reply, or "recalled" (relay_refused,
+// relay_unavailable or relay_ambiguous) after the link itself was
+// recalled. An attempt settles once.
+func (s *Store) SettleShareMail(ctx context.Context, scope Scope, id, state, outcome string) error {
+	if !ValidID(id) || state != "sent" && state != "recalled" {
+		return ErrShareInput
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return err
+	}
+	defer t.Tx.Rollback(ctx)
+	settled, err := t.Append(ctx, "FileShareMailSettled", id, map[string]string{"share_id": id, "state": state, "outcome": outcome})
+	if err != nil {
+		return err
+	}
+	tag, err := t.Tx.Exec(ctx, `UPDATE file_share_mails SET state=$2,outcome=$3,settled_event_id=$4 WHERE share_id=$1 AND state='sending'`, id, state, outcome, settled)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrShareNotFound
+	}
+	return t.Tx.Commit(ctx)
 }
 
 // ShareStatus shows one of the caller's links with every retrieval attempt.
@@ -390,6 +511,9 @@ func (s *Store) ShareStatus(ctx context.Context, scope Scope, id string) (*Share
 		return nil, err
 	}
 	if r.Retrievals, err = t.shareRetrievals(ctx, id); err != nil {
+		return nil, err
+	}
+	if r.Mail, err = t.shareMail(ctx, id); err != nil {
 		return nil, err
 	}
 	return &r.Share, t.Tx.Commit(ctx)
@@ -494,6 +618,13 @@ func (t *Transaction) AdmitShareRetrieval(ctx context.Context, id, passcode stri
 	}
 	if err = old.usable(); err != nil {
 		return nil, "", err
+	}
+	// A link freightctl was asked to email opens only once the relay took
+	// the email; until then nothing is counted, not even a passcode.
+	if mail, err := t.shareMail(ctx, id); err != nil {
+		return nil, "", err
+	} else if mail != nil && mail.State != "sent" {
+		return nil, "", ErrShareNotReady
 	}
 	digest, ok := secure.SharePasscodeDigest(passcode)
 	if !ok || !secure.EqualDigest(digest, old.passcode) {

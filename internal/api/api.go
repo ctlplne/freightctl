@@ -21,6 +21,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/ldap"
 	"github.com/ctlplne/freightctl/internal/metrics"
+	"github.com/ctlplne/freightctl/internal/notify"
 	"github.com/ctlplne/freightctl/internal/oidc"
 	"github.com/ctlplne/freightctl/internal/otlp"
 	"github.com/ctlplne/freightctl/internal/radius"
@@ -61,6 +62,7 @@ type Server struct {
 	ldap                   *ldap.Authenticator
 	radius                 *radius.Authenticator
 	saml                   *saml.Handler
+	linkMail               *notify.LinkMail
 }
 
 // Options is trusted deployment configuration from the serve command.
@@ -98,6 +100,10 @@ type Options struct {
 	// assertion consumer at /v1/saml/acs and SP metadata at
 	// /v1/saml/metadata. Nil answers all three with 404.
 	SAML *saml.Handler
+	// LinkMail, when set, lets a share link's creator have freightctl email
+	// the link to its recipient (docs/shares.md). Nil refuses mail_to with
+	// share_mail_unavailable.
+	LinkMail *notify.LinkMail
 }
 
 func New(service *custody.Service, audits *audit.Service, enableAssistance ...bool) http.Handler {
@@ -126,7 +132,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 		return nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
 	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
-		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, certificateNotAfter: o.CertificateNotAfter, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4), uploadSlots: make(chan struct{}, uploadBodySlots), downloadSlots: make(chan struct{}, downloadRangeSlots), lanes: map[string]int{}, oidc: o.OIDC, oidcExchange: o.OIDCExchange, exchangeSlots: make(chan struct{}, 4), ldap: o.LDAP, radius: o.RADIUS, saml: o.SAML}
+		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, certificateNotAfter: o.CertificateNotAfter, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4), uploadSlots: make(chan struct{}, uploadBodySlots), downloadSlots: make(chan struct{}, downloadRangeSlots), lanes: map[string]int{}, oidc: o.OIDC, linkMail: o.LinkMail, oidcExchange: o.OIDCExchange, exchangeSlots: make(chan struct{}, 4), ldap: o.LDAP, radius: o.RADIUS, saml: o.SAML}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}

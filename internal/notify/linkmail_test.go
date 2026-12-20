@@ -1,0 +1,103 @@
+package notify
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"mime"
+	"mime/quotedprintable"
+	"net/mail"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ctlplne/freightctl/internal/store"
+)
+
+func linkMailFixture() LinkMail {
+	return LinkMail{SchemaVersion: 1, LinkBase: "https://files.corp.example",
+		Relay: store.NotificationMail{Address: "192.0.2.25:465", ServerName: "smtp.corp.example", CAReference: "/etc/freightctl/relay-ca.pem",
+			CASHA256: strings.Repeat("a", 64), From: "links@corp.example"},
+		RecipientDomains: []string{"partner.example", "supplier.example"}}
+}
+
+// The configuration says where links point, which relay carries them and to
+// whom freightctl may write; anything looser is refused.
+func TestLinkMailConfigurationIsStrict(t *testing.T) {
+	good := linkMailFixture()
+	if !good.Valid() {
+		t.Fatal("a valid configuration was refused")
+	}
+	for name, change := range map[string]func(*LinkMail){
+		"version":              func(m *LinkMail) { m.SchemaVersion = 2 },
+		"http link base":       func(m *LinkMail) { m.LinkBase = "http://files.corp.example" },
+		"link base with path":  func(m *LinkMail) { m.LinkBase = "https://files.corp.example/x" },
+		"link base with slash": func(m *LinkMail) { m.LinkBase = "https://files.corp.example/" },
+		"relay names a To":     func(m *LinkMail) { m.Relay.To = "x@partner.example" },
+		"relay CA digest":      func(m *LinkMail) { m.Relay.CASHA256 = "nope" },
+		"relay hostname":       func(m *LinkMail) { m.Relay.Address = "smtp.corp.example:465" },
+		"no From":              func(m *LinkMail) { m.Relay.From = "" },
+		"no domains":           func(m *LinkMail) { m.RecipientDomains = nil },
+		"upper-case domain":    func(m *LinkMail) { m.RecipientDomains = []string{"Partner.example"} },
+		"repeated domain":      func(m *LinkMail) { m.RecipientDomains = []string{"partner.example", "partner.example"} },
+		"bare name":            func(m *LinkMail) { m.RecipientDomains = []string{"localhost"} },
+		"login without digest": func(m *LinkMail) {
+			m.Relay.User, m.Relay.PasswordReference = "freightctl", "/etc/freightctl/.private/relay"
+		},
+	} {
+		m := linkMailFixture()
+		change(&m)
+		if m.Valid() {
+			t.Fatal(name, "was accepted")
+		}
+	}
+	// A file with an unknown field is refused too.
+	dir := t.TempDir()
+	path := filepath.Join(dir, "link-mail.json")
+	raw, _ := json.Marshal(good)
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadLinkMail(path); err != nil {
+		t.Fatal("a valid file was refused:", err)
+	}
+	if err := os.WriteFile(path, append(raw[:len(raw)-1], []byte(`,"extra":1}`)...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadLinkMail(path); err == nil {
+		t.Fatal("an unknown field was accepted")
+	}
+	if !good.Allowed("ana@partner.example") || good.Allowed("ana@sub.partner.example") || good.Allowed("ana@other.example") || good.Allowed("Ana@Partner.example") ||
+		good.Allowed("ana") || good.Domain() != "corp.example" {
+		t.Fatal("recipient rule")
+	}
+}
+
+// The email carries the link (secret after "#") and the exact file, says the
+// passcode comes another way and never contains it.
+func TestShareMessageCarriesTheLinkButNeverThePasscode(t *testing.T) {
+	m := linkMailFixture()
+	sh := store.Share{ID: "66666666-1111-4111-8111-111111111111", FileName: "Q4 report.csv", FileSize: 1234, FileSHA256: strings.Repeat("c", 64), MaxDownloads: 3,
+		ExpiresAt: time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC), Recipient: "Acme receiving"}
+	secret := strings.Repeat("b", 64)
+	raw := m.ShareMessage("ana@partner.example", "<11111111-2222-4333-8444-555555555555@corp.example>", "tenant", "partner", secret, sh, time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC))
+	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	subject, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
+	body, _ := io.ReadAll(quotedprintable.NewReader(msg.Body))
+	text := string(body)
+	if msg.Header.Get("From") != "<links@corp.example>" || msg.Header.Get("To") != "<ana@partner.example>" || subject != "A file was shared with you: Q4 report.csv" ||
+		msg.Header.Get("Message-ID") != "<11111111-2222-4333-8444-555555555555@corp.example>" || msg.Header.Get("Auto-Submitted") != "auto-generated" ||
+		msg.Header.Get("Freightctl-Share-Id") != sh.ID {
+		t.Fatalf("headers: %v %q", msg.Header, subject)
+	}
+	if !strings.Contains(text, "https://files.corp.example/#share=tenant/partner/"+sh.ID+"/"+secret) || !strings.Contains(text, "1234 bytes") ||
+		!strings.Contains(text, strings.Repeat("c", 64)) || !strings.Contains(text, "2026-12-27 10:00 UTC") || !strings.Contains(text, "3 downloads") ||
+		!strings.Contains(text, "never in this email") || strings.Contains(strings.ToLower(text), "passcode:") {
+		t.Fatalf("body:\n%s", text)
+	}
+}

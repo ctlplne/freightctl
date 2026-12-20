@@ -928,7 +928,8 @@
         "docs/qualification/evidence/F964-guest-open-sessions.json",
         "docs/qualification/evidence/F968-share-download-resume.json",
         "docs/qualification/evidence/F970-guest-delegation-folder-chooser.json",
-        "docs/qualification/evidence/F972-form-passcode.json"
+        "docs/qualification/evidence/F972-form-passcode.json",
+        "docs/qualification/evidence/F982-emailed-share-links.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -1066,7 +1067,8 @@
         "F964: open guest FTPS and SFTP sessions stop on suspension or revocation; an interrupted upload is never published.",
         "F968: share link downloads resume with Range: bytes=N- within a database-guarded allowance; browser download-manager resume remains.",
         "F970: guest delegations choose their folders from Files in the browser.",
-        "F972: secure forms may require a passcode on top of the link, counted and locked by PostgreSQL."
+        "F972: secure forms may require a passcode on top of the link, counted and locked by PostgreSQL.",
+        "F982 (migration 184): freightctl emails a share link to an allowed-domain recipient itself; the link stays shut until the relay takes the email and is recalled if it refuses or does not answer; never the passcode. Packages, forms and guest invitations still need their creator to send the link."
       ]
     },
     {

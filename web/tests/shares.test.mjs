@@ -124,3 +124,45 @@ test("the recipient admission sends secret and passcode only in the body", async
   assert.deepEqual(JSON.parse(calls[0].options.body), { secret, passcode: "K7M2Q-9XRTB" });
   await assert.rejects(api.admitShare(f, "nope"), /invalid_share_passcode/);
 });
+
+test("a link freightctl emails carries its mail state, and the state must fit the link", async () => {
+  const { asShareList, validMailAddress } = await load("src/share-types.ts");
+  const sent = { address: "ana@partner.example", state: "sent", outcome: "250 accepted" };
+  assert.deepEqual(asShare(share({ mail: sent })).mail, sent);
+  assert.equal(asShare(share({ mail: { address: "ana@partner.example", state: "sending" } })).mail.state, "sending");
+  assert.equal(asShare(share({ state: "recalled", status: "recalled", revision: 2, last_operation: "recall", mail: { address: "ana@partner.example", state: "recalled", outcome: "relay_refused" } })).mail.outcome, "relay_refused");
+  for (const bad of [
+    share({ mail: { address: "ana@partner.example", state: "recalled", outcome: "relay_refused" } }),
+    share({ mail: { address: "ana@partner.example", state: "sending" }, downloads: 1 }),
+    share({ mail: { address: "ana@partner.example", state: "sending", outcome: "250 accepted" } }),
+    share({ mail: { address: "ana@partner.example", state: "sent", outcome: "550 no" } }),
+    share({ mail: { address: "ana@partner.example", state: "lost" } }),
+    share({ mail: { address: "Ana@Partner.Example", state: "sent", outcome: "250 accepted" } }),
+    share({ mail: { ...sent, extra: 1 } }),
+  ]) assert.throws(() => asShare(JSON.parse(JSON.stringify(bad))), /invalid_server_response/, JSON.stringify(bad.mail));
+  // An issue for a mailed link must name the address asked for; an
+  // ordinary one must carry no mail state.
+  const asked = { ...input, mail_to: "ana@partner.example" };
+  assert.equal(asShareIssue({ share: share({ mail: sent }), link_secret: secret, passcode: "K7M2Q-9XRTB", replayed: false }, asked).share.mail.state, "sent");
+  assert.throws(() => asShareIssue({ share: share({ mail: { ...sent, address: "eve@partner.example" } }), link_secret: secret, passcode: "K7M2Q-9XRTB", replayed: false }, asked), /invalid_server_response/);
+  assert.throws(() => asShareIssue({ share: share({ mail: sent }), link_secret: secret, passcode: "K7M2Q-9XRTB", replayed: false }, input), /invalid_server_response/);
+  assert.throws(() => asShareIssue({ share: share(), link_secret: secret, passcode: "K7M2Q-9XRTB", replayed: false }, asked), /invalid_server_response/);
+  // The list says which domains the server may email; absent means none.
+  assert.deepEqual(asShareList({ shares: [share()], limit: 100 }).mail_domains, []);
+  assert.deepEqual(asShareList({ shares: [], limit: 100, mail_domains: ["partner.example"] }).mail_domains, ["partner.example"]);
+  for (const domains of [[], ["Partner.example"], ["partner.example", "partner.example"], ["-x.example"], ["nodot"]])
+    assert.throws(() => asShareList({ shares: [], limit: 100, mail_domains: domains }), /invalid_server_response/, JSON.stringify(domains));
+  assert.ok(validMailAddress("ana@partner.example") && !validMailAddress("ana@Partner.example") && !validMailAddress("ana") && !validMailAddress("<ana@partner.example>"));
+});
+
+test("the address to email is part of the request and its key, and a bad one never leaves the page", async () => {
+  const { api, calls } = client(() => ({ share: share({ mail: { address: "ana@partner.example", state: "sent", outcome: "250 accepted" } }), link_secret: secret, passcode: "K7M2Q-9XRTB", replayed: false }));
+  await api.createShare({ ...input, mail_to: "ana@partner.example" }, "nonce-1");
+  assert.equal(JSON.parse(calls[0].options.body).mail_to, "ana@partner.example");
+  const plain = client(() => ({ share: share(), link_secret: secret, passcode: "K7M2Q-9XRTB", replayed: false }));
+  await plain.api.createShare(input, "nonce-1");
+  assert.equal(JSON.parse(plain.calls[0].options.body).mail_to, undefined);
+  assert.notEqual(calls[0].options.headers["Idempotency-Key"], plain.calls[0].options.headers["Idempotency-Key"]);
+  await assert.rejects(api.createShare({ ...input, mail_to: "not an address" }, "n"), /invalid_share_command/);
+  assert.equal(calls.length, 1);
+});

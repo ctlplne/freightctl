@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F982](docs/qualification/evidence/F982-emailed-share-links.json)
+lets freightctl email a share link itself.
+
 [F981](docs/qualification/evidence/F981-pinned-function-search-path.json)
 makes every guard function read the real tables whatever search path a session sets.
 

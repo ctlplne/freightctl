@@ -1,11 +1,13 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"io"
 	"mime"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/ctlplne/freightctl/internal/store"
 )
@@ -51,7 +53,16 @@ type shareAdmissionRequest struct {
 type shareList struct {
 	Shares []store.Share `json:"shares"`
 	Limit  int           `json:"limit"`
+	// MailDomains are the recipient domains freightctl may email a link to;
+	// absent when this server does not email links.
+	MailDomains []string `json:"mail_domains,omitempty"`
 }
+
+var (
+	errShareMailUnavailable = errors.New("this server does not email links")
+	errShareMailRecipient   = errors.New("this server may not email a link to that address")
+	errShareMailFailed      = errors.New("the link's email was not sent, so the link was recalled")
+)
 
 func (s *Server) shares(w http.ResponseWriter, r *http.Request) {
 	scope, err := scope(r)
@@ -70,7 +81,16 @@ func (s *Server) shares(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		var issue *store.ShareIssue
-		if issue, err = s.Service.DB.CreateShare(r.Context(), scope, key, in); err == nil {
+		if in.MailTo == "" {
+			issue, err = s.Service.DB.CreateShare(r.Context(), scope, key, in)
+		} else if s.linkMail == nil {
+			err = errShareMailUnavailable
+		} else if !s.linkMail.Allowed(in.MailTo) {
+			err = errShareMailRecipient
+		} else if issue, err = s.Service.DB.CreateMailedShare(r.Context(), scope, key, in, s.linkMail.Domain()); err == nil && !issue.Replayed {
+			err = s.mailShare(r.Context(), scope, issue)
+		}
+		if err == nil {
 			result = issue
 			if !issue.Replayed {
 				status = 201
@@ -79,7 +99,11 @@ func (s *Server) shares(w http.ResponseWriter, r *http.Request) {
 	case shareRoutes[1]:
 		var list []store.Share
 		if list, err = s.Service.DB.Shares(r.Context(), scope); err == nil {
-			result = shareList{Shares: list, Limit: 100}
+			answer := shareList{Shares: list, Limit: 100}
+			if s.linkMail != nil {
+				answer.MailDomains = s.linkMail.RecipientDomains
+			}
+			result = answer
 		}
 	case shareRoutes[2]:
 		result, err = s.Service.DB.ShareStatus(r.Context(), scope, r.PathValue("share"))
@@ -98,6 +122,44 @@ func (s *Server) shares(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	respond(w, status, result)
+}
+
+// mailShare emails a freshly issued link through the configured relay and
+// settles its attempt. On the relay's 250 the attempt becomes "sent" and the
+// link opens. On a refusal or no answer the link is recalled first, then the
+// attempt is settled "recalled" with the outcome: freightctl never leaves a
+// working link somewhere it cannot account for. Both steps outlive a client
+// that gave up waiting.
+func (s *Server) mailShare(ctx context.Context, scope store.Scope, issue *store.ShareIssue) error {
+	sh := issue.Share
+	to := sh.Mail.Address
+	status, err := s.linkMail.Send(ctx, to, func(now time.Time) []byte {
+		return s.linkMail.ShareMessage(to, issue.MailNotification(), scope.Tenant, scope.Partner, issue.Secret, sh, now)
+	})
+	settle, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	if err == nil && status == 250 {
+		if err = s.Service.DB.SettleShareMail(settle, scope, sh.ID, "sent", "250 accepted"); err != nil {
+			s.log.ErrorContext(ctx, "share mail sent but not settled", "event", "share_mail_settle_failed", "share", sh.ID)
+			return err
+		}
+		issue.Share.Mail.State, issue.Share.Mail.Outcome = "sent", "250 accepted"
+		s.log.InfoContext(ctx, "share link mailed", "event", "share_mail_sent", "share", sh.ID)
+		return nil
+	}
+	outcome := "relay_unavailable"
+	if err == nil {
+		outcome = "relay_refused"
+	}
+	if _, rerr := s.Service.DB.RecallShare(settle, scope, "share-mail-recall:"+sh.ID, sh.ID); rerr != nil && !errors.Is(rerr, store.ErrShareRecalled) {
+		s.log.ErrorContext(ctx, "share mail failed and the link was not recalled", "event", "share_mail_recall_failed", "share", sh.ID)
+		return errShareMailFailed
+	}
+	if serr := s.Service.DB.SettleShareMail(settle, scope, sh.ID, "recalled", outcome); serr != nil {
+		s.log.ErrorContext(ctx, "share mail recalled but not settled", "event", "share_mail_settle_failed", "share", sh.ID)
+	}
+	s.log.WarnContext(ctx, "share link not mailed; link recalled", "event", "share_mail_failed", "share", sh.ID, "outcome", outcome, "status", status)
+	return errShareMailFailed
 }
 
 func (s *Server) shareSlot(w http.ResponseWriter) bool {
@@ -266,6 +328,14 @@ func shareStatus(err error) (int, string, bool) {
 		return 416, "share_range_not_satisfiable", true
 	case errors.Is(err, store.ErrShareUnavailable):
 		return 410, "share_unavailable", true
+	case errors.Is(err, store.ErrShareNotReady):
+		return 409, "share_not_ready", true
+	case errors.Is(err, errShareMailUnavailable):
+		return 409, "share_mail_unavailable", true
+	case errors.Is(err, errShareMailRecipient):
+		return 403, "share_mail_recipient_not_allowed", true
+	case errors.Is(err, errShareMailFailed):
+		return 502, "share_mail_failed", true
 	}
 	return 0, "", false
 }

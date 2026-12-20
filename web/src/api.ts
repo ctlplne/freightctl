@@ -56,7 +56,7 @@ import {
 } from "./guest-registration-types";
 import { asPackage, asPackageAdmission, asPackageContents, asPackageIssue, asPackageList, asPackageResult, validPackageInput, type GuestPackage, type PackageAdmission, type PackageContents, type PackageFragment, type PackageInput, type PackageIssue, type PackageResult } from "./package-types";
 import { asRadiusStep, asSignInMethods, radiusChallengeToken, validDirectorySignIn, validRadiusSecret, validRadiusSignIn, type RadiusStep, type SignInMethods } from "./sign-in-choices";
-import { asShare, asShareAdmission, asShareIssue, asShareList, asShareResult, validPasscode, validRecipient, validShareFileName, type Share, type ShareAdmission, type ShareFragment, type ShareInput, type ShareIssue, type ShareResult } from "./share-types";
+import { asShare, asShareAdmission, asShareIssue, asShareList, asShareResult, validMailAddress, validPasscode, validRecipient, validShareFileName, type ShareListAnswer, type Share, type ShareAdmission, type ShareFragment, type ShareInput, type ShareIssue, type ShareResult } from "./share-types";
 import { asDeletionLedgerPage, asFileRetention, asOptionalRetentionPolicy, asReapplyResult, asRetentionResult, caseReferencePattern, DELETION_LEDGER_PROFILE, LEDGER_BATCH, LEDGER_PAGE, MAX_LEDGER_ENTRIES, MAX_RETENTION_SECONDS, type DeletionLedger, type DeletionLedgerPage, type FileRetention, type ReapplyResult, type RetentionPolicy, type RetentionResult } from "./retention-types";
 import {
   ApiError,
@@ -211,8 +211,10 @@ export class Api {
   }
   async createShare(input: ShareInput, nonce: string): Promise<ShareIssue> {
     if (!uuid(input.file_id) || !validShareFileName(input.file_name) || !validRecipient(input.recipient) || !Number.isSafeInteger(input.max_downloads) || input.max_downloads < 1 || input.max_downloads > 20
-      || !Number.isSafeInteger(input.expires_in_seconds) || input.expires_in_seconds < 300 || input.expires_in_seconds > 30 * 86400) throw new ApiError("invalid_share_command", 400);
-    const body = { file_id: input.file_id, file_name: input.file_name, recipient: input.recipient, expires_in_seconds: input.expires_in_seconds, max_downloads: input.max_downloads };
+      || !Number.isSafeInteger(input.expires_in_seconds) || input.expires_in_seconds < 300 || input.expires_in_seconds > 30 * 86400
+      || (input.mail_to !== undefined && !validMailAddress(input.mail_to))) throw new ApiError("invalid_share_command", 400);
+    const body: ShareInput = { file_id: input.file_id, file_name: input.file_name, recipient: input.recipient, expires_in_seconds: input.expires_in_seconds, max_downloads: input.max_downloads,
+      ...(input.mail_to !== undefined ? { mail_to: input.mail_to } : {}) };
     return this.request(`${this.prefix}/shares`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("create", [body, nonce]) },
@@ -232,7 +234,7 @@ export class Api {
     if (!uuid(id)) throw new ApiError("invalid_notification_subscription", 400);
     return this.request(`${this.prefix}/notification-subscriptions/${id}/revoke`, { method: "POST" }, (v) => asNotificationRevoke(v, id));
   }
-  async shares(signal?: AbortSignal): Promise<Share[]> {
+  async shares(signal?: AbortSignal): Promise<ShareListAnswer> {
     return this.request(`${this.prefix}/shares`, { method: "GET", ...(signal ? { signal } : {}) }, asShareList);
   }
   async shareStatus(id: string, signal?: AbortSignal): Promise<Share> {

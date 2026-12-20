@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"reflect"
@@ -13,7 +14,10 @@ import (
 )
 
 // TestShareContractMatchesTypesAndRoutes keeps docs/api/shares.openapi.json
-// bound to the routes the server registers and the types it exchanges.
+// bound to the routes the server registers and the types it exchanges. Set
+// FREIGHTCTL_UPDATE_SHARE_CONTRACT to a file path to write the schemas the
+// Go types produce there instead of checking them; scripts/merge-contract-
+// schemas.py puts them into the contract in its own order. Review the diff.
 func TestShareContractMatchesTypesAndRoutes(t *testing.T) {
 	raw, err := os.ReadFile("../../docs/api/shares.openapi.json")
 	if err != nil {
@@ -40,6 +44,8 @@ func TestShareContractMatchesTypesAndRoutes(t *testing.T) {
 	if !reflect.DeepEqual(documented, registered) {
 		t.Fatalf("documented %v, registered %v", documented, registered)
 	}
+	out := os.Getenv("FREIGHTCTL_UPDATE_SHARE_CONTRACT")
+	update, generated := out != "", map[string]any{}
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
 		"ShareInput":            func() (*jsonschema.Schema, error) { return contractFor[store.ShareInput](nil) },
 		"Share":                 func() (*jsonschema.Schema, error) { return contractFor[store.Share](nil) },
@@ -58,8 +64,26 @@ func TestShareContractMatchesTypesAndRoutes(t *testing.T) {
 			t.Fatal(err)
 		}
 		var expected, actual any
+		if update {
+			if json.Unmarshal(wire, &expected) != nil {
+				t.Fatal(name)
+			}
+			generated[name] = expected
+			continue
+		}
 		if json.Unmarshal(wire, &expected) != nil || json.Unmarshal(document.Components.Schemas[name], &actual) != nil || !reflect.DeepEqual(actual, expected) {
 			t.Fatalf("%s drifted from its Go type", name)
+		}
+	}
+	if update {
+		var b bytes.Buffer
+		encoder := json.NewEncoder(&b)
+		encoder.SetEscapeHTML(false)
+		if err = encoder.Encode(generated); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(out, b.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

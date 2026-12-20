@@ -4,10 +4,21 @@ import { Api } from "./api";
 import { ApiError, type Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
 import { operationKey } from "./crypto";
-import { shareLink, validPasscode, validRecipient, validShareFileName, type Share, type ShareAdmission, type ShareFragment, type ShareIssue } from "./share-types";
+import { mailDomain, shareLink, validMailAddress, validPasscode, validRecipient, validShareFileName, type Share, type ShareAdmission, type ShareFragment, type ShareIssue, type ShareMail } from "./share-types";
+
+// What happened to freightctl's own email of a link, in words.
+export function mailWords(m: ShareMail): string {
+  if (m.state === "sent") return `emailed to ${m.address}`;
+  if (m.state === "sending") return `email to ${m.address} not confirmed yet, so the link stays shut`;
+  return `email to ${m.address} failed (${m.outcome === "relay_refused" ? "the mail server refused it" : "the mail server did not answer"}), so the link was recalled`;
+}
 
 // Refusals the share routes return, in words that say what to do next.
 export const shareMessages: Record<string, string> = {
+  share_mail_unavailable: "This server does not email links. Copy the link and send it yourself.",
+  share_mail_recipient_not_allowed: "This server may email links only to the listed domains. Leave the email empty and send the link yourself, or ask an administrator to add the domain.",
+  share_mail_failed: "The email could not be sent (the mail server refused it or did not answer), so the link was recalled and nobody can use it. Create a new link.",
+  share_not_ready: "This link is not ready yet: its email has not been confirmed. Try again in a minute; if it keeps failing, ask the sender for a new link.",
   invalid_share_command: "That link request was not valid. Check the file ID, the name to save as (one name, no slashes), the recipient and the limits.",
   invalid_share_passcode: "Enter the ten-character passcode you were given, like K7M2Q-9XRTB.",
   share_not_found: "This link does not exist. Check that you copied the whole link.",
@@ -41,6 +52,8 @@ const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).
 // downloads; the link and a separate passcode are shown once.
 export function ShareLinks({ api, session, onError, onNotice, initialFileID, initialFileName }: { api: Api; session: Session; onError: (error: unknown) => void; onNotice: (message: string) => void; initialFileID?: string; initialFileName?: string }) {
   const [list, setList] = useState<Share[]>([]),
+    [mailDomains, setMailDomains] = useState<string[]>([]),
+    [mailTo, setMailTo] = useState(""),
     [fileID, setFileID] = useState(initialFileID ?? ""),
     [fileName, setFileName] = useState(initialFileName ?? ""),
     [recipient, setRecipient] = useState(""),
@@ -68,16 +81,25 @@ export function ShareLinks({ api, session, onError, onNotice, initialFileID, ini
   }
   useEffect(() => {
     const c = new AbortController();
-    api.shares(c.signal).then((s) => current() && setList(s)).catch((e) => current() && !c.signal.aborted && onError(e));
+    api.shares(c.signal).then((a) => {
+      if (!current()) return;
+      setList(a.shares);
+      setMailDomains(a.mail_domains);
+    }).catch((e) => current() && !c.signal.aborted && onError(e));
     return () => c.abort();
   }, [api, session, reload]);
-  const valid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(fileID) && validShareFileName(fileName) && validRecipient(recipient) && max >= 1 && max <= 20;
+  const mailing = mailTo.trim() !== "";
+  const mailOK = !mailing || (validMailAddress(mailTo.trim()) && mailDomains.includes(mailDomain(mailTo.trim())));
+  const valid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(fileID) && validShareFileName(fileName) && validRecipient(recipient) && max >= 1 && max <= 20 && mailOK;
   function create() {
-    void run(() => api.createShare({ file_id: fileID, file_name: fileName, recipient, expires_in_seconds: lifetime, max_downloads: max }, nonce.current), (issue) => {
+    void run(() => api.createShare({ file_id: fileID, file_name: fileName, recipient, expires_in_seconds: lifetime, max_downloads: max, ...(mailing ? { mail_to: mailTo.trim() } : {}) }, nonce.current), (issue) => {
       nonce.current = operationKey();
       setIssued(issue);
       setReload((v) => v + 1);
-      onNotice(issue.replayed ? "That link was already created. Its link and passcode were shown once and cannot be shown again; recall it and create a new one if they were lost." : "Link created. Copy the link and the passcode now: they are shown only once.");
+      setMailTo("");
+      onNotice(issue.replayed ? "That link was already created. Its link and passcode were shown once and cannot be shown again; recall it and create a new one if they were lost."
+        : issue.share.mail?.state === "sent" ? `Link created and emailed to ${issue.share.mail.address}. Give them the passcode another way, for example by phone: it is not in the email. It is shown only once.`
+        : "Link created. Copy the link and the passcode now: they are shown only once.");
     });
   }
   function recall(s: Share) {
@@ -107,6 +129,15 @@ export function ShareLinks({ api, session, onError, onNotice, initialFileID, ini
           </select>
         </label>
         <label>Downloads allowed<input type="number" min={1} max={20} value={max} onChange={(e) => setMax(Number(e.target.value))} /></label>
+        {mailDomains.length > 0 && (
+          <>
+            <label>Email the link to (optional)<input type="email" value={mailTo} onChange={(e) => setMailTo(e.target.value)} placeholder={"name@" + mailDomains[0]} autoComplete="off" spellCheck={false} aria-describedby="share-mail-help" /></label>
+            <p id="share-mail-help" className="help">
+              freightctl emails the link, never the passcode, and only to addresses at {mailDomains.join(", ")}. The link opens once the mail server has taken the email; if it refuses, the link is recalled.
+            </p>
+            {mailing && !mailOK && <p role="status">Use an address at {mailDomains.join(", ")}.</p>}
+          </>
+        )}
         <button type="submit" disabled={busy || !valid}>Create link</button>
       </form>
       {issued && fragment && (
@@ -125,7 +156,7 @@ export function ShareLinks({ api, session, onError, onNotice, initialFileID, ini
             <tr key={s.id}>
               <td>{s.recipient}</td>
               <td>{s.file_name}</td>
-              <td>{statusWords[s.status]}</td>
+              <td>{statusWords[s.status]}{s.mail && `, ${mailWords(s.mail)}`}</td>
               <td>{s.downloads} of {s.max_downloads} used, {s.completed_retrievals} completed</td>
               <td>{s.expires_at}</td>
               <td>
@@ -141,6 +172,7 @@ export function ShareLinks({ api, session, onError, onNotice, initialFileID, ini
         <section aria-label="Share link details">
           <h3>{detail.recipient}: {detail.file_name}</h3>
           <p>{statusWords[detail.status]}. Revision SHA-256 <code>{detail.file_sha256}</code>, {bytes(detail.file_size)}. Wrong passcodes since the last download: {detail.passcode_failures}.</p>
+          {detail.mail && <p>Email: {mailWords(detail.mail)}.</p>}
           <p className="help">Issued is not received. Each download is listed below: "completed" means freightctl sent every byte, not that the recipient kept the file.</p>
           <ol aria-label="Download attempts">
             {(detail.retrievals ?? []).map((r) => (

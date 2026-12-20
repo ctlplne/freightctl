@@ -353,7 +353,7 @@
     },
     "responses": {
       "Refusal": {
-        "description": "Named refusal. 400 invalid_share_command; 401 unauthorized or share_passcode_rejected; 403 permission_denied (the creator needs read and deliver); 404 share_not_found or not_found; 409 idempotency_conflict; 410 share_expired, share_used_up, share_recalled, share_locked (five wrong passcodes), share_ticket_expired (not requested within 60 seconds, or already used) or share_unavailable (the creator's credential or authority changed, or the file is no longer readable); 416 share_range_not_satisfiable (a resume from beyond the bytes sent, past its 8 resumes or its byte allowance, from a non-zero byte on a fresh ticket, or with an If-Range naming another file: start a new download); 429 share_limit (200 open links per account); 503 share_capacity_busy (retry after 5 seconds).",
+        "description": "Named refusal. 400 invalid_share_command; 401 unauthorized or share_passcode_rejected; 403 permission_denied (the creator needs read and deliver) or share_mail_recipient_not_allowed (mail_to is outside the server's recipient domains; nothing was issued); 404 share_not_found or not_found; 409 idempotency_conflict, share_mail_unavailable (this server does not email links; nothing was issued) or share_not_ready (the link's email is not confirmed sent yet: try again in a minute, or ask the sender for a new link); 410 share_expired, share_used_up, share_recalled, share_locked (five wrong passcodes), share_ticket_expired (not requested within 60 seconds, or already used) or share_unavailable (the creator's credential or authority changed, or the file is no longer readable); 416 share_range_not_satisfiable (a resume from beyond the bytes sent, past its 8 resumes or its byte allowance, from a non-zero byte on a fresh ticket, or with an If-Range naming another file: start a new download); 429 share_limit (200 open links per account); 502 share_mail_failed (the relay refused the email or did not answer, so the link was recalled; issue a new one); 503 share_capacity_busy (retry after 5 seconds).",
         "content": {
           "application/json": {
             "schema": {
@@ -466,6 +466,28 @@
               ],
               "additionalProperties": false
             }
+          },
+          "mail": {
+            "additionalProperties": false,
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "outcome": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "address",
+              "state"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
           }
         },
         "required": [
@@ -557,6 +579,9 @@
           },
           "max_downloads": {
             "type": "integer"
+          },
+          "mail_to": {
+            "type": "string"
           }
         },
         "required": [
@@ -673,6 +698,28 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "mail": {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "address",
+                  "state"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
               }
             },
             "required": [
@@ -821,6 +868,28 @@
                     ],
                     "additionalProperties": false
                   }
+                },
+                "mail": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "address": {
+                      "type": "string"
+                    },
+                    "outcome": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "state"
+                  ],
+                  "type": [
+                    "null",
+                    "object"
+                  ]
                 }
               },
               "required": [
@@ -846,6 +915,15 @@
           },
           "limit": {
             "type": "integer"
+          },
+          "mail_domains": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           }
         },
         "required": [
@@ -959,6 +1037,28 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "mail": {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "address",
+                  "state"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
               }
             },
             "required": [

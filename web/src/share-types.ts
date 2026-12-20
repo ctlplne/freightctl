@@ -39,6 +39,20 @@ export interface Share {
   last_operation: "issue" | "retrieve" | "fail" | "recall";
   completed_retrievals: number;
   retrievals?: ShareRetrieval[];
+  mail?: ShareMail;
+}
+// freightctl's own email of the link: "sending" until the relay takes it
+// (the link stays shut until then), "sent", or "recalled" when the relay
+// refused it or did not answer and the link was recalled.
+export interface ShareMail {
+  address: string;
+  state: "sending" | "sent" | "recalled";
+  outcome?: string;
+}
+export interface ShareListAnswer {
+  shares: Share[];
+  // The domains this server may email a link to; empty when it does not.
+  mail_domains: string[];
 }
 export interface ShareIssue {
   share: Share;
@@ -65,6 +79,17 @@ export interface ShareInput {
   recipient: string;
   expires_in_seconds: number;
   max_downloads: number;
+  mail_to?: string;
+}
+// The server's own rule for an address freightctl may email a link to: a
+// plain address with a lower-case domain, at most 200 characters.
+const mailAddress = /^[A-Za-z0-9!#$%&'*+/=?^_{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_{|}~-]+)*@[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
+const mailDomainPattern = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
+export function validMailAddress(v: string): boolean {
+  return v.length >= 3 && v.length <= 200 && mailAddress.test(v);
+}
+export function mailDomain(v: string): string {
+  return v.slice(v.lastIndexOf("@") + 1);
 }
 export interface ShareFragment {
   tenant: string;
@@ -142,7 +167,7 @@ function asRetrieval(value: unknown, size: number): ShareRetrieval {
 }
 
 export function asShare(value: unknown, expected?: string): Share {
-  const o = exact(value, ["id", "file_id", "file_sha256", "file_size", "file_name", "recipient", "max_downloads", "downloads", "passcode_failures", "created_at", "expires_at", "state", "status", "revision", "last_operation", "completed_retrievals"], ["retrievals"]);
+  const o = exact(value, ["id", "file_id", "file_sha256", "file_size", "file_name", "recipient", "max_downloads", "downloads", "passcode_failures", "created_at", "expires_at", "state", "status", "revision", "last_operation", "completed_retrievals"], ["retrievals", "mail"]);
   if (typeof o.file_sha256 !== "string" || !digest.test(o.file_sha256)) bad();
   const s: Share = {
     id: id(o.id),
@@ -172,7 +197,22 @@ export function asShare(value: unknown, expected?: string): Share {
     s.retrievals = o.retrievals.map((r) => asRetrieval(r, s.file_size));
     if (s.retrievals.some((r, i) => r.ordinal !== i + 1)) bad();
   }
+  if (o.mail !== undefined) {
+    s.mail = asShareMail(o.mail);
+    // A link whose email failed was recalled first; one not sent was never used.
+    if ((s.mail.state === "recalled" && s.state !== "recalled") || (s.mail.state !== "sent" && s.downloads !== 0)) bad();
+  }
   return s;
+}
+
+function asShareMail(value: unknown): ShareMail {
+  const o = exact(value, ["address", "state"], ["outcome"]);
+  if (typeof o.address !== "string" || !validMailAddress(o.address)) bad();
+  const m: ShareMail = { address: o.address, state: oneOf(o.state, ["sending", "sent", "recalled"] as const) };
+  if (o.outcome !== undefined) m.outcome = text(o.outcome, 512);
+  const fits = m.state === "sending" ? m.outcome === undefined : m.state === "sent" ? /^250[ -]/.test(m.outcome ?? "") : ["relay_refused", "relay_unavailable", "relay_ambiguous"].includes(m.outcome ?? "");
+  if (!fits) bad();
+  return m;
 }
 
 export function asShareIssue(value: unknown, input?: ShareInput): ShareIssue {
@@ -185,6 +225,7 @@ export function asShareIssue(value: unknown, input?: ShareInput): ShareIssue {
     issue.link_secret = o.link_secret;
     issue.passcode = o.passcode;
   }
+  if (input && (input.mail_to === undefined ? issue.share.mail !== undefined : issue.share.mail?.address !== input.mail_to)) bad();
   if (input && (issue.share.file_id !== input.file_id || issue.share.file_name !== input.file_name || issue.share.recipient !== input.recipient || issue.share.max_downloads !== input.max_downloads)) bad();
   return issue;
 }
@@ -195,10 +236,13 @@ export function asShareResult(value: unknown, expected: string): ShareResult {
   return { share: asShare(o.share, expected), replayed: o.replayed };
 }
 
-export function asShareList(value: unknown): Share[] {
-  const o = exact(value, ["shares", "limit"]);
+export function asShareList(value: unknown): ShareListAnswer {
+  const o = exact(value, ["shares", "limit"], ["mail_domains"]);
   if (o.limit !== 100 || !Array.isArray(o.shares) || o.shares.length > 100) bad();
-  return o.shares.map((s) => asShare(s));
+  const domains = o.mail_domains === undefined ? [] : o.mail_domains;
+  if (!Array.isArray(domains) || domains.length > 64 || (o.mail_domains !== undefined && domains.length === 0)
+    || domains.some((d, i) => typeof d !== "string" || d.length > 253 || !mailDomainPattern.test(d) || domains.indexOf(d) !== i)) bad();
+  return { shares: o.shares.map((s) => asShare(s)), mail_domains: domains as string[] };
 }
 
 export function asShareAdmission(value: unknown, f: ShareFragment): ShareAdmission {

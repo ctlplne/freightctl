@@ -106,6 +106,64 @@ file arrives as an ordinary browser download; scripts on the page never touch
 its bytes. The page shows how many downloads are left and the SHA-256 to
 check against.
 
+## freightctl emails the link
+
+When `serve` has `--link-mail-config`, the creator can have freightctl email
+the link to the recipient. Think of the front desk posting the locker card
+for you: it writes down that a card is on its way, the locker stays shut
+until the post office has taken the card, and if the post office refuses it
+or the desk cannot tell whether it went, the desk changes the lock.
+
+- In the browser, **Email the link to (optional)** appears on the **Share
+  links** form, with the domains this server may write to. Over HTTPS, add
+  `"mail_to": "ana@partner.example"` to the create request.
+- Only addresses in the configured `recipient_domains` (exactly, not their
+  subdomains) are accepted; anything else is refused before a link exists
+  (`403 share_mail_recipient_not_allowed`). A server without the
+  configuration refuses `mail_to` (`409 share_mail_unavailable`).
+- The link and its "sending" email attempt are written together with a
+  `FileShareMailStarted` event. Until the relay answers `250`, the link
+  cannot be opened at all, not even to try a passcode (`409
+  share_not_ready`), and PostgreSQL refuses a retrieval of it as well.
+- On `250` the attempt becomes `sent` (`FileShareMailSettled`) and the link
+  opens. On a refusal, or no answer (including a reply lost after the end of
+  the message, when the email may well have gone out), freightctl recalls
+  the link first and then records the attempt as `recalled` with
+  `relay_refused` or `relay_unavailable`; the creator gets `502
+  share_mail_failed` and creates a new link. No working link is ever left
+  where freightctl cannot account for it.
+- The email is plain text from the configured address, with the file's name,
+  size and SHA-256, the link and when it stops working. It never contains
+  the passcode: the creator still sees it once and passes it on another way.
+  **Share links** shows each link's email: emailed, not confirmed yet, or
+  failed with the link recalled.
+- A replayed create request answers what happened and never emails twice.
+
+The configuration (strict JSON; the relay's password, if any, is a
+reference to a mode-600 file pinned by its SHA-256):
+
+```json
+{
+  "schema_version": 1,
+  "link_base_url": "https://files.example.com",
+  "relay": {
+    "address": "192.0.2.25:465",
+    "server_name": "smtp.example.com",
+    "ca_reference": "/etc/freightctl/relay-ca.pem",
+    "ca_sha256": "<sha-256 of that file>",
+    "user": "freightctl",
+    "password_reference": "/etc/freightctl/.private/relay-password",
+    "password_sha256": "<sha-256 of that file>",
+    "from": "links@files.example.com"
+  },
+  "recipient_domains": ["partner.example"]
+}
+```
+
+`link_base_url` is this server's public origin, never taken from a request,
+so nobody can make freightctl mail out links to another site. Add
+`"starttls": true` for a submission port (587).
+
 ## With curl (no browser)
 
 The recipient needs only a stock HTTPS client. Keep the secret and passcode
@@ -173,6 +231,18 @@ Refusals tell the recipient what to do next:
   a download mid-stream.
 - `TestShareCLIIssuesListsRecallsAndKeepsSecretsOffStdout` covers the sender
   CLI.
+- `TestMailedShareLinksStayShutUntilTheRelayTakesTheEmail` (real
+  PostgreSQL) shows a mailed link shut while its email is unconfirmed, even
+  to PostgreSQL directly, settling once, recalled before a failed email is
+  settled, and raw SQL changes to an attempt refused.
+- `TestShareLinksMailedThroughAStockRelay` (build tags `integration
+  securemailpeer`) mails through stock nginx (TLS 1.3) and a Python
+  standard-library SMTP server: the link opens after the `250`, the email
+  holds the link but not the passcode, a replay mails nothing, and a `550`
+  and a lost reply both recall the link. `TestShareMailNativeBrowserEmailsTheLink`
+  (`sharebrowser securemailpeer`) does the same from the browser form: the
+  form refuses an address outside the domains, and a fresh browser opens the
+  link from the spooled email and downloads the exact bytes.
 - `TestShareDownloadResumesWithStockCurl` cuts a 24 MiB download by stock
   curl (about 1.5 MB was still in flight) and `curl -C -` finishes it with
   `206` to the exact bytes, one download used: a link allowing one download
@@ -197,7 +267,7 @@ Not yet done:
 - resuming in a browser's own download manager: the page drops the secret
   cookie once the download starts, so only clients that send the secret
   header (such as `curl -C -`) can resume;
-- freightctl sending the link or passcode by email (secure mail);
+- freightctl emailing package, form or guest links (share links: above);
 - links that collect files from outsiders (upload requests);
 - recipient identity checks beyond the passcode (guest accounts, SSO);
 - runs on native Linux and Windows browsers, owed by CI;
