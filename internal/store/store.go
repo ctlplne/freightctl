@@ -671,6 +671,7 @@ func connectFenced(ctx context.Context, path string) (*pgxpool.Pool, *clusterFen
 	cfg.MaxConns = 8
 	cfg.MinConns = 0
 	cfg.ConnConfig.ConnectTimeout = 5 * time.Second
+	markDatabaseSockets(&cfg.ConnConfig.Config)
 	cfg.ConnConfig.RuntimeParams["application_name"] = "freightctl"
 	cfg.ConnConfig.RuntimeParams["row_security"] = "on"
 	cfg.ConnConfig.RuntimeParams["search_path"] = "public"

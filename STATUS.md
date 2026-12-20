@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F937](docs/qualification/evidence/F937-lost-connection-every-way.json)
+reports a lost database connection as one, however the driver says it.
+
 [F936](docs/qualification/evidence/F936-runtime-shadowing.json)
 stops runtime sessions from creating look-alike tables.
 

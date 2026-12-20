@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "F937",
+  "observed_at": "2026-12-20",
+  "base_candidate": "2e19837c",
+  "qualification_claim": false,
+  "scope": "GOAL §16 stable machine-readable errors and §18 loss of dependencies: a lost PostgreSQL connection is reported as one (HTTPS 503 database_unavailable, FTP 451, the SFTP and CLI explanation) however pgx surfaces it.",
+  "first_failures": [
+    "TestWorkerCutOffFromPostgreSQLStopsWritingAndNeverPublishes failed in F936's run and three of four reruns: the worker cut off from PostgreSQL printed a bare 'unexpected EOF' or 'read tcp ...: connection reset by peer' instead of saying it lost the connection. IsDatabaseUnreachable (F904) accepted a network error only inside pgx's connect or retry-aware wrapper, but pgx v5.11 hands back the socket's own bare error when a ping meets a connection whose far end went away (the delivery worker pings its slot connection during a stream), so the outcome depended on when the cut landed. The same misreading would make HTTPS answer the catch-all instead of 503 database_unavailable, and FTP or SFTP give their generic replies.",
+    "A first store-level test asserted that a query cut while it waits for its answer also comes back bare; it comes back as pgx's \"conn closed\" (NextResult discards the failed read, and the next receive finds the connection closed), which unwraps to pgconn.ErrConnClosed and was already recognized. The test now covers both ways."
+  ],
+  "contract": "Every PostgreSQL connection freightctl dials (store connectFenced, used by runtime and administrator references, cancel requests included) goes through a socket wrapper that marks each non-timeout read or write error as databaseSocketError; timeouts pass unmarked, as pgx uses read deadlines to interrupt cancelled reads. IsDatabaseUnreachable counts a marked error as a lost database (after PostgreSQL answers, cancellations and timeouts, which keep their own meaning); a bare network error or end of input without the mark is still someone else's. The pgx driver itself is not changed.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; task-owned TCP relays; stock OpenSSH sshd on loopback; the machine shared with another project's race tests. No inference.",
+    "journey": "TestWorkerCutOffFromPostgreSQLStopsWritingAndNeverPublishes passes five times in a row: a real delivery-work process streaming 4 MiB to a stock OpenSSH receiver is cut off from PostgreSQL mid-stage, stops writing, publishes nothing and says it lost the connection to PostgreSQL. TestConnectionCutIsALostDatabaseWhicheverWayPgxReportsIt (three runs) pings a held connection through a cut relay (bare EOF or connection reset, carrying the socket mark, no pgx wrapper) and cuts a query waiting two seconds for its answer (conn closed); both are a lost database. TestLostDatabaseIsAnsweredAsUnavailableNotAsAFailure now also holds PostgreSQL's answer to an HTTPS request and cuts the relay while the request waits: 503 database_unavailable. TestDatabaseSocketsMarkTheirErrorsButNotTimeouts dials a real loopback socket through the marker: a read deadline comes back as the plain timeout, the far end's close as a marked end of input, and the socket keeps its addresses.",
+    "regression": "The cancel-while-staging, lost-publication-reply and schedule restore journeys, the shadowing, migration, readiness, route-wide stranger and restore journeys, and store, SFTP, FTPS, API, delivery, CLI and architecture unit tests pass.",
+    "red": "Without the socket marking, the ping on a cut connection comes back as an unmarked bare 'unexpected EOF' and the store test fails; the HTTPS stall-then-cut check still passes then, because pgx reports that way as conn closed, so it pins the client-visible answer rather than proving the mark. The worker journey's own failures before the fix are in F936's reruns log.",
+    "log": {
+      "sha256": "33d5231f17cf40cdc8d631e093d2039bebe2943abf8c60d19de47d82754ffb2c",
+      "bytes": 6949
+    },
+    "red_log": {
+      "sha256": "235d90683e1be343ae34535e784faa909c8638a18241051ea80f4267d13e7a84",
+      "bytes": 922
+    }
+  },
+  "limits": "The mark covers errors from freightctl's own PostgreSQL sockets; a TLS layer between pgx and the socket passes the marked error through unchanged (tls keeps a non-temporary read error as its own), but TLS-terminated cuts were not separately exercised here. pgx's choice between a bare socket error and conn closed is its own and may change with an upgrade; both are covered."
+}
