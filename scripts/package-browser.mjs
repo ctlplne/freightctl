@@ -96,7 +96,15 @@ try {
   assert.equal(await propose.getByLabel("File 1 ID").inputValue(), config.files[0].id);
   assert.equal(await propose.getByLabel("File 1 saves as").inputValue(), config.files[0].name);
   await propose.getByLabel("Recipient").fill("Acme receiving desk");
-  await propose.getByLabel("Approver account ID").fill(config.approver_id);
+  // The approver is picked by name from the colleagues who can approve;
+  // nobody types an account ID. The sender is never offered as approver.
+  const choose = propose.getByLabel("Choose an approver");
+  await choose.waitFor();
+  const offered = await choose.locator("option").allTextContents();
+  assert.ok(offered.includes(`browser approver (${config.approver_id.slice(0, 8)})`), "the approver is offered by name: " + JSON.stringify(offered));
+  assert.ok(!offered.some((o) => o.startsWith("browser sender")), "the sender is not offered");
+  await choose.selectOption({ label: `browser approver (${config.approver_id.slice(0, 8)})` });
+  assert.equal(await propose.getByLabel("Approver account ID").inputValue(), config.approver_id);
   // The second is chosen by browsing Files from the form.
   await propose.getByRole("button", { name: "Add a file" }).click();
   await propose.getByRole("button", { name: "Choose file 2 from Files" }).click();

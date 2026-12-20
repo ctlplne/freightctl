@@ -55,7 +55,7 @@ import {
   type RegistrationStatus,
   type RequestFragment,
 } from "./guest-registration-types";
-import { asPackage, asPackageAdmission, asPackageContents, asPackageIssue, asPackageList, asPackageResult, validPackageInput, type PackageListAnswer, type GuestPackage, type PackageAdmission, type PackageContents, type PackageFragment, type PackageInput, type PackageIssue, type PackageResult } from "./package-types";
+import { asPackage, asPackageAdmission, asPackageApprovers, asPackageContents, asPackageIssue, asPackageList, asPackageResult, validPackageInput, type PackageApproverList, type PackageListAnswer, type GuestPackage, type PackageAdmission, type PackageContents, type PackageFragment, type PackageInput, type PackageIssue, type PackageResult } from "./package-types";
 import { asRadiusStep, asSignInMethods, radiusChallengeToken, validDirectorySignIn, validRadiusSecret, validRadiusSignIn, type RadiusStep, type SignInMethods } from "./sign-in-choices";
 import { asShare, asShareAdmission, asShareIssue, asShareList, asShareResult, validMailAddress, validPasscode, validRecipient, validShareFileName, type ShareListAnswer, type Share, type ShareAdmission, type ShareFragment, type ShareInput, type ShareIssue, type ShareResult } from "./share-types";
 import { asDeletionLedgerPage, asFileRetention, asOptionalRetentionPolicy, asReapplyResult, asRetentionResult, caseReferencePattern, DELETION_LEDGER_PROFILE, LEDGER_BATCH, LEDGER_PAGE, MAX_LEDGER_ENTRIES, MAX_RETENTION_SECONDS, type DeletionLedger, type DeletionLedgerPage, type FileRetention, type ReapplyResult, type RetentionPolicy, type RetentionResult } from "./retention-types";
@@ -300,6 +300,10 @@ export class Api {
       headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("package-create", [body, nonce]) },
       body: JSON.stringify(body),
     }, (v) => asPackageIssue(v, body));
+  }
+  async packageApprovers(signal?: AbortSignal): Promise<PackageApproverList> {
+    const self = this.session?.identity.actor_id ?? "";
+    return this.request(`${this.prefix}/packages/approvers`, { method: "GET", ...(signal ? { signal } : {}) }, (v) => asPackageApprovers(v, self));
   }
   async packages(signal?: AbortSignal): Promise<PackageListAnswer> {
     return this.request(`${this.prefix}/packages`, { method: "GET", ...(signal ? { signal } : {}) }, asPackageList);

@@ -260,6 +260,29 @@ export function asPackageResult(value: unknown, expected: string): PackageResult
   return { package: asPackage(o.package, expected), replayed: o.replayed };
 }
 
+// The colleagues a sender could name as approver, by account label (an
+// account without a label is shown by its ID). The server applies the same
+// rule when the package is proposed; this list only saves typing an ID.
+export interface PackageApprover {
+  account_id: string;
+  label: string;
+}
+export interface PackageApproverList {
+  approvers: PackageApprover[];
+  truncated: boolean;
+}
+export function asPackageApprovers(value: unknown, self: string): PackageApproverList {
+  const o = exact(value, ["approvers", "truncated"]);
+  if (!Array.isArray(o.approvers) || o.approvers.length > 200 || typeof o.truncated !== "boolean") bad();
+  const approvers = o.approvers.map((v): PackageApprover => {
+    const a = exact(v, ["account_id", "label"]);
+    if (typeof a.label !== "string" || [...a.label].length > 128 || /[\u0000-\u001f\u007f]/.test(a.label)) bad();
+    return { account_id: id(a.account_id), label: a.label };
+  });
+  if (approvers.some((a) => a.account_id === self) || new Set(approvers.map((a) => a.account_id)).size !== approvers.length) bad();
+  return { approvers, truncated: o.truncated };
+}
+
 export function asPackageList(value: unknown): PackageListAnswer {
   const o = exact(value, ["packages", "limit"], ["mail_domains"]);
   if (o.limit !== 100 || !Array.isArray(o.packages) || o.packages.length > 100) bad();

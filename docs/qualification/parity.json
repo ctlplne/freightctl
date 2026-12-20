@@ -2272,7 +2272,8 @@
         "docs/qualification/evidence/F989-package-mail-database-refusal.json",
         "docs/qualification/evidence/F990-browser-recovery-by-email.json",
         "docs/qualification/evidence/F991-recover-only-active-guests.json",
-        "docs/qualification/evidence/F992-emailed-sign-up-passcodes.json"
+        "docs/qualification/evidence/F992-emailed-sign-up-passcodes.json",
+        "docs/qualification/evidence/F1002-package-approver-list.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Transfer installation and exact edition/version for observed comparison"

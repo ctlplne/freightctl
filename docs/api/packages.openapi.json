@@ -319,6 +319,41 @@
         ],
         "type": "object"
       },
+      "PackageApproverList": {
+        "additionalProperties": false,
+        "properties": {
+          "approvers": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "account_id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "account_id",
+                "label"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "approvers",
+          "truncated"
+        ],
+        "type": "object"
+      },
       "PackageContents": {
         "additionalProperties": false,
         "properties": {
@@ -1352,6 +1387,40 @@
           }
         ],
         "summary": "Propose a package of 1 to 32 exact file revisions the caller can read, for a named approver; the link secret and passcode are shown once"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/packages/approvers": {
+      "get": {
+        "operationId": "listPackageApprovers",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageApproverList"
+                }
+              }
+            },
+            "description": "Possible approvers, by label (at most 200; truncated says more exist)"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The colleagues the caller could name as approver: other current accounts at the partner root with read, inspect and workflow_approve, with their account labels; only for a possible sender (read and deliver). Whether one can read the chosen files is checked when the package is proposed"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/packages/{package}": {

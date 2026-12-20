@@ -93,7 +93,14 @@ allowed to make it.
 
 Sender: start from a file's row in **Files** with **Guest package**, which
 opens **Guest packages** with that file already chosen, or open **Guest
-packages** directly. Fill in **Recipient** and **Approver account ID**. Each
+packages** directly. Fill in **Recipient** and pick the approver under
+**Choose an approver**: it lists, by their account labels, the colleagues
+who could approve (another current account at the partner root with `read`,
+`inspect` and `workflow_approve`, never you), like choosing a name from the
+office directory instead of reading out a staff number. Picking one fills in
+**Approver account ID**; typing an ID still works, and the list says when it
+shows only the first 200. The server checks the approver again, including
+that they can read every file, when the package is proposed. Each
 file is chosen with **Choose file N from Files**: browse the folders and
 pick the file, like pointing at a box on the shelf instead of reading out
 its serial number. That fills in its ID, and its own name as the **saves
@@ -155,7 +162,9 @@ curl --fail-with-body -sS -OJ -H @.private/share-secret.header https://HOST/v1/s
 "expires_in_seconds":86400,"max_downloads":2,"files":[{"file_id":"...",
 "file_name":"invoices.csv"}]}`. `D.json` is
 `{"manifest_sha256":"..."}`, copied from `package-status`. The HTTPS routes
-are `POST/GET .../packages`, `GET .../packages/{package}` and
+are `POST/GET .../packages`, `GET .../packages/approvers` (the possible
+approvers for a sender, at most 200 by label, with `truncated`),
+`GET .../packages/{package}` and
 `POST .../packages/{package}/approve|reject|recall`, under
 `/v1/tenants/{tenant}/partners/{partner}`. The contract is
 [packages.openapi.json](api/packages.openapi.json). Every command needs an
@@ -235,15 +244,18 @@ the **Propose a guest package** form, or `"mail_to"` over HTTPS.
   sandboxed Chromium-family browser drives three separate profiles: sender,
   approver and recipient. The sender starts the package from the first
   file's row in Files and chooses the second with the picker, typing no file
-  ID; an axe check covers the open picker.
+  ID; an axe check covers the open picker. The approver is picked by name
+  from **Choose an approver**, which never offers the sender, and the ID box
+  fills itself. `TestGuestPackagesApproveRetrieveConfineAndDatabaseRefusals`
+  checks the list follows the proposal's rule (eligible colleagues by label;
+  never the sender or an account without `workflow_approve`) and refuses an
+  account that cannot send.
 
 Not yet done:
 
 - recipient identity beyond the passcode (guest accounts, SSO);
 - a partner policy that makes approval optional or requires more than one
   approver;
-- picking the approver from a list instead of typing an account ID (files
-  are chosen from Files);
 - runs on native Linux and Windows browsers, owed by CI;
 - a side-by-side comparison with a licensed MOVEit Transfer Ad Hoc
   installation.

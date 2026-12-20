@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "id": "F1002",
+  "observed_at": "2026-12-20",
+  "base_candidate": "883911d0",
+  "qualification_claim": false,
+  "scope": "Parity row H-GUEST (guest packages): docs/packages.md listed 'picking the approver from a list instead of typing an account ID' as not done; a sender had to know and type the approver's account UUID.",
+  "first_failures": [
+    "Recorded by docs/packages.md: the proposal form had only an Approver account ID box.",
+    "The first browser runs failed at the sender step: the script read the list's options before the list had loaded (Playwright's allTextContents does not wait), so it saw none; it now waits for the list."
+  ],
+  "first_failure_logs": {
+    "browser_options_not_loaded": {
+      "sha256": "540e4b1506a6dd07c3d1ce5b4e9d557f3f30751c7a11733dd56aa0482218894b",
+      "bytes": 374
+    }
+  },
+  "contract": "GET /packages/approvers answers {approvers:[{account_id,label}], truncated} for a caller who could propose a package (read and deliver; a guest never holds deliver): other current accounts at the partner root with read, inspect and workflow_approve, ordered by label, at most 200. It is the proposal's own rule; whether the approver can read the chosen files is still checked when the package is proposed. The web form offers them under Choose an approver (label and the first 8 characters of the ID, or the ID for an unlabelled account), never the sender; picking fills Approver account ID, and typing an ID still works.",
+  "focused_green": {
+    "environment": "Development Mac; Go 1.27.5; PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1; Node v26.0.0 with Playwright driving Brave 159.0.8154.113 (Chromium) sandboxed and headless; stock nginx 1.31.6 and the Python stdlib SMTP sink for the emailed-package proof. No inference.",
+    "store": "TestGuestPackagesApproveRetrieveConfineAndDatabaseRefusals: the sender's list holds the approver and the bystander by label and never the sender or an account without workflow_approve; an account that cannot send is refused (permission_denied). The package mail store test passes.",
+    "api": "39 package, route-index and contract tests pass over HTTPS (including the stock-curl package journeys); the regenerated contract adds only the path and PackageApproverList; 51 of 51 contracts are valid.",
+    "browser": "TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls: the sender picks the approver by name from Choose an approver (the sender is not offered), the ID box fills itself, and the journey continues to approval, verified native downloads and recall with six axe checks. TestPackageMailNativeBrowser, which still types the ID, passes.",
+    "web": "444 of 444 web tests (the approver decoder refuses the sender, duplicates, a bad ID, a control character and an extra field), typecheck, and the built assets verify.",
+    "red": "Two reds, each restored and compared byte for byte: listing the sender too fails the store test; dropping the sender permission check lets an account that cannot send read the list.",
+    "logs": {
+      "store": {
+        "sha256": "026069271250cbad98e4ea147706bb0cda1c1e9bce804f23bb270e70627b37ac",
+        "bytes": 342
+      },
+      "api": {
+        "sha256": "af13d9201bf523f4cb37bb96a1207373cf2e730e986cda4ef3cd1efd18848b71",
+        "bytes": 4632
+      },
+      "browser": {
+        "sha256": "c0d6c374c23268c1b4ae9a2f10d103f5e613ba629ae366fc164cde77294bdcd5",
+        "bytes": 475
+      },
+      "mail_browser": {
+        "sha256": "125a4362bfdc0b8b39003d5f4339b610668458dcc9fe63e606d5e538f26172d2",
+        "bytes": 146
+      },
+      "unit": {
+        "sha256": "072dc0a2d25e4164d4197117225f5b5d5cfd122098b080ab09b4912e4279822d",
+        "bytes": 176
+      },
+      "web": {
+        "sha256": "be26e4eaa5767f9db3f33e86812c2cfe686b413d7468226b6529c2b3ec4458d2",
+        "bytes": 45504
+      },
+      "contracts": {
+        "sha256": "bdbdda61bd4214cf663e3c75ce0ff3535e1b11c2d5da5d6fc5da2d56036626ba",
+        "bytes": 2611
+      }
+    },
+    "red_logs": {
+      "sender_listed": {
+        "sha256": "e27e7f20f97f68e2e16e15f3a700f0110c157779e2ad251798d3349a67fe482a",
+        "bytes": 291
+      },
+      "no_sender_check": {
+        "sha256": "a35bca074de3972732ac7e9e05dcc2d56c6b12feab0c1e297e793698b6a66f4d",
+        "bytes": 305
+      }
+    }
+  },
+  "limits": "At most 200 approvers are listed (by label); beyond that the sender types an ID. The list shows account labels to staff who can send packages. Approval policies (optional approval, several approvers) and native Linux and Windows browser runs remain open."
+}

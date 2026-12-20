@@ -6,7 +6,7 @@ async function load(entry) {
   return import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
 }
 const { Api } = await load("src/api.ts");
-const { asPackage, asPackageAdmission, asPackageContents, asPackageIssue, parsePackageFragment, packageLink, validPackageInput } = await load("src/package-types.ts");
+const { asPackage, asPackageAdmission, asPackageApprovers, asPackageContents, asPackageIssue, parsePackageFragment, packageLink, validPackageInput } = await load("src/package-types.ts");
 const { parseShareFragment } = await load("src/share-types.ts");
 const id = (n) => n.toString(16).padStart(8, "0") + "-1111-4111-8111-111111111111";
 const tenant = id(1), partner = id(2), me = id(3), approver = id(4), fileA = id(5), fileB = id(6), packageID = id(7);
@@ -138,4 +138,22 @@ test("the package's email address is part of the request and its key", async () 
   assert.notEqual(calls[0].options.headers["Idempotency-Key"], plain.calls[0].options.headers["Idempotency-Key"]);
   await assert.rejects(api.createPackage({ ...input, mail_to: "bad" }, "n"), /invalid_package_command/);
   assert.equal(calls.length, 1);
+});
+
+test("the approver list is the exact shape, never the sender, and saves typing an ID", async () => {
+  const list = { approvers: [{ account_id: approver, label: "Ana in finance" }, { account_id: id(8), label: "" }], truncated: false };
+  assert.deepEqual(asPackageApprovers(list, me), list);
+  for (const bad of [
+    { ...list, approvers: [{ account_id: me, label: "me" }] },
+    { ...list, approvers: [list.approvers[0], list.approvers[0]] },
+    { ...list, approvers: [{ account_id: "x", label: "x" }] },
+    { ...list, approvers: [{ account_id: approver, label: "line\nbreak" }] },
+    { ...list, approvers: [{ account_id: approver, label: "Ana", email: "a@b" }] },
+    { approvers: list.approvers },
+    { ...list, truncated: "no" },
+  ]) assert.throws(() => asPackageApprovers(JSON.parse(JSON.stringify(bad)), me), { code: "invalid_server_response" }, JSON.stringify(bad));
+  const t = client(() => list);
+  assert.equal((await t.api.packageApprovers()).approvers[0].label, "Ana in finance");
+  assert.match(t.calls[0].path, new RegExp(`/v1/tenants/${tenant}/partners/${partner}/packages/approvers$`));
+  assert.equal(t.calls[0].options.method, "GET");
 });

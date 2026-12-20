@@ -22,6 +22,7 @@ var packageRoutes = []string{
 	"POST /v1/tenants/{tenant}/partners/{partner}/packages/{package}/approve",
 	"POST /v1/tenants/{tenant}/partners/{partner}/packages/{package}/reject",
 	"POST /v1/tenants/{tenant}/partners/{partner}/packages/{package}/recall",
+	"GET /v1/tenants/{tenant}/partners/{partner}/packages/approvers",
 }
 
 var packagedRoutes = []string{
@@ -75,6 +76,8 @@ func (s *Server) packages(w http.ResponseWriter, r *http.Request) {
 	var result any
 	status := 200
 	switch r.Pattern {
+	case packageRoutes[6]:
+		result, err = s.Service.DB.PackageApprovers(r.Context(), scope)
 	case packageRoutes[0]:
 		var in store.PackageInput
 		if boundedControlInput(w, r, 16<<10, &in) != nil {

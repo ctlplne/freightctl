@@ -290,6 +290,67 @@ func (t *Transaction) savePackage(ctx context.Context, old *packageRow, next Pac
 	return event, err
 }
 
+// PackageApprover is a colleague who can approve packages: their account
+// ID and the label an administrator gave the account.
+type PackageApprover struct {
+	AccountID string `json:"account_id"`
+	Label     string `json:"label"`
+}
+
+// PackageApproverList is the sender's choice of approvers; Truncated says
+// more exist than PackageMaxApprovers (type an account ID for those).
+type PackageApproverList struct {
+	Approvers []PackageApprover `json:"approvers"`
+	Truncated bool              `json:"truncated"`
+}
+
+// PackageMaxApprovers bounds the list a sender is shown.
+const PackageMaxApprovers = 200
+
+// PackageApprovers lists the accounts a sender could name as approver: the
+// same rule the proposal checks (another current account at the partner
+// root with read, inspect and workflow_approve), sorted by label. Only a
+// possible sender (read and deliver; never a guest) may ask. Whether the
+// approver can read the chosen files is checked when the package is
+// proposed, as before.
+func (s *Store) PackageApprovers(ctx context.Context, scope Scope) (*PackageApproverList, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	for _, p := range []string{"read", "deliver"} {
+		if err = t.Require(p); err != nil {
+			return nil, err
+		}
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT actor_id::text,account_label FROM credentials WHERE actor_id<>$1 AND namespace_root='/' AND revoked_at IS NULL
+		AND (expires_at IS NULL OR expires_at>clock_timestamp()) AND permissions @> ARRAY['read','inspect','workflow_approve']::text[]
+		ORDER BY lower(account_label),actor_id LIMIT $2`, t.Actor, PackageMaxApprovers+1)
+	if err != nil {
+		return nil, err
+	}
+	out := &PackageApproverList{Approvers: []PackageApprover{}}
+	for rows.Next() {
+		var a PackageApprover
+		if err = rows.Scan(&a.AccountID, &a.Label); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out.Approvers = append(out.Approvers, a)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(out.Approvers) > PackageMaxApprovers {
+		out.Approvers, out.Truncated = out.Approvers[:PackageMaxApprovers], true
+	}
+	return out, t.Tx.Commit(ctx)
+}
+
 func (t *Transaction) packageBegin(ctx context.Context, key string, permissions ...string) error {
 	if !ValidBrowserOperationKey(key) {
 		return ErrPackageInput

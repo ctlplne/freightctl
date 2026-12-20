@@ -6,7 +6,7 @@ import { auditHistorySessionStamp } from "./audit-history-types";
 import { operationKey } from "./crypto";
 import { mailDomain, validMailAddress, validPasscode } from "./share-types";
 import { mailWords, shareMessages } from "./shares";
-import { maxPackageMembers, packageLink, validPackageInput, type GuestPackage, type PackageAdmission, type PackageContents, type PackageFile, type PackageFragment, type PackageIssue } from "./package-types";
+import { maxPackageMembers, packageLink, validPackageInput, type GuestPackage, type PackageApproverList, type PackageAdmission, type PackageContents, type PackageFile, type PackageFragment, type PackageIssue } from "./package-types";
 import { FilePicker } from "./file-picker";
 
 // Refusals only packages return, in words that say what to do next. The
@@ -47,6 +47,7 @@ const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).
 export function GuestPackages({ api, session, initialFile, onError, onNotice }: { api: Api; session: Session; initialFile?: { id: string; name: string } | undefined; onError: (error: unknown) => void; onNotice: (message: string) => void }) {
   const [list, setList] = useState<GuestPackage[]>([]),
     [mailDomains, setMailDomains] = useState<string[]>([]),
+    [approvers, setApprovers] = useState<PackageApproverList | null>(null),
     [mailTo, setMailTo] = useState(""),
     [recipient, setRecipient] = useState(""),
     [reviewer, setReviewer] = useState(""),
@@ -83,6 +84,15 @@ export function GuestPackages({ api, session, initialFile, onError, onNotice }: 
     }).catch((e) => current() && !c.signal.aborted && onError(e));
     return () => c.abort();
   }, [api, session, reload]);
+  // Colleagues who could approve, so the sender picks one instead of typing
+  // an account ID. Without the list (an older server, a refusal) the ID box
+  // still works.
+  useEffect(() => {
+    if (!canSend(session)) return;
+    const c = new AbortController();
+    api.packageApprovers(c.signal).then((a) => current() && setApprovers(a)).catch(() => current() && setApprovers(null));
+    return () => c.abort();
+  }, [api, session]);
   const mailing = mailTo.trim() !== "";
   const mailOK = !mailing || (validMailAddress(mailTo.trim()) && mailDomains.includes(mailDomain(mailTo.trim())));
   const input = { recipient, reviewer_id: reviewer, expires_in_seconds: lifetime, max_downloads: max, files, ...(mailing ? { mail_to: mailTo.trim() } : {}) };
@@ -126,6 +136,19 @@ export function GuestPackages({ api, session, initialFile, onError, onNotice }: 
       {canSend(session) && (
         <form aria-label="Propose a guest package" onSubmit={(e) => { e.preventDefault(); if (valid) create(); }}>
           <label>Recipient<input value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="Acme receiving desk" autoComplete="off" /></label>
+          {approvers && approvers.approvers.length > 0 && (
+            <label>
+              Choose an approver
+              <select value={approvers.approvers.some((a) => a.account_id === reviewer) ? reviewer : ""} onChange={(e) => setReviewer(e.target.value)}>
+                <option value="">Pick a colleague</option>
+                {approvers.approvers.map((a) => (
+                  <option key={a.account_id} value={a.account_id}>{a.label ? `${a.label} (${a.account_id.slice(0, 8)})` : a.account_id}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {approvers && approvers.approvers.length === 0 && <p className="help">No colleague can approve packages yet: an approver needs read, inspect and workflow approval at the partner root. Ask an administrator.</p>}
+          {approvers?.truncated && <p className="help">Showing the first 200 approvers by name; type the account ID of anyone else.</p>}
           <label>Approver account ID<input value={reviewer} onChange={(e) => setReviewer(e.target.value.trim())} spellCheck={false} autoComplete="off" /></label>
           <fieldset>
             <legend>Files ({files.length} of {maxPackageMembers})</legend>

@@ -28,7 +28,7 @@ func TestGuestPackagesApproveRetrieveConfineAndDatabaseRefusals(t *testing.T) {
 	// was not named.
 	senderID, sender := account("create-sender", "sender", "read", "write", "list", "deliver", "inspect", "workflow_approve")
 	approverID, approver := account("create-approver", "approver", "read", "list", "inspect", "workflow_approve")
-	_, bystander := account("create-bystander", "bystander", "read", "list", "inspect", "workflow_approve")
+	bystanderID, bystander := account("create-bystander", "bystander", "read", "list", "inspect", "workflow_approve")
 	noApproveID, _ := account("create-no-approve", "no-approve", "read", "list", "inspect")
 	accept := func(content string) *File {
 		t.Helper()
@@ -85,6 +85,29 @@ func TestGuestPackagesApproveRetrieveConfineAndDatabaseRefusals(t *testing.T) {
 	}
 	if _, err := f.db.CreatePackage(ctx, approver, "approver-package", in); !errors.Is(err, ErrForbidden) {
 		t.Fatal("an account without deliver proposed a package", err)
+	}
+	// The sender's list of approvers follows the same rule: never the
+	// sender, never an account without workflow_approve; only a possible
+	// sender may ask.
+	approvers, err := f.db.PackageApprovers(ctx, sender)
+	if err != nil || approvers.Truncated {
+		t.Fatal("approver list", approvers, err)
+	}
+	listed := map[string]string{}
+	for _, a := range approvers.Approvers {
+		listed[a.AccountID] = a.Label
+	}
+	if listed[approverID] != "approver" || listed[bystanderID] != "bystander" {
+		t.Fatal("eligible approvers missing", approvers)
+	}
+	if _, self := listed[senderID]; self {
+		t.Fatal("the sender listed as their own approver")
+	}
+	if _, ineligible := listed[noApproveID]; ineligible {
+		t.Fatal("an account without workflow_approve listed")
+	}
+	if _, err = f.db.PackageApprovers(ctx, approver); !errors.Is(err, ErrForbidden) {
+		t.Fatal("an account that cannot send asked for approvers", err)
 	}
 	issue, err := f.db.CreatePackage(ctx, sender, "package-1", in)
 	if err != nil || len(issue.Secret) != 64 || len(issue.Passcode) != 11 || issue.Replayed || issue.Package.Status != "awaiting_approval" ||
