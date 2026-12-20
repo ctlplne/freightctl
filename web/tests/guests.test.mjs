@@ -186,3 +186,23 @@ test("the invitation's email address is part of the request, its key and its ans
   await assert.rejects(api.inviteGuest({ ...input, mail_to: "not an address" }, "n"), /invalid_guest_command/);
   assert.equal(calls.length, before);
 });
+
+test("a recovery's email address is part of the request, its key and its answer", async () => {
+  const mailed = { address: "ana@partner.example", state: "sent", outcome: "250 accepted" };
+  const answer = (mail) => ({ guest: guest(), invitation: invitation({ purpose: "recover", ...(mail ? { mail } : {}) }), link_secret: secret, passcode: "K7M2Q-9XRTB", replayed: false });
+  const mailedClient = client(() => answer(mailed));
+  const issue = await mailedClient.api.recoverGuest(guestID, 1, 3600, "n1", "ana@partner.example");
+  assert.equal(issue.invitation.mail.state, "sent");
+  assert.deepEqual(JSON.parse(mailedClient.calls[0].options.body), { invitation_expires_in_seconds: 3600, mail_to: "ana@partner.example" });
+  const plain = client(() => answer(undefined));
+  await plain.api.recoverGuest(guestID, 1, 3600, "n1");
+  assert.deepEqual(JSON.parse(plain.calls[0].options.body), { invitation_expires_in_seconds: 3600 });
+  const key = (c) => new Headers(c.calls[0].options.headers).get("Idempotency-Key");
+  assert.notEqual(key(mailedClient), key(plain));
+  // The answer must show exactly the email that was asked for, or none.
+  await assert.rejects(mailedClient.api.recoverGuest(guestID, 1, 3600, "n2", "bob@partner.example"), /invalid_server_response/);
+  await assert.rejects(mailedClient.api.recoverGuest(guestID, 1, 3600, "n3"), /invalid_server_response/);
+  const before = mailedClient.calls.length;
+  await assert.rejects(mailedClient.api.recoverGuest(guestID, 1, 3600, "n4", "not an address"), /invalid_guest_command/);
+  assert.equal(mailedClient.calls.length, before);
+});

@@ -328,14 +328,21 @@ export class Api {
     if (!uuid(id)) throw new ApiError("invalid_guest_command", 400);
     return this.request(`${this.prefix}/guests/${id}`, { method: "GET", ...(signal ? { signal } : {}) }, (v) => asGuest(v, id));
   }
-  async recoverGuest(id: string, revision: number, invitationSeconds: number, nonce: string): Promise<GuestIssue> {
-    if (!uuid(id) || !Number.isSafeInteger(invitationSeconds) || invitationSeconds < 300 || invitationSeconds > 7 * 86400) throw new ApiError("invalid_guest_command", 400);
-    const body = { invitation_expires_in_seconds: invitationSeconds };
+  // mailTo has freightctl email the recovery invitation's link; it is part
+  // of the request and its key, and the answer must show exactly that email.
+  async recoverGuest(id: string, revision: number, invitationSeconds: number, nonce: string, mailTo?: string): Promise<GuestIssue> {
+    if (!uuid(id) || !Number.isSafeInteger(invitationSeconds) || invitationSeconds < 300 || invitationSeconds > 7 * 86400 || (mailTo !== undefined && !validMailAddress(mailTo)))
+      throw new ApiError("invalid_guest_command", 400);
+    const body = { invitation_expires_in_seconds: invitationSeconds, ...(mailTo !== undefined ? { mail_to: mailTo } : {}) };
     return this.request(`${this.prefix}/guests/${id}/recover`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("guest-recover", [id, revision, body, nonce]) },
       body: JSON.stringify(body),
-    }, (v) => asGuestIssue(v, id));
+    }, (v) => {
+      const issue = asGuestIssue(v, id);
+      if (mailTo === undefined ? issue.invitation.mail !== undefined : issue.invitation.mail?.address !== mailTo) throw new ApiError("invalid_server_response", 502);
+      return issue;
+    });
   }
   async revokeGuest(id: string, revision: number) {
     if (!uuid(id)) throw new ApiError("invalid_guest_command", 400);

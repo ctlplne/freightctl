@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "F990",
+  "observed_at": "2026-12-20",
+  "base_candidate": "dbb4fb80",
+  "qualification_claim": false,
+  "scope": "GOAL §9 (partner administration in the browser) and parity row H-GUEST: F983 let the recover API email a guest's new invitation, but the browser's Recover button issued it at once and could not email it.",
+  "first_failures": [
+    "The browser's Recover button sent no mail_to: a recovery could be emailed only over HTTPS."
+  ],
+  "contract": "Recover in the Guests table opens a Recover <guest> panel. When the server has link mail it offers 'Email the new invitation to (optional)' with the allowed domains and keeps Send recovery off for any other address; Send recovery issues the recovery with mail_to. The browser client sends mail_to as part of the request and its idempotency key and refuses an answer whose invitation email differs from the one asked for (or has one when none was asked). Server behaviour is F983's, unchanged.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL (schema 187); the real HTTPS API; stock nginx 1.31.6 (TLS 1.3) in front of a Python 3.9.6 standard-library SMTP server as the relay; Brave Browser 159.1.101.67 under Playwright on Node v26.0.0. No inference.",
+    "browser": "TestGuestInvitationMailNativeBrowser: after Ana accepts the emailed invitation and signs in, the inviter opens the Recover panel; an outside address shows the domain hint and keeps Send recovery off; with ana@partner.example the notice says the new invitation was emailed; the second spooled email carries a different link and no passcode; Ana accepts it in a fresh browser, the new credential signs in, and the first credential is refused; three axe checks; no request leaves the origin; the relay kept exactly two emails.",
+    "unit": "436 web tests, including a recovery's mail_to in the body and key, an answer with another address or an unexpected email refused, and an invalid address refused before any request.",
+    "regression": "TestGuestNativeBrowserDelegatesInvitesRedeemsAndRevokes, TestGuestRegistrationNativeBrowserPublishesAsksApprovesAndDeclines, TestGuestInvitationsMailedThroughAStockRelay and the other guest HTTPS and contract tests pass.",
+    "red": "Without the panel's email field, the browser journey stops at the recover phase; the source was restored, compared byte for byte, and the built assets were rebuilt and verified.",
+    "log": {
+      "sha256": "fe0a0b1a96eaeb004f0bc6b246b6e5c882a5194e0a8727413946bcde96a8e1a6",
+      "bytes": 2719
+    },
+    "red_log": {
+      "sha256": "3dd0933b86ccc7ed615cdb9d957a6266c37e4e088592625687d492b1b5ac01db",
+      "bytes": 349
+    }
+  },
+  "limits": "Recovering now takes one more click (the panel) even without email. Self-service sign-up approvals and guest sign-up page links are still not emailed. Native Linux and Windows browser runs are owed by CI."
+}

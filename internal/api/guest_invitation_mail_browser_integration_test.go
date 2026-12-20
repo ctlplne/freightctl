@@ -24,7 +24,10 @@ import (
 // freightctl email a guest invitation from the Guests form (only the
 // configured domain is offered). The guest opens the link from the spooled
 // email in a fresh browser, types the passcode the inviter passes on
-// separately, saves the credential file and signs in with it.
+// separately, saves the credential file and signs in with it. The inviter
+// then recovers the guest with an emailed invitation from the Guests table;
+// the guest accepts it from the second email, the new credential signs in
+// and the old one is refused.
 func TestGuestInvitationMailNativeBrowser(t *testing.T) {
 	service, scope, _, _ := browserAPI(t, 10*time.Minute)
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
@@ -94,7 +97,7 @@ func TestGuestInvitationMailNativeBrowser(t *testing.T) {
 	}
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
-		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "guest_credential": filepath.Join(private, "guest.credential"),
+		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "guest_credential": filepath.Join(private, "guest.credential"), "guest_credential_2": filepath.Join(private, "guest-recovered.credential"),
 		"spool": filepath.Join(private, "relay", "spool"), "result": result})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
@@ -117,15 +120,20 @@ func TestGuestInvitationMailNativeBrowser(t *testing.T) {
 		Passcode bool   `json:"passcode_in_email"`
 		Redeemed bool   `json:"redeemed"`
 		SignedIn bool   `json:"signed_in"`
-		Axe      int    `json:"accessibility"`
-		External int    `json:"external_requests"`
+		// The emailed recovery: sent, accepted, and the old credential refused.
+		RecoveryMailed bool `json:"recovery_mailed"`
+		Recovered      bool `json:"recovered"`
+		OldRefused     bool `json:"old_credential_refused"`
+		Axe            int  `json:"accessibility"`
+		External       int  `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Offered || !observed.Outside || !observed.Mailed ||
-		observed.Passcode || !observed.Redeemed || !observed.SignedIn || observed.Axe != 2 || observed.External != 0 {
+		observed.Passcode || !observed.Redeemed || !observed.SignedIn || !observed.RecoveryMailed || !observed.Recovered || !observed.OldRefused ||
+		observed.Axe != 3 || observed.External != 0 {
 		t.Fatalf("native invitation mail proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
-	if messages := relay.messages(t); len(messages) != 1 || messages[0].to[0] != "ana@partner.example" {
+	if messages := relay.messages(t); len(messages) != 2 || messages[0].to[0] != "ana@partner.example" || messages[1].to[0] != "ana@partner.example" {
 		t.Fatalf("the relay kept %d messages", len(messages))
 	}
 }

@@ -88,8 +88,10 @@ covers them.
 When `serve` has the same `--link-mail-config` as for
 [emailed share links](shares.md#freightctl-emails-the-link), the inviter can
 have freightctl email the invitation link. The **Invite a guest** form shows
-**Email the invitation to (optional)** with the allowed domains; over HTTPS
-add `"mail_to"` to the invite or recover request.
+**Email the invitation to (optional)** with the allowed domains. **Recover**
+in the Guests table opens a short **Recover** panel, which shows
+**Email the new invitation to (optional)** the same way; **Send recovery**
+issues it. Over HTTPS, add `"mail_to"` to the invite or recover request.
 
 - Only addresses in the configured domains are accepted; anything else is
   refused before anyone is invited (`403
@@ -213,7 +215,11 @@ request.
   revoking the new guest and a lost reply on a mailed recovery leaving the
   guest active; `TestGuestInvitationMailNativeBrowser` (`sharebrowser
   securemailpeer`) invites from the browser form, opens the link from the
-  spooled email in a fresh browser, saves the credential and signs in.
+  spooled email in a fresh browser, saves the credential and signs in. The
+  inviter then recovers the guest from the Recover panel with an emailed
+  invitation (an outside address keeps **Send recovery** off). The guest
+  accepts it from the second email, the new credential signs in, and the
+  old credential is refused.
 
 - `TestGuestAccountsInviteRedeemRecoverRevokeAndDatabaseRefusals` runs on
   real PostgreSQL. It covers invalid input, replay, redemption, used, locked

@@ -99,6 +99,8 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
     [lifetime, setLifetime] = useState(7 * 86400),
     [invitationLifetime, setInvitationLifetime] = useState(86400),
     [mailTo, setMailTo] = useState(""),
+    [recovering, setRecovering] = useState<Guest | null>(null),
+    [recoverMail, setRecoverMail] = useState(""),
     [issued, setIssued] = useState<GuestIssue | null>(null),
     [inviter, setInviter] = useState(""),
     [folders, setFolders] = useState(""),
@@ -167,12 +169,19 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
         : `Invited ${issue.guest.label}. Copy the link and the passcode now: they are shown only once.`);
     });
   }
+  const recoverMailing = recoverMail.trim() !== "";
+  const recoverMailOK = !recoverMailing || (validMailAddress(recoverMail.trim()) && mailDomains.includes(mailDomain(recoverMail.trim())));
   function recover(g: Guest) {
-    void run(() => api.recoverGuest(g.id, g.revision, invitationLifetime, nonce.current), (issue) => {
+    const to = recoverMail.trim();
+    void run(() => api.recoverGuest(g.id, g.revision, invitationLifetime, nonce.current, to === "" ? undefined : to), (issue) => {
       nonce.current = operationKey();
       setIssued(issue);
+      setRecovering(null);
+      setRecoverMail("");
       setReload((v) => v + 1);
-      onNotice(issue.replayed ? "That recovery was already issued. Its link and passcode were shown once." : `New invitation for ${g.label}. Any older unused invitation stopped working. When they use this one, their old credential stops working.`);
+      onNotice(issue.replayed ? "That recovery was already issued. Its link and passcode were shown once."
+        : issue.invitation.mail?.state === "sent" ? `New invitation for ${g.label} emailed to ${issue.invitation.mail.address}. Give them the passcode another way, for example by phone: it is not in the email. Any older unused invitation stopped working. When they use this one, their old credential stops working.`
+        : `New invitation for ${g.label}. Any older unused invitation stopped working. When they use this one, their old credential stops working.`);
     });
   }
   function revoke(g: Guest) {
@@ -264,7 +273,7 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
                 <td>{latest ? `${latest.purpose === "recover" ? "Recovery" : "Invitation"} ${invitationWords[latest.status]}${latest.passcode_failures ? `, ${latest.passcode_failures} wrong passcodes` : ""}${latest.mail ? `, ${mailWords(latest.mail)}` : ""}` : "None"}</td>
                 <td>{g.expires_at}</td>
                 <td>
-                  {mine && (g.status === "invited" || g.status === "active") && <button type="button" className="secondary" disabled={busy} onClick={() => recover(g)} aria-label={`Recover ${g.label} with a new invitation`}>Recover</button>}
+                  {mine && (g.status === "invited" || g.status === "active") && <button type="button" className="secondary" disabled={busy} onClick={() => { setRecovering(g); setRecoverMail(""); }} aria-label={`Recover ${g.label} with a new invitation`}>Recover</button>}
                   {g.state !== "revoked" && <button type="button" className="secondary" disabled={busy} onClick={() => revoke(g)} aria-label={`Revoke ${g.label}`}>Revoke</button>}
                 </td>
               </tr>
@@ -273,6 +282,23 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
         </tbody>
       </table>
       {overview && overview.guests.length === 0 && <p>No guests yet.</p>}
+      {recovering && (
+        <form aria-label={`Recover ${recovering.label}`} className="notice-box" onSubmit={(e) => { e.preventDefault(); if (recoverMailOK) recover(recovering); }}>
+          <h3>Recover {recovering.label}</h3>
+          <p className="help">A new invitation link and passcode replace any unused invitation. When {recovering.label} uses it, their old credential stops working.</p>
+          {mailDomains.length > 0 && (
+            <>
+              <label>Email the new invitation to (optional)<input type="email" value={recoverMail} onChange={(e) => setRecoverMail(e.target.value)} placeholder={"name@" + mailDomains[0]} autoComplete="off" spellCheck={false} aria-describedby="guest-recover-mail-help" /></label>
+              <p id="guest-recover-mail-help" className="help">
+                freightctl emails the link, never the passcode, and only to addresses at {mailDomains.join(", ")}. If the mail server refuses or does not answer, the new invitation is withdrawn and the current credential keeps working.
+              </p>
+              {recoverMailing && !recoverMailOK && <p role="status">Use an address at {mailDomains.join(", ")}.</p>}
+            </>
+          )}
+          <button type="submit" disabled={busy || !recoverMailOK}>Send recovery</button>
+          <button type="button" className="quiet" onClick={() => setRecovering(null)}>Cancel</button>
+        </form>
+      )}
       <GuestSignUps api={api} session={session} delegation={delegation} manager={isManager} onError={onError} onNotice={onNotice} onChanged={() => setReload((v) => v + 1)} />
       {isManager && (
         <section aria-label="Guest delegations">

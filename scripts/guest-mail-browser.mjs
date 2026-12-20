@@ -6,7 +6,10 @@
 // where this script reads it as a mail client would and takes the link. The
 // guest, in a fresh browser profile with no account, accepts the invitation
 // with the passcode the inviter passes on separately, saves the credential
-// file and signs in with it.
+// file and signs in with it. Then the inviter recovers the guest from the
+// Guests table with an emailed invitation (an address outside the domains
+// keeps Send recovery off); the guest accepts it from the second email, the
+// new credential signs in, and the old one is refused.
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
 import { lstat, readFile, readdir, writeFile } from "node:fs/promises";
@@ -28,7 +31,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, offered: false, outside_refused: false, mailed: false, passcode_in_email: false, redeemed: false, signed_in: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, offered: false, outside_refused: false, mailed: false, passcode_in_email: false, redeemed: false, signed_in: false, recovery_mailed: false, recovered: false, old_credential_refused: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -138,6 +141,56 @@ try {
   await guest.getByRole("heading", { name: "Connect to your workspace" }).waitFor();
   await connect(guest, config.guest_credential);
   summary.signed_in = true;
+
+  summary.phase = "recover";
+  await inviter.getByRole("button", { name: "Recover Ana at Acme with a new invitation" }).click();
+  const recover = inviter.getByRole("form", { name: "Recover Ana at Acme" });
+  const recoverEmail = recover.getByLabel("Email the new invitation to (optional)");
+  const sendRecovery = recover.getByRole("button", { name: "Send recovery" });
+  await recoverEmail.fill("eve@other.example");
+  await recover.getByText("Use an address at partner.example.").waitFor();
+  assert.ok(await sendRecovery.isDisabled(), "a recovery to an address outside the domains can be sent");
+  await recoverEmail.fill("ana@partner.example");
+  await accessible(inviter, "recover panel offering to email the new invitation");
+  await sendRecovery.click();
+  await inviter.getByText("New invitation for Ana at Acme emailed to ana@partner.example", { exact: false }).waitFor();
+  const recoveryPasscode = (await inviter.getByRole("region", { name: "New guest invitation" }).getByLabel("Invitation passcode").textContent()) ?? "";
+  assert.match(recoveryPasscode, /^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/);
+  const both = await mailbox();
+  assert.equal(both.length, 2);
+  const at2 = both[1].body.indexOf(prefix);
+  assert.ok(at2 >= 0, "the recovery email holds no invitation link to this server");
+  const recoveryLink = both[1].body.slice(at2).split(/\s/)[0];
+  assert.notEqual(recoveryLink, link, "the recovery email repeats the first invitation");
+  assert.ok(!both[1].raw.includes(recoveryPasscode) && !both[1].body.includes(recoveryPasscode), "the recovery passcode is in the email");
+  summary.recovery_mailed = true;
+
+  summary.phase = "recovered";
+  const back = await (await isolated(browser)).newPage();
+  await back.goto(recoveryLink);
+  await back.getByRole("heading", { name: "Accept a guest invitation" }).waitFor();
+  const askAgain = back.getByRole("form", { name: "Accept invitation with passcode" });
+  await askAgain.getByLabel("Passcode").fill(recoveryPasscode);
+  await askAgain.getByRole("button", { name: "Accept invitation" }).click();
+  const welcomeBack = back.getByRole("region", { name: "Your guest credential" });
+  await welcomeBack.getByRole("heading", { name: "Welcome, Ana at Acme" }).waitFor();
+  const [renewed] = await Promise.all([back.waitForEvent("download"), welcomeBack.getByRole("button", { name: "Download credential file" }).click()]);
+  await renewed.saveAs(config.guest_credential_2);
+  await welcomeBack.getByRole("button", { name: "I saved it: go to sign in" }).click();
+  await back.getByRole("heading", { name: "Connect to your workspace" }).waitFor();
+  await connect(back, config.guest_credential_2);
+  summary.recovered = true;
+  // The credential from the first invitation no longer opens anything.
+  const stale = await (await isolated(browser)).newPage();
+  await stale.goto(origin.origin + "/");
+  const staleForm = stale.locator("form").first();
+  await staleForm.getByLabel("Tenant ID").fill(config.tenant);
+  await staleForm.getByLabel("Partner ID").fill(config.partner);
+  await staleForm.getByLabel("Account credential file").setInputFiles(config.guest_credential);
+  await staleForm.getByRole("button", { name: "Connect" }).click();
+  await stale.getByRole("alert").first().waitFor();
+  assert.equal(await stale.getByRole("heading", { name: "Files", exact: true }).count(), 0, "the old credential still signs in");
+  summary.old_credential_refused = true;
 
   assert.equal(summary.external_requests, 0);
   summary.phase = "complete";
