@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F981](docs/qualification/evidence/F981-pinned-function-search-path.json)
+makes every guard function read the real tables whatever search path a session sets.
+
 [F980](docs/qualification/evidence/F980-active-ftps-through-gateway.json)
 carries active-mode FTPS through the gateway.
 

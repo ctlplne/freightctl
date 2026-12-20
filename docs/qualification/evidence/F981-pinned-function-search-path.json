@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "F981",
+  "observed_at": "2026-12-20",
+  "base_candidate": "ade8e8f5",
+  "qualification_claim": false,
+  "scope": "GOAL §10-12 and AGENTS.md row-level security with non-owner runtime roles: the guard functions resolved table names through the calling session's search path. F936 recorded the limit: 'The guard functions still resolve names through the session's search path ... Schema-qualifying every guard function remains a deeper fix.'",
+  "first_failures": [
+    "Recorded by F936's limits (R002).",
+    "Reproduced by this test without migration 183: a runtime session given CREATE on a schema puts a look-alike events table there, moves it first on its own search path, and inserts a files row citing a real FileAccepted event's id with a different file and digest; the file-event guard reads the look-alike and accepts it (F981-red-unpinned.log)."
+  ],
+  "contract": "Migration 183 sets search_path = pg_catalog, public, pg_temp on every function and procedure in public that is not an extension member and does not already pin a path (the twelve that did already used exactly this value). Each function then resolves names in that fixed order whatever path the session chose, with temporary objects last. TestEveryFunctionResolvesNamesInAFixedOrder requires the setting on every such routine, so later migrations must carry it.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL (task-owned freightctl-postgres-v1, fresh per-test databases); the development database migrated to schema 183 with no unpinned function left. No inference.",
+    "attack": "TestEveryFunctionResolvesNamesInAFixedOrder: with migration 183 the same forged projection is refused by freightctl_check_file_event (23514, 'file projection requires its exact FileAccepted event') even though the session sees the look-alike first, and no routine in public lacks the setting.",
+    "regression": "The whole internal/store integration suite passes on the pinned schema in 301 s (363 s before this change, on the same machine under similar load), including the migration, temporary-table and runtime-role tests.",
+    "red": "Without migration 183 the forged projection is accepted (nil error).",
+    "log": {
+      "sha256": "2889f0e667ef3a59757f7feab21ab92a991748bbbe764ba5c067c1818fa235e5",
+      "bytes": 78
+    },
+    "red_log": {
+      "sha256": "ee51c0ac40132c59cf3e6cadfbd10ec8600fa8808282772cc00cb22c6f8310ae",
+      "bytes": 329
+    }
+  },
+  "limits": "Protects the guards' own name resolution; it does not restore create rights checks (F936 still revokes them and the startup gate and readiness still refuse a role that has them). A per-call GUC save and restore is added to every function call; the suite timing above is the only measurement. Extension functions (none today) are excluded."
+}

@@ -435,6 +435,21 @@ runtime a `"$user"` schema, and the gate and readiness naming
 `runtime_role` until `init`, `restore-hold` or the administrator takes the
 privilege back.
 
+A second lock sits on the guards themselves (migration 183): every function
+freightctl defines carries `SET search_path = pg_catalog, public, pg_temp`,
+so it resolves names in that fixed order whatever path the calling session
+chose, with temporary objects last. Like a clerk who checks the master book
+in the office rather than any copy a visitor holds out, a guard trigger
+then reads the real ledger even if some role regains a place to create a
+look-alike and puts it first on its own path. New functions must carry the
+same setting: `TestEveryFunctionResolvesNamesInAFixedOrder` gives the runtime
+a schema it may create in, has a session put a look-alike `events` there and
+first on its path, and forges a file projection that cites a real
+`FileAccepted` event's id with a different file and digest. The file-event
+guard refuses it (`23514`); without migration 183 the same forgery is
+accepted. The test then requires that no function in `public` lacks the
+setting.
+
 `GET /healthz` is liveness: it only says the process is running. `GET /readyz` is readiness: it asks whether the things a transfer needs answer right now. It reruns the startup gate against PostgreSQL within two seconds: reachable database, a runtime role without superuser, bypass-RLS or ownership powers and unable to create temporary tables, schemas or objects, forced row security on every domain table, the exact migration ledger digests, and writer isolation. It also checks that the custody storage root still carries the identity this process opened. It does not write a probe file into custody. A `200` returns `"status":"ready"` with each check `ready`. A failure returns `503` with `"status":"not_ready"`. The failed check reads `not_ready`; checks after a failed database step read `not_checked` instead of implying they passed. Database error text is never echoed. Only one probe runs at a time; an overlapping probe gets `503 readiness_probe_busy`, so readiness polling cannot crowd out transfers. `audit_signing` reports whether a signing key is configured; it does not affect readiness. `transfer_readiness` stays `not-qualified`: a ready answer means local dependencies responded, not that a partner transfer will complete. Only a real peer and its receipt show that.
 
 ## Transfer canary
