@@ -39,8 +39,11 @@ import (
 //     the remote version is saved next to the local file as a conflict copy
 //     and the run asks for a decision (--keep-local, or make the local file
 //     match the remote one);
-//   - deleted on one side: reported, never propagated. Deleting data needs a
-//     separate, explicit decision outside sync.
+//   - deleted on one side: reported, never propagated on its own. Deleting
+//     data needs a person's explicit decision: --delete-remote or
+//     --delete-local names one reported deletion, and sync carries out
+//     exactly that one, only while the other side still holds the agreed
+//     version.
 //
 // It speaks only the ordinary HTTPS namespace API with the caller's own
 // credential, so every copy is an ordinary custody revision with the same
@@ -54,6 +57,9 @@ const (
 	syncMaxDepth   = 32
 	syncMaxFile    = 10 << 30
 	syncPageLimit  = 100
+	// syncMaxApproved bounds the deletions one run carries out on a
+	// person's say-so, per side.
+	syncMaxApproved = 100
 )
 
 var errSyncInput = errors.New("sync needs an https URL, tenant and partner UUIDs, a 64-character token file, an existing local folder and a canonical remote folder")
@@ -62,7 +68,11 @@ var errSyncState = errors.New("sync state belongs to another tenant, partner, re
 type syncOptions struct {
 	Base, Tenant, Partner, Token, CA string
 	Local, Remote, State, KeepLocal  string
-	Timeout                          time.Duration
+	// DeleteRemote and DeleteLocal are deletions a person approved after
+	// reading a report: a file deleted locally whose remote copy may go
+	// too, and a file deleted remotely whose local copy may go too.
+	DeleteRemote, DeleteLocal []string
+	Timeout                   time.Duration
 }
 
 type syncBase struct {
@@ -111,6 +121,9 @@ type syncReport struct {
 	PendingRemoteDeletions []string       `json:"pending_remote_deletions"`
 	Skipped                []syncSkip     `json:"skipped"`
 	Unchanged              int            `json:"unchanged"`
+	// DeletedRemote and DeletedLocal are the approved deletions carried out.
+	DeletedRemote []string `json:"deleted_remote"`
+	DeletedLocal  []string `json:"deleted_local"`
 }
 
 type syncLocal struct {
@@ -126,6 +139,9 @@ type syncRun struct {
 	state  *syncState
 	report *syncReport
 	dirs   map[string]bool // remote folders known to exist
+	// approved maps a path to the side a person approved deleting it from
+	// ("remote" or "local"), checked against this run's view before the pass.
+	approved map[string]string
 }
 
 func runSync(args []string, stdout io.Writer) error {
@@ -140,6 +156,17 @@ func runSync(args []string, stdout io.Writer) error {
 	f.StringVar(&o.Remote, "remote", "", "freightctl folder, relative to the credential's root, such as /team")
 	f.StringVar(&o.State, "state-file", "", "sync state file; default <local>/"+syncStateName)
 	f.StringVar(&o.KeepLocal, "keep-local", "", "resolve one recorded conflict by uploading the local file over the remote revision the conflict saw (path relative to --local, using /)")
+	approve := func(list *[]string, flagName string) func(string) error {
+		return func(v string) error {
+			if len(*list) >= syncMaxApproved {
+				return fmt.Errorf("at most %d --%s paths per run", syncMaxApproved, flagName)
+			}
+			*list = append(*list, v)
+			return nil
+		}
+	}
+	f.Func("delete-remote", "after reading a report: delete the remote copy of one file listed in pending_local_deletions (deleted here), only if it is still the agreed revision; path relative to --local, using /; repeatable", approve(&o.DeleteRemote, "delete-remote"))
+	f.Func("delete-local", "after reading a report: delete the local copy of one file listed in pending_remote_deletions (deleted there), only if it still holds the agreed bytes; path relative to --local, using /; repeatable", approve(&o.DeleteLocal, "delete-local"))
 	f.DurationVar(&o.Timeout, "timeout", 10*time.Minute, "whole-run deadline, 1s to 6h")
 	if err := f.Parse(args); err != nil {
 		return err
@@ -182,7 +209,8 @@ func runSync(args []string, stdout io.Writer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), o.Timeout)
 	defer cancel()
 	r := &syncRun{ctx: ctx, client: client, o: o, bearer: "Bearer " + string(token.Bytes), state: state, dirs: map[string]bool{o.Remote: true},
-		report: &syncReport{Uploaded: []syncChange{}, Downloaded: []syncChange{}, Resolved: []syncChange{}, Conflicts: []syncConflict{}, PendingLocalDeletions: []string{}, PendingRemoteDeletions: []string{}, Skipped: []syncSkip{}}}
+		report: &syncReport{Uploaded: []syncChange{}, Downloaded: []syncChange{}, Resolved: []syncChange{}, Conflicts: []syncConflict{}, PendingLocalDeletions: []string{}, PendingRemoteDeletions: []string{}, Skipped: []syncSkip{},
+			DeletedRemote: []string{}, DeletedLocal: []string{}}, approved: map[string]string{}}
 	runErr := r.run()
 	switch {
 	case runErr != nil:
@@ -291,6 +319,9 @@ func (r *syncRun) run() error {
 	}
 	sort.Strings(ordered)
 	clash := caseClashes(ordered)
+	if err = r.approveDeletions(remote, local, clash); err != nil {
+		return err
+	}
 	for _, p := range ordered {
 		if err := r.ctx.Err(); err != nil {
 			return err
@@ -366,6 +397,9 @@ func (r *syncRun) one(rel string, remote *store.PathEntry, local *syncLocal) err
 		return r.conflict(rel, remote, local)
 	case local == nil:
 		if remote.FileID == base.FileID {
+			if r.approved[rel] == "remote" {
+				return r.deleteRemote(rel, remote, base)
+			}
 			r.report.PendingLocalDeletions = append(r.report.PendingLocalDeletions, rel)
 			return nil
 		}
@@ -374,6 +408,9 @@ func (r *syncRun) one(rel string, remote *store.PathEntry, local *syncLocal) err
 		return r.download(rel, remote, "", false)
 	case remote == nil:
 		if local.SHA256 == base.SHA256 {
+			if r.approved[rel] == "local" {
+				return r.deleteLocal(rel, base)
+			}
 			r.report.PendingRemoteDeletions = append(r.report.PendingRemoteDeletions, rel)
 			return nil
 		}
@@ -455,6 +492,94 @@ func (r *syncRun) keepLocal(remote map[string]*store.PathEntry, local map[string
 		remote[rel] = &store.PathEntry{Path: r.remotePath(rel), Kind: "file", FileID: now.FileID, Revision: now.Revision, Size: now.Size}
 	}
 	return nil
+}
+
+// approveDeletions checks every approved deletion against this run's view
+// before anything moves: each must still be exactly the pending deletion a
+// report showed, one side gone and the other holding the agreed version.
+// Otherwise the run stops and changes nothing, like a clerk who will not
+// shred a file whose folder label no longer matches the signed request.
+func (r *syncRun) approveDeletions(remote map[string]*store.PathEntry, local map[string]*syncLocal, clash map[string]bool) error {
+	for _, side := range []struct {
+		flag    string
+		paths   []string
+		pending func(rel string, base syncBase) bool
+	}{
+		{"delete-remote", r.o.DeleteRemote, func(rel string, base syncBase) bool {
+			return local[rel] == nil && remote[rel] != nil && remote[rel].FileID == base.FileID
+		}},
+		{"delete-local", r.o.DeleteLocal, func(rel string, base syncBase) bool {
+			return remote[rel] == nil && local[rel] != nil && local[rel].SHA256 == base.SHA256
+		}},
+	} {
+		for _, rel := range side.paths {
+			base, known := r.state.Entries[rel]
+			if r.approved[rel] != "" || !known || base.Conflict != nil || base.SHA256 == "" || clash[rel] || !side.pending(rel, base) {
+				return fmt.Errorf("--%s %s: not a pending deletion in this run; run sync without it and review the report", side.flag, rel)
+			}
+			r.approved[rel] = strings.TrimPrefix(side.flag, "delete-")
+		}
+	}
+	return nil
+}
+
+// deleteRemote removes the remote copy of a file deleted here, only at the
+// exact revision and file this run listed and the state agreed on: if it
+// changed meanwhile the server refuses, and nothing is lost.
+func (r *syncRun) deleteRemote(rel string, remote *store.PathEntry, base syncBase) error {
+	revision := remote.Revision
+	target := r.remotePath(rel)
+	body, err := json.Marshal(store.PathCommand{Operation: "remove", Path: target, ExpectedRevision: &revision, FileID: base.FileID})
+	if err != nil {
+		return err
+	}
+	key := "sync-delete-" + secure.Digest([]byte(r.o.Tenant + "|" + r.o.Partner + "|" + target + "|" + strconv.FormatInt(revision, 10) + "|" + base.FileID))[:40]
+	resp, err := r.request("POST", "/namespace/commands", nil, strings.NewReader(string(body)), map[string]string{"Content-Type": "application/json", "Idempotency-Key": key})
+	if err != nil {
+		return err
+	}
+	var result store.PathResult
+	err = decodeJSON(resp, 1<<20, &result)
+	var refused *syncRefusal
+	if errors.As(err, &refused) {
+		switch refused.Code {
+		case "revision_conflict", "not_found":
+			r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "remote_changed_during_sync"})
+			return nil
+		case "permission_denied":
+			r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "permission_denied"})
+			return nil
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if result.Entry.Path != target {
+		return errors.New("server removed a different path")
+	}
+	delete(r.state.Entries, rel)
+	r.report.DeletedRemote = append(r.report.DeletedRemote, rel)
+	return r.save()
+}
+
+// deleteLocal removes the local copy of a file deleted remotely, only if it
+// still holds the agreed bytes at that moment.
+func (r *syncRun) deleteLocal(rel string, base syncBase) error {
+	p := r.localPath(rel)
+	sum, _, err := hashLocal(p)
+	if err != nil || sum != base.SHA256 {
+		r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "local_changed_during_sync"})
+		return nil
+	}
+	if err = os.Remove(p); err != nil {
+		return err
+	}
+	if err = syncDir(filepath.Dir(p)); err != nil {
+		return err
+	}
+	delete(r.state.Entries, rel)
+	r.report.DeletedLocal = append(r.report.DeletedLocal, rel)
+	return r.save()
 }
 
 // conflictCopyName puts the remote revision in the name, before the

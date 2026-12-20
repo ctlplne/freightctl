@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "id": "F999",
+  "observed_at": "2026-12-20",
+  "base_candidate": "70805f34",
+  "qualification_claim": false,
+  "scope": "Parity row H-SYNC (synchronize permitted folders): docs/sync.md listed 'propagating deletions after an explicit approval' as not done. freightctl sync reported pending_local_deletions and pending_remote_deletions but offered no way to carry one out.",
+  "first_failures": [
+    "Recorded by docs/sync.md: deletions are reported, never propagated, and no command carried out an approved one."
+  ],
+  "contract": "freightctl sync --delete-remote PATH (repeatable, at most 100) carries out a deletion listed in pending_local_deletions: the remote copy is removed with the ordinary remove path command at the exact namespace revision this run listed and the file ID the state agreed on, under an idempotency key derived from them; a refusal for a changed or missing remote copy is reported as remote_changed_during_sync, a permission refusal as permission_denied. --delete-local PATH carries out one listed in pending_remote_deletions: the local file is removed only if it still hashes to the agreed SHA-256 when it is about to be removed (otherwise local_changed_during_sync), and its folder is synced. Before anything moves, every approval must still be that kind of pending deletion in this run's view (known, no open conflict, no case clash, one side gone and the other holding the agreed version); otherwise the run stops with an error and changes nothing. Carried-out deletions are listed in deleted_remote and deleted_local and leave the state file. Sync still never deletes on its own.",
+  "focused_green": {
+    "environment": "Development Mac; Go 1.27.5; real HTTPS server (httptest TLS) on PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1 and on-disk custody. No inference.",
+    "unit": "TestSyncKeepsAFolderInStepWithoutOverwritingOrDeleting now continues after the reported deletions: approvals for the wrong side, a path present on both sides, an unknown path and one path approved for both sides each stop the run with nothing deleted; the approved remote deletion removes only the remote copy and is refused when repeated; the approved local deletion removes only the local copy and the next run is quiet; a local copy changed after the report and a remote copy changed after the report are refused for deletion, and the following plain run carries each change over instead. TestSyncSkipsNamesThatDifferOnlyInCase and the sync unit tests pass; cmd/freightctl unit tests and the architecture test pass.",
+    "red": "Three reds, each restored and compared byte for byte: without the approval check, an approval for the wrong side is accepted; without the side check, the same; deleting pending files without an approval fails the original step that deletions are never propagated on their own.",
+    "log": {
+      "sha256": "c4788c24303ada85fc33ea71133ba641ba93ce81fbcd8b7f7baef4319b6dc8c1",
+      "bytes": 586
+    },
+    "unit_log": {
+      "sha256": "9e3eb87fae3edc4453fda81ed8df9fa7fa328f077fd0f9f96b718e82d2307651",
+      "bytes": 121
+    },
+    "red_logs": {
+      "no_approval_check": {
+        "sha256": "7721e9732b26d18abe7de339707d0c3ed816039dce8ed47f4ec175ed8f422283",
+        "bytes": 289
+      },
+      "no_side_check": {
+        "sha256": "6ae758e143902a0cbac96fe8ff55ecc3ca9579d3c3fb3ad55d2bcda30d232440",
+        "bytes": 289
+      },
+      "auto_propagation": {
+        "sha256": "8965597f07f85d099065ec753cd9af7b0a36c893cdd72ef1025c7fe8913c5906",
+        "bytes": 446
+      }
+    }
+  },
+  "limits": "Folders emptied by an approved deletion are left in place on both sides. The local recheck narrows, but cannot close, the window in which another program writes the same file before it is removed. A background watcher, a browser view, resumable large transfers and a comparison with a licensed GoAnywhere GoDrive installation remain open."
+}

@@ -14,12 +14,13 @@ thing for each file:
 | changed | unchanged | uploads it with `If-Match-Revision` set to the agreed remote revision, so a change that lands meanwhile is never overwritten |
 | unchanged | changed | downloads it and replaces the local file only if it still holds the agreed bytes |
 | changed | changed differently | a **conflict**: both sides are left alone, and the remote revision is saved beside the local file as `name (freightctl r<revision>).ext` |
-| deleted | unchanged | reported in `pending_local_deletions`; the remote file stays |
-| unchanged | deleted | reported in `pending_remote_deletions`; the local file stays |
+| deleted | unchanged | reported in `pending_local_deletions`; the remote file stays until a person approves deleting it |
+| unchanged | deleted | reported in `pending_remote_deletions`; the local file stays until a person approves deleting it |
 
-Deleting data needs a separate, explicit decision outside sync. A file deleted
-on one side but changed on the other is brought back from the side that
-changed it.
+Sync never deletes on its own: deleting data needs a person's explicit
+decision, path by path (see [Approve a deletion](#approve-a-deletion)). A
+file deleted on one side but changed on the other is brought back from the
+side that changed it.
 
 ## Run it
 
@@ -56,6 +57,31 @@ Open both files and decide:
 Conflict copies stay on your computer. Sync never uploads a file named
 `… (freightctl r<n>)…`, because that would only copy a remote revision back
 under another name. Delete or rename them when you are done.
+
+## Approve a deletion
+
+A report lists deletions it did not copy. To carry one out, name it on the
+next run, like signing a shredding request for one labelled folder:
+
+- `--delete-remote /path` for a file in `pending_local_deletions` (you
+  deleted it here): sync removes the remote copy, but only at the exact
+  revision and file the run listed and the state agreed on. If anyone
+  changed it meanwhile, the server refuses and the file is reported as
+  `remote_changed_during_sync` instead.
+- `--delete-local /path` for a file in `pending_remote_deletions` (it was
+  deleted there): sync removes the local copy, but only if it still holds the
+  agreed bytes when it is about to remove it. Otherwise it is reported as
+  `local_changed_during_sync`.
+
+Each flag takes one path relative to `--local`, using `/`, and may be
+repeated (up to 100 of each per run). Before anything moves, every approval
+is checked against this run's view: a path that is not a pending deletion of
+that kind now (approved for the wrong side, already done, or changed since
+the report) stops the run with an error and changes nothing. Carried-out
+deletions are listed in `deleted_remote` and `deleted_local`. The remote
+removal is an ordinary `remove` path command with the credential's own
+permissions (`manage_paths`), so retention and events apply as for any other
+removal.
 
 ## The state file
 
@@ -103,10 +129,14 @@ a real HTTPS server on PostgreSQL and custody. It covers a first run with a
 remote-only file and an identical name on both sides, local-only files with
 a new remote subfolder, an idle run, a local edit, a remote edit, a two-sided
 conflict that keeps both versions and never uploads its copy, `--keep-local`,
-deletions on both sides that are reported but not propagated, and a state
-file refused for another folder. Changing sync to overwrite on a conflict, to
-upload local edits without the revision guard, or to upload conflict copies
-each fails it. `TestSyncSkipsNamesThatDifferOnlyInCase` (on this Mac's
+deletions on both sides that are reported but not propagated, approved
+deletions (refused for the wrong side, a path that is not pending, a repeat,
+a local copy changed since the report and a remote copy changed since the
+report; carried out once per side otherwise), and a state file refused for
+another folder. Changing sync to overwrite on a conflict, to upload local
+edits without the revision guard, to upload conflict copies, to skip the
+approval check or the side check, or to delete pending files without an
+approval each fails it. `TestSyncSkipsNamesThatDifferOnlyInCase` (on this Mac's
 case-insensitive disk) has two remote files differing only in case skipped
 on two runs with nothing written locally or remotely, the survivor
 downloaded once the other is removed, and a local name clashing with a
@@ -115,7 +145,7 @@ was downloaded at random and the other reported as
 `local_appeared_during_sync` on every run.
 
 Not yet done: a background watcher (run sync from a scheduler or timer), a
-browser view, propagating deletions after an explicit approval, partial or
+browser view, removing emptied folders after an approved deletion, partial or
 resumable transfers of large files, and a side-by-side comparison with a
 licensed GoAnywhere GoDrive installation. The final "local file still holds
 the agreed bytes" check before a replacement narrows, but cannot close, the

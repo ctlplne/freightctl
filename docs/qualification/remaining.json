@@ -940,7 +940,8 @@
         "docs/qualification/evidence/F991-recover-only-active-guests.json",
         "docs/qualification/evidence/F992-emailed-sign-up-passcodes.json",
         "docs/qualification/evidence/F993-file-requests.json",
-        "docs/qualification/evidence/F994-file-request-drop.json"
+        "docs/qualification/evidence/F994-file-request-drop.json",
+        "docs/qualification/evidence/F999-sync-approved-deletions.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -1088,7 +1089,8 @@
         "F991: the Guests table offers Recover only for active guests, matching the server; re-inviting a guest who never accepted, in place, is not done.",
         "F992: an approved sign-up's passcode can be emailed to the address the person gave (only the passcode; the person holds the link), gated like an emailed invitation; a failed email revokes the new guest.",
         "F993: file requests, a secure form with no questions whose page sends several chosen files, each as its own submission, with safe resend after a partial failure.",
-        "F994: files can be dropped onto a file request's page; dropped and chosen files replay alike. The proof dispatches the drop in the page rather than dragging from the operating system."
+        "F994: files can be dropped onto a file request's page; dropped and chosen files replay alike. The proof dispatches the drop in the page rather than dragging from the operating system.",
+        "F999: freightctl sync carries out a reported deletion only when a person names it with --delete-remote or --delete-local, checked against the run's view and guarded by the exact remote revision and file or the agreed local bytes. A watcher, a browser view and resumable large transfers remain."
       ]
     },
     {

@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -26,8 +27,10 @@ import (
 // Two copies of a shared binder: a local folder and the /team folder on a
 // real HTTPS server backed by PostgreSQL and custody. Each step changes one
 // or both sides and checks that sync copies one-sided changes, never
-// overwrites a two-sided change, never propagates a deletion, and that a
-// person's --keep-local decision settles a conflict.
+// overwrites a two-sided change, never propagates a deletion on its own,
+// that a person's --keep-local decision settles a conflict, and that
+// --delete-remote and --delete-local carry out exactly the deletions a
+// person approved, only while the other side holds the agreed version.
 func TestSyncKeepsAFolderInStepWithoutOverwritingOrDeleting(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
@@ -246,6 +249,70 @@ func TestSyncKeepsAFolderInStepWithoutOverwritingOrDeleting(t *testing.T) {
 	}
 	if got, found := remote("/team/a.csv"); !found || got != "a,2\n" || read("/b.csv") != "b,2\n" {
 		t.Fatal("a deletion was propagated")
+	}
+
+	// 8b. A person approves deletions from that report. An approval for the
+	// wrong side, or for a path that is not pending, stops the run before
+	// anything moves.
+	gone := func(rel string) bool {
+		_, err := os.Stat(filepath.Join(local, filepath.FromSlash(rel)))
+		return errors.Is(err, os.ErrNotExist)
+	}
+	for _, wrong := range [][]string{{"--delete-remote", "/b.csv"}, {"--delete-local", "/a.csv"}, {"--delete-remote", "/same.txt"}, {"--delete-local", "/nowhere.txt"},
+		{"--delete-remote", "/a.csv", "--delete-local", "/a.csv"}} {
+		if _, err = sync(wrong...); err == nil || !strings.Contains(err.Error(), "not a pending deletion") {
+			t.Fatalf("approval %v accepted: %v", wrong, err)
+		}
+	}
+	if got, found := remote("/team/a.csv"); !found || got != "a,2\n" || read("/b.csv") != "b,2\n" {
+		t.Fatal("a refused approval deleted something")
+	}
+	r, err = sync("--delete-remote", "/a.csv")
+	if err != nil || r.Result != "attention" || strings.Join(r.DeletedRemote, ",") != "/a.csv" || len(r.DeletedLocal) != 0 || strings.Join(r.PendingRemoteDeletions, ",") != "/b.csv" || len(r.PendingLocalDeletions) != 0 {
+		t.Fatalf("approved remote deletion: %+v %v", r, err)
+	}
+	if _, found := remote("/team/a.csv"); found {
+		t.Fatal("the approved remote deletion left the remote copy")
+	}
+	if _, err = sync("--delete-remote", "/a.csv"); err == nil {
+		t.Fatal("a carried-out approval was accepted again")
+	}
+	r, err = sync("--delete-local", "/b.csv")
+	if err != nil || r.Result != "synced" || strings.Join(r.DeletedLocal, ",") != "/b.csv" || len(r.PendingRemoteDeletions) != 0 || !gone("/b.csv") {
+		t.Fatalf("approved local deletion: %+v %v", r, err)
+	}
+	// A copy that changed after the report is never deleted: the change is
+	// carried over instead.
+	write("/d.txt", "d\n")
+	write("/e.txt", "e\n")
+	if r, err = sync(); err != nil || paths(r.Uploaded) != "/d.txt,/e.txt" {
+		t.Fatalf("d and e: %+v %v", r, err)
+	}
+	for _, p := range []string{"/team/d.txt"} {
+		entry, err := service.StatPath(ctx, scope, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = service.PathCommand(ctx, scope, "sync-remove-"+path.Base(p), store.PathCommand{Operation: "remove", Path: p, ExpectedRevision: &entry.Revision}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("/d.txt", "d changed here\n")
+	if err = os.Remove(filepath.Join(local, "e.txt")); err != nil {
+		t.Fatal(err)
+	}
+	put("/team/e.txt", "e changed there\n")
+	if _, err = sync("--delete-local", "/d.txt"); err == nil || read("/d.txt") != "d changed here\n" {
+		t.Fatalf("a changed local copy was approved for deletion: %v", err)
+	}
+	if _, err = sync("--delete-remote", "/e.txt"); err == nil {
+		t.Fatal("a changed remote copy was approved for deletion")
+	}
+	if got, found := remote("/team/e.txt"); !found || got != "e changed there\n" {
+		t.Fatal("the changed remote copy was deleted")
+	}
+	if r, err = sync(); err != nil || r.Result != "synced" || paths(r.Uploaded) != "/d.txt" || paths(r.Downloaded) != "/e.txt" {
+		t.Fatalf("changes carried over instead of deleted: %+v %v", r, err)
 	}
 
 	// 9. A state file belongs to one tenant, partner and pair of folders.

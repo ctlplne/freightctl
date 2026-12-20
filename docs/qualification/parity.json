@@ -2043,7 +2043,8 @@
       "acceptance_journey": "J04",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F680-folder-sync.json"
+        "docs/qualification/evidence/F680-folder-sync.json",
+        "docs/qualification/evidence/F999-sync-approved-deletions.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
