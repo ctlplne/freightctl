@@ -205,9 +205,10 @@ the **Propose a guest package** form, or `"mail_to"` over HTTPS.
 
 - Emailed packages: `TestMailedPackagesStayShutUntilTheRelayTakesTheEmail`
   (real PostgreSQL) keeps an approved package shut while its email is
-  unconfirmed, settles once and recalls before a failed email settles (the
-  PostgreSQL retrieval refusal is the same trigger pattern proven for share
-  links and invitations); `TestGuestPackagesMailedThroughAStockRelay`
+  unconfirmed. PostgreSQL itself refuses an otherwise valid retrieval row,
+  with its exact event, until the email is sent, and accepts the same row
+  afterwards. An attempt settles once, and recalls before a failed email
+  settles; `TestGuestPackagesMailedThroughAStockRelay`
   (`integration securemailpeer`) mails through stock nginx and a Python
   standard-library SMTP server: awaiting approval before, contents after,
   no second email on replay, and a `550` recalls the package;

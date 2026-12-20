@@ -4,6 +4,7 @@ package store
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -13,7 +14,8 @@ import (
 // TestMailedPackagesStayShutUntilTheRelayTakesTheEmail: a package freightctl
 // is asked to email is written with a "sending" mail attempt, and even once
 // approved it cannot be opened (not even a passcode is counted) until the
-// attempt settles "sent". A failed email settles "recalled" only after the
+// attempt settles "sent", and PostgreSQL refuses an otherwise valid
+// retrieval row for it until then. A failed email settles "recalled" only after the
 // package was recalled. Only the sender sees the email state.
 func TestMailedPackagesStayShutUntilTheRelayTakesTheEmail(t *testing.T) {
 	f := newBrowserFixture(t)
@@ -84,8 +86,46 @@ func TestMailedPackagesStayShutUntilTheRelayTakesTheEmail(t *testing.T) {
 	if err = admit("00000-00000"); !errors.Is(err, ErrPackageNotReady) {
 		t.Fatal("a wrong passcode was judged before the email was confirmed", err)
 	}
+	// retrieve writes one download of member 1 exactly as a recipient's
+	// admission would, with its exact event, in a transaction that is never
+	// committed: only freightctl_package_mail_ready can tell it apart.
+	retrieve := func() error {
+		t.Helper()
+		tx, err := f.db.Begin(ctx, sender)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Tx.Rollback(ctx)
+		old, err := scanPackage(tx.Tx.QueryRow(ctx, `SELECT `+packageColumns+` FROM file_packages WHERE package_id=$1`, id), tx.Actor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next := old.Package
+		next.Revision++
+		next.Downloads++
+		next.LastOperation = "retrieve"
+		retrieval := secure.NewID()
+		event, err := tx.Append(ctx, "FilePackageChanged", id, packagePayload(next, 1, retrieval))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tx.Tx.Exec(ctx, `UPDATE file_packages SET downloads=$2,failures=$3,state=$4,operation=$5,revision=$6,changed_event_id=$7 WHERE package_id=$1`,
+			id, next.Downloads, next.Failures, next.State, next.LastOperation, next.Revision, event); err != nil {
+			return err
+		}
+		_, err = tx.Tx.Exec(ctx, `INSERT INTO file_package_retrievals(tenant_id,partner_id,package_id,member,retrieval_id,ordinal,state,bytes_sent,admitted_event_id,admitted_at)
+			VALUES($1,$2,$3,1,$4,1,'admitted',0,$5,clock_timestamp())`, f.scope.Tenant, f.scope.Partner, id, retrieval, event)
+		return err
+	}
+	var pg *pgconn.PgError
+	if err = retrieve(); !errors.As(err, &pg) || pg.Code != "23514" || !strings.Contains(pg.Message, "email is not confirmed sent") {
+		t.Fatal("PostgreSQL let a package whose email is unconfirmed be retrieved", err)
+	}
 	if err = f.db.SettlePackageMail(ctx, sender, id, "sent", "250 accepted"); err != nil {
 		t.Fatal(err)
+	}
+	if err = retrieve(); err != nil {
+		t.Fatal("the valid control retrieval row was refused once the email was sent", err)
 	}
 	if err = f.db.SettlePackageMail(ctx, sender, id, "sent", "250 accepted"); !errors.Is(err, ErrPackageNotFound) {
 		t.Fatal("an attempt settled twice", err)

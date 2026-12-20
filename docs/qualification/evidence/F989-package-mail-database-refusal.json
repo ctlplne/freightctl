@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F989",
+  "observed_at": "2026-12-20",
+  "base_candidate": "e41fc46e",
+  "qualification_claim": false,
+  "scope": "GOAL §9 (secure packages and mail-oriented transfer) and §10 (durable PostgreSQL state transitions) for emailed guest packages (H-GUEST): F984 recorded that PostgreSQL's refusal to retrieve a package whose email is unconfirmed (freightctl_package_mail_ready, migration 186) had no direct test of its own.",
+  "first_failures": [
+    "Recorded by F984's limits: the database-level retrieval refusal for an unsent emailed package was covered only by analogy with share links and invitations.",
+    "A first red attempt disabled the trigger in the development database, and the test still passed: the store tests migrate a fresh database per test from the embedded migrations. The recorded red removes the trigger from migration 186's embedded SQL for one run; the file was then restored and confirmed identical to HEAD, and the development database's trigger, briefly disabled, was re-enabled and checked."
+  ],
+  "contract": "While a package's email attempt is not sent, PostgreSQL refuses its retrieve change even when the row carries the exact FilePackageChanged event and retrieval record a recipient's admission writes; the same row is accepted once the attempt settles sent.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 (a fresh database per test, migrated from the embedded schema to 187). No inference.",
+    "store": "TestMailedPackagesStayShutUntilTheRelayTakesTheEmail now writes one download of member 1 exactly as an admission would, in a transaction never committed: refused with SQLSTATE 23514 and the trigger's own message while the email is sending, accepted after it settles sent. TestMailedFormsStayShutUntilTheRelayTakesTheEmail passes beside it.",
+    "red": "Without the file_package_mail_ready trigger in migration 186, PostgreSQL accepts the retrieval row while the email is sending and the test fails at that assertion.",
+    "log": {
+      "sha256": "3fd43b819610ee8e42ea0c088cbfd0b098ddae96c639fc625e9a24440e4131ba",
+      "bytes": 1039
+    },
+    "red_log": {
+      "sha256": "d56c54fdc1e7603a6254115344077590e0ff2b45a16be12bbce65c9cc31534c8",
+      "bytes": 314
+    }
+  },
+  "limits": "A test-only change: no product behaviour changed. The share-link and invitation equivalents keep their own earlier direct tests."
+}

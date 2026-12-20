@@ -932,7 +932,8 @@
         "docs/qualification/evidence/F982-emailed-share-links.json",
         "docs/qualification/evidence/F983-emailed-guest-invitations.json",
         "docs/qualification/evidence/F984-emailed-guest-packages.json",
-        "docs/qualification/evidence/F986-emailed-form-links.json"
+        "docs/qualification/evidence/F986-emailed-form-links.json",
+        "docs/qualification/evidence/F989-package-mail-database-refusal.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -1074,7 +1075,8 @@
         "F982 (migration 184): freightctl emails a share link to an allowed-domain recipient itself; the link stays shut until the relay takes the email and is recalled if it refuses or does not answer; never the passcode. Packages, forms and guest invitations still need their creator to send the link.",
         "F983 (migration 185): freightctl emails guest invitations (and recoveries over HTTPS) to allowed-domain addresses; an invitation stays shut until the relay takes the email and is withdrawn if it refuses or does not answer (a new guest is revoked). Packages, forms and sign-up approvals still need their creator to send the link.",
         "F984 (migration 186): freightctl emails guest package links to allowed-domain addresses; a package stays shut until the relay takes the email (and the approver approves) and is recalled if the relay refuses or does not answer. Forms and sign-up approvals still need their creator to send the link.",
-        "F986 (migration 187): freightctl emails secure form links to allowed-domain addresses; a form stays shut, with no passcode judged, until the relay takes the email and is closed if the relay refuses, does not answer, or loses its reply. freightctl now emails share, invitation, package and form links itself; guest sign-up page links and sign-up approvals still need their creator to send them."
+        "F986 (migration 187): freightctl emails secure form links to allowed-domain addresses; a form stays shut, with no passcode judged, until the relay takes the email and is closed if the relay refuses, does not answer, or loses its reply. freightctl now emails share, invitation, package and form links itself; guest sign-up page links and sign-up approvals still need their creator to send them.",
+        "F989: PostgreSQL's refusal to retrieve a package whose email is unconfirmed now has its own direct test (a valid retrieval row refused while sending, accepted once sent), closing F984's limit."
       ]
     },
     {
