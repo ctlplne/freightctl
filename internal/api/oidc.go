@@ -67,7 +67,8 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	defer signIn.Credential.Close()
 	tenant, partner := s.oidc.Tenant(), s.oidc.Partner()
 	if _, _, _, err := s.delegatedSession(w, r, tenant, partner, signIn.Credential, signIn.Scope, signIn.Key); err != nil {
-		failure(w, err)
+		code, reason := errorStatus(err)
+		refuseSignIn(w, r, code, reason)
 		return
 	}
 	s.log.InfoContext(r.Context(), "oidc_sign_in", "tenant", tenant, "partner", partner, "account", signIn.AccountID, "permissions", len(signIn.Permissions))
@@ -117,7 +118,7 @@ func (s *Server) oidcFailure(w http.ResponseWriter, r *http.Request, err error) 
 		code, reason = errorStatus(err)
 	}
 	s.log.WarnContext(r.Context(), "oidc_sign_in_refused", "reason", reason)
-	fail(w, code, reason)
+	refuseSignIn(w, r, code, reason)
 }
 
 // tokenExchangeAnswer is the RFC 8693 token exchange answer: the agent's

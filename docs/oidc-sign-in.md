@@ -10,6 +10,16 @@ was issued just now. Then it hands out a room key: a short-lived account
 credential and browser session. The key opens only the rooms that the person's
 groups were delegated.
 
+## In the browser
+
+When `serve` has `--oidc-config`, the sign-in page shows **Sign in with your
+organization's account** under **Or sign in with your organization**. The
+page first asks `GET /v1/sign-in/methods` (public, never cached, four yes/no
+answers and no names or addresses) and shows the button only when this
+server has an IdP. The button is a plain link to `/v1/oidc/start`: the
+browser leaves for the IdP and comes back signed in, on the same Strict
+session cookie a credential file gives.
+
 ## What happens
 
 1. **Start.** `GET /v1/oidc/start` makes three random values for this one
@@ -124,6 +134,15 @@ IdP.
 | 403 | `permission_denied` | A role delegates more than the manager credential holds. |
 | 403 | `account_revoked` | An operator revoked this person's account. |
 
+**In a person's browser.** When the callback request is a top-level page
+navigation (the browser sends `Sec-Fetch-Mode: navigate` and
+`Sec-Fetch-Dest: document`), a refusal answers `303` to
+`/#sign-in-refused=<code>` instead of the JSON, and sets no session cookie.
+Like a note on the door saying why it stayed shut, the code rides in the
+fragment, which never reaches a server; the sign-in page says what happened
+in words and removes the code from the address bar. API clients and scripts
+keep the JSON refusal above.
+
 ## Proof
 
 `TestOIDCSignInThroughStockDexAndOpenLDAP` (build tags `integration oidcpeer`)
@@ -140,6 +159,16 @@ and group changes are made with the stock `ldapmodify`. It checks:
 - re-adding the group restores the same account;
 - the account expires on its own.
 
+`TestOIDCSignInNativeBrowserFollowsTheProviderButton` (build tags
+`integration oidcpeer sharebrowser`) walks a real Chromium-family browser
+through the same Dex and directory from the embedded sign-in page. The page
+shows the button and no directory form. A person in no delegated group comes
+back to the sign-in page with the reason in words and a clean address bar.
+An operator lands in the workspace, stays signed in across a reload and is
+signed out by **Sign out**. Only freightctl and Dex are contacted, no password
+appears in an address, axe finds no WCAG 2.2 AA violation, and PostgreSQL
+records exactly one session, opened and then revoked.
+
 ## Limits
 
 - One tenant, partner and IdP per `serve`.
@@ -147,8 +176,6 @@ and group changes are made with the stock `ldapmodify`. It checks:
 - No SCIM or other pre-provisioning: accounts appear at first sign-in.
 - No MFA step-up: the IdP's MFA is trusted.
 - No `private_key_jwt` client authentication.
-- The browser workspace has no IdP button yet. Link people to
-  `/v1/oidc/start`.
 
 Agents, applications and other systems sign in without a browser: they
 exchange an access token from the same kind of IdP for a delegated account

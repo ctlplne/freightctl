@@ -15,6 +15,14 @@ freightctl only and only for the next few minutes. freightctl never talks to
 the IdP directly. It trusts only three things: the seal, the reference it gave
 this very browser, and the clock.
 
+## In the browser
+
+When `serve` has `--saml-config`, the sign-in page shows **Sign in with
+single sign-on (SAML)** under **Or sign in with your organization**. The page
+first asks `GET /v1/sign-in/methods` (public, never cached, four yes/no
+answers and no names or addresses) and shows the button only when this
+server has a SAML IdP. The button is a plain link to `/v1/saml/start`.
+
 ## What happens
 
 1. **Start.** `GET /v1/saml/start` makes a fresh request ID (256 random bits)
@@ -174,6 +182,15 @@ strict and refuses unknown fields.
 | 403 | `permission_denied` | A role delegates more than the manager credential holds. |
 | 403 | `account_revoked` | An operator revoked this person's account. |
 
+**In a person's browser.** When the ACS post request is a top-level page
+navigation (the browser sends `Sec-Fetch-Mode: navigate` and
+`Sec-Fetch-Dest: document`), a refusal answers `303` to
+`/#sign-in-refused=<code>` instead of the JSON, and sets no session cookie.
+Like a note on the door saying why it stayed shut, the code rides in the
+fragment, which never reaches a server; the sign-in page says what happened
+in words and removes the code from the address bar. API clients and scripts
+keep the JSON refusal above.
+
 ## Proof
 
 `TestSAMLSignInThroughStockKeycloak` (build tags `integration samlpeer`) runs
@@ -220,5 +237,6 @@ sealed attempt, and every profile rule.
 - No signed `AuthnRequest`, and no SAML single logout (SLO).
 - No SCIM or other pre-provisioning: accounts appear at first sign-in.
 - The IdP's MFA is trusted; there is no step-up.
-- The browser workspace has no IdP button yet. Link people to
-  `/v1/saml/start`.
+- The SAML button has not yet been walked through a real IdP in a real
+  browser. Its route is the one `TestSAMLSignInThroughStockKeycloak` proves,
+  and its refusal path is the same code the OIDC browser walk proves.

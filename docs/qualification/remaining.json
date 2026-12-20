@@ -2063,7 +2063,8 @@
         "docs/qualification/evidence/F927-segmented-audit-export.json",
         "docs/qualification/evidence/F928-audit-segments-https.json",
         "docs/qualification/evidence/F960-emergency-access.json",
-        "docs/qualification/evidence/F965-mfa-key-rotation.json"
+        "docs/qualification/evidence/F965-mfa-key-rotation.json",
+        "docs/qualification/evidence/F976-browser-sign-in-choices.json"
       ],
       "remaining_details": [
         "O-NETWORK links existing evidence as implementing: the onboarding connectivity test (F022) contacts only an explicitly registered SFTP receiver under a durable intent, checks pinned host identity, key, negotiation and each directory component without listing, writing or scanning, and gives an actionable failure; the transfer canary (F661) proves the real HTTPS listener can complete a verified round trip, with alert rules. Owed: periodic monitoring of each partner endpoint (not only one-off onboarding tests), FTPS/HTTPS/AS2 endpoint tests, alerts on partner reachability, and a licensed Cerberus comparison.",
@@ -2162,7 +2163,8 @@
         "F927: segmented signed audit export with late-event detection and a stock-OpenSSL verifier; HTTPS face, retention and key rotation remain.",
         "F928: the segmented signed audit export is also on HTTPS with its own refusal codes.",
         "F960: documented, time-limited, audited emergency access (GOAL §11).",
-        "F965: the deployment MFA key rotates with an overlap window (previous key), a per-partner mfa-rekey and a database-guarded rekey that keeps every enrollment's codes, lock and recovery codes."
+        "F965: the deployment MFA key rotates with an overlap window (previous key), a per-partner mfa-rekey and a database-guarded rekey that keeps every enrollment's codes, lock and recovery codes.",
+        "F976: the browser sign-in page offers the configured ways in (GET /v1/sign-in/methods): an OIDC button walked through stock Dex in a real browser and an LDAP directory form walked against stock OpenLDAP behind nginx; refused provider callbacks from page navigations return to the sign-in page with the reason in words. Remaining: a real-browser SAML walk through Keycloak and a RADIUS browser form."
       ]
     },
     {

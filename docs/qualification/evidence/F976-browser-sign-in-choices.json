@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "F976",
+  "observed_at": "2026-12-20",
+  "base_candidate": "ee507205",
+  "qualification_claim": false,
+  "scope": "GOAL §8 identity providers in the browser surface (parity rows I-OIDC and I-LDAP list API, CLI and browser): people could sign in through OIDC, SAML or an LDAP directory only by being sent a raw start link or by calling the API, because the sign-in page had no provider button and no directory form.",
+  "first_failures": [
+    "Recorded by docs/oidc-sign-in.md and docs/saml-sign-in.md ('The browser workspace has no IdP button yet. Link people to /v1/oidc/start') and docs/ldap-sign-in.md ('The browser workspace has no directory sign-in form yet').",
+    "Found while designing the OIDC browser walk: a refused callback (a person in no delegated group) answered the person's browser with a raw JSON body at /v1/oidc/callback, so the page could not say what happened. The red run with the new redirect disabled reproduces it."
+  ],
+  "contract": "GET /v1/sign-in/methods is public, Cache-Control no-store, and answers exactly four booleans (oidc, saml, ldap, radius) with no tenant, partner, provider or address. The sign-in page shows an OIDC button (a plain link to /v1/oidc/start), a SAML button (a plain link to /v1/saml/start) and an LDAP directory form only for what this server has; the form keeps its button off until the input meets the server's rules, sends the password only in the same-origin request body, empties the password field after every attempt and becomes the same Strict session cookie a credential file gives. A refused OIDC callback or SAML ACS post that arrived as a person's page navigation (Sec-Fetch-Mode navigate and Sec-Fetch-Dest document) answers 303 to /#sign-in-refused=<fixed refusal code> with no session cookie; the page explains the code in words and removes it from the address bar; every other caller keeps the JSON refusal. Documented in docs/api/sign-in.openapi.json and the route index.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; the real HTTPS API serving the embedded page; Brave Browser 159.1.101.67 (Chromium, sandboxed, headless) under Playwright on Node v26.0.0; stock OpenLDAP slapd 2.4.28 behind stock nginx 1.31.6 (stream, TLS 1.3 only); stock Dex v2.45.1 pinned by digest in a task-owned read-only container (128 MiB, half a CPU, loopback only). No inference.",
+    "unit": "TestSignInMethodsNameExactlyWhatIsConfigured (exact booleans, four keys, no-store); TestRefusedProviderSignInReturnsPagesToTheSignInPage (only a top-level document navigation with a well-formed code is redirected; scripts, frames, callers without fetch metadata and malformed codes get JSON); the sign-in contract and route index match the served routes; 425 web tests including the exact methods decoder, the directory input rule, the password only in the body, refusal before any request for bad input, and the refusal-fragment parser.",
+    "ldap_browser": "TestDirectorySignInNativeBrowserUsesTheDirectoryForm: the page shows the directory form and no provider links; the button stays off for an empty form and for filter characters; a wrong password and a person in no delegated group are refused in words and the password field is emptied; the right password opens the workspace, survives a reload and ends on sign-out; no password in any address; no request leaves the origin; axe finds no WCAG 2.2 AA violation on two views; PostgreSQL records exactly one browser session, active then revoked.",
+    "oidc_browser": "TestOIDCSignInNativeBrowserFollowsTheProviderButton: the page shows one provider button pointing at /v1/oidc/start and no directory form; a person in no delegated group follows it through Dex's own login page and comes back to the sign-in page with the reason in words and a clean address bar; an operator in a fresh browser context lands in the workspace, survives a reload and is signed out; only the freightctl and Dex origins are contacted; no password in any address; axe clean on two views; exactly one session, active then revoked.",
+    "regression": "TestLDAPSignInAgainstStockOpenLDAPOverTLS13, TestOIDCSignInThroughStockDexAndOpenLDAP (after moving its Dex start into the shared startDex helper), the branding and MFA native browser walks, and the architecture, oidc, saml and ldap unit suites pass; contracts 51 of 51 valid; built browser assets verified.",
+    "red": "With refusals of page navigations answering raw JSON, the OIDC browser walk fails at no-role and the unit rule fails; with the methods answer hiding the configured directory, the directory walk fails before the browser starts and the unit test fails. A third red during development (the password field not emptied after a refusal) failed the directory walk at refused.",
+    "log": {
+      "sha256": "f4ebf88627c5198e3f1b7ac58c4d35521d341add3925f430b36b87bceaff0203",
+      "bytes": 1857
+    },
+    "red_logs": [
+      {
+        "sha256": "c480c0cea0891c3c199013267ec7e7799e4fc563e26efc8872783a93e28a7e11",
+        "bytes": 556
+      },
+      {
+        "sha256": "8dd407a2da5c055ba3a23fef6b4a2456afef0b3d2e4979c3ca4a0a6e9e565258",
+        "bytes": 546
+      }
+    ]
+  },
+  "limits": "The SAML button has not been walked through a real IdP in a real browser (its route is proven by TestSAMLSignInThroughStockKeycloak over HTTP and its refusal path is the code the OIDC walk proves). RADIUS has no browser form yet. Both IdPs here are on 127.0.0.1, so the walk does not exercise a cross-site return trip; one machine; no licensed product comparison."
+}

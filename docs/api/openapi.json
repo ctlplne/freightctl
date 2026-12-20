@@ -1033,6 +1033,31 @@
         "x-freightctl-pattern": "GET /v1/shared/{tenant}/{partner}/{share}/retrievals/{retrieval}"
       }
     },
+    "/v1/sign-in/methods": {
+      "get": {
+        "operationId": "getSignInMethods",
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          ""
+        ],
+        "x-freightctl-contract": [
+          "sign-in.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/sign-in/methods"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/account-groups": {
       "get": {
         "operationId": "getAccountGroups",
@@ -18136,6 +18161,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 386,
-  "x-freightctl-schema-routes": 386
+  "x-freightctl-route-count": 387,
+  "x-freightctl-schema-routes": 387
 }

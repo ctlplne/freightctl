@@ -338,6 +338,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc(signInRoutes[9], s.ldapSignIn)
 	m.HandleFunc(signInRoutes[10], s.radiusSignIn)
 	m.HandleFunc(signInRoutes[11], s.radiusChallenge)
+	m.HandleFunc(signInRoutes[14], s.signInMethods)
 	for _, pattern := range append(append([]string{}, checkRoutes...),
 		"POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/projection-preview",
 		"POST /v1/tenants/{tenant}/partners/{partner}/checks/{file}/projections",
@@ -835,6 +836,7 @@ var signInRoutes = []string{
 	"POST " + radius.ChallengePath,
 	"GET /v1/tenants/{tenant}/partners/{partner}/exchanges/{exchange}/integrity-read/{read}/file",
 	"GET /v1/tenants/{tenant}/partners/{partner}/exchanges/{exchange}/integrity-read/{read}/selection",
+	"GET /v1/sign-in/methods",
 }
 
 // workspaceRoutes are the partner workspace routes the contract test

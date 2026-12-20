@@ -37,6 +37,119 @@ import (
 // group changes are made with the stock ldapmodify client.
 const dexImage = "ghcr.io/dexidp/dex@sha256:8499afd690c437f52301efd2b05b2455da5bd2dfc20332cd697dc9937f808462"
 
+// startDex runs the pinned stock Dex image as a task-owned container:
+// read-only, 128 MiB and half a CPU, published only on loopback HTTPS with a
+// task-owned certificate, with an LDAP connector to the given slapd. It waits
+// until discovery answers and returns the issuer, Dex's certificate (PEM) and
+// a transport that trusts both freightctl (apiCA) and Dex.
+func startDex(t *testing.T, dir string, apiCA []byte, callback, clientSecret string, ldapPort int, rootPW string) (string, []byte, *http.Transport) {
+	t.Helper()
+	var err error
+	dexDir := filepath.Join(dir, "dex")
+	if err = os.Mkdir(dexDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err = secure.DevCertificate(filepath.Join(dexDir, "tls.crt"), filepath.Join(dexDir, "tls.key")); err != nil {
+		t.Fatal(err)
+	}
+	dexPort := freePort(t)
+	issuer := fmt.Sprintf("https://127.0.0.1:%d/dex", dexPort)
+	writeFile(t, filepath.Join(dexDir, "config.yaml"), fmt.Sprintf(`issuer: %s
+storage:
+  type: memory
+web:
+  https: 0.0.0.0:5556
+  tlsCert: /etc/freightctl-dex/tls.crt
+  tlsKey: /etc/freightctl-dex/tls.key
+logger:
+  level: info
+oauth2:
+  skipApprovalScreen: true
+  responseTypes: ["code"]
+expiry:
+  idTokens: 5m
+staticClients:
+- id: freightctl
+  name: freightctl
+  secret: %q
+  redirectURIs: [%q]
+connectors:
+- type: ldap
+  id: ldap
+  name: OpenLDAP
+  config:
+    host: host.docker.internal:%d
+    insecureNoSSL: true
+    bindDN: cn=admin,dc=freightctl,dc=test
+    bindPW: %q
+    usernamePrompt: Username
+    userSearch:
+      baseDN: ou=people,dc=freightctl,dc=test
+      filter: "(objectClass=inetOrgPerson)"
+      username: uid
+      idAttr: uid
+      emailAttr: mail
+      nameAttr: cn
+    groupSearch:
+      baseDN: ou=groups,dc=freightctl,dc=test
+      filter: "(objectClass=groupOfNames)"
+      userMatchers:
+      - userAttr: DN
+        groupAttr: member
+      nameAttr: cn
+`, issuer, clientSecret, callback, ldapPort, rootPW))
+	for _, f := range []string{"config.yaml", "tls.crt", "tls.key"} {
+		if err = os.Chmod(filepath.Join(dexDir, f), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := "freightctl-oidc-dex-" + secure.NewID()[:8]
+	dexLog, err := os.Create(filepath.Join(dir, "dex.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dex := exec.Command("docker", "run", "--rm", "--name", name, "--memory", "128m", "--cpus", "0.5", "--read-only",
+		"-p", fmt.Sprintf("127.0.0.1:%d:5556", dexPort), "-v", dexDir+":/etc/freightctl-dex:ro",
+		"--entrypoint", "dex", dexImage, "serve", "/etc/freightctl-dex/config.yaml")
+	dex.Stdout, dex.Stderr = dexLog, dexLog
+	if err = dex.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = exec.Command("docker", "stop", "--time", "5", name).Run()
+		_ = dex.Wait()
+		dexLog.Close()
+		if t.Failed() {
+			b, _ := os.ReadFile(filepath.Join(dir, "dex.log"))
+			t.Logf("dex log:\n%.6000s", b)
+		}
+	})
+	dexCA, err := os.ReadFile(filepath.Join(dexDir, "tls.crt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	trust, err := secure.TLSConfigWithRoots(append(append([]byte{}, apiCA...), dexCA...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	trusting := &http.Transport{TLSClientConfig: trust}
+	probe := &http.Client{Timeout: 5 * time.Second, Transport: trusting.Clone()}
+	for i := 0; ; i++ {
+		resp, err := probe.Get(issuer + "/.well-known/openid-configuration")
+		if err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == 200 {
+				break
+			}
+		}
+		if i > 120 {
+			t.Fatal("Dex did not become ready")
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	return issuer, dexCA, trusting
+}
+
 var formAction = regexp.MustCompile(`(?is)<form[^>]*method="post"[^>]*action="([^"]*)"|<form[^>]*action="([^"]*)"[^>]*method="post"`)
 
 // signIn plays the person's browser: freightctl start, Dex's login form, and
@@ -150,108 +263,8 @@ func TestOIDCSignInThroughStockDexAndOpenLDAP(t *testing.T) {
 	apiCA := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: api.Certificate().Raw})
 
 	// Dex over HTTPS with a task-owned loopback certificate.
-	dexDir := filepath.Join(dir, "dex")
-	if err = os.Mkdir(dexDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err = secure.DevCertificate(filepath.Join(dexDir, "tls.crt"), filepath.Join(dexDir, "tls.key")); err != nil {
-		t.Fatal(err)
-	}
-	dexPort := freePort(t)
-	issuer := fmt.Sprintf("https://127.0.0.1:%d/dex", dexPort)
 	callback := api.URL + oidc.CallbackPath
-	writeFile(t, filepath.Join(dexDir, "config.yaml"), fmt.Sprintf(`issuer: %s
-storage:
-  type: memory
-web:
-  https: 0.0.0.0:5556
-  tlsCert: /etc/freightctl-dex/tls.crt
-  tlsKey: /etc/freightctl-dex/tls.key
-logger:
-  level: info
-oauth2:
-  skipApprovalScreen: true
-  responseTypes: ["code"]
-expiry:
-  idTokens: 5m
-staticClients:
-- id: freightctl
-  name: freightctl
-  secret: %q
-  redirectURIs: [%q]
-connectors:
-- type: ldap
-  id: ldap
-  name: OpenLDAP
-  config:
-    host: host.docker.internal:%d
-    insecureNoSSL: true
-    bindDN: cn=admin,dc=freightctl,dc=test
-    bindPW: %q
-    usernamePrompt: Username
-    userSearch:
-      baseDN: ou=people,dc=freightctl,dc=test
-      filter: "(objectClass=inetOrgPerson)"
-      username: uid
-      idAttr: uid
-      emailAttr: mail
-      nameAttr: cn
-    groupSearch:
-      baseDN: ou=groups,dc=freightctl,dc=test
-      filter: "(objectClass=groupOfNames)"
-      userMatchers:
-      - userAttr: DN
-        groupAttr: member
-      nameAttr: cn
-`, issuer, clientSecret, callback, ldapPort, rootPW))
-	for _, f := range []string{"config.yaml", "tls.crt", "tls.key"} {
-		if err = os.Chmod(filepath.Join(dexDir, f), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	name := "freightctl-oidc-dex-" + secure.NewID()[:8]
-	dexLog, err := os.Create(filepath.Join(dir, "dex.log"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	dex := exec.Command("docker", "run", "--rm", "--name", name, "--memory", "128m", "--cpus", "0.5", "--read-only",
-		"-p", fmt.Sprintf("127.0.0.1:%d:5556", dexPort), "-v", dexDir+":/etc/freightctl-dex:ro",
-		"--entrypoint", "dex", dexImage, "serve", "/etc/freightctl-dex/config.yaml")
-	dex.Stdout, dex.Stderr = dexLog, dexLog
-	if err = dex.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_ = exec.Command("docker", "stop", "--time", "5", name).Run()
-		_ = dex.Wait()
-		dexLog.Close()
-		if t.Failed() {
-			b, _ := os.ReadFile(filepath.Join(dir, "dex.log"))
-			t.Logf("dex log:\n%.6000s", b)
-		}
-	})
-	dexCA, err := os.ReadFile(filepath.Join(dexDir, "tls.crt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	trust, err := secure.TLSConfigWithRoots(append(append([]byte{}, apiCA...), dexCA...))
-	if err != nil {
-		t.Fatal(err)
-	}
-	probe := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: trust}}
-	for i := 0; ; i++ {
-		resp, err := probe.Get(issuer + "/.well-known/openid-configuration")
-		if err == nil {
-			resp.Body.Close()
-			if resp.StatusCode == 200 {
-				break
-			}
-		}
-		if i > 120 {
-			t.Fatal("Dex did not become ready")
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
+	issuer, dexCA, trusting := startDex(t, dir, apiCA, callback, clientSecret, ldapPort, rootPW)
 
 	writeFile(t, filepath.Join(dir, "issuer-ca.pem"), string(dexCA))
 	const lifetime = 20
@@ -273,10 +286,10 @@ connectors:
 
 	newBrowser := func() *http.Client {
 		jar, _ := cookiejar.New(nil)
-		return &http.Client{Jar: jar, Timeout: 15 * time.Second, Transport: &http.Transport{TLSClientConfig: trust},
+		return &http.Client{Jar: jar, Timeout: 15 * time.Second, Transport: trusting.Clone(),
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
-	plain := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: trust}}
+	plain := &http.Client{Timeout: 10 * time.Second, Transport: trusting.Clone()}
 
 	// 1. Ana is in freightctl-operators: she gets a browser session whose
 	// identity carries exactly the delegated permissions.

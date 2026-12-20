@@ -170,3 +170,17 @@ func currentIdentity(t *testing.T, client *http.Client, api string, cookie *http
 	_ = json.Unmarshal(b, &body)
 	return resp.StatusCode, body.Identity
 }
+
+// sameAnswer compares a decoded JSON object with exactly the expected keys
+// and values.
+func sameAnswer(got, want map[string]any) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for k, v := range want {
+		if got[k] != v {
+			return false
+		}
+	}
+	return true
+}

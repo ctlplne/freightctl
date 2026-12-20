@@ -55,6 +55,7 @@ import {
   type RequestFragment,
 } from "./guest-registration-types";
 import { asPackage, asPackageAdmission, asPackageContents, asPackageIssue, asPackageList, asPackageResult, validPackageInput, type GuestPackage, type PackageAdmission, type PackageContents, type PackageFragment, type PackageInput, type PackageIssue, type PackageResult } from "./package-types";
+import { asSignInMethods, validDirectorySignIn, type SignInMethods } from "./sign-in-choices";
 import { asShare, asShareAdmission, asShareIssue, asShareList, asShareResult, validPasscode, validRecipient, validShareFileName, type Share, type ShareAdmission, type ShareFragment, type ShareInput, type ShareIssue, type ShareResult } from "./share-types";
 import { asDeletionLedgerPage, asFileRetention, asOptionalRetentionPolicy, asReapplyResult, asRetentionResult, caseReferencePattern, DELETION_LEDGER_PROFILE, LEDGER_BATCH, LEDGER_PAGE, MAX_LEDGER_ENTRIES, MAX_RETENTION_SECONDS, type DeletionLedger, type DeletionLedgerPage, type FileRetention, type ReapplyResult, type RetentionPolicy, type RetentionResult } from "./retention-types";
 import {
@@ -973,6 +974,25 @@ export class Api {
       bytes.fill(0);
       token = "";
     }
+  }
+  // The ways in this server offers besides the credential file.
+  async signInMethods(signal?: AbortSignal): Promise<SignInMethods> {
+    return this.request("/v1/sign-in/methods", signal ? { signal } : {}, asSignInMethods);
+  }
+  // A directory (LDAP) sign-in: the password travels only in the body, over
+  // this same-origin request, and becomes the same session cookie a
+  // credential login sets.
+  async directorySignIn(username: string, password: string, signal?: AbortSignal): Promise<Session> {
+    if (!validDirectorySignIn(username, password)) throw new ApiError("invalid_ldap_sign_in_request", 400);
+    const s = await this.request(
+      "/v1/ldap/sign-in",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password }), ...(signal ? { signal } : {}) },
+      asSession,
+    );
+    if (s.session.state !== "active") throw new ApiError("unauthorized", 401);
+    this.session = s;
+    this.loginAttempt = null;
+    return s;
   }
   async logout(): Promise<void> {
     await this.request(

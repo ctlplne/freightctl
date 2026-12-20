@@ -49,6 +49,7 @@ func TestSignInContractMatchesTypesAndRoutes(t *testing.T) {
 		"RADIUSChallengeRequest":   func() (*jsonschema.Schema, error) { return contractFor[radiusChallengeRequest](nil) },
 		"RADIUSSignInRequest":      func() (*jsonschema.Schema, error) { return contractFor[radiusSignInRequest](nil) },
 		"TokenExchangeAnswer":      func() (*jsonschema.Schema, error) { return contractFor[tokenExchangeAnswer](nil) },
+		"SignInMethods":            func() (*jsonschema.Schema, error) { return contractFor[SignInMethods](nil) },
 	} {
 		schema, err := build()
 		if err != nil {
@@ -71,7 +72,7 @@ func TestSignInContractMatchesTypesAndRoutes(t *testing.T) {
 		}
 	}
 	if update {
-		if len(schemas) != 8 {
+		if len(schemas) != 9 {
 			t.Fatal("unexpected schema set", len(schemas))
 		}
 		var out bytes.Buffer

@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F976](docs/qualification/evidence/F976-browser-sign-in-choices.json)
+puts SSO buttons and a directory form on the browser sign-in page.
+
 [F975](docs/qualification/evidence/F975-gateway-proxy-protocol.json)
 lets the FTPS server judge the real client behind the gateway.
 

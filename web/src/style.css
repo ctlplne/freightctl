@@ -1079,3 +1079,26 @@ tr.drop-target td {
   outline: 2px dashed currentColor;
   outline-offset: -3px;
 }
+/* A link that starts a sign-in elsewhere (an identity provider) looks like
+   the secondary button beside it and keeps the same target size. */
+a.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.6rem 1rem;
+  border-radius: 8px;
+  border: 1px solid #146657;
+  color: #146657;
+  background: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+a.button.wide {
+  width: 100%;
+}
+.sign-in-choices h2 {
+  font-size: 1rem;
+  margin-top: 1.5rem;
+}

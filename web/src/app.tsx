@@ -11,6 +11,7 @@ import { Attention } from "./attention";
 import { Retention, retentionAllowed, retentionMessages } from "./retention";
 import { sharedRefusalMessages } from "./shared-refusals";
 import { TwoStepSignIn, mfaMessages } from "./mfa";
+import { SignInChoices, parseSignInRefusal, signInMessages } from "./sign-in-choices";
 import {
   ShareLinks,
   ShareRecipient,
@@ -119,6 +120,7 @@ const messages: Record<string, string> = {
   ...groupMessages,
   ...loginNameMessages,
   ...formMessages,
+  ...signInMessages,
   // Shared refusals sit where the inline words were, so feature words for
   // other codes stay as they were and these win for the shared codes.
   ...sharedRefusalMessages,
@@ -378,6 +380,13 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
     }
   };
   useEffect(() => {
+    // A provider that refused the person sends them back here with the
+    // reason; say it in words and take it out of the address bar.
+    const refused = parseSignInRefusal(window.location.hash);
+    if (refused) {
+      setError(explain(new ApiError(refused, 403)));
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
     const c = new AbortController();
     api
       .restore(c.signal)
@@ -1221,12 +1230,25 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                 {signingIn ? "Connecting…" : "Connect"}
               </button>
             </form>
+            <SignInChoices
+              api={api}
+              disabled={signingIn}
+              onSession={(s) => {
+                epoch.current++;
+                resetWork();
+                setMfaNeeded(false);
+                setSession(s);
+                setNotice("Connected. Access and intake rules are checked by your server.");
+              }}
+              onError={reportError}
+            />
             <details>
               <summary>Need an account?</summary>
               <p>
-                An administrator must enroll your identity and give it the
-                required file permissions. Identity-provider and self-service
-                onboarding are still being built.
+                An administrator enrolls your identity and gives it the file
+                permissions it needs. When this server is connected to your
+                organization's sign-in or directory, use those choices above
+                instead. A partner can also send you a guest sign-up link.
               </p>
             </details>
           </section>

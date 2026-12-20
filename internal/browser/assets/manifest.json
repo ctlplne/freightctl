@@ -87,11 +87,11 @@
     },
     {
       "path": "web/src/api.ts",
-      "sha256": "73319b6c0fb058e8153663c2a316b05df524e2dbea154d9c9b3a83c538aa1f0b"
+      "sha256": "d87440906e3567101fda97334610af7565885896f91d436ed3edd371ee59bdd2"
     },
     {
       "path": "web/src/app.tsx",
-      "sha256": "1be694d2faffedde9cb36d9c0d4785236076a0f374dfd9d8d9e4db798949e901"
+      "sha256": "07e8aaa6ae6edb327ee24c00096c797742046abb3057890bf3c166553d874c04"
     },
     {
       "path": "web/src/arrivals-types.ts",
@@ -606,12 +606,16 @@
       "sha256": "46e9159ef6553a5bf98187762c2df48591cab4b1c4b666d16e40a1b0500e774a"
     },
     {
+      "path": "web/src/sign-in-choices.tsx",
+      "sha256": "afefc9498a872cf6af9a4c2f3eb18be2eb8efa456271c8cefaccb8bd2db772da"
+    },
+    {
       "path": "web/src/ssh-metadata.ts",
       "sha256": "b6fd50172dcdcfe1a1fddd7e98f8324ab02db5a4a381f29344263dfa72c1b7ce"
     },
     {
       "path": "web/src/style.css",
-      "sha256": "be4adcb99302a05f0de35231c1b8033be91934d3ec912ea160d05c1cc981df7a"
+      "sha256": "a635277eab0f3788d0e53b53905ccfa9b09514f687b4dd14373d1a71e9c4ac79"
     },
     {
       "path": "web/src/types.ts",
@@ -641,13 +645,13 @@
   "outputs": [
     {
       "name": "app.css",
-      "sha256": "5cd14f1e734ddbba886be2ee82adc6d3fe7671c3f5f31a3b55d8ad87c067cb9f",
-      "size": 14368
+      "sha256": "e25f19c06e6b085bd2aa773a3d19797f393b3334e697c061b570945e179295d0",
+      "size": 14684
     },
     {
       "name": "app.js",
-      "sha256": "57aa5cdb01a7ed3acab83778bc8e2efa56791f40501e8f833fe6f9084664f3ab",
-      "size": 1412853
+      "sha256": "be454b0bf6432266e21057cf82fded59b8fc38c05b2d7015be47f52b8029a3c7",
+      "size": 1417846
     },
     {
       "name": "app.js.LEGAL.txt",

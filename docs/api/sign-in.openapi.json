@@ -299,6 +299,30 @@
         ],
         "type": "object"
       },
+      "SignInMethods": {
+        "additionalProperties": false,
+        "properties": {
+          "ldap": {
+            "type": "boolean"
+          },
+          "oidc": {
+            "type": "boolean"
+          },
+          "radius": {
+            "type": "boolean"
+          },
+          "saml": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "oidc",
+          "saml",
+          "ldap",
+          "radius"
+        ],
+        "type": "object"
+      },
       "TokenExchangeAnswer": {
         "additionalProperties": false,
         "properties": {
@@ -513,7 +537,7 @@
         ],
         "responses": {
           "303": {
-            "description": "To the application, now with the session cookie",
+            "description": "To the application, now with the session cookie. A refused sign-in that arrived as a person's page navigation (Sec-Fetch-Mode navigate and Sec-Fetch-Dest document) also answers 303, to /#sign-in-refused=<refusal code> with no session cookie, so the sign-in page can say why in words; every other caller gets the JSON refusal",
             "headers": {
               "Location": {
                 "description": "Where the browser goes next",
@@ -751,7 +775,7 @@
         },
         "responses": {
           "303": {
-            "description": "To the application, now with the session cookie",
+            "description": "To the application, now with the session cookie. A refused sign-in that arrived as a person's page navigation (Sec-Fetch-Mode navigate and Sec-Fetch-Dest document) also answers 303, to /#sign-in-refused=<refusal code> with no session cookie, so the sign-in page can say why in words; every other caller gets the JSON refusal",
             "headers": {
               "Location": {
                 "description": "Where the browser goes next",
@@ -826,6 +850,33 @@
         },
         "security": [],
         "summary": "Begin a SAML 2.0 sign-in: redirect to the configured identity provider"
+      }
+    },
+    "/v1/sign-in/methods": {
+      "get": {
+        "operationId": "signInMethods",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInMethods"
+                }
+              }
+            },
+            "description": "The methods this server offers",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Which ways in this server offers: a button for each identity provider (OIDC, SAML) and a form for each directory (LDAP, RADIUS); it names no tenant, partner, provider or address, and the account credential file always works"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/browser-session": {

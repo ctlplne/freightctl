@@ -11,6 +11,24 @@ that entry. Then it reads which groups list the entry. The person gets a
 short-lived account that opens only what those groups were delegated, the
 same way as with [OIDC sign-in](oidc-sign-in.md).
 
+## In the browser
+
+When `serve` has `--ldap-config`, the sign-in page shows a second form under
+**Or sign in with your organization**: **Directory username**, **Directory
+password** and **Sign in with the directory**. Like a door that lists which
+keys it takes, the page first asks `GET /v1/sign-in/methods` (public, never
+cached, four yes/no answers and no names or addresses) and shows the form
+only when this server has a directory.
+
+- The button stays off until the username matches the rule below and the
+  password is not empty, so malformed input never leaves the page.
+- The password travels only in the request body, never in an address. The
+  form empties the password field after every attempt.
+- A refusal is said in words on the same page, for example a wrong password
+  or a directory account in no delegated group.
+- Success sets the same Strict session cookie a credential file sets, so a
+  reload keeps you signed in and **Sign out** ends the session.
+
 ## What happens
 
 `POST /v1/ldap/sign-in` takes the JSON body
@@ -139,6 +157,16 @@ changes are made with the stock `ldapmodify`. It checks:
 - operator revocation outlasts rejoining the group;
 - the account expires on its own.
 
+`TestDirectorySignInNativeBrowserUsesTheDirectoryForm` (build tags
+`integration ldappeer sharebrowser`) walks a real Chromium-family browser
+through the same stock directory and the embedded page. The page shows the
+directory form and no provider buttons. It keeps the button off for filter
+characters. A wrong password and a person in no delegated group are refused
+in words, and the password field is emptied. The right password opens the
+workspace, survives a reload and ends on sign-out. No password appears in
+an address, axe finds no WCAG 2.2 AA violation, and PostgreSQL records
+exactly one session, opened and then revoked.
+
 ## Limits
 
 - One directory, tenant and partner per `serve`.
@@ -149,4 +177,3 @@ changes are made with the stock `ldapmodify`. It checks:
 - No Active Directory `objectGUID` or `userAccountControl` handling.
 - No StartTLS.
 - Failure counts are kept in memory per process.
-- The browser workspace has no directory sign-in form yet.
