@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PartnerBrand } from "./branding";
 import { Api } from "./api";
-import { ApiError, type Session } from "./types";
+import { ApiError, asAccountPage, type Account, type Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
 import { operationKey } from "./crypto";
 import { validPasscode } from "./share-types";
@@ -100,12 +100,22 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
     [maxDays, setMaxDays] = useState(7),
     [maxGuests, setMaxGuests] = useState(10),
     [busy, setBusy] = useState(false),
-    [reload, setReload] = useState(0);
+    [reload, setReload] = useState(0),
+    // The partner's active accounts (first page), so a manager chooses the
+    // inviter by name instead of copying its ID; typing an ID still works.
+    [accounts, setAccounts] = useState<Account[]>([]);
   const nonce = useRef(operationKey());
   const stamp = auditHistorySessionStamp(session),
     owner = useRef(stamp);
   const current = () => api.session === session && owner.current === stamp;
   const isManager = manager(session);
+  // An account's label with the start of its ID, so two accounts with the
+  // same label can be told apart.
+  const accountName = (a: Account) => `${a.label || "account"} (${a.id.slice(0, 8)})`;
+  const named = (id: string) => {
+    const a = accounts.find((x) => x.id === id);
+    return a ? a.label || "account" : "";
+  };
   async function run<T>(work: () => Promise<T>, done: (value: T) => void) {
     if (busy) return;
     setBusy(true);
@@ -122,6 +132,10 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
     const c = new AbortController();
     api.guests(c.signal).then((o) => current() && setOverview(o)).catch((e) => current() && !c.signal.aborted && onError(e));
     if (isManager) api.guestDelegations(c.signal).then((d) => current() && setDelegations(d)).catch((e) => current() && !c.signal.aborted && onError(e));
+    if (isManager)
+      api.request(`${api.prefix}/accounts?limit=50&after=`, { signal: c.signal }, asAccountPage)
+        .then((p) => current() && setAccounts(p.accounts.filter((a) => a.state === "active" && a.id !== session.identity.actor_id)))
+        .catch((e) => current() && !c.signal.aborted && onError(e));
     return () => c.abort();
   }, [api, session, reload]);
   const delegation = overview?.delegation?.state === "active" ? overview.delegation : null;
@@ -245,6 +259,14 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
             Delegate folders to a regular account so it can invite guests there. The account must already reach each folder itself. Narrowing or withdrawing a delegation suspends guests outside it at once; granting it again resumes them. Revoking a guest ends it for good.
           </p>
           <form aria-label="Delegate guest folders" onSubmit={(e) => { e.preventDefault(); if (delegationValid) delegate(); }}>
+            <label>Choose the inviter
+              <select value={accounts.some((a) => a.id === inviter) ? inviter : ""} onChange={(e) => setInviter(e.target.value)}>
+                <option value="">{accounts.length ? "Choose an account…" : "No other active accounts listed"}</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>{accountName(a)}</option>
+                ))}
+              </select>
+            </label>
             <label>Inviter account ID<input value={inviter} onChange={(e) => setInviter(e.target.value.trim())} spellCheck={false} autoComplete="off" /></label>
             <label>Folders, one per line (at most {maxGuestFolders})<textarea value={folders} onChange={(e) => setFolders(e.target.value)} rows={3} spellCheck={false} placeholder="/clients/acme" /></label>
             <Permissions legend="Guests may be given" value={delegated} allowed={guestPermissions} onChange={setDelegated} />
@@ -257,7 +279,7 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
             <tbody>
               {delegations.map((d) => (
                 <tr key={d.inviter_id}>
-                  <td><code>{d.inviter_id}</code></td>
+                  <td>{named(d.inviter_id)} <code>{d.inviter_id}</code></td>
                   <td>{d.folders.join(", ")}</td>
                   <td>{d.permissions.join(", ")}</td>
                   <td>{d.max_days}</td>

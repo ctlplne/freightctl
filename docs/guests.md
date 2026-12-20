@@ -101,7 +101,12 @@ covers them.
 
 **Browser.** The **Guests** tab shows your delegation, an invite form, your
 guests with **Recover** and **Revoke**, and, for account managers, **Who may
-invite guests**. The invitation link opens a page with no sign-in that asks
+invite guests**. There the manager picks the inviter by name from **Choose
+the inviter** (the partner's other active accounts, first 50; the account's
+label with the start of its ID, so two accounts with one label can be told
+apart), which fills **Inviter account ID**; typing an ID still works, and
+the server checks the account either way. The delegations table names each
+inviter too. The invitation link opens a page with no sign-in that asks
 for the passcode and offers **Download credential file**.
 
 **HTTPS API** (see [api.md](api.md) and `docs/api/guests.openapi.json`):

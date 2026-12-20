@@ -99,7 +99,9 @@ try {
   const delegations = manager.getByRole("region", { name: "Guest delegations" });
   await delegations.getByText("No delegations yet.").waitFor();
   const delegate = delegations.getByRole("form", { name: "Delegate guest folders" });
-  await delegate.getByLabel("Inviter account ID").fill(config.inviter_id);
+  // The inviter is chosen by name from the partner's accounts, not typed.
+  await delegate.getByLabel("Choose the inviter").selectOption(config.inviter_id);
+  assert.equal(await delegate.getByLabel("Inviter account ID").inputValue(), config.inviter_id);
   await delegate.getByLabel("Folders, one per line", { exact: false }).fill("/clients/acme");
   await delegate.getByLabel("Upload files (write)").check();
   await delegate.getByLabel("Longest guest lifetime in days").fill("7");

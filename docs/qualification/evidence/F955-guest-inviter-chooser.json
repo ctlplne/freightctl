@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "F955",
+  "observed_at": "2026-12-20",
+  "base_candidate": "b05e5e79",
+  "qualification_claim": false,
+  "scope": "GOAL §9 and §16, J04 (F784's limit 'guest invitations still take typed IDs'): a manager chooses the guest inviter by name.",
+  "first_failures": [
+    "Recorded by F784: delegating guest folders in the browser required typing the inviter's account ID, copied from the accounts list."
+  ],
+  "contract": "For account managers, Who may invite guests loads the partner's other active accounts (first page of 50, the accounts list they may already read) and offers Choose the inviter, each option the account's label with the start of its ID; choosing fills Inviter account ID, typing an ID still works, and the server checks the account as before. The delegations table names each inviter beside its ID.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; embedded browser served by the real HTTPS API; sandboxed Brave 159 driven by Playwright. No inference.",
+    "journey": "TestGuestNativeBrowserDelegatesInvitesRedeemsAndRevokes and TestJ04InvitedGuestUploadsResumesSharesAndIsRevoked: the manager chooses the inviter from the list (no typed ID) and the field holds that account's ID; the rest of each walk passes as before.",
+    "regression": "The browser typecheck, build, built-asset check and 420 browser tests pass.",
+    "red": "With the chooser not filling the field, the guest walk fails at the manager step.",
+    "log": {
+      "sha256": "4cd53c073d1cd626e128d0676338d8dda71848f5e56ead1bbde743c208dd42e6",
+      "bytes": 513
+    },
+    "first_log": {
+      "sha256": "6ac54364e53e3aeed3ecd2b2931bc47ab9c452e95e673a42f74bb16d9dcf6f50",
+      "bytes": 1026
+    },
+    "red_log": {
+      "sha256": "9d4c7c5c0134f966c38a8a70d64ec0a5729573daa664abf01ab10aa06257b325",
+      "bytes": 362
+    }
+  },
+  "limits": "The list holds the first 50 accounts (typing an ID covers the rest); guest accounts are not filtered out of the list (the server refuses a guest as an inviter); package approvers are still typed."
+}

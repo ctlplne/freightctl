@@ -919,7 +919,8 @@
         "docs/qualification/evidence/F930-browser-audit-export.json",
         "docs/qualification/evidence/F943-delivery-state-filter.json",
         "docs/qualification/evidence/F947-held-deliveries-together.json",
-        "docs/qualification/evidence/F951-package-files-from-files.json"
+        "docs/qualification/evidence/F951-package-files-from-files.json",
+        "docs/qualification/evidence/F955-guest-inviter-chooser.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -1050,7 +1051,8 @@
         "F930: the browser exports signed audit records as a tar of chained segments.",
         "F943: the delivery list filters by state on every surface; filters by protocol, receiver or file name, and for runs, are not there yet.",
         "F947: bulk release or cancellation of held deliveries in the browser, with per-delivery outcomes; no CLI or agent bulk command.",
-        "F951: guest package files are chosen from Files in the browser; the approver is still a typed account ID."
+        "F951: guest package files are chosen from Files in the browser; the approver is still a typed account ID.",
+        "F955: guest inviters are chosen by name in the browser."
       ]
     },
     {

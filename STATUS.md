@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F955](docs/qualification/evidence/F955-guest-inviter-chooser.json)
+chooses a guest inviter by name in the browser.
+
 [F954](docs/qualification/evidence/F954-partner-config-schedules.json)
 keeps schedule selections in the declarative partner file too.
 
