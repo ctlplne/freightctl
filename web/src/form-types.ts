@@ -44,6 +44,7 @@ export interface FormInput {
   workflow: FormWorkflow;
   max_submissions: number;
   expires_in_seconds: number;
+  passcode_required?: boolean;
 }
 export interface Submission {
   id: string;
@@ -76,12 +77,17 @@ export interface Form {
   state: "active" | "closed";
   status: (typeof formStatuses)[number];
   revision: number;
-  last_operation: "publish" | "submit" | "close";
+  last_operation: "publish" | "submit" | "close" | "fail";
   recent_submissions?: Submission[];
+  // A passcode form: wrong passcodes in a row, and when a lock ends.
+  passcode_required?: boolean;
+  passcode_failures?: number;
+  locked_until?: string;
 }
 export interface FormIssue {
   form: Form;
   link_secret?: string;
+  passcode?: string;
   replayed: boolean;
 }
 export interface FormResult {
@@ -101,6 +107,7 @@ export interface PublicForm {
   max_bytes: number;
   extensions: string[];
   expires_at: string;
+  passcode_required?: boolean;
 }
 export interface SubmissionReceipt {
   id: string;
@@ -309,7 +316,7 @@ export function asSubmission(value: unknown, form?: string): Submission {
 }
 
 export function asForm(value: unknown, expected?: string): Form {
-  const o = exact(value, ["id", "title", "instructions", "fields", "inbox", "max_bytes", "extensions", "workflow", "max_submissions", "submissions", "created_at", "expires_at", "state", "status", "revision", "last_operation"], ["recent_submissions"]);
+  const o = exact(value, ["id", "title", "instructions", "fields", "inbox", "max_bytes", "extensions", "workflow", "max_submissions", "submissions", "created_at", "expires_at", "state", "status", "revision", "last_operation"], ["recent_submissions", "passcode_required", "passcode_failures", "locked_until"]);
   const w = exact(o.workflow, ["id", "version", "hash"]);
   if (typeof o.inbox !== "string" || !validFolder(o.inbox) || o.inbox === "/") bad();
   const f: Form = {
@@ -328,8 +335,22 @@ export function asForm(value: unknown, expected?: string): Form {
     state: oneOf(o.state, ["active", "closed"] as const),
     status: oneOf(o.status, formStatuses),
     revision: count(o.revision, 1, Number.MAX_SAFE_INTEGER),
-    last_operation: oneOf(o.last_operation, ["publish", "submit", "close"] as const),
+    last_operation: oneOf(o.last_operation, ["publish", "submit", "close", "fail"] as const),
   };
+  // Only a passcode form counts wrong passcodes; a lock needs five of them.
+  if (o.passcode_required !== undefined) {
+    if (o.passcode_required !== true) bad();
+    f.passcode_required = true;
+  }
+  if (o.passcode_failures !== undefined) {
+    if (!f.passcode_required) bad();
+    f.passcode_failures = count(o.passcode_failures, 1, 5);
+  }
+  if (o.locked_until !== undefined) {
+    if (f.passcode_failures !== 5) bad();
+    f.locked_until = when(o.locked_until);
+  }
+  if (f.last_operation === "fail" && !f.passcode_required) bad();
   if (f.submissions > f.max_submissions || (f.state === "closed") !== (f.status === "closed") || (f.status === "full" && f.submissions < f.max_submissions)) bad();
   if (o.recent_submissions !== undefined) {
     if (!Array.isArray(o.recent_submissions) || o.recent_submissions.length > 50) bad();
@@ -340,10 +361,16 @@ export function asForm(value: unknown, expected?: string): Form {
 }
 
 export function asFormIssue(value: unknown): FormIssue {
-  const o = exact(value, ["form", "replayed"], ["link_secret"]);
+  const o = exact(value, ["form", "replayed"], ["link_secret", "passcode"]);
   if (typeof o.replayed !== "boolean" || o.replayed !== (o.link_secret === undefined)) bad();
   const issue: FormIssue = { form: asForm(o.form), replayed: o.replayed };
   if (o.link_secret !== undefined) issue.link_secret = shaValue(o.link_secret);
+  // A new passcode form shows its passcode once, beside its link.
+  if ((o.passcode !== undefined) !== (issue.form.passcode_required === true && !issue.replayed)) bad();
+  if (o.passcode !== undefined) {
+    if (typeof o.passcode !== "string" || !/^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/.test(o.passcode)) bad();
+    issue.passcode = o.passcode;
+  }
   return issue;
 }
 export function asFormResult(value: unknown, expected: string): FormResult {
@@ -365,7 +392,8 @@ export function asFormSubmissionPage(value: unknown, expected: string, after: nu
   return page;
 }
 export function asPublicForm(value: unknown, expected: string): PublicForm {
-  const o = exact(value, ["id", "title", "instructions", "fields", "max_bytes", "extensions", "expires_at"]);
+  const o = exact(value, ["id", "title", "instructions", "fields", "max_bytes", "extensions", "expires_at"], ["passcode_required"]);
+  if (o.passcode_required !== undefined && o.passcode_required !== true) bad();
   const f: PublicForm = {
     id: id(o.id),
     title: formText(o.title, 120),
@@ -375,6 +403,7 @@ export function asPublicForm(value: unknown, expected: string): PublicForm {
     extensions: extensions(o.extensions),
     expires_at: when(o.expires_at),
   };
+  if (o.passcode_required === true) f.passcode_required = true;
   if (f.id !== expected) bad();
   return f;
 }

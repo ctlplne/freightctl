@@ -43,6 +43,8 @@ export const formMessages: Record<string, string> = {
   form_unavailable: "This form no longer works because its owner's access changed. Ask the person who sent it.",
   form_capacity_busy: "The server is busy with other uploads. Wait a few seconds and try again.",
   integrity_mismatch: "The file changed while it was being sent. Choose it again and resend.",
+  form_passcode_rejected: "That passcode was not accepted. Check it with the person who sent the link (it was sent separately) and type it again; five wrong passcodes in a row lock the form for 15 minutes.",
+  form_locked: "This form is locked for up to 15 minutes after five wrong passcodes in a row. Wait, then type the passcode again.",
 };
 
 // The Forms tab needs what publishing needs: read and write for the inbox
@@ -95,6 +97,7 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
     [workflow, setWorkflow] = useState<FormWorkflowChoice | null>(null),
     [lifetime, setLifetime] = useState(7 * 86400),
     [limit, setLimit] = useState(100),
+    [askPasscode, setAskPasscode] = useState(false),
     [issued, setIssued] = useState<FormIssue | null>(null),
     [selected, setSelected] = useState<FormSubmissionPage | null>(null),
     [busy, setBusy] = useState(false),
@@ -136,7 +139,7 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
   const fields: FormField[] = [];
   for (const d of drafts) if (d.label.trim() !== "") fields.push(toField(d, fields.map((f) => f.id)));
   const extensions = normalizeExtensions(types);
-  const input = workflow && extensions ? { title: title.trim(), instructions, fields, inbox, max_bytes: maxBytes, extensions, workflow: { id: workflow.id, version: workflow.version, hash: workflow.hash }, max_submissions: limit, expires_in_seconds: lifetime } : null;
+  const input = workflow && extensions ? { title: title.trim(), instructions, fields, inbox, max_bytes: maxBytes, extensions, workflow: { id: workflow.id, version: workflow.version, hash: workflow.hash }, max_submissions: limit, expires_in_seconds: lifetime, ...(askPasscode ? { passcode_required: true } : {}) } : null;
   const valid = input !== null && validFormInput(input);
   const change = (n: number, patch: Partial<Draft>) => setDrafts((list) => list.map((d, i) => (i === n ? { ...d, ...patch } : d)));
   function check(id = workflowID, version = workflowVersion) {
@@ -246,6 +249,8 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
           </select>
         </label>
         <label>Most submissions<input type="number" min={1} max={10000} value={limit} onChange={(e) => setLimit(Number(e.target.value))} /></label>
+        <label className="schedule-checkbox"><input type="checkbox" checked={askPasscode} onChange={(e) => setAskPasscode(e.target.checked)} aria-describedby="form-passcode-help" />Ask submitters for a passcode too</label>
+        <p id="form-passcode-help" className="help">Like a combination lock under the link's key: freightctl shows a passcode once, which you send separately (by phone or another channel). Five wrong passcodes in a row lock the form for 15 minutes.</p>
         <button type="submit" disabled={busy || !valid}>Publish form</button>
       </form>
       {issued && link && (
@@ -253,6 +258,7 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
           <h3>Copy this link now</h3>
           <p>It is shown only once. freightctl keeps only its fingerprint. Anyone with the link can fill in the form until {issued.form.expires_at}, so send it only to the people who should.</p>
           <p>Link: <code aria-label="Form link">{link}</code></p>
+          {issued.passcode && <p>Passcode: <code aria-label="Form passcode">{issued.passcode}</code>. Send it separately from the link, never in the same message.</p>}
           <button type="button" className="quiet" onClick={() => setIssued(null)}>I copied it</button>
         </section>
       )}
@@ -263,7 +269,7 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
             <tr key={f.id}>
               <td>{f.title}<br /><code className="help">{f.id}</code></td>
               <td><code>{f.inbox}</code></td>
-              <td>{statusWords[f.status]}</td>
+              <td>{statusWords[f.status]}{f.locked_until ? `, locked until ${f.locked_until} after five wrong passcodes` : f.passcode_failures ? `, ${f.passcode_failures} wrong passcode${f.passcode_failures === 1 ? "" : "s"} in a row` : ""}</td>
               <td>{f.submissions} of {f.max_submissions}</td>
               <td>{f.expires_at}</td>
               <td>
@@ -323,6 +329,7 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
     [phase, setPhase] = useState<"" | "hashing" | "sending" | "uploading">(""),
     [hashed, setHashed] = useState(0),
     [done, setDone] = useState<FormSubmissionResult | null>(null),
+    [passcode, setPasscode] = useState(""),
     [error, setError] = useState("");
   // One key per exact set of answers and file, so a retry after a lost reply
   // returns the same receipt instead of a second submission.
@@ -354,6 +361,10 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
       setError(formMessages.form_file_invalid ?? "");
       return;
     }
+    if (form.passcode_required && passcode.trim() === "") {
+      setError("Type the passcode you were sent separately from the link.");
+      return;
+    }
     const c = new AbortController();
     active.current = c;
     try {
@@ -364,7 +375,7 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
       const meaning = JSON.stringify([collected.answers, declared]);
       if (intent.current?.meaning !== meaning) intent.current = { meaning, key: operationKey() };
       setPhase("sending");
-      const receipt: SubmissionReceipt = await api.submitForm(fragment, intent.current.key, collected.answers, declared, form.extensions);
+      const receipt: SubmissionReceipt = await api.submitForm(fragment, intent.current.key, collected.answers, declared, form.extensions, form.passcode_required ? passcode.trim() : undefined);
       setPhase("uploading");
       setDone(await api.uploadFormFile(fragment, receipt, file, c.signal));
     } catch (e) {
@@ -433,6 +444,11 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
             <label>File ({form.extensions.join(", ")}, at most {bytes(Math.min(form.max_bytes, maxBrowserFormBytes))})
               <input type="file" accept={form.extensions.join(",")} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             </label>
+            {form.passcode_required && (
+              <label>Passcode (sent to you separately from the link)
+                <input value={passcode} onChange={(e) => setPasscode(e.target.value)} autoComplete="off" spellCheck={false} placeholder="XXXXX-XXXXX" aria-required="true" />
+              </label>
+            )}
             {phase === "hashing" && file && <p role="status">Checking your file: {bytes(hashed)} of {bytes(file.size)}.</p>}
             {phase === "sending" && <p role="status">Sending your answers.</p>}
             {phase === "uploading" && <p role="status">Sending your file.</p>}

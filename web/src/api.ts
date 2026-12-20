@@ -479,7 +479,8 @@ export class Api {
   async publishForm(input: FormInput, nonce: string): Promise<FormIssue> {
     if (!validFormInput(input)) throw new ApiError("invalid_form_command", 400);
     const body = { title: input.title, instructions: input.instructions, fields: input.fields, inbox: input.inbox, max_bytes: input.max_bytes, extensions: input.extensions,
-      workflow: input.workflow, max_submissions: input.max_submissions, expires_in_seconds: input.expires_in_seconds };
+      workflow: input.workflow, max_submissions: input.max_submissions, expires_in_seconds: input.expires_in_seconds,
+      ...(input.passcode_required === true ? { passcode_required: true } : {}) };
     return this.request(`${this.prefix}/forms`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("form-publish", [body, nonce]) },
@@ -524,12 +525,14 @@ export class Api {
       ...(signal ? { signal } : {}),
     }, (v) => asPublicForm(v, f.form));
   }
-  async submitForm(f: FormFragment, key: string, answers: Record<string, string | boolean>, file: { file_name: string; file_size: number; file_sha256: string }, extensions: readonly string[]): Promise<SubmissionReceipt> {
+  async submitForm(f: FormFragment, key: string, answers: Record<string, string | boolean>, file: { file_name: string; file_size: number; file_sha256: string }, extensions: readonly string[], passcode?: string): Promise<SubmissionReceipt> {
     if (!/^[A-Za-z0-9._:-]{1,128}$/.test(key) || !validFormFileName(file.file_name, extensions) || !/^[0-9a-f]{64}$/.test(file.file_sha256)) throw new ApiError("form_file_invalid", 400);
+    // The passcode travels only in the body, like the link secret.
+    if (passcode !== undefined && !validPasscode(passcode)) throw new ApiError("form_passcode_rejected", 401);
     return this.request(`/v1/shared/${f.tenant}/${f.partner}/forms/${f.form}/submissions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ secret: f.secret, key, answers, ...file }),
+      body: JSON.stringify({ secret: f.secret, key, answers, ...file, ...(passcode !== undefined ? { passcode } : {}) }),
     }, (v) => asSubmissionReceipt(v, file));
   }
   // The browser streams the File itself as the request body; it is never

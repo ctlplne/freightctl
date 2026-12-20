@@ -107,9 +107,14 @@ try {
   await publish.getByText("Approved: “" + config.workflow_name + "”", { exact: false }).waitFor();
   assert.equal(await publish.getByLabel("Workflow ID").inputValue(), config.workflow_id);
   await publish.getByLabel("Most submissions").fill("5");
+  // A passcode on top of the link, shown once and sent separately.
+  await publish.getByLabel("Ask submitters for a passcode too").check();
   await publish.getByRole("button", { name: "Publish form" }).click();
   const fresh = panel.getByRole("region", { name: "New form link" });
   const link = (await fresh.getByLabel("Form link").textContent()) ?? "";
+  const passcode = (await fresh.getByLabel("Form passcode").textContent()) ?? "";
+  assert.match(passcode, /^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/, "the passcode is shown once beside the link");
+  assert.ok(!link.includes(passcode), "the passcode never travels in the link");
   assert.ok(link.startsWith(origin.origin + "/#form=" + config.tenant + "/" + config.partner + "/"));
   summary.form_id_prefix = link.split("/")[5].slice(0, 8);
   await panel.getByRole("table", { name: "Your forms" }).getByText("Open", { exact: true }).waitFor();
@@ -135,6 +140,14 @@ try {
   summary.refusals.push("answer_needs_attention");
   await accessible(submitter, "form with an answer needing attention");
   await fill.getByLabel("Invoice total", { exact: false }).fill("-12.50");
+  // A wrong passcode is refused with what to do next; the right one, typed
+  // in lower case, is accepted.
+  const wrong = passcode.startsWith("0") ? "11111-11111" : "00000-00000";
+  await fill.getByLabel("Passcode", { exact: false }).fill(wrong);
+  await fill.getByRole("button", { name: "Send" }).click();
+  await submitter.getByRole("alert").getByText("That passcode was not accepted.", { exact: false }).waitFor();
+  summary.refusals.push("form_passcode_rejected");
+  await fill.getByLabel("Passcode", { exact: false }).fill(passcode.toLowerCase());
   await fill.getByRole("button", { name: "Send" }).click();
   const receipt = submitter.getByRole("region", { name: "Your submission receipt" });
   await receipt.getByText("Its review has started.").waitFor();

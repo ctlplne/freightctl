@@ -56,8 +56,23 @@ Publishing returns a link whose fragment
 (`#form=<tenant>/<partner>/<form>/<secret>`) holds a 256-bit secret. Browsers
 never send the fragment to a server, and the form page removes it from the
 address bar and history at once. freightctl stores only its SHA-256
-fingerprint, so it is shown once. There is no passcode: anyone holding the
+fingerprint, so it is shown once. Without a passcode, anyone holding the
 link can submit, so send it only to the people who should.
+
+**A passcode on top of the link (optional).** Like a combination lock
+under the drop box's key: tick **Ask submitters for a passcode too** (or
+set `"passcode_required": true`) and freightctl shows a passcode once,
+beside the link, as 10 Crockford base32 characters (`XXXXX-XXXXX`, 50
+random bits). Send it by another channel, never with the link. Only its
+digest is kept, in a domain of its own, so a share link's passcode can never
+stand in for it. Every submission must carry it (`"passcode"` in the JSON
+body; case, spaces and look-alike letters are forgiven). A missing or wrong
+passcode is counted (`form_passcode_rejected`), a counted submission clears
+the count, and the fifth wrong passcode in a row locks the form for 15
+minutes (`form_locked`), even for the right passcode. The lock bounds
+guessing without letting a stranger who has the link close the form for
+good. The owner sees the count and the lock in the forms table. The file
+upload that follows a received submission needs only the link secret.
 
 ## One submission, step by step
 
@@ -146,6 +161,8 @@ the download was cut short.
 | `form_answers_invalid` | 400 | fix the answers: a required one is missing, or one has the wrong type or shape |
 | `form_file_invalid` | 400 | choose a file with an allowed extension and size; send exactly the declared length |
 | `form_not_found` | 404 | check the whole link was copied |
+| `form_passcode_rejected` | 401 | type the passcode you were sent separately; each wrong one counts |
+| `form_locked` | 429 | five wrong passcodes in a row: wait up to 15 minutes, then type it again |
 | `form_submission_not_found` | 404 | check the submission ID |
 | `form_workflow_not_approved` | 409 | approve that workflow version first; it must be yours |
 | `form_submission_conflict` | 409 | that key was used for other answers or another file; start a new submission |
@@ -165,7 +182,11 @@ granted for update; answers, the file declaration, the inbox, the workflow
 and the link fingerprint cannot be rewritten. Each step needs its exact event
 in the same transaction:
 
-- `SecureFormChanged` with `publish`, `submit` or `close`. Publishing checks
+- `SecureFormChanged` with `publish`, `submit`, `close` or `fail` (a wrong
+  passcode, migration 182: counted once, the fifth in a row sets a lock of
+  at most 15 minutes, nothing is counted while it holds, a submission is
+  refused while it holds and clears the count; the passcode's digest is fixed
+  at publishing and the runtime role cannot write it). Publishing checks
   the owner's credential is current, unrevoked and unexpired at `/` with
   `read`, `write` and `workflow_execute`, that the inbox exists, and that the
   workflow version is approved and the owner's. A submission is inserted only
@@ -190,11 +211,24 @@ fingerprint, and only as the owner whose live credential it names.
   submit, have tampered and short bytes refused, upload, retry and be refused
   after close; the owner pages, exports and restarts.
 - `TestFormCLIPublishesExportsStartsAndClosesWithSecretsOffStdout` runs the
-  owner CLI.
+  owner CLI; a passcode form's passcode goes only to the protected output
+  file.
+- `TestSecureFormPasscodeCountsLocksAndDatabaseRefusals` (real PostgreSQL)
+  shows the passcode once, counts missing and wrong passcodes, accepts the
+  right one in lower case and clears the count, locks on the fifth wrong one
+  in a row (even the right passcode is refused, and wrong ones are not
+  counted, while it holds), and accepts the right one after the lock. Raw SQL
+  rows are refused beside valid controls: a submission while locked, a lock
+  lifted early, a lock before the fifth failure, a count that skips, a lock
+  longer than 15 minutes, a changed passcode (the runtime role cannot write
+  it) and a failure counted on a form without a passcode.
+  `TestSecureFormPasscodeOverHTTPSWithStockCurl` does the same with stock
+  curl over HTTPS, and the owner's view shows the count and the lock.
 - The `sharebrowser` build tag runs
   `TestFormNativeBrowserPublishesSubmitsStartsExportsAndCloses`. A real
   sandboxed Chromium-family browser drives two profiles: the owner builds and
-  publishes a form, the submitter has a wrong answer refused, then sends
+  publishes a form that asks for a passcode, the submitter has a wrong
+  answer and then a wrong passcode refused, then sends
   answers and a file whose fingerprint the receipt shows; the owner sees the
   run start, downloads the CSV natively and closes the form, and the link
   stops working. The owner chooses the inbox from Files and the workflow
@@ -204,7 +238,7 @@ fingerprint, and only as the owner whose live credential it names.
 Not yet done:
 
 - freightctl sending the form link by email;
-- a passcode or sign-in on top of the link;
+- a sign-in on top of the link (a guest account or SSO);
 - files over 1 GiB from the browser page (the HTTPS route takes up to 10 GiB);
 - more than one file per submission, or resumable uploads;
 - runs on native Linux and Windows browsers, owed by CI;

@@ -128,7 +128,7 @@ func TestFormNativeBrowserPublishesSubmitsStartsExportsAndCloses(t *testing.T) {
 	raw, _ := os.ReadFile(result)
 	decodeErr := json.Unmarshal(raw, &observed)
 	if runErr != nil || len(raw) > 4096 || decodeErr != nil || observed.Phase != "complete" || observed.Browser == "" || !observed.Scrubbed || !observed.Started ||
-		!observed.Neutralized || observed.Axe != 4 || observed.External != 0 || len(observed.Refusals) != 2 || observed.SHA256 != secure.Digest(content) {
+		!observed.Neutralized || observed.Axe != 4 || observed.External != 0 || len(observed.Refusals) != 3 || observed.SHA256 != secure.Digest(content) {
 		t.Fatalf("native form browser proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	// The database saw exactly what the screens claimed. Read through the
@@ -162,9 +162,10 @@ func TestFormNativeBrowserPublishesSubmitsStartsExportsAndCloses(t *testing.T) {
 		kinds = append(kinds, k)
 	}
 	rows.Close()
-	want := "SecureFormChanged:publish,SecureFormChanged:submit,SecureFormSubmissionAccepted:,SecureFormSubmissionStarted:,SecureFormChanged:close"
+	// The submitter's one wrong passcode is counted before the right one.
+	want := "SecureFormChanged:publish,SecureFormChanged:fail,SecureFormChanged:submit,SecureFormSubmissionAccepted:,SecureFormSubmissionStarted:,SecureFormChanged:close"
 	if strings.Join(kinds, ",") != want {
 		t.Fatalf("form event history %v, want %s", kinds, want)
 	}
-	t.Logf("sandboxed %s, Node %s: owner published a form bound to an approved workflow; the submitter's wrong answer was refused, then %d verified bytes arrived and started one run; the owner exported formula-safe CSV and closed the form, and the link stopped working; %d axe checks", observed.Browser, observed.Node, len(content), observed.Axe)
+	t.Logf("sandboxed %s, Node %s: owner published a form bound to an approved workflow; the submitter's wrong answer and wrong passcode were refused, then %d verified bytes arrived and started one run; the owner exported formula-safe CSV and closed the form, and the link stopped working; %d axe checks", observed.Browser, observed.Node, len(content), observed.Axe)
 }

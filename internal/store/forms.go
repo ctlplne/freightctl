@@ -41,6 +41,8 @@ var (
 	ErrSubmissionState    = errors.New("this submission is not in the state that step needs")
 	ErrSubmissionConflict = errors.New("that submission key was already used for different answers or a different file")
 	ErrFormUnavailable    = errors.New("this form no longer has its owner's authority")
+	ErrFormPasscode       = errors.New("the form's passcode was not accepted")
+	ErrFormLocked         = errors.New("this form is locked for 15 minutes after five wrong passcodes in a row")
 )
 
 const (
@@ -50,8 +52,11 @@ const (
 	FormMaxDays        = 90
 	FormMaxBytes       = int64(10) << 30
 	FormUploadWindow   = time.Hour
-	formListLimit      = 200
-	formSubmissionPage = 50
+	// Five wrong passcodes in a row lock a passcode form for 15 minutes.
+	FormPasscodeFailures = 5
+	FormPasscodeLockout  = 15 * time.Minute
+	formListLimit        = 200
+	formSubmissionPage   = 50
 )
 
 var (
@@ -89,6 +94,9 @@ type FormInput struct {
 	Workflow         FormWorkflow `json:"workflow"`
 	MaxSubmissions   int          `json:"max_submissions"`
 	ExpiresInSeconds int64        `json:"expires_in_seconds"`
+	// PasscodeRequired adds a passcode on top of the link, shown once at
+	// publishing and sent to submitters separately.
+	PasscodeRequired bool `json:"passcode_required,omitempty"`
 }
 
 // Form is the owner's view. Status is derived: open, full, expired or closed.
@@ -110,12 +118,19 @@ type Form struct {
 	Revision       int64        `json:"revision"`
 	LastOperation  string       `json:"last_operation"`
 	Recent         []Submission `json:"recent_submissions,omitempty"`
+	// A passcode form counts wrong passcodes in a row; the fifth locks it
+	// until LockedUntil.
+	PasscodeRequired bool       `json:"passcode_required,omitempty"`
+	PasscodeFailures int        `json:"passcode_failures,omitempty"`
+	LockedUntil      *time.Time `json:"locked_until,omitempty"`
+	passcodeHash     string
 }
 
 // FormIssue is shown once: freightctl keeps only the link secret's digest.
 type FormIssue struct {
 	Form     Form   `json:"form"`
 	Secret   string `json:"link_secret,omitempty"`
+	Passcode string `json:"passcode,omitempty"`
 	Replayed bool   `json:"replayed"`
 }
 
@@ -134,6 +149,8 @@ type PublicForm struct {
 	MaxBytes     int64       `json:"max_bytes"`
 	Extensions   []string    `json:"extensions"`
 	ExpiresAt    time.Time   `json:"expires_at"`
+	// PasscodeRequired: the submitter must also give the form's passcode.
+	PasscodeRequired bool `json:"passcode_required,omitempty"`
 }
 
 // SubmissionInput declares the file before its bytes arrive.
@@ -142,6 +159,7 @@ type SubmissionInput struct {
 	FileName   string          `json:"file_name"`
 	FileSize   int64           `json:"file_size"`
 	FileSHA256 string          `json:"file_sha256"`
+	Passcode   string          `json:"-"`
 }
 
 type Submission struct {
@@ -372,14 +390,14 @@ func formStatus(f *Form, now time.Time) string {
 	return "open"
 }
 
-const formColumns = `form_id::text,title,instructions,fields,inbox,max_bytes,extensions,workflow_id::text,workflow_version,workflow_hash,max_submissions,submissions,created_at,expires_at,state,revision,operation,clock_timestamp()`
+const formColumns = `form_id::text,title,instructions,fields,inbox,max_bytes,extensions,workflow_id::text,workflow_version,workflow_hash,max_submissions,submissions,created_at,expires_at,state,revision,operation,coalesce(passcode_hash,''),passcode_failures,locked_until,clock_timestamp()`
 
 func scanForm(row pgx.Row) (*Form, error) {
 	var f Form
 	var fields []byte
 	var now time.Time
 	err := row.Scan(&f.ID, &f.Title, &f.Instructions, &fields, &f.Inbox, &f.MaxBytes, &f.Extensions, &f.Workflow.ID, &f.Workflow.Version, &f.Workflow.Hash,
-		&f.MaxSubmissions, &f.Submissions, &f.CreatedAt, &f.ExpiresAt, &f.State, &f.Revision, &f.LastOperation, &now)
+		&f.MaxSubmissions, &f.Submissions, &f.CreatedAt, &f.ExpiresAt, &f.State, &f.Revision, &f.LastOperation, &f.passcodeHash, &f.PasscodeFailures, &f.LockedUntil, &now)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrFormNotFound
 	}
@@ -390,6 +408,11 @@ func scanForm(row pgx.Row) (*Form, error) {
 		return nil, ErrIsolation
 	}
 	f.CreatedAt, f.ExpiresAt = f.CreatedAt.UTC(), f.ExpiresAt.UTC()
+	f.PasscodeRequired = f.passcodeHash != ""
+	if f.LockedUntil != nil {
+		u := f.LockedUntil.UTC()
+		f.LockedUntil = &u
+	}
 	f.Status = formStatus(&f, now)
 	return &f, nil
 }
@@ -402,7 +425,8 @@ func (t *Transaction) formEvent(ctx context.Context, f *Form, submission string)
 	}
 	payload := map[string]any{"form_id": f.ID, "title": f.Title, "inbox": f.Inbox, "fields_sha256": fieldsDigest, "extensions": f.Extensions, "max_bytes": f.MaxBytes,
 		"workflow_id": f.Workflow.ID, "workflow_version": f.Workflow.Version, "workflow_hash": f.Workflow.Hash, "max_submissions": f.MaxSubmissions,
-		"submissions": f.Submissions, "expires_at": f.ExpiresAt, "state": f.State, "operation": f.LastOperation, "revision": f.Revision, "submission_id": nil}
+		"submissions": f.Submissions, "expires_at": f.ExpiresAt, "state": f.State, "operation": f.LastOperation, "revision": f.Revision, "submission_id": nil,
+		"passcode_required": f.PasscodeRequired, "passcode_failures": f.PasscodeFailures, "locked_until": f.LockedUntil}
 	if submission != "" {
 		payload["submission_id"] = submission
 	}
@@ -508,28 +532,41 @@ func (s *Store) PublishForm(ctx context.Context, scope Scope, key string, in For
 	now = now.UTC().Truncate(time.Microsecond)
 	f := &Form{ID: secure.NewID(), Title: in.Title, Instructions: in.Instructions, Fields: in.Fields, Inbox: in.Inbox, MaxBytes: in.MaxBytes, Extensions: in.Extensions,
 		Workflow: in.Workflow, MaxSubmissions: in.MaxSubmissions, CreatedAt: now, ExpiresAt: now.Add(time.Duration(in.ExpiresInSeconds) * time.Second),
-		State: "active", Status: "open", Revision: 1, LastOperation: "publish"}
+		State: "active", Status: "open", Revision: 1, LastOperation: "publish", PasscodeRequired: in.PasscodeRequired}
 	secret, secretDigest, passcode, _, err := secure.NewShareSecrets()
 	if err != nil {
 		return nil, err
 	}
 	defer secret.Close()
 	passcode.Close()
+	// The passcode is drawn only for a form that asks for one; freightctl
+	// keeps its digest and shows it once.
+	var formPasscode string
+	var passcodeDigest *string
+	if in.PasscodeRequired {
+		code, digest, err := secure.NewFormPasscode()
+		if err != nil {
+			return nil, err
+		}
+		formPasscode = string(code.Bytes)
+		code.Close()
+		passcodeDigest = &digest
+	}
 	event, err := t.formEvent(ctx, f, "")
 	if err != nil {
 		return nil, err
 	}
 	fields, _ := json.Marshal(f.Fields)
-	if _, err = t.Tx.Exec(ctx, `INSERT INTO secure_forms(tenant_id,partner_id,form_id,actor_id,credential_hash,authority_revision,title,instructions,fields,inbox,max_bytes,extensions,workflow_id,workflow_version,workflow_hash,secret_hash,max_submissions,submissions,created_at,expires_at,state,operation,revision,changed_event_id)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,0,$18,$19,'active','publish',1,$20)`,
+	if _, err = t.Tx.Exec(ctx, `INSERT INTO secure_forms(tenant_id,partner_id,form_id,actor_id,credential_hash,authority_revision,title,instructions,fields,inbox,max_bytes,extensions,workflow_id,workflow_version,workflow_hash,passcode_hash,secret_hash,max_submissions,submissions,created_at,expires_at,state,operation,revision,changed_event_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,0,$19,$20,'active','publish',1,$21)`,
 		t.Scope.Tenant, t.Scope.Partner, f.ID, t.Actor, t.Scope.TokenHash, t.AuthorityRevision, f.Title, f.Instructions, fields, f.Inbox, f.MaxBytes, f.Extensions,
-		f.Workflow.ID, f.Workflow.Version, f.Workflow.Hash, secretDigest, f.MaxSubmissions, f.CreatedAt, f.ExpiresAt, event); err != nil {
+		f.Workflow.ID, f.Workflow.Version, f.Workflow.Hash, passcodeDigest, secretDigest, f.MaxSubmissions, f.CreatedAt, f.ExpiresAt, event); err != nil {
 		return nil, err
 	}
 	if err = t.formReceipt(ctx, key, meaning, f.ID, event, FormIssue{Form: Form{ID: f.ID}}); err != nil {
 		return nil, err
 	}
-	return &FormIssue{Form: *f, Secret: string(secret.Bytes)}, t.Tx.Commit(ctx)
+	return &FormIssue{Form: *f, Secret: string(secret.Bytes), Passcode: formPasscode}, t.Tx.Commit(ctx)
 }
 
 func (t *Transaction) ownedForm(ctx context.Context, id string, lock bool) (*Form, error) {
@@ -755,7 +792,8 @@ func (t *Transaction) PublicForm(ctx context.Context, id string) (*PublicForm, e
 	if err != nil {
 		return nil, err
 	}
-	return &PublicForm{ID: f.ID, Title: f.Title, Instructions: f.Instructions, Fields: f.Fields, MaxBytes: f.MaxBytes, Extensions: f.Extensions, ExpiresAt: f.ExpiresAt}, nil
+	return &PublicForm{ID: f.ID, Title: f.Title, Instructions: f.Instructions, Fields: f.Fields, MaxBytes: f.MaxBytes, Extensions: f.Extensions, ExpiresAt: f.ExpiresAt,
+		PasscodeRequired: f.PasscodeRequired}, nil
 }
 
 func submissionRequestHash(form, key string) string {
@@ -765,7 +803,11 @@ func submissionRequestHash(form, key string) string {
 // ReceiveSubmission validates the answers and the declared file and records
 // the submission, counting it against the form in the same transaction. The
 // same key with the same answers and declaration returns the original
-// submission; with anything different it is a conflict.
+// submission; with anything different it is a conflict. A passcode form
+// first checks the passcode like a combination lock under the link's key: a
+// wrong one is counted and committed (ErrFormPasscode), the fifth in a row
+// locks the form for FormPasscodeLockout (ErrFormLocked), and while it is
+// locked even the right passcode is refused.
 func (t *Transaction) ReceiveSubmission(ctx context.Context, formID, key string, in SubmissionInput) (*SubmissionReceipt, error) {
 	if !ValidBrowserOperationKey(key) {
 		return nil, ErrFormInput
@@ -776,6 +818,22 @@ func (t *Transaction) ReceiveSubmission(ctx context.Context, formID, key string,
 	}
 	if err = t.requireFormOwner(); err != nil {
 		return nil, err
+	}
+	if f.PasscodeRequired {
+		now, err := t.DatabaseTime(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if f.LockedUntil != nil && now.Before(*f.LockedUntil) {
+			return nil, ErrFormLocked
+		}
+		digest, ok := secure.FormPasscodeDigest(in.Passcode)
+		if !ok || !secure.EqualDigest(digest, f.passcodeHash) {
+			if f.State != "active" {
+				return nil, ErrFormPasscode
+			}
+			return nil, t.countFormPasscodeFailure(ctx, f, now)
+		}
 	}
 	answers, err := validateAnswers(f.Fields, in.Answers)
 	if err != nil {
@@ -810,12 +868,13 @@ func (t *Transaction) ReceiveSubmission(ctx context.Context, formID, key string,
 	}
 	now = now.UTC().Truncate(time.Microsecond)
 	id := secure.NewID()
-	f.Submissions, f.LastOperation, f.Revision = f.Submissions+1, "submit", f.Revision+1
+	// A counted submission clears any count of wrong passcodes.
+	f.Submissions, f.LastOperation, f.Revision, f.PasscodeFailures, f.LockedUntil = f.Submissions+1, "submit", f.Revision+1, 0, nil
 	event, err := t.formEvent(ctx, f, id)
 	if err != nil {
 		return nil, err
 	}
-	if _, err = t.Tx.Exec(ctx, `UPDATE secure_forms SET submissions=$2,operation='submit',revision=$3,changed_event_id=$4 WHERE form_id=$1`, formID, f.Submissions, f.Revision, event); err != nil {
+	if _, err = t.Tx.Exec(ctx, `UPDATE secure_forms SET submissions=$2,operation='submit',revision=$3,changed_event_id=$4,passcode_failures=0,locked_until=NULL WHERE form_id=$1`, formID, f.Submissions, f.Revision, event); err != nil {
 		return nil, err
 	}
 	if _, err = t.Tx.Exec(ctx, `INSERT INTO secure_form_submissions(tenant_id,partner_id,submission_id,form_id,ordinal,request_hash,answers,file_name,file_size,file_sha256,state,received_event_id,received_at)
@@ -823,6 +882,38 @@ func (t *Transaction) ReceiveSubmission(ctx context.Context, formID, key string,
 		return nil, err
 	}
 	return &SubmissionReceipt{ID: id, Ordinal: f.Submissions, State: "received", FileName: in.FileName, FileSize: in.FileSize, FileSHA256: in.FileSHA256, ReceivedAt: now}, nil
+}
+
+// countFormPasscodeFailure records one wrong passcode with its exact event
+// and commits it, so guessing is counted even though the request fails. The
+// fifth in a row locks the form; a count that reached five starts again once
+// the lock has passed.
+func (t *Transaction) countFormPasscodeFailure(ctx context.Context, f *Form, now time.Time) error {
+	f.PasscodeFailures++
+	if f.PasscodeFailures > FormPasscodeFailures {
+		f.PasscodeFailures = 1
+	}
+	f.LockedUntil = nil
+	if f.PasscodeFailures == FormPasscodeFailures {
+		until := now.UTC().Add(FormPasscodeLockout).Truncate(time.Microsecond)
+		f.LockedUntil = &until
+	}
+	f.LastOperation, f.Revision = "fail", f.Revision+1
+	event, err := t.formEvent(ctx, f, "")
+	if err != nil {
+		return err
+	}
+	if _, err = t.Tx.Exec(ctx, `UPDATE secure_forms SET passcode_failures=$2,locked_until=$3,operation='fail',revision=$4,changed_event_id=$5 WHERE form_id=$1`,
+		f.ID, f.PasscodeFailures, f.LockedUntil, f.Revision, event); err != nil {
+		return err
+	}
+	if err = t.Tx.Commit(ctx); err != nil {
+		return err
+	}
+	if f.LockedUntil != nil {
+		return ErrFormLocked
+	}
+	return ErrFormPasscode
 }
 
 func jsonEqual(a, b json.RawMessage) bool {

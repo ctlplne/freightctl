@@ -404,7 +404,9 @@ func TestSecureFormsValidateAcceptStartAndDatabaseRefusals(t *testing.T) {
 		}
 		return map[string]any{"form_id": g.ID, "title": g.Title, "inbox": g.Inbox, "fields_sha256": digest, "extensions": g.Extensions, "max_bytes": g.MaxBytes,
 			"workflow_id": g.Workflow.ID, "workflow_version": g.Workflow.Version, "workflow_hash": g.Workflow.Hash, "max_submissions": g.MaxSubmissions,
-			"submissions": g.Submissions, "expires_at": g.ExpiresAt, "state": g.State, "operation": g.LastOperation, "revision": g.Revision, "submission_id": submission}
+			"submissions": g.Submissions, "expires_at": g.ExpiresAt, "state": g.State, "operation": g.LastOperation, "revision": g.Revision, "submission_id": submission,
+			// Migration 182: every form change names its passcode state.
+			"passcode_required": g.PasscodeRequired, "passcode_failures": g.PasscodeFailures, "locked_until": g.LockedUntil}
 	}
 	forgePublish := func(tx *store.Transaction, wf store.FormWorkflow) error {
 		var now time.Time

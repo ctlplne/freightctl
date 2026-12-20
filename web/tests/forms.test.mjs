@@ -88,6 +88,24 @@ test("form decoders accept the exact shapes and refuse inconsistent ones", () =>
   assert.equal(T.asFormIssue({ form: form(), replayed: true }).link_secret, undefined);
   assert.throws(() => T.asFormIssue({ form: form(), link_secret: secret, replayed: true }), /invalid_server_response/);
   assert.throws(() => T.asFormIssue({ form: form(), replayed: false }), /invalid_server_response/);
+  // A passcode form shows its passcode once, beside the link; the owner's
+  // view counts wrong passcodes, and only the fifth sets a lock.
+  const guarded = form({ passcode_required: true });
+  assert.equal(T.asFormIssue({ form: guarded, link_secret: secret, passcode: "K7M2Q-9XRTB", replayed: false }).passcode, "K7M2Q-9XRTB");
+  assert.equal(T.asForm(form({ passcode_required: true, passcode_failures: 5, locked_until: "2026-12-04T10:15:00Z", last_operation: "fail", revision: 2 })).locked_until, "2026-12-04T10:15:00Z");
+  for (const bad of [
+    { form: guarded, link_secret: secret, replayed: false },
+    { form: guarded, link_secret: secret, passcode: "K7M2Q-9XRTU", replayed: false },
+    { form: form(), link_secret: secret, passcode: "K7M2Q-9XRTB", replayed: false },
+    { form: guarded, passcode: "K7M2Q-9XRTB", replayed: true },
+  ]) assert.throws(() => T.asFormIssue(bad), /invalid_server_response/, JSON.stringify(bad));
+  for (const bad of [
+    form({ passcode_required: false }),
+    form({ passcode_failures: 2 }),
+    form({ passcode_required: true, passcode_failures: 4, locked_until: "2026-12-04T10:15:00Z" }),
+    form({ passcode_required: true, passcode_failures: 6 }),
+    form({ last_operation: "fail", revision: 2 }),
+  ]) assert.throws(() => T.asForm(bad), /invalid_server_response/, JSON.stringify(bad));
   assert.throws(() => T.asFormList({ forms: [form()], limit: 100 }), /invalid_server_response/);
   const page = T.asFormSubmissionPage({ form: form(), submissions: [submission(), submission({ id: id(13), ordinal: 2 })], next_after: 2 }, formID, 0);
   assert.equal(page.next_after, 2);
@@ -102,6 +120,8 @@ test("the public form shows only questions and limits, and receipts must match w
   assert.throws(() => T.asPublicForm({ ...view, inbox: "/forms" }, formID), /invalid_server_response/);
   assert.throws(() => T.asPublicForm({ ...view, workflow: { id: workflowID } }, formID), /invalid_server_response/);
   assert.throws(() => T.asPublicForm(view, id(12)), /invalid_server_response/);
+  assert.equal(T.asPublicForm({ ...view, passcode_required: true }, formID).passcode_required, true);
+  assert.throws(() => T.asPublicForm({ ...view, passcode_required: false }, formID), /invalid_server_response/);
   const declared = { file_name: "a.pdf", file_size: 10, file_sha256: sha };
   const receipt = { id: subID, ordinal: 1, state: "received", ...declared, received_at: "2026-12-04T10:00:00Z", replayed: false };
   const r = T.asSubmissionReceipt(receipt, declared);
@@ -194,6 +214,13 @@ test("owner requests carry stable keys and the submitter's secret stays out of e
   assert.equal(keys[0], keys[1]);
   assert.notEqual(keys[0], keys[2]);
   assert.match(keys[0], /^browser-share-form-publish-[0-9a-f]{64}$/);
+  // The passcode choice is sent, and changes what the request means.
+  const guarded = client(() => ({ form: form({ passcode_required: true }), link_secret: secret, passcode: "K7M2Q-9XRTB", replayed: false }));
+  const issued = await guarded.api.publishForm({ ...input, passcode_required: true }, "n1");
+  assert.equal(issued.passcode, "K7M2Q-9XRTB");
+  assert.equal(JSON.parse(guarded.calls[0].options.body).passcode_required, true);
+  assert.notEqual(guarded.calls[0].options.headers["Idempotency-Key"], keys[0]);
+  assert.equal(JSON.parse(calls[0].options.body).passcode_required, undefined);
   await assert.rejects(api.publishForm({ ...input, inbox: "/" }, "n3"), /invalid_form_command/);
   const closed = await api.closeForm(formID, 1);
   assert.equal(closed.form.status, "closed");
@@ -228,4 +255,13 @@ test("owner requests carry stable keys and the submitter's secret stays out of e
   await assert.rejects(pub.api.uploadFormFile(fragment, receipt, new File([new Uint8Array(4)], "a.pdf")), /form_file_invalid/);
   await assert.rejects(pub.api.submitForm(fragment, "k 2", {}, declared, [".pdf"]), /form_file_invalid/);
   await assert.rejects(pub.api.submitForm(fragment, "k-2", {}, { ...declared, file_name: "a.exe" }, [".pdf"]), /form_file_invalid/);
+  // A passcode travels only in the body, like the link secret, and a
+  // malformed one is refused before any request.
+  await pub.api.submitForm(fragment, "k-3", { company: "Acme" }, declared, [".pdf"], "k7m2q-9xrtb");
+  const sent = pub.calls.at(-1);
+  assert.equal(JSON.parse(sent.options.body).passcode, "k7m2q-9xrtb");
+  assert.ok(!sent.path.includes("k7m2q") && !JSON.stringify(sent.options.headers).includes("k7m2q"));
+  const before = pub.calls.length;
+  await assert.rejects(pub.api.submitForm(fragment, "k-4", {}, declared, [".pdf"], "not a code"), /form_passcode_rejected/);
+  assert.equal(pub.calls.length, before);
 });

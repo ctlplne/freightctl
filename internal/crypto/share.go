@@ -86,6 +86,27 @@ func ShareSecretDigest(secret string) (string, bool) {
 // spaces and dashes ignored; O reads as 0, I and L as 1) and returns its
 // domain-separated digest.
 func SharePasscodeDigest(code string) (string, bool) {
+	return passcodeDigest("freightctl.share.passcode.v1", code)
+}
+
+// FormPasscodeDigest is SharePasscodeDigest for a secure form's passcode, in
+// its own domain, so a share passcode can never stand in for a form's.
+func FormPasscodeDigest(code string) (string, bool) {
+	return passcodeDigest("freightctl.form.passcode.v1", code)
+}
+
+// NewFormPasscode returns a form passcode in the share passcode's shape,
+// with its FormPasscodeDigest.
+func NewFormPasscode() (*Secret, string, error) {
+	code, _, err := NewSharePasscode()
+	if err != nil {
+		return nil, "", err
+	}
+	digest, _ := FormPasscodeDigest(string(code.Bytes))
+	return code, digest, nil
+}
+
+func passcodeDigest(domain, code string) (string, bool) {
 	if len(code) > 32 {
 		return "", false
 	}
@@ -107,7 +128,7 @@ func SharePasscodeDigest(code string) (string, bool) {
 	if b.Len() != 10 {
 		return "", false
 	}
-	return Digest([]byte("freightctl.share.passcode.v1\x00" + b.String())), true
+	return Digest([]byte(domain + "\x00" + b.String())), true
 }
 
 // EqualDigest compares two hex digests in constant time.

@@ -182,4 +182,26 @@ func TestFormCLIPublishesExportsStartsAndClosesWithSecretsOffStdout(t *testing.T
 	if _, err = command(readerToken, "form-status", "-form-id", issue.Form.ID); !errors.Is(err, store.ErrFormNotFound) {
 		t.Fatal("another account read the owner's form", err)
 	}
+
+	// A passcode form: the passcode goes only to the new protected file,
+	// beside the link secret, never to stdout.
+	guarded, _ := json.Marshal(store.FormInput{Title: "Guarded invoices", Inbox: "/forms", MaxBytes: 1024, Extensions: []string{".csv"},
+		Fields:   []store.FormField{{ID: "company", Label: "Company", Kind: "text", Required: true}},
+		Workflow: store.FormWorkflow{ID: w.ID, Version: w.Version, Hash: w.Hash}, MaxSubmissions: 10, ExpiresInSeconds: 86400, PasscodeRequired: true})
+	guardedFile := filepath.Join(dir, "guarded.json")
+	if err = os.WriteFile(guardedFile, guarded, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	guardedSecrets := filepath.Join(dir, "guarded-link.json")
+	if out, err = command(adminToken, "form-publish", "-request-file", guardedFile, "-idempotency-key", "cli-guarded", "-output", guardedSecrets); err != nil {
+		t.Fatal(err, string(out))
+	}
+	saved, err = os.ReadFile(guardedSecrets)
+	var guardedIssue store.FormIssue
+	if err != nil || json.Unmarshal(saved, &guardedIssue) != nil || len(guardedIssue.Passcode) != 11 || !guardedIssue.Form.PasscodeRequired {
+		t.Fatalf("passcode file: %v %s", err, saved)
+	}
+	if strings.Contains(string(out), guardedIssue.Passcode) || strings.Contains(string(out), guardedIssue.Secret) || !strings.Contains(string(out), `"passcode_required":true`) {
+		t.Fatalf("stdout carried a secret: %s", out)
+	}
 }

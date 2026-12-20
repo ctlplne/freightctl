@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "id": "F972",
+  "observed_at": "2026-12-20",
+  "base_candidate": "45e90042",
+  "qualification_claim": false,
+  "scope": "Secure forms (GOAL partner portal, R006): docs/forms.md listed 'a passcode or sign-in on top of the link' as not yet done; anyone with a leaked link could push files into the owner's workflow.",
+  "first_failures": [
+    "Recorded by docs/forms.md: a form link alone admitted any submitter.",
+    "The browser's publish call built its body from an explicit field list and dropped passcode_required (the native journey found no passcode); it now forwards it, and a web test checks the body and the changed request key.",
+    "A disabled Send button for an empty passcode hid the answers check from a submitter who had not typed it yet; Send stays enabled and asks for the passcode in words after the answers are checked.",
+    "The existing forms test built raw form events in the old shape; they now carry the passcode state."
+  ],
+  "contract": "Migration 182 adds passcode_hash (fixed at publish; the runtime role cannot write it), passcode_failures (0-5) and locked_until to secure_forms, and the operation 'fail'. Every SecureFormChanged event names passcode_required, passcode_failures and locked_until. A failure counts once (the fifth in a row sets a lock of at most 15 minutes; a count that reached five restarts after the lock); a submission is refused while locked and clears the count; close keeps them. FormInput.passcode_required draws a 10-character Crockford passcode shown once (FormPasscodeDigest, its own domain); PublicForm says passcode_required; submissions carry passcode in the JSON body; refusals 401 form_passcode_rejected and 429 form_locked.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL (dev database at schema 182); the HTTPS API; stock curl; sandboxed Brave for the native journey. No inference.",
+    "store": "TestSecureFormPasscodeCountsLocksAndDatabaseRefusals: shown once, missing and wrong passcodes counted, the right one in lower case accepted and the count cleared, the fifth wrong one locks for 15 minutes (the right one and further wrong ones refused, not counted), the right one accepted after the lock; raw SQL rows refused beside valid controls (submission while locked, early unlock, lock before the fifth failure, skipped count, lock longer than 15 minutes, a failure on a form without a passcode: 23514; a changed passcode: 42501).",
+    "api": "TestSecureFormPasscodeOverHTTPSWithStockCurl: view says passcode_required without revealing it; curl without and with a wrong passcode gets 401 form_passcode_rejected, with the right one 201 and the upload starts the workflow; five wrong ones end in 429 form_locked, the right one is then 429; the owner's view shows 5 failures and the lock.",
+    "browser": "TestFormNativeBrowserPublishesSubmitsStartsExportsAndCloses: the owner ticks Ask submitters for a passcode too and sees it once beside the link; the submitter's wrong passcode is refused with what to do next, the right one in lower case is accepted, and the database history includes the counted failure.",
+    "regression": "TestSecureFormsValidateAcceptStartAndDatabaseRefusals, TestSecureFormsOverHTTPSWithStockCurl and TestFormCLIPublishesExportsStartsAndClosesWithSecretsOffStdout (now also checking the passcode stays off stdout) pass; web tests 421/421; contracts 51/51; the unit suite and go vet (also for Windows) pass.",
+    "red": "With the Go passcode check skipped, the store and HTTPS tests accept a missing passcode; with the guard's lock condition on submit removed, PostgreSQL accepts a submission while locked.",
+    "logs": {
+      "final": {
+        "sha256": "c6667ff9e3076f5bad90a4093456ac7e1825bbbdb57f7d390af809fd40720afe",
+        "bytes": 617
+      },
+      "browser": {
+        "sha256": "e4bdd9a6197847804cf9025df18f9ab3701f4359afb231bfab41044b8cd69b33",
+        "bytes": 561
+      },
+      "cli": {
+        "sha256": "599b1479354dbb79e37bb14953281496ac7f93be1fb83535a3fc134512525c01",
+        "bytes": 216
+      },
+      "workflow_regression": {
+        "sha256": "72884de2e892af2636510db860294a6ea0f5cd930fd77ed87244e33a51943cff",
+        "bytes": 335
+      },
+      "first": [
+        {
+          "sha256": "999c6f04c6ebeeebb8ff2851bc30c400227b8821269eb287e37b668e38c0143c",
+          "bytes": 199
+        },
+        {
+          "sha256": "4e5041dc388e4a3db0ab7bad334d3df0e038575236e7d1c98c21a9f0d4bb7b94",
+          "bytes": 282
+        },
+        {
+          "sha256": "33adeb38197cf236d76b2b4944547d935b77316f85feca818b471110ec9ed9ca",
+          "bytes": 573
+        }
+      ],
+      "red": [
+        {
+          "sha256": "f00d7948135595725a8de0b96b1feeb3bf6e10237430383ff2d3f74722f1c700",
+          "bytes": 783
+        },
+        {
+          "sha256": "40f4a24453f25920748e0c35e436a5ad505b29ad4cce9ab2febd8d7bf114d88e",
+          "bytes": 301
+        }
+      ]
+    }
+  },
+  "limits": "No sign-in (guest account or SSO) on top of the link. A stranger with the link can keep a passcode form locked by sending five wrong passcodes every 15 minutes; the owner sees the lock. Native Linux and Windows browser runs owed by CI."
+}

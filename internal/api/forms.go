@@ -57,6 +57,8 @@ type formSubmitRequest struct {
 	FileName   string          `json:"file_name"`
 	FileSize   int64           `json:"file_size"`
 	FileSHA256 string          `json:"file_sha256"`
+	// Passcode is required by a form published with passcode_required.
+	Passcode string `json:"passcode,omitempty"`
 }
 
 func (s *Server) forms(w http.ResponseWriter, r *http.Request) {
@@ -233,7 +235,7 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	receipt, err := s.Service.ReceiveFormSubmission(r.Context(), scope, r.PathValue("form"), in.Key,
-		store.SubmissionInput{Answers: in.Answers, FileName: in.FileName, FileSize: in.FileSize, FileSHA256: in.FileSHA256})
+		store.SubmissionInput{Answers: in.Answers, FileName: in.FileName, FileSize: in.FileSize, FileSHA256: in.FileSHA256, Passcode: in.Passcode})
 	if err != nil {
 		failure(w, err)
 		return
@@ -285,6 +287,10 @@ func formStatus(err error) (int, string, bool) {
 		return 404, "form_not_found", true
 	case errors.Is(err, store.ErrFormClosed):
 		return 410, "form_closed", true
+	case errors.Is(err, store.ErrFormPasscode):
+		return 401, "form_passcode_rejected", true
+	case errors.Is(err, store.ErrFormLocked):
+		return 429, "form_locked", true
 	case errors.Is(err, store.ErrFormFull):
 		return 410, "form_full", true
 	case errors.Is(err, store.ErrFormAnswers):
