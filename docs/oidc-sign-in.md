@@ -161,7 +161,10 @@ and group changes are made with the stock `ldapmodify`. It checks:
 
 `TestOIDCSignInNativeBrowserFollowsTheProviderButton` (build tags
 `integration oidcpeer sharebrowser`) walks a real Chromium-family browser
-through the same Dex and directory from the embedded sign-in page. The page
+through the same Dex and directory from the embedded sign-in page. The
+browser reaches freightctl as `localhost` and Dex as `127.0.0.1`, two
+different sites, so the return trip crosses sites as it does with a real
+IdP; with the attempt cookie made `SameSite=Strict`, that walk fails. The page
 shows the button and no directory form. A person in no delegated group comes
 back to the sign-in page with the reason in words and a clean address bar.
 An operator lands in the workspace, stays signed in across a reload and is

@@ -27,7 +27,7 @@ import (
 
 // A real browser follows the sign-in page's SAML button through stock
 // Keycloak (pinned by digest): the Redirect binding out, Keycloak's own login
-// page, and its auto-submitting POST binding back to the ACS. A person in no
+// page, and its auto-submitting POST binding back to the ACS, crossing sites both ways. A person in no
 // delegated group comes back to the sign-in page with the reason in words;
 // an operator lands in the workspace on the Strict session cookie, which
 // survives a reload and ends on sign-out.
@@ -88,7 +88,11 @@ func TestSAMLSignInNativeBrowserFollowsTheProviderButton(t *testing.T) {
 	server.StartTLS()
 	defer server.Close()
 	apiCA := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
-	spEntity, acs := server.URL+"/saml", server.URL+saml.ACSPath
+	// The browser reaches freightctl as localhost and Keycloak as 127.0.0.1:
+	// two sites, so the POST back to the ACS is cross-site as in a real
+	// deployment.
+	public := strings.Replace(server.URL, "https://127.0.0.1:", "https://localhost:", 1)
+	spEntity, acs := public+"/saml", public+saml.ACSPath
 	// Ana is an operator; carl is a Keycloak user in no group.
 	kcBase, idpPEM, trusting := startKeycloak(t, private, apiCA, acs, adminPW, []string{spEntity},
 		[]keycloakPerson{{"ana", anaPW, "freightctl-operators"}, {"carl", carlPW, ""}})
@@ -134,7 +138,7 @@ func TestSAMLSignInNativeBrowserFollowsTheProviderButton(t *testing.T) {
 		t.Fatal("keycloak certificate unreadable")
 	}
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
-	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
+	wire, _ := json.Marshal(map[string]any{"origin": public, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
 		"provider": "saml", "provider_origin": kcBase, "provider_certificate_der": base64.StdEncoding.EncodeToString(block.Bytes), "provider_user_field": "username",
 		"ana_password": filepath.Join(private, "ana.password"), "carl_password": filepath.Join(private, "carl.password"), "result": result})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {

@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F979](docs/qualification/evidence/F979-cross-site-provider-sign-in.json)
+makes the OIDC and SAML browser walks cross sites like real IdPs.
+
 [F978](docs/qualification/evidence/F978-browser-saml-sign-in.json)
 walks the SAML button through Keycloak in a real browser.
 

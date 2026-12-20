@@ -1452,7 +1452,8 @@
       "evidence": [
         "docs/qualification/evidence/F703-saml-keycloak-sign-in.json",
         "docs/qualification/evidence/F782-person-sign-in-renewal.json",
-        "docs/qualification/evidence/F978-browser-saml-sign-in.json"
+        "docs/qualification/evidence/F978-browser-saml-sign-in.json",
+        "docs/qualification/evidence/F979-cross-site-provider-sign-in.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -2856,7 +2857,8 @@
         "docs/qualification/evidence/F779-agent-token-exchange.json",
         "docs/qualification/evidence/F780-agent-renewal.json",
         "docs/qualification/evidence/F782-person-sign-in-renewal.json",
-        "docs/qualification/evidence/F976-browser-sign-in-choices.json"
+        "docs/qualification/evidence/F976-browser-sign-in-choices.json",
+        "docs/qualification/evidence/F979-cross-site-provider-sign-in.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Automation installation and exact edition/version for observed comparison"

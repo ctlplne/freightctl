@@ -234,7 +234,9 @@ sealed attempt, and every profile rule.
 `integration samlpeer sharebrowser`) walks a real Chromium-family browser
 from the embedded sign-in page through the same Keycloak: the Redirect
 binding out, Keycloak's own login page, and its auto-submitting POST binding
-back to the ACS. The page shows the SAML button and nothing else. A person in
+back to the ACS. The browser reaches freightctl as `localhost` and Keycloak
+as `127.0.0.1`, two different sites, so the POST back crosses sites as it
+does with a real IdP. The page shows the SAML button and nothing else. A person in
 no group comes back to the sign-in page with the reason in words and a clean
 address bar. An operator lands in the workspace, stays signed in across a
 reload and is signed out by **Sign out**. Only freightctl and Keycloak are

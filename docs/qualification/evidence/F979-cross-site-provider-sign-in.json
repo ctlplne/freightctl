@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F979",
+  "observed_at": "2026-12-20",
+  "base_candidate": "33a8caf0",
+  "qualification_claim": false,
+  "scope": "GOAL §8 identity providers in the browser surface (parity rows I-OIDC and I-SAML): F976 and F978 ran each IdP on 127.0.0.1 like freightctl, so the browser's SameSite rules never saw a cross-site return trip, which is the normal case when the IdP is another organization's server.",
+  "first_failures": [
+    "Recorded as a limit by F976 and F978: 'The IdPs here are on 127.0.0.1, so no walk exercises a cross-site return trip.'"
+  ],
+  "contract": "The OIDC attempt cookie (SameSite=Lax) reaches the callback on a cross-site top-level GET, the SAML attempt cookie (SameSite=None, __Host-) reaches the ACS on a cross-site top-level POST, and the Strict session cookie each sets on that cross-site navigation response is stored and then sent by the page's own same-site request, so a person signs in when the IdP is a different site.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; the real HTTPS API served to the browser as https://localhost:<port> while Dex v2.45.1 and Keycloak 26.8.2 (both pinned by digest, task-owned, loopback) are reached as https://127.0.0.1:<port>: different sites for the browser. Brave Browser 159.1.101.67 under Playwright on Node v26.0.0. No inference.",
+    "walks": "TestOIDCSignInNativeBrowserFollowsTheProviderButton and TestSAMLSignInNativeBrowserFollowsTheProviderButton, unchanged in what they check (refusal in words with a clean address bar, sign-in, reload, sign-out, one session active then revoked, axe clean, only the two origins contacted), now with the script requiring freightctl on localhost and the IdP on 127.0.0.1.",
+    "red": "With the OIDC attempt cookie made SameSite=Strict, which a browser withholds on a cross-site return, the cross-site walk fails at no-role: the callback never sees the attempt. On one site the same change would pass, so the walk really crosses sites.",
+    "log": {
+      "sha256": "67882e4b58888477ce42430946b438680fa7a2da092c785622e15495ee023aa6",
+      "bytes": 383
+    },
+    "red_log": {
+      "sha256": "3d5765ae42c492409f5106b33cb810ac3de166c4ce5398d56a09a7ddbbb4f813",
+      "bytes": 397
+    }
+  },
+  "limits": "Both sites are still loopback on one machine (localhost and 127.0.0.1); no public DNS names, real TLS chains or third-party cookie policies of other browsers. No licensed product comparison."
+}

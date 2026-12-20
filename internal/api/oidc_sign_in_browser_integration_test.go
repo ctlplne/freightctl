@@ -27,7 +27,7 @@ import (
 )
 
 // A real browser follows the sign-in page's provider button through stock
-// Dex (pinned by digest) and stock OpenLDAP. A person in no delegated group
+// Dex (pinned by digest) and stock OpenLDAP, crossing sites both ways. A person in no delegated group
 // comes back to the sign-in page with the reason in words, not raw JSON; an
 // operator lands in the workspace on the Strict session cookie, which
 // survives a reload and ends on sign-out.
@@ -93,13 +93,16 @@ func TestOIDCSignInNativeBrowserFollowsTheProviderButton(t *testing.T) {
 	server.StartTLS()
 	defer server.Close()
 	apiCA := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
-	issuer, dexCA, trusting := startDex(t, private, apiCA, server.URL+oidc.CallbackPath, clientSecret, ldapPort, rootPW)
+	// The browser reaches freightctl as localhost and Dex as 127.0.0.1: two
+	// sites, so the return trip is cross-site as in a real deployment.
+	public := strings.Replace(server.URL, "https://127.0.0.1:", "https://localhost:", 1)
+	issuer, dexCA, trusting := startDex(t, private, apiCA, public+oidc.CallbackPath, clientSecret, ldapPort, rootPW)
 	writeFile(t, filepath.Join(private, "issuer-ca.pem"), string(dexCA))
 	cfg, err := oidc.ParseConfig(strings.NewReader(fmt.Sprintf(`{"schema_version":1,"tenant":%q,"partner":%q,"issuer":%q,"client_id":"freightctl",
 "client_secret_reference":%q,"redirect_url":%q,"issuer_ca_file":%q,"manager_token_reference":%q,"cookie_key_reference":%q,
 "extra_scopes":["email","groups","profile"],"account_lifetime_seconds":600,
 "roles":[{"group":"freightctl-operators","permissions":["list","read","write"],"namespace_root":"/"}]}`,
-		adminScope.Tenant, adminScope.Partner, issuer, filepath.Join(private, "client-secret"), server.URL+oidc.CallbackPath, filepath.Join(private, "issuer-ca.pem"), managerPath, cookieKey)))
+		adminScope.Tenant, adminScope.Partner, issuer, filepath.Join(private, "client-secret"), public+oidc.CallbackPath, filepath.Join(private, "issuer-ca.pem"), managerPath, cookieKey)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +134,7 @@ func TestOIDCSignInNativeBrowserFollowsTheProviderButton(t *testing.T) {
 		t.Fatal("dex certificate or issuer unreadable")
 	}
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
-	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
+	wire, _ := json.Marshal(map[string]any{"origin": public, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
 		"provider": "oidc", "provider_origin": "https://" + dex.Host, "provider_certificate_der": base64.StdEncoding.EncodeToString(block.Bytes), "provider_user_field": "login",
 		"ana_password": filepath.Join(private, "ana.password"), "carl_password": filepath.Join(private, "carl.password"), "result": result})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {

@@ -6,7 +6,9 @@
 // back to the sign-in page with the reason in words and a clean address bar;
 // an operator lands in the workspace on the Strict session cookie, which
 // survives a reload and ends on sign-out. Only the freightctl and IdP origins
-// are reached; no password appears in an address.
+// are reached; no password appears in an address. freightctl is served as
+// localhost and the IdP as 127.0.0.1, so every return trip crosses sites, as
+// it does when the IdP is another organization's server.
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
 import { lstat, readFile, writeFile } from "node:fs/promises";
@@ -28,9 +30,9 @@ const idp = new URL(config.provider_origin);
 for (const [u, raw] of [[origin, config.origin], [idp, config.provider_origin]]) {
   assert.equal(u.origin, raw);
   assert.equal(u.protocol, "https:");
-  assert.equal(u.hostname, "127.0.0.1");
 }
-assert.notEqual(origin.origin, idp.origin);
+assert.equal(origin.hostname, "localhost");
+assert.equal(idp.hostname, "127.0.0.1");
 async function secret(path) {
   const info = await lstat(path);
   assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 && info.size > 0 && info.size <= 512);
