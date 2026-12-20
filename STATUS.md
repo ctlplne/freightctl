@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F933](docs/qualification/evidence/F933-browser-held-release.json)
+releases or cancels held deliveries from the browser.
+
 [F932](docs/qualification/evidence/F932-restore-hold.json)
 holds in-flight deliveries after a restore until their owner decides.
 

@@ -24,11 +24,11 @@ assert.equal(origin.protocol, "https:");
 assert.equal(origin.hostname, "127.0.0.1");
 const info = await lstat(config.credential);
 assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 && info.size === 64);
-for (const id of [config.delivery, config.ambiguous_delivery]) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+for (const id of [config.delivery, config.ambiguous_delivery, config.held_delivery]) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, listed: false, inspected: false, queued: false, cancelled: false, control_gone: false, ambiguous_cancelled: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, listed: false, inspected: false, queued: false, cancelled: false, control_gone: false, ambiguous_cancelled: false, held_released: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -79,7 +79,8 @@ try {
   await row(config.delivery).waitFor();
   assert.equal(await stateOf(config.delivery), "draft");
   assert.equal(await stateOf(config.ambiguous_delivery), "ambiguous");
-  assert.equal(await list.getByRole("row").count(), 3);
+  assert.equal(await stateOf(config.held_delivery), "blocked");
+  assert.equal(await list.getByRole("row").count(), 4);
   summary.listed = true;
   await accessible(page, "the list of the administrator's deliveries");
 
@@ -141,6 +142,23 @@ try {
   await dialog.waitFor({ state: "hidden" });
   await approvals.getByRole("heading", { name: "Outbound delivery: cancelled", exact: true }).waitFor();
   summary.ambiguous_cancelled = true;
+
+  summary.phase = "held";
+  // A delivery held after a restore from backup: the page says why, and its
+  // owner releases it only after the receiver confirms it lacks the file.
+  await list.getByRole("button", { name: `Inspect delivery ${config.held_delivery}` }).click();
+  await approvals.getByRole("heading", { name: "Outbound delivery: blocked", exact: true }).waitFor();
+  await approvals.getByText("Held after a restore from backup", { exact: false }).waitFor();
+  await approvals.getByRole("button", { name: "Review releasing this delivery" }).click();
+  const release = page.getByRole("dialog", { name: "Release held outbound delivery" });
+  await release.waitFor();
+  assert.match(await release.innerText(), /does not already have this file/);
+  await accessible(page, "reviewing the release of a held delivery");
+  await release.getByRole("button", { name: "Confirm exact decision" }).click();
+  await release.waitFor({ state: "hidden" });
+  await approvals.getByRole("heading", { name: "Outbound delivery: queued", exact: true }).waitFor();
+  await row(config.held_delivery).getByRole("cell", { name: "queued", exact: true }).waitFor();
+  summary.held_released = true;
 
   assert.equal(summary.external_requests, 0);
   summary.phase = "complete";

@@ -443,6 +443,8 @@ export interface DispatchView {
   reviewable: boolean;
   source: TestDefinition["file"];
   effect: DispatchEffect;
+  // restore-hold stopped it after a restore from backup.
+  held_after_restore: boolean;
 }
 // One row of the caller's own direct deliveries (GET outbound-deliveries):
 // where it stands, when it last changed, which file it sends and what
@@ -2648,6 +2650,8 @@ export function asDispatchView(v: unknown, expected: string): DispatchView {
     attempts > 8 ||
     typeof o.current_approval !== "boolean" ||
     typeof o.reviewable !== "boolean" ||
+    typeof o.held_after_restore !== "boolean" ||
+    (o.held_after_restore && state !== "blocked") ||
     (o.current_approval && !same(policy, current)) ||
     (o.reviewable &&
       (!["draft", "queued"].includes(state) ||
@@ -2668,6 +2672,7 @@ export function asDispatchView(v: unknown, expected: string): DispatchView {
     reviewable: o.reviewable,
     source: source(o.source),
     effect: effect(o.effect, deliveryID),
+    held_after_restore: o.held_after_restore as boolean,
   };
 }
 export function asDispatchPreview(
@@ -2957,7 +2962,16 @@ export function asPeSITAcknowledgements(v: unknown): PeSITAcknowledgement[] {
 // record cancelling ends without undoing what the receiver may hold. One
 // being published right now, or that ended, cannot be cancelled.
 export function cancellableDelivery(v: DispatchView): boolean {
-  return ["draft", "queued", "retry", "staging", "ambiguous"].includes(v.state);
+  return (
+    ["draft", "queued", "retry", "staging", "ambiguous"].includes(v.state) ||
+    releasableDelivery(v)
+  );
+}
+
+// A delivery restore-hold stopped after a restore from backup goes back to
+// the queue only when its owner releases it.
+export function releasableDelivery(v: DispatchView): boolean {
+  return v.state === "blocked" && v.held_after_restore === true;
 }
 
 // A draft can be queued for a worker, as delivery-approve does.

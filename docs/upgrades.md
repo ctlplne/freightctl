@@ -88,7 +88,10 @@ either `delivery-release` (back to the queue, `released_after_restore`; the
 worker still checks dispatch approval before sending) or `delivery-cancel`
 (`cancelled_after_restore`), both with `--delivery-id`, `--definition-hash`,
 `--expected-revision` and `--idempotency-key`, or over HTTPS `POST
-.../outbound-deliveries/<delivery>/release` and `/cancel`. Migration 178
+.../outbound-deliveries/<delivery>/release` and `/cancel`. In the browser,
+**Approvals** lists held deliveries as `blocked`; inspecting one says it was held
+after a restore and offers **Review releasing this delivery** and **Review
+cancelling this delivery**. Migration 178
 allows exactly these two ways out of the hold and nothing else, so a
 delivery blocked for any other reason cannot be released this way, even
 by a changed program.

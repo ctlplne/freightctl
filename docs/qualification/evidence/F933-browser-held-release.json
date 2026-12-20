@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F933",
+  "observed_at": "2026-12-20",
+  "base_candidate": "388bd5e",
+  "qualification_claim": false,
+  "scope": "GOAL §17 and §16 (the restore hold's release and cancel in the browser, as on the CLI and HTTPS).",
+  "first_failures": [
+    "A delivery held after a restore showed in the browser only as blocked, with no reason and no way to release or cancel it there.",
+    "Adding the view's held_after_restore field broke seven web tests whose fixture views lacked it, and one stub view made the release check answer undefined rather than false; the fixture now carries the field and the check is strictly boolean."
+  ],
+  "contract": "GET outbound-deliveries/{delivery} answers held_after_restore (true only for a delivery restore-hold stopped, which is blocked); the contract schema is regenerated from the Go type. The browser decoder requires the field and refuses a held view that is not blocked. In Approvals, inspecting a held delivery explains that the restored records cannot show whether it reached its receiver and offers Review releasing this delivery (dialog Release held outbound delivery, which asks for the receiver's word that it lacks the file) and Review cancelling this delivery (whose text says cancelling is right when the receiver already has it), each to an account with delivery management.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL schema 178 in the fixture's own database; embedded UI from the real HTTPS API; Brave 159 (Chromium) sandboxed and headless. No inference.",
+    "journey": "TestDeliveryCancelNativeBrowser: a third delivery, queued and then held by restore-hold, is listed as blocked; inspecting it shows the held explanation; the release review asks for the receiver's word, passes axe and, confirmed, queues it (the row and heading say queued); PostgreSQL shows it queued with released_after_restore. The earlier list, queue, cancel and uncertain-cancel phases still pass; seven axe checks.",
+    "unit": "419 web tests pass, including the held view decoder and release eligibility.",
+    "regression": "TestReleaseHeldDeliveryOverHTTPS, the dispatch contract test, the runs and audit export native walks on the rebuilt bundle, browser asset checks and API and delivery unit tests pass; 51 contracts validate (766 operations).",
+    "red": "With the release control hidden, the walk fails at its held phase; the source was restored and the bundle rebuilt and verified.",
+    "log": {
+      "sha256": "789431ec9315b6d3388d0cce13b9839b955f0372b33f2a96cda206316f05a17e",
+      "bytes": 1759
+    }
+  },
+  "limits": "Workflow-run deliveries held after a restore are released through the delivery view, not the run's own view; the hold itself is still run from the CLI by the operator."
+}

@@ -11,6 +11,7 @@ import {
   asDispatchView,
   cancellableDelivery,
   queueableDelivery,
+  releasableDelivery,
   asDispatchPreview,
   asDispatchPage,
   asDispatchReview,
@@ -744,6 +745,7 @@ export function OutboundDispatchApprovals({
         }
       | { kind: "cancel"; delivery: DispatchView; key: string }
       | { kind: "queue"; delivery: DispatchView; key: string }
+      | { kind: "release"; delivery: DispatchView; key: string }
       | null
     >(null),
     [busy, setBusy] = useState(false),
@@ -937,12 +939,22 @@ export function OutboundDispatchApprovals({
           setNotice(
             `Dispatch review ${r.id} is pending. The named reviewer must inspect and approve it before a sender can start.`,
           );
-      } else if (pending.kind === "cancel" || pending.kind === "queue") {
+      } else if (
+        pending.kind === "cancel" ||
+        pending.kind === "queue" ||
+        pending.kind === "release"
+      ) {
         const d = pending.delivery,
-          queue = pending.kind === "queue";
+          queue = pending.kind !== "cancel",
+          path =
+            pending.kind === "queue"
+              ? "approve"
+              : pending.kind === "release"
+                ? "release"
+                : "cancel";
         await approvalPost(
           api,
-          `${api.prefix}/outbound-deliveries/${d.id}/${queue ? "approve" : "cancel"}`,
+          `${api.prefix}/outbound-deliveries/${d.id}/${path}`,
           { definition_hash: d.definition_hash, expected_revision: d.revision },
           pending.key,
           (v) =>
@@ -950,9 +962,11 @@ export function OutboundDispatchApprovals({
         );
         if (alive.current) {
           setNotice(
-            queue
-              ? `Delivery ${d.id} is queued. A worker sends it once its current dispatch approval checks pass.`
-              : `Delivery ${d.id} is cancelled. Nothing more will be sent for it; its source file stays in custody.`,
+            pending.kind === "release"
+              ? `Delivery ${d.id} is released and queued again. A worker sends it once its current dispatch approval checks pass.`
+              : queue
+                ? `Delivery ${d.id} is queued. A worker sends it once its current dispatch approval checks pass.`
+                : `Delivery ${d.id} is cancelled. Nothing more will be sent for it; its source file stays in custody.`,
           );
           await loadDelivery();
         }
@@ -992,7 +1006,9 @@ export function OutboundDispatchApprovals({
     } catch (e) {
       if (alive.current)
         setFailure(
-          pending.kind === "cancel" || pending.kind === "queue"
+          pending.kind === "cancel" ||
+            pending.kind === "queue" ||
+            pending.kind === "release"
             ? "Not confirmed. Retry with the same key; if the delivery changed since you inspected it, inspect it again first."
             : "Dispatch decision not confirmed. Retry with the same key, or inspect current private history before starting again. Changed state, authority or policy requires fresh review.",
         );
@@ -1175,6 +1191,28 @@ export function OutboundDispatchApprovals({
                   ? "Current dispatch approval checks pass."
                   : "Sending remains blocked by current dispatch approval checks."}
               </p>
+              {releasableDelivery(view) && (
+                <p>
+                  Held after a restore from backup: the restored records cannot
+                  show whether this delivery reached its receiver before the
+                  restore. Ask the receiver whether it already has this file,
+                  then release it to send or cancel it.
+                </p>
+              )}
+              {canManage && releasableDelivery(view) && (
+                <button
+                  disabled={busy || !!pending}
+                  onClick={() =>
+                    setPending({
+                      kind: "release",
+                      delivery: view,
+                      key: operationKey(),
+                    })
+                  }
+                >
+                  Review releasing this delivery
+                </button>
+              )}
               {canManage && queueableDelivery(view) && (
                 <button
                   disabled={busy || !!pending}
@@ -1353,7 +1391,9 @@ export function OutboundDispatchApprovals({
                   ? "Cancel outbound delivery"
                   : pending.kind === "queue"
                     ? "Queue outbound delivery"
-                    : `Confirm dispatch ${pending.action}`
+                    : pending.kind === "release"
+                      ? "Release held outbound delivery"
+                      : `Confirm dispatch ${pending.action}`
           }
           busy={busy}
           failure={failure}
@@ -1404,6 +1444,26 @@ export function OutboundDispatchApprovals({
                 reviewer must approve it first.
               </p>
             </>
+          ) : pending.kind === "release" ? (
+            <>
+              <DispatchDetails
+                d={{
+                  delivery_id: pending.delivery.id,
+                  source: pending.delivery.source,
+                  effect: pending.delivery.effect,
+                }}
+              />
+              <p>
+                Release delivery <code>{pending.delivery.id}</code> at revision{" "}
+                {pending.delivery.revision} (definition SHA-256{" "}
+                <code>{pending.delivery.definition_hash}</code>), held after a
+                restore from backup. Release it only once the receiver has
+                confirmed it does not already have this file: releasing puts it
+                back in the queue, and a worker then sends it, once its current
+                dispatch approval checks pass. If the receiver already has it,
+                cancel instead.
+              </p>
+            </>
           ) : pending.kind === "cancel" ? (
             <>
               <DispatchDetails
@@ -1420,7 +1480,9 @@ export function OutboundDispatchApprovals({
                 {pending.delivery.state}.{" "}
                 {pending.delivery.state === "ambiguous"
                   ? "Its last attempt is uncertain: the receiver may already hold the file. Cancelling ends this delivery's record and every retry or reconciliation of it; it does not undo a delivery that happened. Check with the receiver, or reconcile it first, if you need to know."
-                  : "Like recalling a parcel still at the depot: it stops for good and nothing more is sent. If it has started publishing since, the receiver may already hold it and the cancellation is refused."}{" "}
+                  : pending.delivery.held_after_restore
+                    ? "It was held after a restore from backup. Cancelling ends its record: nothing more is sent, which is right when the receiver already has this file."
+                    : "Like recalling a parcel still at the depot: it stops for good and nothing more is sent. If it has started publishing since, the receiver may already hold it and the cancellation is refused."}{" "}
                 The source file stays in custody.
               </p>
             </>

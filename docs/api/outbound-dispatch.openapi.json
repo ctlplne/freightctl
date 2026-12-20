@@ -3044,6 +3044,9 @@
             ],
             "type": "object"
           },
+          "held_after_restore": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -3112,7 +3115,8 @@
           "current_approval",
           "reviewable",
           "source",
-          "effect"
+          "effect",
+          "held_after_restore"
         ],
         "type": "object"
       },

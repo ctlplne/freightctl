@@ -16,6 +16,7 @@ const result = await build({
 const {
   cancellableDelivery: cancellableDeliveryOf,
   queueableDelivery: queueableDeliveryOf,
+  releasableDelivery: releasableDeliveryOf,
   asDeliveryChanged: asDeliveryChangedOf,
   asDeliveryPage,
   asDispatchPreview,
@@ -1930,3 +1931,23 @@ test("the delivery list decodes the caller's own rows in ID order and refuses an
     ["no access flag", { deliveries: [row(1)] }, ""],
   ]) assert.throws(() => asDeliveryPage(v, after, 2), undefined, name);
 });
+
+test("only a delivery held after a restore is released, and it can be cancelled too", () => {
+  assert.equal(releasableDeliveryOf({ state: "blocked", held_after_restore: true }), true);
+  assert.equal(cancellableDeliveryOf({ state: "blocked", held_after_restore: true }), true);
+  for (const v of [{ state: "blocked", held_after_restore: false }, { state: "blocked" }, { state: "queued", held_after_restore: false }, { state: "draft" }])
+    assert.equal(releasableDeliveryOf(v), false, JSON.stringify(v));
+  assert.equal(cancellableDeliveryOf({ state: "blocked", held_after_restore: false }), false);
+  const id = "11111111-1111-4111-8111-111111111111";
+  assert.equal(asDeliveryChangedOf({ id, state: "queued", revision: 3, replayed: false }, id, 2, "queued").state, "queued");
+  // A view may say held only while the delivery is blocked.
+  const view = structuredClone(fresh("direct").view);
+  view.held_after_restore = true;
+  assert.throws(() => asDispatchView(view, view.id));
+  view.state = "blocked";
+  view.reviewable = false;
+  assert.equal(asDispatchView(view, view.id).held_after_restore, true);
+  delete view.held_after_restore;
+  assert.throws(() => asDispatchView(view, view.id));
+});
+

@@ -61,6 +61,9 @@ type DispatchDeliveryView struct {
 	Reviewable      bool                         `json:"reviewable"`
 	Source          store.File                   `json:"source"`
 	Effect          store.OutboundDispatchEffect `json:"effect"`
+	// HeldAfterRestore says restore-hold stopped this delivery after a
+	// restore from backup: its owner may release or cancel it.
+	HeldAfterRestore bool `json:"held_after_restore"`
 }
 
 func dispatchDigest(v any) (json.RawMessage, string, error) {
@@ -387,7 +390,8 @@ func (s *Service) DispatchDelivery(ctx context.Context, scope store.Scope, id st
 	if current != nil && current != store.ErrDispatchApproval {
 		return nil, current
 	}
-	v := &DispatchDeliveryView{ID: d.ID, Hash: d.DefinitionHash, State: d.State, Revision: d.Revision, Attempts: d.Attempts, Policy: policy, CurrentPolicy: p.ApprovalPolicyBinding, CurrentApproval: current == nil, Reviewable: reviewable && policy == p.ApprovalPolicyBinding && policy.Mode == "independent", Source: spec.Source, Effect: *effect}
+	v := &DispatchDeliveryView{ID: d.ID, Hash: d.DefinitionHash, State: d.State, Revision: d.Revision, Attempts: d.Attempts, Policy: policy, CurrentPolicy: p.ApprovalPolicyBinding, CurrentApproval: current == nil, Reviewable: reviewable && policy == p.ApprovalPolicyBinding && policy.Mode == "independent", Source: spec.Source, Effect: *effect,
+		HeldAfterRestore: heldAfterRestore(d)}
 	if err = t.Reauthorize(ctx); err != nil {
 		return nil, err
 	}

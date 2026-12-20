@@ -17,6 +17,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/audit"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/delivery"
+	"github.com/ctlplne/freightctl/internal/store"
 )
 
 // TestDeliveryCancelNativeBrowser serves the embedded UI from the real
@@ -28,7 +29,7 @@ import (
 // it cancelled by that administrator, and nothing was sent: nothing listens
 // at the delivery's address.
 func TestDeliveryCancelNativeBrowser(t *testing.T) {
-	service, scope, adminToken, _ := browserAPI(t, 10*time.Minute)
+	service, scope, adminToken, _, refs := browserAPIWithReferences(t, 10*time.Minute)
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
 	defer cancel()
 	private, err := os.MkdirTemp("../../.private", "freightctl-browser-delivery-cancel-")
@@ -96,10 +97,23 @@ func TestDeliveryCancelNativeBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	uncertain := advanceDelivery(t, service.DB, scope, approvedSecond.Delivery, "staging", "publishing", "ambiguous")
+	// A third, queued when a backup was taken and held by restore-hold after
+	// the restore: its owner releases it from the browser.
+	third, err := engine.Create(ctx, scope, "browser-cancel-create-held", delivery.Request{FileID: file.ID, Address: "127.0.0.1:9", User: "receiver", Directory: "/inbox",
+		Filename: "held.csv", HostPublicFile: hostPub, KeyFile: key, KeyPublicFile: keyPub})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = engine.Command(ctx, scope, third.Delivery.ID, "browser-cancel-approve-held", "approve", third.Delivery.DefinitionHash, third.Delivery.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := store.HoldAfterRestore(ctx, refs.Admin); err != nil || held.Held != 1 {
+		t.Fatalf("restore-hold: %+v %v", held, err)
+	}
 
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
-		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "delivery": created.Delivery.ID, "ambiguous_delivery": uncertain.ID, "result": result})
+		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "delivery": created.Delivery.ID, "ambiguous_delivery": uncertain.ID, "held_delivery": third.Delivery.ID, "result": result})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -123,12 +137,13 @@ func TestDeliveryCancelNativeBrowser(t *testing.T) {
 		Cancelled bool   `json:"cancelled"`
 		Gone      bool   `json:"control_gone"`
 		Uncertain bool   `json:"ambiguous_cancelled"`
+		Released  bool   `json:"held_released"`
 		Axe       int    `json:"accessibility"`
 		External  int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Inspected || !observed.Queued || !observed.Cancelled || !observed.Gone ||
-		!observed.Uncertain || observed.Axe != 6 || observed.External != 0 {
+		!observed.Uncertain || !observed.Released || observed.Axe != 7 || observed.External != 0 {
 		t.Fatalf("native delivery cancellation proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	status, err := engine.Status(ctx, scope, created.Delivery.ID)
@@ -151,6 +166,9 @@ func TestDeliveryCancelNativeBrowser(t *testing.T) {
 	if ended, err := engine.Status(ctx, scope, uncertain.ID); err != nil || ended.State != "cancelled" || ended.Revision != uncertain.Revision+1 {
 		t.Fatal("the ambiguous delivery is not cancelled", err, ended)
 	}
-	t.Logf("sandboxed %s, Node %s: an administrator found their deliveries listed with their states, inspected the draft SFTP delivery from the list, queued it, reviewed and confirmed its cancellation, and saw it cancelled with the control gone; an ambiguous one was cancelled after a review that says the receiver may already hold the file; %d axe checks",
+	if released, err := engine.Status(ctx, scope, third.Delivery.ID); err != nil || released.State != "queued" || string(released.Observation) != `{"code": "released_after_restore"}` && string(released.Observation) != `{"code":"released_after_restore"}` {
+		t.Fatal("the held delivery is not released", err, released)
+	}
+	t.Logf("sandboxed %s, Node %s: an administrator found their deliveries listed with their states, inspected the draft SFTP delivery from the list, queued it, reviewed and confirmed its cancellation, and saw it cancelled with the control gone; an ambiguous one was cancelled after a review that says the receiver may already hold the file; one held after a restore was released after a review that asks for the receiver's word; %d axe checks",
 		observed.Browser, observed.Node, observed.Axe)
 }

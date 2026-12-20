@@ -139,7 +139,8 @@
         "key_fingerprint": "SHA256:synthetic-client",
         "key_reference_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
         "recipient_fingerprint": ""
-      }
+      },
+      "held_after_restore": false
     }
   },
   "workflow": {
@@ -336,7 +337,8 @@
           "connection_version": 3,
           "connection_hash": "b38d9d168c3aedf156f4f249b81adaef4b738790510573f57b502cca0c35f16f"
         }
-      }
+      },
+      "held_after_restore": false
     }
   },
   "ftps_explicit": {
@@ -527,7 +529,8 @@
             "receipt": "exact-readback"
           }
         }
-      }
+      },
+      "held_after_restore": false
     },
     "public_reference_input": "/synthetic/receiver-password-reference"
   },
@@ -719,7 +722,8 @@
             "receipt": "exact-readback"
           }
         }
-      }
+      },
+      "held_after_restore": false
     },
     "public_reference_input": "/synthetic/receiver-password-reference"
   },
@@ -942,7 +946,8 @@
         "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
         "size_bytes": 3
       },
-      "state": "queued"
+      "state": "queued",
+      "held_after_restore": false
     }
   },
   "ftps_workflow_implicit": {
@@ -1164,7 +1169,8 @@
         "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
         "size_bytes": 3
       },
-      "state": "queued"
+      "state": "queued",
+      "held_after_restore": false
     }
   },
   "ftps_encrypted_explicit": {
@@ -1410,7 +1416,8 @@
         "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
         "size_bytes": 3
       },
-      "state": "queued"
+      "state": "queued",
+      "held_after_restore": false
     }
   },
   "ftps_encrypted_implicit": {
@@ -1656,7 +1663,8 @@
         "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
         "size_bytes": 3
       },
-      "state": "queued"
+      "state": "queued",
+      "held_after_restore": false
     }
   }
 }
