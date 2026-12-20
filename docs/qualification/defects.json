@@ -3368,6 +3368,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F937-lost-connection-every-way.json"
       ]
+    },
+    {
+      "id": "D209",
+      "severity": "Interface: a new shared refusal had no words in the browser",
+      "state": "fixed locally",
+      "observed_on": "2026-12-20",
+      "candidate": "758acf99",
+      "journey": "web/tests/shared-refusals.test.mjs (GOAL §16 actionable explanations)",
+      "title": "The browser had no sentence for restore_not_acknowledged",
+      "first_failure": "Running the browser unit suite after F935 failed 418 of 419: 'no browser words for the shared refusal restore_not_acknowledged'. F935 added the code to the shared refusal table in docs/api.md and ran the Go suites, not the browser suite.",
+      "cause": "Every shared refusal needs a plain sentence in web/src/shared-refusals.ts (F905), and F935's checks did not include the browser suite.",
+      "resolution": "The browser now says the database was restored from a backup and that an administrator must run the restore hold before any delivery starts; the browser suite passes 419 of 419 and the rebuilt assets are checked.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F935-restore-acknowledgement.json"
+      ]
     }
   ]
 }

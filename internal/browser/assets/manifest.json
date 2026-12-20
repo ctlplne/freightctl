@@ -591,7 +591,7 @@
     },
     {
       "path": "web/src/shared-refusals.ts",
-      "sha256": "a4d725231eaad2517896b63bb512db24f0fbf4a7fc175d846300abff94b11712"
+      "sha256": "64683f346d0e46329364697ba2a4573c5d3e6298f013351ef8bc0af1a087c82a"
     },
     {
       "path": "web/src/shares.tsx",
@@ -638,8 +638,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "f8ecbd495c602403da739ce37d073badcc5bfb5580160b181d9f8049edaf67d1",
-      "size": 1397446
+      "sha256": "245ff931fdbf2e1cc9e75dd3c3bb5a0ae9777d876353650cc0ab881b7ef599c7",
+      "size": 1397636
     },
     {
       "name": "app.js.LEGAL.txt",

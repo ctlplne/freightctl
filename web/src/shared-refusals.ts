@@ -39,6 +39,8 @@ export const sharedRefusalMessages: Record<string, string> = {
     "The server could not confirm the database’s per-workspace protection, so it did nothing. Ask an administrator to check the database.",
   database_unavailable:
     "The server lost its database, so nothing after that point was saved. Try again in a moment; if it persists, ask an administrator to check the database.",
+  restore_not_acknowledged:
+    "This server’s database was restored from a backup, so no delivery may start until an administrator runs the restore hold. Ask them to run it, then try again.",
   operation_unavailable:
     "Something unexpected stopped this action, and nothing is reported as done. Try again later; if it persists, ask an administrator to check the server’s readiness.",
   browser_session_configuration_invalid:
