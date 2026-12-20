@@ -4,7 +4,7 @@
   "observed_at": "2026-12-20",
   "base_candidate": "5e4f9050",
   "qualification_claim": false,
-  "scope": "GOAL §10–12 and AGENTS.md row-level security with non-owner runtime roles: a runtime session cannot put a look-alike table in front of the tables freightctl's guard triggers read.",
+  "scope": "GOAL §10–12 and AGENTS.md row-level security with non-owner runtime roles: a runtime session cannot put a look-alike table in front of the tables freightctl's guard triggers read (D207).",
   "first_failures": [
     "The runtime role could create temporary tables in every freightctl database: PostgreSQL grants TEMPORARY to PUBLIC by default, and on the development database has_database_privilege(freightctl_runtime, freightctl, TEMPORARY) was true. The guard trigger functions name their tables without a schema and run with the session's search path, and a session's temporary tables are searched first, so a temporary look-alike of events would be read instead of the real ledger.",
     "The startup gate and readiness checked superuser, bypass-RLS, ownership and memberships, but not create rights: a runtime role an operator gave CREATE on the database, the public schema or a \"$user\" schema named after it (the first search-path entry) would also have been accepted. The test shows that look-alike resolving first once such a schema exists.",

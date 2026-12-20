@@ -3338,6 +3338,36 @@
       "regression_evidence": [
         "docs/qualification/evidence/F918-cancel-uncertain-delivery.json"
       ]
+    },
+    {
+      "id": "D207",
+      "severity": "Security hardening: a database guard could be shown a session-made look-alike table",
+      "state": "fixed locally",
+      "observed_on": "2026-12-20",
+      "candidate": "5e4f9050",
+      "journey": "TestRuntimeSessionsCannotShadowTablesWithTemporaryOnes (R002, GOAL §10–12, AGENTS.md non-owner runtime roles)",
+      "title": "The runtime role could create temporary tables that shadow the tables the guard triggers read",
+      "first_failure": "Found in review while adding restore detection: on the development database has_database_privilege(freightctl_runtime, freightctl, TEMPORARY) was true, and the guard trigger functions name their tables (events and others) without a schema, so a runtime session's temporary events table would be read before the real ledger. A runtime role given CREATE on the database or a schema could do the same through its search path, and the startup gate did not check either.",
+      "cause": "PostgreSQL grants TEMPORARY on every database to PUBLIC by default, init revoked only CREATE on public, and database privileges are not part of a dump, so restored or copied databases grant TEMPORARY again.",
+      "resolution": "init (every run) and restore-hold revoke TEMPORARY and CREATE on the database and CREATE on public from PUBLIC and the runtime role and check the runtime holds no create right anywhere; the startup gate and /readyz refuse a runtime role that still does (runtime_role). Proven against real PostgreSQL with each grant route, the look-alike, and three red checks.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F936-runtime-shadowing.json"
+      ]
+    },
+    {
+      "id": "D208",
+      "severity": "Interface and recovery: a retryable database outage was sometimes reported as an unexplained error",
+      "state": "fixed locally",
+      "observed_on": "2026-12-20",
+      "candidate": "2e19837c",
+      "journey": "TestWorkerCutOffFromPostgreSQLStopsWritingAndNeverPublishes (R004, GOAL §16 and §18)",
+      "title": "A lost PostgreSQL connection was sometimes reported as a bare network error",
+      "first_failure": "In F936's workflow subset and three of four reruns, a delivery worker cut off from PostgreSQL printed a bare 'unexpected EOF' or 'connection reset by peer' instead of saying it lost the connection; the worker still stopped writing and published nothing.",
+      "cause": "IsDatabaseUnreachable trusted a network error only inside pgx's connect or retry-aware wrapper, but pgx v5.11 hands back the socket's own bare error when a ping meets a connection whose far end went away, so the classification, and with it HTTPS 503 database_unavailable and the FTP/SFTP transient replies, depended on when the cut landed.",
+      "resolution": "Every PostgreSQL socket freightctl dials marks its non-timeout errors, and a marked error counts as a lost database; proven by relay cuts on both pgx paths, an HTTPS request cut while waiting, a red without the mark, and the worker journey passing five times in a row.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F937-lost-connection-every-way.json"
+      ]
     }
   ]
 }

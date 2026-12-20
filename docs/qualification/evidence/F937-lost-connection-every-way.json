@@ -4,7 +4,7 @@
   "observed_at": "2026-12-20",
   "base_candidate": "2e19837c",
   "qualification_claim": false,
-  "scope": "GOAL §16 stable machine-readable errors and §18 loss of dependencies: a lost PostgreSQL connection is reported as one (HTTPS 503 database_unavailable, FTP 451, the SFTP and CLI explanation) however pgx surfaces it.",
+  "scope": "GOAL §16 stable machine-readable errors and §18 loss of dependencies: a lost PostgreSQL connection is reported as one (HTTPS 503 database_unavailable, FTP 451, the SFTP and CLI explanation) however pgx surfaces it (D208).",
   "first_failures": [
     "TestWorkerCutOffFromPostgreSQLStopsWritingAndNeverPublishes failed in F936's run and three of four reruns: the worker cut off from PostgreSQL printed a bare 'unexpected EOF' or 'read tcp ...: connection reset by peer' instead of saying it lost the connection. IsDatabaseUnreachable (F904) accepted a network error only inside pgx's connect or retry-aware wrapper, but pgx v5.11 hands back the socket's own bare error when a ping meets a connection whose far end went away (the delivery worker pings its slot connection during a stream), so the outcome depended on when the cut landed. The same misreading would make HTTPS answer the catch-all instead of 503 database_unavailable, and FTP or SFTP give their generic replies.",
     "A first store-level test asserted that a query cut while it waits for its answer also comes back bare; it comes back as pgx's \"conn closed\" (NextResult discards the failed read, and the next receive finds the connection closed), which unwraps to pgconn.ErrConnClosed and was already recognized. The test now covers both ways."
