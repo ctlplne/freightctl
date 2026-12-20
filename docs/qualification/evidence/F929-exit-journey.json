@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "id": "F929",
+  "observed_at": "2026-12-20",
+  "base_candidate": "3175aaa",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J12 as one assisted run: export files, configuration, workflows, partner mappings, receipts and audit records from a clean installation, check them with ordinary tools, and recover them into another clean installation that then works.",
+  "first_failures": [
+    "Journey 12's pieces were proven one at a time in separate tests; nothing walked the whole exit from one clean installation to another, so a gap between pieces (a binding the estate needs but the files restore does not honour, a receipt archive the restore cannot keep) would not show."
+  ],
+  "contract": "Two clean installations (a new database each, init, setup-plan, setup with tenant directory authority). The source registers an account and a partner, publishes files including an account's private file, connects to a task-owned stock OpenSSH receiver, runs an approved workflow and a direct delivery to it. The exit runs estate-export, estate-files-export --history, estate-receipts-export, estate-run-histories-export and audit-export-segments (20 events a segment), checked with estate-verify, stock tar and SHA-256 per member, and the stock-OpenSSL segment verifier. The destination restores the estate (partner, account and connection bound to its own decisions and new client key), keeps the receipt and run-history archives as evidence, restores the files with owners from the report, approves the restored workflow and runs it.",
+  "focused_green": {
+    "environment": "Development Mac (darwin/arm64), go1.27.5; real PostgreSQL schema 177 in two fresh task-owned databases, dropped afterwards; task-owned stock OpenSSH sshd on loopback; OpenSSL 4.1.1 1 Dec 2026 (Library: OpenSSL 4.1.1 1 Dec 2026). No inference.",
+    "journey": "TestExitJourneyMovesAWorkspaceToACleanInstallation: the source's workflow and direct delivery reach the stock receiver; the estate holds the partner, accounts, connection and workflow; two receipts, one run history and 3 audit segments (49 events) verify with stock tools; the destination registers the partner, alice's new account owns and can read her private file, the receipt and history archives are kept, and the restored workflow approved in the destination delivers the exact source bytes as the receiver's third file, its session signed in with the destination's own new key.",
+    "steps": [
+      {
+        "name": "two clean installations (init, setup-plan, setup)",
+        "seconds": 3.96381975
+      },
+      {
+        "name": "source workload: account, partner, files, connection, workflow run, direct delivery",
+        "seconds": 1.0525195410000001
+      },
+      {
+        "name": "exit: estate-export, estate-files-export --history, estate-receipts-export, estate-run-histories-export, audit-export-segments",
+        "seconds": 1.126117542
+      },
+      {
+        "name": "restore into the clean destination: estate-restore, estate-files-restore --accounts, receipts and histories kept",
+        "seconds": 0.462007875
+      },
+      {
+        "name": "the restored workflow, approved in the destination, sends the restored file to the same stock receiver",
+        "seconds": 0.51726925
+      }
+    ],
+    "duration_seconds": 7.374446666,
+    "artifacts": {
+      "estate_sha256": "2aef8566a3d9eafcb1ff8a4c135b114d24288e69df2bc84f4f22b7a5dba0a924",
+      "files_sheet_sha256": "2af28073f4d77f419fcc2534cc344adc6119cfea5bbe4fe4865f4c53ee624410",
+      "receipts_sha256": "e130ae09581a003725ee403cd6431a1b91f0e7527faae18a0e807461b9309907",
+      "run_histories_sha256": "69cfab1198521f87a0352d279c22180e2b9d71fadc2d70213e183dbb52eef706"
+    },
+    "journey_record": {
+      "path": ".private/J12-journey-record.json",
+      "sha256": "254534b8823e83cc715a5ea9c13bfdfc79630b13a71f151ddbe28120ad1e4d6e"
+    },
+    "red": "With partner registrations left out of the estate export, the journey fails at its estate check.",
+    "log": {
+      "sha256": "edc4d615bd3d0d4cc5c86ffc7916a4dc277f582627f0afc75a40d32ff7ae4f86",
+      "bytes": 2281
+    }
+  },
+  "limits": "An assisted, automated run on one development machine with a task-owned receiver: not a native Linux or production platform run, not an independent operator following the public documentation, and not independent adoption. Namespace command receipts, AS2 MDN files and exchange evidence still move one at a time; schedules were not part of this run."
+}

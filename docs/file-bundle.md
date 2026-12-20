@@ -907,6 +907,46 @@ source. The destination checks its CSV upload under its own revision 1
 first, then the restore registers the estate's revision 2 in its place
 (`expected_version` 1) and points the workflow at it.
 
+## Leave one installation for another, end to end
+
+Moving house in one go: pack everything, check every box against its
+label, unpack in the new place, and only then plug the appliances back in.
+The commands are the ones above, in this order.
+
+1. In the source, as a tenant directory administrator in the control
+   partner: `estate-export` (accounts, groups, the tenant's other
+   partners, connections, policies, keys, workflows, schedules),
+   `estate-files-export --history` (file bytes with their revisions,
+   owners, modes and groups), `estate-receipts-export` and
+   `estate-run-histories-export` (delivery receipts and run histories,
+   continuing with `--delivery-after` or `--run-after` while they print
+   `next`) and `audit-export-segments` (the signed audit records).
+2. Check each with ordinary tools before relying on it: `estate-verify`,
+   `tar -tf` and SHA-256 against each manifest, and
+   `scripts/verify-audit-segments.py` with stock OpenSSL and the audit
+   public key you kept separately.
+3. In the destination (its own `init`, `setup-plan` and `setup`), write the
+   bindings file: new IDs and tokens for each partner and account you
+   bring, the same receivers' host keys with the destination's own new
+   client keys for each connection. Run `estate-restore`, keep its report,
+   and run `estate-files-restore --accounts <report>`. Restoring the
+   receipt and run-history archives reports every member `kept`: they stay
+   as evidence.
+4. Review and approve each restored workflow with `workflow-approve`, run
+   `estate-restore` again for the schedules, and approve and activate
+   those as usual. Then the restored workflows run with the destination's
+   own credentials.
+
+`TestExitJourneyMovesAWorkspaceToACleanInstallation` walks exactly this
+on real PostgreSQL: two clean installations (new databases, `init`, the
+first-run plan and setup), a source that delivered a file to a task-owned
+stock OpenSSH receiver by workflow and directly, every exit artifact
+checked with stock tools, and a destination whose restored workflow,
+approved there, delivers the restored file's exact bytes to the same
+receiver signed in with the destination's own new key. It records each
+step's time. It is an assisted, automated run on one machine, not an
+independent operator's adoption.
+
 ## Preserve evidence of an artifact exchange
 
 Get the exchange ID and request hash from the ordinary authorized
