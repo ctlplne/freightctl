@@ -183,8 +183,8 @@ Not yet done:
 
 - WebAuthn and passkeys;
 - requiring an MFA step at a SAML identity provider (authentication
-  context), or through an OIDC `amr` method list. OIDC sign-in can require
-  `acr` classes ([`require_acr`](oidc-sign-in.md#requiring-the-idps-extra-step-mfa)),
+  context). OIDC sign-in can require `acr` classes and `amr` methods
+  ([`require_acr`, `require_amr`](oidc-sign-in.md#requiring-the-idps-extra-step-mfa)),
   and [RADIUS sign-in](radius-sign-in.md) relays the RADIUS server's own
   code step;
 - MFA for SFTP, FTPS and API credentials;

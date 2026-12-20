@@ -3,13 +3,14 @@
 // the sign-in page's provider button through stock Keycloak (pinned by
 // digest) to two freightctl servers:
 //
-// - "gold" requires acr "gold". It asks Keycloak for it, so Keycloak's
-//   step-up flow asks for the password and then for the code from the
-//   person's authenticator app (RFC 6238, computed here from the same secret
-//   the realm holds); freightctl accepts only a token naming "gold".
-// - "platinum" requires an acr Keycloak never issues. The person completes
-//   whatever Keycloak asks, and freightctl still refuses: the reason comes
-//   back in words on a clean sign-in page, and no session begins.
+// - "gold" requires acr "gold" and amr "otp". It asks Keycloak for gold, so
+//   Keycloak's step-up flow asks for the password and then for the code from
+//   the person's authenticator app (RFC 6238, computed here from the same
+//   secret the realm holds); freightctl accepts only a token naming both.
+// - "platinum" requires an acr Keycloak never issues, and "otp" requires
+//   only amr "otp" (and so asks for no class). The person completes whatever
+//   Keycloak asks, and freightctl still refuses: the reason comes back in
+//   words on a clean sign-in page, and no session begins.
 //
 // freightctl is served as localhost and Keycloak as 127.0.0.1, so every
 // return trip crosses sites. Only those origins are reached, and neither the
@@ -24,13 +25,14 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("../web/node_modules/playwright");
 const axe = require("../web/node_modules/axe-core");
 const config = JSON.parse(await readFile(process.argv[2], "utf8"));
-const gold = new URL(config.gold_origin), platinum = new URL(config.platinum_origin), idp = new URL(config.provider_origin);
-for (const [u, raw] of [[gold, config.gold_origin], [platinum, config.platinum_origin], [idp, config.provider_origin]]) {
+const gold = new URL(config.gold_origin), platinum = new URL(config.platinum_origin), otpOnly = new URL(config.otp_origin), idp = new URL(config.provider_origin);
+for (const [u, raw] of [[gold, config.gold_origin], [platinum, config.platinum_origin], [otpOnly, config.otp_origin], [idp, config.provider_origin]]) {
   assert.equal(u.origin, raw);
   assert.equal(u.protocol, "https:");
 }
 assert.equal(gold.hostname, "localhost");
 assert.equal(platinum.hostname, "localhost");
+assert.equal(otpOnly.hostname, "localhost");
 assert.equal(idp.hostname, "127.0.0.1");
 async function secret(path) {
   const info = await lstat(path);
@@ -53,7 +55,7 @@ async function totp() {
 }
 const spki = (der) => createHash("sha256").update(new X509Certificate(Buffer.from(der, "base64")).publicKey.export({ type: "spki", format: "der" })).digest("base64");
 const pins = [spki(config.certificate_der), spki(config.provider_certificate_der)].join(",");
-const summary = { phase: "launch", browser: "", node: process.version, asked_code: false, signed_in: false, refused: false, refused_asked_code: null, secret_in_url: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, asked_code: false, signed_in: false, refused: false, refused_asked_code: null, refused_without_otp: false, otp_only_asked_code: null, secret_in_url: false, accessibility: 0, external_requests: 0 };
 const button = "Sign in with your organization's account";
 const codes = [];
 
@@ -134,6 +136,15 @@ try {
   await refused.getByRole("heading", { name: "Connect to your workspace" }).waitFor();
   summary.refused = true;
   await accessible(refused, "sign-in page after the step was not confirmed");
+
+  summary.phase = "otp-only";
+  const plain = await person(browser, otpOnly);
+  summary.otp_only_asked_code = await keycloak(plain, otpOnly);
+  await plain.getByText("This workspace needs the extra sign-in step at your organization", { exact: false }).waitFor();
+  const again = new URL(plain.url());
+  assert.equal(again.pathname + again.search + again.hash, "/", "the refusal stays in the address bar");
+  summary.refused_without_otp = true;
+  await accessible(plain, "sign-in page after the code was never asked for");
 
   assert.equal(summary.external_requests, 0);
   assert.equal(summary.secret_in_url, false);

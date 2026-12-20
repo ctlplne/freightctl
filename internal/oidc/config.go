@@ -53,6 +53,11 @@ type Config struct {
 	// classes (acr_values) and refuses an ID token whose acr is not one of
 	// them, whatever the IdP did. Empty: any acr is accepted.
 	RequireACR []string `json:"require_acr,omitempty"`
+	// RequireAMR lists authentication methods (RFC 8176 amr values, such as
+	// "otp" or "mfa") that must all appear in the ID token's amr. There is
+	// no standard way to ask for them: the IdP's own policy must apply them,
+	// and freightctl only checks. Empty: any amr is accepted.
+	RequireAMR []string `json:"require_amr,omitempty"`
 }
 
 var (
@@ -62,6 +67,8 @@ var (
 	// acrPattern is one authentication context class reference: printable
 	// ASCII without spaces, because acr_values separates them with spaces.
 	acrPattern = regexp.MustCompile(`^[\x21-\x7e]{1,255}$`)
+	// amrPattern is one authentication method reference, such as "otp".
+	amrPattern = regexp.MustCompile(`^[\x21-\x7e]{1,64}$`)
 )
 
 func ParseConfig(r io.Reader) (*Config, error) {
@@ -101,6 +108,14 @@ func ParseConfig(r io.Reader) (*Config, error) {
 	}
 	for i, a := range c.RequireACR {
 		if !acrPattern.MatchString(a) || slices.Contains(c.RequireACR[:i], a) {
+			return nil, ErrConfiguration
+		}
+	}
+	if len(c.RequireAMR) > 8 {
+		return nil, ErrConfiguration
+	}
+	for i, m := range c.RequireAMR {
+		if !amrPattern.MatchString(m) || slices.Contains(c.RequireAMR[:i], m) {
 			return nil, ErrConfiguration
 		}
 	}

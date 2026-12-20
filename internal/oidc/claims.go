@@ -30,6 +30,10 @@ type Claims struct {
 	// empty when the token names none or names it in a form freightctl does
 	// not accept (not a string, empty, a space, or over 255 bytes).
 	ACR string
+	// AMR lists the authentication methods the IdP says were used, such as
+	// "pwd" and "otp": the well-formed entries of an amr array of at most 32
+	// strings, otherwise none.
+	AMR []string
 }
 
 // validateClaims applies OpenID Connect Core 3.1.3.7 to a payload whose
@@ -102,6 +106,14 @@ func validateClaims(payload []byte, issuer, clientID, nonce, groupsClaim string,
 	// requires no class, and never satisfies one that does.
 	if acr, ok := str("acr"); ok && acrPattern.MatchString(acr) {
 		c.ACR = acr
+	}
+	var methods []string
+	if v, present := raw["amr"]; present && json.Unmarshal(v, &methods) == nil && len(methods) <= 32 {
+		for _, m := range methods {
+			if amrPattern.MatchString(m) {
+				c.AMR = append(c.AMR, m)
+			}
+		}
 	}
 	if v, present := raw[groupsClaim]; present {
 		if json.Unmarshal(v, &c.Groups) != nil || len(c.Groups) > 256 {

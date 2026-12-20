@@ -113,8 +113,9 @@ type SignIn struct {
 	Permissions []string
 	Root        string
 	Key         string
-	// ACR is the authentication context class the IdP confirmed.
+	// ACR and AMR are the class and methods the IdP confirmed.
 	ACR string
+	AMR []string
 }
 
 // Finish completes the callback: the state must match the sealed attempt
@@ -151,6 +152,11 @@ func (h *Handler) Finish(ctx context.Context, query url.Values, cookie string) (
 	if len(h.cfg.RequireACR) > 0 && !slices.Contains(h.cfg.RequireACR, claims.ACR) {
 		return nil, ErrMFA
 	}
+	for _, m := range h.cfg.RequireAMR {
+		if !slices.Contains(claims.AMR, m) {
+			return nil, ErrMFA
+		}
+	}
 	// One sign-in attempt, one set of account command keys: a retried
 	// callback replays rather than repeating effects.
 	key := "oidc:" + secure.Digest([]byte(a.State))[:40]
@@ -164,7 +170,7 @@ func (h *Handler) Finish(ctx context.Context, query url.Values, cookie string) (
 		return nil, err
 	}
 	return &SignIn{Credential: credential, Scope: store.Scope{Tenant: h.cfg.Tenant, Partner: h.cfg.Partner, TokenHash: secure.Digest(credential.Bytes)},
-		AccountID: id, Subject: claims.Subject, Permissions: perms, Root: root, Key: key, ACR: claims.ACR}, nil
+		AccountID: id, Subject: claims.Subject, Permissions: perms, Root: root, Key: key, ACR: claims.ACR, AMR: claims.AMR}, nil
 }
 
 // AccountID is stable per issuer, subject and partner, so the same person

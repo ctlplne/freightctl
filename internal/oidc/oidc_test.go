@@ -47,6 +47,10 @@ func TestParseConfigIsStrict(t *testing.T) {
 		"empty acr":             {`"roles":`, `"require_acr":[""],"roles":`},
 		"duplicate acr":         {`"roles":`, `"require_acr":["gold","gold"],"roles":`},
 		"nine acr values":       {`"roles":`, `"require_acr":["a","b","c","d","e","f","g","h","i"],"roles":`},
+		"amr with a space":      {`"roles":`, `"require_amr":["one time"],"roles":`},
+		"empty amr":             {`"roles":`, `"require_amr":[""],"roles":`},
+		"duplicate amr":         {`"roles":`, `"require_amr":["otp","otp"],"roles":`},
+		"long amr":              {`"roles":`, `"require_amr":["` + strings.Repeat("a", 65) + `"],"roles":`},
 	}
 	for name, edit := range refused {
 		bad := strings.Replace(goodConfig, edit[0], edit[1], 1)
@@ -84,8 +88,12 @@ func TestRequireACRIsAskedForAndParsed(t *testing.T) {
 	if err != nil || !slices.Equal(c.RequireACR, []string{"gold", "urn:example:mfa"}) {
 		t.Fatal(c, err)
 	}
-	if plain, err := ParseConfig(strings.NewReader(goodConfig)); err != nil || plain.RequireACR != nil {
-		t.Fatal("a config without require_acr requires nothing", plain, err)
+	if plain, err := ParseConfig(strings.NewReader(goodConfig)); err != nil || plain.RequireACR != nil || plain.RequireAMR != nil {
+		t.Fatal("a config without require_acr or require_amr requires nothing", plain, err)
+	}
+	c, err = ParseConfig(strings.NewReader(strings.Replace(goodConfig, `"roles":`, `"require_amr":["otp","mfa"],"roles":`, 1)))
+	if err != nil || !slices.Equal(c.RequireAMR, []string{"otp", "mfa"}) {
+		t.Fatal(c, err)
 	}
 }
 
@@ -151,6 +159,19 @@ func TestValidateClaimsAppliesCoreRules(t *testing.T) {
 		m["acr"] = odd
 		if c, err := check(m); err != nil || c.ACR != "" {
 			t.Fatal("malformed acr must count as none", odd, c, err)
+		}
+	}
+	// amr keeps its well-formed entries; anything else is no methods.
+	m = base()
+	m["amr"] = []any{"pwd", "otp", "one time", ""}
+	if c, err := check(m); err != nil || !slices.Equal(c.AMR, []string{"pwd", "otp"}) {
+		t.Fatal("amr not read:", c, err)
+	}
+	for _, odd := range []any{"otp", 3, map[string]string{"m": "otp"}, make([]string, 33), []any{"otp", 7}} {
+		m = base()
+		m["amr"] = odd
+		if c, err := check(m); err != nil || len(c.AMR) != 0 {
+			t.Fatal("malformed amr must count as none", odd, c, err)
 		}
 	}
 }

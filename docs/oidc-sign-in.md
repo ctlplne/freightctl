@@ -113,6 +113,7 @@ and refuses unknown fields.
   "extra_scopes": ["email", "groups"],
   "account_lifetime_seconds": 900,                   // 10 to 86400
   "require_acr": ["gold"],                           // optional; see below
+  "require_amr": ["otp"],                            // optional; see below
   "roles": [
     {"group": "freightctl-operators", "permissions": ["list", "read", "write"], "namespace_root": "/"}
   ]
@@ -125,32 +126,48 @@ IdP.
 
 ## Requiring the IdP's extra step (MFA)
 
-`require_acr` makes every sign-in need an extra step at the IdP, such as a
-code from an authenticator app. It lists 1 to 8 authentication context
-classes (`acr` values, with no spaces, no duplicates).
+Two optional lists make every sign-in need an extra step at the IdP, such
+as a code from an authenticator app:
+
+- `require_acr` lists 1 to 8 authentication context classes (`acr` values,
+  with no spaces and no duplicates). The ID token's `acr` must be one of
+  them.
+- `require_amr` lists 1 to 8 authentication methods (RFC 8176 `amr` values
+  of up to 64 characters, such as `otp`, `hwk` or `mfa`). Every one of
+  them must appear in the ID token's `amr`.
+
+Set either list, or both; with both, both must hold.
 
 **ELI5:** the front desk now also asks to see the stamp that says the
 passport office checked a second document. freightctl tells the office
 which stamps it accepts, then reads the stamp on the passport itself. A
 passport without one of those stamps is turned away, however genuine.
 
-- **Asking.** freightctl sends the list as `acr_values` on the authorization
-  request. OpenID Connect makes that a request the IdP may ignore. Keycloak,
-  for example, ignores a class it does not know and stops at the password.
+- **Asking.** freightctl sends `require_acr` as `acr_values` on the
+  authorization request. OpenID Connect makes that a request the IdP may
+  ignore. Keycloak, for example, ignores a class it does not know and stops
+  at the password. There is no standard way to ask for `amr` methods, so
+  the IdP's own policy must apply them: for example Microsoft Entra ID
+  Conditional Access, which reports MFA as `amr` `mfa`.
 - **Checking.** After the ID token's signature and claims verify, its `acr`
-  must equal one of the listed classes, whatever the IdP did. Otherwise
-  sign-in is refused with `403 oidc_mfa_required`. The check comes before
-  any account is created, changed or disabled, so a refused person keeps
+  and `amr` must meet the lists, whatever the IdP did. Otherwise sign-in is
+  refused with `403 oidc_mfa_required`. A malformed `acr`, or an `amr` that
+  is not an array of strings, counts as none. The check comes before any
+  account is created, changed or disabled, so a refused person keeps
   whatever account they had, unchanged. The `oidc_sign_in` log line records
-  the `acr` that was accepted.
+  the `acr` and `amr` that were accepted.
 - **Classes are the IdP's names.** Configure the IdP to name the stronger
   sign-in, then list that name. In Keycloak, the step-up browser flow with
   "Condition - Level of Authentication" sub-flows and an ACR-to-level map on
   the client (`{"silver":1,"gold":2}`) issues `acr` `gold` only after the
-  level-2 sub-flow, such as **OTP Form**, has run.
+  level-2 sub-flow, such as **OTP Form**, has run. Keycloak's
+  **Authentication Method Reference (AMR)** mapper fills `amr` from each
+  executed step's reference value: `pwd` on **Username Password Form** and
+  `otp` on **OTP Form** (`default.reference.value` in the step's
+  configuration).
 
-Without `require_acr`, freightctl accepts any `acr`, and an MFA step is
-whatever the IdP itself enforces.
+Without either list, freightctl accepts any `acr` and `amr`, and an MFA
+step is whatever the IdP itself enforces.
 
 ## Refusals
 
@@ -160,7 +177,7 @@ whatever the IdP itself enforces.
 | 400 | `oidc_state_invalid` | The attempt cookie is missing, expired, replayed or belongs to another browser. Start again. |
 | 502 | `oidc_provider_unavailable` | The IdP refused the request or could not be reached, or a code was already redeemed. Check the IdP and its CA. |
 | 401 | `oidc_token_rejected` | The ID token's signature or claims failed verification. Check the issuer, client and clocks. |
-| 403 | `oidc_mfa_required` | `require_acr` is set and the ID token's `acr` is missing or not listed: the IdP did not confirm the extra step. Complete it at the IdP, or fix the IdP's flow or the list. |
+| 403 | `oidc_mfa_required` | `require_acr` or `require_amr` is set and the ID token's `acr` is not listed, or its `amr` lacks a listed method: the IdP did not confirm the extra step. Complete it at the IdP, or fix the IdP's flow or the lists. |
 | 403 | `oidc_no_delegated_role` | None of the person's groups map to a role, or the groups name different roots. |
 | 403 | `permission_denied` | A role delegates more than the manager credential holds. |
 | 403 | `account_revoked` | An operator revoked this person's account. |
@@ -207,28 +224,33 @@ records exactly one session, opened and then revoked.
 `integration keycloakpeer sharebrowser`) runs stock Keycloak 26.8.2, pinned
 by digest, as the IdP. Keycloak runs its documented step-up flow: level 1
 is the password, level 2 is the code from an authenticator app (RFC 6238),
-and acr `silver` and `gold` name the two levels. Two freightctl servers use
-the same realm, and a real browser crosses sites to each:
+acr `silver` and `gold` name the two levels, and its AMR mapper names the
+steps that ran (`pwd`, `otp`). Three freightctl servers use the same realm,
+and a real browser crosses sites to each:
 
-- **Requires `gold`.** Its authorization request carries
+- **Requires acr `gold` and amr `otp`.** Its authorization request carries
   `acr_values=gold`. Keycloak asks Ana for the password and then for the
   code, which the script computes from the secret the realm holds.
-  freightctl accepts the `gold` token and opens the workspace.
-- **Requires `platinum`, a class Keycloak never issues.** Keycloak stops
-  at the password. freightctl refuses with the reason in words on a clean
-  sign-in page.
+  freightctl accepts the token, which names both, and opens the workspace.
+- **Requires acr `platinum`, a class Keycloak never issues.** Keycloak
+  stops at the password. freightctl refuses with the reason in words on a
+  clean sign-in page.
+- **Requires only amr `otp`.** Its request asks for no class, so Keycloak
+  stops at the password and its token's `amr` is only `pwd`. freightctl
+  refuses the same way.
 
 Only freightctl and Keycloak are contacted, and neither the password nor
-the code appears in an address. axe finds no violation on either page.
-PostgreSQL records exactly one browser session, the `gold` one.
+the code appears in an address. axe finds no violation on any of the three
+pages. PostgreSQL records exactly one browser session, the `gold` one.
 
 ## Limits
 
 - One tenant, partner and IdP per `serve`.
 - No RP-initiated or back-channel logout.
 - No SCIM or other pre-provisioning: accounts appear at first sign-in.
-- An MFA requirement is expressed as `acr` classes only. An `amr` method
-  list (for example Microsoft Entra ID's `mfa`) is not checked yet.
+- An `amr` requirement is only checked: nothing asks the IdP for it.
+- Only Keycloak's step-up flow ran here; other IdPs' class and method names
+  are configuration.
 - No `private_key_jwt` client authentication.
 
 Agents, applications and other systems sign in without a browser: they

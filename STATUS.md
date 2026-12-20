@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F988](docs/qualification/evidence/F988-oidc-amr-requirement.json)
+lets OIDC sign-in require the identity provider's amr methods too.
+
 [F987](docs/qualification/evidence/F987-oidc-step-up.json)
 lets OIDC sign-in require the identity provider's extra step.
 

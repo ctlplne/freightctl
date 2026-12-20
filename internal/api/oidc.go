@@ -71,7 +71,7 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		refuseSignIn(w, r, code, reason)
 		return
 	}
-	s.log.InfoContext(r.Context(), "oidc_sign_in", "tenant", tenant, "partner", partner, "account", signIn.AccountID, "permissions", len(signIn.Permissions), "acr", signIn.ACR)
+	s.log.InfoContext(r.Context(), "oidc_sign_in", "tenant", tenant, "partner", partner, "account", signIn.AccountID, "permissions", len(signIn.Permissions), "acr", signIn.ACR, "amr", signIn.AMR)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 

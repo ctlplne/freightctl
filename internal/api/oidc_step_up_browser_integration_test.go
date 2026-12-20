@@ -29,12 +29,15 @@ import (
 // TestOIDCStepUpThroughStockKeycloakNativeBrowser: freightctl can require the
 // identity provider's own extra sign-in step. Stock Keycloak (pinned by
 // digest) runs its documented step-up flow: level 1 is the password, level 2
-// adds the code from an authenticator app, and acr "silver" and "gold" name
-// the levels. One freightctl server requires acr "gold": it asks for it
-// (acr_values), Keycloak asks the person for the code, and the ID token's
-// acr is checked before any account is touched. Another requires an acr
-// Keycloak never issues and refuses the same person with the reason in
-// words, opening no session. A real browser does both, crossing sites.
+// adds the code from an authenticator app, acr "silver" and "gold" name the
+// levels, and its AMR mapper lists the methods used ("pwd", "otp"). One
+// freightctl server requires acr "gold" and amr "otp": it asks for gold
+// (acr_values), Keycloak asks the person for the code, and both claims are
+// checked before any account is touched. A second requires an acr Keycloak
+// never issues; a third requires only amr "otp", so Keycloak, asked for
+// nothing, stops at the password. Both refuse the same person with the
+// reason in words, opening no session. A real browser does all three,
+// crossing sites.
 func TestOIDCStepUpThroughStockKeycloakNativeBrowser(t *testing.T) {
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Fatal("docker is required for the Keycloak peer")
@@ -104,18 +107,20 @@ func TestOIDCStepUpThroughStockKeycloakNativeBrowser(t *testing.T) {
 		s.public = strings.Replace(s.server.URL, "https://127.0.0.1:", "https://localhost:", 1)
 		return s
 	}
-	gold, platinum := listen(), listen()
+	gold, platinum, otpOnly := listen(), listen(), listen()
 	apiCA := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: gold.server.Certificate().Raw})
-	kcBase, kcCA, trusting := startStepUpKeycloak(t, private, apiCA, []string{gold.public + oidc.CallbackPath, platinum.public + oidc.CallbackPath}, clientSecret, anaPW, anaOTP)
+	kcBase, kcCA, trusting := startStepUpKeycloak(t, private, apiCA, []string{gold.public + oidc.CallbackPath, platinum.public + oidc.CallbackPath, otpOnly.public + oidc.CallbackPath},
+		clientSecret, anaPW, anaOTP)
 	writeFile(t, filepath.Join(private, "issuer-ca.pem"), string(kcCA))
-	signer := func(s *served, acr string) {
+	// requires is the configuration's requirement fields, as JSON members.
+	signer := func(s *served, requires string) {
 		t.Helper()
 		cfg, err := oidc.ParseConfig(strings.NewReader(fmt.Sprintf(`{"schema_version":1,"tenant":%q,"partner":%q,"issuer":%q,"client_id":"freightctl",
 "client_secret_reference":%q,"redirect_url":%q,"issuer_ca_file":%q,"manager_token_reference":%q,"cookie_key_reference":%q,
-"extra_scopes":["email"],"account_lifetime_seconds":600,"require_acr":[%q],
+"extra_scopes":["email"],"account_lifetime_seconds":600,%s,
 "roles":[{"group":"freightctl-operators","permissions":["list","read","write"],"namespace_root":"/"}]}`,
 			adminScope.Tenant, adminScope.Partner, kcBase+"/realms/freightctl", filepath.Join(private, "client-secret"), s.public+oidc.CallbackPath,
-			filepath.Join(private, "issuer-ca.pem"), managerPath, cookieKey, acr)))
+			filepath.Join(private, "issuer-ca.pem"), managerPath, cookieKey, requires)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -125,12 +130,14 @@ func TestOIDCStepUpThroughStockKeycloakNativeBrowser(t *testing.T) {
 		}
 		s.handler = NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: 10 * time.Minute, OIDC: h})
 	}
-	signer(gold, "gold")
-	signer(platinum, "platinum")
+	signer(gold, `"require_acr":["gold"],"require_amr":["otp"]`)
+	signer(platinum, `"require_acr":["platinum"]`)
+	signer(otpOnly, `"require_amr":["otp"]`)
 
-	// Each server asks Keycloak for exactly the class it requires.
+	// Each server asks Keycloak for exactly the class it requires, and one
+	// that requires only a method asks for no class at all.
 	noFollow := &http.Client{Timeout: 10 * time.Second, Transport: trusting.Clone(), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	for s, want := range map[*served]string{gold: "gold", platinum: "platinum"} {
+	for s, want := range map[*served]string{gold: "gold", platinum: "platinum", otpOnly: ""} {
 		resp, err := noFollow.Get(s.server.URL + oidc.StartPath)
 		if err != nil {
 			t.Fatal(err)
@@ -138,7 +145,8 @@ func TestOIDCStepUpThroughStockKeycloakNativeBrowser(t *testing.T) {
 		io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
 		resp.Body.Close()
 		target, err := url.Parse(resp.Header.Get("Location"))
-		if err != nil || resp.StatusCode != http.StatusFound || !strings.HasPrefix(target.String(), kcBase+"/realms/freightctl/") || target.Query().Get("acr_values") != want {
+		if err != nil || resp.StatusCode != http.StatusFound || !strings.HasPrefix(target.String(), kcBase+"/realms/freightctl/") || target.Query().Get("acr_values") != want ||
+			target.Query().Has("acr_values") != (want != "") {
 			t.Fatalf("start for %s: %d %s", want, resp.StatusCode, resp.Header.Get("Location"))
 		}
 	}
@@ -148,7 +156,8 @@ func TestOIDCStepUpThroughStockKeycloakNativeBrowser(t *testing.T) {
 		t.Fatal("Keycloak certificate unreadable")
 	}
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
-	wire, _ := json.Marshal(map[string]any{"gold_origin": gold.public, "platinum_origin": platinum.public, "certificate_der": base64.StdEncoding.EncodeToString(gold.server.Certificate().Raw),
+	wire, _ := json.Marshal(map[string]any{"gold_origin": gold.public, "platinum_origin": platinum.public, "otp_origin": otpOnly.public,
+		"certificate_der": base64.StdEncoding.EncodeToString(gold.server.Certificate().Raw),
 		"provider_origin": kcBase, "provider_certificate_der": base64.StdEncoding.EncodeToString(block.Bytes),
 		"ana_password": filepath.Join(private, "ana.password"), "ana_otp_secret": filepath.Join(private, "ana.otp"), "result": result})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
@@ -172,18 +181,21 @@ func TestOIDCStepUpThroughStockKeycloakNativeBrowser(t *testing.T) {
 		SignedIn    bool   `json:"signed_in"`
 		Refused     bool   `json:"refused"`
 		RefusedCode *bool  `json:"refused_asked_code"`
+		RefusedOTP  bool   `json:"refused_without_otp"`
+		OTPCode     *bool  `json:"otp_only_asked_code"`
 		InURL       bool   `json:"secret_in_url"`
 		Axe         int    `json:"accessibility"`
 		External    int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.AskedCode || !observed.SignedIn || !observed.Refused ||
-		observed.RefusedCode == nil || *observed.RefusedCode || observed.InURL || observed.Axe != 2 || observed.External != 0 {
+		observed.RefusedCode == nil || *observed.RefusedCode || !observed.RefusedOTP || observed.OTPCode == nil || *observed.OTPCode ||
+		observed.InURL || observed.Axe != 3 || observed.External != 0 {
 		t.Fatalf("native OIDC step-up proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	// Keycloak ignores a class it does not know and stops at the password:
-	// asking is a request, and only freightctl's own check refuses.
-	t.Logf("Keycloak asked for the code when gold was required; for platinum it stopped at the password and freightctl refused")
+	// asking is a request, and only freightctl's own checks refuse.
+	t.Logf("Keycloak asked for the code when gold was required; for platinum, and with only amr otp required, it stopped at the password and freightctl refused")
 
 	// Exactly one browser session began, the gold one: the refusal opened
 	// nothing.
@@ -213,8 +225,9 @@ func TestOIDCStepUpThroughStockKeycloakNativeBrowser(t *testing.T) {
 // container (1 GiB, one CPU, loopback HTTPS with a task-owned certificate)
 // whose "freightctl" realm holds Keycloak's documented step-up browser flow:
 // a conditional level 1 (password) and level 2 (the authenticator-app code),
-// with acr "silver" and "gold" mapped to them for the freightctl client. Ana
-// is an operator with a password and a TOTP credential. It waits for the
+// with acr "silver" and "gold" mapped to them for the freightctl client, and
+// the AMR mapper naming each step that ran ("pwd", "otp"). Ana is an
+// operator with a password and a TOTP credential. It waits for the
 // realm's discovery document and returns the base URL, Keycloak's
 // certificate (PEM) and a transport that trusts freightctl and Keycloak.
 func startStepUpKeycloak(t *testing.T, dir string, apiCA []byte, callbacks []string, clientSecret, anaPW, anaOTP string) (string, []byte, *http.Transport) {
@@ -252,12 +265,17 @@ func startStepUpKeycloak(t *testing.T, dir string, apiCA []byte, callbacks []str
 		"authenticationFlows": []map[string]any{
 			flow("freightctl step-up", true, step("auth-cookie", 10, map[string]any{"requirement": "ALTERNATIVE"}), sub("freightctl step-up forms", 20, "ALTERNATIVE")),
 			flow("freightctl step-up forms", false, sub("freightctl level 1", 10, "CONDITIONAL"), sub("freightctl level 2", 20, "CONDITIONAL")),
-			flow("freightctl level 1", false, step("conditional-level-of-authentication", 10, map[string]any{"authenticatorConfig": "level-1"}), step("auth-username-password-form", 20, nil)),
-			flow("freightctl level 2", false, step("conditional-level-of-authentication", 10, map[string]any{"authenticatorConfig": "level-2"}), step("auth-otp-form", 20, nil)),
+			flow("freightctl level 1", false, step("conditional-level-of-authentication", 10, map[string]any{"authenticatorConfig": "level-1"}),
+				step("auth-username-password-form", 20, map[string]any{"authenticatorConfig": "says-pwd"})),
+			flow("freightctl level 2", false, step("conditional-level-of-authentication", 10, map[string]any{"authenticatorConfig": "level-2"}),
+				step("auth-otp-form", 20, map[string]any{"authenticatorConfig": "says-otp"})),
 		},
 		"authenticatorConfig": []map[string]any{
 			{"alias": "level-1", "config": map[string]string{"loa-condition-level": "1", "loa-max-age": "36000"}},
 			{"alias": "level-2", "config": map[string]string{"loa-condition-level": "2", "loa-max-age": "0"}},
+			// The amr value each step contributes, for the AMR mapper.
+			{"alias": "says-pwd", "config": map[string]string{"default.reference.value": "pwd", "default.reference.maxAge": "36000"}},
+			{"alias": "says-otp", "config": map[string]string{"default.reference.value": "otp", "default.reference.maxAge": "0"}},
 		},
 		"groups": []map[string]string{{"name": "freightctl-operators"}},
 		"users": []map[string]any{{"username": "ana", "enabled": true, "email": "ana@example.test", "emailVerified": true, "firstName": "Ana", "lastName": "Example",
@@ -270,7 +288,8 @@ func startStepUpKeycloak(t *testing.T, dir string, apiCA []byte, callbacks []str
 			"standardFlowEnabled": true, "directAccessGrantsEnabled": false, "implicitFlowEnabled": false, "redirectUris": callbacks,
 			"attributes": map[string]string{"pkce.code.challenge.method": "S256", "acr.loa.map": `{"silver":1,"gold":2}`},
 			"protocolMappers": []map[string]any{{"name": "groups", "protocol": "openid-connect", "protocolMapper": "oidc-group-membership-mapper",
-				"config": map[string]string{"claim.name": "groups", "full.path": "false", "id.token.claim": "true", "access.token.claim": "false", "userinfo.token.claim": "false"}}}}},
+				"config": map[string]string{"claim.name": "groups", "full.path": "false", "id.token.claim": "true", "access.token.claim": "false", "userinfo.token.claim": "false"}},
+				{"name": "amr", "protocol": "openid-connect", "protocolMapper": "oidc-amr-mapper", "config": map[string]string{"id.token.claim": "true", "access.token.claim": "false"}}}}},
 	})
 	writeFile(t, filepath.Join(kcDir, "import", "freightctl-realm.json"), string(realm))
 	for _, f := range []string{"tls.crt", "tls.key", "import/freightctl-realm.json"} {

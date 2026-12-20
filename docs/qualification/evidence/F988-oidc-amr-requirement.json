@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "F988",
+  "observed_at": "2026-12-20",
+  "base_candidate": "4c050f82",
+  "qualification_claim": false,
+  "scope": "GOAL §11 (support OIDC and multi-factor authentication) and parity row I-OIDC: after F987, an MFA requirement could be expressed only as acr classes, while IdPs such as Microsoft Entra ID and Okta report MFA as amr methods; docs/oidc-sign-in.md listed the amr method list as not checked.",
+  "first_failures": [
+    "Recorded by F987's limits and docs/oidc-sign-in.md: an amr method list was not checked.",
+    "Before building, a short-lived task-owned Keycloak 26.8.2 container (loopback, removed afterwards) was probed through its admin API and its real login and OTP forms: the oidc-amr-mapper protocol mapper exists, the OTP and password steps expose no settings of their own, and amr stays empty until each step carries a default.reference.value configuration; with pwd and otp references the step-up flow issued acr gold with amr [pwd, otp] and, asked for no class, acr silver with amr [pwd].",
+    "A first unit expectation took the well-formed strings out of a mixed-type amr array; the decoder treats any non-string element as no methods at all, as its comment says, and the test was corrected to that stricter rule."
+  ],
+  "contract": "The OIDC configuration's optional require_amr lists 1 to 8 RFC 8176 methods (printable ASCII, no spaces, at most 64 characters, no duplicates). Nothing asks the IdP for them; after the ID token verifies, every listed method must appear in its amr, or the callback is refused with 403 oidc_mfa_required before any account is created, changed or disabled. amr counts only as an array of at most 32 strings, keeping its well-formed entries; anything else is no methods. require_acr and require_amr combine: both must hold. The accepted acr and amr are logged with the sign-in.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL (schema 187); the real HTTPS API served as localhost; stock Keycloak 26.8.2 pinned by digest (127.0.0.1) with its documented step-up flow, acr.loa.map silver=1 gold=2, and the Authentication Method Reference (AMR) mapper with pwd and otp step references; Brave Browser 159.1.101.67 under Playwright on Node v26.0.0. No inference.",
+    "journey": "TestOIDCStepUpThroughStockKeycloakNativeBrowser (tags integration keycloakpeer sharebrowser, 60 s): three freightctl servers on one realm. Requiring acr gold and amr otp: the start redirect carries acr_values=gold, Keycloak asks for the password and the RFC 6238 code, and freightctl opens the workspace. Requiring acr platinum: Keycloak stops at the password and freightctl refuses. Requiring only amr otp: the start redirect carries no acr_values, Keycloak stops at the password with amr [pwd], and freightctl refuses with the reason in words on a clean sign-in page. Three axe checks; only freightctl and Keycloak are contacted; no password or code appears in an address; PostgreSQL records exactly one browser session.",
+    "unit": "internal/oidc: require_amr parsing (spaces, empty, duplicates, over 64 characters refused) and amr reading (well-formed entries kept; a string, number, object, mixed array or more than 32 entries counts as none).",
+    "regression": "TestOIDCSignInThroughStockDexAndOpenLDAP and TestOIDCSignInNativeBrowserFollowsTheProviderButton pass with Dex tokens that carry no amr.",
+    "red": "Without the amr check in Finish, the amr-only server signs Ana in and the browser journey fails at that phase; the file was restored and compared byte for byte afterwards.",
+    "log": {
+      "sha256": "0e93602a4ad1d35e105f725ab8a2c0172445343c24ff5400202c85a6f884a4db",
+      "bytes": 1535
+    },
+    "red_log": {
+      "sha256": "829feba1dd2dd717b8bf4b596041e08a21482c6e2f551ef362e01dbf52f52ea2",
+      "bytes": 6159
+    }
+  },
+  "limits": "amr is only checked, never requested. Only Keycloak's flow ran; Entra ID or Okta method names are configuration, not observed here. SAML authentication context is still not requested or checked; Keycloak's SAML handling of a requested authentication context is reported incomplete upstream (https://issues.redhat.com/browse/RHBK-649), not verified here. No licensed product comparison."
+}
