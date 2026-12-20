@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F977](docs/qualification/evidence/F977-browser-radius-sign-in.json)
+adds the password-and-code (RADIUS) form to the sign-in page.
+
 [F976](docs/qualification/evidence/F976-browser-sign-in-choices.json)
 puts SSO buttons and a directory form on the browser sign-in page.
 

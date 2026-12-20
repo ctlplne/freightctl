@@ -69,3 +69,41 @@ test("only a fixed refusal code comes back from a provider", async () => {
   for (const code of ["oidc_no_delegated_role", "saml_no_delegated_role", "oidc_state_invalid", "saml_state_invalid", "oidc_token_rejected", "saml_response_rejected", "oidc_provider_unavailable", "account_revoked", "ldap_credentials_invalid"])
     assert.ok(signInMessages[code], code);
 });
+
+test("a RADIUS answer is either exactly a question or a session", async () => {
+  const { asRadiusStep } = await load("src/sign-in-choices.tsx");
+  const question = { challenge: "c".repeat(64), prompt: "Enter the 6-digit code from your authenticator app", expires_at: "2026-12-20T10:02:00Z" };
+  assert.deepEqual(asRadiusStep(question), { kind: "challenge", ...question });
+  assert.equal(asRadiusStep({ ...question, prompt: "" }).prompt, "");
+  assert.equal(asRadiusStep(session).kind, "session");
+  for (const bad of [
+    { ...question, challenge: "C".repeat(64) },
+    { ...question, challenge: "c".repeat(63) },
+    { ...question, prompt: "<b>code</b>\n" },
+    { ...question, prompt: "x".repeat(257) },
+    { ...question, expires_at: "soon" },
+    { ...question, extra: 1 },
+    { challenge: "c".repeat(64), prompt: "code" },
+  ]) assert.throws(() => asRadiusStep(bad), /invalid_server_response/, JSON.stringify(bad).slice(0, 80));
+});
+
+test("RADIUS secrets travel only in bodies and the session is kept only on success", async () => {
+  const token = "d".repeat(64);
+  const { api, calls } = client((path) => (path === "/v1/radius/sign-in" ? { challenge: token, prompt: "Code?", expires_at: "2026-12-20T10:02:00Z" } : session));
+  const first = await api.radiusSignIn("ana", "correct horse");
+  assert.equal(first.kind, "challenge");
+  assert.equal(api.session, null, "a question is not a session");
+  assert.deepEqual(JSON.parse(calls[0].options.body), { username: "ana", password: "correct horse" });
+  const second = await api.radiusAnswer(first.challenge, "123456");
+  assert.equal(second.kind, "session");
+  assert.equal(api.session, second.session);
+  assert.equal(calls[1].path, "/v1/radius/sign-in/challenge");
+  assert.deepEqual(JSON.parse(calls[1].options.body), { challenge: token, response: "123456" });
+  for (const c of calls) assert.ok(!c.path.includes("horse") && !c.path.includes("123456"));
+  const before = calls.length;
+  await assert.rejects(api.radiusSignIn("ana*", "x"), /invalid_radius_sign_in_request/);
+  await assert.rejects(api.radiusSignIn("ana", "x".repeat(129)), /invalid_radius_sign_in_request/);
+  await assert.rejects(api.radiusAnswer("e".repeat(63), "1"), /invalid_radius_sign_in_request/);
+  await assert.rejects(api.radiusAnswer(token, ""), /invalid_radius_sign_in_request/);
+  assert.equal(calls.length, before);
+});

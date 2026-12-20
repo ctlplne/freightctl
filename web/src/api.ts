@@ -55,7 +55,7 @@ import {
   type RequestFragment,
 } from "./guest-registration-types";
 import { asPackage, asPackageAdmission, asPackageContents, asPackageIssue, asPackageList, asPackageResult, validPackageInput, type GuestPackage, type PackageAdmission, type PackageContents, type PackageFragment, type PackageInput, type PackageIssue, type PackageResult } from "./package-types";
-import { asSignInMethods, validDirectorySignIn, type SignInMethods } from "./sign-in-choices";
+import { asRadiusStep, asSignInMethods, radiusChallengeToken, validDirectorySignIn, validRadiusSecret, validRadiusSignIn, type RadiusStep, type SignInMethods } from "./sign-in-choices";
 import { asShare, asShareAdmission, asShareIssue, asShareList, asShareResult, validPasscode, validRecipient, validShareFileName, type Share, type ShareAdmission, type ShareFragment, type ShareInput, type ShareIssue, type ShareResult } from "./share-types";
 import { asDeletionLedgerPage, asFileRetention, asOptionalRetentionPolicy, asReapplyResult, asRetentionResult, caseReferencePattern, DELETION_LEDGER_PROFILE, LEDGER_BATCH, LEDGER_PAGE, MAX_LEDGER_ENTRIES, MAX_RETENTION_SECONDS, type DeletionLedger, type DeletionLedgerPage, type FileRetention, type ReapplyResult, type RetentionPolicy, type RetentionResult } from "./retention-types";
 import {
@@ -993,6 +993,38 @@ export class Api {
     this.session = s;
     this.loginAttempt = null;
     return s;
+  }
+  // RADIUS sign-in, step one: the password earns either the session or the
+  // server's question with a one-time token.
+  async radiusSignIn(username: string, password: string, signal?: AbortSignal): Promise<RadiusStep> {
+    if (!validRadiusSignIn(username, password)) throw new ApiError("invalid_radius_sign_in_request", 400);
+    return this.adoptRadius(
+      await this.request(
+        "/v1/radius/sign-in",
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password }), ...(signal ? { signal } : {}) },
+        asRadiusStep,
+      ),
+    );
+  }
+  // RADIUS sign-in, step two: the answer to the server's question. The
+  // server consumes the token whatever the outcome.
+  async radiusAnswer(challenge: string, response: string, signal?: AbortSignal): Promise<RadiusStep> {
+    if (!radiusChallengeToken.test(challenge) || !validRadiusSecret(response)) throw new ApiError("invalid_radius_sign_in_request", 400);
+    return this.adoptRadius(
+      await this.request(
+        "/v1/radius/sign-in/challenge",
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ challenge, response }), ...(signal ? { signal } : {}) },
+        asRadiusStep,
+      ),
+    );
+  }
+  private adoptRadius(step: RadiusStep): RadiusStep {
+    if (step.kind === "session") {
+      if (step.session.session.state !== "active") throw new ApiError("unauthorized", 401);
+      this.session = step.session;
+      this.loginAttempt = null;
+    }
+    return step;
   }
   async logout(): Promise<void> {
     await this.request(

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "F977",
+  "observed_at": "2026-12-20",
+  "base_candidate": "f6672475",
+  "qualification_claim": false,
+  "scope": "GOAL §8 identity providers in the browser surface (parity row I-RADIUS): RADIUS sign-in with its challenge step (most often a TOTP code) worked only through the API, and docs/radius-sign-in.md recorded 'The browser workspace has no RADIUS sign-in form yet'.",
+  "first_failures": [
+    "Recorded by docs/radius-sign-in.md: 'The browser workspace has no RADIUS sign-in form yet.'",
+    "Found while writing this walk and proven first with the F976 directory walk: the sign-in forms never cleared the page's refusal banner, so after a refused password a successful sign-in opened the workspace still showing the old refusal (F977-directory-stale-error-first.log: the walk fails at signed-in with 'an earlier refusal still shows in the workspace')."
+  ],
+  "contract": "When GET /v1/sign-in/methods says radius, the sign-in page shows a Password and code sign-in form. Step one posts the username and password (button off until the server's input rules hold: username [A-Za-z0-9][A-Za-z0-9._@-]{0,127}, password 1-128 bytes without NUL) to /v1/radius/sign-in. The answer is decoded exactly as either a session or a question (three keys: a 64-hex challenge token, a printable-ASCII prompt of at most 256 characters, a parseable expiry). A question shows the server's prompt and a Code field; the token lives only in page memory and Start again forgets it. Step two posts the token and code to /v1/radius/sign-in/challenge. A refused code returns to step one because the server consumed the token. Secrets travel only in request bodies and fields are emptied after every attempt; every attempt from these forms clears the previous refusal banner; success sets the same Strict session cookie a credential file gives.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; the real HTTPS API serving the embedded page; Brave Browser 159.1.101.67 (Chromium, sandboxed, headless) under Playwright on Node v26.0.0; stock FreeRADIUS 3.2.11 (Homebrew radiusd) on loopback over RadSec TLS 1.3 with its pap, cache and rlm_totp policy and certificates from stock OpenSSL. No inference.",
+    "unit": "427 web tests including the exact RADIUS step decoder (question or session, nothing else), secrets only in request bodies, the session kept only on the final step, and malformed input refused before any request.",
+    "radius_browser": "TestRADIUSSignInNativeBrowserAsksForTheCode: the page shows only the password-and-code form; a wrong password is refused in words and the field emptied; the right password brings the server's prompt with no stale refusal; a wrong code is refused and the form starts again; the right code, computed by the script from the seed with its own RFC 6238 implementation (HMAC-SHA1, 30 s, 6 digits), opens the workspace with no refusal banner, survives a reload and ends on sign-out; a person accepted without a delegated Class is refused in words; no password in any address; no request leaves the origin; axe clean on two views; PostgreSQL records exactly one session, active then revoked.",
+    "directory_fix": "TestDirectorySignInNativeBrowserUsesTheDirectoryForm now also requires that no refusal banner survives a successful sign-in, and passes with the fix.",
+    "regression": "TestRADIUSSignInStockFreeRADIUSRadSecWithTOTPChallenge, the OIDC, directory, branding and MFA native browser walks, and the architecture and radius unit suites pass; built browser assets verified.",
+    "red": "With the form keeping a consumed question open after a refused code, the RADIUS walk fails at wrong-code.",
+    "log": {
+      "sha256": "c5962600f39ff0e87a143c2d944e7f811964faa09f5f368bed098b8342a6471a",
+      "bytes": 1097
+    },
+    "first_logs": [
+      {
+        "sha256": "b902889ce3a4f408e4aea194b689fe74155acc3a1dfa71ac4373c4a67c2133fb",
+        "bytes": 2381
+      }
+    ],
+    "red_log": {
+      "sha256": "d3851508e411c40230d5b0921488715adadedc075f562a7a97aeefc37307de52",
+      "bytes": 353
+    }
+  },
+  "limits": "The SAML button still has no real-browser walk through a real IdP. Challenge tokens and failure counts stay per process (docs/radius-sign-in.md). One machine; no licensed product comparison."
+}

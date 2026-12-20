@@ -102,6 +102,7 @@ try {
   await password.fill(ana);
   await send.click();
   await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
+  assert.ok(await page.locator(".alert.error").isHidden(), "an earlier refusal still shows in the workspace");
   summary.signed_in = true;
 
   // The session is the protected cookie, not page memory: a reload keeps it.

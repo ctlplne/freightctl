@@ -1409,7 +1409,8 @@
       "evidence": [
         "docs/qualification/evidence/F688-ldap-directory-sign-in.json",
         "docs/qualification/evidence/F782-person-sign-in-renewal.json",
-        "docs/qualification/evidence/F976-browser-sign-in-choices.json"
+        "docs/qualification/evidence/F976-browser-sign-in-choices.json",
+        "docs/qualification/evidence/F977-browser-radius-sign-in.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -1491,7 +1492,8 @@
       "state": "implementing",
       "evidence": [
         "docs/qualification/evidence/F699-radius-radsec-totp.json",
-        "docs/qualification/evidence/F782-person-sign-in-renewal.json"
+        "docs/qualification/evidence/F782-person-sign-in-renewal.json",
+        "docs/qualification/evidence/F977-browser-radius-sign-in.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"

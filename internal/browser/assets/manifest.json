@@ -87,11 +87,11 @@
     },
     {
       "path": "web/src/api.ts",
-      "sha256": "d87440906e3567101fda97334610af7565885896f91d436ed3edd371ee59bdd2"
+      "sha256": "dc923c51c2a36c87b6f7d135319dcff8c06d582a914750a4929fda665551ab27"
     },
     {
       "path": "web/src/app.tsx",
-      "sha256": "07e8aaa6ae6edb327ee24c00096c797742046abb3057890bf3c166553d874c04"
+      "sha256": "352e06509c35e764cf913f50876780ae0898e368c19d92a966315528cf665463"
     },
     {
       "path": "web/src/arrivals-types.ts",
@@ -607,7 +607,7 @@
     },
     {
       "path": "web/src/sign-in-choices.tsx",
-      "sha256": "afefc9498a872cf6af9a4c2f3eb18be2eb8efa456271c8cefaccb8bd2db772da"
+      "sha256": "aeea5a04c872bd553b57a498448b4935b2707588384f8ef544a9ef4435571298"
     },
     {
       "path": "web/src/ssh-metadata.ts",
@@ -650,8 +650,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "be454b0bf6432266e21057cf82fded59b8fc38c05b2d7015be47f52b8029a3c7",
-      "size": 1417846
+      "sha256": "241202f23a9bcc7da8593b7d5913d22ad56fbd631eb8dcc7d81d8d6ec3ad6ab6",
+      "size": 1422258
     },
     {
       "name": "app.js.LEGAL.txt",

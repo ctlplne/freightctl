@@ -1233,6 +1233,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
             <SignInChoices
               api={api}
               disabled={signingIn}
+              onStart={() => setError("")}
               onSession={(s) => {
                 epoch.current++;
                 resetWork();

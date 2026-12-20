@@ -12,6 +12,28 @@ on "accept" hands out a short-lived account. That account opens only what the
 office's group labels (RADIUS `Class` attributes) were delegated, the same way
 as with [OIDC](oidc-sign-in.md) and [LDAP](ldap-sign-in.md) sign-in.
 
+## In the browser
+
+When `serve` has `--radius-config`, the sign-in page shows a **Password and
+code sign-in** form under **Or sign in with your organization**. The page
+first asks `GET /v1/sign-in/methods` (public, never cached, four yes/no
+answers and no names or addresses) and shows the form only when this server
+has a RADIUS server.
+
+1. Type the username and password and choose **Sign in with password and
+   code**. The button stays off until both meet the input rules below.
+2. If the server asks a question, the form shows the server's own words (for
+   example "Enter the 6-digit code from your authenticator app") and a
+   **Code** field. The one-time challenge token stays in the page's memory
+   only. **Start again** forgets it.
+3. **Send the code** finishes the sign-in. A refused code starts again from
+   the password, because the server used up that token whatever the outcome.
+
+The password and code travel only in request bodies, never in an address,
+and the fields are emptied after every attempt. Each attempt clears the last
+refusal message, so a success never shows an old refusal. Success sets the
+same Strict session cookie a credential file sets.
+
 ## Why RadSec only
 
 Classic RADIUS over UDP hides the password with MD5 and a shared secret and
@@ -182,6 +204,19 @@ checks:
 - the account expires on its own;
 - a burst of 20 more attempts never meets the server's connection cap.
 
+`TestRADIUSSignInNativeBrowserAsksForTheCode` (build tags
+`integration radiuspeer sharebrowser`) walks a real Chromium-family browser
+through the same stock FreeRADIUS from the embedded sign-in page. The script
+plays the authenticator app: it computes each TOTP code from the seed
+(HMAC-SHA1, 30 seconds, 6 digits) without freightctl's code. The page shows
+the form and nothing else. A wrong password is refused in words. The right
+password brings the server's question; a wrong code is refused and the form
+starts again. The right code opens the workspace with no stale refusal, a
+reload keeps it and **Sign out** ends it. A person the server accepts
+without a delegated `Class` is refused in words. No password appears in an
+address, axe finds no WCAG 2.2 AA violation, and PostgreSQL records exactly
+one session, opened and then revoked.
+
 ## Limits
 
 - One RADIUS server, tenant and partner per `serve`; no failover list.
@@ -193,4 +228,3 @@ checks:
 - Stock FreeRADIUS's `rlm_totp` accepts each code only once. A second
   sign-in inside the same 30-second step needs a code the server has not
   seen yet, so the person waits for the next code.
-- The browser workspace has no RADIUS sign-in form yet.
