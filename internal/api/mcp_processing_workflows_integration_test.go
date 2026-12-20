@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -174,6 +175,17 @@ func mcpStockClientTypedProcessingProfile(t *testing.T, producerBound, composed 
 		t.Fatal("old key reinterpreted current work")
 	}
 	call("inspect_processing_workflow", map[string]any{"run_id": run})
+	// The run is in the agent's own run list without knowing its ID: the
+	// same page GET workflow-runs serves; a malformed page is refused.
+	runs := call("list_workflow_runs", map[string]any{"limit": 100})
+	_, served := exchangeAPIRequest(t, server, "GET", prefix+"/workflow-runs?limit=100", nil, map[string]string{"Authorization": "Bearer " + string(token.Bytes)}, nil, 200)
+	var https map[string]any
+	if json.Unmarshal(served, &https) != nil || !reflect.DeepEqual(runs, https) || !strings.Contains(string(served), `"id":"`+run+`"`) {
+		t.Fatalf("the agent's run list %v differs from the served one %s", runs, served)
+	}
+	if bad, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "freightctl.list_workflow_runs", Arguments: map[string]any{"limit": 101}}); err != nil || !bad.IsError {
+		t.Fatal("a malformed run page was answered", err)
+	}
 	if composed {
 		if _, err := control.Run(ctx, actor, file, "tools-composed-source-check"); err != nil {
 			t.Fatal(err)

@@ -101,7 +101,8 @@
         "docs/qualification/evidence/F921-delivery-list.json",
         "docs/qualification/evidence/F922-browser-delivery-list.json",
         "docs/qualification/evidence/F924-workflow-run-list.json",
-        "docs/qualification/evidence/F926-browser-runs.json"
+        "docs/qualification/evidence/F926-browser-runs.json",
+        "docs/qualification/evidence/F938-agent-delivery-run-lists.json"
       ],
       "failures": [],
       "limits": [
@@ -121,7 +122,8 @@
         "F921: delivery-list and GET outbound-deliveries list the caller's own direct deliveries with state, latest change, source and effect, never the definition, and flag unfinished deliveries hidden by a grant change. The browser does not list them yet.",
         "F922: the browser's Approvals view lists the account's own deliveries with what each sends where, its state and latest change, and inspects one from its row; the native walk queues and cancels from the list.",
         "F924: workflow-run-list and GET workflow-runs list the caller's own runs as recorded under its current grant and flag unfinished runs hidden by a grant change. The browser does not list runs yet.",
-        "F926: the browser's Runs tab lists the account's own runs as recorded and opens each run's timeline from its row; work and cancel stay in the view that started the run."
+        "F926: the browser's Runs tab lists the account's own runs as recorded and opens each run's timeline from its row; work and cancel stay in the view that started the run.",
+        "F938: agents list their own outbound deliveries and workflow runs over MCP (list_outbound_deliveries, list_workflow_runs), the same pages as HTTPS; no agent tool approves, releases or cancels a delivery."
       ]
     },
     {

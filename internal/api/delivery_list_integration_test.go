@@ -5,8 +5,10 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -15,6 +17,7 @@ import (
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/delivery"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // TestOutboundDeliveriesListOverHTTPS lists an operator's own direct
@@ -27,7 +30,11 @@ import (
 // permission is refused, and a malformed page request is refused. When an
 // administrator changes the operator's grant, the deliveries made under
 // the old grant leave the list and blocked_by_access_change says that
-// unfinished work is waiting on them.
+// unfinished work is waiting on them. An agent using the stock MCP client
+// under the same credentials gets the same pages from
+// freightctl.list_outbound_deliveries, the same empty list for another
+// sender and the same refusal without delivery permission, and the tool's
+// schema refuses a malformed page.
 func TestOutboundDeliveriesListOverHTTPS(t *testing.T) {
 	service, scope, _, _ := browserAPI(t, time.Minute)
 	ctx := t.Context()
@@ -129,6 +136,48 @@ func TestOutboundDeliveriesListOverHTTPS(t *testing.T) {
 		after.Deliveries[0].ChangedAt.Before(first.Deliveries[0].ChangedAt) {
 		t.Fatalf("after queuing %+v", after)
 	}
+	// Agents get the same pages over MCP, under their own credential.
+	agentList := func(token []byte, args map[string]any) *mcp.CallToolResult {
+		t.Helper()
+		httpClient := *server.Client()
+		httpClient.Timeout = 15 * time.Second
+		httpClient.Transport = mcpCredentialTransport{next: httpClient.Transport, token: &secure.Secret{Bytes: token}, origin: server.URL}
+		httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		client := mcp.NewClient(&mcp.Implementation{Name: "freightctl-delivery-list-agent", Version: "1"}, &mcp.ClientOptions{Capabilities: &mcp.ClientCapabilities{}})
+		session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: server.URL + prefix + "/mcp", HTTPClient: &httpClient, MaxRetries: -1}, &mcp.ClientSessionOptions{ProtocolVersion: mcpProtocolVersion})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer session.Close()
+		r, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "freightctl.list_outbound_deliveries", Arguments: args})
+		if err != nil || r == nil {
+			t.Fatal("list_outbound_deliveries", err)
+		}
+		return r
+	}
+	same := func(r *mcp.CallToolResult, served []byte) {
+		t.Helper()
+		var agent, https any
+		wire, err := json.Marshal(r.StructuredContent)
+		if r.IsError || err != nil || json.Unmarshal(wire, &agent) != nil || json.Unmarshal(served, &https) != nil || !reflect.DeepEqual(agent, https) {
+			t.Fatalf("the agent's page %s differs from the served page %s", wire, served)
+		}
+	}
+	servedFirst, pageOne := list(operator, "?limit=2", 200)
+	same(agentList(operator, map[string]any{"limit": 2}), servedFirst)
+	servedSecond, _ := list(operator, "?limit=2&after="+pageOne.Next, 200)
+	same(agentList(operator, map[string]any{"limit": 2, "after": pageOne.Next}), servedSecond)
+	servedOther, _ := list(sender, "", 200)
+	same(agentList(sender, map[string]any{}), servedOther)
+	if r := agentList(reader, map[string]any{}); !r.IsError || r.Content[0].(*mcp.TextContent).Text != "permission_denied" {
+		t.Fatalf("an account without delivery permission listed over MCP: %+v", r.Content)
+	}
+	_, malformed := errorStatus(store.ErrExchangeInput)
+	for _, args := range []map[string]any{{"limit": 0}, {"limit": 101}, {"limit": "x"}, {"after": "not-a-uuid"}, {"cursor": ids[0]}} {
+		if r := agentList(operator, args); !r.IsError || r.Content[0].(*mcp.TextContent).Text != malformed {
+			t.Fatalf("a malformed page %v over MCP: %+v", args, r.Content)
+		}
+	}
 	// Each sender sees only its own deliveries; reading needs read and
 	// deliver at the root, as delivery-status does.
 	if _, own := list(sender, "", 200); len(own.Deliveries) != 0 || own.Next != "" || own.BlockedByAccessChange {
@@ -146,7 +195,9 @@ func TestOutboundDeliveriesListOverHTTPS(t *testing.T) {
 		Policy: &store.AccountPolicy{Label: "operator", Root: "/", Permissions: []string{"read", "write", "list", "deliver", "admin", "connections_manage", "inspect"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, regranted := list(operator, "", 200); len(regranted.Deliveries) != 0 || !regranted.BlockedByAccessChange {
+	servedRegranted, regranted := list(operator, "", 200)
+	if len(regranted.Deliveries) != 0 || !regranted.BlockedByAccessChange {
 		t.Fatalf("after a new grant %+v", regranted)
 	}
+	same(agentList(operator, map[string]any{}), servedRegranted)
 }

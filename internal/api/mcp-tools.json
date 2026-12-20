@@ -4924,5 +4924,57 @@
       "idempotentHint": true,
       "openWorldHint": false
     }
+  },
+  {
+    "name": "freightctl.list_outbound_deliveries",
+    "description": "List the calling account's own direct outbound deliveries made under its current grant, a page at a time in ID order (limit 1-100, 50 by default; after = the previous page's next): state, revision, attempts, last change, exact source file and effect (protocol and final path), as delivery-list prints them, never the stored definition or key files. blocked_by_access_change says unfinished deliveries from an earlier grant are left out. Needs read and deliver. Changes nothing; listing grants no sending.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "freightctl.list_workflow_runs",
+    "description": "List the workflow runs the calling account started under its current grant, a page at a time in ID order (limit 1-100, 50 by default; after = the previous page's next): workflow reference, file, state, reason, revision and last change, as workflow-run-list prints them. blocked_by_access_change says unfinished runs from an earlier grant are left out. Needs read and one of workflow_manage, workflow_approve or workflow_execute. Changes nothing; listing grants no approval or execution.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
   }
 ]

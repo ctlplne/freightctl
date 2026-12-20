@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "F938",
+  "observed_at": "2026-12-20",
+  "base_candidate": "664f03ee",
+  "qualification_claim": false,
+  "scope": "GOAL §1 and §13 agents as participants under the same exchange permissions, AGENTS.md same typed workflows across UI, API, CLI and agent tools: an agent lists its own outbound deliveries and workflow runs over MCP.",
+  "first_failures": [
+    "F921 and F924 gave people and applications delivery-list, workflow-run-list, GET outbound-deliveries and GET workflow-runs, and F922 and F926 the browser lists, but the MCP catalog (exchange-tools-v26, 58 tools) had no list of either, so an agent could follow a delivery or run only by an ID it already held."
+  ],
+  "contract": "exchange-tools-v27 adds freightctl.list_outbound_deliveries and freightctl.list_workflow_runs (60 tools), read-only and idempotent, with after (UUID) and limit (1-100, 50 by default) checked by the tool schema. Each calls the same service method with the same authority as the HTTPS route (delivery.Service.Deliveries, workflow.Service.Runs), so the agent's page equals the served page: rows, next and blocked_by_access_change. Listing grants no sending, approval or execution.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; stock MCP Go SDK client over HTTPS (httptest TLS). No inference.",
+    "journey": "TestOutboundDeliveriesListOverHTTPS: an agent with the operator's credential gets, from list_outbound_deliveries, exactly the HTTPS pages (limit 2, then after next), another sender's agent the same empty list, an account without delivery permission permission_denied, and limit 0, 101 or a string, a malformed after and an unknown argument are refused by the schema; after a new grant the agent's list is empty with blocked_by_access_change like HTTPS. The MCP processing journeys (typed, producer-bound and composed) find the run just started in list_workflow_runs, equal to GET workflow-runs, and refuse limit 101.",
+    "regression": "The MCP stock-client journeys (exchange, namespace receipt, typed, producer, composed and scoped processing) and the MCP unit tests (catalog of 60 tools, schemas) pass.",
+    "red": "With list_outbound_deliveries ignoring after, the agent's second page differs from the HTTPS page and the delivery journey fails; with list_workflow_runs routed to the delivery list, the processing agent is refused and the processing journey fails.",
+    "log": {
+      "sha256": "2261f3fe0599898c8d1e9a265e2e1efacfff7e045472af35265c685da025cda1",
+      "bytes": 1643
+    },
+    "red_logs": {
+      "ignore_after": {
+        "sha256": "56f4058607e7bd434f97e294f0f187679655a895fa3c6a0953ccec0349f90855",
+        "bytes": 3282
+      },
+      "misroute_runs": {
+        "sha256": "d5467dec90efacc9a5db57aac5f6db6cc8c106dfda1ee90b6eea89d97b889bc8",
+        "bytes": 484
+      }
+    }
+  },
+  "limits": "Reading only: there is still no agent tool to approve, release or cancel a delivery. The browser has no new surface here."
+}
