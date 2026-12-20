@@ -5,7 +5,6 @@ package ftpsd_test
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"errors"
 	"net"
 	"os"
@@ -50,9 +49,7 @@ func TestGuestFTPSSessionStopsWhenTheGuestIsSuspendedOrRevoked(t *testing.T) {
 		}
 	}
 	payload := make([]byte, size)
-	if _, err := rand.Read(payload); err != nil {
-		t.Fatal(err)
-	}
+	secure.FillRandom(payload)
 	w, err := f.service.OpenRevisionWriter(ctx, f.root, "/clients/acme/big.bin", custody.WriteOptions{Create: true, Truncate: true})
 	if err != nil {
 		t.Fatal(err)
