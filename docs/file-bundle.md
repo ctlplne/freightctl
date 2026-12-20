@@ -664,6 +664,17 @@ its `id`, never silently dropped. Each other partner's own accounts,
 connections and workflows are in that partner's own estate, exported by
 its own administrator.
 
+Artifact exchange endpoints, the registrations that say who may offer
+artifacts to whom, are not carried. Each pins its recipient and senders
+to their accounts' grants at registration, which the destination's own
+accounts replace, like a forwarding address that names people by their
+old badge numbers. So the manifest names each one under `skipped` with
+reason `re_register` and its `id`, never dropping it silently: once the
+accounts exist in the destination, its account manager registers each
+endpoint again with `exchange-endpoint-command`. An account that may not
+list endpoints sees the kind skipped as `forbidden`; any other account
+sees only the endpoints it takes part in.
+
 ## Export delivery receipts with the estate
 
 A delivery receipt is the record of what a receiver said when a file

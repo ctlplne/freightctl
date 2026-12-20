@@ -3383,6 +3383,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F935-restore-acknowledgement.json"
       ]
+    },
+    {
+      "id": "D210",
+      "severity": "Exit completeness: configuration was left out of the estate without saying so",
+      "state": "fixed locally",
+      "observed_on": "2026-12-20",
+      "candidate": "9fcf855d",
+      "journey": "TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload (J12, GOAL §15)",
+      "title": "estate-export dropped artifact exchange endpoints silently",
+      "first_failure": "Found in review: an estate exported from a workspace with registered exchange endpoints neither carried nor named them, against GOAL §15's rule that every original configuration has a destination or a visible unresolved row.",
+      "cause": "The estate kinds were added one configuration class at a time and exchange endpoints were never added, as members or as named skips.",
+      "resolution": "estate-export names each endpoint it may see under skipped (exchange_endpoint, re_register, ID), or the kind as forbidden; the format accepts that reason only for endpoints; the docs say to register them again in the destination.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F945-estate-names-exchange-endpoints.json"
+      ]
     }
   ]
 }

@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F945",
+  "observed_at": "2026-12-20",
+  "base_candidate": "9fcf855d",
+  "qualification_claim": false,
+  "scope": "GOAL §15 every original configuration needs a destination or a visible unresolved row, J12: the estate no longer drops artifact exchange endpoints silently.",
+  "first_failures": [
+    "Found in review: estate-export carried accounts, connections, policies, keys, workflows and schedules but neither carried nor named artifact exchange endpoints, so an exit lost who may offer artifacts to whom without saying so."
+  ],
+  "contract": "estate-export lists the exchange endpoint heads the calling account may see (an account manager sees all; others only those they take part in) and names each in the manifest's skipped list as kind exchange_endpoint, reason re_register, with its ID; a caller refused the listing sees the kind skipped as forbidden. The estate format accepts re_register only for exchange_endpoint skips with a UUID, once each, and never an exchange_endpoint member. Endpoints are not carried because each pins its participants to their accounts' grants at registration, which the destination's accounts replace; the docs tell the destination's account manager to register them again once the accounts exist.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179. No inference.",
+    "journey": "TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload: right after the administrator registers an endpoint, the administrator's estate-export names it (exchange_endpoint, re_register, its ID); later in the same journey the estate boundary check expects exactly the partner-directory skip plus one re_register per endpoint the store lists. TestEstateNamesExchangeEndpointsToRegisterAgain: the format accepts named endpoints and refuses a missing ID, a repeat, another kind's use of the reason, another reason for an endpoint, and an endpoint as a member.",
+    "regression": "Every estate journey (files, owners, history, partners, output and intake rebinding, keys, receipts, run histories), the whole exit journey and the processing CLI journey, and the portability unit tests pass.",
+    "red": "With estate-export not naming endpoints, the exchange journey's check fails.",
+    "log": {
+      "sha256": "585a55a7f18ddf809638d97dd3dcd55f17a41bb32af2044e8bccb6bf438d708f",
+      "bytes": 12865
+    },
+    "red_log": {
+      "sha256": "d158e6585441fdaeed3d6eb5db107c2a37dde3806319b46bdba567501dfe5bf7",
+      "bytes": 627
+    }
+  },
+  "limits": "Endpoints are named, not carried: the destination registers each again by hand. Carrying them would need each participant mapped to its destination account and that account's current grant, as account groups are mapped."
+}

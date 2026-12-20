@@ -300,6 +300,28 @@ func runEstateExport(ctx context.Context, dsn, token, tenant, partner, output st
 			break
 		}
 	}
+	// Exchange endpoints, who may send to whom, are not carried: each one
+	// pins its recipient and senders to their accounts' current grants,
+	// which the destination's own accounts replace. Like a forwarding
+	// address that names people by their old badge numbers, it is noted
+	// rather than copied: the manifest names each one, so the destination's
+	// account manager registers it again (exchange-endpoint-command) once
+	// the accounts exist.
+	for after := ""; ; {
+		page, err := db.ExchangeEndpoints(ctx, scope, after, 100)
+		if err != nil {
+			if forbidden("exchange_endpoint", after, err) {
+				break
+			}
+			return err
+		}
+		for _, e := range page.Endpoints {
+			manifest.Skipped = append(manifest.Skipped, portability.EstateSkip{Kind: "exchange_endpoint", ID: e.ID, Reason: "re_register"})
+		}
+		if after = page.Next; after == "" {
+			break
+		}
+	}
 	return writePortableArtifact(ctx, output, "estate", func(staged io.Writer) (*estateExportReceipt, error) {
 		report, err := portability.WriteEstate(staged, manifest, bodies)
 		if err != nil {

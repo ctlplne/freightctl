@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F945](docs/qualification/evidence/F945-estate-names-exchange-endpoints.json)
+names exchange endpoints the estate does not carry.
+
 [F944](docs/qualification/evidence/F944-run-state-filter.json)
 lists your own workflow runs by state everywhere.
 

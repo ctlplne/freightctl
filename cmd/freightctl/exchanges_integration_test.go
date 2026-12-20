@@ -11,12 +11,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/portability"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/workflow"
 	"github.com/jackc/pgx/v5"
@@ -176,6 +178,15 @@ func TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload(t 
 	}
 	if _, err = command(other, "exchange-endpoint-inspect", "-exchange-endpoint-id", endpointCommand.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal("unrelated CLI endpoint lookup", err)
+	}
+	// The estate does not carry the endpoint, but names it for the
+	// destination's account manager to register again.
+	estateArchive := filepath.Join(privateCLIDirectory(t), "estate.tar")
+	body, err = command(adminToken, "estate-export", "-output", estateArchive)
+	var exported estateExportReceipt
+	if err != nil || json.Unmarshal(body, &exported) != nil ||
+		!slices.Contains(exported.Skipped, portability.EstateSkip{Kind: "exchange_endpoint", ID: endpointCommand.ID, Reason: "re_register"}) {
+		t.Fatalf("estate-export did not name the exchange endpoint: %v %s", err, body)
 	}
 	data := []byte("exact inert CLI artifact\n")
 	ingressRequest := custody.IngressDescriptorRequest{Size: int64(len(data)), SHA256: secure.Digest(data), Key: "cli-source"}
