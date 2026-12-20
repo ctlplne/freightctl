@@ -179,5 +179,9 @@ Not yet covered by the file: connections, creating a workflow or schedule
 approving or activating anything, accounts
 themselves (use [account import](account-templates.md#importing-a-list-of-people)),
 logos, and deleting anything. One partner per file. The browser shows a
-workflow's or schedule's plan row like any other; its walk does not
-include one yet.
+workflow's or schedule's plan row like any other: its native walk
+(`TestPartnerConfigurationNativeBrowserPlansRefusesStaleAndApplies`) carries
+an approved workflow with a changed definition, plans it as **Draft a new
+version for approval**, applies it with the other changes, and PostgreSQL
+then holds version 2 as a draft with the changed definition's hash while
+version 1 stays the approved one. No schedule is in that walk yet.

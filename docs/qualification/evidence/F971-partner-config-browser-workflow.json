@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "F971",
+  "observed_at": "2026-12-20",
+  "base_candidate": "2a6654e0",
+  "qualification_claim": false,
+  "scope": "docs/partner-config.md's 'its walk does not include one yet': the native browser walk of a partner configuration file now carries a workflow.",
+  "first_failures": [
+    "Recorded by docs/partner-config.md: the browser walk never planned or applied a workflow row."
+  ],
+  "contract": "No product change. The walk's file includes an approved workflow with a changed definition; the plan shows it as Workflow / Draft a new version for approval, the apply drafts version 2, and the version that runs stays version 1 until approval.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL; the served UI in sandboxed Brave; a registered SFTP connection and an approved workflow made through the workflow service. No inference.",
+    "browser": "TestPartnerConfigurationNativeBrowserPlansRefusesStaleAndApplies: 8 planned changes with one Workflow row drafting a new version; the plan made stale by another session is refused; the re-plan's 7 changes apply; the partner then matches the file; PostgreSQL holds the workflow's version 2 as a draft with the changed definition's hash.",
+    "red": "With the apply skipping the workflow draft, the walk fails at apply (the partner does not match).",
+    "log": {
+      "sha256": "b0b963709ce0b548666b5f52247964536c8b390ed9e65b1534d75412726238ad",
+      "bytes": 634
+    },
+    "first_log": {
+      "sha256": "0c1cf46a328773d98a98241f613987743e48ef29366f99d23395afe0061b29be",
+      "bytes": 584
+    },
+    "red_log": {
+      "sha256": "3dc0d17b4509426e67fbf77eb003c9ebd7a608b81743a8afd5ad06bab801938f",
+      "bytes": 398
+    }
+  },
+  "limits": "No schedule row in the walk yet. Native Linux and Windows browser runs owed by CI."
+}

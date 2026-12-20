@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F971](docs/qualification/evidence/F971-partner-config-browser-workflow.json)
+walks a partner file with a workflow through the browser.
+
 [F970](docs/qualification/evidence/F970-guest-delegation-folder-chooser.json)
 lets an account manager pick guest delegation folders from Files.
 
