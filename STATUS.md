@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F930](docs/qualification/evidence/F930-browser-audit-export.json)
+exports signed audit records from the browser.
+
 [F929](docs/qualification/evidence/F929-exit-journey.json)
 walks the whole exit between two clean installations.
 

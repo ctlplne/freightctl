@@ -905,7 +905,8 @@
         "docs/qualification/evidence/F919-queue-delivery.json",
         "docs/qualification/evidence/F921-delivery-list.json",
         "docs/qualification/evidence/F922-browser-delivery-list.json",
-        "docs/qualification/evidence/F926-browser-runs.json"
+        "docs/qualification/evidence/F926-browser-runs.json",
+        "docs/qualification/evidence/F930-browser-audit-export.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -1032,7 +1033,8 @@
         "F919: the Approvals view queues a draft direct delivery (and HTTPS has delivery-approve's face), proven in a native browser walk.",
         "F921: the caller's own direct deliveries can be listed over the CLI and HTTPS; the browser list is next.",
         "F922: the browser lists the account's own direct deliveries in Approvals and inspects one from its row.",
-        "F926: the browser lists the account's own workflow runs and opens each run's timeline."
+        "F926: the browser lists the account's own workflow runs and opens each run's timeline.",
+        "F930: the browser exports signed audit records as a tar of chained segments."
       ]
     },
     {

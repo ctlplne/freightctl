@@ -67,6 +67,7 @@ import { outputPolicyAllowed } from "./output-policy-api";
 import { Partners } from "./partners";
 import { Schedules } from "./schedules";
 import { WorkflowRuns } from "./runs";
+import { AuditExport } from "./audit-export";
 import { Collections } from "./collections";
 import { OutboundDispatchApprovals } from "./outbound-approvals";
 import { OnboardingApprovals } from "./onboarding-approvals";
@@ -1471,6 +1472,9 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                 refresh={refresh}
                 onError={reportError}
               />
+            )}
+            {tab === "audit" && auditHistoryAllowed(session.identity) && (
+              <AuditExport api={api} session={session} />
             )}
             {tab === "receive" && allowed("read") && allowed("list") && (
               <ArtifactExchanges

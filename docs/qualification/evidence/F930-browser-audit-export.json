@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F930",
+  "observed_at": "2026-12-20",
+  "base_candidate": "b0442b4",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J12, §16 and §18 (the signed audit export in the browser, as on the CLI and the API).",
+  "first_failures": [
+    "Audit history in the browser searched recorded actions but could not export signed audit records; it pointed to the snapshot export, which the browser did not offer."
+  ],
+  "contract": "For an account with audit_read at the root, Audit history offers Export signed audit records: the browser requests segments one at a time from POST audit/export/segments, refuses an answer whose payload SHA-256, export, sequence, tenant, partner, starting event, running count, previous digest, last event, event count or completeness differs from the request or from the signed payload, packs the segment envelopes and the CLI's index into one USTAR tar (mode 0600, time zero) and saves it. It holds the export in memory and stops at 64 MiB. Unconfigured signing, a late event and a busy signing slot each get their own words.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL schema 177; embedded UI from the real HTTPS API with a configured audit identity (four events a segment); Brave 159 (Chromium) sandboxed and headless; stock bsdtar; Homebrew OpenSSL 4.1.1. No inference.",
+    "journey": "TestAuditExportNativeBrowser: after twelve recorded actions, an auditor exports from Audit history; the browser saves audit-segments-<export>.tar; stock tar unpacks it and the stock-OpenSSL verifier accepts five segments holding 18 events with the separately kept key; two axe checks pass; no request leaves the served origin.",
+    "unit": "418 web tests pass, including the answer decoder's refusals and a tar read back by stock tar.",
+    "regression": "The delivery and runs native walks pass on the rebuilt bundle; internal/browser asset checks and API unit tests pass; the built bundle verifies.",
+    "red": "With the tar header checksum off by one, stock tar refuses the saved file and the walk fails; the source was restored and the bundle rebuilt and verified.",
+    "log": {
+      "sha256": "84d532e56d24394e78bdf50c41e018f35787c2558bdaae5ff266b78c16f247e3",
+      "bytes": 1341
+    }
+  },
+  "limits": "Bounded to 64 MiB in the browser; the browser checks digests and chain, while the signature is checked by the stock verifier with the separately kept key."
+}
