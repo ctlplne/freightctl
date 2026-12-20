@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F934](docs/qualification/evidence/F934-restore-hold-workflow-run.json)
+resumes a held workflow run once its step is released.
+
 [F933](docs/qualification/evidence/F933-browser-held-release.json)
 releases or cancels held deliveries from the browser.
 

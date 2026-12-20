@@ -477,7 +477,8 @@
         "docs/qualification/evidence/F824-reserved-drive-reconciliation.json",
         "docs/qualification/evidence/F903-worker-database-partition.json",
         "docs/qualification/evidence/F932-restore-hold.json",
-        "docs/qualification/evidence/F933-browser-held-release.json"
+        "docs/qualification/evidence/F933-browser-held-release.json",
+        "docs/qualification/evidence/F934-restore-hold-workflow-run.json"
       ],
       "failures": [],
       "limits": [
@@ -497,7 +498,8 @@
         "F823 and F824 (D190) extend F786's restore rule from scheduled SFTP runs to direct WebDAV, S3, Azure Blob, Cloud Storage, OneDrive/SharePoint and SMB deliveries: a restored record recognizes its own earlier publication at its reserved name (exact bytes, plus its own metadata for the object stores) and records it as reconciled instead of blocking, going ambiguous or sending again. Still owed: FTPS direct and message protocols keep their contracted handling; a receiver that removed the earlier copy; native Linux CI.",
         "F903: a worker-to-database partition is shown on one machine with a loopback relay; partitions between real hosts remain owed.",
         "F932: after a restore from backup, restore-hold holds every queued, retrying or staging delivery (held_after_restore) until its owner releases or cancels it, with migration 178 allowing only those two ways out; this closes the duplicate-send gap when a receiver already took the earlier copy, given the operator runs the hold.",
-        "F933: the browser shows a delivery held after a restore, explains why, and lets its owner release or cancel it after the receiver's word."
+        "F933: the browser shows a delivery held after a restore, explains why, and lets its owner release or cancel it after the receiver's word.",
+        "F934: a workflow run's step held after a restore keeps the run in attention without sending, and after its owner releases it the run's next work delivers it once."
       ]
     },
     {

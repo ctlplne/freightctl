@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "F934",
+  "observed_at": "2026-12-20",
+  "base_candidate": "666e3a4",
+  "qualification_claim": false,
+  "scope": "GOAL §17 and J11: a workflow run's queued step held after a restore resumes without a second send once its owner releases it.",
+  "first_failures": [
+    "F932 recorded that workflow-run deliveries are held like direct ones but did not exercise one: whether the run would stall, send behind the hold, or resume after release was unproven."
+  ],
+  "contract": "restore-hold holds a workflow run's queued step delivery like any other; the run observes attention and its work sends nothing while the step is held; delivery-release by the run's owner returns the step to the queue, and the run's next work delivers it and the run succeeds.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL schema 178 in a fresh task-owned database; task-owned stock OpenSSH sshd on loopback. No inference.",
+    "journey": "TestRestoreHoldStopsInFlightDeliveriesUntilTheirOwnerDecides now also starts a run of an approved one-step workflow before the hold: the hold holds four deliveries, the run's step among them; the run's status is attention with its step blocked; work on the run moves nothing and the receiver gets no file for it; after its owner releases the step, the run's next work succeeds and the receiver holds exactly the source bytes under the step's name.",
+    "regression": "The rest of the restore-hold journey is unchanged and passes.",
+    "log": {
+      "sha256": "f2d48a83518a418acdd16a81a8bb55dced4018c52c9f967f764065e319d54f20",
+      "bytes": 214
+    }
+  },
+  "limits": "The step is released through delivery-release (or the delivery view), not a control in the run's own view."
+}
