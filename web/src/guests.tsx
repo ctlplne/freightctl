@@ -273,7 +273,7 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
                 <td>{latest ? `${latest.purpose === "recover" ? "Recovery" : "Invitation"} ${invitationWords[latest.status]}${latest.passcode_failures ? `, ${latest.passcode_failures} wrong passcodes` : ""}${latest.mail ? `, ${mailWords(latest.mail)}` : ""}` : "None"}</td>
                 <td>{g.expires_at}</td>
                 <td>
-                  {mine && (g.status === "invited" || g.status === "active") && <button type="button" className="secondary" disabled={busy} onClick={() => { setRecovering(g); setRecoverMail(""); }} aria-label={`Recover ${g.label} with a new invitation`}>Recover</button>}
+                  {mine && g.status === "active" && <button type="button" className="secondary" disabled={busy} onClick={() => { setRecovering(g); setRecoverMail(""); }} aria-label={`Recover ${g.label} with a new invitation`}>Recover</button>}
                   {g.state !== "revoked" && <button type="button" className="secondary" disabled={busy} onClick={() => revoke(g)} aria-label={`Revoke ${g.label}`}>Revoke</button>}
                 </td>
               </tr>

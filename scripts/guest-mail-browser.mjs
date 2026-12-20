@@ -31,7 +31,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, offered: false, outside_refused: false, mailed: false, passcode_in_email: false, redeemed: false, signed_in: false, recovery_mailed: false, recovered: false, old_credential_refused: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, offered: false, outside_refused: false, mailed: false, passcode_in_email: false, redeemed: false, signed_in: false, recover_hidden_while_invited: false, recovery_mailed: false, recovered: false, old_credential_refused: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -105,6 +105,12 @@ try {
   await accessible(inviter, "invite form offering to email the invitation");
   await send.click();
   await inviter.getByText("emailed the link to ana@partner.example", { exact: false }).waitFor();
+  // Recovery replaces a credential the guest holds: a guest who has not
+  // accepted yet is not offered Recover (the server would refuse it).
+  const guestsTable = inviter.getByRole("table", { name: /^(Your|All) guests$/ });
+  await guestsTable.getByText("Ana at Acme").waitFor();
+  assert.equal(await guestsTable.getByRole("button", { name: "Recover Ana at Acme with a new invitation" }).count(), 0, "Recover is offered before the guest accepted");
+  summary.recover_hidden_while_invited = true;
   const passcode = (await inviter.getByRole("region", { name: "New guest invitation" }).getByLabel("Invitation passcode").textContent()) ?? "";
   assert.match(passcode, /^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/);
 
@@ -143,7 +149,14 @@ try {
   summary.signed_in = true;
 
   summary.phase = "recover";
-  await inviter.getByRole("button", { name: "Recover Ana at Acme with a new invitation" }).click();
+  // Once Ana holds a credential, the refreshed table offers Recover.
+  for (let i = 0; (await guestsTable.getByRole("button", { name: "Recover Ana at Acme with a new invitation" }).count()) === 0; i++) {
+    assert.ok(i < 40, "Recover never appeared for the active guest");
+    await inviter.getByRole("button", { name: "Files", exact: true }).click();
+    await inviter.getByRole("button", { name: "Guests", exact: true }).click();
+    await inviter.waitForTimeout(250);
+  }
+  await guestsTable.getByRole("button", { name: "Recover Ana at Acme with a new invitation" }).click();
   const recover = inviter.getByRole("form", { name: "Recover Ana at Acme" });
   const recoverEmail = recover.getByLabel("Email the new invitation to (optional)");
   const sendRecovery = recover.getByRole("button", { name: "Send recovery" });

@@ -120,7 +120,9 @@ func TestGuestInvitationMailNativeBrowser(t *testing.T) {
 		Passcode bool   `json:"passcode_in_email"`
 		Redeemed bool   `json:"redeemed"`
 		SignedIn bool   `json:"signed_in"`
-		// The emailed recovery: sent, accepted, and the old credential refused.
+		// Recover is not offered before the guest accepted; the emailed
+		// recovery is sent and accepted, and the old credential refused.
+		RecoverHidden  bool `json:"recover_hidden_while_invited"`
 		RecoveryMailed bool `json:"recovery_mailed"`
 		Recovered      bool `json:"recovered"`
 		OldRefused     bool `json:"old_credential_refused"`
@@ -129,7 +131,7 @@ func TestGuestInvitationMailNativeBrowser(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Offered || !observed.Outside || !observed.Mailed ||
-		observed.Passcode || !observed.Redeemed || !observed.SignedIn || !observed.RecoveryMailed || !observed.Recovered || !observed.OldRefused ||
+		observed.Passcode || !observed.Redeemed || !observed.SignedIn || !observed.RecoverHidden || !observed.RecoveryMailed || !observed.Recovered || !observed.OldRefused ||
 		observed.Axe != 3 || observed.External != 0 {
 		t.Fatalf("native invitation mail proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}

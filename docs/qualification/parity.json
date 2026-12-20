@@ -2262,7 +2262,8 @@
         "docs/qualification/evidence/F826-digest-surfaces.json",
         "docs/qualification/evidence/F984-emailed-guest-packages.json",
         "docs/qualification/evidence/F989-package-mail-database-refusal.json",
-        "docs/qualification/evidence/F990-browser-recovery-by-email.json"
+        "docs/qualification/evidence/F990-browser-recovery-by-email.json",
+        "docs/qualification/evidence/F991-recover-only-active-guests.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Transfer installation and exact edition/version for observed comparison"

@@ -331,7 +331,7 @@
     },
     {
       "path": "web/src/guests.tsx",
-      "sha256": "5245c9c855aa19b3b7eb38981df355c66b8a60dd87ea31925db8b6178eb0d391"
+      "sha256": "ef48fafbb5ed469f8a28ebdb13da24eb65f0af5d8068f79e2c91020fdfae9c8d"
     },
     {
       "path": "web/src/hash-worker.ts",
@@ -650,8 +650,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "741770131d3c972e6d5bef8db685d93f29f6d8bf1d2127a5eb218d3e2cf4b523",
-      "size": 1433762
+      "sha256": "ee878f79705b19d6ae2a5b3244644293c09690005443870ce860d21b6f1fab81",
+      "size": 1433737
     },
     {
       "name": "app.js.LEGAL.txt",

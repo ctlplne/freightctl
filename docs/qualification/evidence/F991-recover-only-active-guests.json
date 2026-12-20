@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F991",
+  "observed_at": "2026-12-20",
+  "base_candidate": "c65628cf",
+  "qualification_claim": false,
+  "scope": "GOAL §9 (partner administration in the browser) and parity row H-GUEST: a defect found while building F990.",
+  "first_failures": [
+    "The Guests table offered Recover for a guest who had not yet accepted an invitation (status invited), but recoverGuest accepts only an active guest: every such click failed with 409 guest_closed, whose words ('revoked or has expired; invite them again as a new guest') also misdescribed the guest."
+  ],
+  "contract": "Recover replaces a credential the guest already holds, so the browser offers it only for an active guest the account invited; the server's rule is unchanged.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL (schema 187); the real HTTPS API; stock nginx 1.31.6 and a Python 3.9.6 standard-library SMTP server as the relay; Brave Browser 159.1.101.67 under Playwright on Node v26.0.0. No inference.",
+    "browser": "TestGuestInvitationMailNativeBrowser now checks that the freshly invited Ana has no Recover button, and that it appears once she has accepted; the emailed recovery that follows still succeeds. TestGuestNativeBrowserDelegatesInvitesRedeemsAndRevokes and TestGuestRegistrationNativeBrowserPublishesAsksApprovesAndDeclines pass beside it; 436 web tests pass.",
+    "red": "With Recover offered to invited guests again, the journey fails in the inviter phase at 'Recover is offered before the guest accepted'; the source was restored, compared byte for byte, and the built assets were rebuilt and verified.",
+    "log": {
+      "sha256": "132f75f7ce0a5df802d5ec39515d955edbcb423a2ca920171bd0aca9bd23d639",
+      "bytes": 1227
+    },
+    "red_log": {
+      "sha256": "11d83183c6ad995f44466587dd64aa3014aaf4aa188521ae535807c91d07c6e1",
+      "bytes": 347
+    }
+  },
+  "limits": "A guest who never accepted still cannot be re-invited in place: the inviter revokes them and invites a new guest."
+}

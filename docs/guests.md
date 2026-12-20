@@ -120,6 +120,9 @@ issues it. Over HTTPS, add `"mail_to"` to the invite or recover request.
   and passcode. Any older unused invitation is withdrawn. When the guest uses
   the recovery invitation, their old credential stops working and a new one
   replaces it (`rotate`). Use this when a guest loses their credential file.
+  Recover replaces a credential the guest already holds, so the Guests table
+  offers it only for an active guest. For a guest who never accepted,
+  revoke them and invite them again.
 - **Revoke** ends the guest for good. Their credential, browser sessions
   and unused invitations stop working at once, and SFTP and FTPS refuse new
   sign-ins. The
