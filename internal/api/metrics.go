@@ -156,6 +156,21 @@ func (s *Server) serveMetrics(w http.ResponseWriter, r *http.Request) {
 				telemetry.Gauge{Name: "freightctl_database_clock_offset_uncertainty_seconds", Help: "Half the round trip of the clock reading; the true offset is within this of freightctl_database_clock_offset_seconds.", Value: half.Seconds()},
 			)
 		}
+		// A database restored or copied into a new one carries the old
+		// database's identity until restore-hold records its own (migration
+		// 179); until then PostgreSQL refuses every new delivery attempt, so
+		// say so before anyone's delivery is refused.
+		read, cancel = context.WithTimeout(r.Context(), time.Second)
+		var acknowledged bool
+		err = s.Service.DB.Pool.QueryRow(read, `SELECT freightctl_restore_acknowledged()`).Scan(&acknowledged)
+		cancel()
+		if err == nil {
+			v := 0.0
+			if acknowledged {
+				v = 1
+			}
+			gauges = append(gauges, telemetry.Gauge{Name: "freightctl_restore_acknowledged", Help: "1 when this database is the one its installation identity names; 0 after a restore or copy into a new database until freightctl restore-hold runs, while every new delivery attempt is refused.", Value: v})
+		}
 	}
 	if s.Service != nil && s.Service.Disk != nil {
 		stored, objects, err := s.Service.Disk.Usage()

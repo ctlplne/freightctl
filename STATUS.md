@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F940](docs/qualification/evidence/F940-restore-alert.json)
+pages when a restored database is waiting for restore-hold.
+
 [F939](docs/qualification/evidence/F939-as2-mdns-with-the-estate.json)
 moves signed AS2 MDNs with the estate.
 

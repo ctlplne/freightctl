@@ -101,7 +101,9 @@ database's own identity (its OID). A dump restored into a new database
 carries the old identity, like a photocopied ledger whose page header
 still names the original book, so until `restore-hold` runs, PostgreSQL
 refuses every new delivery attempt with `restore_not_acknowledged` (409
-over HTTPS; the CLI names `restore-hold`). Drafts, status, releases and
+over HTTPS; the CLI names `restore-hold`), and `/metrics` reports
+`freightctl_restore_acknowledged 0`, which the shipped
+`FreightctlRestoreNotAcknowledged` alert pages on. Drafts, status, releases and
 cancellations still work. `restore-hold` reports `"restored": true`, holds
 what was in flight and records the new identity, which acknowledges the
 restore; running `init` again does not. A dump also carries no

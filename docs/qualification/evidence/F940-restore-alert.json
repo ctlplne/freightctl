@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F940",
+  "observed_at": "2026-12-20",
+  "base_candidate": "25aadea3",
+  "qualification_claim": false,
+  "scope": "GOAL §17 and §18 alerts for loss of dependencies and operational evidence: an unacknowledged restore is visible and pages before anyone's delivery is refused.",
+  "first_failures": [
+    "F935 made PostgreSQL refuse every new delivery attempt in a database restored into a new one until restore-hold runs, but nothing said so until a delivery was tried and refused: /readyz, /metrics and the shipped alerts were silent."
+  ],
+  "contract": "/metrics (behind the scrape token) exports freightctl_restore_acknowledged: 1 when freightctl_restore_acknowledged() (migration 179) says this database is the one its installation identity names, 0 after a restore or copy into a new database until restore-hold runs; omitted when PostgreSQL does not answer (freightctl_dependency_up covers that). The shipped rule FreightctlRestoreNotAcknowledged (critical, for 1m) pages on 0 and says what to run. Readiness is unchanged: uploads, downloads and reads still work, only new delivery attempts wait.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; stock promtool 3.17.0. No inference.",
+    "journey": "TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers: a fresh database scrapes freightctl_restore_acknowledged 1; after the installation identity is made to name another database, as a dump restored into a new one does, the same scrape says 0; restore-hold reports restored and the scrape says 1 again. The shipped-rules check finds every metric the new rule names in the real scrape, and the dashboard and Alertmanager routing checks pass. Stock promtool checks all four shipped rule files (13, 17, 5 and 3 rules) and passes all four unit test files, including the new case: 0 for two minutes fires with the exact summary and description, 1 resolves it, another instance at 1 never fires.",
+    "regression": "The readiness and lost-database HTTPS tests, the restore acknowledgement journey, and API, metrics and architecture unit tests pass.",
+    "red": "With the gauge left out of the scrape, the metrics test fails on the missing freightctl_restore_acknowledged 1 (and the shipped rule would name an unexported metric).",
+    "log": {
+      "sha256": "c756b891cf47e486000443cc5c3c3a05cebd85186d3785193431e292e95e8fd2",
+      "bytes": 2362
+    },
+    "red_log": {
+      "sha256": "6c8389e709f9d39b6d3e009cbb564805832adeadc9740ab1a77c445b86809b75",
+      "bytes": 13872
+    }
+  },
+  "limits": "The stock Prometheus, Grafana and Alertmanager peer job (observability workflow) replays this in CI; locally only promtool ran. A physical restore keeps the database identity, so it is not detected (F935)."
+}

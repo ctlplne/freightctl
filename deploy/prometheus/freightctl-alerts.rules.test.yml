@@ -199,6 +199,48 @@
           ]
         }
       ]
+    },
+    {
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_restore_acknowledged{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "0x5 1x5"
+        },
+        {
+          "series": "freightctl_restore_acknowledged{instance=\"files-2:8443\",job=\"freightctl\"}",
+          "values": "1x10"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "0m",
+          "alertname": "FreightctlRestoreNotAcknowledged",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "2m",
+          "alertname": "FreightctlRestoreNotAcknowledged",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "instance": "files-1:8443",
+                "job": "freightctl",
+                "severity": "critical"
+              },
+              "exp_annotations": {
+                "summary": "freightctl's database was restored from a backup and restore-hold has not run (files-1:8443)",
+                "description": "PostgreSQL refuses every new delivery attempt (restore_not_acknowledged) until an operator runs freightctl restore-hold with the administrator reference: it holds the deliveries the backup lists as in flight, for their owners to check with each receiver and release or cancel, then acknowledges the restore. See docs/upgrades.md#going-back."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "8m",
+          "alertname": "FreightctlRestoreNotAcknowledged",
+          "exp_alerts": []
+        }
+      ]
     }
   ]
 }

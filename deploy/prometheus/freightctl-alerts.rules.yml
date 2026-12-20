@@ -121,6 +121,16 @@
             "summary": "freightctl's clock differs from PostgreSQL's by more than 2 seconds ({{ $labels.instance }})",
             "description": "Leases and deadlines follow PostgreSQL's clock and are unaffected, but this server checks partner certificates and sign-in tokens against its own clock, so it may refuse valid ones or accept expired ones. Fix time synchronization (NTP) on this server or the database host; see docs/clocks.md."
           }
+        },
+        {
+          "alert": "FreightctlRestoreNotAcknowledged",
+          "expr": "freightctl_restore_acknowledged == 0",
+          "for": "1m",
+          "labels": {"severity": "critical"},
+          "annotations": {
+            "summary": "freightctl's database was restored from a backup and restore-hold has not run ({{ $labels.instance }})",
+            "description": "PostgreSQL refuses every new delivery attempt (restore_not_acknowledged) until an operator runs freightctl restore-hold with the administrator reference: it holds the deliveries the backup lists as in flight, for their owners to check with each receiver and release or cancel, then acknowledges the restore. See docs/upgrades.md#going-back."
+          }
         }
       ]
     }

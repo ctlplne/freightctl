@@ -21,13 +21,15 @@ import (
 	"github.com/ctlplne/freightctl/internal/audit"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/otlp"
+	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // One exposition line: comment, or name{labels} value.
 var expositionLine = regexp.MustCompile(`^(# (HELP|TYPE) [a-z_][a-z0-9_]* .+|[a-z_][a-z0-9_]*(\{[a-z_]+="([^"\\\n]|\\.)*"(,[a-z_]+="([^"\\\n]|\\.)*")*\})? (-?[0-9.e+-]+|\+Inf|-Inf|NaN))$`)
 
 func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
-	service, scope, admin, _ := browserAPI(t, time.Minute)
+	service, scope, admin, _, refs := browserAPIWithReferences(t, time.Minute)
 	token := strings.Repeat("a1", 32)
 	disabled := httptest.NewTLSServer(New(service, &audit.Service{DB: service.DB}))
 	t.Cleanup(disabled.Close)
@@ -110,6 +112,7 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 		"freightctl_custody_filesystem_free_bytes ",
 		"freightctl_custody_filesystem_size_bytes ",
 		"freightctl_tls_certificate_expiry_timestamp_seconds 1893456000",
+		"freightctl_restore_acknowledged 1",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in:\n%s", want, out)
@@ -205,6 +208,33 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 	checkShippedAlertRules(t, out)
 	checkShippedDashboard(t, out)
 	checkShippedAlertRouting(t)
+	// A restored database names another database as its identity, as a
+	// dump restored into a new database does: the gauge says 0, which the
+	// shipped FreightctlRestoreNotAcknowledged alert pages on, until
+	// restore-hold records this database's own identity.
+	secret, err := secure.ReadSecret(refs.Admin, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminDB, err := pgx.Connect(t.Context(), string(secret.Bytes))
+	secret.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = adminDB.Exec(t.Context(), `UPDATE installation_identity SET database_oid=(SELECT oid FROM pg_database WHERE datname='template1')`)
+	adminDB.Close(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restored := get("/metrics", token, 200); !strings.Contains(restored, "\nfreightctl_restore_acknowledged 0\n") {
+		t.Fatalf("an unacknowledged restore was not reported:\n%s", restored)
+	}
+	if held, err := store.HoldAfterRestore(t.Context(), refs.Admin); err != nil || !held.Restored {
+		t.Fatalf("restore-hold: %+v %v", held, err)
+	}
+	if acknowledged := get("/metrics", token, 200); !strings.Contains(acknowledged, "\nfreightctl_restore_acknowledged 1\n") {
+		t.Fatalf("restore-hold did not acknowledge the restore:\n%s", acknowledged)
+	}
 	// Losing custody storage shows as a dependency down, not a failed scrape.
 	if err := service.Disk.Close(); err != nil {
 		t.Fatal(err)
