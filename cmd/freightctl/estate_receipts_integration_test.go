@@ -117,7 +117,7 @@ func TestEstateReceiptsExportKeepsEachDeliveryReceipt(t *testing.T) {
 		t.Helper()
 		archive := filepath.Join(dir, name+".tar")
 		var out bytes.Buffer
-		if err := runEstateReceiptsExport(ctx, runtimeRef, token, scope.Tenant, scope.Partner, archive, after, limit, &out); err != nil {
+		if err := runEstateReceiptsExport(ctx, runtimeRef, token, scope.Tenant, scope.Partner, archive, after, "", false, limit, &out); err != nil {
 			t.Fatal("estate-receipts-export", err)
 		}
 		var receipt estateReceiptsReceipt
@@ -243,11 +243,11 @@ func TestEstateReceiptsExportKeepsEachDeliveryReceipt(t *testing.T) {
 		t.Fatalf("another workspace exported %+v", other)
 	}
 	for _, limit := range []int{0, portability.MaxEstateMembers + 1} {
-		if err = runEstateReceiptsExport(ctx, runtimeRef, token, scope.Tenant, scope.Partner, filepath.Join(dir, "bad.tar"), "", limit, &bytes.Buffer{}); err == nil {
+		if err = runEstateReceiptsExport(ctx, runtimeRef, token, scope.Tenant, scope.Partner, filepath.Join(dir, "bad.tar"), "", "", false, limit, &bytes.Buffer{}); err == nil {
 			t.Fatalf("limit %d accepted", limit)
 		}
 	}
-	if err = runEstateReceiptsExport(ctx, runtimeRef, token, scope.Tenant, scope.Partner, filepath.Join(dir, "bad.tar"), "not-a-uuid", 2, &bytes.Buffer{}); err == nil ||
+	if err = runEstateReceiptsExport(ctx, runtimeRef, token, scope.Tenant, scope.Partner, filepath.Join(dir, "bad.tar"), "not-a-uuid", "", false, 2, &bytes.Buffer{}); err == nil ||
 		errors.Is(err, store.ErrNotFound) {
 		t.Fatal("a malformed --delivery-after", err)
 	}

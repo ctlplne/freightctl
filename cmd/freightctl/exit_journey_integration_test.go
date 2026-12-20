@@ -344,7 +344,7 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 			t.Fatal("estate-files-export", err)
 		}
 		out.Reset()
-		if err := runEstateReceiptsExport(ctx, source.runtimeDSN, source.token, source.scope.Tenant, source.scope.Partner, receipts, "", 1000, &out); err != nil {
+		if err := runEstateReceiptsExport(ctx, source.runtimeDSN, source.token, source.scope.Tenant, source.scope.Partner, receipts, "", "", false, 1000, &out); err != nil {
 			t.Fatal("estate-receipts-export", err)
 		}
 		var r estateReceiptsReceipt

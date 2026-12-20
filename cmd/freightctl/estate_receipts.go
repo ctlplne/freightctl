@@ -33,23 +33,56 @@ type estateReceiptsReceipt struct {
 	// BlockedByAccessChange says an unfinished delivery is hidden from the
 	// account by a grant change, as delivery-list says.
 	BlockedByAccessChange bool `json:"blocked_by_access_change"`
+	// Skipped counts the AS2 MDNs the manifest names as left out.
+	Skipped int `json:"skipped,omitempty"`
+}
+
+// estateMDNSource is an AS2 MDN member's source: the delivery reference
+// as2-mdn-export takes and what that export says about the capture: the
+// receiver certificate's SHA-256 pin, the signed report's SHA-256 and its
+// disposition. With them, stock OpenSSL and the receiver's certificate
+// check the member without freightctl.
+type estateMDNSource struct {
+	delivery.ReceiptReference
+	Signer      string `json:"signer_sha256"`
+	Report      string `json:"report_sha256"`
+	Disposition string `json:"disposition"`
+}
+
+// errMDNTooLarge stops an MDN export larger than an estate member may be,
+// before the export records that it was prepared.
+var errMDNTooLarge = errors.New("the AS2 MDN is larger than an estate member may be")
+
+// memberBuffer refuses to grow past one estate member.
+type memberBuffer struct{ bytes.Buffer }
+
+func (b *memberBuffer) Write(p []byte) (int, error) {
+	if b.Len()+len(p) > portability.MaxEstateMemberBytes {
+		return 0, errMDNTooLarge
+	}
+	return b.Buffer.Write(p)
 }
 
 // runEstateReceiptsExport writes one estate archive holding the portable
 // receipt of each succeeded direct delivery the account may read, in
-// delivery ID order after `after`, at most `limit` of them: like a box of
-// delivery slips filed in order, one box at a time. Each member is exactly
-// what delivery-receipt-export writes for that delivery (and records a
-// preparation event the same way). Deliveries that have not succeeded have
-// no receipt and are passed over. The archive verifies with estate-verify
-// and stock tar and SHA-256, and estate-restore keeps its receipts as
-// evidence without recreating anything.
-func runEstateReceiptsExport(ctx context.Context, dsn, token, tenant, partner, output, after string, limit int, stdout io.Writer) error {
+// delivery ID order after `after`, at most `limit` members: like a box of
+// delivery slips filed in order, one box at a time. Each receipt is
+// exactly what delivery-receipt-export writes for that delivery (and
+// records a preparation event the same way). Deliveries that have not
+// succeeded have no receipt and are passed over. An AS2 delivery whose
+// receiver signed an MDN (positive or negative) also files that MDN,
+// exactly the MIME bytes as2-mdn-export writes, when the export is given
+// the custody storage holding it (withStorage); otherwise, or when it is
+// larger than an estate member may be, the manifest names it as skipped.
+// A delivery's members always share an archive. The archive verifies with
+// estate-verify and stock tar and SHA-256, and estate-restore keeps its
+// receipts and MDNs as evidence without recreating anything.
+func runEstateReceiptsExport(ctx context.Context, dsn, token, tenant, partner, output, after, storage string, withStorage bool, limit int, stdout io.Writer) error {
 	if err := validatePortableOutput(output); err != nil {
 		return err
 	}
-	if limit < 1 || limit > portability.MaxEstateMembers || (after != "" && !store.ValidID(after)) {
-		return errors.New("estate-receipts-export needs --receipts-limit from 1 to 5000 and, to continue, a delivery UUID in --delivery-after")
+	if limit < 1 || limit > portability.MaxEstateMembers || (after != "" && !store.ValidID(after)) || (withStorage && limit < 2) {
+		return errors.New("estate-receipts-export needs --receipts-limit from 1 to 5000 (2 or more with --storage, which files a delivery's receipt and AS2 MDN together) and, to continue, a delivery UUID in --delivery-after")
 	}
 	secret, err := secure.ReadSecret(token, 64)
 	if err != nil {
@@ -63,6 +96,14 @@ func runEstateReceiptsExport(ctx context.Context, dsn, token, tenant, partner, o
 	}
 	defer db.Pool.Close()
 	service := &delivery.Service{Custody: &custody.Service{DB: db}}
+	if withStorage {
+		disk, err := custody.OpenExisting(storage)
+		if err != nil {
+			return err
+		}
+		defer disk.Close()
+		service.Custody.Disk = disk
+	}
 	manifest := portability.EstateManifest{Schema: 1, Profile: portability.EstateProfile, SourceTenant: tenant, SourcePartner: partner,
 		CreatedAt: time.Now().UTC().Truncate(time.Second), Members: []portability.EstateMember{}, Skipped: []portability.EstateSkip{}}
 	var bodies [][]byte
@@ -75,26 +116,73 @@ func runEstateReceiptsExport(ctx context.Context, dsn, token, tenant, partner, o
 		}
 		receipt.BlockedByAccessChange = receipt.BlockedByAccessChange || listed.BlockedByAccessChange
 		for _, d := range listed.Deliveries {
-			if d.State != "succeeded" {
+			signed := false
+			if d.Effect.Protocol == "as2" {
+				// The receiver signed an MDN when the delivery recorded it.
+				current, err := service.Status(ctx, scope, d.ID)
+				if err != nil {
+					return err
+				}
+				var observed struct {
+					Code string `json:"code"`
+				}
+				signed = json.Unmarshal(current.Observation, &observed) == nil && observed.Code == "as2_signed_mdn_observed"
+			}
+			need := 0
+			if d.State == "succeeded" {
+				need++
+			}
+			if signed {
+				need++
+			}
+			if need == 0 {
 				continue
 			}
-			// One more receipt than fits means another archive follows.
-			if len(manifest.Members) == limit {
+			// A delivery that does not fit means another archive follows.
+			if len(manifest.Members)+len(manifest.Skipped)+need > limit && len(manifest.Members)+len(manifest.Skipped) > 0 {
 				receipt.Next = last
 				break
 			}
 			ref := delivery.ReceiptReference{ID: d.ID, Revision: d.Revision, Hash: d.Hash}
-			var body bytes.Buffer
-			if _, err = service.PreparePortableReceipt(ctx, scope, ref, &body); err != nil {
-				return err
-			}
 			source, err := json.Marshal(ref)
 			if err != nil {
 				return err
 			}
-			manifest.Members = append(manifest.Members, portability.EstateMember{Name: "delivery-receipts/" + d.ID + ".json", Kind: "delivery_receipt",
-				Source: source, Size: body.Len(), SHA256: secure.Digest(body.Bytes())})
-			bodies = append(bodies, body.Bytes())
+			if d.State == "succeeded" {
+				var body bytes.Buffer
+				if _, err = service.PreparePortableReceipt(ctx, scope, ref, &body); err != nil {
+					return err
+				}
+				manifest.Members = append(manifest.Members, portability.EstateMember{Name: "delivery-receipts/" + d.ID + ".json", Kind: "delivery_receipt",
+					Source: source, Size: body.Len(), SHA256: secure.Digest(body.Bytes())})
+				bodies = append(bodies, body.Bytes())
+				receipt.Kinds["delivery_receipt"]++
+			}
+			if signed {
+				var body memberBuffer
+				var exported *delivery.AS2ReceiptExport
+				if withStorage {
+					exported, err = service.ExportAS2Receipt(ctx, scope, ref, &body)
+				}
+				switch {
+				case !withStorage:
+					manifest.Skipped = append(manifest.Skipped, portability.EstateSkip{Kind: "as2_mdn", ID: d.ID, Reason: "no_storage"})
+				case errors.Is(err, errMDNTooLarge):
+					manifest.Skipped = append(manifest.Skipped, portability.EstateSkip{Kind: "as2_mdn", ID: d.ID, Reason: "too_large"})
+				case err != nil:
+					return fmt.Errorf("delivery %s AS2 MDN: %w", d.ID, err)
+				default:
+					mdnSource, err := json.Marshal(estateMDNSource{ReceiptReference: ref, Signer: exported.Capture.SignerSHA256,
+						Report: exported.Receipt.ReportSHA256, Disposition: exported.Receipt.Disposition})
+					if err != nil {
+						return err
+					}
+					manifest.Members = append(manifest.Members, portability.EstateMember{Name: "as2-mdns/" + d.ID + ".mime", Kind: "as2_mdn",
+						Source: mdnSource, Size: body.Len(), SHA256: secure.Digest(body.Bytes())})
+					bodies = append(bodies, body.Bytes())
+					receipt.Kinds["as2_mdn"]++
+				}
+			}
 			last = d.ID
 		}
 		if receipt.Next != "" || listed.Next == "" {
@@ -107,10 +195,7 @@ func runEstateReceiptsExport(ctx context.Context, dsn, token, tenant, partner, o
 		if err != nil {
 			return nil, err
 		}
-		receipt.Members = len(manifest.Members)
-		if receipt.Members > 0 {
-			receipt.Kinds["delivery_receipt"] = receipt.Members
-		}
+		receipt.Members, receipt.Skipped = len(manifest.Members), len(manifest.Skipped)
 		receipt.ManifestSHA256, receipt.SHA256 = report.ManifestSHA256, report.ArchiveSHA256
 		return receipt, nil
 	}, stdout)

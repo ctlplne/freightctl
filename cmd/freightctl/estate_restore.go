@@ -8,6 +8,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"mime"
+	"net/mail"
 	"os"
 	"regexp"
 	"slices"
@@ -47,10 +49,10 @@ type estateBindings struct {
 // now), replayed (made by an earlier run with the same archive and
 // bindings), unbound (it needs bindings or references this file does not
 // give), waiting (its workflow must be approved in the destination first),
-// kept (a delivery receipt, a page of a run's history or an exchange's
-// evidence: history that
-// stays in the archive as evidence and is never recreated) or refused (the
-// destination said no; detail says why).
+// kept (a delivery receipt, an AS2 MDN, a page of a run's history or an
+// exchange's evidence: history that stays in the archive as evidence and
+// is never recreated) or refused (the destination said no; detail says
+// why).
 type estateRestoreOutcome struct {
 	Name        string              `json:"name"`
 	Kind        string              `json:"kind"`
@@ -103,6 +105,32 @@ func readEstateBindings(path string) (*estateBindings, error) {
 
 // decodeStrict decodes one JSON value with no unknown fields and nothing
 // after it.
+// sha256Hex is a lowercase SHA-256 digest.
+var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// signedMIME says body is one MIME message whose type is a signed S/MIME
+// one, as an AS2 receiver signs an MDN: multipart/signed with a PKCS #7
+// signature, or application/pkcs7-mime carrying signed data. It checks
+// the shape only; the signature needs the receiver's certificate.
+func signedMIME(body []byte) bool {
+	message, err := mail.ReadMessage(bytes.NewReader(body))
+	if err != nil {
+		return false
+	}
+	media, params, err := mime.ParseMediaType(message.Header.Get("Content-Type"))
+	if err != nil {
+		return false
+	}
+	switch media {
+	case "multipart/signed":
+		protocol := strings.ToLower(params["protocol"])
+		return params["boundary"] != "" && (protocol == "application/pkcs7-signature" || protocol == "application/x-pkcs7-signature")
+	case "application/pkcs7-mime", "application/x-pkcs7-mime":
+		return strings.EqualFold(params["smime-type"], "signed-data")
+	}
+	return false
+}
+
 func decodeStrict(data []byte, target any) error {
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
@@ -197,6 +225,7 @@ type estateMember struct {
 	receipt    *delivery.PortableReceipt
 	history    *workflow.PortableRunHistory
 	evidence   *custody.PortableExchangeTrace
+	mdn        *estateMDNSource
 	accountCmd store.AccountCommand
 	tokenFile  string
 	register   workflow.ConnectionRequest
@@ -385,6 +414,22 @@ func decodeEstateMember(manifest portability.EstateManifest, m portability.Estat
 		}
 		p := out.evidence
 		profile, tenant, partner, source = p.Profile, p.Evidence.Tenant, p.Evidence.Partner, p.Source
+	case "as2_mdn":
+		// The receiver's own signed MDN for one source delivery, the exact
+		// MIME as2-mdn-export writes, kept as evidence. The manifest's source
+		// names the delivery and what the export checked (the receiver
+		// certificate's pin, the signed report's digest, the disposition);
+		// stock OpenSSL and the receiver's certificate check the signature.
+		if bound {
+			return nil, fmt.Errorf("%s: AS2 MDNs are kept as evidence and take no bindings: %w", m.Name, workflow.ErrInput)
+		}
+		out.mdn = &estateMDNSource{}
+		if err := decodeStrict(m.Source, out.mdn); err != nil || !store.ValidID(out.mdn.ID) || out.mdn.Revision < 1 || !sha256Hex.MatchString(out.mdn.Hash) ||
+			!sha256Hex.MatchString(out.mdn.Signer) || !sha256Hex.MatchString(out.mdn.Report) || out.mdn.Disposition == "" || len(out.mdn.Disposition) > 256 ||
+			m.Name != "as2-mdns/"+out.mdn.ID+".mime" || !signedMIME(body) {
+			return nil, portability.ErrEstate
+		}
+		tenant, partner, source = manifest.SourceTenant, manifest.SourcePartner, out.mdn
 	case "workflow", "schedule":
 		if bound {
 			return nil, fmt.Errorf("%s: workflows and schedules are rebound through references, not member bindings: %w", m.Name, workflow.ErrInput)
@@ -575,6 +620,8 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 			outcome.Outcome, outcome.Detail = "kept", "a run's history is history: it stays in this archive as evidence and is not recreated"
 		case member.evidence != nil:
 			outcome.Outcome, outcome.Detail = "kept", "an exchange's evidence is history: it stays in this archive as evidence and is not recreated"
+		case member.mdn != nil:
+			outcome.Outcome, outcome.Detail = "kept", "an AS2 MDN is the receiver's signed receipt: it stays in this archive as evidence; stock OpenSSL and the receiver's certificate verify it"
 		case member.partner != nil:
 			if !member.bound {
 				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.partner.RequiredBindings, ", ")

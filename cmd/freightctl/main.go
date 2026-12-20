@@ -229,7 +229,7 @@ func run(args []string) error {
 	deliveryID := f.String("delivery-id", "", "durable outbound delivery UUID")
 	deliveryAfter := f.String("delivery-after", "", "last delivery UUID from the previous delivery-list page")
 	deliveryLimit := f.Int("delivery-limit", 50, "own deliveries per delivery-list page, at most 100")
-	receiptsLimit := f.Int("receipts-limit", 1000, "delivery receipts per estate-receipts-export archive, at most 5000")
+	receiptsLimit := f.Int("receipts-limit", 1000, "members (delivery receipts and AS2 MDNs) per estate-receipts-export archive, at most 5000")
 	historiesLimit := f.Int("histories-limit", 1000, "run history pages per estate-run-histories-export archive, at most 5000")
 	evidenceAfter := f.String("evidence-after", "", "last exchange UUID from the previous estate-exchange-evidence-export archive")
 	evidenceLimit := f.Int("evidence-limit", 1000, "exchanges per estate-exchange-evidence-export archive, at most 5000")
@@ -462,7 +462,11 @@ func run(args []string) error {
 	case "estate-export":
 		return runEstateExport(ctx, *dsn, *token, *tenant, *partner, *output, os.Stdout)
 	case "estate-receipts-export":
-		return runEstateReceiptsExport(ctx, *dsn, *token, *tenant, *partner, *output, *deliveryAfter, *receiptsLimit, os.Stdout)
+		// AS2 MDNs are filed only from the custody storage the operator
+		// names; without --storage they are listed as skipped.
+		withStorage := false
+		f.Visit(func(set *flag.Flag) { withStorage = withStorage || set.Name == "storage" })
+		return runEstateReceiptsExport(ctx, *dsn, *token, *tenant, *partner, *output, *deliveryAfter, *storage, withStorage, *receiptsLimit, os.Stdout)
 	case "estate-run-histories-export":
 		return runEstateRunHistoriesExport(ctx, *dsn, *token, *tenant, *partner, *storage, *output, *runAfter, *historiesLimit, os.Stdout)
 	case "estate-exchange-evidence-export":

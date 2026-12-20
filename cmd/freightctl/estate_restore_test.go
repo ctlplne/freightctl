@@ -161,3 +161,71 @@ func TestEstatePartnerBindingsNeverWidenTheSourceRegistration(t *testing.T) {
 		t.Errorf("a partner from another tenant: %v", err)
 	}
 }
+
+// An AS2 MDN member is kept only when its source names its own delivery
+// and what the export checked, takes no bindings, and its body is a
+// signed S/MIME message; anything else is refused.
+func TestEstateAS2MDNIsKeptOnlyAsASignedMessage(t *testing.T) {
+	const delivery = "77777777-7777-4777-8777-777777777777"
+	hex := strings.Repeat("ab", 32)
+	manifest := portability.EstateManifest{SourceTenant: "11111111-1111-4111-8111-111111111111", SourcePartner: "22222222-2222-4222-8222-222222222222"}
+	source := func(change func(*estateMDNSource)) json.RawMessage {
+		s := estateMDNSource{Signer: hex, Report: hex, Disposition: "automatic-action/MDN-sent-automatically; processed"}
+		s.ID, s.Revision, s.Hash = delivery, 3, hex
+		if change != nil {
+			change(&s)
+		}
+		raw, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	signed := []byte("Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\"b1\"\r\n\r\n--b1\r\nContent-Type: text/plain\r\n\r\nreport\r\n--b1--\r\n")
+	member := portability.EstateMember{Name: "as2-mdns/" + delivery + ".mime", Kind: "as2_mdn", Source: source(nil)}
+	got, err := decodeEstateMember(manifest, member, signed, &estateBindings{})
+	if err != nil || got.mdn == nil || got.mdn.ID != delivery || got.mdn.Revision != 3 || got.mdn.Signer != hex {
+		t.Fatalf("a signed MDN was not kept: %+v %v", got, err)
+	}
+	opaque := []byte("Content-Type: application/pkcs7-mime; smime-type=signed-data; name=smime.p7m\r\n\r\nMIIB\r\n")
+	if _, err = decodeEstateMember(manifest, member, opaque, &estateBindings{}); err != nil {
+		t.Fatal("an opaque signed MDN was refused", err)
+	}
+	bound := &estateBindings{Members: map[string]map[string]json.RawMessage{member.Name: {}}}
+	if _, err = decodeEstateMember(manifest, member, signed, bound); err == nil || !strings.Contains(err.Error(), "take no bindings") {
+		t.Fatal("an MDN took bindings", err)
+	}
+	refused := map[string]struct {
+		member portability.EstateMember
+		body   []byte
+	}{
+		"unsigned body":       {member, []byte("Content-Type: message/disposition-notification\r\n\r\nReporting-UA: x\r\n")},
+		"encrypted body":      {member, []byte("Content-Type: application/pkcs7-mime; smime-type=enveloped-data\r\n\r\nMIIB\r\n")},
+		"no MIME headers":     {member, []byte("not a message")},
+		"signed, no boundary": {member, []byte("Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"\r\n\r\nx\r\n")},
+	}
+	for name, change := range map[string]func(*estateMDNSource){
+		"another delivery": func(s *estateMDNSource) { s.ID = "77777777-7777-4777-8777-777777777778" },
+		"no revision":      func(s *estateMDNSource) { s.Revision = 0 },
+		"short signer":     func(s *estateMDNSource) { s.Signer = "ab" },
+		"no disposition":   func(s *estateMDNSource) { s.Disposition = "" },
+	} {
+		m := member
+		m.Source = source(change)
+		refused[name] = struct {
+			member portability.EstateMember
+			body   []byte
+		}{m, signed}
+	}
+	extra := member
+	extra.Source = json.RawMessage(strings.TrimSuffix(string(source(nil)), "}") + `,"private_key":"x"}`)
+	refused["an unknown source field"] = struct {
+		member portability.EstateMember
+		body   []byte
+	}{extra, signed}
+	for name, c := range refused {
+		if _, err := decodeEstateMember(manifest, c.member, c.body, &estateBindings{}); !errors.Is(err, portability.ErrEstate) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

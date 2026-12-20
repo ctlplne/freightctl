@@ -25,11 +25,13 @@ import (
 // output policies, OpenPGP keys, workflows, schedules), so a restore can
 // rebind each member to the ones before it in a single pass.
 const (
-	EstateProfile     = "freightctl-portable-estate-v1"
-	MaxEstateMembers  = 5000
-	maxEstateMember   = 64 << 10
-	maxEstateManifest = 2 << 20
-	maxEstateArchive  = maxEstateManifest + MaxEstateMembers*(maxEstateMember+1024) + 2048
+	EstateProfile    = "freightctl-portable-estate-v1"
+	MaxEstateMembers = 5000
+	maxEstateMember  = 64 << 10
+	// MaxEstateMemberBytes is the largest member an estate archive holds.
+	MaxEstateMemberBytes = maxEstateMember
+	maxEstateManifest    = 2 << 20
+	maxEstateArchive     = maxEstateManifest + MaxEstateMembers*(maxEstateMember+1024) + 2048
 )
 
 var ErrEstate = errors.New("estate archive format, bounds or integrity check failed")
@@ -79,13 +81,16 @@ var (
 	// are history kept as evidence, and estate-receipts-export,
 	// estate-run-histories-export and estate-exchange-evidence-export write
 	// them in archives of their own, a page at a time. A run history member
-	// is one page of a run's transitions, -v1 the first.
+	// is one page of a run's transitions, -v1 the first. An AS2 MDN is the
+	// receiver's own signed receipt, filed beside the delivery's receipt
+	// (the same rank, so each delivery's evidence stays together) as the
+	// exact MIME bytes as2-mdn-export writes, which stock OpenSSL verifies.
 	estateKinds = map[string]string{"partner": "partners/", "account": "accounts/", "account_group": "account-groups/", "connection": "connections/", "intake_policy": "intake-policies/",
 		"output_policy": "output-policies/", "pgp_key": "openpgp-keys/", "workflow": "workflows/", "schedule": "schedules/", "delivery_receipt": "delivery-receipts/",
-		"workflow_run_history": "workflow-run-histories/", "exchange_evidence": "exchange-evidence/"}
+		"as2_mdn": "as2-mdns/", "workflow_run_history": "workflow-run-histories/", "exchange_evidence": "exchange-evidence/"}
 	estateOrder = map[string]int{"partner": 0, "account": 1, "account_group": 2, "connection": 3, "intake_policy": 4, "output_policy": 5, "pgp_key": 6, "workflow": 7, "schedule": 8,
-		"delivery_receipt": 9, "workflow_run_history": 10, "exchange_evidence": 11}
-	estateName  = regexp.MustCompile(`^(partners|accounts|account-groups|connections|intake-policies|output-policies|openpgp-keys|workflows|schedules|delivery-receipts|workflow-run-histories|exchange-evidence)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json$`)
+		"delivery_receipt": 9, "as2_mdn": 9, "workflow_run_history": 10, "exchange_evidence": 11}
+	estateName  = regexp.MustCompile(`^(?:(partners|accounts|account-groups|connections|intake-policies|output-policies|openpgp-keys|workflows|schedules|delivery-receipts|workflow-run-histories|exchange-evidence)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json|as2-mdns/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.mime)$`)
 	sha256Shape = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	uuidShape   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )
@@ -106,7 +111,7 @@ func estateManifestBytes(m EstateManifest) ([]byte, error) {
 		seen[member.Name] = true
 		rank = estateOrder[member.Kind]
 	}
-	unregistered := map[string]bool{}
+	unregistered, unfiled := map[string]bool{}, map[string]bool{}
 	for _, skip := range m.Skipped {
 		if _, ok := estateKinds[skip.Kind]; !ok {
 			return nil, ErrEstate
@@ -123,6 +128,15 @@ func estateManifestBytes(m EstateManifest) ([]byte, error) {
 				return nil, ErrEstate
 			}
 			unregistered[skip.ID] = true
+		case "no_storage", "too_large":
+			// An AS2 MDN left out, named by its delivery once: the export
+			// was not given the custody storage that holds it, or it is
+			// larger than an estate member may be (as2-mdn-export still
+			// writes it on its own).
+			if skip.Kind != "as2_mdn" || !uuidShape.MatchString(skip.ID) || unfiled[skip.ID] {
+				return nil, ErrEstate
+			}
+			unfiled[skip.ID] = true
 		default:
 			return nil, ErrEstate
 		}

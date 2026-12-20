@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "F939",
+  "observed_at": "2026-12-20",
+  "base_candidate": "a4acb7b1",
+  "qualification_claim": false,
+  "scope": "GOAL §7 cutover and exit, J12: the receivers' signed AS2 MDNs move with the estate instead of one at a time.",
+  "first_failures": [
+    "F923 filed every succeeded delivery's receipt into estate archives, but an AS2 receiver's signed MDN, the receipt a partner cannot later deny, could leave only through as2-mdn-export one delivery at a time; F931's record named MDN files as still moving one at a time.",
+    "The first run of the extended AS2 journey failed: the test helper that re-runs the test binary as the CLI did not route estate-receipts-export, so it printed only PASS. The helper now routes it."
+  ],
+  "contract": "estate-receipts-export given --storage files, for each AS2 delivery whose observation is as2_signed_mdn_observed (positive or negative), the exact MIME as2-mdn-export writes as as2-mdns/<delivery>.mime (kind as2_mdn, the same rank as delivery_receipt so a delivery's receipt and MDN sit together and share an archive); its manifest source names the delivery reference, the receiver certificate's SHA-256 pin, the signed report's SHA-256 and the disposition. Without --storage each such MDN is named in skipped as no_storage, and one larger than an estate member (64 KiB) as too_large, refused by a bounded writer before the export records a preparation event. --receipts-limit counts members (at least 2 with --storage). estate-restore keeps an MDN after a strict source check (its own delivery, digest shapes, disposition) and a check that it is a signed S/MIME message (multipart/signed with a PKCS #7 signature, or application/pkcs7-mime signed-data); the signature needs the receiver's certificate and is checked with stock OpenSSL.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; stock OpenSSL 4.1.1 as the independent CMS peer that signs MDNs and verifies them; stock tar. No inference.",
+    "journey": "TestNativeAS2HTTPDelivery (14 cases): for the positive case, estate-receipts-export through the CLI files one receipt and one MDN; stock tar takes the MDN out byte-equal to as2-mdn-export, stock OpenSSL verifies it with the receiver's certificate and recovers the same signed report digest; the member source names the delivery, pin and report; without --storage the MDN is skipped as no_storage; estate-restore in another workspace keeps both and makes nothing. After all cases, every delivery whose receiver signed an MDN files it and only succeeded ones file receipts (5 receipts, 9 MDNs, 4 without a receipt). The rollover (4 and 4), enveloped-data (1 and 1) and canonical negative callback (0 receipts, 1 MDN) journeys pass the same whole-estate check.",
+    "regression": "The SFTP receipts, partner and whole exit journeys, and CLI, portability, delivery and architecture unit tests (including the estate format test for MDN names, ranks and skips, the restore decoding test and the member size bound) pass.",
+    "red": "With MDNs never filed, the positive case's archive holds only the receipt and the journey fails; with the restore's signed-MIME check removed, unsigned, encrypted and boundary-less bodies are kept and the restore unit test fails.",
+    "log": {
+      "sha256": "6cee476f95c000b35aaa55607fadcb802ae21e3686c9cdca41923536761908c6",
+      "bytes": 7780
+    },
+    "red_logs": {
+      "no_mdn": {
+        "sha256": "97069b527f5c2e47393b150d2a3e0ca56ca57d53e901c841f4afbf0458f70710",
+        "bytes": 824
+      },
+      "unsigned_kept": {
+        "sha256": "95cde6fa5357cf9015dbe365c21b3a5d73e0f82a2c1019c4a6505723be22392c",
+        "bytes": 402
+      }
+    },
+    "first_run_log": {
+      "sha256": "c5582b49b1536d5a071a8f4885f635f4454699199173991481b7ce0523485f1e",
+      "bytes": 2718
+    }
+  },
+  "limits": "The estate carries no receiver certificates: the MDN's signature is checked with the receiver's certificate from the partner or the agreement. MDNs over 64 KiB are named too_large and still move one at a time. Recipients' incoming exchange evidence and namespace receipts still move one at a time (a namespace receipt is bound to its exact original command by design)."
+}

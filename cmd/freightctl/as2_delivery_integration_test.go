@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -28,8 +29,10 @@ import (
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/delivery"
+	"github.com/ctlplne/freightctl/internal/portability"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/tracecontext"
+	"github.com/ctlplne/freightctl/internal/workflow"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -591,6 +594,8 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 					if refusedErr == nil || len(bad) != 0 || !os.IsNotExist(statErr) {
 						t.Fatal("export manufactured a missing capture from database digests", refusedErr, statErr)
 					}
+					checkAS2MDNEstate(t, ctx, as2MDNEstateCase{dir: dir, adminRef: adminRef, runtimeRef: runtimeRef, storage: storage, owner: owner, scope: scope,
+						delivery: d, wire: wire, signerName: signerName, signerPin: signerPin, reportSHA256: exported.Receipt.ReportSHA256, runCLI: runCLI})
 				}
 			} else {
 				raw, err := runCLI(owner, "as2-mdn-export", append(exportArgs, "--output", rawPath)...)
@@ -717,6 +722,144 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 	report, err := cust.Reconcile(ctx, scope)
 	if err != nil || !report.Consistent || report.Counts["verified_receipt"] != verifiedCaptures {
 		t.Fatal("reconciliation did not find exactly the verified receipt captures", err)
+	}
+	// Across every case: each delivery whose receiver signed an MDN files
+	// it with the estate, only succeeded ones file a receipt, and an MDN
+	// whose delivery never succeeded is filed on its own.
+	archive := filepath.Join(dir, "as2-estate-all.tar")
+	printed, err := runCLI(owner, "estate-receipts-export", "--output", archive)
+	var filed estateReceiptsReceipt
+	if err != nil || json.Unmarshal(printed, &filed) != nil || filed.Next != "" || filed.Skipped != 0 {
+		t.Fatalf("estate-receipts-export across every case: %v %s", err, printed)
+	}
+	manifest := as2EstateManifest(t, archive)
+	members := map[string]bool{}
+	for _, m := range manifest.Members {
+		members[m.Name] = true
+	}
+	page, err := service.Deliveries(ctx, scope, "", 100)
+	if err != nil || page.Next != "" {
+		t.Fatal(err)
+	}
+	alone := 0
+	for _, listed := range page.Deliveries {
+		current, err := service.Status(ctx, scope, listed.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var observed struct {
+			Code string `json:"code"`
+		}
+		signedMDN := json.Unmarshal(current.Observation, &observed) == nil && observed.Code == "as2_signed_mdn_observed"
+		hasMDN, hasReceipt := members["as2-mdns/"+listed.ID+".mime"], members["delivery-receipts/"+listed.ID+".json"]
+		if hasMDN != signedMDN || hasReceipt != (listed.State == "succeeded") {
+			t.Fatalf("delivery %s (%s, %s): MDN filed %t, receipt filed %t", listed.ID, listed.State, observed.Code, hasMDN, hasReceipt)
+		}
+		if hasMDN && !hasReceipt {
+			alone++
+		}
+	}
+	if filed.Kinds["as2_mdn"] < 1 || filed.Members != len(manifest.Members) || (slices.Contains(cases, "warning") && alone == 0) {
+		t.Fatalf("estate across every case: %+v, %d MDNs without a receipt", filed, alone)
+	}
+	t.Logf("estate-receipts-export filed %d receipts and %d signed AS2 MDNs (%d without a receipt)", filed.Kinds["delivery_receipt"], filed.Kinds["as2_mdn"], alone)
+}
+
+// as2MDNEstateCase is one succeeded AS2 delivery whose receiver signed a
+// positive MDN, with what as2-mdn-export said about it.
+type as2MDNEstateCase struct {
+	dir, adminRef, runtimeRef, storage, owner string
+	scope                                     store.Scope
+	delivery                                  *store.Delivery
+	wire                                      []byte
+	signerName, signerPin, reportSHA256       string
+	runCLI                                    func(credential, command string, extra ...string) ([]byte, error)
+}
+
+func as2EstateManifest(t *testing.T, archive string) portability.EstateManifest {
+	t.Helper()
+	f, err := os.Open(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	report, err := portability.VerifyEstate(f)
+	if err != nil {
+		t.Fatal("estate archive", err)
+	}
+	return report.Manifest
+}
+
+// checkAS2MDNEstate files the delivery's signed MDN with the estate:
+// estate-receipts-export with the custody storage writes it beside the
+// delivery's receipt, byte-equal to as2-mdn-export; stock tar takes it out
+// and stock OpenSSL verifies it with the receiver's certificate, recovering
+// the same signed report; without the storage it is named as left out;
+// and estate-restore keeps both in another workspace.
+func checkAS2MDNEstate(t *testing.T, ctx context.Context, c as2MDNEstateCase) {
+	t.Helper()
+	d := c.delivery
+	archive := filepath.Join(c.dir, "as2-estate-receipts.tar")
+	printed, err := c.runCLI(c.owner, "estate-receipts-export", "--output", archive)
+	var filed estateReceiptsReceipt
+	if err != nil || json.Unmarshal(printed, &filed) != nil || filed.Kinds["as2_mdn"] != 1 || filed.Kinds["delivery_receipt"] != 1 || filed.Members != 2 || filed.Skipped != 0 {
+		t.Fatalf("estate-receipts-export with the custody storage: %v %s", err, printed)
+	}
+	member, err := exec.CommandContext(ctx, "tar", "-xOf", archive, "as2-mdns/"+d.ID+".mime").Output()
+	if err != nil || !bytes.Equal(member, c.wire) {
+		t.Fatal("the estate's MDN is not the signed receipt as2-mdn-export writes", err)
+	}
+	if err = os.WriteFile(filepath.Join(c.dir, "estate-mdn.mime"), member, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err = as2HTTPSOpenSSL(ctx, c.dir, "cms", "-verify", "-binary", "-crlfeol", "-inform", "SMIME", "-in", "estate-mdn.mime",
+		"-nointern", "-certfile", c.signerName+".pem", "-CAfile", c.signerName+".pem", "-out", "estate-report.mime"); err != nil {
+		t.Fatal("stock OpenSSL could not verify the estate's MDN", err)
+	}
+	if secure.Digest(readAS2Fixture(t, filepath.Join(c.dir, "estate-report.mime"))) != c.reportSHA256 {
+		t.Fatal("the estate's MDN carries a different signed report")
+	}
+	manifest := as2EstateManifest(t, archive)
+	var source estateMDNSource
+	if len(manifest.Members) != 2 || manifest.Members[1].Name != "as2-mdns/"+d.ID+".mime" || json.Unmarshal(manifest.Members[1].Source, &source) != nil ||
+		source.ID != d.ID || source.Hash != d.DefinitionHash || source.Signer != c.signerPin || source.Report != c.reportSHA256 || source.Disposition == "" {
+		t.Fatalf("the MDN member's source %+v", manifest.Members)
+	}
+	// Without the custody storage the MDN is named as left out.
+	bare := filepath.Join(c.dir, "as2-estate-receipts-bare.tar")
+	if err = runEstateReceiptsExport(ctx, c.runtimeRef, c.owner, c.scope.Tenant, c.scope.Partner, bare, "", "", false, 1000, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	unfiled := as2EstateManifest(t, bare)
+	if len(unfiled.Members) != 1 || unfiled.Members[0].Kind != "delivery_receipt" ||
+		!slices.Equal(unfiled.Skipped, []portability.EstateSkip{{Kind: "as2_mdn", ID: d.ID, Reason: "no_storage"}}) {
+		t.Fatalf("without the storage: %+v %+v", unfiled.Members, unfiled.Skipped)
+	}
+	// In another workspace both are kept as evidence and nothing is made.
+	destinationToken, destinationHash := as2HTTPToken(t, c.dir, "estate-destination")
+	destination := store.Scope{Tenant: secure.NewID(), Partner: secure.NewID(), TokenHash: destinationHash}
+	if err = store.Provision(ctx, c.adminRef, destination.Tenant, destination.Partner, destinationToken); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(estateBindings{Schema: 1, Estate: filed.SHA256, Members: map[string]map[string]json.RawMessage{}, References: map[string]workflow.Reference{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bindings := filepath.Join(c.dir, "as2-estate-bindings.json")
+	if err = os.WriteFile(bindings, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err = runEstateRestore([]string{"-tenant", destination.Tenant, "-partner", destination.Partner, "-token-file", destinationToken, "-dsn-file", c.runtimeRef,
+		"-storage", c.storage, "-input", archive, "-bindings-file", bindings}, &out)
+	var report estateRestoreReport
+	if err != nil || json.Unmarshal(out.Bytes(), &report) != nil || report.Counts["kept"] != 2 || len(report.Counts) != 1 {
+		t.Fatalf("estate-restore of the receipt and MDN: %v %s", err, out.Bytes())
+	}
+	for _, m := range report.Members {
+		if m.Outcome != "kept" || m.Destination != nil || (m.Kind != "delivery_receipt" && m.Kind != "as2_mdn") {
+			t.Fatalf("restored member %+v", m)
+		}
 	}
 }
 

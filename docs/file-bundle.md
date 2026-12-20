@@ -699,6 +699,32 @@ preparation event, as a single export is. Receipts are history:
 the archives with the signed audit export that names each receipt's
 completion event.
 
+An AS2 receiver signs its own receipt, the MDN, and that signature is
+the part a partner cannot later deny, like a recorded-delivery card
+signed at the door. Give `estate-receipts-export` the custody storage
+with `--storage` and each AS2 delivery whose receiver signed an MDN,
+positive or negative, also files it as `as2-mdns/DELIVERY_ID.mime`: the
+exact MIME `as2-mdn-export` writes, beside that delivery's receipt (a
+delivery whose MDN said it failed has no receipt, only the MDN). Its
+manifest source names the delivery, the receiver certificate's SHA-256
+pin, the signed report's SHA-256 and the disposition, so stock OpenSSL
+checks it straight from the archive with the receiver's certificate:
+
+```sh
+tar -xOf .private/receipts-1.tar "as2-mdns/$DELIVERY_ID.mime" > mdn.mime
+openssl cms -verify -binary -crlfeol -inform SMIME -in mdn.mime -nointern \
+  -certfile receiver.pem -CAfile receiver.pem -out report.mime
+shasum -a 256 report.mime   # the member source's report_sha256
+```
+
+Without `--storage` the manifest names each such MDN as skipped with
+reason `no_storage`, and one larger than an estate member (64 KiB) as
+`too_large`: `as2-mdn-export` still writes it on its own. With MDNs,
+`--receipts-limit` counts members, at least 2, and a delivery's receipt
+and MDN always share an archive. `estate-restore` keeps each MDN after
+checking that its source names its own delivery and that it is a signed
+S/MIME message; the signature itself needs the receiver's certificate.
+
 ## Export workflow run histories with the estate
 
 A run's history is every state change it went through, like the stamps

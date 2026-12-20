@@ -247,3 +247,76 @@ func TestEstateExchangeEvidenceComesLast(t *testing.T) {
 		t.Fatal("exchange evidence before a run history was written")
 	}
 }
+
+// An AS2 MDN is filed as the exact MIME beside its delivery's receipt (the
+// same rank, so receipts and MDNs interleave per delivery), only under
+// as2-mdns/ with a .mime name; one left out is named once by its delivery
+// as no_storage or too_large, and only as an AS2 MDN.
+func TestEstateAS2MDNsSitBesideTheirReceipts(t *testing.T) {
+	m, bodies := estateFixture(t)
+	receiptBody := []byte(`{"profile":"freightctl-portable-delivery-receipt-v1"}` + "\n")
+	mdnBody := []byte("Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; boundary=b\r\n\r\n--b--\r\n")
+	historyBody := []byte(`{"profile":"freightctl-portable-workflow-run-history-v1"}` + "\n")
+	receipt := func(id string) EstateMember {
+		return EstateMember{Name: "delivery-receipts/" + id + ".json", Kind: "delivery_receipt",
+			Source: json.RawMessage(`{"id":"` + id + `"}`), Size: len(receiptBody), SHA256: secure.Digest(receiptBody)}
+	}
+	mdn := func(id string) EstateMember {
+		return EstateMember{Name: "as2-mdns/" + id + ".mime", Kind: "as2_mdn",
+			Source: json.RawMessage(`{"id":"` + id + `"}`), Size: len(mdnBody), SHA256: secure.Digest(mdnBody)}
+	}
+	history := EstateMember{Name: "workflow-run-histories/88888888-8888-4888-8888-888888888888-v1.json", Kind: "workflow_run_history",
+		Source: json.RawMessage(`{"run_id":"88888888-8888-4888-8888-888888888888"}`), Size: len(historyBody), SHA256: secure.Digest(historyBody)}
+	const one, two = "77777777-7777-4777-8777-777777777777", "77777777-7777-4777-8777-777777777778"
+	write := func(members []EstateMember, skipped []EstateSkip) error {
+		x := m
+		x.Members = append([]EstateMember{m.Members[0], m.Members[1]}, members...)
+		x.Skipped = skipped
+		all := [][]byte{bodies[0], bodies[1]}
+		for _, member := range members {
+			switch member.Kind {
+			case "as2_mdn":
+				all = append(all, mdnBody)
+			case "workflow_run_history":
+				all = append(all, historyBody)
+			default:
+				all = append(all, receiptBody)
+			}
+		}
+		_, err := WriteEstate(&bytes.Buffer{}, x, all)
+		return err
+	}
+	if err := write([]EstateMember{receipt(one), mdn(one), receipt(two), mdn(two)}, []EstateSkip{{Kind: "as2_mdn", ID: "77777777-7777-4777-8777-777777777779", Reason: "no_storage"},
+		{Kind: "as2_mdn", ID: "77777777-7777-4777-8777-77777777777a", Reason: "too_large"}}); err != nil {
+		t.Fatal("a delivery's receipt and MDN side by side", err)
+	}
+	if err := write([]EstateMember{mdn(one), history}, nil); err != nil {
+		t.Fatal("an MDN alone, before a run history", err)
+	}
+	if err := write([]EstateMember{history, mdn(one)}, nil); !errors.Is(err, ErrEstate) {
+		t.Fatal("an MDN after a run history was written")
+	}
+	asJSON := mdn(one)
+	asJSON.Name = "as2-mdns/" + one + ".json"
+	elsewhere := mdn(one)
+	elsewhere.Name = "delivery-receipts/" + one + ".mime"
+	misfiled := receipt(one)
+	misfiled.Name = "as2-mdns/" + one + ".mime"
+	for name, member := range map[string]EstateMember{"a .json MDN": asJSON, "a .mime outside as2-mdns": elsewhere, "a receipt under as2-mdns": misfiled} {
+		if err := write([]EstateMember{member}, nil); !errors.Is(err, ErrEstate) {
+			t.Fatalf("%s was written", name)
+		}
+	}
+	for name, skipped := range map[string][]EstateSkip{
+		"no ID":            {{Kind: "as2_mdn", Reason: "no_storage"}},
+		"not an MDN":       {{Kind: "delivery_receipt", ID: one, Reason: "no_storage"}},
+		"named twice":      {{Kind: "as2_mdn", ID: one, Reason: "no_storage"}, {Kind: "as2_mdn", ID: one, Reason: "too_large"}},
+		"unknown reason":   {{Kind: "as2_mdn", ID: one, Reason: "unsigned"}},
+		"partner reason":   {{Kind: "as2_mdn", ID: one, Reason: "no_registration"}},
+		"too large, no ID": {{Kind: "as2_mdn", Reason: "too_large"}},
+	} {
+		if err := write(nil, skipped); !errors.Is(err, ErrEstate) {
+			t.Fatalf("a skip with %s was written", name)
+		}
+	}
+}

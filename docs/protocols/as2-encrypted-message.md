@@ -314,7 +314,11 @@ freightctl as2-mdn-export \
   --output .private/recovered-mdn.mime
 ```
 
-Use the current revision from `delivery-status`. The sender needs current
+Use the current revision from `delivery-status`. To move every signed
+MDN with an exit instead of one at a time, `estate-receipts-export
+--storage` files each one beside its delivery's receipt ([export delivery
+receipts with the estate](../file-bundle.md#export-delivery-receipts-with-the-estate)).
+The sender needs current
 source access, original authority and release. The export checks the
 stored capture's length and digest, verifies the signature at its
 original verification time with the retained pinned certificate, and
