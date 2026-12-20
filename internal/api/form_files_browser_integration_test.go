@@ -22,7 +22,8 @@ import (
 
 // TestFormFileRequestNativeBrowser: a secure form with no questions is a file
 // request. In a real browser the owner publishes one with room for three
-// submissions; a submitter with no account chooses several files at once.
+// submissions; a submitter with no account drops several files on the page
+// at once (and later chooses them).
 // A wrong type is refused before anything is sent; of four files, three
 // arrive and the page says which; sending those three again replays their
 // receipts, and PostgreSQL holds exactly three submissions, each the exact
@@ -129,6 +130,7 @@ func TestFormFileRequestNativeBrowser(t *testing.T) {
 		Phase       string `json:"phase"`
 		NoQuestions bool   `json:"no_questions"`
 		WrongType   bool   `json:"wrong_type_refused"`
+		Dropped     bool   `json:"dropped"`
 		Partial     bool   `json:"partial_reported"`
 		Replayed    bool   `json:"replayed"`
 		Receipts    int    `json:"receipts"`
@@ -137,7 +139,7 @@ func TestFormFileRequestNativeBrowser(t *testing.T) {
 		External    int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.NoQuestions || !observed.WrongType || !observed.Partial ||
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.NoQuestions || !observed.WrongType || !observed.Dropped || !observed.Partial ||
 		!observed.Replayed || observed.Receipts != 3 || !observed.OwnerCount || observed.Axe != 2 || observed.External != 0 {
 		t.Fatalf("native file request proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}

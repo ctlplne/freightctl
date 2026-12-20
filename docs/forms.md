@@ -131,7 +131,9 @@ file's fingerprint, so the submitter can prove exactly what they sent.
 
 To collect files from someone without an account, publish a form and leave
 every question empty. That is a file request: the person opens the link
-and chooses one or more files at once.
+and drops one or more files on the page, or chooses them. The page lists
+what was chosen before **Send**; a dropped folder is refused (open it and
+drop the files inside).
 
 **ELI5:** a drop box with a slot. Each file goes through the slot on its
 own and gets its own stamped ticket. If the box fills up halfway, the
@@ -287,10 +289,11 @@ under the owner's own credential.
   - The owner publishes a form with no questions and room for three.
   - A submitter's choice that includes a `.txt` file is refused before
     anything is sent.
-  - Of four CSV files, three arrive and the page names them; the fourth
-    meets `form_full`.
-  - Sending the same three again shows the same three receipts and
-    submission numbers.
+  - Four CSV files are dropped onto the page (built from the same bytes
+    as the files on disk), and the page lists them. Three arrive and the
+    page names them; the fourth meets `form_full`.
+  - Sending the same three again, chosen this time, shows the same three
+    receipts and submission numbers.
   - PostgreSQL holds exactly three submissions, each the exact bytes
     chosen.
 

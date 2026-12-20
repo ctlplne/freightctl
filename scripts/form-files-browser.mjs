@@ -4,7 +4,8 @@
 // The owner publishes a form with every question left empty and room for
 // three submissions. A submitter with no account opens the link and chooses
 // several files at once: a file of the wrong type is refused before anything
-// is sent; four CSV files are sent one by one, three arrive and the fourth
+// is sent; four CSV files are dropped onto the page and sent one by one
+// (the resend uses the file chooser), three arrive and the fourth
 // meets the form's limit, and the page says which arrived; sending the first
 // three again replays their receipts without storing anything twice. Each
 // receipt names the exact bytes chosen, and the owner sees exactly three
@@ -33,7 +34,7 @@ const shas = await Promise.all(config.uploads.map(sha));
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, no_questions: false, wrong_type_refused: false, partial_reported: false, replayed: false, receipts: 0, owner_count: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, no_questions: false, wrong_type_refused: false, dropped: false, partial_reported: false, replayed: false, receipts: 0, owner_count: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -110,9 +111,18 @@ try {
   await fill.getByRole("button", { name: "Send" }).click();
   await submitter.getByRole("alert").getByText("notes.txt: That file does not fit this form", { exact: false }).waitFor();
   summary.wrong_type_refused = true;
-  // Four files into a form with room for three: three arrive, the page says
-  // which, and the fourth is refused.
-  await chooser.setInputFiles(config.uploads);
+  // Four files, dropped onto the page, into a form with room for three:
+  // three arrive, the page says which, and the fourth is refused. The files
+  // are made in the page from the same bytes as the files on disk.
+  const contents = await Promise.all(config.uploads.map(async (p) => ({ name: p.split("/").pop(), text: (await readFile(p)).toString("latin1") })));
+  const dropped = await submitter.evaluateHandle((list) => {
+    const dt = new DataTransfer();
+    for (const f of list) dt.items.add(new File([f.text], f.name, { type: "text/csv" }));
+    return dt;
+  }, contents);
+  await submitter.getByTestId("form-drop-zone").dispatchEvent("drop", { dataTransfer: dropped });
+  await fill.getByText("Chosen: " + contents.map((c) => c.name).join(", ") + ".").waitFor();
+  summary.dropped = true;
   await fill.getByRole("button", { name: "Send" }).click();
   await submitter.getByRole("alert").getByText("This form has received all the submissions it accepts", { exact: false }).waitFor();
   const names = config.uploads.slice(0, 3).map((p) => p.split("/").pop()).join(", ");

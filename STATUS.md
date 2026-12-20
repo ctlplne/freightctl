@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F994](docs/qualification/evidence/F994-file-request-drop.json)
+lets people drop files onto a file request.
+
 [F993](docs/qualification/evidence/F993-file-requests.json)
 lets a form with no questions collect several files at once.
 

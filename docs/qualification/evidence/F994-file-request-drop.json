@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F994",
+  "observed_at": "2026-12-20",
+  "base_candidate": "5aa87ac2",
+  "qualification_claim": false,
+  "scope": "GOAL §9 (drag-and-drop and batch upload) for file requests (H-FORMS): F993's file request page took files only through its chooser, while the workspace's batch upload already took dropped files.",
+  "first_failures": [
+    "After F993 a submitter could choose several files but not drop them on the file request page."
+  ],
+  "contract": "A file request's page is a drop zone like the workspace's batch upload: dropped files replace the choice, the page lists what was chosen before Send, and a dropped folder is refused with what to do. Dropped and chosen files are the same to the rest of the page: the same checks, one submission each, and the same operation key for the same name, size and SHA-256, so a resend replays either way.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL (schema 187); the real HTTPS API; Brave Browser 159.1.101.67 under Playwright on Node v26.0.0. No inference.",
+    "browser": "TestFormFileRequestNativeBrowser now drops the four CSV files onto the page as a DataTransfer built in the page from the same bytes as the files on disk; the page lists 'Chosen: a.csv, b.csv, c.csv, d.csv.'; three arrive and the fourth meets form_full; the resend of the first three through the file chooser replays the same receipts and numbers, and PostgreSQL holds exactly three submissions with those files' SHA-256 values.",
+    "regression": "TestFormNativeBrowserPublishesSubmitsStartsExportsAndCloses passes; 437 web tests.",
+    "red": "Without the drop handler's choice, the page never lists the dropped files and the journey stops at that step; the source was restored, compared byte for byte, and the built assets rebuilt and verified.",
+    "log": {
+      "sha256": "5190f58e009c77e1a29b1bbdd5c622a0fa254d9aa1fe442df2e3584fb0df50aa",
+      "bytes": 694
+    },
+    "red_log": {
+      "sha256": "cf81589605f978f890147e1fa3bcabee3ff52379a025a517f4df14621f878639",
+      "bytes": 328
+    }
+  },
+  "limits": "The drop event in the proof is dispatched by Playwright with a page-built DataTransfer, not dragged from the operating system's file manager. Folders are refused rather than walked."
+}

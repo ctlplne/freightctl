@@ -1907,7 +1907,8 @@
       "evidence": [
         "docs/qualification/evidence/F677-secure-forms.json",
         "docs/qualification/evidence/F986-emailed-form-links.json",
-        "docs/qualification/evidence/F993-file-requests.json"
+        "docs/qualification/evidence/F993-file-requests.json",
+        "docs/qualification/evidence/F994-file-request-drop.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"

@@ -356,6 +356,7 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
     [phase, setPhase] = useState<"" | "hashing" | "sending" | "uploading">(""),
     [hashed, setHashed] = useState(0),
     [current, setCurrent] = useState(0),
+    [over, setOver] = useState(false),
     [arrived, setArrived] = useState<FormSubmissionResult[]>([]),
     [done, setDone] = useState<FormSubmissionResult[] | null>(null),
     [passcode, setPasscode] = useState(""),
@@ -513,9 +514,32 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
               );
             })}
             {several ? (
-              <label>Files ({form.extensions.join(", ")}, at most {bytes(Math.min(form.max_bytes, maxBrowserFormBytes))} each; choose one or more)
-                <input type="file" multiple accept={form.extensions.join(",")} onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
-              </label>
+              <div
+                className={over ? "drop-zone over" : "drop-zone"}
+                data-testid="form-drop-zone"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (phase === "") setOver(true);
+                }}
+                onDragLeave={() => setOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setOver(false);
+                  if (phase !== "") return;
+                  if (Array.from(e.dataTransfer.items ?? []).some((i) => i.webkitGetAsEntry?.()?.isDirectory)) {
+                    setError("Folders cannot be sent. Open the folder and drop the files inside it.");
+                    return;
+                  }
+                  setError("");
+                  setFiles(Array.from(e.dataTransfer.files));
+                }}
+              >
+                <p>Drop files here, or choose them.</p>
+                <label>Files ({form.extensions.join(", ")}, at most {bytes(Math.min(form.max_bytes, maxBrowserFormBytes))} each; choose one or more)
+                  <input type="file" multiple accept={form.extensions.join(",")} onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
+                </label>
+                {files.length > 0 && <p className="help">Chosen: {files.map((f) => f.name).join(", ")}.</p>}
+              </div>
             ) : (
               <label>File ({form.extensions.join(", ")}, at most {bytes(Math.min(form.max_bytes, maxBrowserFormBytes))})
                 <input type="file" accept={form.extensions.join(",")} onChange={(e) => setFiles(e.target.files?.[0] ? [e.target.files[0]] : [])} />
