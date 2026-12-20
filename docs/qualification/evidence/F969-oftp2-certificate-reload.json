@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "F969",
+  "observed_at": "2026-12-20",
+  "base_candidate": "37b9e0c7",
+  "qualification_claim": false,
+  "scope": "Closes F967's limit: serve-oftp2's certificate renewal on SIGHUP proven with the real listener, not only by shared code.",
+  "first_failures": [
+    "Recorded by F967: serve-oftp2 had no process test of its own.",
+    "The first OFTP2 run failed before any handshake: a session reads the station password reference as it starts (before the TLS handshake completes), so the test must provide that private file; the EERP references are read only for a transferred file."
+  ],
+  "contract": "No product change: serve-oftp2 uses FTPSIdentity.ImplicitTLSListener and the shared SIGHUP reload (F967).",
+  "focused_green": {
+    "environment": "Development Mac; the real binary on real PostgreSQL; stock OpenSSL 3.6 s_client. No inference.",
+    "process": "TestServeOFTP2ReloadsItsCertificate (sharing implicitTLSReloadJourney with TestServePeSITReloadsItsCertificate): s_client verifies only the first certificate before, only the renewed one after SIGHUP, and still the renewed one after a mismatched key is refused (tls_reload_refused).",
+    "red": "With FTPSIdentity.Reload not storing the new pair, the OFTP2 journey fails at the renewed certificate.",
+    "log": {
+      "sha256": "67656cc75c559b7f943112ed375060d36d024d4325dd15523bd73d5b15667fbc",
+      "bytes": 2390
+    },
+    "first_log": {
+      "sha256": "ec0b5ee119fad5dbe0dabdd88c1d72d99f819125a7de3f0d3739ab0b0da7276b",
+      "bytes": 2390
+    },
+    "red_log": {
+      "sha256": "5205ba4ccda4f23c607e955169bd5836e70435c7ec93037aaa6b5371754de094",
+      "bytes": 1343
+    }
+  },
+  "limits": "TLS-level renewal only: no OFTP exchange runs across the renewal in this test. One machine."
+}

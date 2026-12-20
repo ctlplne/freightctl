@@ -4,6 +4,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"io"
 	"os"
@@ -24,6 +25,30 @@ import (
 // before and fails after, verifying the new one succeeds after, and a key
 // that does not match is refused and logged while the new one stays.
 func TestServePeSITReloadsItsCertificate(t *testing.T) {
+	implicitTLSReloadJourney(t, "serve-pesit", func(path func(string) string, partnerPassword string) string {
+		return `{"schema_version":1,"server_id":"FREIGHTCTL","partners":[{"requester_id":"WAARPC","password_sha256":"` + partnerPassword + `","directory":"/inbound/partner"}],"sync_interval_kb":64,"sync_window":4}`
+	})
+}
+
+// TestServeOFTP2ReloadsItsCertificate is the same journey for serve-oftp2.
+// A session reads the station password as it starts; the EERP signing
+// references are only read for a transferred file, so the TLS renewal
+// needs no OFTP exchange.
+func TestServeOFTP2ReloadsItsCertificate(t *testing.T) {
+	implicitTLSReloadJourney(t, "serve-oftp2", func(path func(string) string, partnerPassword string) string {
+		if err := os.WriteFile(path("station.password"), []byte("FCTLPASS"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return `{"schema_version":1,"station_code":"O0013FREIGHTCTL","station_password_reference":"` + path("station.password") + `","partner_code":"O0013PARTNER",` +
+			`"partner_password_sha256":"` + partnerPassword + `","directory":"/inbound/partner","eerp_certificate_reference":"` + path("eerp.der") + `",` +
+			`"eerp_key_reference":"` + path("eerp.p8") + `","eerp_certificate_sha256":"` + secure.Digest([]byte("eerp certificate placeholder")) + `"}`
+	})
+}
+
+// implicitTLSReloadJourney runs one implicit-TLS receiver with the
+// configuration config writes and renews its certificate on SIGHUP.
+func implicitTLSReloadJourney(t *testing.T, command string, config func(path func(string) string, partnerPassword string) string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
 	adminRef, runtimeRef := os.Getenv("FREIGHTCTL_TEST_ADMIN_FILE"), os.Getenv("FREIGHTCTL_TEST_RUNTIME_FILE")
@@ -65,14 +90,13 @@ func TestServePeSITReloadsItsCertificate(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &custody.Service{DB: db, Disk: disk, MaxFile: 1 << 20, MaxStored: 8 << 20}
-	for i, folder := range []string{"/inbound", "/inbound/waarp"} {
-		if _, err = service.PathCommand(ctx, scope, "pesit-folder-"+string(rune('a'+i)), store.PathCommand{Operation: "mkdir", Path: folder}); err != nil {
+	for i, folder := range []string{"/inbound", "/inbound/partner"} {
+		if _, err = service.PathCommand(ctx, scope, "receiver-folder-"+string(rune('a'+i)), store.PathCommand{Operation: "mkdir", Path: folder}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	disk.Close()
-	config := `{"schema_version":1,"server_id":"FREIGHTCTL","partners":[{"requester_id":"WAARPC","password_sha256":"` + secure.Digest([]byte("PASSWORD")) + `","directory":"/inbound/waarp"}],"sync_interval_kb":64,"sync_window":4}`
-	if err = os.WriteFile(path("pesit.json"), []byte(config), 0o600); err != nil {
+	if err = os.WriteFile(path("receiver.json"), []byte(config(path, secure.Digest([]byte("PASSWORD")))), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
@@ -91,13 +115,13 @@ func TestServePeSITReloadsItsCertificate(t *testing.T) {
 		}
 	}
 	place("a.crt", "a.key")
-	logFile, err := os.Create(path("pesit.log"))
+	logFile, err := os.Create(path("receiver.log"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer logFile.Close()
-	daemon := exec.Command(binary, "serve-pesit", "--tenant", scope.Tenant, "--partner", scope.Partner, "--dsn-file", runtimeRef, "--token-file", path("writer.token"),
-		"--storage", path("custody"), "--request-file", path("pesit.json"), "--cert", path("tls.crt"), "--key", path("tls.key"), "--listen", "127.0.0.1:0")
+	daemon := exec.Command(binary, command, "--tenant", scope.Tenant, "--partner", scope.Partner, "--dsn-file", runtimeRef, "--token-file", path("writer.token"),
+		"--storage", path("custody"), "--request-file", path("receiver.json"), "--cert", path("tls.crt"), "--key", path("tls.key"), "--listen", "127.0.0.1:0")
 	daemon.Stderr = logFile
 	stdout, _ := daemon.StdoutPipe()
 	if err = daemon.Start(); err != nil {
@@ -109,27 +133,32 @@ func TestServePeSITReloadsItsCertificate(t *testing.T) {
 	listening := lines.Scan() && strings.Contains(lines.Text(), "listening on")
 	go func() { io.Copy(io.Discard, stdout); exited <- daemon.Wait() }()
 	if !listening {
-		t.Fatalf("serve-pesit did not report its listener: %q", lines.Text())
+		t.Fatalf("%s did not report its listener: %q", command, lines.Text())
 	}
 	address := strings.Fields(lines.Text())[5]
 	// verifies runs one TLS 1.3 handshake that must verify against ca.
 	verifies := func(ca string) bool {
 		c := exec.CommandContext(ctx, "openssl", "s_client", "-connect", address, "-tls1_3", "-CAfile", path(ca), "-verify_return_error", "-brief")
 		c.Stdin = strings.NewReader("")
-		return c.Run() == nil
+		out, err := c.CombinedOutput()
+		if err != nil {
+			t.Logf("openssl s_client against %s with %s: %v: %s", command, ca, err, bytes.TrimSpace(out))
+		}
+		return err == nil
 	}
 	logged := func(event string) int {
-		raw, _ := os.ReadFile(path("pesit.log"))
+		raw, _ := os.ReadFile(path("receiver.log"))
 		return strings.Count(string(raw), `"event":"`+event+`"`)
 	}
 	if !verifies("a.crt") || verifies("b.crt") {
-		t.Fatal("before the renewal the listener must present the first certificate")
+		raw, _ := os.ReadFile(path("receiver.log"))
+		t.Fatalf("before the renewal the listener must present the first certificate; %s log: %s", command, raw)
 	}
 	place("b.crt", "b.key")
 	daemon.Process.Signal(syscall.SIGHUP)
 	for deadline := time.Now().Add(10 * time.Second); logged("tls_reloaded") < 1; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			t.Fatal("serve-pesit did not reload")
+			t.Fatal(command, "did not reload")
 		}
 	}
 	if !verifies("b.crt") || verifies("a.crt") {

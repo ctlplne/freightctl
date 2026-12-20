@@ -1627,7 +1627,8 @@
         "docs/qualification/evidence/F896-certificate-report-as2-preparations.json",
         "docs/qualification/evidence/F950-source-host-key-changed.json",
         "docs/qualification/evidence/F966-serve-certificate-reload.json",
-        "docs/qualification/evidence/F967-listener-certificate-reload.json"
+        "docs/qualification/evidence/F967-listener-certificate-reload.json",
+        "docs/qualification/evidence/F969-oftp2-certificate-reload.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1916,7 +1917,8 @@
         "F950: SFTP collection sources and arrival probes name a changed partner host key (source_host_key_changed), and Attention ends their entries with the reason.",
         "Gap recorded 2026-12-20 (GOAL §12 'customer-managed KMS or HSM backends'; 'a separate narrow key-operation service where custody requires it'): private keys used by freightctl's own transfers (AS2 and OFTP2 signing and decryption, PGP decryption, TLS server identities) are protected files read into bounded buffers; no KMS or HSM backend exists. Choosing the boundary needs an owner decision: PKCS#11 through cgo (SoftHSM2 as the stock test peer; changes the static, reproducible build), a cloud KMS (needs accounts), or a separate narrow key-operation service freightctl talks to over a local socket.",
         "F966: serve (and the AS2/AS4 listeners) reload their TLS certificate on SIGHUP without dropping open downloads; unusable replacements are refused and logged. FTPS, SMTPS, OFTP2 and PeSIT listeners still need a restart.",
-        "F967: the FTPS, SMTPS, OFTP2 and PeSIT listeners also reload their TLS certificate on SIGHUP; an FTPS session keeps its certificate for its data connections. OFTP2 lacks its own process test."
+        "F967: the FTPS, SMTPS, OFTP2 and PeSIT listeners also reload their TLS certificate on SIGHUP; an FTPS session keeps its certificate for its data connections. OFTP2 lacks its own process test.",
+        "F969: serve-oftp2's SIGHUP certificate renewal proven with the real listener and stock openssl s_client."
       ],
       "current_item": {
         "id": "F425",

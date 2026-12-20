@@ -128,13 +128,14 @@ route before registering a new connection version that pins the new key.
   follows, and a mismatched key is refused. `TestSMTPSMailDropAcceptsStockClientsIntoCustody`
   renews `serve-smtps` and stock curl then sends mail verifying the new
   certificate while the old one is refused; `TestServePeSITReloadsItsCertificate`
-  renews `serve-pesit` and stock `openssl s_client` verifies the new
-  certificate and not the old one. `TestFTPSIdentityReloadKeepsOpenSessionsOnTheirCertificate`
+  and `TestServeOFTP2ReloadsItsCertificate` renew `serve-pesit` and
+  `serve-oftp2` and stock `openssl s_client` verifies the new certificate
+  and not the old one, and still the new one after a mismatched key is
+  refused. `TestFTPSIdentityReloadKeepsOpenSessionsOnTheirCertificate`
   shows an FTPS session bound before the reload keeps its certificate for
   control and data, one bound after gets the new one, and the implicit TLS
   listener used by SMTPS, OFTP2 and PeSIT hands each new handshake the
-  current certificate. OFTP2 has no process test of its own; it uses the
-  same listener and reload code as SMTPS and PeSIT.
+  current certificate.
 
 - **Certificates deliveries pin.** AS1, AS3, AS4, OFTP2 and the AS2 receipt
   signer name certificates by protected reference and SHA-256: a partner's

@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F969](docs/qualification/evidence/F969-oftp2-certificate-reload.json)
+proves the OFTP2 listener takes a new certificate on SIGHUP too.
+
 [F968](docs/qualification/evidence/F968-share-download-resume.json)
 lets a cut share download pick up where it stopped.
 
