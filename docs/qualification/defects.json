@@ -3399,6 +3399,21 @@
         "docs/qualification/evidence/F945-estate-names-exchange-endpoints.json",
         "docs/qualification/evidence/F946-estate-exchange-endpoints.json"
       ]
+    },
+    {
+      "id": "D211",
+      "severity": "API contract accuracy: a public route documented as needing a credential",
+      "state": "fixed locally",
+      "observed_on": "2026-12-21",
+      "candidate": "51d6a5de",
+      "journey": "TestEveryRouteRefusesStrangersOverHTTPS and TestRouteIndexMatchesServedRoutes (native core CI, real PostgreSQL integration step)",
+      "title": "The route index listed the sign-in page's methods route as authenticated",
+      "first_failure": "Native core CI on 51d6a5de: the stranger walk expected 401 from GET /v1/sign-in/methods, which answers everyone with the sign-in page's five flags, and docs/api/openapi.json listed it as needing a credential or browser session under an empty area tag.",
+      "cause": "f6672475 added the route without adding it to the reviewed public route list from which the route index takes each route's security, and routeArea had no area for /v1/sign-in/. Its own tests passed; the stranger walk had not run on it before CI. D189 was the same gap for five link routes.",
+      "resolution": "The route is in the public list with the reason it is safe; the regenerated route index shows it with no security requirement under 'sign-in'; the stranger walk checks that anonymous and signed-in callers read the same five flags; the index builder refuses a route with no area.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1005-public-sign-in-methods-route.json"
+      ]
     }
   ]
 }

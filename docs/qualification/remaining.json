@@ -379,7 +379,8 @@
         "docs/qualification/evidence/F874-platform-contracts.json",
         "docs/qualification/evidence/F875-runtime-contract-check.json",
         "docs/qualification/evidence/F879-idempotency-replays.json",
-        "docs/qualification/evidence/F880-refusal-codes.json"
+        "docs/qualification/evidence/F880-refusal-codes.json",
+        "docs/qualification/evidence/F1005-public-sign-in-methods-route.json"
       ],
       "remaining_details": [
         "F005/F006 verify bounded inbound and durable ticket resume. F007 adds a local-only approved outbound SFTP profile against a stock receiver. Finish ordinary-operator onboarding, API/browser parity, production network policy, broader protocols/clients/enterprise peers, larger files and independent business receipts. No complete journey is qualified.",
@@ -464,7 +465,8 @@
         "F874: body contracts for the last seven routes (workspace page, assets, liveness, readiness, metrics, WebDAV, MCP). All 367 HTTPS operations now name a contract, and 49 contracts pass the stock validator in core CI. Owed: the MOVEit comparison, and a single generic idempotency-replay walk across command routes.",
         "F875: the published contracts are now checked against real answers. Every JSON answer through the HTTPS suite's shared helpers is validated against its route's contract (1426 answers, 168 operations). The first runs found and fixed D195 (raw-JSON and byte fields rendered as byte arrays in 14 contracts) and D196 (hand-written contracts behind the server). Owed: the MOVEit comparison, and a single generic idempotency-replay walk.",
         "F879: every keyed command the HTTPS suite sends through its shared helpers is replayed with the same Idempotency-Key and must answer its original result, with documented exceptions (201 to 200, one-time secrets, WebDAV's current-state conditions, one-time codes, the ledger's per-file keys); 525 replays over 70 operations passed after fixing template account replays (D199). Owed: the MOVEit Transfer REST comparison (licensed install).",
-        "F880 (D200): every refusal code the server can send (298) is documented, in its contract or the shared table in docs/api.md, checked statically and against every refusal the HTTPS suite receives. Owed: the MOVEit Transfer REST comparison (licensed install)."
+        "F880 (D200): every refusal code the server can send (298) is documented, in its contract or the shared table in docs/api.md, checked statically and against every refusal the HTTPS suite receives. Owed: the MOVEit Transfer REST comparison (licensed install).",
+        "F1005 (D211): the sign-in page's methods route answers everyone by design and is now in the reviewed public list, so the route index no longer claims it needs a credential; the stranger walk checks its answer is the same for every caller. Native CI on 51d6a5de found it."
       ],
       "current_item": {
         "id": "F425",

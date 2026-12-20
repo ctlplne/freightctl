@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "F1005",
+  "observed_at": "2026-12-21",
+  "base_candidate": "b77950f3",
+  "qualification_claim": false,
+  "scope": "Parity row O-REST and R003: the route index takes each route's security from the reviewed public route list (publicRoutes), and the stranger walk (TestEveryRouteRefusesStrangersOverHTTPS) expects every other route to refuse anonymous and wrong-tenant callers. GET /v1/sign-in/methods, added by f6672475 so the sign-in page knows which buttons to draw, answers everyone by design but was never added to that list. The route index therefore documented it as needing a credential or browser session, under an empty area tag, while its own contract (sign-in.openapi.json) already declared no security.",
+  "first_failures": [
+    "Native core CI on the pushed head 51d6a5de (run 50655711574, step 'All implemented real PostgreSQL integration and migration tests', x86_64 and arm64): TestEveryRouteRefusesStrangersOverHTTPS reported 'GET /v1/sign-in/methods anonymous: 200 {\"oidc\":false,\"saml\":false,\"ldap\":false,\"radius\":false}, want 401' and twice 'with a credential for another tenant or partner: 200'. The previous push, 3ef273fb, passed that step; 51d6a5de was the first push to carry f6672475. The same test on the local head b77950f3 failed the same way with the passkeys flag included, and only for this route."
+  ],
+  "contract": "The route answers five yes/no flags (OIDC, SAML, LDAP, RADIUS, passkeys) and nothing else, the same for every caller. It is now in the reviewed public list with that reason, so the route index shows no security requirement and the area 'sign-in'. The stranger walk now also checks that an anonymous caller and the signed-in administrator read exactly the same five flags. The index builder refuses any route whose area comes out empty, so a new top-level path must be named before the index regenerates.",
+  "focused_green": {
+    "environment": "Development Mac; Go 1.27.5 integration tests on a fresh PostgreSQL database migrated from nothing (127.0.0.1:25432, task-owned container freightctl-postgres-v1). No inference.",
+    "api": "TestEveryRouteRefusesStrangersOverHTTPS walks all 366 protected routes, including those added by the unpushed F998-F1004 commits (passkeys, account passkeys, package approvers), and the 29 public routes; TestRouteIndexMatchesServedRoutes and TestEveryRefusalCodeIsDocumented pass. 51 of 51 contracts are valid (786 operations).",
+    "red": "Three reds, each restored and compared byte for byte: the original public list fails exactly as CI did; dropping the 'sign-in' area makes the index builder refuse the route; an answer that changes when a credential is present fails the new same-for-everyone check.",
+    "logs": {
+      "api": {
+        "sha256": "c4c8ebdae8d130d0246c6cf9e5972b0cd51e96ab7741ba5437beb809c2765d9e",
+        "bytes": 446
+      },
+      "contracts": {
+        "sha256": "bdbdda61bd4214cf663e3c75ce0ff3535e1b11c2d5da5d6fc5da2d56036626ba",
+        "bytes": 2611
+      }
+    },
+    "red_logs": {
+      "unlisted": {
+        "sha256": "d3ba8eb8bd7f16ce77ba8bc0e5cb5cc728c366a66cc010fb3579995d52c93c4a",
+        "bytes": 650
+      },
+      "no_area": {
+        "sha256": "4f4366a04cdff7d97549a90373fc4c28c41c30898de67d93e5103da16c3a3ad1",
+        "bytes": 210
+      },
+      "varies_by_caller": {
+        "sha256": "b7db0905b3f4f2579362936ac937d49d65f595f31c6b3afb06fbb63b1ecb2398",
+        "bytes": 373
+      }
+    }
+  },
+  "limits": "The stranger walk runs only in the integration suite, which the slice that added the route did not run; the full suite stays mandatory at FINISH. The other failures in the same CI job (AS1 mail drop, remote FTPS storage, NFS-Ganesha custody, metadata restore seeding) also failed on 3ef273fb and stay deferred under S003."
+}

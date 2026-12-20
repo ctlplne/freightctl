@@ -1035,22 +1035,16 @@
     },
     "/v1/sign-in/methods": {
       "get": {
+        "description": "The sign-in page's list of ways in: five yes/no flags (OIDC, SAML, LDAP, RADIUS, passkeys), the same for everyone. It names no tenant, partner, provider, address or account, and it grants nothing.",
         "operationId": "getSignInMethods",
         "responses": {
           "default": {
             "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
           }
         },
-        "security": [
-          {
-            "credential": []
-          },
-          {
-            "browserSession": []
-          }
-        ],
+        "security": [],
         "tags": [
-          ""
+          "sign-in"
         ],
         "x-freightctl-contract": [
           "sign-in.openapi.json"

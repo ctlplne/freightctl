@@ -36,6 +36,7 @@ var publicRoutes = map[string]string{
 	"GET /v1/saml/start":                "SAML sign-in start: redirects to the configured identity provider with a deflated AuthnRequest and a sealed attempt cookie naming its ID; 404 when SAML is not configured.",
 	"POST /v1/saml/acs":                 "SAML assertion consumer: the sealed attempt cookie and an assertion signed by the pinned IdP certificate, answering exactly that attempt, are the authority; it sets a browser session for the delegated account.",
 	"GET /v1/saml/metadata":             "SAML service provider metadata (entity ID and assertion consumer URL) for the IdP administrator. It names no tenant data; 404 when SAML is not configured.",
+	"GET /v1/sign-in/methods":           "The sign-in page's list of ways in: five yes/no flags (OIDC, SAML, LDAP, RADIUS, passkeys), the same for everyone. It names no tenant, partner, provider, address or account, and it grants nothing.",
 	"GET /v1/shared/{tenant}/{partner}/{share}/retrievals/{retrieval}":             "Share-link download. The link secret is the authority, never a session.",
 	"POST /v1/shared/{tenant}/{partner}/{share}/retrievals":                        "Share-link admission. The link secret and passcode in the body are the authority.",
 	"POST /v1/shared/{tenant}/{partner}/packages/{package}/contents":               "Guest-package contents. The link secret and passcode in the body are the authority; it lists this one package only.",
@@ -105,6 +106,8 @@ func routeArea(path string) string {
 		return "radius-sign-in"
 	case strings.HasPrefix(path, "/v1/saml/"):
 		return "saml-sign-in"
+	case strings.HasPrefix(path, "/v1/sign-in/"):
+		return "sign-in"
 	case !strings.HasPrefix(path, "/v1/"):
 		return "service"
 	}
@@ -163,9 +166,15 @@ func buildRouteIndex(t *testing.T, routes []string) []byte {
 			method, pattern = "GET", route
 		}
 		path := openAPIPath(pattern)
+		// Every route belongs to a named area; an empty one means a new
+		// top-level path that routeArea does not know yet.
+		area := routeArea(path)
+		if area == "" {
+			t.Fatalf("%s has no route area: name it in routeArea", route)
+		}
 		op := map[string]any{
 			"operationId":          operationID(method, path),
-			"tags":                 []string{routeArea(path)},
+			"tags":                 []string{area},
 			"x-freightctl-pattern": route,
 			"responses": map[string]any{"default": map[string]any{
 				"description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step.",

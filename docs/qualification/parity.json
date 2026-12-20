@@ -2317,7 +2317,8 @@
         "docs/qualification/evidence/F674-route-index.json",
         "docs/qualification/evidence/F806-partner-config.json",
         "docs/qualification/evidence/F808-config-browser.json",
-        "docs/qualification/evidence/F811-config-groups.json"
+        "docs/qualification/evidence/F811-config-groups.json",
+        "docs/qualification/evidence/F1005-public-sign-in-methods-route.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Transfer installation and exact edition/version for observed comparison"

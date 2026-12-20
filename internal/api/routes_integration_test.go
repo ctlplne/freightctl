@@ -108,6 +108,14 @@ func TestEveryRouteRefusesStrangersOverHTTPS(t *testing.T) {
 			t.Errorf("%s public: %d %s", route, status, body)
 		}
 	}
+	// The list of ways in is the same for everyone: a stranger with no key
+	// and the signed-in administrator read the same five flags and nothing
+	// else, so the answer cannot reveal who anyone is.
+	_, anonymous := call("GET /v1/sign-in/methods", scope.Tenant, scope.Partner, false)
+	_, signedIn := call("GET /v1/sign-in/methods", scope.Tenant, scope.Partner, true)
+	if anonymous != signedIn || anonymous != `{"oidc":false,"saml":false,"ldap":false,"radius":false,"passkeys":false}` {
+		t.Errorf("sign-in methods differ by caller or name more than the five flags: %s | %s", anonymous, signedIn)
+	}
 	if checked < 250 {
 		t.Fatalf("only %d protected routes walked", checked)
 	}
