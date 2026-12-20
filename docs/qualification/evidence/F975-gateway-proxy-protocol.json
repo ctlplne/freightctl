@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "id": "F975",
+  "observed_at": "2026-12-20",
+  "base_candidate": "e6b34fc3",
+  "qualification_claim": false,
+  "scope": "GOAL §7 gateway trust and §6 FTPS firewall operation: behind the gateway the FTPS server saw every client as the link (docs/gateway.md 'no PROXY protocol yet'), so a plain-FTP network rule naming the link's network would admit any internet client.",
+  "first_failures": [
+    "Recorded by docs/gateway.md: the internal server saw the link's address rather than the client's.",
+    "Found in review after F974: with FTPS now crossing the gateway, the plain-FTP network rule and active-mode destination checks read the link's address, a misconfiguration trap for any deployment that lists the link's network."
+  ],
+  "contract": "internal/proxyhdr writes and reads PROXY protocol version 2 headers (TCP4/TCP6 and LOCAL; block bounded at 216 bytes; fuzzed) and reads them only from trusted networks (a trusted peer without a valid header within 5 s is dropped; an untrusted peer's bytes are never read). Edge routes gain proxy_protocol: the edge writes the client's address before the client's first byte (a failure refuses as proxy_header); port-range routes carry the flag to every port. ftpsd.Options.ProxyFrom (serve-ftps --ftps-proxy-from) reads the header on control and passive data connections, and the named client is the session's address for plain networks, active destinations and logs.",
+  "focused_green": {
+    "environment": "Development Mac; separate edge and link processes; the product FTPS server on real PostgreSQL; stock curl 8.23.0 on OpenSSL. No inference.",
+    "unit": "TestHeadersRoundTripAndRefuseAnythingElse, TestAcceptReadsHeadersOnlyFromTrustedPeers and a 20-second FuzzRead run in internal/proxyhdr; TestGatewayNamesTheClientToTargetsThatAskForIt: the target receives the dialing client's exact address and port on a proxy_protocol route and nothing on another (race detector clean).",
+    "ftps": "TestPlainFTPNetworksFollowTheClientATrustedForwarderNames: a client the trusted forwarder names inside the listed plain-FTP network logs in without TLS (331, 230); one outside it gets 534; a trusted forwarder that names nobody is cut off before the greeting; a peer outside the trusted networks cannot name a listed client; a direct unlisted client still gets 534.",
+    "process": "TestGatewayCarriesFTPSControlAndPassiveDataToStockCurl now runs with proxy_protocol on both routes and the server trusting the link: listing, 3 MiB EPSV upload and PASV download with exact bytes.",
+    "regression": "The gateway, proxyhdr and ftpsd suites and TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys pass; go vet (also for Windows) passes.",
+    "red": "With the FTPS server ignoring ProxyFrom, the trusted forwarder's listed client is not admitted (the header is read as FTP).",
+    "log": {
+      "sha256": "63ccad2320078afd596efc884bb473945a2c334e9eaf1da8ce32affbcaa8869d",
+      "bytes": 4792
+    },
+    "first_logs": [
+      {
+        "sha256": "8d1c7ca9cb0f211643b05d0ffd0de344a2f80daaee59951523e99f4d9ea4eb83",
+        "bytes": 206
+      },
+      {
+        "sha256": "2f61cecbfbaea715806891201b6d4518d7e48c2a0b11e1f975332ffe655cdd50",
+        "bytes": 365
+      }
+    ],
+    "red_log": {
+      "sha256": "2594869ce30d90ac2fbaba2cafd05646532d68caa818667faf744c0c06cb129f",
+      "bytes": 540
+    }
+  },
+  "limits": "Only serve-ftps reads PROXY headers; the HTTPS API and SFTP server still see the link. One machine; no licensed gateway comparison."
+}

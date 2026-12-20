@@ -121,7 +121,10 @@ extensions each ring the same-numbered room inside:
 
   Port k of the range is the route `ftps-data-k` on both sides, so edge
   port 50000+k reaches internal port 51000+k and no other. Each port is its
-  own route in `/metrics` and the logs.
+  own route in `/metrics` and the logs. Add `"proxy_protocol": true` to both
+  edge routes and start `serve-ftps` with `--ftps-proxy-from` set to the
+  link's host, so the server judges the real client (see
+  [who connected](#who-connected-proxy-protocol)).
 
 TLS still runs end to end between the client and the FTPS server, so each
 data connection resumes the control connection's TLS session as freightctl
@@ -131,12 +134,40 @@ session holds at most two data ports at a time.
 `TestGatewayCarriesFTPSControlAndPassiveDataToStockCurl` runs separate edge
 and link processes in front of the product FTPS server: stock curl built on
 OpenSSL uploads 3 MiB over EPSV and downloads it over PASV through the edge
-with the exact bytes, and the edge logs the data routes but never the
+with the exact bytes, with PROXY headers on both routes and the server
+trusting the link, and the edge logs the data routes but never the
 credential. With the link mapping each port to its neighbour's target, the
 data connections miss and the session fails.
 `TestGatewayCarriesAPortRangeRoutePortForPort` checks the mapping and refuses
 ranges over 64 ports, on port 0, past 65535, with clashing names or
 overlapping ports.
+
+## Who connected (PROXY protocol)
+
+Through the gateway, every client reaches the internal server from the
+link's address. A rule that reads the client's address (plain FTP
+networks, active-mode FTPS destinations, logs) would judge the link
+instead, so a plain-FTP network that includes the link's host would let
+any internet client through. With `"proxy_protocol": true` on an edge
+route, the edge writes a PROXY protocol version 2 header (HAProxy's binary
+format) naming the client's address ahead of the client's first byte, like
+the slip a receptionist clips to a parcel saying who handed it in. The link
+passes it through unchanged. The server reads it only from the forwarders
+it trusts: `serve-ftps --ftps-proxy-from 10.0.0.5/32` (the link's host)
+requires the header on every control and data connection from there and
+uses the named client for every rule; from any other peer the same bytes
+are never read as a header (their signature even reads as `QUIT` to an FTP
+server), so a client cannot name itself. Set it on every FTPS route,
+control and data alike. A header that cannot be written refuses the session
+as `proxy_header`.
+
+`TestGatewayNamesTheClientToTargetsThatAskForIt` shows a target receiving
+the exact client address and port, and nothing on a route without it.
+`TestPlainFTPNetworksFollowTheClientATrustedForwarderNames` shows the FTPS
+server letting a client the trusted forwarder names inside the listed
+plain-FTP network log in without TLS, sending one outside it to TLS (534),
+cutting off a trusted forwarder that names nobody, and never reading a
+header from an untrusted peer. Only `serve-ftps` reads the header so far.
 
 ## The edge's own health
 
@@ -153,7 +184,8 @@ faces the network the edge guards, and changing it needs a restart.
   `freightctl_gateway_active_sessions{route}`,
   `freightctl_gateway_sessions_total{route,outcome}` (`closed`,
   `interrupted`, `shutdown`) and `freightctl_gateway_refusals_total{route,reason}`
-  (`no_link`, `capacity_gateway`, `capacity_route`, `link_refused_route`).
+  (`no_link`, `capacity_gateway`, `capacity_route`, `link_refused_route`,
+  `proxy_header`).
   Route names and these closed words are the only labels: no client
   address, internal address or payload appears.
 
@@ -209,6 +241,7 @@ compromised, restart the edge as well to end every session at once.
 | `idle_timeout_seconds` | 300 | 10–3600 | A session with no bytes in either direction closes. |
 | `idle_links` (link) | 4 | 1–64 | Connections the link keeps waiting at the edge. |
 | `health_listen` (edge) | none | a loopback address | Where `/readyz` and `/metrics` answer (see [the edge's own health](#the-edges-own-health)). |
+| route `proxy_protocol` (edge) | false | true or false | Write a PROXY protocol version 2 header naming the client before its first byte (see [who connected](#who-connected-proxy-protocol)). |
 | route `ports` (edge and link) | 1 | 1–64 | A run of consecutive ports starting at `listen` (edge) or `target` (link), carried port for port (see [FTPS through the gateway](#ftps-through-the-gateway)). At most 128 client ports in all. |
 | `max_sessions` (link) | 256 | 1–4096 | Concurrent internal connections the link opens. |
 
@@ -258,8 +291,8 @@ sessions and the `no_link` refusal without naming any address.
 process, that only the two paths answer, and that a health address that is
 not loopback is refused.
 
-Not yet done: the internal server sees the link's address rather than the
-partner's (no PROXY protocol yet), active-mode FTPS (PORT/EPRT) through the
+Not yet done: the HTTPS API and SFTP server do not read PROXY headers (they
+see the link's address; only `serve-ftps` reads them), active-mode FTPS (PORT/EPRT) through the
 gateway, rotation was proven on one machine (not across hosts), the edge's
 health is served only on its own loopback address (no view in the internal
 server's browser or API), redundant edges and multi-host operation are untested, and

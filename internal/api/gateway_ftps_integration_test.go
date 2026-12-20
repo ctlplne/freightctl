@@ -28,9 +28,10 @@ import (
 // passive data connection crosses a port-range route, port for port, to the
 // server's own passive ports, which it announces as the edge's. TLS is end
 // to end, so each data connection still resumes the control session's TLS
-// session through the gateway. An upload over EPSV and a download over PASV
-// keep their exact bytes, and the edge logs only routes, never the
-// credential.
+// session through the gateway. Both routes name the client in a PROXY
+// header the server reads because it trusts the link. An upload over EPSV
+// and a download over PASV keep their exact bytes, and the edge logs only
+// routes, never the credential.
 func TestGatewayCarriesFTPSControlAndPassiveDataToStockCurl(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
@@ -79,6 +80,8 @@ func TestGatewayCarriesFTPSControlAndPassiveDataToStockCurl(t *testing.T) {
 	for serverData < edgeData+ports && edgeData < serverData+ports {
 		serverData = run()
 	}
+	// The link is the only forwarder the server trusts to name clients.
+	_, loopback, _ := net.ParseCIDR("127.0.0.1/32")
 	cert, key := filepath.Join(private, "ftps.crt"), filepath.Join(private, "ftps.key")
 	if err = secure.DevCertificate(cert, key); err != nil {
 		t.Fatal(err)
@@ -90,7 +93,7 @@ func TestGatewayCarriesFTPSControlAndPassiveDataToStockCurl(t *testing.T) {
 	serveFTPS := func(exposed int) string { // exposed: the first port clients are told
 		t.Helper()
 		server, err := ftpsd.New(service, ftpsd.Options{Identity: identity, MaxConnections: 4, MaxWriters: 1, ListLimit: 100, SessionLimit: time.Minute, IdleLimit: 30 * time.Second,
-			Passive: &ftpsd.PassiveRange{Host: "127.0.0.1", Exposed: exposed, Listened: serverData, Count: ports}})
+			Passive: &ftpsd.PassiveRange{Host: "127.0.0.1", Exposed: exposed, Listened: serverData, Count: ports}, ProxyFrom: []*net.IPNet{loopback}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -141,7 +144,8 @@ func TestGatewayCarriesFTPSControlAndPassiveDataToStockCurl(t *testing.T) {
 	writeJSON(filepath.Join(edgeDir, "gateway.json"), map[string]any{"link_listen": linkPort,
 		"identity":          map[string]string{"cert": filepath.Join(edgeDir, "edge.crt"), "key": filepath.Join(edgeDir, "edge.key")},
 		"link_fingerprints": []string{linkPin}, "pair_timeout_seconds": 2,
-		"routes": []map[string]any{{"name": "ftps", "listen": edgeControl}, {"name": "ftps-data", "listen": "127.0.0.1:" + strconv.Itoa(edgeData), "ports": ports}}})
+		"routes": []map[string]any{{"name": "ftps", "listen": edgeControl, "proxy_protocol": true},
+			{"name": "ftps-data", "listen": "127.0.0.1:" + strconv.Itoa(edgeData), "ports": ports, "proxy_protocol": true}}})
 	writeJSON(filepath.Join(linkDir, "link.json"), map[string]any{"gateway": linkPort, "gateway_fingerprint": edgePin,
 		"identity": map[string]string{"cert": filepath.Join(linkDir, "link.crt"), "key": filepath.Join(linkDir, "link.key")}, "idle_links": 4,
 		"routes": []map[string]any{{"name": "ftps", "target": control}, {"name": "ftps-data", "target": "127.0.0.1:" + strconv.Itoa(serverData), "ports": ports}}})

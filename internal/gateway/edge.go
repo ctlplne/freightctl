@@ -10,6 +10,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/proxyhdr"
 )
 
 // Edge is the perimeter process. It holds only its own link identity, the
@@ -179,7 +180,7 @@ func (e *Edge) acceptClients(ctx context.Context, r EdgeRoute, l net.Listener) {
 		}
 		go func() {
 			defer func() { <-e.routes[r.Name]; <-e.sessions }()
-			e.serve(ctx, r.Name, client)
+			e.serve(ctx, r, client)
 		}()
 	}
 }
@@ -232,12 +233,26 @@ func (e *Edge) pair(ctx context.Context, route string) (net.Conn, string) {
 	}
 }
 
-func (e *Edge) serve(ctx context.Context, route string, client net.Conn) {
+func (e *Edge) serve(ctx context.Context, r EdgeRoute, client net.Conn) {
+	route := r.Name
 	began := time.Now()
 	link, reason := e.pair(ctx, route)
 	if link == nil {
 		e.refuse(client, route, reason)
 		return
+	}
+	// The client's address travels first, ahead of any byte the client
+	// sends, so the client can never write a header of its own that counts.
+	if r.ProxyProtocol {
+		src, sok := client.RemoteAddr().(*net.TCPAddr)
+		dst, dok := client.LocalAddr().(*net.TCPAddr)
+		link.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		if !sok || !dok || proxyhdr.Write(link, src, dst) != nil {
+			link.Close()
+			e.refuse(client, route, "proxy_header")
+			return
+		}
+		link.SetWriteDeadline(time.Time{})
 	}
 	in, out, err := splice(ctx, client, link, seconds(e.cfg.IdleTimeoutSeconds))
 	outcome := "closed"

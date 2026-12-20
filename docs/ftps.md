@@ -17,7 +17,7 @@ sh scripts/go.sh run ./cmd/freightctl serve-ftps \
   --cert .private/ftps.crt --key .private/ftps.key
 ```
 
-Use a separate port and `--ftps-implicit` for implicit TLS. The server refuses wildcard/control addresses; passive sockets bind to that same approved loopback IP before listening. By default passive ports are ephemeral; `--ftps-passive-ports FIRST-LAST` (at most 64, 1024–65535) fixes them for a firewall, `--ftps-passive-exposed` names the first port clients are told when NAT or the [gateway](gateway.md#ftps-through-the-gateway) maps them, and `--ftps-public-host` the IPv4 address PASV replies carry. Active callbacks are disabled unless `--ftps-active` is set. They can connect only to the control peer's numeric IP and ports1024–65535; DNS, another peer and privileged service ports are refused. This callback serves the authenticated protocol operation. It is not the proactive FTPS delivery connector required by sending parity rows.
+Use a separate port and `--ftps-implicit` for implicit TLS. The server refuses wildcard/control addresses; passive sockets bind to that same approved loopback IP before listening. By default passive ports are ephemeral; `--ftps-passive-ports FIRST-LAST` (at most 64, 1024–65535) fixes them for a firewall, `--ftps-passive-exposed` names the first port clients are told when NAT or the [gateway](gateway.md#ftps-through-the-gateway) maps them, and `--ftps-public-host` the IPv4 address PASV replies carry. Behind the gateway or another forwarder, `--ftps-proxy-from` names the forwarders (such as `10.0.0.5/32`) whose connections begin with a PROXY protocol v2 header naming the real client; it is required from them, never read from anyone else, and the named client is the address every rule (plain FTP networks included) judges. Active callbacks are disabled unless `--ftps-active` is set. They can connect only to the control peer's numeric IP and ports1024–65535; DNS, another peer and privileged service ports are refused. This callback serves the authenticated protocol operation. It is not the proactive FTPS delivery connector required by sending parity rows.
 
 The FTP username is `<tenant UUID>/<partner UUID>`. Its password is the existing64-character scoped bearer token. The token selects the actor, permissions, namespace root and authority revision through the runtime database role; a username cannot select an actor or grant permissions. Store client credentials in an owner-only configuration reference. Do not put token values in command arguments, logs, source or screenshots. A curl configuration for an OpenSSL build that supports TLS1.3 FTPS session reuse has this shape:
 
@@ -59,7 +59,11 @@ and the file, and can change them in transit. Plain FTP also has no
 end-of-file marker. The client closing the data connection *is* the end, so a
 connection cut at the wrong moment can look like a finished, shorter file.
 freightctl therefore keeps plain FTP off unless the operator asks for it in
-two places, and then narrows what such a session can do:
+two places, and then narrows what such a session can do. Behind the
+[gateway](gateway.md#who-connected-proxy-protocol), every client arrives
+from the link's address: never list the link's network as a plain-FTP
+network; use `--ftps-proxy-from` so the network rule judges the client the
+link names instead.
 
 ```sh
 sh scripts/go.sh run ./cmd/freightctl serve-ftps \

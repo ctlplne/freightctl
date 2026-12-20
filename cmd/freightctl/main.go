@@ -374,6 +374,7 @@ func run(args []string) error {
 	ftpsImplicit := f.Bool("ftps-implicit", false, "begin TLS before the FTP greeting; default uses explicit AUTH TLS")
 	ftpsPassivePorts := f.String("ftps-passive-ports", "", "serve-ftps: fixed passive data ports FIRST-LAST (at most 64), so a firewall or the gateway can carry them; empty uses ephemeral ports")
 	ftpsPassiveExposed := f.Int("ftps-passive-exposed", 0, "serve-ftps: the first passive port clients are told, when a gateway or NAT maps ports (default: the first of -ftps-passive-ports)")
+	ftpsProxyFrom := f.String("ftps-proxy-from", "", "serve-ftps: comma-separated networks of forwarders, such as the gateway link, whose connections begin with a PROXY protocol v2 header naming the real client; required from them, never read from anyone else")
 	ftpsPublicHost := f.String("ftps-public-host", "", "serve-ftps: the IPv4 address PASV replies name, such as the gateway edge's (default: the listen address)")
 	ftpsActive := f.Bool("ftps-active", false, "allow encrypted active callbacks only to the control peer's numeric address and unprivileged ports")
 	ftpsConnections := f.Int("ftps-max-connections", 16, "maximum concurrent FTPS control connections in the initial pool profile")
@@ -931,6 +932,10 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
+		proxyFrom, err := cidrList(*ftpsProxyFrom)
+		if err != nil {
+			return errors.New("-ftps-proxy-from must be comma-separated networks such as 10.0.0.5/32")
+		}
 		var as3 []ftpsd.AS3Route
 		if *requestFile != "" {
 			// The AS3 route file holds references and pins, never key values.
@@ -954,7 +959,7 @@ func run(args []string) error {
 			return err
 		}
 		defer disk.Close()
-		service, err := ftpsd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes}, ftpsd.Options{Identity: identity, Implicit: *ftpsImplicit, EnableActive: *ftpsActive, MaxConnections: *ftpsConnections, MaxWriters: *ftpsWriters, ListLimit: *ftpsList, SessionLimit: *ftpsSession, IdleLimit: *ftpsIdle, Plain: plain, AS3: as3, Passive: passive})
+		service, err := ftpsd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes}, ftpsd.Options{Identity: identity, Implicit: *ftpsImplicit, EnableActive: *ftpsActive, MaxConnections: *ftpsConnections, MaxWriters: *ftpsWriters, ListLimit: *ftpsList, SessionLimit: *ftpsSession, IdleLimit: *ftpsIdle, Plain: plain, AS3: as3, Passive: passive, ProxyFrom: proxyFrom})
 		if err != nil {
 			return err
 		}
@@ -1307,4 +1312,20 @@ func ftpsPassiveRange(ports string, exposed int, public, listenHost string) (*ft
 		return nil, errors.New("FTPS passive ports must be 1024-65535, at most 64, with an IPv4 public host")
 	}
 	return r, nil
+}
+
+// cidrList reads comma-separated networks; empty is none.
+func cidrList(s string) ([]*net.IPNet, error) {
+	var out []*net.IPNet
+	if s == "" {
+		return nil, nil
+	}
+	for _, part := range strings.Split(s, ",") {
+		_, n, err := net.ParseCIDR(strings.TrimSpace(part))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, nil
 }

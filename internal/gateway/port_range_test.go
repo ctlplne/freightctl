@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"net"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/proxyhdr"
 )
 
 // runOfPorts finds n consecutive free loopback ports and returns the first.
@@ -114,5 +116,67 @@ func TestGatewayCarriesAPortRangeRoutePortForPort(t *testing.T) {
 		if err := c.validate(); !errors.Is(err, ErrConfig) {
 			t.Errorf("link %s: %v", name, err)
 		}
+	}
+}
+
+// A route with proxy_protocol hands the target the client's own address
+// ahead of the client's bytes; a route without it hands over the bytes
+// alone.
+func TestGatewayNamesTheClientToTargetsThatAskForIt(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				c.SetDeadline(time.Now().Add(5 * time.Second))
+				first := make([]byte, 1)
+				if _, err := io.ReadFull(c, first); err != nil {
+					return
+				}
+				if first[0] != 0x0d { // no header: echo what came
+					c.Write(append([]byte("plain:"), first...))
+					io.Copy(c, c)
+					return
+				}
+				src, _, err := proxyhdr.Read(io.MultiReader(bytes.NewReader(first), c))
+				if err != nil {
+					c.Write([]byte("bad header"))
+					return
+				}
+				c.Write([]byte("from " + src.String() + ":"))
+				io.Copy(c, c)
+			}()
+		}
+	}()
+	target := l.Addr().String()
+	p := start(t, []EdgeRoute{{Name: "named", ProxyProtocol: true}, {Name: "anonymous"}},
+		[]LinkRoute{{Name: "named", Target: target}, {Name: "anonymous", Target: target}}, nil)
+	p.waitIdle(t, 2)
+	addresses := p.edge.Addresses()
+	exchange := func(address string) (string, string) {
+		t.Helper()
+		c, err := net.DialTimeout("tcp", address, 2*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		c.SetDeadline(time.Now().Add(5 * time.Second))
+		go func() { c.Write([]byte("hello")); c.(*net.TCPConn).CloseWrite() }()
+		got, _ := io.ReadAll(c)
+		return string(got), c.LocalAddr().String()
+	}
+	if got, self := exchange(addresses[1]); got != "from "+self+":hello" {
+		t.Fatalf("the named route handed over %q, want the client %s", got, self)
+	}
+	if got, _ := exchange(addresses[2]); got != "plain:hello" {
+		t.Fatalf("the anonymous route handed over %q", got)
 	}
 }

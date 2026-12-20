@@ -51,6 +51,10 @@ type EdgeRoute struct {
 	// the run is the route name-k, and the link's route of the same name
 	// and size carries it to its own port k.
 	Ports int `json:"ports,omitempty"`
+	// ProxyProtocol makes the edge write a PROXY protocol version 2 header
+	// naming the client's address before the client's first byte, so a
+	// server that trusts the link can see who connected (docs/gateway.md).
+	ProxyProtocol bool `json:"proxy_protocol,omitempty"`
 }
 
 // EdgeConfig configures the perimeter process. It holds file references and
@@ -109,7 +113,7 @@ func expandEdge(routes []EdgeRoute) []EdgeRoute {
 			continue
 		}
 		for k := range r.Ports {
-			out = append(out, EdgeRoute{Name: portName(r.Name, k), Listen: shift(r.Listen, k), MaxSessions: r.MaxSessions})
+			out = append(out, EdgeRoute{Name: portName(r.Name, k), Listen: shift(r.Listen, k), MaxSessions: r.MaxSessions, ProxyProtocol: r.ProxyProtocol})
 		}
 	}
 	return out

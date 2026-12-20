@@ -13,6 +13,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/proxyhdr"
 	"github.com/ctlplne/freightctl/internal/store"
 	ftp "github.com/fclairamb/ftpserverlib"
 )
@@ -32,6 +33,13 @@ type Options struct {
 	// Passive, when set, fixes the passive data ports so a firewall or the
 	// gateway can carry them (docs/gateway.md). Nil keeps ephemeral ports.
 	Passive *PassiveRange
+	// ProxyFrom lists the forwarders (such as the gateway link) whose
+	// connections begin with a PROXY protocol version 2 header naming the
+	// real client. Their control and data connections must carry one, and
+	// the client it names is the session's address for every rule that
+	// reads it (plain FTP networks, active-mode destinations, logs). From
+	// any other peer the same bytes are never read as a header.
+	ProxyFrom []*net.IPNet
 }
 
 // PassiveRange is a run of passive data ports. The server listens on
@@ -98,6 +106,14 @@ func New(service *custody.Service, options Options) (*Server, error) {
 	if options.Passive != nil && !options.Passive.valid() {
 		return nil, errSession
 	}
+	if len(options.ProxyFrom) > 16 {
+		return nil, errSession
+	}
+	for _, n := range options.ProxyFrom {
+		if n == nil || n.IP == nil || n.Mask == nil {
+			return nil, errSession
+		}
+	}
 	if options.Plain != nil {
 		// Implicit FTPS has no unencrypted phase, so the two cannot combine.
 		if options.Implicit || len(options.Plain.Networks) < 1 || len(options.Plain.Networks) > 16 {
@@ -118,6 +134,9 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 	addr, ok := listener.Addr().(*net.TCPAddr)
 	if !ok || addr == nil || !addr.IP.IsLoopback() || addr.Port < 1 {
 		return errSession
+	}
+	if len(s.options.ProxyFrom) > 0 {
+		listener = &proxyhdr.Listener{Listener: listener, Trusted: s.options.ProxyFrom, Timeout: proxyHeaderTimeout}
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -392,8 +411,18 @@ func (p *passiveListener) Accept() (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A data connection through a trusted forwarder names its client too.
+	if trusted := p.driver.server.options.ProxyFrom; len(trusted) > 0 {
+		if c, err = proxyhdr.Accept(c, trusted, proxyHeaderTimeout); err != nil {
+			return nil, err
+		}
+	}
 	return p.driver.WrapActiveConnection(c)
 }
+
+// proxyHeaderTimeout bounds how long a trusted forwarder may take to send
+// its PROXY header.
+const proxyHeaderTimeout = 5 * time.Second
 
 // Both data directions use the same bounded socket owner; the method name
 // also satisfies the protocol engine's active-connection wrapper extension.
