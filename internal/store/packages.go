@@ -28,6 +28,7 @@ var (
 	ErrPackageDecided  = errors.New("this package was already decided or closed")
 	ErrPackageManifest = errors.New("the package changed since it was reviewed")
 	ErrPackageReviewer = errors.New("the named approver cannot approve this package")
+	ErrPackageNotReady = errors.New("this package's email is not confirmed sent yet")
 )
 
 const (
@@ -46,6 +47,9 @@ type PackageInput struct {
 	ExpiresInSeconds int64         `json:"expires_in_seconds"`
 	MaxDownloads     int           `json:"max_downloads"`
 	Files            []PackageFile `json:"files"`
+	// MailTo asks freightctl to email the package link to this address
+	// itself (CreateMailedPackage). The passcode never goes in that email.
+	MailTo string `json:"mail_to,omitempty"`
 }
 
 type PackageDecision struct {
@@ -100,6 +104,9 @@ type Package struct {
 	LastOperation  string             `json:"last_operation"`
 	Members        []PackageMember    `json:"members,omitempty"`
 	Retrievals     []PackageRetrieval `json:"retrievals,omitempty"`
+	// Mail is freightctl's own email of the link, shown to the sender; the
+	// package cannot be retrieved until it is "sent".
+	Mail *ShareMail `json:"mail,omitempty"`
 }
 
 // PackageIssue is shown once to the sender. The link secret and passcode are
@@ -110,7 +117,13 @@ type PackageIssue struct {
 	Secret   string  `json:"link_secret,omitempty"`
 	Passcode string  `json:"passcode,omitempty"`
 	Replayed bool    `json:"replayed"`
+	// notification is the Message-ID a mailed package's email carries.
+	notification string
 }
+
+// MailNotification is the Message-ID recorded for a freshly mailed package,
+// or "" when freightctl was not asked to email it.
+func (i *PackageIssue) MailNotification() string { return i.notification }
 
 type PackageResult struct {
 	Package  Package `json:"package"`
@@ -350,6 +363,25 @@ func (t *Transaction) packageDetail(ctx context.Context, id string) (*Package, e
 // CreatePackage proposes a package of revisions the sender can read now, for
 // a named approver. The link secret and passcode are returned once.
 func (s *Store) CreatePackage(ctx context.Context, scope Scope, key string, in PackageInput) (*PackageIssue, error) {
+	if in.MailTo != "" {
+		return nil, ErrPackageInput
+	}
+	return s.createPackage(ctx, scope, key, in, "")
+}
+
+// CreateMailedPackage proposes a package that freightctl will email to
+// in.MailTo: the package and its "sending" attempt commit together, and it
+// cannot be retrieved until SettlePackageMail records the relay's
+// acceptance (and, as always, the approver approves). domain names the mail
+// system in the Message-ID.
+func (s *Store) CreateMailedPackage(ctx context.Context, scope Scope, key string, in PackageInput, domain string) (*PackageIssue, error) {
+	if !ValidMailAddress(in.MailTo) || !ValidMailAddress("links@"+domain) {
+		return nil, ErrPackageInput
+	}
+	return s.createPackage(ctx, scope, key, in, domain)
+}
+
+func (s *Store) createPackage(ctx context.Context, scope Scope, key string, in PackageInput, domain string) (*PackageIssue, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	if !validRecipient(in.Recipient) || !ValidID(in.ReviewerID) || in.MaxDownloads < 1 || in.MaxDownloads > ShareMaxDownloads ||
@@ -383,6 +415,9 @@ func (s *Store) CreatePackage(ctx context.Context, scope Scope, key string, in P
 		}
 		p, err := t.packageDetail(ctx, prior.ID)
 		if err != nil {
+			return nil, err
+		}
+		if p.Mail, err = t.packageMail(ctx, p.ID); err != nil {
 			return nil, err
 		}
 		return &PackageIssue{Package: *p, Replayed: true}, t.Tx.Commit(ctx)
@@ -455,11 +490,24 @@ func (s *Store) CreatePackage(ctx context.Context, scope Scope, key string, in P
 	if err = t.packageReceipt(ctx, key, meaning, p.ID, event); err != nil {
 		return nil, err
 	}
+	notification := ""
+	if in.MailTo != "" {
+		notification = "<" + secure.NewID() + "@" + domain + ">"
+		started, err := t.Append(ctx, "FilePackageMailStarted", p.ID, map[string]string{"package_id": p.ID, "address": in.MailTo, "notification_id": notification})
+		if err != nil {
+			return nil, err
+		}
+		if _, err = t.Tx.Exec(ctx, `INSERT INTO file_package_mails(tenant_id,partner_id,package_id,actor_id,address,notification_id,state,outcome,started_event_id)
+			VALUES($1,$2,$3,$4,$5,$6,'sending','',$7)`, t.Scope.Tenant, t.Scope.Partner, p.ID, t.Actor, in.MailTo, notification, started); err != nil {
+			return nil, err
+		}
+		p.Mail = &ShareMail{Address: in.MailTo, State: "sending"}
+	}
 	if err = t.Tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	p.Members = members
-	return &PackageIssue{Package: p, Secret: string(secret.Bytes), Passcode: string(passcode.Bytes)}, nil
+	return &PackageIssue{Package: p, Secret: string(secret.Bytes), Passcode: string(passcode.Bytes), notification: notification}, nil
 }
 
 // Packages lists packages the caller sent or must review, newest first.
@@ -488,7 +536,56 @@ func (s *Store) Packages(ctx context.Context, scope Scope) ([]Package, error) {
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
+	for i := range out {
+		if out[i].Mail, err = t.packageMail(ctx, out[i].ID); err != nil {
+			return nil, err
+		}
+	}
 	return out, t.Tx.Commit(ctx)
+}
+
+// packageMail is the package's own email attempt as its sender sees it, or
+// nil when freightctl was not asked to email it (or the caller is not the
+// sender).
+func (t *Transaction) packageMail(ctx context.Context, id string) (*ShareMail, error) {
+	m := &ShareMail{}
+	err := t.Tx.QueryRow(ctx, `SELECT address,state,outcome FROM file_package_mails WHERE package_id=$1`, id).Scan(&m.Address, &m.State, &m.Outcome)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// SettlePackageMail records how the relay answered a package's email:
+// "sent" with the relay's 250, or "recalled" (relay_refused,
+// relay_unavailable) after the package itself was recalled. An attempt
+// settles once.
+func (s *Store) SettlePackageMail(ctx context.Context, scope Scope, id, state, outcome string) error {
+	if !ValidID(id) || state != "sent" && state != "recalled" {
+		return ErrPackageInput
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return err
+	}
+	defer t.Tx.Rollback(ctx)
+	settled, err := t.Append(ctx, "FilePackageMailSettled", id, map[string]string{"package_id": id, "state": state, "outcome": outcome})
+	if err != nil {
+		return err
+	}
+	tag, err := t.Tx.Exec(ctx, `UPDATE file_package_mails SET state=$2,outcome=$3,settled_event_id=$4 WHERE package_id=$1 AND state='sending'`, id, state, outcome, settled)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrPackageNotFound
+	}
+	return t.Tx.Commit(ctx)
 }
 
 // PackageStatus shows one package the caller sent or must review, with its
@@ -506,6 +603,9 @@ func (s *Store) PackageStatus(ctx context.Context, scope Scope, id string) (*Pac
 	defer t.Tx.Rollback(ctx)
 	p, err := t.packageDetail(ctx, id)
 	if err != nil {
+		return nil, err
+	}
+	if p.Mail, err = t.packageMail(ctx, id); err != nil {
 		return nil, err
 	}
 	return p, t.Tx.Commit(ctx)
@@ -724,6 +824,13 @@ func (t *Transaction) AdmitPackage(ctx context.Context, id, passcode string, mem
 	}
 	if err = old.usable(); err != nil && !(member == 0 && errors.Is(err, ErrShareUsedUp)) {
 		return nil, nil, "", err
+	}
+	// A package freightctl was asked to email opens only once the relay took
+	// the email; until then not even a passcode is counted.
+	if mail, err := t.packageMail(ctx, id); err != nil {
+		return nil, nil, "", err
+	} else if mail != nil && mail.State != "sent" {
+		return nil, nil, "", ErrPackageNotReady
 	}
 	digest, ok := secure.SharePasscodeDigest(passcode)
 	if !ok || !secure.EqualDigest(digest, old.passcode) {

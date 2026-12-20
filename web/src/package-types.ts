@@ -1,6 +1,6 @@
 import { ApiError, object, uuid } from "./types";
 import { instant } from "./audit-history-types";
-import { retrievalStates, validRecipient, validShareFileName, type ShareRetrieval } from "./share-types";
+import { asMailDomains, asShareMail, retrievalStates, validMailAddress, validRecipient, validShareFileName, type ShareMail, type ShareRetrieval } from "./share-types";
 
 // Guest packages. A package is a sealed box for someone without an account:
 // 1 to 32 exact file revisions, a named approver who must approve the exact
@@ -23,6 +23,12 @@ export interface PackageInput {
   expires_in_seconds: number;
   max_downloads: number;
   files: PackageFile[];
+  mail_to?: string;
+}
+export interface PackageListAnswer {
+  packages: GuestPackage[];
+  // The domains this server may email a package link to; empty when none.
+  mail_domains: string[];
 }
 export interface PackageMember {
   ordinal: number;
@@ -57,6 +63,8 @@ export interface GuestPackage {
   last_operation: (typeof packageOperations)[number];
   members?: PackageMember[];
   retrievals?: PackageRetrieval[];
+  // freightctl's own email of the link, shown to the sender.
+  mail?: ShareMail;
 }
 export interface PackageIssue {
   package: GuestPackage;
@@ -140,7 +148,8 @@ export function validPackageInput(input: PackageInput): boolean {
   return validRecipient(input.recipient) && uuid(input.reviewer_id) && Number.isSafeInteger(input.max_downloads) && input.max_downloads >= 1 && input.max_downloads <= 20
     && Number.isSafeInteger(input.expires_in_seconds) && input.expires_in_seconds >= 300 && input.expires_in_seconds <= 30 * 86400
     && input.files.length >= 1 && input.files.length <= maxPackageMembers && names.size === input.files.length && files.size === input.files.length
-    && input.files.every((f) => uuid(f.file_id) && validShareFileName(f.file_name));
+    && input.files.every((f) => uuid(f.file_id) && validShareFileName(f.file_name))
+    && (input.mail_to === undefined || validMailAddress(input.mail_to));
 }
 
 function asMember(value: unknown, max: number): PackageMember {
@@ -175,7 +184,7 @@ function asRetrieval(value: unknown, members: PackageMember[] | undefined, count
 
 export function asPackage(value: unknown, expected?: string): GuestPackage {
   const o = exact(value, ["id", "role", "sender_id", "reviewer_id", "recipient", "manifest_sha256", "member_count", "total_size", "max_downloads", "downloads", "passcode_failures", "created_at", "expires_at", "state", "status", "revision", "last_operation"],
-    ["decided_at", "members", "retrievals"]);
+    ["decided_at", "members", "retrievals", "mail"]);
   const p: GuestPackage = {
     id: id(o.id),
     role: oneOf(o.role, ["sender", "reviewer"] as const),
@@ -218,6 +227,11 @@ export function asPackage(value: unknown, expected?: string): GuestPackage {
     if (!Array.isArray(o.retrievals) || o.retrievals.length > p.downloads) bad();
     p.retrievals = o.retrievals.map((r) => asRetrieval(r, p.members, p.member_count));
   }
+  if (o.mail !== undefined) {
+    p.mail = asShareMail(o.mail);
+    // A failed email recalled the package; one not sent was never opened.
+    if (p.role !== "sender" || (p.mail.state === "recalled" && p.state !== "recalled") || (p.mail.state !== "sent" && p.downloads !== 0)) bad();
+  }
   return p;
 }
 
@@ -231,6 +245,7 @@ export function asPackageIssue(value: unknown, input?: PackageInput): PackageIss
     issue.link_secret = o.link_secret;
     issue.passcode = o.passcode;
   }
+  if (input && (input.mail_to === undefined ? issue.package.mail !== undefined : issue.package.mail?.address !== input.mail_to)) bad();
   if (input) {
     const p = issue.package;
     if (p.role !== "sender" || p.recipient !== input.recipient || p.reviewer_id !== input.reviewer_id.toLowerCase() || p.max_downloads !== input.max_downloads || p.member_count !== input.files.length) bad();
@@ -245,10 +260,10 @@ export function asPackageResult(value: unknown, expected: string): PackageResult
   return { package: asPackage(o.package, expected), replayed: o.replayed };
 }
 
-export function asPackageList(value: unknown): GuestPackage[] {
-  const o = exact(value, ["packages", "limit"]);
+export function asPackageList(value: unknown): PackageListAnswer {
+  const o = exact(value, ["packages", "limit"], ["mail_domains"]);
   if (o.limit !== 100 || !Array.isArray(o.packages) || o.packages.length > 100) bad();
-  return o.packages.map((p) => asPackage(p));
+  return { packages: o.packages.map((p) => asPackage(p)), mail_domains: asMailDomains(o.mail_domains) };
 }
 
 function asContentsMember(value: unknown): PackageContentsMember {

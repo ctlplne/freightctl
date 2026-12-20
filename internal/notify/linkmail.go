@@ -174,6 +174,43 @@ func (m *LinkMail) InvitationMessage(to, notification, tenant, partner, secret s
 	return out.Bytes()
 }
 
+// PackageMessage is a guest package's email: plain text, each file's name,
+// size and SHA-256, the link (its secret after "#"), that the files open
+// once the named approver approves them, and when the package stops working.
+// It says the passcode comes another way and never contains it.
+func (m *LinkMail) PackageMessage(to, notification, tenant, partner, secret string, p store.Package, now time.Time) []byte {
+	var body bytes.Buffer
+	qp := quotedprintable.NewWriter(&body)
+	fmt.Fprintf(qp, "Files were sent to you through freightctl: %s.\r\n\r\n", plural(len(p.Members), "file"))
+	for _, f := range p.Members {
+		fmt.Fprintf(qp, "- %s, %d bytes, SHA-256 %s\r\n", f.FileName, f.FileSize, f.FileSHA256)
+	}
+	fmt.Fprintf(qp, "\r\nOpen this link to download them:\r\n%s/#package=%s/%s/%s/%s\r\n\r\n", m.LinkBase, tenant, partner, p.ID, secret)
+	fmt.Fprintf(qp, "A colleague of the sender must approve the files first. Until then the page says the package is waiting; try again later.\r\n\r\n")
+	fmt.Fprintf(qp, "You also need a passcode. The sender gives it to you another way, for example by phone. It is never in this email.\r\n\r\n")
+	fmt.Fprintf(qp, "The link works until %s UTC and for at most %s of each file.\r\nIf you did not expect these files, do not open the link.\r\n",
+		p.ExpiresAt.UTC().Format("2006-01-02 15:04"), plural(p.MaxDownloads, "download"))
+	qp.Close()
+	var out bytes.Buffer
+	for _, h := range [][2]string{
+		{"From", "<" + m.Relay.From + ">"},
+		{"To", "<" + to + ">"},
+		{"Subject", mime.QEncoding.Encode("utf-8", "Files were sent to you: "+plural(len(p.Members), "file"))},
+		{"Date", now.UTC().Format(time.RFC1123Z)},
+		{"Message-ID", notification},
+		{"Auto-Submitted", "auto-generated"},
+		{"MIME-Version", "1.0"},
+		{"Content-Type", "text/plain; charset=utf-8"},
+		{"Content-Transfer-Encoding", "quoted-printable"},
+		{"Freightctl-Package-Id", p.ID},
+	} {
+		out.WriteString(h[0] + ": " + h[1] + "\r\n")
+	}
+	out.WriteString("\r\n")
+	out.Write(bytes.ReplaceAll(bytes.ReplaceAll(body.Bytes(), []byte("\r\n"), []byte("\n")), []byte("\n"), []byte("\r\n")))
+	return out.Bytes()
+}
+
 func plural(n int, word string) string {
 	if n == 1 {
 		return "1 " + word

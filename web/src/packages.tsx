@@ -4,8 +4,8 @@ import { Api } from "./api";
 import { ApiError, type Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
 import { operationKey } from "./crypto";
-import { validPasscode } from "./share-types";
-import { shareMessages } from "./shares";
+import { mailDomain, validMailAddress, validPasscode } from "./share-types";
+import { mailWords, shareMessages } from "./shares";
 import { maxPackageMembers, packageLink, validPackageInput, type GuestPackage, type PackageAdmission, type PackageContents, type PackageFile, type PackageFragment, type PackageIssue } from "./package-types";
 import { FilePicker } from "./file-picker";
 
@@ -46,6 +46,8 @@ const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).
 // each file can also be chosen by browsing Files instead of typing its ID.
 export function GuestPackages({ api, session, initialFile, onError, onNotice }: { api: Api; session: Session; initialFile?: { id: string; name: string } | undefined; onError: (error: unknown) => void; onNotice: (message: string) => void }) {
   const [list, setList] = useState<GuestPackage[]>([]),
+    [mailDomains, setMailDomains] = useState<string[]>([]),
+    [mailTo, setMailTo] = useState(""),
     [recipient, setRecipient] = useState(""),
     [reviewer, setReviewer] = useState(""),
     [files, setFiles] = useState<PackageFile[]>([{ file_id: initialFile?.id ?? "", file_name: initialFile?.name ?? "" }]),
@@ -74,18 +76,27 @@ export function GuestPackages({ api, session, initialFile, onError, onNotice }: 
   }
   useEffect(() => {
     const c = new AbortController();
-    api.packages(c.signal).then((p) => current() && setList(p)).catch((e) => current() && !c.signal.aborted && onError(e));
+    api.packages(c.signal).then((a) => {
+      if (!current()) return;
+      setList(a.packages);
+      setMailDomains(a.mail_domains);
+    }).catch((e) => current() && !c.signal.aborted && onError(e));
     return () => c.abort();
   }, [api, session, reload]);
-  const input = { recipient, reviewer_id: reviewer, expires_in_seconds: lifetime, max_downloads: max, files };
-  const valid = validPackageInput(input);
+  const mailing = mailTo.trim() !== "";
+  const mailOK = !mailing || (validMailAddress(mailTo.trim()) && mailDomains.includes(mailDomain(mailTo.trim())));
+  const input = { recipient, reviewer_id: reviewer, expires_in_seconds: lifetime, max_downloads: max, files, ...(mailing ? { mail_to: mailTo.trim() } : {}) };
+  const valid = validPackageInput(input) && mailOK;
   const setFile = (i: number, change: Partial<PackageFile>) => setFiles(files.map((f, j) => (j === i ? { ...f, ...change } : f)));
   function create() {
     void run(() => api.createPackage(input, nonce.current), (issue) => {
       nonce.current = operationKey();
       setIssued(issue);
+      setMailTo("");
       setReload((v) => v + 1);
-      onNotice(issue.replayed ? "That package was already proposed. Its link and passcode were shown once and cannot be shown again; recall it and propose a new one if they were lost." : "Package proposed. Copy the link and passcode now. The link works only after your approver approves the exact list.");
+      onNotice(issue.replayed ? "That package was already proposed. Its link and passcode were shown once and cannot be shown again; recall it and propose a new one if they were lost."
+        : issue.package.mail?.state === "sent" ? `Package proposed and its link emailed to ${issue.package.mail.address}. It opens once the approver approves it. Give them the passcode another way, for example by phone: it is not in the email. It is shown only once.`
+        : "Package proposed. Copy the link and passcode now. The link works only after your approver approves the exact list.");
     });
   }
   function inspect(p: GuestPackage) {
@@ -151,6 +162,15 @@ export function GuestPackages({ api, session, initialFile, onError, onNotice }: 
             </select>
           </label>
           <label>Downloads allowed per file<input type="number" min={1} max={20} value={max} onChange={(e) => setMax(Number(e.target.value))} /></label>
+          {mailDomains.length > 0 && (
+            <>
+              <label>Email the link to (optional)<input type="email" value={mailTo} onChange={(e) => setMailTo(e.target.value)} placeholder={"name@" + mailDomains[0]} autoComplete="off" spellCheck={false} aria-describedby="package-mail-help" /></label>
+              <p id="package-mail-help" className="help">
+                freightctl emails the link, never the passcode, and only to addresses at {mailDomains.join(", ")}. The package opens once the mail server has taken the email and the approver has approved it; if the mail server refuses, the package is recalled.
+              </p>
+              {mailing && !mailOK && <p role="status">Use an address at {mailDomains.join(", ")}.</p>}
+            </>
+          )}
           <button type="submit" disabled={busy || !valid}>Propose package</button>
         </form>
       )}
@@ -171,7 +191,7 @@ export function GuestPackages({ api, session, initialFile, onError, onNotice }: 
               <td>{p.role === "sender" ? "Sender" : "Approver"}</td>
               <td>{p.recipient}</td>
               <td>{p.member_count} ({bytes(p.total_size)})</td>
-              <td>{statusWords[p.status]}</td>
+              <td>{statusWords[p.status]}{p.mail && `, ${mailWords(p.mail)}`}</td>
               <td>{p.downloads} of {p.max_downloads * p.member_count} used</td>
               <td>{p.expires_at}</td>
               <td>

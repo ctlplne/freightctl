@@ -110,3 +110,32 @@ test("proposal input is checked before sending, decisions bind the manifest, and
   assert.deepEqual(JSON.parse(calls[3].options.body), { secret, passcode: "K7M2Q-9XRTB" });
   assert.equal(calls.length, 4);
 });
+
+test("a package freightctl emails carries its mail state for the sender, fitting the package", async () => {
+  const { asPackageList } = await load("src/package-types.ts");
+  const sent = { address: "ana@partner.example", state: "sent", outcome: "250 accepted" };
+  assert.deepEqual(asPackage(pkg({ mail: sent })).mail, sent);
+  for (const bad of [
+    pkg({ role: "reviewer", mail: sent }),
+    pkg({ mail: { address: "ana@partner.example", state: "recalled", outcome: "relay_refused" } }),
+    pkg({ mail: { address: "ana@partner.example", state: "sending", outcome: "250 accepted" } }),
+    pkg({ mail: { address: "ana@Partner.example", state: "sent", outcome: "250 accepted" } }),
+  ]) assert.throws(() => asPackage(JSON.parse(JSON.stringify(bad))), /invalid_server_response/, JSON.stringify(bad.mail));
+  assert.deepEqual(asPackageList({ packages: [], limit: 100 }).mail_domains, []);
+  assert.deepEqual(asPackageList({ packages: [], limit: 100, mail_domains: ["partner.example"] }).mail_domains, ["partner.example"]);
+  const asked = { ...input, mail_to: "ana@partner.example" };
+  assert.ok(validPackageInput(asked) && !validPackageInput({ ...input, mail_to: "nope" }));
+  assert.throws(() => asPackageIssue({ package: pkg(), link_secret: secret, passcode: "K7M2Q-9XRTB", replayed: false }, asked), /invalid_server_response/);
+});
+
+test("the package's email address is part of the request and its key", async () => {
+  const mailed = { address: "ana@partner.example", state: "sent", outcome: "250 accepted" };
+  const { api, calls } = client(() => ({ package: pkg({ mail: mailed }), link_secret: secret, passcode: "K7M2Q-9XRTB", replayed: false }));
+  await api.createPackage({ ...input, mail_to: "ana@partner.example" }, "nonce-1");
+  assert.equal(JSON.parse(calls[0].options.body).mail_to, "ana@partner.example");
+  const plain = client(() => ({ package: pkg(), link_secret: secret, passcode: "K7M2Q-9XRTB", replayed: false }));
+  await plain.api.createPackage(input, "nonce-1");
+  assert.notEqual(calls[0].options.headers["Idempotency-Key"], plain.calls[0].options.headers["Idempotency-Key"]);
+  await assert.rejects(api.createPackage({ ...input, mail_to: "bad" }, "n"), /invalid_package_command/);
+  assert.equal(calls.length, 1);
+});

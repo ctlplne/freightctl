@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F984](docs/qualification/evidence/F984-emailed-guest-packages.json)
+lets freightctl email guest package links too.
+
 [F983](docs/qualification/evidence/F983-emailed-guest-invitations.json)
 lets freightctl email guest invitations too.
 

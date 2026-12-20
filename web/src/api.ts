@@ -54,7 +54,7 @@ import {
   type RegistrationStatus,
   type RequestFragment,
 } from "./guest-registration-types";
-import { asPackage, asPackageAdmission, asPackageContents, asPackageIssue, asPackageList, asPackageResult, validPackageInput, type GuestPackage, type PackageAdmission, type PackageContents, type PackageFragment, type PackageInput, type PackageIssue, type PackageResult } from "./package-types";
+import { asPackage, asPackageAdmission, asPackageContents, asPackageIssue, asPackageList, asPackageResult, validPackageInput, type PackageListAnswer, type GuestPackage, type PackageAdmission, type PackageContents, type PackageFragment, type PackageInput, type PackageIssue, type PackageResult } from "./package-types";
 import { asRadiusStep, asSignInMethods, radiusChallengeToken, validDirectorySignIn, validRadiusSecret, validRadiusSignIn, type RadiusStep, type SignInMethods } from "./sign-in-choices";
 import { asShare, asShareAdmission, asShareIssue, asShareList, asShareResult, validMailAddress, validPasscode, validRecipient, validShareFileName, type ShareListAnswer, type Share, type ShareAdmission, type ShareFragment, type ShareInput, type ShareIssue, type ShareResult } from "./share-types";
 import { asDeletionLedgerPage, asFileRetention, asOptionalRetentionPolicy, asReapplyResult, asRetentionResult, caseReferencePattern, DELETION_LEDGER_PROFILE, LEDGER_BATCH, LEDGER_PAGE, MAX_LEDGER_ENTRIES, MAX_RETENTION_SECONDS, type DeletionLedger, type DeletionLedgerPage, type FileRetention, type ReapplyResult, type RetentionPolicy, type RetentionResult } from "./retention-types";
@@ -259,14 +259,15 @@ export class Api {
   // exact manifest, the sender may recall. Keys are derived like share keys.
   async createPackage(input: PackageInput, nonce: string): Promise<PackageIssue> {
     if (!validPackageInput(input)) throw new ApiError("invalid_package_command", 400);
-    const body = { recipient: input.recipient, reviewer_id: input.reviewer_id, expires_in_seconds: input.expires_in_seconds, max_downloads: input.max_downloads, files: input.files.map((f) => ({ file_id: f.file_id, file_name: f.file_name })) };
+    const body = { recipient: input.recipient, reviewer_id: input.reviewer_id, expires_in_seconds: input.expires_in_seconds, max_downloads: input.max_downloads, files: input.files.map((f) => ({ file_id: f.file_id, file_name: f.file_name })),
+      ...(input.mail_to !== undefined ? { mail_to: input.mail_to } : {}) };
     return this.request(`${this.prefix}/packages`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("package-create", [body, nonce]) },
       body: JSON.stringify(body),
     }, (v) => asPackageIssue(v, body));
   }
-  async packages(signal?: AbortSignal): Promise<GuestPackage[]> {
+  async packages(signal?: AbortSignal): Promise<PackageListAnswer> {
     return this.request(`${this.prefix}/packages`, { method: "GET", ...(signal ? { signal } : {}) }, asPackageList);
   }
   async packageStatus(id: string, signal?: AbortSignal): Promise<GuestPackage> {

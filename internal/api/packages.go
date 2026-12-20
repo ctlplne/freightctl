@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"io"
 	"mime"
@@ -32,7 +33,16 @@ var packagedRoutes = []string{
 type packageList struct {
 	Packages []store.Package `json:"packages"`
 	Limit    int             `json:"limit"`
+	// MailDomains are the domains freightctl may email a package link to;
+	// absent when this server does not email links.
+	MailDomains []string `json:"mail_domains,omitempty"`
 }
+
+var (
+	errPackageMailUnavailable = errors.New("this server does not email package links")
+	errPackageMailRecipient   = errors.New("this server may not email a package link to that address")
+	errPackageMailFailed      = errors.New("the package's email was not sent, so the package was recalled")
+)
 
 type packageContentsRequest struct {
 	Secret   string `json:"secret"`
@@ -72,7 +82,16 @@ func (s *Server) packages(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		var issue *store.PackageIssue
-		if issue, err = s.Service.DB.CreatePackage(r.Context(), scope, key, in); err == nil {
+		if in.MailTo == "" {
+			issue, err = s.Service.DB.CreatePackage(r.Context(), scope, key, in)
+		} else if s.linkMail == nil {
+			err = errPackageMailUnavailable
+		} else if !s.linkMail.Allowed(in.MailTo) {
+			err = errPackageMailRecipient
+		} else if issue, err = s.Service.DB.CreateMailedPackage(r.Context(), scope, key, in, s.linkMail.Domain()); err == nil && !issue.Replayed {
+			err = s.mailPackage(r.Context(), scope, issue)
+		}
+		if err == nil {
 			result = issue
 			if !issue.Replayed {
 				status = 201
@@ -81,7 +100,11 @@ func (s *Server) packages(w http.ResponseWriter, r *http.Request) {
 	case packageRoutes[1]:
 		var list []store.Package
 		if list, err = s.Service.DB.Packages(r.Context(), scope); err == nil {
-			result = packageList{Packages: list, Limit: 100}
+			answer := packageList{Packages: list, Limit: 100}
+			if s.linkMail != nil {
+				answer.MailDomains = s.linkMail.RecipientDomains
+			}
+			result = answer
 		}
 	case packageRoutes[2]:
 		result, err = s.Service.DB.PackageStatus(r.Context(), scope, r.PathValue("package"))
@@ -194,6 +217,42 @@ func (s *Server) streamPackageMember(w http.ResponseWriter, r *http.Request) {
 
 // packageStatus names each package-only refusal; the rest are share-link
 // refusals with the same meaning (expired, used up, recalled, locked, ticket).
+// mailPackage emails a freshly proposed package's link through the configured
+// relay and settles its attempt: sent on 250, or the package recalled first
+// and the attempt recalled with the outcome on a refusal or no answer. The
+// passcode never goes in the email.
+func (s *Server) mailPackage(ctx context.Context, scope store.Scope, issue *store.PackageIssue) error {
+	p := issue.Package
+	to := p.Mail.Address
+	status, err := s.linkMail.Send(ctx, to, func(now time.Time) []byte {
+		return s.linkMail.PackageMessage(to, issue.MailNotification(), scope.Tenant, scope.Partner, issue.Secret, p, now)
+	})
+	settle, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	if err == nil && status == 250 {
+		if err = s.Service.DB.SettlePackageMail(settle, scope, p.ID, "sent", "250 accepted"); err != nil {
+			s.log.ErrorContext(ctx, "package mail sent but not settled", "event", "package_mail_settle_failed", "package", p.ID)
+			return err
+		}
+		issue.Package.Mail.State, issue.Package.Mail.Outcome = "sent", "250 accepted"
+		s.log.InfoContext(ctx, "package link mailed", "event", "package_mail_sent", "package", p.ID)
+		return nil
+	}
+	outcome := "relay_unavailable"
+	if err == nil {
+		outcome = "relay_refused"
+	}
+	if _, rerr := s.Service.DB.RecallPackage(settle, scope, "package-mail-recall:"+p.ID, p.ID); rerr != nil && !errors.Is(rerr, store.ErrShareRecalled) {
+		s.log.ErrorContext(ctx, "package mail failed and the package was not recalled", "event", "package_mail_recall_failed", "package", p.ID)
+		return errPackageMailFailed
+	}
+	if serr := s.Service.DB.SettlePackageMail(settle, scope, p.ID, "recalled", outcome); serr != nil {
+		s.log.ErrorContext(ctx, "package mail recalled but not settled", "event", "package_mail_settle_failed", "package", p.ID)
+	}
+	s.log.WarnContext(ctx, "package link not mailed; package recalled", "event", "package_mail_failed", "package", p.ID, "outcome", outcome, "status", status)
+	return errPackageMailFailed
+}
+
 func packageStatus(err error) (int, string, bool) {
 	switch {
 	case errors.Is(err, store.ErrPackageInput):
@@ -210,6 +269,14 @@ func packageStatus(err error) (int, string, bool) {
 		return 409, "package_manifest_changed", true
 	case errors.Is(err, store.ErrPackageReviewer):
 		return 422, "package_reviewer_not_eligible", true
+	case errors.Is(err, store.ErrPackageNotReady):
+		return 409, "package_not_ready", true
+	case errors.Is(err, errPackageMailUnavailable):
+		return 409, "package_mail_unavailable", true
+	case errors.Is(err, errPackageMailRecipient):
+		return 403, "package_mail_recipient_not_allowed", true
+	case errors.Is(err, errPackageMailFailed):
+		return 502, "package_mail_failed", true
 	}
 	return 0, "", false
 }

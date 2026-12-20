@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "F984",
+  "observed_at": "2026-12-20",
+  "base_candidate": "59444ba2",
+  "qualification_claim": false,
+  "scope": "GOAL §9 (secure packages and mail-oriented transfer) and parity row H-GUEST (the competitor's Ad Hoc Transfer emails the recipient the package link): a sender had to deliver the package link themselves; docs/packages.md listed 'freightctl sending the link or passcode by email' as not done.",
+  "first_failures": [
+    "Recorded by docs/packages.md: freightctl could not email a package link itself."
+  ],
+  "contract": "With serve --link-mail-config (F982), a package proposal accepts mail_to. Outside the recipient domains nothing is proposed (403 package_mail_recipient_not_allowed); without the configuration likewise (409 package_mail_unavailable). The package and its 'sending' file_package_mails attempt commit together with a FilePackageMailStarted event (migration 186, sender-only RLS, guards, settle-once). Even after approval it cannot be opened, nor a passcode judged, until the relay's 250 settles it 'sent' (409 package_not_ready; PostgreSQL's freightctl_package_mail_ready refuses retrieval too). A refusal or no answer recalls the package first and settles 'recalled' (502 package_mail_failed). The email lists every file's name, size and SHA-256, carries the link, explains that the files open once approved, and never contains the passcode.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL (schema 186); the real HTTPS API; stock nginx 1.31.6 (TLS 1.3) in front of a Python standard-library SMTP server as the relay; Brave Browser 159.1.101.67 under Playwright on Node v26.0.0. No inference.",
+    "store": "TestMailedPackagesStayShutUntilTheRelayTakesTheEmail: an approved package is shut while sending (no download, no passcode counted), opens once sent, settles once, settles 'recalled' only after the package is recalled; the approver's list never shows the sender's email state.",
+    "https": "TestGuestPackagesMailedThroughAStockRelay: domains offered only when configured; an outside address and a server without link mail propose nothing; the email lists both exact files and carries the #package link, not the passcode; the recipient sees package_awaiting_approval before approval and the contents after; a replay mails nothing; a 550 recalls the package.",
+    "browser": "TestPackageMailNativeBrowser: the sender's form offers 'Email the link to' with the configured domain and keeps Propose off for an outside address; the approver approves the exact list in their own browser; a fresh browser opens the link from the spooled email, types the passcode and downloads the exact bytes; axe clean on two views; no request leaves the origin.",
+    "unit": "TestPackageMessageListsTheFilesButNeverThePasscode; 433 web tests including the package mail-state decoder (sender only, fitting the package) and mail_to as part of the request and its key.",
+    "regression": "The package browser and HTTPS journeys, the share and invitation mail journeys and the package store test pass; the package contract regenerated with only additions; 51 of 51 contracts valid.",
+    "red": "Without the recall on a failed email, the HTTPS journey finds the refused package still pending with an unsettled attempt.",
+    "log": {
+      "sha256": "c00547e6c8a3f7c66d2ad54d70de86fd01d5156de2797b2f23035bc8858cac99",
+      "bytes": 1420
+    },
+    "red_log": {
+      "sha256": "dadfadfaf2c887c4cf556e181ade06d114f0d18a725e4bcb72056c0c70530a49",
+      "bytes": 332
+    }
+  },
+  "limits": "PostgreSQL's retrieval refusal for an unsent package uses the same trigger pattern as share links and invitations but has no direct test of its own. Only the sender sees the email state. Forms and sign-up approvals are not emailed. One relay per deployment. No licensed product comparison."
+}

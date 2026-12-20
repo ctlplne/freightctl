@@ -98,6 +98,28 @@
           "last_operation": {
             "type": "string"
           },
+          "mail": {
+            "additionalProperties": false,
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "outcome": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "address",
+              "state"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
           "manifest_sha256": {
             "type": "string"
           },
@@ -404,6 +426,9 @@
               "array"
             ]
           },
+          "mail_to": {
+            "type": "string"
+          },
           "max_downloads": {
             "type": "integer"
           },
@@ -452,6 +477,28 @@
               },
               "last_operation": {
                 "type": "string"
+              },
+              "mail": {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "address",
+                  "state"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
               },
               "manifest_sha256": {
                 "type": "string"
@@ -622,6 +669,15 @@
           "limit": {
             "type": "integer"
           },
+          "mail_domains": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "packages": {
             "items": {
               "additionalProperties": false,
@@ -646,6 +702,28 @@
                 },
                 "last_operation": {
                   "type": "string"
+                },
+                "mail": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "address": {
+                      "type": "string"
+                    },
+                    "outcome": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "state"
+                  ],
+                  "type": [
+                    "null",
+                    "object"
+                  ]
                 },
                 "manifest_sha256": {
                   "type": "string"
@@ -835,6 +913,28 @@
               },
               "last_operation": {
                 "type": "string"
+              },
+              "mail": {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "address",
+                  "state"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
               },
               "manifest_sha256": {
                 "type": "string"
@@ -1026,7 +1126,7 @@
     }
   },
   "info": {
-    "description": "Structural interface. A guest package is a sealed box for someone without an account: 1 to 32 exact, verified file revisions with unique names, an expiry (5 minutes to 30 days), a per-file download limit (1 to 20) and a passcode. The sender needs read and deliver and names an approver: a different account with read, inspect and workflow_approve at the partner root, who can read every file. The link opens only after that approver approves the exact manifest SHA-256 (the database recomputes it from the member rows). The recipient sees this package's list and nothing else. A package closes when it expires, is recalled, is rejected, locks after five wrong passcodes, or when the sender's or the approver's credential or authority changes. The link secret and passcode are shown once and stored only as digests. Retrieval follows share links: list contents, admit one member (one download, 60-second single-use ticket), then GET the ticket. Refusal codes are shared with share links (share_expired, share_used_up, share_recalled, share_locked, share_passcode_rejected, share_ticket_expired, share_unavailable, share_capacity_busy) plus package_not_found, package_awaiting_approval, package_rejected, package_already_decided, package_manifest_changed, package_reviewer_not_eligible and invalid_package_command.",
+    "description": "Structural interface. A guest package is a sealed box for someone without an account: 1 to 32 exact, verified file revisions with unique names, an expiry (5 minutes to 30 days), a per-file download limit (1 to 20) and a passcode. The sender needs read and deliver and names an approver: a different account with read, inspect and workflow_approve at the partner root, who can read every file. The link opens only after that approver approves the exact manifest SHA-256 (the database recomputes it from the member rows). The recipient sees this package's list and nothing else. A package closes when it expires, is recalled, is rejected, locks after five wrong passcodes, or when the sender's or the approver's credential or authority changes. The link secret and passcode are shown once and stored only as digests. Retrieval follows share links: list contents, admit one member (one download, 60-second single-use ticket), then GET the ticket. Refusal codes are shared with share links (share_expired, share_used_up, share_recalled, share_locked, share_passcode_rejected, share_ticket_expired, share_unavailable, share_capacity_busy) plus package_not_found, package_awaiting_approval, package_rejected, package_already_decided, package_manifest_changed, package_reviewer_not_eligible and invalid_package_command. With mail_to, freightctl emails the link itself (never the passcode): 403 package_mail_recipient_not_allowed (outside the server's recipient domains; nothing was proposed), 409 package_mail_unavailable (this server does not email links; nothing was proposed), 502 package_mail_failed (the relay refused the email or did not answer, so the package was recalled), and a recipient gets 409 package_not_ready until the relay has taken the email.",
     "title": "freightctl guest packages",
     "version": "1"
   },

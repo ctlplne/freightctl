@@ -125,3 +125,26 @@ func TestInvitationMessageCarriesTheLinkButNeverThePasscode(t *testing.T) {
 		}
 	}
 }
+
+// A package's email lists each exact file, carries the link, says the files
+// open once approved, and never contains the passcode.
+func TestPackageMessageListsTheFilesButNeverThePasscode(t *testing.T) {
+	m := linkMailFixture()
+	secret := strings.Repeat("e", 64)
+	p := store.Package{ID: "88888888-1111-4111-8111-111111111111", MaxDownloads: 2, ExpiresAt: time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC),
+		Members: []store.PackageMember{{Ordinal: 1, FileName: "a.csv", FileSize: 10, FileSHA256: strings.Repeat("1", 64)}, {Ordinal: 2, FileName: "b.pdf", FileSize: 20, FileSHA256: strings.Repeat("2", 64)}}}
+	raw := m.PackageMessage("ana@partner.example", "<11111111-2222-4333-8444-555555555555@corp.example>", "tenant", "partner", secret, p, time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC))
+	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	subject, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
+	body, _ := io.ReadAll(quotedprintable.NewReader(msg.Body))
+	text := string(body)
+	if subject != "Files were sent to you: 2 files" || msg.Header.Get("Freightctl-Package-Id") != p.ID ||
+		!strings.Contains(text, "https://files.corp.example/#package=tenant/partner/"+p.ID+"/"+secret) || !strings.Contains(text, "a.csv, 10 bytes, SHA-256 "+strings.Repeat("1", 64)) ||
+		!strings.Contains(text, "b.pdf, 20 bytes") || !strings.Contains(text, "must approve the files first") || !strings.Contains(text, "2 downloads of each file") ||
+		!strings.Contains(text, "never in this email") || strings.Contains(strings.ToLower(text), "passcode:") {
+		t.Fatalf("%q\n%s", subject, text)
+	}
+}

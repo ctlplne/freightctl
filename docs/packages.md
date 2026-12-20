@@ -178,7 +178,43 @@ The share-link codes (`share_expired`, `share_used_up`, `share_locked`,
 `share_recalled`, `share_passcode_rejected`, `share_ticket_expired`,
 `share_unavailable`, `share_capacity_busy`) mean the same here.
 
+## freightctl emails the link
+
+With the same `--link-mail-config` as for
+[emailed share links](shares.md#freightctl-emails-the-link), the sender can
+have freightctl email the package link: **Email the link to (optional)** on
+the **Propose a guest package** form, or `"mail_to"` over HTTPS.
+
+- Only addresses in the configured domains are accepted; anything else
+  proposes nothing (`403 package_mail_recipient_not_allowed`), and a server
+  without the configuration refuses it (`409 package_mail_unavailable`).
+- The email lists every file's name, size and SHA-256 and carries the link.
+  It says the files open once a colleague of the sender approves them, so a
+  recipient who opens the link early sees that the package is waiting. It
+  never contains the passcode.
+- The package and its "sending" email attempt are written together
+  (`FilePackageMailStarted`). Even after approval, the package cannot be
+  opened, not even to try a passcode, until the relay answers `250` (`409
+  package_not_ready`), and PostgreSQL refuses a retrieval too.
+- On a refusal or no answer the package is recalled first and the attempt
+  recorded as `recalled` (`relay_refused` or `relay_unavailable`); the
+  sender gets `502 package_mail_failed` and proposes again. Only the sender
+  sees the email state; the approver reviews the list as before.
+
 ## Evidence and limits
+
+- Emailed packages: `TestMailedPackagesStayShutUntilTheRelayTakesTheEmail`
+  (real PostgreSQL) keeps an approved package shut while its email is
+  unconfirmed, settles once and recalls before a failed email settles (the
+  PostgreSQL retrieval refusal is the same trigger pattern proven for share
+  links and invitations); `TestGuestPackagesMailedThroughAStockRelay`
+  (`integration securemailpeer`) mails through stock nginx and a Python
+  standard-library SMTP server: awaiting approval before, contents after,
+  no second email on replay, and a `550` recalls the package;
+  `TestPackageMailNativeBrowser` (`sharebrowser securemailpeer`) has the
+  sender email the link from the form, the approver approve in their own
+  browser, and a fresh browser download the exact bytes from the emailed
+  link.
 
 - `TestGuestPackagesApproveRetrieveConfineAndDatabaseRefusals` runs on real
   PostgreSQL. It covers 12 invalid inputs with one defect each and three
@@ -202,7 +238,6 @@ The share-link codes (`share_expired`, `share_used_up`, `share_locked`,
 
 Not yet done:
 
-- freightctl sending the link or passcode by email;
 - recipient identity beyond the passcode (guest accounts, SSO);
 - a partner policy that makes approval optional or requires more than one
   approver;
