@@ -444,6 +444,24 @@ export interface DispatchView {
   source: TestDefinition["file"];
   effect: DispatchEffect;
 }
+// One row of the caller's own direct deliveries (GET outbound-deliveries):
+// where it stands, when it last changed, which file it sends and what
+// sending does, never its stored definition.
+export interface DeliveryListItem {
+  id: string;
+  definition_hash: string;
+  state: string;
+  revision: number;
+  attempts: number;
+  changed_at: string;
+  source: TestDefinition["file"];
+  effect: DispatchEffect;
+}
+export interface DeliveryPage {
+  deliveries: DeliveryListItem[];
+  next?: string;
+  blocked_by_access_change: boolean;
+}
 function bad(): never {
   throw new ApiError("invalid_server_response", 502);
 }
@@ -2735,6 +2753,77 @@ export function asDispatchReview(
   )
     bad();
   return { ...r, definition: d };
+}
+const deliveryStates = [
+  "draft",
+  "queued",
+  "staging",
+  "publishing",
+  "retry",
+  "ambiguous",
+  "blocked",
+  "cancelled",
+  "succeeded",
+];
+// asDeliveryPage decodes one page of the caller's own deliveries strictly:
+// at most the limit asked for, each ID once and in ID order after `after`,
+// and a known state. next, when set, is at or past the last row (the
+// server may leave out a row whose source is no longer readable after
+// choosing next) and never the page's own starting point.
+export function asDeliveryPage(
+  v: unknown,
+  after: string,
+  limit: number,
+): DeliveryPage {
+  const o = object(v);
+  if (
+    !Array.isArray(o.deliveries) ||
+    o.deliveries.length > limit ||
+    typeof o.blocked_by_access_change !== "boolean"
+  )
+    bad();
+  const deliveries = (o.deliveries as unknown[]).map((v) => {
+    const d = object(v);
+    // Exactly these fields: a row that carried the stored definition (which
+    // names the server's key files) is refused, not quietly ignored.
+    if (
+      Object.keys(d).sort().join(",") !==
+      "attempts,changed_at,definition_hash,effect,id,revision,source,state"
+    )
+      bad();
+    const deliveryID = id(d, "id"),
+      state = text(d, "state", 16),
+      attempts = num(d, "attempts", 0),
+      changed = text(d, "changed_at", 64);
+    if (
+      !deliveryStates.includes(state) ||
+      attempts > 8 ||
+      !Number.isFinite(Date.parse(changed))
+    )
+      bad();
+    return {
+      id: deliveryID,
+      definition_hash: hash(d, "definition_hash"),
+      state,
+      revision: num(d, "revision"),
+      attempts,
+      changed_at: changed,
+      source: source(d.source),
+      effect: effect(d.effect, deliveryID),
+    };
+  });
+  let previous = after;
+  for (const d of deliveries) {
+    if (previous && d.id <= previous) bad();
+    previous = d.id;
+  }
+  const next = o.next === undefined ? undefined : id(o, "next");
+  if (next !== undefined && (next < previous || next === after)) bad();
+  return {
+    deliveries,
+    ...(next ? { next } : {}),
+    blocked_by_access_change: o.blocked_by_access_change,
+  };
 }
 export function asDispatchPage(
   v: unknown,

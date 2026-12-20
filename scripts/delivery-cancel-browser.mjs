@@ -1,11 +1,13 @@
-// Native served-browser proof for queuing and cancelling a direct
-// delivery. A real Chromium-family browser drives the embedded UI served
-// by the real HTTPS API on real PostgreSQL: an administrator inspects a
-// draft SFTP delivery under Approvals, reviews queuing it and confirms,
-// then reviews cancelling it, confirms, and sees it cancelled, after which
-// the control is gone; an ambiguous delivery is cancelled after a review
-// that names the uncertainty. Nothing outside the served origin is
-// reached and every state passes axe.
+// Native served-browser proof for listing, queuing and cancelling direct
+// deliveries. A real Chromium-family browser drives the embedded UI served
+// by the real HTTPS API on real PostgreSQL: under Approvals an
+// administrator sees their own deliveries listed (the draft and the
+// ambiguous one, each with its state), inspects the draft from the list,
+// reviews queuing it and confirms, then reviews cancelling it, confirms,
+// and sees it cancelled in both the delivery and the list, after which the
+// control is gone; the ambiguous delivery, looked up by its typed ID, is
+// cancelled after a review that names the uncertainty. Nothing outside
+// the served origin is reached and every state passes axe.
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
 import { lstat, readFile, writeFile } from "node:fs/promises";
@@ -26,7 +28,7 @@ for (const id of [config.delivery, config.ambiguous_delivery]) assert.match(id, 
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, inspected: false, queued: false, cancelled: false, control_gone: false, ambiguous_cancelled: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, listed: false, inspected: false, queued: false, cancelled: false, control_gone: false, ambiguous_cancelled: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -66,11 +68,23 @@ try {
   await form.getByRole("button", { name: "Connect" }).click();
   await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
 
-  summary.phase = "inspect";
+  summary.phase = "list";
   await page.getByRole("button", { name: "Approvals", exact: true }).click();
   const approvals = page.getByRole("region", { name: "Outbound dispatch approvals" });
-  await approvals.getByLabel("Outbound delivery ID").fill(config.delivery);
-  await approvals.getByRole("button", { name: "Inspect outbound delivery" }).click();
+  // The administrator's own deliveries are listed with their states, so
+  // nobody copies an ID from the CLI.
+  const list = approvals.getByRole("table", { name: "Your outbound deliveries" });
+  const row = (id) => list.getByRole("row").filter({ hasText: id });
+  const stateOf = async (id) => (await row(id).getByRole("cell").nth(2).innerText()).trim();
+  await row(config.delivery).waitFor();
+  assert.equal(await stateOf(config.delivery), "draft");
+  assert.equal(await stateOf(config.ambiguous_delivery), "ambiguous");
+  assert.equal(await list.getByRole("row").count(), 3);
+  summary.listed = true;
+  await accessible(page, "the list of the administrator's deliveries");
+
+  summary.phase = "inspect";
+  await list.getByRole("button", { name: `Inspect delivery ${config.delivery}` }).click();
   await approvals.getByRole("heading", { name: "Outbound delivery: draft", exact: true }).waitFor();
   summary.inspected = true;
   await accessible(page, "a draft delivery that can be queued or cancelled");
@@ -85,6 +99,7 @@ try {
   await queue.waitFor({ state: "hidden" });
   await approvals.getByRole("heading", { name: "Outbound delivery: queued", exact: true }).waitFor();
   assert.equal(await approvals.getByRole("button", { name: "Review queuing this delivery" }).count(), 0);
+  await row(config.delivery).getByRole("cell", { name: "queued", exact: true }).waitFor();
   summary.queued = true;
 
   summary.phase = "cancel";
@@ -104,6 +119,7 @@ try {
   }, `/v1/tenants/${config.tenant}/partners/${config.partner}/outbound-deliveries/${config.delivery}`);
   assert.equal(status, 200);
   assert.equal(state, "cancelled");
+  await row(config.delivery).getByRole("cell", { name: "cancelled", exact: true }).waitFor();
   summary.cancelled = true;
   assert.equal(await approvals.getByRole("button", { name: "Review cancelling this delivery" }).count(), 0);
   summary.control_gone = true;

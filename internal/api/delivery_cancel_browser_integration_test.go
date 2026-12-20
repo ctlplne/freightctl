@@ -21,9 +21,10 @@ import (
 
 // TestDeliveryCancelNativeBrowser serves the embedded UI from the real
 // HTTPS API on real PostgreSQL and drives it with a real sandboxed
-// Chromium-family browser: an administrator inspects a draft SFTP delivery
-// under Approvals, reviews queuing it and confirms, then reviews cancelling
-// it and confirms. PostgreSQL must show
+// Chromium-family browser: an administrator finds their draft and ambiguous
+// SFTP deliveries listed under Approvals with their states, inspects the
+// draft from the list, reviews queuing it and confirms, then reviews
+// cancelling it and confirms. PostgreSQL must show
 // it cancelled by that administrator, and nothing was sent: nothing listens
 // at the delivery's address.
 func TestDeliveryCancelNativeBrowser(t *testing.T) {
@@ -116,6 +117,7 @@ func TestDeliveryCancelNativeBrowser(t *testing.T) {
 		Phase     string `json:"phase"`
 		Browser   string `json:"browser"`
 		Node      string `json:"node"`
+		Listed    bool   `json:"listed"`
 		Inspected bool   `json:"inspected"`
 		Queued    bool   `json:"queued"`
 		Cancelled bool   `json:"cancelled"`
@@ -125,8 +127,8 @@ func TestDeliveryCancelNativeBrowser(t *testing.T) {
 		External  int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Inspected || !observed.Queued || !observed.Cancelled || !observed.Gone ||
-		!observed.Uncertain || observed.Axe != 5 || observed.External != 0 {
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Inspected || !observed.Queued || !observed.Cancelled || !observed.Gone ||
+		!observed.Uncertain || observed.Axe != 6 || observed.External != 0 {
 		t.Fatalf("native delivery cancellation proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	status, err := engine.Status(ctx, scope, created.Delivery.ID)
@@ -149,6 +151,6 @@ func TestDeliveryCancelNativeBrowser(t *testing.T) {
 	if ended, err := engine.Status(ctx, scope, uncertain.ID); err != nil || ended.State != "cancelled" || ended.Revision != uncertain.Revision+1 {
 		t.Fatal("the ambiguous delivery is not cancelled", err, ended)
 	}
-	t.Logf("sandboxed %s, Node %s: an administrator inspected a draft SFTP delivery, queued it, reviewed and confirmed its cancellation, and saw it cancelled with the control gone; an ambiguous one was cancelled after a review that says the receiver may already hold the file; %d axe checks",
+	t.Logf("sandboxed %s, Node %s: an administrator found their deliveries listed with their states, inspected the draft SFTP delivery from the list, queued it, reviewed and confirmed its cancellation, and saw it cancelled with the control gone; an ambiguous one was cancelled after a review that says the receiver may already hold the file; %d axe checks",
 		observed.Browser, observed.Node, observed.Axe)
 }

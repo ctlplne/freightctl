@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F922",
+  "observed_at": "2026-12-20",
+  "base_candidate": "644576d",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J03 (observe and manage deliveries) and §16 (the browser offers what the CLI and API do): the Approvals view lists the account's own deliveries.",
+  "first_failures": [
+    "The browser's Approvals view could reach a delivery only by pasting its UUID from the CLI, though F921 made the list available over HTTPS."
+  ],
+  "contract": "For an account with read and deliver, Approvals shows a 'Your outbound deliveries' table from GET outbound-deliveries, twenty rows a page with First and Next buttons: each row's delivery and file IDs and size, protocol, receiver address and final path, state and latest change, and an Inspect button (accessible name 'Inspect delivery <id>') that opens the same inspection as a typed ID. Queuing or cancelling reloads it. A note explains blocked_by_access_change. The decoder refuses a row with any field beyond the eight it expects (so a row carrying the stored definition is refused), rows out of ID order, repeated or before after, more rows than the limit, an unknown state, more than eight attempts, an unreadable time, an effect for another delivery, and a next behind the rows or repeating the page; it accepts a short page whose next names a row the server left out.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL schema 177; embedded UI from the real HTTPS API; Brave 159 (Chromium) sandboxed and headless. No inference.",
+    "journey": "TestDeliveryCancelNativeBrowser: the administrator's draft and ambiguous deliveries are listed with their states (two rows), the draft is inspected from its row, queued (its row then says queued) and cancelled (its row says cancelled, as does the delivery's own record); the ambiguous one, looked up by its typed ID, is cancelled after the uncertainty warning; six axe checks pass, including the list; no request leaves the served origin; PostgreSQL shows both changes by the administrator with no attempt.",
+    "unit": "414 web tests pass, including the delivery page decoder's accepted and refused shapes.",
+    "regression": "TestOutboundDeliveriesListOverHTTPS, TestOutboundDeliveryCancelOverHTTPS, internal/browser asset checks and API unit tests pass; the built bundle verifies.",
+    "red": "With the list never rendered, the walk fails at its list phase; the source was restored and the bundle rebuilt and verified.",
+    "log": {
+      "sha256": "b44f2574eedd950213394b8f074fc8268e799336d736cc05fde3a120dd15af0e",
+      "bytes": 1267
+    }
+  },
+  "limits": "The list shows direct deliveries the account made under its current grant; workflow-run deliveries are reached through their runs; receipts are still exported one delivery at a time."
+}

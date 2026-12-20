@@ -7,6 +7,7 @@ import {
   asDispatchPolicy,
   asDispatchPolicyResult,
   asDeliveryChanged,
+  asDeliveryPage,
   asDispatchView,
   cancellableDelivery,
   queueableDelivery,
@@ -14,6 +15,7 @@ import {
   asDispatchPage,
   asDispatchReview,
   asDispatchResult,
+  type DeliveryPage,
   type DispatchPolicy,
   type DispatchView,
   type DispatchPreview,
@@ -714,6 +716,9 @@ export function OutboundDispatchApprovals({
     [after, setAfter] = useState(""),
     [reload, setReload] = useState(0),
     [deliveryID, setDeliveryID] = useState(""),
+    // The caller's own deliveries, a page at a time from deliveryAfter.
+    [deliveries, setDeliveries] = useState<DeliveryPage | null>(null),
+    [deliveryAfter, setDeliveryAfter] = useState(""),
     [view, setView] = useState<DispatchView | null>(null),
     [acks, setAcks] = useState<PeSITAcknowledgement[] | null>(null),
     [reviewer, setReviewer] = useState(""),
@@ -787,14 +792,35 @@ export function OutboundDispatchApprovals({
       });
     return () => c.abort();
   }, [api, actor, refresh, reload, after]);
-  async function loadDelivery() {
-    if (!uuid(deliveryID)) return;
+  // Like the stubs in a chequebook: the deliveries this account made that
+  // its current grant can still read, so nobody has to copy an ID from the
+  // CLI. Queuing or cancelling one reloads the page.
+  useEffect(() => {
+    if (!canSend) return;
+    const c = new AbortController(),
+      limit = 20;
+    api
+      .request(
+        `${api.prefix}/outbound-deliveries?limit=${limit}&after=${deliveryAfter}`,
+        { signal: c.signal },
+        (v) => asDeliveryPage(v, deliveryAfter, limit),
+      )
+      .then((p) => {
+        if (!c.signal.aborted) setDeliveries(p);
+      })
+      .catch((e) => {
+        if (!c.signal.aborted) onError(e);
+      });
+    return () => c.abort();
+  }, [api, canSend, refresh, reload, deliveryAfter]);
+  async function loadDelivery(id = deliveryID) {
+    if (!uuid(id)) return;
     setBusy(true);
     try {
       const d = await api.request(
-        `${api.prefix}/outbound-deliveries/${deliveryID}`,
+        `${api.prefix}/outbound-deliveries/${id}`,
         {},
-        (v) => asDispatchView(v, deliveryID),
+        (v) => asDispatchView(v, id),
       );
       if (alive.current) setView(d);
       // A PeSIT partner may acknowledge the file end to end later; show
@@ -802,7 +828,7 @@ export function OutboundDispatchApprovals({
       const a =
         d.effect.protocol === "pesit"
           ? await api.request(
-              `${api.prefix}/outbound-deliveries/${deliveryID}/acknowledgements`,
+              `${api.prefix}/outbound-deliveries/${id}/acknowledgements`,
               {},
               asPeSITAcknowledgements,
             )
@@ -1027,10 +1053,92 @@ export function OutboundDispatchApprovals({
         <section className="signature-box">
           <h3>Prepare an exact dispatch review</h3>
           <p>
-            Use the delivery ID from its CLI result or workflow step. Inspect
-            its saved file, destination, policy and attempt state before sharing
-            metadata.
+            Pick one of your deliveries below, or use a delivery ID from its CLI
+            result or workflow step. Inspect its saved file, destination, policy
+            and attempt state before sharing metadata.
           </p>
+          {deliveries === null ? (
+            <p>Loading your deliveries…</p>
+          ) : (
+            <table>
+              <caption>Your outbound deliveries</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Delivery</th>
+                  <th scope="col">Sends to</th>
+                  <th scope="col">State</th>
+                  <th scope="col">Last change</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {deliveries.deliveries.length === 0 && (
+                  <tr>
+                    <td colSpan={5}>
+                      {deliveryAfter
+                        ? "No more deliveries."
+                        : "You have no deliveries your current permissions can read."}
+                    </td>
+                  </tr>
+                )}
+                {deliveries.deliveries.map((d) => (
+                  <tr key={d.id}>
+                    <td>
+                      <code>{d.id}</code>
+                      <br />
+                      file <code>{d.source.id}</code>, {d.source.size_bytes}{" "}
+                      bytes
+                    </td>
+                    <td>
+                      {d.effect.protocol} <code>{d.effect.address}</code>
+                      {d.effect.final_path && (
+                        <>
+                          {" "}
+                          <code>{d.effect.final_path}</code>
+                        </>
+                      )}
+                    </td>
+                    <td>{d.state}</td>
+                    <td>{d.changed_at}</td>
+                    <td>
+                      <button
+                        disabled={busy}
+                        aria-label={`Inspect delivery ${d.id}`}
+                        onClick={() => {
+                          setDeliveryID(d.id);
+                          void loadDelivery(d.id);
+                        }}
+                      >
+                        Inspect
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {deliveries?.blocked_by_access_change && (
+            <p>
+              Some unfinished deliveries were made under an earlier grant, or
+              send a file you can no longer read. Your current permissions can
+              neither read nor work them, so they are not listed; an
+              administrator can restore your access or you can create them
+              again.
+            </p>
+          )}
+          {deliveryAfter && (
+            <button disabled={busy} onClick={() => setDeliveryAfter("")}>
+              First deliveries
+            </button>
+          )}
+          {deliveries?.next && (
+            <button
+              disabled={busy}
+              onClick={() => setDeliveryAfter(deliveries.next ?? "")}
+            >
+              Next deliveries
+            </button>
+          )}
           <label>
             Outbound delivery ID
             <input

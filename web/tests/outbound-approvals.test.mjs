@@ -17,6 +17,7 @@ const {
   cancellableDelivery: cancellableDeliveryOf,
   queueableDelivery: queueableDeliveryOf,
   asDeliveryChanged: asDeliveryChangedOf,
+  asDeliveryPage,
   asDispatchPreview,
   asDispatchView,
   asDispatchReview,
@@ -1885,4 +1886,47 @@ test("only a draft is queued, and the answer must say queued", () => {
   const id = "11111111-1111-4111-8111-111111111111";
   assert.equal(asDeliveryChangedOf({ id, state: "queued", revision: 2, replayed: false }, id, 1, "queued").state, "queued");
   assert.throws(() => asDeliveryChangedOf({ id, state: "cancelled", revision: 2, replayed: false }, id, 1, "queued"));
+});
+
+test("the delivery list decodes the caller's own rows in ID order and refuses anything else", () => {
+  // Rows built from the direct fixture view: each ID also names its final
+  // path, as an SFTP delivery's file is <delivery ID>-<name>.
+  const base = fresh("direct").view,
+    row = (n, extra = {}) => {
+      const id = `000000a${n}-1111-4111-8111-111111111111`;
+      return {
+        id,
+        definition_hash: base.definition_hash,
+        state: "draft",
+        revision: 1,
+        attempts: 0,
+        changed_at: "2026-12-20T03:13:10.413738Z",
+        source: structuredClone(base.source),
+        effect: { ...structuredClone(base.effect), final_path: `/outbox/${id}-settlement.csv` },
+        ...extra,
+      };
+    },
+    page = (rows, extra = {}) => ({ deliveries: rows, blocked_by_access_change: false, ...extra });
+  const decoded = asDeliveryPage(page([row(1), row(2)], { next: row(2).id }), "", 2);
+  assert.deepEqual(decoded.deliveries.map((d) => d.id), [row(1).id, row(2).id]);
+  assert.equal(decoded.next, row(2).id);
+  assert.equal(decoded.deliveries[0].effect.final_path, row(1).effect.final_path);
+  // A row left out after next was chosen still leaves a valid page.
+  assert.equal(asDeliveryPage(page([row(1)], { next: row(2).id }), "", 2).next, row(2).id);
+  assert.equal(asDeliveryPage(page([], { blocked_by_access_change: true }), "", 2).blocked_by_access_change, true);
+  assert.equal(asDeliveryPage(page([row(3)]), row(2).id, 2).deliveries.length, 1);
+  for (const [name, v, after] of [
+    ["out of order", page([row(2), row(1)]), ""],
+    ["twice", page([row(1), row(1)]), ""],
+    ["before after", page([row(1)]), row(2).id],
+    ["more than the limit", page([row(1), row(2), row(3)]), ""],
+    ["an unknown state", page([row(1, { state: "sent" })]), ""],
+    ["more attempts", page([row(1, { attempts: 9 })]), ""],
+    ["an unreadable time", page([row(1, { changed_at: "yesterday" })]), ""],
+    ["another delivery's final path", page([row(1, { effect: row(2).effect })]), ""],
+    ["the definition", page([row(1, { definition: {} })]), ""],
+    ["a next behind the rows", page([row(2)], { next: row(1).id }), ""],
+    ["a next that repeats the page", page([], { next: row(2).id }), row(2).id],
+    ["no access flag", { deliveries: [row(1)] }, ""],
+  ]) assert.throws(() => asDeliveryPage(v, after, 2), undefined, name);
 });
