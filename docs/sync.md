@@ -43,6 +43,21 @@ reason) and `unchanged`. `result` is `synced` when nothing needs a person,
 run stopped. Run it again at any time; a run with nothing to do changes
 nothing.
 
+### Keep it running
+
+Add `--every 5m` (any interval from 1s to 24h) and sync keeps going: one run,
+a wait, the next run, until you stop it with Ctrl-C or `SIGTERM`. Each run
+prints its own one-line JSON report, so the output is one report per line.
+Like a caretaker who walks the same rounds on a timer, it does exactly what a
+single run does, every time. A run that fails (the network drops, the server
+is busy) is reported as `failed` and tried again at the next interval; a
+refusal of the credential itself (401 or 403) stops the watcher, because
+retrying cannot fix it. A stop during a run is reported as `stopped` and ends
+the watcher cleanly. Every run hashes every local file, so pick an interval
+that suits the folder's size. `--every` does not take `--keep-local`,
+`--delete-remote` or `--delete-local`: those are a person's decisions, made
+in a single run.
+
 ## Resolve a conflict
 
 Open both files and decide:
@@ -94,6 +109,14 @@ for another pair is refused. Use `--state-file` to keep it elsewhere. Names
 beginning with `.freightctl-sync` and temporary `.freightctl-part-…` files are
 never synced.
 
+Only one sync at a time uses a state file. Each run, and a watcher for its
+whole life, holds an operating-system lock on `<state file>.lock` beside it
+(`flock` on Linux and macOS, `LockFileEx` on Windows). A second sync for the
+same state file is refused at once with "another freightctl sync is using
+this state file" and prints no report, so a watcher and a run started by hand
+never replace each other's state. The system releases the lock when the
+process ends, even after a crash, so nothing stale is left to clean up.
+
 ## Limits and bounds
 
 - At most 10,000 entries and 32 folder levels on each side; files up to
@@ -136,7 +159,14 @@ report; carried out once per side otherwise), and a state file refused for
 another folder. Changing sync to overwrite on a conflict, to upload local
 edits without the revision guard, to upload conflict copies, to skip the
 approval check or the side check, or to delete pending files without an
-approval each fails it. `TestSyncSkipsNamesThatDifferOnlyInCase` (on this Mac's
+approval each fails it. The same test then starts a watcher (`--every 1s`):
+a run started by hand while it runs is refused by the lock without a
+report, a local file and a remote file each arrive on the other side within
+a few runs, stopping it ends it cleanly with every report line `synced` or
+`stopped`, and a run afterwards takes the lock again. Wrong watcher options
+(under 1s, over 24h, or with an approval) are refused. Removing the lock,
+running once instead of repeating, or accepting approvals with `--every`
+each fails it. `TestSyncSkipsNamesThatDifferOnlyInCase` (on this Mac's
 case-insensitive disk) has two remote files differing only in case skipped
 on two runs with nothing written locally or remotely, the survivor
 downloaded once the other is removed, and a local name clashing with a
@@ -144,9 +174,10 @@ different remote one not uploaded; without the clash check, one spelling
 was downloaded at random and the other reported as
 `local_appeared_during_sync` on every run.
 
-Not yet done: a background watcher (run sync from a scheduler or timer), a
-browser view, removing emptied folders after an approved deletion, partial or
-resumable transfers of large files, and a side-by-side comparison with a
+Not yet done: noticing changes the moment they happen (the watcher looks at
+its interval, and every run hashes every local file), a browser view,
+removing emptied folders after an approved deletion, partial or resumable
+transfers of large files, and a side-by-side comparison with a
 licensed GoAnywhere GoDrive installation. The final "local file still holds
 the agreed bytes" check before a replacement narrows, but cannot close, the
 window in which another program writes the same file.

@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "F1001",
+  "observed_at": "2026-12-20",
+  "base_candidate": "80f771c3",
+  "qualification_claim": false,
+  "scope": "Parity row H-SYNC (synchronize permitted folders): docs/sync.md listed 'a background watcher (run sync from a scheduler or timer)' as not done, and nothing stopped two sync processes from using one state file at once.",
+  "first_failures": [
+    "Recorded by docs/sync.md: sync ran once per invocation; keeping a folder in step needed an outside scheduler, and a scheduled run overlapping a manual one could replace the other's state file (lost entries would then let a deleted file come back).",
+    "A first red run of the new checks hung until the four-minute test timeout: a wrongly accepted watcher never returned. The test now bounds those calls with a five-second context; the timed-out run's temporary folder was removed by its exact name."
+  ],
+  "contract": "freightctl sync --every D (1s to 24h) repeats the ordinary run until SIGINT or SIGTERM: each run reloads the state, prints one JSON report line, and is bounded by --timeout. A failed run is retried at the next interval; a 401 or 403 refusal stops the watcher; a signal during a run reports result stopped and ends the watcher with exit 0 (a one-shot run stopped by a signal exits non-zero). --every refuses --keep-local, --delete-remote and --delete-local. Every sync, one-shot or watcher, holds an operating-system lock on <state file>.lock for its whole life (flock with LOCK_NB on Unix, LockFileEx with FAIL_IMMEDIATELY on Windows, a refusal on other platforms); a second sync for the same state file is refused before reading anything and prints no report. The lock file is a reserved .freightctl-sync name, never synced, and the system releases the lock when the process ends.",
+  "focused_green": {
+    "environment": "Development Mac (darwin/arm64); Go 1.27.5 with the race detector; real HTTPS server (httptest TLS) on PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1 and on-disk custody; Windows and Linux builds compiled. No inference.",
+    "unit": "TestSyncKeepsAFolderInStepWithoutOverwritingOrDeleting step 10: watcher options under 1s, over 24h, or with --keep-local or --delete-remote are refused; a watcher at --every 1s finishes a first run, a run by hand is refused by the lock without a report, a new local file reaches the server and a new remote file reaches the folder within a few runs, stopping it returns nil with every report line synced or stopped (at least three lines), and a run afterwards takes the lock and is synced. The other sync tests pass.",
+    "red": "Three reds, each restored and compared byte for byte: without the lock a run by hand during the watcher proceeds; running once instead of repeating releases the lock early and the same check fails; accepting approvals with --every is caught by the bounded options check.",
+    "log": {
+      "sha256": "a33f1fc5a28a644b423b7cb84937647d6a9d3398a3b6a6c5927e8eeb22f337f3",
+      "bytes": 586
+    },
+    "unit_log": {
+      "sha256": "5ad1b76922f612905fe71e077588f9e15709d37b809ff4248a2ac6663b0686dc",
+      "bytes": 121
+    },
+    "red_logs": {
+      "no_lock": {
+        "sha256": "064bfb31ccac04f2452acc7e981c84b03ce723eb3427c7b837124bbf883d2b07",
+        "bytes": 526
+      },
+      "no_repeat": {
+        "sha256": "1ccdeaac605b3b9b5d11bb04bd929eab1a02913e6f932356813c06dcdcae6ac0",
+        "bytes": 526
+      },
+      "approvals_with_every": {
+        "sha256": "09655a8dab269f04a8969c7fcb4cbc95136fa6056b5d3d78352ba8b1e7ffba01",
+        "bytes": 295
+      }
+    }
+  },
+  "limits": "The watcher looks at its interval rather than reacting to file events, and every run hashes every local file. The lock was exercised on macOS only; the Windows lock is compiled, not run (owed by native Windows CI). A browser view, resumable large transfers and a comparison with a licensed GoAnywhere GoDrive installation remain open."
+}

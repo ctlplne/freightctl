@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -321,4 +322,89 @@ func TestSyncKeepsAFolderInStepWithoutOverwritingOrDeleting(t *testing.T) {
 	if !errors.Is(err, errSyncState) {
 		t.Fatalf("state reused for another remote folder: %v", err)
 	}
+
+	// 10. A watcher keeps the folder in step until stopped. While it runs it
+	// holds the state file's lock, so a run started by hand is refused
+	// instead of replacing the watcher's state. Approvals need a single run.
+	base := []string{"--url", server.URL, "--tenant", scope.Tenant, "--partner", scope.Partner, "--token-file", token, "--ca-file", ca, "--local", local, "--remote", "/team", "--timeout", "1m"}
+	for _, wrong := range [][]string{{"--every", "500ms"}, {"--every", "25h"}, {"--every", "1s", "--keep-local", "/d.txt"}, {"--every", "1s", "--delete-remote", "/d.txt"}} {
+		// Refused at once; a watcher wrongly started ends with this context.
+		short, stop := context.WithTimeout(ctx, 5*time.Second)
+		err = runSyncContext(short, append(append([]string{}, base...), wrong...), io.Discard)
+		stop()
+		if !errors.Is(err, errSyncEvery) {
+			t.Fatalf("watcher options %v: %v", wrong, err)
+		}
+	}
+	watchCtx, stopWatch := context.WithCancel(ctx)
+	defer stopWatch()
+	var watchOut syncBuffer
+	watched := make(chan error, 1)
+	go func() {
+		watched <- runSyncContext(watchCtx, append(append([]string{}, base...), "--every", "1s"), &watchOut)
+	}()
+	waitFor := func(what string, done func() bool) {
+		t.Helper()
+		for deadline := time.Now().Add(20 * time.Second); !done(); time.Sleep(100 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("the watcher never %s; reports so far:\n%s", what, watchOut.String())
+			}
+		}
+	}
+	waitFor("finished a first run", func() bool { return strings.Count(watchOut.String(), "\n") >= 1 })
+	// Refused before it reads anything, so it prints no report.
+	var busyOut bytes.Buffer
+	if err = runSync(base, &busyOut); !errors.Is(err, errSyncBusy) || busyOut.Len() != 0 {
+		t.Fatalf("a run by hand while the watcher holds the state: %v %q", err, busyOut.String())
+	}
+	write("/w.txt", "written while watched\n")
+	waitFor("uploaded a new local file", func() bool { got, found := remote("/team/w.txt"); return found && got == "written while watched\n" })
+	put("/team/v.txt", "arrived while watched\n")
+	waitFor("downloaded a new remote file", func() bool {
+		b, err := os.ReadFile(filepath.Join(local, "v.txt"))
+		return err == nil && string(b) == "arrived while watched\n"
+	})
+	stopWatch()
+	select {
+	case err = <-watched:
+		if err != nil {
+			t.Fatalf("a stopped watcher: %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the watcher did not stop")
+	}
+	lines := strings.Split(strings.TrimSpace(watchOut.String()), "\n")
+	for _, line := range lines {
+		var r syncReport
+		d := json.NewDecoder(strings.NewReader(line))
+		d.DisallowUnknownFields()
+		if d.Decode(&r) != nil || (r.Result != "synced" && r.Result != "stopped") {
+			t.Fatalf("watcher report line %q", line)
+		}
+	}
+	if len(lines) < 3 {
+		t.Fatalf("the watcher printed %d reports, want at least 3", len(lines))
+	}
+	// The lock left with the watcher.
+	if r, err = sync(); err != nil || r.Result != "synced" {
+		t.Fatalf("a run after the watcher stopped: %+v %v", r, err)
+	}
+}
+
+// syncBuffer is a bytes.Buffer safe to read while the watcher writes.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
 }

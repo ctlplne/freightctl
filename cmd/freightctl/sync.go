@@ -12,10 +12,12 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"syscall"
 
 	"golang.org/x/text/cases"
 	"strconv"
@@ -48,6 +50,10 @@ import (
 // It speaks only the ordinary HTTPS namespace API with the caller's own
 // credential, so every copy is an ordinary custody revision with the same
 // permissions, intake checks, events and sharing as any other upload.
+//
+// One sync at a time holds a state file: each run takes an operating-system
+// lock beside it, so a background watcher (--every) and a run started by
+// hand never replace each other's state.
 
 const (
 	syncSchema     = 1
@@ -63,6 +69,9 @@ const (
 )
 
 var errSyncInput = errors.New("sync needs an https URL, tenant and partner UUIDs, a 64-character token file, an existing local folder and a canonical remote folder")
+var errSyncBusy = errors.New("another freightctl sync is using this state file; wait for it to finish or stop it")
+var errSyncEvery = errors.New("--every runs unattended: it takes 1s to 24h and no --keep-local, --delete-remote or --delete-local; approve those in a single run")
+var errSyncStopped = errors.New("sync stopped by a signal")
 var errSyncState = errors.New("sync state belongs to another tenant, partner, remote folder or local folder; use a separate --state-file")
 
 type syncOptions struct {
@@ -73,6 +82,9 @@ type syncOptions struct {
 	// too, and a file deleted remotely whose local copy may go too.
 	DeleteRemote, DeleteLocal []string
 	Timeout                   time.Duration
+	// Every, when set, keeps sync running: one run, then a wait of Every,
+	// until a signal stops it.
+	Every time.Duration
 }
 
 type syncBase struct {
@@ -145,6 +157,13 @@ type syncRun struct {
 }
 
 func runSync(args []string, stdout io.Writer) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return runSyncContext(ctx, args, stdout)
+}
+
+// runSyncContext runs sync until done, or, with --every, until ctx ends.
+func runSyncContext(ctx context.Context, args []string, stdout io.Writer) error {
 	f := flag.NewFlagSet("sync", flag.ContinueOnError)
 	o := syncOptions{}
 	f.StringVar(&o.Base, "url", "", "https origin of the freightctl listener")
@@ -168,6 +187,7 @@ func runSync(args []string, stdout io.Writer) error {
 	f.Func("delete-remote", "after reading a report: delete the remote copy of one file listed in pending_local_deletions (deleted here), only if it is still the agreed revision; path relative to --local, using /; repeatable", approve(&o.DeleteRemote, "delete-remote"))
 	f.Func("delete-local", "after reading a report: delete the local copy of one file listed in pending_remote_deletions (deleted there), only if it still holds the agreed bytes; path relative to --local, using /; repeatable", approve(&o.DeleteLocal, "delete-local"))
 	f.DurationVar(&o.Timeout, "timeout", 10*time.Minute, "whole-run deadline, 1s to 6h")
+	f.DurationVar(&o.Every, "every", 0, "keep running: repeat the sync this often (1s to 24h) until interrupted, printing one JSON report per run; every run hashes every local file, so pick an interval that suits the folder")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -175,6 +195,9 @@ func runSync(args []string, stdout io.Writer) error {
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" ||
 		!store.ValidID(o.Tenant) || !store.ValidID(o.Partner) || o.Timeout < time.Second || o.Timeout > 6*time.Hour || o.Local == "" {
 		return errSyncInput
+	}
+	if o.Every != 0 && (o.Every < time.Second || o.Every > 24*time.Hour || o.KeepLocal != "" || len(o.DeleteRemote) > 0 || len(o.DeleteLocal) > 0) {
+		return errSyncEvery
 	}
 	o.Base = u.Scheme + "://" + u.Host
 	if o.Remote, err = vpath.Canonical(o.Remote); err != nil || o.Remote != norm(o.Remote) {
@@ -202,28 +225,72 @@ func runSync(args []string, stdout io.Writer) error {
 	if len(token.Bytes) != 64 {
 		return errSyncInput
 	}
-	state, err := loadSyncState(o)
+	release, err := lockSyncState(o.State)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), o.Timeout)
-	defer cancel()
-	r := &syncRun{ctx: ctx, client: client, o: o, bearer: "Bearer " + string(token.Bytes), state: state, dirs: map[string]bool{o.Remote: true},
-		report: &syncReport{Uploaded: []syncChange{}, Downloaded: []syncChange{}, Resolved: []syncChange{}, Conflicts: []syncConflict{}, PendingLocalDeletions: []string{}, PendingRemoteDeletions: []string{}, Skipped: []syncSkip{},
-			DeletedRemote: []string{}, DeletedLocal: []string{}}, approved: map[string]string{}}
-	runErr := r.run()
-	switch {
-	case runErr != nil:
-		r.report.Result = "failed"
-	case len(r.report.Conflicts) > 0 || len(r.report.PendingLocalDeletions) > 0 || len(r.report.PendingRemoteDeletions) > 0 || len(r.report.Skipped) > 0:
-		r.report.Result = "attention"
-	default:
-		r.report.Result = "synced"
+	defer release()
+	for {
+		// Each run reads the state afresh and prints one report line.
+		state, err := loadSyncState(o)
+		if err != nil {
+			return err
+		}
+		runCtx, cancel := context.WithTimeout(ctx, o.Timeout)
+		r := &syncRun{ctx: runCtx, client: client, o: o, bearer: "Bearer " + string(token.Bytes), state: state, dirs: map[string]bool{o.Remote: true},
+			report: &syncReport{Uploaded: []syncChange{}, Downloaded: []syncChange{}, Resolved: []syncChange{}, Conflicts: []syncConflict{}, PendingLocalDeletions: []string{}, PendingRemoteDeletions: []string{}, Skipped: []syncSkip{},
+				DeletedRemote: []string{}, DeletedLocal: []string{}}, approved: map[string]string{}}
+		runErr := r.run()
+		cancel()
+		switch {
+		case runErr != nil && ctx.Err() != nil:
+			r.report.Result, runErr = "stopped", errSyncStopped
+		case runErr != nil:
+			r.report.Result = "failed"
+		case len(r.report.Conflicts) > 0 || len(r.report.PendingLocalDeletions) > 0 || len(r.report.PendingRemoteDeletions) > 0 || len(r.report.Skipped) > 0:
+			r.report.Result = "attention"
+		default:
+			r.report.Result = "synced"
+		}
+		if err := json.NewEncoder(stdout).Encode(r.report); err != nil {
+			return err
+		}
+		if o.Every == 0 {
+			return runErr
+		}
+		// A watcher keeps going after a failed run (a network outage, a busy
+		// server) and tries again at the next interval, but stops when the
+		// server refuses the credential itself: retrying cannot fix that.
+		var refused *syncRefusal
+		if errors.As(runErr, &refused) && (refused.Status == http.StatusUnauthorized || refused.Status == http.StatusForbidden) {
+			return runErr
+		}
+		if errors.Is(runErr, errSyncStopped) {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(o.Every):
+		}
 	}
-	if err := json.NewEncoder(stdout).Encode(r.report); err != nil {
-		return err
+}
+
+// lockSyncState takes the state file's lock (beside it, named after it, so
+// inside the local folder it is never synced) for the whole process.
+func lockSyncState(state string) (func(), error) {
+	f, err := os.OpenFile(state+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
 	}
-	return runErr
+	if busy, err := lockFile(f); err != nil {
+		f.Close()
+		if busy {
+			return nil, errSyncBusy
+		}
+		return nil, fmt.Errorf("cannot lock the sync state: %w", err)
+	}
+	return func() { f.Close() }, nil
 }
 
 func norm(v string) string { c, _ := vpath.Canonical(v); return c }
