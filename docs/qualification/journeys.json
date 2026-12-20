@@ -547,7 +547,8 @@
         "docs/qualification/evidence/F915-estate-entry-groups.json",
         "docs/qualification/evidence/F920-estate-partner-mappings.json",
         "docs/qualification/evidence/F923-estate-delivery-receipts.json",
-        "docs/qualification/evidence/F925-estate-run-histories.json"
+        "docs/qualification/evidence/F925-estate-run-histories.json",
+        "docs/qualification/evidence/F927-segmented-audit-export.json"
       ],
       "failures": [],
       "limits": [
@@ -573,7 +574,8 @@
         "F915: estate file bundles (v3) record each entry's account group; the restore names the restored group again, and narrows the group bits of any entry whose group cannot be mapped (or of every entry of a v2 sheet), so no restore widens access. Deleted paths' histories are not carried.",
         "F920: a tenant directory administrator's estate carries every other registered partner (byte-equal to partner-export) and names maintenance-made partners as no_registration; estate-restore registers bound partners through the ordinary partner registration with the source labels and no permission the source lacked. Receipts and audit records are not in the estate yet.",
         "F923: estate-receipts-export files the receipt of every succeeded direct delivery the account can read into estate archives a page at a time, each byte-equal to delivery-receipt-export; estate-restore keeps them as evidence. Run histories, namespace receipts, MDN files, exchange evidence and the signed audit export still move one at a time.",
-        "F925: estate-run-histories-export files the committed history of each run the account started under its current grant into estate archives, whole runs per archive, each page byte-equal to workflow-run-history-export; estate-restore keeps them as evidence. Namespace receipts, MDN files, exchange evidence and the signed audit export still move one at a time."
+        "F925: estate-run-histories-export files the committed history of each run the account started under its current grant into estate archives, whole runs per archive, each page byte-equal to workflow-run-history-export; estate-restore keeps them as evidence. Namespace receipts, MDN files, exchange evidence and the signed audit export still move one at a time.",
+        "F927: audit records of any length export as chained signed segments (audit-export-segments) that detect events committed late into exported ranges, verified with stock OpenSSL by scripts/verify-audit-segments.py. CLI only so far."
       ]
     }
   ]

@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F927",
+  "observed_at": "2026-12-20",
+  "base_candidate": "26d2244",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J12, §15 and §18 (audit records exported in documented formats, with checksums, for any history length): a signed audit export in chained segments, verified with stock OpenSSL.",
+  "first_failures": [
+    "audit-export signs one repeatable-read snapshot of a partner's whole history and fails past 10,000 events or 8 MiB (100,000 and 16 MiB at most): a long-lived partner's audit records could not be exported at all.",
+    "Reading a history in pages is not enough by itself: an event's recorded time is its statement's clock, so a transaction that recorded an event before a page was read and committed after it lands in a range already exported and would be silently missed."
+  ],
+  "contract": "audit-export-segments writes a new private directory of signed segments (freightctl-audit-segment-v1, Ed25519 envelopes like audit-export's), each at most --audit-max-events events and --audit-max-bytes bytes, read in one repeatable-read view in recorded order (recorded time, then event ID), then an unsigned index. Each segment names its export ID and sequence, the event it continues after, the SHA-256 of the previous segment's signed payload, and the count of events at or before its starting point recounted in its own view; the export refuses a segment whose recount differs from what earlier segments held (ErrLateEvent, a conflict). Only the last segment says complete; together the verified segments hold every event recorded before the last one was read. Authority is rechecked live and each segment is recorded as AuditSegmentPrepared. scripts/verify-audit-segments.py verifies every signature with stock OpenSSL against an independently trusted key, the digest chain, cursors, recounts, order, completeness and that the directory holds exactly the listed files.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL schema 177 (fresh database per audit test); Homebrew OpenSSL 4.1.1 for the stock verifier; Python 3. No inference.",
+    "journey": "TestSegmentedAuditExportRefusesAnEventCommittedLate: a transaction records an event and stays open while the first segment is read past it; once it commits, the second segment is refused as a late event (a conflict), and a new export from the start holds it and completes. TestSegmentedAuditExportChainsEveryEventInOrder: 25 events ten at a time give three segments holding all 27 events (with two preparation events) once each in recorded order with chained digests and recounts, only the last complete; another tenant's events are in none; a wrong running count and malformed requests are refused. TestAuditExportSegmentsVerifyWithStockOpenSSL: audit-export-segments three events a segment verifies with the stock verifier, which refuses a changed byte (signature), two segments swapped with the index rewritten to match (the signed chain), the last segment removed (no complete segment), an extra file, and another expected tenant; a non-empty output directory is refused.",
+    "regression": "The existing snapshot, bounds and live-authority audit tests pass; crypto, audit, store, architecture and CLI unit tests pass.",
+    "red": [
+      "Without the recount comparison, both the wrong-running-count case and the real late commit go undetected, and both audit tests fail.",
+      "Without the verifier's completeness check, a truncated export is accepted, and the CLI test fails."
+    ],
+    "log": {
+      "sha256": "8a19650820b9ffc4e9b52a687b3b2372f3d39ed2950f0c30ea7124602e3ab90f",
+      "bytes": 1146
+    }
+  },
+  "limits": "CLI only: no HTTPS or browser face yet; an export interrupted by a late event must restart from the beginning; the index is unsigned by design; protected long-term retention, key rotation and external key custody remain open."
+}

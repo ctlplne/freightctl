@@ -20,6 +20,12 @@ const ActivityReportFormat = "freightctl-activity-report-snapshot-v1"
 // carries this name inside its own bytes, so a signed manifest can never be
 // read as an audit or activity-report snapshot, nor the other way round.
 const SupportBundleFormat = "freightctl-support-bundle-v1"
+
+// AuditSegmentFormat names one signed segment of a segmented audit export:
+// a contiguous run of events in recorded order that also names the
+// segment before it, so segments can be neither dropped, reordered nor
+// read as a whole snapshot.
+const AuditSegmentFormat = "freightctl-audit-segment-v1"
 const MaxAuditPayload = 16 << 20
 
 // Byte slices encode as base64 in JSON, preserving the exact signed serialization.
@@ -93,7 +99,7 @@ func SignAuditPayload(keyPath string, payload []byte) (*SignedAudit, error) {
 // SignAuditPayloadFormat binds the signed bytes to one of the two audited
 // export schemas. Callers cannot invent a format name for unrelated bytes.
 func SignAuditPayloadFormat(keyPath string, payload []byte, format string) (*SignedAudit, error) {
-	if format != AuditFormat && format != ActivityReportFormat && format != SupportBundleFormat {
+	if format != AuditFormat && format != ActivityReportFormat && format != SupportBundleFormat && format != AuditSegmentFormat {
 		return nil, errors.New("unknown audit signing format")
 	}
 	if len(payload) > MaxAuditPayload {
@@ -138,7 +144,7 @@ func readEd25519Identity(keyPath string) (ed25519.PrivateKey, error) {
 // VerifySignedAudit checks the exact retained bytes and embedded public key.
 // Callers still need a separately trusted key to decide who signed them.
 func VerifySignedAudit(e *SignedAudit, format string) error {
-	if e == nil || e.Format != format || (format != AuditFormat && format != ActivityReportFormat) ||
+	if e == nil || e.Format != format || (format != AuditFormat && format != ActivityReportFormat && format != AuditSegmentFormat) ||
 		len(e.Payload) == 0 || len(e.Payload) > MaxAuditPayload || len(e.Signature) != ed25519.SignatureSize ||
 		len(e.PublicKeyPEM) == 0 || len(e.PublicKeyPEM) > 4096 {
 		return errors.New("invalid signed audit envelope")
