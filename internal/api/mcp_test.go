@@ -83,7 +83,7 @@ func TestMCPMediaOriginAndHeaderAmbiguityRefuseBeforeDatabase(t *testing.T) {
 
 func TestMCPToolSchemasBindOrdinaryRequestsAndExcludeAmbientAuthority(t *testing.T) {
 	var tools []*mcp.Tool
-	if err := json.Unmarshal(mcpCatalog, &tools); err != nil || len(tools) != 60 {
+	if err := json.Unmarshal(mcpCatalog, &tools); err != nil || len(tools) != 61 {
 		t.Fatal("missing fixed tool catalog", err)
 	}
 	raw, err := os.ReadFile("../../web/tests/fixtures/artifact-exchange.json")
@@ -209,6 +209,8 @@ func TestMCPToolSchemasBindOrdinaryRequestsAndExcludeAmbientAuthority(t *testing
 			args = map[string]any{"file_id": "55555555-5555-4555-8555-555555555555", "sha256": fixture.Hash, "request_key": "original-delete"}
 		case "freightctl.reapply_deletion_ledger":
 			args = map[string]any{"entries": []map[string]any{{"file_id": "55555555-5555-4555-8555-555555555555", "size_bytes": 12, "sha256": fixture.Hash}}, "request_key": "original-ledger"}
+		case "freightctl.propose_workflow_rollback":
+			args = map[string]any{"request": map[string]any{"workflow_id": "55555555-5555-4555-8555-555555555555", "version": 1, "definition_hash": fixture.Hash, "expected_version": 2}, "request_key": "original-rollback"}
 		case "freightctl.notification_subscription", "freightctl.revoke_notification_subscription":
 			args = map[string]any{"subscription_id": "55555555-5555-4555-8555-555555555555"}
 		case "freightctl.exchange_source":

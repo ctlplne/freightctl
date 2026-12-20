@@ -370,14 +370,16 @@
         "docs/qualification/evidence/F009-assistance-controls.json",
         "docs/qualification/evidence/F952-workflow-rollback.json",
         "docs/qualification/evidence/F953-partner-config-workflows.json",
-        "docs/qualification/evidence/F954-partner-config-schedules.json"
+        "docs/qualification/evidence/F954-partner-config-schedules.json",
+        "docs/qualification/evidence/F956-agent-workflow-rollback.json"
       ],
       "failures": [],
       "limits": [
         "F008/F009 provide typed workflow services and a no-inference proposal contract with draft-only adoption and real SFTP execution after ordinary approval. Real-model requirements/clarification/testing, UI and the full journey remain open under X05.",
         "F952: an earlier workflow version can be rolled back to over HTTPS and the CLI as a new draft holding its exact definition, for an ordinary approval; no browser or agent surface yet.",
         "F953: workflow definitions can live in the declarative partner file (Git); config-plan and config-apply draft differing definitions as new versions for ordinary approval; existing workflows only.",
-        "F954: schedule selections can live in the declarative partner file too; plan previews them as drafting would and apply drafts the next version for ordinary activation; connections are not in the file."
+        "F954: schedule selections can live in the declarative partner file too; plan previews them as drafting would and apply drafts the next version for ordinary activation; connections are not in the file.",
+        "F956: agents propose workflow rollbacks over MCP (propose_workflow_rollback, exchange-tools-v28); approval stays outside tools."
       ]
     },
     {

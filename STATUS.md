@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F956](docs/qualification/evidence/F956-agent-workflow-rollback.json)
+lets agents propose a workflow rollback over MCP.
+
 [F955](docs/qualification/evidence/F955-guest-inviter-chooser.json)
 chooses a guest inviter by name in the browser.
 

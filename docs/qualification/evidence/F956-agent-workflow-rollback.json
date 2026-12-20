@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "F956",
+  "observed_at": "2026-12-20",
+  "base_candidate": "9477d432",
+  "qualification_claim": false,
+  "scope": "AGENTS.md 'the same typed workflows ... across UI, API, CLI, imports and agent tools' (F952's limit 'agents (propose_workflow) have no rollback tool'): agents propose a workflow rollback through MCP.",
+  "first_failures": [
+    "Recorded by F952: workflow rollback reached HTTPS and the CLI, but agents, who already propose workflow drafts, could not propose a rollback."
+  ],
+  "contract": "exchange-tools-v28 (61 tools) adds freightctl.propose_workflow_rollback: request {workflow_id, version, definition_hash, expected_version} and request_key, closed schema, annotations like propose_workflow (writes, idempotent, no open world). It calls the same Rollback service as workflow-rollback with the caller's ordinary workflow_manage, drafts the earlier version's exact definition as the newest version, and approves, activates and runs nothing; no tool approves.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; the stock Go MCP SDK client over the real HTTPS MCP endpoint. No inference.",
+    "journey": "TestMCPStockClientProposesAWorkflowRollbackAndLeavesApprovalOutsideTools: the proposal drafts version 3 with version 1's hash; a retry replays; a stale expected version is a tool error; version 3 stays a draft; no listed tool approves workflows.",
+    "regression": "Every TestMCPStockClient integration test passes; API unit tests pass, including the per-tool schema test (61 tools, the new tool's ordinary request accepted and ambient authority refused).",
+    "red": "With the handler refusing every request, the stock-client test fails on the proposal.",
+    "log": {
+      "sha256": "29a9d6c8f5c512ddb8837c8bc9b90b4beab4e0ce40e64f955bfbc420367a827b",
+      "bytes": 234
+    },
+    "regression_log": {
+      "sha256": "81d4fac2d058c32d56eee9d3f21baf4681801c3a55e42b35aa7ebfc52acccbf1",
+      "bytes": 56
+    },
+    "red_log": {
+      "sha256": "513bf7e12b49f4c61398a41a7933e002acc5e3b5d7d425a45c21c1a571733326",
+      "bytes": 466
+    }
+  },
+  "limits": "No browser workflow rollback (the browser has no workflow drafting or approval screens)."
+}

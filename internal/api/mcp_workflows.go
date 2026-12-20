@@ -79,6 +79,24 @@ func (s *Server) mcpWorkflowControl(ctx context.Context, scope store.Scope, name
 			return nil, err
 		}
 		return mcpWorkflowProposal(result)
+	case "freightctl.propose_workflow_rollback":
+		// The same ordinary rollback as workflow-rollback: an earlier
+		// version's exact definition drafted again, for an approval
+		// outside tools.
+		var request struct {
+			ID              string `json:"workflow_id"`
+			Version         int    `json:"version"`
+			Hash            string `json:"definition_hash"`
+			ExpectedVersion int    `json:"expected_version"`
+		}
+		if workflow.Decode(args.Request, &request) != nil {
+			return nil, workflow.ErrInput
+		}
+		result, err := service.Rollback(ctx, scope, args.Key, request.ID, request.Version, workflow.RollbackRequest{Hash: request.Hash, ExpectedVersion: request.ExpectedVersion})
+		if err != nil {
+			return nil, err
+		}
+		return mcpWorkflowProposal(result)
 	default:
 		return nil, workflow.ErrInput
 	}

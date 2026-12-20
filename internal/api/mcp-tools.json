@@ -3008,6 +3008,57 @@
     }
   },
   {
+    "name": "freightctl.propose_workflow_rollback",
+    "description": "Propose rolling a workflow back: draft an earlier version's exact definition again as the newest version, with a stable key. request: workflow_id, version (the earlier version), definition_hash (its hash, as read) and expected_version (the newest version seen; a version added meanwhile is refused). Requires ordinary workflow_manage. It does not approve, activate, queue or execute: the draft needs an ordinary approval outside tools, and runs keep the versions they were approved under.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "workflow_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "definition_hash": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "expected_version": {
+              "type": "integer",
+              "minimum": 2
+            }
+          },
+          "required": [
+            "workflow_id",
+            "version",
+            "definition_hash",
+            "expected_version"
+          ]
+        },
+        "request_key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request",
+        "request_key"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "freightctl.exchange_trace",
     "description": "Read authorized custody, offer and closure records. Select v2 for sender projection lineage, v3 for the recipient integrity report, or v4 for the sender's owned copy lineage while its original view is readable. Held incoming views remain opaque. Receiver persistence and business processing remain unknown.",
     "inputSchema": {

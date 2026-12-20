@@ -150,7 +150,10 @@ itself is invalid. The draft passes the same checks as any draft, so a
 version whose connection or key has since been revoked is refused rather
 than brought back with it. A retry with the same key replays the first
 answer. A `WorkflowRollbackDrafted` event records the restored version,
-its hash and the new version number.
+its hash and the new version number. An agent can propose the same
+rollback with the `propose_workflow_rollback` tool
+([agent tools](protocols/artifact-exchange-mcp.md)); approving it stays
+outside tools.
 
 ### Keep definitions in Git
 

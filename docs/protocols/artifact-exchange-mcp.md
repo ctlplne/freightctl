@@ -46,6 +46,7 @@ same-origin CSRF protection. Tool-list results are private and immediately stale
 | `report_exchange_integrity` | Commit one current recipient's length and SHA-256 statement under the original key and full-read authorization. |
 | `inspect_exchange_integrity` | Read the exact report through an explicit incoming or outgoing selector. |
 | `validate_workflow`, `propose_workflow` | Validate a typed ordinary workflow or record an unapproved draft with its original operation key. Current workflow permissions and registered connection/source checks apply. |
+| `propose_workflow_rollback` | Propose rolling a workflow back: draft an earlier version's exact definition again as the newest version, the same ordinary rollback as `workflow-rollback` and `POST workflows/ID/VERSION/rollback` ([workflows](../workflows.md#roll-back-to-an-earlier-version)). `request` names `workflow_id`, `version` (the earlier one), its `definition_hash` and `expected_version` (the newest seen), with a `request_key`. Needs `workflow_manage`. Like `propose_workflow` it approves, activates and runs nothing: the draft waits for an ordinary approval outside tools. |
 | `artifact_upload_start`, `artifact_upload_status`, `artifact_upload_complete`, `artifact_upload_abort` | Create/recover a new confined virtual-file ticket,inspect committed progress or explicitly complete/abort through ordinary resumable custody. Host sends bytes outside MCP. |
 | `outgoing_exchanges`, `exchange_receipt` | Inspect own original offer receipts and separately checked current state. Enumeration also needs list. |
 | `namespace_receipt` | Read the exact original private namespace commit using original command metadata/key,including after removal. No path mutation,custody opening,current-state assertion or content disclosure. |
@@ -59,7 +60,7 @@ same-origin CSRF protection. Tool-list results are private and immediately stale
 | `list_outbound_deliveries`, `list_workflow_runs` | Page through the agent's own direct [outbound deliveries](../outbound-dispatch-approvals.md) and workflow runs made under its current grant, exactly as `GET outbound-deliveries` and `GET workflow-runs` (and `delivery-list`, `workflow-run-list`) answer them: the same authority, rows and `next` (and for deliveries the same `state` filter), and `blocked_by_access_change` when unfinished work from an earlier grant is left out. Reading only; listing grants no sending, approval or execution. |
 | `notification_subscriptions`, `notification_subscription`, `revoke_notification_subscription` | List the agent's own subscriptions, read one [file-published notification](../notifications.md) subscription of the agent's own account (counts and latest outcomes), or revoke it. There is no create tool: registering where freightctl sends requests is an operator action through the CLI or HTTPS, so text an agent reads cannot add a destination. |
 
-The current implementation is `exchange-tools-v27` with 60 tools. `reconcile_onward`
+The current implementation is `exchange-tools-v28` with 61 tools. `reconcile_onward`
 can contact the approved receiver to read exact bytes and can update the local
 journal. Its annotations reflect both effects. [Onward recovery](artifact-onward.md)
 

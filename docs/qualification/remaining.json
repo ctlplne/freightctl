@@ -2866,7 +2866,8 @@
         "docs/qualification/evidence/F869-agent-contracts.json",
         "docs/qualification/evidence/F931-estate-exchange-evidence.json",
         "docs/qualification/evidence/F938-agent-delivery-run-lists.json",
-        "docs/qualification/evidence/F941-estate-incoming-evidence.json"
+        "docs/qualification/evidence/F941-estate-incoming-evidence.json",
+        "docs/qualification/evidence/F956-agent-workflow-rollback.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -3098,7 +3099,8 @@
         "F869: body contracts for remote agents, agent jobs, job schedules and the one-time enrollment claim (21 operations); the lease answer and renewal body are now named types with unchanged JSON. 43 contracts pass the stock validator.",
         "F931: a sender's artifact exchange evidence moves with the estate (v4 profile), kept as evidence on restore.",
         "F938: agents list their own outbound deliveries and workflow runs over MCP with the same authority and pages as HTTPS; delivery decisions (approve, release, cancel) have no agent tool yet.",
-        "F941: a recipient's evidence of its live incoming exchanges moves with the estate (estate-exchange-evidence-export --evidence-direction incoming)."
+        "F941: a recipient's evidence of its live incoming exchanges moves with the estate (estate-exchange-evidence-export --evidence-direction incoming).",
+        "F956: agents propose workflow rollbacks through MCP with the same service, approval outside tools."
       ],
       "current_item": {
         "id": "F425",

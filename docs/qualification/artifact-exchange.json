@@ -418,7 +418,8 @@
         "docs/qualification/evidence/F505-operator-connection-provisioning.json",
         "docs/qualification/evidence/F509-stock-ftps-producer-exchange.json",
         "docs/qualification/evidence/F510-supervised-stock-ftps-producer.json",
-        "docs/qualification/evidence/F781-agent-mcp-session.json"
+        "docs/qualification/evidence/F781-agent-mcp-session.json",
+        "docs/qualification/evidence/F956-agent-workflow-rollback.json"
       ]
     },
     {
