@@ -72,7 +72,10 @@ security → Another account**, looks up the account ID and chooses **Reset
 two-step sign-in** after confirming the person's identity another way.
 Nobody can reset their own. A reset turns MFA off so the person can set it up
 again. Their existing browser sessions run until they expire, at most ten
-minutes. To end them now, also rotate or revoke the account credential.
+minutes. To end them now, also rotate or revoke the account credential. If
+the locked-out person was the only administrator, whoever holds the
+database administrator reference can open time-limited, audited
+[emergency access](emergency-access.md) to do the reset.
 
 ## Server and CLI
 

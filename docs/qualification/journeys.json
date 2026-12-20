@@ -277,7 +277,8 @@
         "docs/qualification/evidence/F888-attention-delivery-reasons.json",
         "docs/qualification/evidence/F891-database-full.json",
         "docs/qualification/evidence/F894-as1-receiver-certificate.json",
-        "docs/qualification/evidence/F950-source-host-key-changed.json"
+        "docs/qualification/evidence/F950-source-host-key-changed.json",
+        "docs/qualification/evidence/F960-emergency-access.json"
       ],
       "failures": [],
       "limits": [
@@ -319,7 +320,8 @@
         "F888: the browser's Attention list says why each delivery waits (its closed reason code), so a changed host key, an outage and an ambiguous publication are told apart without the CLI.",
         "F891 (D204): a full database volume is diagnosed by name (database_storage_full) rather than as an unexpected failure, and recovers without restart once space returns; a full write-ahead log still stops PostgreSQL.",
         "F894: AS1 joins the protocols whose partner certificate expiry is recorded with each receipt and warned of in Attention, so an expiring mail server certificate is seen before AS1 handoffs fail.",
-        "F950: an SFTP collection or arrival probe whose partner server shows another host key records source_host_key_changed (not source_connection_unavailable), and Attention ends collection and arrival entries with their reason, as for deliveries; the key shown is not recorded for sources."
+        "F950: an SFTP collection or arrival probe whose partner server shows another host key records source_host_key_changed (not source_connection_unavailable), and Attention ends collection and arrival entries with their reason, as for deliveries; the key shown is not recorded for sources.",
+        "F960: an emergency access procedure opens a time-limited, audited, account-repair-only account when every administrator is locked out (CLI, database administrator reference); no paging alert beyond Attention."
       ]
     },
     {

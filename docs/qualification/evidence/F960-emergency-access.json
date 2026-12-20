@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "F960",
+  "observed_at": "2026-12-20",
+  "base_candidate": "9216cc46",
+  "qualification_claim": false,
+  "scope": "GOAL §11 'Apply granular roles, separation of duties, partner delegation, approval policies, account expiry, session revocation, and emergency access procedures': a documented, time-limited, audited way back in when every administrator is locked out.",
+  "first_failures": [
+    "Found in review against GOAL §11: no emergency access procedure existed. When a partner's only manager lost their second factor, the only way back in was enroll through the database administrator reference, which makes a permanent, unlabeled credential with every permission and tells nobody."
+  ],
+  "contract": "freightctl emergency-access (database administrator reference, an existing partner, an explicitly named new -token-file) writes a new owner-only credential, refusing an existing file and removing it again if the grant fails, and opens an account at the partner root labeled 'Emergency access: <reason>' with account administration and audit only (admin, accounts_manage, audit_read, read, list) unless -permissions names others, expiring after -lifetime (1 minute to 24 hours, whole seconds). An EmergencyAccessGranted event records the reason, permissions, root, expiry and that it came through the database administrator reference. It prints the grant and a warning, never the credential. Account managers see it in Attention's credential_expiry and the accounts list; any manager can revoke it; an expired one is refused like any expired credential.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179 through the administrator and runtime references. No inference.",
+    "journey": "TestEmergencyAccessOpensATimeLimitedAuditedWayBackIn: seven refusals (no reason, a line break, too long, lifetime too short or long, unknown permission, unknown partner) each leave no credential file; the grant prints label, permissions, root and an expiry an hour ahead but not the credential; the file is owner-only and 64 bytes; the identity has exactly the account-repair permissions; it lists the partner's accounts, itself labeled with its root and expiry; the provisioned manager's Attention lists it as expires_soon; the audit event names the reason and how it was opened; a second grant to the same path is refused and leaves the first credential; once its expiry is past, it is refused.",
+    "regression": "The runbook test (every freightctl command and page the operations guide names is real), CLI, store and architecture unit tests and go vet pass.",
+    "red": "With the account written without its expiry, the test fails at the accounts list (no expiry) before the rest.",
+    "log": {
+      "sha256": "a28ccefb83be52ccefd9e09820dc33f70612334997348c9613601d9b401385da",
+      "bytes": 196
+    },
+    "first_log": {
+      "sha256": "0c0e09042ad0a5fbe74d7a01e483b93d1b6ccbc7bcf7d174332c82706d5d67c1",
+      "bytes": 196
+    },
+    "red_log": {
+      "sha256": "f409d8f78126fbf2863a1f4fa1d7f25edec9f83271b92e90054c4c82ba5767ac",
+      "bytes": 1264
+    }
+  },
+  "limits": "CLI only, through the database administrator reference, by design (there is no administrator left to use HTTPS). No separate paging alert: visibility is Attention, the accounts list and the audit history. Expiry was proved by moving the expiry into the past, not by waiting an hour."
+}
