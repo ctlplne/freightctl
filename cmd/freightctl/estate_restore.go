@@ -16,6 +16,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/checks"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/delivery"
 	"github.com/ctlplne/freightctl/internal/portability"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/workflow"
@@ -45,8 +46,10 @@ type estateBindings struct {
 // estateRestoreOutcome is what happened to one member: restored (made
 // now), replayed (made by an earlier run with the same archive and
 // bindings), unbound (it needs bindings or references this file does not
-// give), waiting (its workflow must be approved in the destination first)
-// or refused (the destination said no; detail says why).
+// give), waiting (its workflow must be approved in the destination first),
+// kept (a delivery receipt: history that stays in the archive as evidence
+// and is never recreated) or refused (the destination said no; detail
+// says why).
 type estateRestoreOutcome struct {
 	Name        string              `json:"name"`
 	Kind        string              `json:"kind"`
@@ -190,6 +193,7 @@ type estateMember struct {
 	pgp        *checks.PortablePGPKey
 	workflow   *workflow.PortableWorkflow
 	schedule   *workflow.PortableSchedule
+	receipt    *delivery.PortableReceipt
 	accountCmd store.AccountCommand
 	tokenFile  string
 	register   workflow.ConnectionRequest
@@ -340,6 +344,20 @@ func decodeEstateMember(manifest portability.EstateManifest, m portability.Estat
 				return nil, fmt.Errorf("%s: expected_version must be 0 or the destination key's current version: %w", m.Name, workflow.ErrInput)
 			}
 		}
+	case "delivery_receipt":
+		// A receipt records what a receiver said about one delivery in the
+		// source. It is kept as evidence; nothing in the destination can be
+		// made from it, so it takes no bindings.
+		if bound {
+			return nil, fmt.Errorf("%s: delivery receipts are kept as evidence and take no bindings: %w", m.Name, workflow.ErrInput)
+		}
+		out.receipt = &delivery.PortableReceipt{}
+		if err := decodeStrict(body, out.receipt); err != nil || out.receipt.Profile != delivery.PortableReceiptProfile ||
+			!strings.HasSuffix(m.Name, "/"+out.receipt.Source.ID+".json") {
+			return nil, portability.ErrEstate
+		}
+		p := out.receipt
+		profile, tenant, partner, source = p.Profile, p.SourceTenant, p.SourcePartner, p.Source
 	case "workflow", "schedule":
 		if bound {
 			return nil, fmt.Errorf("%s: workflows and schedules are rebound through references, not member bindings: %w", m.Name, workflow.ErrInput)
@@ -524,6 +542,8 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 			outcome.Outcome, outcome.Detail = "refused", err.Error()
 		}
 		switch {
+		case member.receipt != nil:
+			outcome.Outcome, outcome.Detail = "kept", "a delivery receipt is history: it stays in this archive as evidence and is not recreated"
 		case member.partner != nil:
 			if !member.bound {
 				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.partner.RequiredBindings, ", ")

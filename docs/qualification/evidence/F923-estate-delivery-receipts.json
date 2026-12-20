@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F923",
+  "observed_at": "2026-12-20",
+  "base_candidate": "77bb721",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J12 and §15 (export receipts in documented formats, with checksums, and move them with ordinary tools): delivery receipts move with the estate.",
+  "first_failures": [
+    "Delivery receipts could be exported only one at a time with delivery-receipt-export, naming each delivery's ID, revision and hash; nothing gathered a workspace's receipts, so the estate left its receipt history behind."
+  ],
+  "contract": "estate-receipts-export writes one estate archive (freightctl-portable-estate-v1) holding, as delivery_receipt members (delivery-receipts/<id>.json, after every other kind), the portable receipt of each succeeded direct delivery the account may read, in delivery ID order after --delivery-after, at most --receipts-limit (1 to 5000, default 1000); each member is byte for byte what delivery-receipt-export writes and records its preparation event. It prints next only when another succeeded delivery follows, and blocked_by_access_change as delivery-list does. estate-verify, stock tar and SHA-256 check the archives; estate-restore reports each receipt kept, makes nothing from it, and refuses bindings for one.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL schema 177; real custody; task-owned stock OpenSSH sshd on loopback as the receiver; stock tar. No inference.",
+    "journey": "TestEstateReceiptsExportKeepsEachDeliveryReceipt: three ordinary direct deliveries reach the stock receiver (three files in its inbox) and a fourth stays a draft; with limit 2 the first archive holds two receipts and names the second's delivery as next, the second holds the last and no next, and limit 3 gives one archive with no next; stock tar lists manifest.json then the receipts in ID order; each member equals that delivery's own receipt export and its manifest SHA-256; the draft is in neither; estate-verify passes and refuses a changed byte; estate-restore into another workspace keeps both receipts, makes no delivery and refuses a binding on a receipt; another workspace's export holds none; limits 0 and 5001 and a malformed --delivery-after are refused.",
+    "unit": "TestEstateReceiptsComeLast: a receipt before a workflow, or filed as another kind, is not written.",
+    "regression": "Every estate test, the delivery-list CLI test, and the processing and artifact-exchange journeys that export and restore estates pass; portability and architecture unit tests pass.",
+    "red": [
+      "Claiming a next archive whenever the limit is reached makes the exactly-fitting export name a next, and the journey fails.",
+      "Accepting bindings on a receipt member lets the bound restore through, and the journey fails."
+    ],
+    "log": {
+      "sha256": "ebdba22e5fad39dee3062ca7a331238295169cdba99a931f27b3cffb523d4b32",
+      "bytes": 16373
+    }
+  },
+  "limits": "Workflow run histories, namespace command receipts, AS2 MDN files, exchange evidence and the signed audit export still move one at a time beside the estate; deliveries made under an earlier grant are not listed and their receipts are not exported until access is restored."
+}

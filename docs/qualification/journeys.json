@@ -541,7 +541,8 @@
         "docs/qualification/evidence/F913-estate-folders.json",
         "docs/qualification/evidence/F914-estate-account-groups.json",
         "docs/qualification/evidence/F915-estate-entry-groups.json",
-        "docs/qualification/evidence/F920-estate-partner-mappings.json"
+        "docs/qualification/evidence/F920-estate-partner-mappings.json",
+        "docs/qualification/evidence/F923-estate-delivery-receipts.json"
       ],
       "failures": [],
       "limits": [
@@ -565,7 +566,8 @@
         "F913: v2 estate file bundles list every folder with its owner and mode; the restore makes missing (and empty) folders and applies modes and mapped owners deepest first. Account groups and deleted paths' histories are not carried.",
         "F914: the estate carries active account groups; estate-restore recreates each bound group with the members whose accounts it restored and lists the rest. Entries' groups in file bundles are not carried yet.",
         "F915: estate file bundles (v3) record each entry's account group; the restore names the restored group again, and narrows the group bits of any entry whose group cannot be mapped (or of every entry of a v2 sheet), so no restore widens access. Deleted paths' histories are not carried.",
-        "F920: a tenant directory administrator's estate carries every other registered partner (byte-equal to partner-export) and names maintenance-made partners as no_registration; estate-restore registers bound partners through the ordinary partner registration with the source labels and no permission the source lacked. Receipts and audit records are not in the estate yet."
+        "F920: a tenant directory administrator's estate carries every other registered partner (byte-equal to partner-export) and names maintenance-made partners as no_registration; estate-restore registers bound partners through the ordinary partner registration with the source labels and no permission the source lacked. Receipts and audit records are not in the estate yet.",
+        "F923: estate-receipts-export files the receipt of every succeeded direct delivery the account can read into estate archives a page at a time, each byte-equal to delivery-receipt-export; estate-restore keeps them as evidence. Run histories, namespace receipts, MDN files, exchange evidence and the signed audit export still move one at a time."
       ]
     }
   ]

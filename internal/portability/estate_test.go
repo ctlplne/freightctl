@@ -178,3 +178,29 @@ func TestEstatePartnersComeFirstAndUnregisteredOnesAreNamed(t *testing.T) {
 		}
 	}
 }
+
+// Delivery receipts come after every resource, under their own folder: a
+// receipt before a workflow, or filed as another kind, is not written.
+func TestEstateReceiptsComeLast(t *testing.T) {
+	m, bodies := estateFixture(t)
+	body := []byte(`{"profile":"freightctl-portable-delivery-receipt-v1"}` + "\n")
+	receipt := EstateMember{Name: "delivery-receipts/77777777-7777-4777-8777-777777777777.json", Kind: "delivery_receipt",
+		Source: json.RawMessage(`{"id":"77777777-7777-4777-8777-777777777777"}`), Size: len(body), SHA256: secure.Digest(body)}
+	last := m
+	last.Members = []EstateMember{m.Members[0], m.Members[1], receipt}
+	if _, err := WriteEstate(&bytes.Buffer{}, last, [][]byte{bodies[0], bodies[1], body}); err != nil {
+		t.Fatal(err)
+	}
+	early := m
+	early.Members = []EstateMember{m.Members[0], receipt, m.Members[1]}
+	if _, err := WriteEstate(&bytes.Buffer{}, early, [][]byte{bodies[0], body, bodies[1]}); !errors.Is(err, ErrEstate) {
+		t.Fatal("a receipt before a workflow was written")
+	}
+	misfiled := receipt
+	misfiled.Kind = "schedule"
+	wrong := m
+	wrong.Members = []EstateMember{m.Members[0], m.Members[1], misfiled}
+	if _, err := WriteEstate(&bytes.Buffer{}, wrong, [][]byte{bodies[0], bodies[1], body}); !errors.Is(err, ErrEstate) {
+		t.Fatal("a receipt filed as a schedule was written")
+	}
+}

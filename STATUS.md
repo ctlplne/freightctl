@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F923](docs/qualification/evidence/F923-estate-delivery-receipts.json)
+moves delivery receipts with the estate.
+
 [F922](docs/qualification/evidence/F922-browser-delivery-list.json)
 lists your own deliveries in the browser.
 

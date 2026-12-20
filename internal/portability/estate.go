@@ -74,11 +74,13 @@ var (
 	// Partner registrations come first: each one is a whole other
 	// workspace of the tenant and depends on nothing else in the estate.
 	// Account groups come right after accounts: a group's members are
-	// accounts, so a restore makes the accounts first.
+	// accounts, so a restore makes the accounts first. Delivery receipts
+	// come last: they are history kept as evidence, and estate-receipts-
+	// export writes them in archives of their own, a page at a time.
 	estateKinds = map[string]string{"partner": "partners/", "account": "accounts/", "account_group": "account-groups/", "connection": "connections/", "intake_policy": "intake-policies/",
-		"output_policy": "output-policies/", "pgp_key": "openpgp-keys/", "workflow": "workflows/", "schedule": "schedules/"}
-	estateOrder = map[string]int{"partner": 0, "account": 1, "account_group": 2, "connection": 3, "intake_policy": 4, "output_policy": 5, "pgp_key": 6, "workflow": 7, "schedule": 8}
-	estateName  = regexp.MustCompile(`^(partners|accounts|account-groups|connections|intake-policies|output-policies|openpgp-keys|workflows|schedules)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json$`)
+		"output_policy": "output-policies/", "pgp_key": "openpgp-keys/", "workflow": "workflows/", "schedule": "schedules/", "delivery_receipt": "delivery-receipts/"}
+	estateOrder = map[string]int{"partner": 0, "account": 1, "account_group": 2, "connection": 3, "intake_policy": 4, "output_policy": 5, "pgp_key": 6, "workflow": 7, "schedule": 8, "delivery_receipt": 9}
+	estateName  = regexp.MustCompile(`^(partners|accounts|account-groups|connections|intake-policies|output-policies|openpgp-keys|workflows|schedules|delivery-receipts)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json$`)
 	sha256Shape = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	uuidShape   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )

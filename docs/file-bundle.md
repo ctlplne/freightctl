@@ -664,6 +664,41 @@ its `id`, never silently dropped. Each other partner's own accounts,
 connections and workflows are in that partner's own estate, exported by
 its own administrator.
 
+## Export delivery receipts with the estate
+
+A delivery receipt is the record of what a receiver said when a file
+arrived. `estate-receipts-export` files the receipt of every succeeded
+direct delivery you can read into estate archives, like delivery slips
+filed in order into boxes, one box per run. Each archive holds at most
+`--receipts-limit` receipts (1000 by default, at most 5000) in delivery
+ID order, each exactly what `delivery-receipt-export` writes for that
+delivery. A delivery that has not succeeded has no receipt and is passed
+over.
+
+```sh
+umask 077
+freightctl estate-receipts-export --tenant "$TENANT" --partner "$PARTNER" \
+  --output .private/receipts-1.tar
+# if it printed "next", continue after that delivery:
+freightctl estate-receipts-export --tenant "$TENANT" --partner "$PARTNER" \
+  --delivery-after "$NEXT" --output .private/receipts-2.tar
+freightctl estate-verify -input .private/receipts-1.tar
+tar -tf .private/receipts-1.tar
+tar -xOf .private/receipts-1.tar "delivery-receipts/$DELIVERY_ID.json" | jq .observation
+```
+
+Each run prints the archive's SHA-256, how many receipts it holds and,
+when more follow, `next`: pass it as `--delivery-after` for the next
+archive. An archive that exactly fits the remaining receipts prints no
+`next`. `blocked_by_access_change` is true when an unfinished delivery
+is hidden by a change to your grant, as `delivery-list` says. The
+archives use the estate format, so `estate-verify`, stock `tar` and
+SHA-256 check them like any estate, and every receipt is recorded as a
+preparation event, as a single export is. Receipts are history:
+`estate-restore` reports each one `kept` and makes nothing from it. Keep
+the archives with the signed audit export that names each receipt's
+completion event.
+
 ## Restore an estate in another workspace
 
 `estate-restore` rebuilds an estate archive in the destination through
@@ -784,6 +819,9 @@ Then each member reports one outcome:
 - `waiting`: a schedule whose restored workflow is not yet approved in
   the destination, or whose recorded directory the destination does not
   have yet; `detail` says which.
+- `kept`: a delivery receipt. It stays in the archive as evidence of
+  what the source's receiver said; nothing is recreated from it, and it
+  takes no bindings.
 - `refused`: the destination said no, and `detail` says why. The command
   prints the whole report, then exits with an error.
 
