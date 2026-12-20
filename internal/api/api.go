@@ -43,7 +43,7 @@ type Server struct {
 	readySlot              chan struct{}
 	metrics                *metrics.Registry
 	metricsDigest          string
-	certificateNotAfter    time.Time
+	certificateNotAfter    func() time.Time
 	metricsSlot            chan struct{}
 	lastReady              atomic.Int32
 	log                    *slog.Logger
@@ -70,9 +70,11 @@ type Options struct {
 	// MetricsTokenDigest is the SHA-256 hex of the scrape bearer token. Empty
 	// leaves GET /metrics disabled (404).
 	MetricsTokenDigest string
-	// CertificateNotAfter is when the HTTPS certificate this server presents
-	// stops being valid. Zero omits its metrics gauge.
-	CertificateNotAfter time.Time
+	// CertificateNotAfter reports when the HTTPS certificate this server
+	// presents stops being valid; it is asked on each scrape, so a
+	// certificate reloaded without a restart is reported. Nil omits the
+	// metrics gauge.
+	CertificateNotAfter func() time.Time
 	// Logger receives one structured line per request. Nil discards them.
 	Logger *slog.Logger
 	// Spans, when set, receives one finished span per admitted request.

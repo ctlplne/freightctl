@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "id": "F966",
+  "observed_at": "2026-12-20",
+  "base_candidate": "3ef273fb",
+  "qualification_claim": false,
+  "scope": "GOAL §11 safe rotation of freightctl's own TLS identity during active sessions: serve (and the AS2/AS4 listeners sharing its HTTPS server) replaces its certificate without a restart.",
+  "first_failures": [
+    "Recorded by docs/receiver-certificates.md and the operations runbook: renewing serve's certificate needed a restart, cutting every open download and session."
+  ],
+  "contract": "secure.ServingCertificate presents the current pair through tls.Config.GetCertificate behind an atomic pointer. SIGHUP reloads the same --cert and --key paths: the key is read as a protected secret (the startup rule), the pair must match and the certificate must be valid now; otherwise tls_reload_refused is logged and the current certificate stays. A successful reload logs tls_reloaded with the SHA-256 and expiry, /metrics reads the expiry on each scrape (api.Options.CertificateNotAfter is now a function), and a --metrics-file is rewritten. Open TLS sessions keep theirs. Startup still requires only a matching pair.",
+  "focused_green": {
+    "environment": "Development Mac; the real binary on real PostgreSQL; stock curl; stock OpenSSL 3.6 for the AS2 regression. No inference.",
+    "process": "TestServeReloadsItsCertificateWithoutDroppingADownload: a 6 MiB download at 1 MB/s with curl trusting certificate A is under way when the files become certificate B and SIGHUP is sent; it finishes with the exact bytes; curl trusting only A is then refused (exit 60) and B is served; /metrics reports B's expiry; a mismatched key, an expired certificate and a key file with mode 0644 are each refused (tls_reload_refused) while B stays; exactly one tls_reloaded is logged.",
+    "unit": "TestServingCertificateReloadsWithoutDroppingConnections (race detector clean): an open TLS connection keeps echoing across the swap, new handshakes get the new certificate, and mismatched, expired, not-yet-valid, unreadable and missing replacements are refused; an expired certificate may start, a mismatched pair may not.",
+    "regression": "TestNativeAS4ReceiveThroughCurl, TestNativeAS2InboundCustody (cmspeer, stock OpenSSL), TestMFAKeyRotationKeepsSignInWorkingAcrossServerRestarts and TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers pass; the unit suite, go vet (with integration tags and for Windows) pass.",
+    "red": "With Reload not storing the new pair, both tests fail at the new certificate; with the validity check removed, both accept the expired replacement and fail.",
+    "log": {
+      "sha256": "a49e39b9ac1c6438fc80054ee1dcd80402e009463560b972d3e67b184bdb3909",
+      "bytes": 200
+    },
+    "unit_log": {
+      "sha256": "991c1a1d43ccb590ada570db898330e4951028ad8476933852cde4fe4addb4b2",
+      "bytes": 203
+    },
+    "regression_logs": [
+      {
+        "sha256": "b36cd1036501e4df9aaa27a793da71bc8903499180eb0648c873dc910def82c9",
+        "bytes": 818
+      },
+      {
+        "sha256": "9cd9440109a2a2680641d9b800c088d17edd0fd5a76192c58c37887abfbbb49d",
+        "bytes": 277
+      }
+    ],
+    "first_log": {
+      "sha256": "089fd506f6cf18f5c4f60fc93c4644ddf20227251b608a0a456c5bc77bf59d9a",
+      "bytes": 201
+    },
+    "red_logs": [
+      {
+        "sha256": "5d67733fb0f5abaaac8121c233aec82ec1039da47f8e842836e7438b4a1171fa",
+        "bytes": 575
+      },
+      {
+        "sha256": "4c3f305f446fc66c8a952456c03f4b793d20e4ab1fc714dcd34153a584d290b7",
+        "bytes": 3217
+      }
+    ]
+  },
+  "limits": "serve-ftps, serve-smtps, serve-oftp2 and serve-pesit still read their certificate only at start. One machine; native Linux and Windows service-manager reloads are owed."
+}

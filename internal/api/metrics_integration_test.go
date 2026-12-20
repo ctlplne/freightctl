@@ -44,7 +44,7 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(spans.Close)
-	server := httptest.NewTLSServer(NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: time.Minute, MetricsTokenDigest: secure.Digest([]byte(token)), CertificateNotAfter: time.Unix(1893456000, 0), Logger: slog.New(slog.NewJSONHandler(logs, nil)), Spans: spans}))
+	server := httptest.NewTLSServer(NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: time.Minute, MetricsTokenDigest: secure.Digest([]byte(token)), CertificateNotAfter: func() time.Time { return time.Unix(1893456000, 0) }, Logger: slog.New(slog.NewJSONHandler(logs, nil)), Spans: spans}))
 	t.Cleanup(server.Close)
 	client := server.Client()
 	client.Timeout = 10 * time.Second

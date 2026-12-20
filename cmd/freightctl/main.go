@@ -1054,6 +1054,12 @@ func run(args []string) error {
 			return err
 		}
 		secret.Close()
+		// The certificate and key are loaded once here and again on each
+		// SIGHUP, so they can be replaced without a restart.
+		serving, err := secure.LoadServingCertificate(*cert, *key)
+		if err != nil {
+			return errors.New("HTTPS certificate and key do not form a usable pair; verify the TLS references")
+		}
 		service := &custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, ReconcileMaxBytes: *reconcileBytes, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes, Exchanges: exchangeSettings}
 		var logs slog.Handler
 		switch *logFormat {
@@ -1128,17 +1134,15 @@ func run(args []string) error {
 					return err
 				}
 			}
-			// Report the presented certificate's expiry on /metrics; an
-			// unreadable certificate is left to ServeTLS to refuse.
-			if notAfter, certErr := secure.CertificateNotAfter(*cert); certErr == nil {
-				options.CertificateNotAfter = notAfter
-			}
+			// Report the presented certificate's expiry on /metrics, read on
+			// each scrape so a reloaded certificate is reported.
+			options.CertificateNotAfter = serving.NotAfter
 			handler = api.NewWithOptions(service, audits, options)
 		}
 		if err != nil {
 			return err
 		}
-		server := &http.Server{Addr: *listen, Handler: handler, TLSConfig: secure.TLSConfig(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 90 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024, ErrorLog: slog.NewLogLogger(logs, slog.LevelWarn)}
+		server := &http.Server{Addr: *listen, Handler: handler, TLSConfig: serving.TLSConfig(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 90 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024, ErrorLog: slog.NewLogLogger(logs, slog.LevelWarn)}
 		stop, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 		go func() {
@@ -1146,6 +1150,33 @@ func run(args []string) error {
 			shutdown, done := context.WithTimeout(context.Background(), 5*time.Second)
 			defer done()
 			_ = server.Shutdown(shutdown)
+		}()
+		// SIGHUP reloads the certificate and key from the same paths: open
+		// sessions keep theirs and new handshakes get the new one. A pair
+		// that does not match, or is not valid now, is refused and logged,
+		// and the current certificate stays.
+		hangup := make(chan os.Signal, 1)
+		signal.Notify(hangup, syscall.SIGHUP)
+		defer signal.Stop(hangup)
+		tlsLog := slog.New(logs)
+		go func() {
+			for {
+				select {
+				case <-stop.Done():
+					return
+				case <-hangup:
+					if err := serving.Reload(); err != nil {
+						tlsLog.Warn("TLS certificate reload refused; the current certificate stays", "event", "tls_reload_refused", "reason", "unusable_certificate", "fingerprint", serving.Fingerprint())
+						continue
+					}
+					tlsLog.Info("TLS certificate reloaded", "event", "tls_reloaded", "fingerprint", serving.Fingerprint(), "not_after", serving.NotAfter().UTC().Format(time.RFC3339))
+					if *listenerMetrics != "" {
+						if err := writeListenerCertificateMetrics(*listenerMetrics, args[0], *cert); err != nil {
+							tlsLog.Warn("TLS certificate expiry file not rewritten", "event", "tls_metrics_file_failed")
+						}
+					}
+				}
+			}
 		}()
 		if args[0] != "serve" {
 			protocol := "AS2"
@@ -1158,10 +1189,10 @@ func run(args []string) error {
 			}
 			defer listener.Close()
 			fmt.Println("freightctl "+protocol+" receiver listening on", listener.Addr())
-			err = server.ServeTLS(listener, *cert, *key)
+			err = server.ServeTLS(listener, "", "")
 		} else {
 			fmt.Println("freightctl HTTPS custody listening on", *listen, "(selected intake policy controls acceptance; development profile)")
-			err = server.ListenAndServeTLS(*cert, *key)
+			err = server.ListenAndServeTLS("", "")
 		}
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil

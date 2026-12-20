@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F966](docs/qualification/evidence/F966-serve-certificate-reload.json)
+lets serve change its certificate on SIGHUP while a download keeps going.
+
 [F965](docs/qualification/evidence/F965-mfa-key-rotation.json)
 rotates the MFA key without breaking anyone's authenticator app.
 

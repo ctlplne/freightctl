@@ -82,14 +82,42 @@ route before registering a new connection version that pins the new key.
   cannot be read does not start. The shipped rules
   (`deploy/prometheus/freightctl-alerts.rules.yml`) raise
   `FreightctlCertificateExpiring` (warning, inside 14 days, held an hour) and
-  `FreightctlCertificateExpired` (critical) for either. Renew the
-  certificate and restart the listener: it reads its certificate only at
-  start.
+  `FreightctlCertificateExpired` (critical) for either.
+
+  To renew `serve`'s certificate (and the AS2 and AS4 listeners', which
+  share its HTTPS server), replace both files at the paths given to
+  `--cert` and `--key`, then send the process `SIGHUP`
+  (`kill -HUP <pid>`, or `systemctl reload` with `ExecReload=/bin/kill -HUP $MAINPID`).
+  It is like changing the name plate on a shop door while customers are
+  inside: open connections and downloads keep their TLS session and finish,
+  and every new connection gets the new certificate. The log says
+  `tls_reloaded` with the new certificate's SHA-256 and expiry, `/metrics`
+  reports the new expiry, and a `--metrics-file` is rewritten. A
+  replacement that would make things worse is refused and logged as
+  `tls_reload_refused`, and the current certificate stays: a key that does
+  not match the certificate, a certificate that has expired or is not yet
+  valid, unreadable files, or a key file that is not private (the same
+  protected-file rule as at start). Replace both files before sending the
+  signal; if the signal arrives between the two, the mismatch is refused and
+  another `SIGHUP` after the second file applies it. At start, only a
+  matching pair is required, so a server with an expired certificate still
+  starts and reports it. The other TLS listeners (`serve-ftps`,
+  `serve-smtps`, `serve-oftp2`, `serve-pesit`) still read their certificate
+  only at start: renew it and restart the listener.
 
   ```sh
   freightctl serve-ftps ... --cert /etc/freightctl/ftps.crt --key /etc/freightctl/ftps.key \
     --metrics-file /var/lib/node_exporter/textfile/freightctl-ftps.prom
   ```
+
+  `TestServeReloadsItsCertificateWithoutDroppingADownload` replaces the
+  certificate of a running `serve` while stock curl downloads 6 MiB at
+  1 MB/s: the download finishes with the exact bytes, curl trusting only the
+  old certificate is then refused (exit 60), `/metrics` reports the new
+  expiry, and a mismatched key, an expired certificate and a key file others
+  can read are each refused and logged while the new certificate stays.
+  `TestServingCertificateReloadsWithoutDroppingConnections` checks the same
+  with an open TLS connection that keeps echoing across the swap.
 
 - **Certificates deliveries pin.** AS1, AS3, AS4, OFTP2 and the AS2 receipt
   signer name certificates by protected reference and SHA-256: a partner's
