@@ -193,6 +193,15 @@ func (t *Transaction) currentRetentionPolicy(ctx context.Context) (*RetentionPol
 	return p, nil
 }
 
+// RetentionPolicyForExport is the current policy, for a portable export,
+// with the same authority as reading it.
+func (t *Transaction) RetentionPolicyForExport(ctx context.Context) (*RetentionPolicy, error) {
+	if t.Root != "/" || !(t.Has("admin") || t.Has("inspect") || t.Has("audit_read")) {
+		return nil, ErrForbidden
+	}
+	return t.currentRetentionPolicy(ctx)
+}
+
 func (s *Store) RetentionPolicy(ctx context.Context, scope Scope) (*RetentionPolicy, error) {
 	t, err := s.Begin(ctx, scope)
 	if err != nil {

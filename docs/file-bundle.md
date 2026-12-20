@@ -803,7 +803,8 @@ archives, and `estate-restore` reports each member `kept`.
 the same commands you would run by hand, in the archive's order:
 `partner-create` for partners,
 `account-create` for accounts, `exchange-endpoint-command` for exchange
-endpoints, `connection-register` for connections,
+endpoints, `connection-register` for connections, the retention policy
+change for the partner's retention policy,
 `intake-policy-register` and `processing-output-policy-register` for
 policies, `pgp-key-register` for OpenPGP keys, `workflow-draft` for
 workflows and `workflow-schedule-draft` for schedules. It never approves or activates anything. Every workflow and
@@ -839,6 +840,7 @@ policy or an OpenPGP key. A protected bindings file holds them:
       "host_public_file": "<path>", "key_file": "<path>", "key_public_file": "<path>"
     },
     "intake-policies/<source policy ID>-v<version>.json": {"expected_version": 0},
+    "retention-policies/<source partner ID>-v<revision>.json": {"expected_revision": 0},
     "output-policies/<source policy ID>-v<version>.json": {"producer_id": "<destination account ID>"},
     "openpgp-keys/<source key ID>-v<version>.json": {"expected_version": 0}
   },
@@ -875,7 +877,13 @@ account, like a team list where everyone who moved keeps their place;
 the source accounts it could not map (not bound, so not brought) are
 listed in the group's `members_left_out` and get nothing, and its new ID
 is in `group_id`. The group's label must be free among the destination's
-active groups. An exchange endpoint asks only for its new `endpoint_id`.
+active groups. The partner's retention policy (how long files are kept at
+least and when they become due for the sweep, `retention-policies/`) asks
+for `expected_revision`, the destination's current policy revision (0 when
+it never set one), because saving it replaces the destination's own rule,
+as `set-retention-policy` would; leave it out and the destination keeps its
+own. Its minimum and expiry come from the source, and the report's
+`retention_revision` names the revision saved. An exchange endpoint asks only for its new `endpoint_id`.
 Its recipient and senders become the accounts this run restored, each
 with its grant in the destination (its authority revision and root, as
 the endpoint records them); senders the run could not map are listed in

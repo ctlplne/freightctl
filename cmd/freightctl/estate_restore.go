@@ -13,6 +13,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -68,9 +69,11 @@ type estateRestoreOutcome struct {
 	// this run did not restore, which the group therefore leaves out.
 	GroupID string `json:"group_id,omitempty"`
 	// A restored exchange endpoint's ID in the destination.
-	EndpointID     string   `json:"endpoint_id,omitempty"`
-	MembersLeftOut []string `json:"members_left_out,omitempty"`
-	Detail         string   `json:"detail,omitempty"`
+	EndpointID string `json:"endpoint_id,omitempty"`
+	// The destination's retention policy revision a restore saved.
+	RetentionRevision int64    `json:"retention_revision,omitempty"`
+	MembersLeftOut    []string `json:"members_left_out,omitempty"`
+	Detail            string   `json:"detail,omitempty"`
 }
 
 type estateRestoreReport struct {
@@ -214,30 +217,32 @@ func bindFields(template any, required []string, values map[string]json.RawMessa
 // estateMember is one member decoded, checked against its manifest entry
 // and bound to the destination's values.
 type estateMember struct {
-	partner     *workflow.PortablePartner
-	partnerCmd  store.PartnerCommand
-	account     *custody.PortableAccount
-	group       *custody.PortableAccountGroup
-	groupCmd    store.AccountGroupCommand
-	connection  *workflow.PortableConnection
-	intake      *checks.PortableIntakePolicy
-	output      *checks.PortableOutputPolicy
-	pgp         *checks.PortablePGPKey
-	workflow    *workflow.PortableWorkflow
-	schedule    *workflow.PortableSchedule
-	receipt     *delivery.PortableReceipt
-	history     *workflow.PortableRunHistory
-	evidence    *custody.PortableExchangeTrace
-	mdn         *estateMDNSource
-	endpoint    *custody.PortableExchangeEndpoint
-	endpointCmd store.ExchangeEndpointCommand
-	accountCmd  store.AccountCommand
-	tokenFile   string
-	register    workflow.ConnectionRequest
-	intakeReq   checks.PolicyRequest
-	outputReq   checks.OutputPolicyRequest
-	pgpReq      checks.PGPKeyRequest
-	bound       bool
+	partner      *workflow.PortablePartner
+	partnerCmd   store.PartnerCommand
+	account      *custody.PortableAccount
+	group        *custody.PortableAccountGroup
+	groupCmd     store.AccountGroupCommand
+	connection   *workflow.PortableConnection
+	intake       *checks.PortableIntakePolicy
+	output       *checks.PortableOutputPolicy
+	pgp          *checks.PortablePGPKey
+	workflow     *workflow.PortableWorkflow
+	schedule     *workflow.PortableSchedule
+	receipt      *delivery.PortableReceipt
+	history      *workflow.PortableRunHistory
+	evidence     *custody.PortableExchangeTrace
+	mdn          *estateMDNSource
+	endpoint     *custody.PortableExchangeEndpoint
+	endpointCmd  store.ExchangeEndpointCommand
+	retention    *custody.PortableRetentionPolicy
+	retentionCmd store.RetentionPolicyCommand
+	accountCmd   store.AccountCommand
+	tokenFile    string
+	register     workflow.ConnectionRequest
+	intakeReq    checks.PolicyRequest
+	outputReq    checks.OutputPolicyRequest
+	pgpReq       checks.PGPKeyRequest
+	bound        bool
 }
 
 // decodeEstateMember reads a member as its kind's portable document and
@@ -419,6 +424,22 @@ func decodeEstateMember(manifest portability.EstateManifest, m portability.Estat
 		}
 		p := out.evidence
 		profile, tenant, partner, source = p.Profile, p.Evidence.Tenant, p.Evidence.Partner, p.Source
+	case "retention_policy":
+		// The partner's retention policy. Applying it replaces the
+		// destination's, so it takes the destination's current revision.
+		out.retention = &custody.PortableRetentionPolicy{}
+		if err := decodeStrict(body, out.retention); err != nil || out.retention.Profile != custody.PortableRetentionPolicyProfile ||
+			m.Name != "retention-policies/"+out.retention.Source.Partner+"-v"+strconv.FormatInt(out.retention.Source.Revision, 10)+".json" ||
+			out.retention.Source.Partner != out.retention.SourcePartner || !store.ValidRetentionCommand(out.retention.Registration) {
+			return nil, portability.ErrEstate
+		}
+		p := out.retention
+		profile, tenant, partner, source = p.Profile, p.SourceTenant, p.SourcePartner, p.Source
+		if bound {
+			if err := bindFields(p.Registration, p.RequiredBindings, values, &out.retentionCmd); err != nil {
+				return nil, fmt.Errorf("%s: %w", m.Name, err)
+			}
+		}
 	case "exchange_endpoint":
 		// Who may offer artifacts to whom: the recipient and senders are
 		// the source's account IDs, mapped at restore to the accounts this
@@ -732,6 +753,20 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 			}
 			made(result.Replayed)
 			outcome.GroupID = result.Group.ID
+		case member.retention != nil:
+			if !member.bound {
+				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.retention.RequiredBindings, ", ")+" to replace this partner's retention policy; without it the destination keeps its own"
+				break
+			}
+			result, err := db.SetRetentionPolicy(ctx, scope, key, member.retentionCmd)
+			if err != nil {
+				refuse(err)
+				break
+			}
+			made(result.Replayed)
+			if result.Policy != nil {
+				outcome.RetentionRevision = result.Policy.Revision
+			}
 		case member.endpoint != nil:
 			if !member.bound {
 				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.endpoint.RequiredBindings, ", ")

@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F948",
+  "observed_at": "2026-12-20",
+  "base_candidate": "c06b07c3",
+  "qualification_claim": false,
+  "scope": "GOAL §15 preserve retention obligations on exit, J12: the partner's retention policy moves with the estate.",
+  "first_failures": [
+    "Found in review against GOAL §15 ('preserve ... retention obligations'): the estate carried accounts, endpoints, connections, policies, keys, workflows and schedules but not the partner's retention policy, so a destination started with its own default rule whatever the source had kept."
+  ],
+  "contract": "estate-export carries the partner's current retention policy when the caller may read it (root admin, inspect or audit_read; otherwise the kind is skipped as forbidden; none when the partner never set one) as retention-policies/<partner>-v<revision>.json (kind retention_policy, ranked with the intake policy): profile freightctl-portable-retention-policy-v1, the source revision, the policy change without its expected revision (minimum and expiry from the source), and one required binding, expected_revision. estate-restore checks the change as saving would (ValidRetentionCommand) and saves it with the ordinary policy change and its authority (root admin and accounts_manage) only when bound; unbound, the destination keeps its own and the report says so. Legal holds do not move: they name files, which get new IDs in the destination.",
+  "focused_green": {
+    "environment": "Development Mac; two clean installations in real PostgreSQL 16.15 at schema 179. No inference.",
+    "journey": "TestExitJourneyMovesAWorkspaceToACleanInstallation: the source keeps every file at least a day and makes it due after thirty; after the exit, the destination binds its current revision 0 and ends with revision 1 holding exactly that minimum and expiry.",
+    "regression": "Every estate journey, the CLI exchange and processing journeys, the retention HTTPS and MCP tests, and CLI, portability, custody, store and architecture unit tests (including the format and binding tests) pass.",
+    "red": "With the export dropping the source's minimum, the destination's policy keeps nothing and the exit journey fails.",
+    "log": {
+      "sha256": "0e0d658e245b04be0cdc64ac80e90b5299b22aea0d5a9139f0076550a6db3cbb",
+      "bytes": 19404
+    },
+    "red_log": {
+      "sha256": "9a9fa603a03ed11e72261e50fa74ca8622a3f37fa5a7cd2e2a3d83a7a95fb635",
+      "bytes": 393
+    }
+  },
+  "limits": "Legal holds do not move with the estate (their files get new IDs); they must be placed again. Only the current policy revision moves, not its history (the signed audit export keeps that)."
+}

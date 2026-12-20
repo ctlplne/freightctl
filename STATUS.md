@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F948](docs/qualification/evidence/F948-estate-retention-policy.json)
+moves the retention policy with the estate.
+
 [F947](docs/qualification/evidence/F947-held-deliveries-together.json)
 decides several held deliveries together in the browser.
 

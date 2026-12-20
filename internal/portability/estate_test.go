@@ -385,3 +385,31 @@ func TestEstateExchangeEndpointsComeWithTheAccountGroups(t *testing.T) {
 		t.Fatal("an endpoint with a .mime name was written")
 	}
 }
+
+// The partner's retention policy is filed with the intake policy, under its
+// partner ID and revision, after the accounts and before the workflows.
+func TestEstateRetentionPolicySitsWithTheIntakePolicy(t *testing.T) {
+	m, bodies := estateFixture(t)
+	const partner = "77777777-7777-4777-8777-777777777777"
+	body := []byte(`{"profile":"freightctl-portable-retention-policy-v1"}` + "\n")
+	policy := EstateMember{Name: "retention-policies/" + partner + "-v3.json", Kind: "retention_policy", Source: json.RawMessage(`{"partner_id":"` + partner + `","revision":3}`),
+		Size: len(body), SHA256: secure.Digest(body)}
+	write := func(members []EstateMember, extra [][]byte) error {
+		x := m
+		x.Members = members
+		_, err := WriteEstate(&bytes.Buffer{}, x, extra)
+		return err
+	}
+	// The fixture's members are an account and a workflow.
+	if err := write([]EstateMember{m.Members[0], policy, m.Members[1]}, [][]byte{bodies[0], body, bodies[1]}); err != nil {
+		t.Fatal("a retention policy between the accounts and the workflows", err)
+	}
+	if err := write([]EstateMember{m.Members[0], m.Members[1], policy}, [][]byte{bodies[0], bodies[1], body}); !errors.Is(err, ErrEstate) {
+		t.Fatal("a retention policy after a workflow was written")
+	}
+	misfiled := policy
+	misfiled.Name = "intake-policies/" + partner + "-v3.json"
+	if err := write([]EstateMember{misfiled}, [][]byte{body}); !errors.Is(err, ErrEstate) {
+		t.Fatal("a retention policy under intake-policies/ was written")
+	}
+}

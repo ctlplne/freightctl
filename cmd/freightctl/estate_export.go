@@ -240,6 +240,23 @@ func runEstateExport(ctx context.Context, dsn, token, tenant, partner, output st
 	} else if err != nil && !errors.Is(err, store.ErrNotFound) && !forbidden("intake_policy", "", err) {
 		return err
 	}
+	// The partner's retention policy, how long files are kept at least and
+	// when they become due for the sweep. Reading it needs admin, inspect or
+	// audit_read at the root; a partner that never set one keeps the
+	// default and has nothing to carry.
+	if retention, err := db.RetentionPolicy(ctx, scope); err != nil {
+		if !forbidden("retention_policy", "", err) {
+			return err
+		}
+	} else if retention != nil {
+		ref := custody.RetentionPolicyExportReference{Partner: scope.Partner, Revision: retention.Revision}
+		if err = add("retention_policy", "retention-policies/"+scope.Partner+"-v"+strconv.FormatInt(retention.Revision, 10)+".json", ref, func(w io.Writer) error {
+			_, err := accounts.PreparePortableRetentionPolicy(ctx, scope, ref, w)
+			return err
+		}); err != nil {
+			return err
+		}
+	}
 	for after := ""; ; {
 		page, err := policies.OutputPolicies(ctx, scope, after, 100)
 		if err != nil {

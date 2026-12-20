@@ -98,6 +98,16 @@ different meaning is refused with `409 idempotency_conflict`. The contract is
 [docs/api/retention.openapi.json](api/retention.openapi.json); a test keeps
 its paths and schemas equal to the registered routes and Go types.
 
+## Moving to another installation
+
+The partner's retention policy moves with the estate
+([file bundles](file-bundle.md#restore-an-estate-in-another-workspace)):
+`estate-export` carries its current revision, and `estate-restore` saves it
+in the destination when the destination binds its own current revision
+(`expected_revision`), so a rule is never replaced unseen. Legal holds name
+files, and files get new IDs in the destination, so they do not move with
+the estate: place them again on the restored files.
+
 ## Portable bundle restores
 
 A portable bundle (`bundle-export`) is a backup you can carry. Each restored

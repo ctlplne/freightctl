@@ -282,3 +282,49 @@ func TestEstateExchangeEndpointBindsOnlyItsNewID(t *testing.T) {
 		}
 	}
 }
+
+// A retention policy member binds only the destination's current policy
+// revision, which lands in the policy change; its minimum and expiry come
+// from the source. A policy that saving would refuse, or a name for another
+// revision, is refused.
+func TestEstateRetentionPolicyBindsOnlyTheExpectedRevision(t *testing.T) {
+	const tenant, partner = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	expiry := int64(30 * 24 * 3600)
+	doc := custody.PortableRetentionPolicy{SchemaVersion: 1, Profile: custody.PortableRetentionPolicyProfile, SourceTenant: tenant, SourcePartner: partner,
+		Source:           custody.RetentionPolicyExportReference{Partner: partner, Revision: 2},
+		Registration:     store.RetentionPolicyCommand{MinimumSeconds: 24 * 3600, ExpireAfterSeconds: &expiry},
+		RequiredBindings: []string{"expected_revision"},
+	}
+	encode := func(v any) []byte {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	manifest := portability.EstateManifest{SourceTenant: tenant, SourcePartner: partner}
+	member := portability.EstateMember{Name: "retention-policies/" + partner + "-v2.json", Kind: "retention_policy", Source: encode(doc.Source)}
+	bound := &estateBindings{Members: map[string]map[string]json.RawMessage{member.Name: {"expected_revision": json.RawMessage(`5`)}}}
+	got, err := decodeEstateMember(manifest, member, encode(doc), bound)
+	if err != nil || got.retention == nil || !got.bound || got.retentionCmd.ExpectedRevision != 5 || got.retentionCmd.MinimumSeconds != 24*3600 ||
+		got.retentionCmd.ExpireAfterSeconds == nil || *got.retentionCmd.ExpireAfterSeconds != expiry {
+		t.Fatalf("decoded %+v %v", got, err)
+	}
+	if _, err = decodeEstateMember(manifest, member, encode(doc), &estateBindings{Members: map[string]map[string]json.RawMessage{member.Name: {
+		"expected_revision": json.RawMessage(`5`), "minimum_seconds": json.RawMessage(`0`)}}}); err == nil {
+		t.Fatal("a binding that lowers the minimum was accepted")
+	}
+	short := int64(60)
+	invalid := doc
+	invalid.Registration = store.RetentionPolicyCommand{MinimumSeconds: 0, ExpireAfterSeconds: &short}
+	other := member
+	other.Name = "retention-policies/" + partner + "-v3.json"
+	for name, c := range map[string]struct {
+		m    portability.EstateMember
+		body []byte
+	}{"an expiry under an hour": {member, encode(invalid)}, "another revision's name": {other, encode(doc)}} {
+		if _, err := decodeEstateMember(manifest, c.m, c.body, &estateBindings{}); !errors.Is(err, portability.ErrEstate) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

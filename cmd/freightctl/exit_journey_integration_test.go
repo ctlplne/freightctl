@@ -208,6 +208,7 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 	receiver := startStockSFTPReceiver(t, ctx, sourceKeyPub, destinationKeyPub)
 	settlement := []byte("account;amount\n0001;10.00\n0002;20.00\n")
 	var aliceID, bobID string
+	retentionMinimum, retentionExpiry := int64(24*3600), int64(30*24*3600)
 	var wf store.Configuration
 	// participant names an account as an exchange participant with its
 	// current grant in that installation.
@@ -276,6 +277,12 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 			return f
 		}
 		file := publish(source.scope, "/payroll/settlement.csv", settlement, 0o640)
+		// The partner's retention rule: every file kept at least a day, and
+		// due for the sweep after thirty.
+		if _, err = source.db.SetRetentionPolicy(ctx, source.scope, "exit-retention", store.RetentionPolicyCommand{MinimumSeconds: retentionMinimum,
+			ExpireAfterSeconds: &retentionExpiry}); err != nil {
+			t.Fatal("the source retention policy", err)
+		}
 		publish(alice, "/payroll/alice-notes.txt", []byte("alice's private notes\n"), 0o600)
 		registeredConnection, err := source.flows.RegisterConnection(ctx, source.scope, "exit-connection", workflow.ConnectionRequest{Address: receiver.address, User: receiver.user,
 			Directory: receiver.inbox, HostPublicFile: receiver.hostPublic, KeyFile: sourceKey, KeyPublicFile: sourceKeyPub})
@@ -486,6 +493,9 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 			}
 		case "exchange_endpoint":
 			members[m.Name] = map[string]json.RawMessage{"endpoint_id": value(newEndpoint)}
+		case "retention_policy":
+			// The destination has never set one, so its current revision is 0.
+			members[m.Name] = map[string]json.RawMessage{"expected_revision": value(0)}
 		case "connection":
 			members[m.Name] = map[string]json.RawMessage{"host_public_file": value(receiver.hostPublic), "key_file": value(destinationKey), "key_public_file": value(destinationKeyPub)}
 		}
@@ -550,6 +560,10 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 		}
 	})
 	newAliceScope := store.Scope{Tenant: destination.scope.Tenant, Partner: destination.scope.Partner, TokenHash: hashOf(newAliceToken)}
+	if policy, err := destination.db.RetentionPolicy(ctx, destination.scope); err != nil || policy == nil || policy.Revision != 1 || policy.MinimumSeconds != retentionMinimum ||
+		policy.ExpireAfterSeconds == nil || *policy.ExpireAfterSeconds != retentionExpiry {
+		t.Fatalf("the destination's retention policy %+v %v", policy, err)
+	}
 	step("the restored exchange endpoint lets the restored sender offer an artifact to the restored recipient", func() {
 		var outcome *estateRestoreOutcome
 		for i, m := range restored.Members {
