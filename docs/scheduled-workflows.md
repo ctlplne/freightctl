@@ -12,6 +12,14 @@ Review the exact metadata before saving. The definition hash is its fingerprint:
 
 Activation of a newer version suspends the previous active version. Previously claimed revisions and queued delivery meanings stay intact. They are not silently moved to the new settings or claimed again. To roll back configuration, prepare a new reviewed version using the earlier settings. Suspension/revocation stops further sending under that version; it cannot recall receiver bytes.
 
+### Keep selections in Git
+
+A schedule's selection can live in the partner's declarative configuration
+file ([workflows and schedules in the file](partner-config.md#workflows-in-the-file)):
+`config-plan` previews it as drafting would and lists the schedule when its
+newest version differs, and `config-apply` drafts exactly that version.
+Activating it stays the ordinary decision above.
+
 ## Calendar contract
 
 The calendar contains an IANA time-zone name, an explicit UTC start/end horizon, local clock times, permitted weekdays and explicit holiday dates. Weekdays use Sunday=0 through Saturday=6. Clock times use `HH:MM:SS`; holiday dates use `YYYY-MM-DD` in the selected zone. No remote calendar is fetched.

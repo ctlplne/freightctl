@@ -3,7 +3,7 @@ import { bad, count, exact, oneOf, text } from "./package-types";
 // Declarative partner configuration as the server reports it. The decoders
 // accept only these shapes; from/to are shown as compact JSON text.
 export interface ConfigChange {
-  resource: "folder" | "account_group" | "account_template" | "retention" | "account_inactivity" | "account_group_inactivity" | "branding" | "workflow";
+  resource: "folder" | "account_group" | "account_template" | "retention" | "account_inactivity" | "account_group_inactivity" | "branding" | "workflow" | "schedule";
   key: string;
   action: "create" | "update" | "retire" | "draft" | "unchanged";
   expected_revision: number;
@@ -31,13 +31,13 @@ export interface ConfigApplied {
 }
 
 const digest = /^[0-9a-f]{64}$/;
-const resources = ["folder", "account_group", "account_template", "retention", "account_inactivity", "account_group_inactivity", "branding", "workflow"] as const;
+const resources = ["folder", "account_group", "account_template", "retention", "account_inactivity", "account_group_inactivity", "branding", "workflow", "schedule"] as const;
 // The most changes a plan can hold (internal/partnerconfig): 200 folders,
 // 100 templates, 100 groups and their 100 rules, the three partner
-// settings and 50 workflows.
-const maxChanges = 200 + 100 + 100 + 100 + 3 + 50;
-// draft: a workflow whose definition differs gets a new draft version,
-// which still needs an ordinary approval.
+// settings, 50 workflows and 50 schedules.
+const maxChanges = 200 + 100 + 100 + 100 + 3 + 50 + 50;
+// draft: a workflow or schedule that differs gets a new draft version,
+// which still needs an ordinary approval or activation.
 const actions = ["create", "update", "retire", "draft", "unchanged"] as const;
 
 function shown(v: unknown): string | undefined {

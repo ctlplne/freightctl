@@ -1,7 +1,7 @@
 // Package partnerconfig is declarative configuration for one partner: a
 // file that says which folders (with their modes), account templates,
-// retention policy, unused-account rule, branding and workflow definitions
-// the partner should have. Think of it as a
+// retention policy, unused-account rule, branding, workflow definitions and
+// schedule selections the partner should have. Think of it as a
 // floor plan. Plan walks the building and lists every change needed to
 // match the floor plan, each naming the exact revision it found; Apply
 // makes exactly that reviewed list through the ordinary guarded services,
@@ -36,6 +36,7 @@ const (
 	MaxTemplates = 100
 	MaxGroups    = 100
 	MaxWorkflows = 50
+	MaxSchedules = 50
 )
 
 var (
@@ -58,6 +59,19 @@ type Config struct {
 	// newest version should hold, so workflow definitions can live in Git
 	// beside the rest of the floor plan.
 	Workflows []Workflow `json:"workflows,omitempty"`
+	// Schedules are existing schedules by ID with the selection their
+	// newest version should hold.
+	Schedules []Schedule `json:"schedules,omitempty"`
+}
+
+// Schedule names an existing schedule and the selection
+// (docs/scheduled-workflows.md) its newest version should hold. As with
+// workflows, a different selection is drafted as a new version, and
+// activating it stays a separate decision. A schedule is created once with
+// workflow-schedule-draft, which gives it its ID.
+type Schedule struct {
+	ID        string          `json:"id"`
+	Selection json.RawMessage `json:"selection"`
 }
 
 // Workflow names an existing workflow and the definition (docs/workflows.md)
@@ -186,6 +200,11 @@ type State interface {
 	Branding(ctx context.Context) (*store.Branding, error)
 	// Workflow is the workflow's newest version, whatever its state.
 	Workflow(ctx context.Context, id string) (*store.Configuration, error)
+	// Schedule is the schedule's newest version, whatever its state, and
+	// PreviewSchedule what drafting a selection would make, without
+	// drafting it.
+	Schedule(ctx context.Context, id string) (*store.ScheduleSummary, error)
+	PreviewSchedule(ctx context.Context, x workflow.ScheduleSelection) (*workflow.SchedulePreview, error)
 }
 
 // Effects are the ordinary guarded services Apply uses.
@@ -198,6 +217,7 @@ type Effects interface {
 	SetGroupInactivity(ctx context.Context, group string, c store.AccountInactivityCommand) (*store.AccountGroupInactivityResult, error)
 	SetBranding(ctx context.Context, in store.BrandingInput) (*store.Branding, error)
 	DraftWorkflow(ctx context.Context, key string, r workflow.DraftRequest) (*workflow.Result, error)
+	DraftSchedule(ctx context.Context, key string, r workflow.ScheduleDraftRequest) (*workflow.Result, error)
 }
 
 func problem(format string, args ...any) error {
@@ -235,8 +255,23 @@ func Decode(raw []byte) (*Config, error) {
 	if c.Schema != Schema {
 		return nil, problem("schema must be %q", Schema)
 	}
-	if len(c.Folders) > MaxFolders || len(c.AccountTemplates) > MaxTemplates || len(c.AccountGroups) > MaxGroups || len(c.Workflows) > MaxWorkflows {
-		return nil, problem("at most %d folders, %d templates, %d groups and %d workflows", MaxFolders, MaxTemplates, MaxGroups, MaxWorkflows)
+	if len(c.Folders) > MaxFolders || len(c.AccountTemplates) > MaxTemplates || len(c.AccountGroups) > MaxGroups || len(c.Workflows) > MaxWorkflows || len(c.Schedules) > MaxSchedules {
+		return nil, problem("at most %d folders, %d templates, %d groups, %d workflows and %d schedules", MaxFolders, MaxTemplates, MaxGroups, MaxWorkflows, MaxSchedules)
+	}
+	schedules := map[string]bool{}
+	for i, sc := range c.Schedules {
+		sc.ID = strings.ToLower(sc.ID)
+		if !store.ValidID(sc.ID) {
+			return nil, problem("schedule %d: id must be a UUID", i+1)
+		}
+		if schedules[sc.ID] {
+			return nil, problem("schedule %s is named twice", sc.ID)
+		}
+		schedules[sc.ID] = true
+		if _, err := scheduleSelection(sc); err != nil {
+			return nil, problem("schedule %s: not a valid schedule selection (docs/scheduled-workflows.md): %v", sc.ID, err)
+		}
+		c.Schedules[i] = sc
 	}
 	flows := map[string]bool{}
 	for i, w := range c.Workflows {
@@ -352,6 +387,19 @@ func workflowDefinition(w Workflow) (workflow.Definition, string, error) {
 	}
 	_, hash, err := workflow.DefinitionHash(d)
 	return d, hash, err
+}
+
+// scheduleSelection reads a declared selection as strictly as drafting a
+// schedule does.
+func scheduleSelection(sc Schedule) (workflow.ScheduleSelection, error) {
+	var x workflow.ScheduleSelection
+	if len(sc.Selection) == 0 {
+		return x, errors.New("selection is missing")
+	}
+	if err := workflow.Decode(sc.Selection, &x); err != nil {
+		return x, err
+	}
+	return workflow.NormalizeScheduleSelection(x)
 }
 
 func digest(v any) string {
@@ -590,6 +638,35 @@ func MakePlan(ctx context.Context, s State, c *Config) (*Plan, error) {
 		}
 		add(ch)
 	}
+	// Schedules after workflows: each selection is previewed as drafting
+	// would (so it must name an approved workflow version and an existing
+	// folder) and its hash compared with the newest version's.
+	for _, sc := range c.Schedules {
+		x, err := scheduleSelection(sc)
+		if err != nil {
+			return nil, problem("schedule %s: not a valid schedule selection: %v", sc.ID, err)
+		}
+		cur, err := s.Schedule(ctx, sc.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, problem("schedule %s does not exist: create it once with workflow-schedule-draft, then keep its selection here", sc.ID)
+		}
+		if err != nil {
+			return nil, err
+		}
+		preview, err := s.PreviewSchedule(ctx, x)
+		if errors.Is(err, store.ErrForbidden) {
+			return nil, err
+		}
+		if err != nil {
+			return nil, problem("schedule %s: this selection cannot be drafted now: %v", sc.ID, err)
+		}
+		ch := Change{Resource: "schedule", Key: sc.ID, Action: "unchanged", ExpectedRevision: int64(cur.Version),
+			From: map[string]any{"version": cur.Version, "definition_hash": cur.Hash, "state": cur.State}}
+		if cur.Hash != preview.Hash {
+			ch.Action, ch.To = "draft", map[string]string{"definition_hash": preview.Hash}
+		}
+		add(ch)
+	}
 	p.PlanSHA256 = digest(struct {
 		Config  string   `json:"config_sha256"`
 		Changes []Change `json:"changes"`
@@ -735,6 +812,29 @@ func Apply(ctx context.Context, s State, e Effects, c *Config, reviewed string) 
 				var made store.Configuration
 				if err = json.Unmarshal(res.Resource, &made); err == nil {
 					o.Revision = int64(made.Version)
+				}
+				if res.Replayed {
+					o.Result = "replayed"
+				}
+			}
+		case "schedule":
+			// The new version holds the declared selection, drafted with the
+			// hash the plan previewed, after the version the plan found.
+			var x workflow.ScheduleSelection
+			for _, sc := range c.Schedules {
+				if sc.ID == ch.Key {
+					x, err = scheduleSelection(sc)
+				}
+			}
+			to, _ := ch.To.(map[string]string)
+			var res *workflow.Result
+			if err == nil {
+				res, err = e.DraftSchedule(ctx, key, workflow.ScheduleDraftRequest{ID: ch.Key, ExpectedVersion: int(ch.ExpectedRevision), Selection: x, Hash: to["definition_hash"]})
+			}
+			if err == nil {
+				var made workflow.ScheduleResource
+				if err = json.Unmarshal(res.Resource, &made); err == nil {
+					o.Revision = int64(made.Schedule.Version)
 				}
 				if res.Replayed {
 					o.Result = "replayed"

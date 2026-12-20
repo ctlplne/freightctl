@@ -2,8 +2,8 @@
 
 A partner configuration is a floor plan for one partner: the folders it
 should have (with their modes), its account templates, its retention
-policy, its branding and its workflows' definitions, written down in one
-reviewable file that can live in Git. freightctl
+policy, its branding, its workflows' definitions and its schedules'
+selections, written down in one reviewable file that can live in Git. freightctl
 does not trust the file blindly. **Plan** walks the building and lists every
 change needed to match the floor plan, naming the exact revision of each
 thing it found. **Apply** makes exactly the plan you reviewed, through the
@@ -50,6 +50,7 @@ template is the only removal, and it must be written down.
 | `account_inactivity` | the [unused-accounts rule](account-inactivity.md): `inactive_days` 7 to 3650, or `null` to keep the rule off; the field must be written out, so a file cannot turn the rule off by leaving it out |
 | `branding` | name, accent (readable against white text) and message ([branding](branding.md)); the logo is set with `branding-set` and kept |
 | `workflows` | at most 50, each an existing workflow's `id` and the `definition` its newest version should hold ([workflows](workflows.md)), read as strictly as `workflow-draft` reads one; each named once |
+| `schedules` | at most 50, each an existing schedule's `id` and the `selection` its newest version should hold ([scheduled workflows](scheduled-workflows.md)), read as strictly as `workflow-schedule-draft` reads one; each named once |
 
 The whole file is checked before anything is read from the partner, with
 the same rules saving each part would apply.
@@ -75,6 +76,16 @@ revokes or runs anything, so the new version waits for an ordinary
 they were approved under. Like a new floor plan pinned to the wall, it
 changes nothing until someone signs it. A workflow the partner does not
 have is refused (`invalid_partner_configuration`) rather than created.
+
+Schedules work the same way, after the workflows. Plan previews each
+declared selection exactly as `workflow-schedule-draft` would (so it must
+name an approved workflow version, an existing folder and your current
+authority revision) and compares the hash with the schedule's newest
+version; apply drafts the new version with that previewed hash. Activating
+it stays an ordinary `workflow-schedule-activate`. A selection that cannot
+be drafted now is refused with the reason. Schedules are bound to the
+storage they read, so `config-plan` and `config-apply` need
+`-storage <custody root>` when the file names schedules.
 
 ## Plan, review, apply
 
@@ -120,9 +131,11 @@ The plan and apply run as the account whose credential you give, with that
 account's own permissions and root: making folders needs `write`, changing
 their modes `manage_paths` (and ownership or `admin`), templates and
 branding an account manager (`admin` and `accounts_manage` at the partner
-root), the retention policy its manager permissions, and workflows
+root), the retention policy its manager permissions, workflows
 `workflow_manage` (reading a workflow's newest version takes
-`workflow_manage`, `workflow_approve` or `workflow_execute`). A reader cannot
+`workflow_manage`, `workflow_approve` or `workflow_execute`), and
+schedules whatever `workflow-schedule-draft` needs for that schedule
+(`workflow_manage`, `list` and `read`, and authority over what it runs). A reader cannot
 even plan a file that names templates.
 
 ## Refusals
@@ -152,15 +165,19 @@ even plan a file that names templates.
   refused, the fresh plan's four changes (folders, template, unused-accounts
   rule, branding) are applied and the next plan finds nothing to do.
 
-- `TestWorkflowDefinitionsArePlannedAsDraftsOfNewVersions` (unit),
+- `TestWorkflowDefinitionsArePlannedAsDraftsOfNewVersions` and
+  `TestScheduleSelectionsArePlannedAsDraftsOfNewVersions` (unit),
   `TestPartnerConfigCLIDraftsWorkflowDefinitionsForApproval` (real
   PostgreSQL, CLI) and `TestPartnerConfigurationOverHTTPSDraftsWorkflowDefinitions`
-  (real HTTPS): a changed definition is planned as a draft and applied as
-  exactly that new, unapproved version; nothing is pending afterwards; a
-  reader cannot plan workflows; an unknown workflow is refused.
+  (real HTTPS): a changed definition or selection is planned as a draft and
+  applied as exactly that new, unapproved (or inactive) version; nothing is
+  pending afterwards; a reader cannot plan workflows; an unknown workflow
+  or schedule is refused.
 
-Not yet covered by the file: connections, schedules, creating a workflow
-(do that once with `workflow-draft`), approving anything, accounts
+Not yet covered by the file: connections, creating a workflow or schedule
+(do that once with `workflow-draft` or `workflow-schedule-draft`),
+approving or activating anything, accounts
 themselves (use [account import](account-templates.md#importing-a-list-of-people)),
 logos, and deleting anything. One partner per file. The browser shows a
-workflow's plan row like any other; its walk does not include one yet.
+workflow's or schedule's plan row like any other; its walk does not
+include one yet.

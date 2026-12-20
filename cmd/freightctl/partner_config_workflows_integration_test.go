@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/calendar"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/partnerconfig"
@@ -25,7 +26,8 @@ import (
 // and applied as exactly that new draft version, which stays unapproved
 // until an ordinary approval; afterwards nothing is pending. A reader
 // cannot plan a file that names workflows, and a workflow the partner does
-// not have is refused rather than created.
+// not have is refused rather than created. Schedule selections take the
+// same path.
 func TestPartnerConfigCLIDraftsWorkflowDefinitionsForApproval(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -62,7 +64,13 @@ func TestPartnerConfigCLIDraftsWorkflowDefinitionsForApproval(t *testing.T) {
 		Policy: &store.AccountPolicy{Label: "reader", Root: "/", Permissions: []string{"read", "list"}}}); err != nil {
 		t.Fatal(err)
 	}
-	flows := &workflow.Service{Custody: &custody.Service{DB: db, NamespaceMaxEntries: 1000}}
+	storage := filepath.Join(dir, "custody")
+	disk, err := custody.Open(storage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { disk.Close() })
+	flows := &workflow.Service{Custody: &custody.Service{DB: db, Disk: disk, NamespaceMaxEntries: 1000}}
 	host, client := filepath.Join(dir, "host"), filepath.Join(dir, "client")
 	if err = secure.GenerateSSHHostIdentity(host, host+".pub"); err != nil {
 		t.Fatal(err)
@@ -103,7 +111,7 @@ func TestPartnerConfigCLIDraftsWorkflowDefinitionsForApproval(t *testing.T) {
 	}
 	run := func(token, command, request, reviewed string) (map[string]any, error) {
 		t.Helper()
-		args := []string{"-tenant", scope.Tenant, "-partner", scope.Partner, "-dsn-file", runtimeRef, "-token-file", token, "-request-file", request}
+		args := []string{"-tenant", scope.Tenant, "-partner", scope.Partner, "-dsn-file", runtimeRef, "-token-file", token, "-request-file", request, "-storage", storage}
 		if reviewed != "" {
 			args = append(args, "-plan-sha256", reviewed)
 		}
@@ -147,5 +155,63 @@ func TestPartnerConfigCLIDraftsWorkflowDefinitionsForApproval(t *testing.T) {
 	// Approving the draft is the ordinary, separate decision.
 	if _, err = flows.Decide(ctx, scope, v1.ID, 2, "config-workflow-v2-approve", "approve", workflow.Decision{Hash: v2.Hash, Revision: v2.Revision}); err != nil {
 		t.Fatal(err)
+	}
+
+	// A schedule of the approved version, created once, then kept in the
+	// file: a changed selection is drafted as its next version, previewed
+	// exactly as drafting would, and stays a draft until activated.
+	mode := uint32(0o750)
+	if _, err = flows.Custody.PathCommand(ctx, scope, "config-schedule-folder", store.PathCommand{Operation: "mkdir", Path: "/payroll", Mode: &mode}); err != nil {
+		t.Fatal(err)
+	}
+	identity, err := db.Identity(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().UTC().Truncate(time.Second).Add(time.Hour)
+	selection := workflow.ScheduleSelection{Name: "Nightly settlement", Workflow: workflow.Reference{ID: v1.ID, Version: 2, Hash: v2.Hash},
+		Source: workflow.ScheduleSourceSelection{Directory: "/payroll", Pattern: "*.csv"},
+		Calendar: calendar.Selection{Zone: "UTC", Start: start, End: start.AddDate(0, 1, 0), Times: []string{start.Format("15:04:05")},
+			Weekdays: []int{0, 1, 2, 3, 4, 5, 6}, Holidays: []string{}, Gap: "skip", Fold: "both"},
+		Missed: "all", CatchUp: 4, MaxActive: 2, MaxFiles: 2, Deadline: 600, Grace: 1, ExpectedAuthority: identity.AuthorityRevision}
+	preview, err := flows.PreviewSchedule(ctx, scope, selection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	made, err := flows.DraftSchedule(ctx, scope, "config-schedule-v1", workflow.ScheduleDraftRequest{Selection: selection, Hash: preview.Hash})
+	var schedule workflow.ScheduleResource
+	if err != nil || json.Unmarshal(made.Resource, &schedule) != nil {
+		t.Fatal("the first schedule version", err)
+	}
+	scheduleFile := func(name string, x workflow.ScheduleSelection) string {
+		t.Helper()
+		raw, err := json.Marshal(map[string]any{"schema": partnerconfig.Schema, "schedules": []map[string]any{{"id": schedule.Schedule.ID, "selection": x}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(dir, name)
+		if err = os.WriteFile(p, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if same, err := run(adminToken, "config-plan", scheduleFile("same-schedule.json", selection), ""); err != nil || same["pending"] != float64(0) {
+		t.Fatal("the schedule as it is", err, same)
+	}
+	selection.CatchUp = 1
+	changedSchedule := scheduleFile("changed-schedule.json", selection)
+	plan, err = run(adminToken, "config-plan", changedSchedule, "")
+	if err != nil || plan["pending"] != float64(1) {
+		t.Fatal("schedule plan", err, plan)
+	}
+	if change := plan["changes"].([]any)[0].(map[string]any); change["resource"] != "schedule" || change["action"] != "draft" || change["expected_revision"] != float64(1) {
+		t.Fatalf("the schedule change: %v", change)
+	}
+	if applied, err = run(adminToken, "config-apply", changedSchedule, plan["plan_sha256"].(string)); err != nil || applied["pending_after"] != float64(0) {
+		t.Fatal("schedule apply", err, applied)
+	}
+	newest, err := flows.NewestSchedule(ctx, scope, schedule.Schedule.ID)
+	if err != nil || newest.Version != 2 || newest.State != "draft" {
+		t.Fatalf("the drafted schedule version: %+v %v", newest, err)
 	}
 }

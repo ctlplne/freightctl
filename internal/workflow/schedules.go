@@ -552,6 +552,39 @@ func (s *Service) ScheduleStatus(ctx context.Context, scope store.Scope, id stri
 	}
 	return &ScheduleView{Schedule: record, Upcoming: upcoming, Pending: pending, PendingArrivals: arrivals, ActiveRuns: active, CurrentAuthority: current}, t.Tx.Commit(ctx)
 }
+
+// NewestSchedule reads a schedule's newest version, whatever its state,
+// with the same authority as reading its status; a schedule with no
+// version is store.ErrNotFound.
+func (s *Service) NewestSchedule(ctx context.Context, scope store.Scope, id string) (*store.ScheduleSummary, error) {
+	if !store.ValidID(id) {
+		return nil, store.ErrNotFound
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, e := s.scheduleRead(ctx, scope)
+	if e != nil {
+		return nil, e
+	}
+	defer t.Tx.Rollback(ctx)
+	version, e := t.ScheduleVersion(ctx, id)
+	if e != nil {
+		return nil, e
+	}
+	if version == 0 {
+		return nil, store.ErrNotFound
+	}
+	record, e := t.Schedule(ctx, id, version, false)
+	if e != nil {
+		return nil, e
+	}
+	if e = t.Reauthorize(ctx); e != nil {
+		return nil, e
+	}
+	summary := record.ScheduleSummary
+	return &summary, t.Tx.Commit(ctx)
+}
+
 func (s *Service) Schedules(ctx context.Context, scope store.Scope, after string, limit int) (*store.SchedulePage, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()

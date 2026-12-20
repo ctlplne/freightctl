@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "F954",
+  "observed_at": "2026-12-20",
+  "base_candidate": "42075bda",
+  "qualification_claim": false,
+  "scope": "GOAL §8 Git-based configuration and §16 declarative configuration (F953's limit 'schedules ... not in the file yet'): schedule selections live in the declarative partner file.",
+  "first_failures": [
+    "Recorded by F953: workflow definitions moved into the partner file, but schedules (and connections) did not.",
+    "While proving it, config-plan could not preview a schedule at all: schedules are bound to the custody storage they read, and the partner-config CLI opened no storage. The CLI now takes -storage and refuses a file naming schedules without it."
+  ],
+  "contract": "freightctl-partner-config/v1 gains schedules: at most 50 existing schedules, each its id and the selection its newest version should hold, read as strictly as workflow-schedule-draft reads one. Plan (after workflows) previews each selection exactly as drafting would (approved workflow version, existing folder, current authority revision, storage binding; a selection that cannot be drafted now is invalid_partner_configuration with the reason, a missing permission stays permission_denied) and lists draft when the previewed hash differs from the newest version's. Apply drafts that version with the previewed hash and the expected version; it never activates anything. config-plan/config-apply take -storage, required when the file names schedules. The HTTPS contract, browser decoders (resource schedule, up to 603 changes) and words follow.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179 with real custody storage; HTTPS through the real API server; the CLI run in process. No inference.",
+    "unit": "TestScheduleSelectionsArePlannedAsDraftsOfNewVersions: the same selection is unchanged; a changed one is planned as a draft after version 1 and applied as version 2 (a draft; version 1 stays active); a selection the service cannot draft now and an unknown schedule are refused; an incomplete selection fails decoding.",
+    "cli": "TestPartnerConfigCLIDraftsWorkflowDefinitionsForApproval (extended): a schedule of the approved workflow version is created once; the file with its selection plans nothing; a changed catch-up plans one draft, applies as schedule version 2 (a draft), with -storage.",
+    "https": "TestPartnerConfigurationOverHTTPSDraftsWorkflowDefinitions (extended): the same over POST configuration/plan and /apply.",
+    "regression": "Both original partner-configuration tests pass; partnerconfig, workflow, API and CLI unit tests and 420 browser tests pass; the partner-config contract is regenerated.",
+    "red": "With plan ignoring a changed selection, the unit and CLI tests fail on the missing draft.",
+    "cli_log": {
+      "sha256": "2be6f0d1a9afacdbe129a540b7438a766f255d555b5e3c0a2623129110f4f20c",
+      "bytes": 354
+    },
+    "https_log": {
+      "sha256": "56b9e6ceeef1c6ed5cbb053f67b1d6a196a8b2bd5c18654c358fb25ab925423b",
+      "bytes": 206
+    },
+    "red_log": {
+      "sha256": "2ac90d287b1e4707b11b4b775dbf2ec72bb36eb3cc7fcec4ec9bf10abc2db7ba",
+      "bytes": 1308
+    }
+  },
+  "limits": "Existing schedules only (create once with workflow-schedule-draft); activation stays separate; the selection carries the account's expected authority revision, so a policy change means updating the file; connections are not in the file."
+}

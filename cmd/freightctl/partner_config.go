@@ -75,6 +75,15 @@ func (s partnerState) Workflow(ctx context.Context, id string) (*store.Configura
 func (s partnerState) DraftWorkflow(ctx context.Context, key string, r workflow.DraftRequest) (*workflow.Result, error) {
 	return (&workflow.Service{Custody: s.svc}).Draft(ctx, s.scope, key, r)
 }
+func (s partnerState) Schedule(ctx context.Context, id string) (*store.ScheduleSummary, error) {
+	return (&workflow.Service{Custody: s.svc}).NewestSchedule(ctx, s.scope, id)
+}
+func (s partnerState) PreviewSchedule(ctx context.Context, x workflow.ScheduleSelection) (*workflow.SchedulePreview, error) {
+	return (&workflow.Service{Custody: s.svc}).PreviewSchedule(ctx, s.scope, x)
+}
+func (s partnerState) DraftSchedule(ctx context.Context, key string, r workflow.ScheduleDraftRequest) (*workflow.Result, error) {
+	return (&workflow.Service{Custody: s.svc}).DraftSchedule(ctx, s.scope, key, r)
+}
 
 var planDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
@@ -93,6 +102,7 @@ func runPartnerConfig(name string, args []string, stdout, stderr io.Writer) erro
 	request := f.String("request-file", "", "the partner configuration (freightctl-partner-config/v1)")
 	reviewed := f.String("plan-sha256", "", "config-apply: the plan_sha256 you reviewed")
 	maxEntries := f.Int("namespace-max-entries", 10000, "partner namespace entry bound for new folders")
+	storage := f.String("storage", "", "existing private custody root; needed when the file names schedules, which are bound to the storage they read")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -109,6 +119,9 @@ func runPartnerConfig(name string, args []string, stdout, stderr io.Writer) erro
 	if err != nil {
 		return err
 	}
+	if len(config.Schedules) > 0 && *storage == "" {
+		return errors.Join(partnerconfig.ErrConfig, errors.New("a file naming schedules needs -storage: the custody root its schedules read from"))
+	}
 	credential, err := secure.ReadSecret(*token, 64)
 	if err != nil {
 		return err
@@ -122,7 +135,16 @@ func runPartnerConfig(name string, args []string, stdout, stderr io.Writer) erro
 		return err
 	}
 	defer db.Pool.Close()
-	state := partnerState{db: db, svc: &custody.Service{DB: db, NamespaceMaxEntries: *maxEntries}, scope: scope}
+	svc := &custody.Service{DB: db, NamespaceMaxEntries: *maxEntries}
+	if *storage != "" {
+		disk, err := custody.OpenExisting(*storage)
+		if err != nil {
+			return err
+		}
+		defer disk.Close()
+		svc.Disk = disk
+	}
+	state := partnerState{db: db, svc: svc, scope: scope}
 	out := json.NewEncoder(stdout)
 	out.SetIndent("", "  ")
 	if name == "config-plan" {

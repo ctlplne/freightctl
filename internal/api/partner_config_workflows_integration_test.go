@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/calendar"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/partnerconfig"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -18,12 +19,13 @@ import (
 // config-plan and config-apply: POST configuration/plan names the workflow
 // whose definition differs as a draft, POST configuration/apply with that
 // plan's digest drafts exactly that new version (read back as a draft over
-// the workflow route), and the next plan has nothing pending.
+// the workflow route), and the next plan has nothing pending; a schedule's
+// selection takes the same path.
 func TestPartnerConfigurationOverHTTPSDraftsWorkflowDefinitions(t *testing.T) {
 	service, manager, admin, server := browserAPI(t, 2*time.Minute)
 	cookie, csrf := loginBrowser(t, server, manager, admin)
 	prefix := "/v1/tenants/" + manager.Tenant + "/partners/" + manager.Partner
-	token, participant := exchangeAPIParticipant(t, server, prefix, cookie, csrf, []string{"read", "admin", "connections_manage", "workflow_manage", "workflow_approve"})
+	token, participant := exchangeAPIParticipant(t, server, prefix, cookie, csrf, []string{"read", "write", "list", "deliver", "admin", "connections_manage", "workflow_manage", "workflow_approve", "workflow_execute"})
 	actor := store.Scope{Tenant: participant.Tenant, Partner: participant.Partner, TokenHash: secure.Digest(token.Bytes)}
 	dir := t.TempDir()
 	host, client := filepath.Join(dir, "host"), filepath.Join(dir, "client")
@@ -76,5 +78,44 @@ func TestPartnerConfigurationOverHTTPSDraftsWorkflowDefinitions(t *testing.T) {
 	var v2 store.Configuration
 	if json.Unmarshal(raw, &v2) != nil || v2.State != "draft" || v2.Hash != changedHash {
 		t.Fatalf("version 2 over HTTPS: %s", raw)
+	}
+
+	// A schedule of the approved version 2 takes the same path.
+	if _, err = flows.Decide(t.Context(), actor, v1.ID, 2, "config-https-v2-approve", "approve", workflow.Decision{Hash: v2.Hash, Revision: v2.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	mode := uint32(0o750)
+	if _, err = service.PathCommand(t.Context(), actor, "config-https-folder", store.PathCommand{Operation: "mkdir", Path: "/payroll", Mode: &mode}); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().UTC().Truncate(time.Second).Add(time.Hour)
+	selection := workflow.ScheduleSelection{Name: "Nightly settlement", Workflow: workflow.Reference{ID: v1.ID, Version: 2, Hash: v2.Hash},
+		Source: workflow.ScheduleSourceSelection{Directory: "/payroll", Pattern: "*.csv"},
+		Calendar: calendar.Selection{Zone: "UTC", Start: start, End: start.AddDate(0, 1, 0), Times: []string{start.Format("15:04:05")},
+			Weekdays: []int{0, 1, 2, 3, 4, 5, 6}, Holidays: []string{}, Gap: "skip", Fold: "both"},
+		Missed: "all", CatchUp: 4, MaxActive: 2, MaxFiles: 2, Deadline: 600, Grace: 1, ExpectedAuthority: participant.AuthorityRevision}
+	preview, err := flows.PreviewSchedule(t.Context(), actor, selection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	made, err := flows.DraftSchedule(t.Context(), actor, "config-https-schedule", workflow.ScheduleDraftRequest{Selection: selection, Hash: preview.Hash})
+	var schedule workflow.ScheduleResource
+	if err != nil || json.Unmarshal(made.Resource, &schedule) != nil {
+		t.Fatal("the first schedule version", err)
+	}
+	selection.CatchUp = 1
+	configuration = map[string]any{"schema": partnerconfig.Schema, "schedules": []map[string]any{{"id": schedule.Schedule.ID, "selection": selection}}}
+	_, raw = exchangeAPIRequest(t, server, "POST", prefix+"/configuration/plan", nil, headers, exchangeAPIJSON(t, configuration), 200)
+	plan = partnerconfig.Plan{}
+	if json.Unmarshal(raw, &plan) != nil || plan.Pending != 1 || plan.Changes[0].Resource != "schedule" || plan.Changes[0].Action != "draft" {
+		t.Fatalf("schedule plan over HTTPS: %s", raw)
+	}
+	body = exchangeAPIJSON(t, map[string]any{"configuration": configuration, "plan_sha256": plan.PlanSHA256})
+	_, raw = exchangeAPIRequest(t, server, "POST", prefix+"/configuration/apply", nil, headers, body, 200)
+	if json.Unmarshal(raw, &applied) != nil || applied.PendingAfter != 0 || applied.Report.Outcomes[0].Revision != 2 {
+		t.Fatalf("schedule apply over HTTPS: %s", raw)
+	}
+	if newest, err := flows.NewestSchedule(t.Context(), actor, schedule.Schedule.ID); err != nil || newest.Version != 2 || newest.State != "draft" {
+		t.Fatalf("the drafted schedule version: %+v %v", newest, err)
 	}
 }

@@ -54,10 +54,11 @@ test("a plan may name a group's own unused-accounts rule, and hold the largest p
   const plan = { schema: "freightctl-partner-config/v1", config_sha256: d("a"), plan_sha256: d("b"), pending: 1, changes: [change] };
   assert.equal(asConfigPlan(plan).changes[0].resource, "account_group_inactivity");
   // 200 folders, 100 templates, 100 groups, their 100 rules, three
-  // partner settings and 50 workflows: 553 changes, all pending.
-  const largest = { ...plan, pending: 553, changes: Array.from({ length: 553 }, () => change) };
-  assert.equal(asConfigPlan(largest).changes.length, 553);
-  assert.throws(() => asConfigPlan({ ...largest, pending: 554, changes: [...largest.changes, change] }), /invalid_server_response/);
+  // partner settings, 50 workflows and 50 schedules: 603 changes, all
+  // pending.
+  const largest = { ...plan, pending: 603, changes: Array.from({ length: 603 }, () => change) };
+  assert.equal(asConfigPlan(largest).changes.length, 603);
+  assert.throws(() => asConfigPlan({ ...largest, pending: 604, changes: [...largest.changes, change] }), /invalid_server_response/);
 });
 
 test("a plan may draft a new workflow version, which is applied as a draft (internal/partnerconfig TestWorkflowDefinitionsArePlannedAsDraftsOfNewVersions)", () => {
@@ -71,4 +72,7 @@ test("a plan may draft a new workflow version, which is applied as a draft (inte
   const applied = { report: { plan_sha256: d("b"), outcomes: [{ index: 0, resource: "workflow", key: workflow, action: "draft", result: "applied", revision: 2 }] }, pending_after: 0, plan_sha256_after: d("f") };
   assert.equal(asConfigApplied(applied, d("b")).outcomes[0].revision, 2);
   assert.throws(() => asConfigPlan({ ...plan, changes: [{ ...change, action: "approve" }] }), /invalid_server_response/);
+  // A schedule's selection is drafted the same way.
+  const schedule = { ...change, resource: "schedule", key: ["1b2c3d4e", "5f60", "4a7b", "8c9d", "0e1f2a3b4c5d"].join("-") };
+  assert.equal(asConfigPlan({ ...plan, changes: [schedule] }).changes[0].resource, "schedule");
 });

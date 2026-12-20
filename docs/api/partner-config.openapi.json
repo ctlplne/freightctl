@@ -253,6 +253,28 @@
               "object"
             ]
           },
+          "schedules": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "selection": {
+                  "description": "Any JSON value, as the matching read returns it"
+                }
+              },
+              "required": [
+                "id",
+                "selection"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "schema": {
             "type": "string"
           },

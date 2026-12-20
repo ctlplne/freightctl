@@ -96,6 +96,15 @@ func (a apiPartnerState) Workflow(ctx context.Context, id string) (*store.Config
 func (a apiPartnerState) DraftWorkflow(ctx context.Context, key string, r workflow.DraftRequest) (*workflow.Result, error) {
 	return (&workflow.Service{Custody: a.s.Service, Processor: a.s.Checks}).Draft(ctx, a.scope, key, r)
 }
+func (a apiPartnerState) Schedule(ctx context.Context, id string) (*store.ScheduleSummary, error) {
+	return (&workflow.Service{Custody: a.s.Service, Processor: a.s.Checks}).NewestSchedule(ctx, a.scope, id)
+}
+func (a apiPartnerState) PreviewSchedule(ctx context.Context, x workflow.ScheduleSelection) (*workflow.SchedulePreview, error) {
+	return (&workflow.Service{Custody: a.s.Service, Processor: a.s.Checks}).PreviewSchedule(ctx, a.scope, x)
+}
+func (a apiPartnerState) DraftSchedule(ctx context.Context, key string, r workflow.ScheduleDraftRequest) (*workflow.Result, error) {
+	return (&workflow.Service{Custody: a.s.Service, Processor: a.s.Checks}).DraftSchedule(ctx, a.scope, key, r)
+}
 
 func configFailure(w http.ResponseWriter, err error) {
 	if errors.Is(err, partnerconfig.ErrConfig) {

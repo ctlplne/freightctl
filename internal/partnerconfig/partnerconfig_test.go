@@ -7,7 +7,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/ctlplne/freightctl/internal/calendar"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
@@ -23,8 +25,10 @@ type fake struct {
 	// groupRules are the groups' own unused-accounts rules.
 	groupRules map[string]store.AccountGroupInactivity
 	branding   *store.Branding
-	// workflows are each workflow's versions, oldest first.
+	// workflows are each workflow's versions, oldest first; schedules the
+	// same for schedules.
 	workflows map[string][]store.Configuration
+	schedules map[string][]store.ScheduleSummary
 	keys      map[string]bool
 	calls     []string
 	fail      string
@@ -204,6 +208,37 @@ func (f *fake) DraftWorkflow(_ context.Context, key string, r workflow.DraftRequ
 	f.workflows[r.ID] = append(v, c)
 	f.keys[key] = true
 	raw, _ := json.Marshal(c)
+	return &workflow.Result{Resource: raw}, nil
+}
+
+func (f *fake) Schedule(_ context.Context, id string) (*store.ScheduleSummary, error) {
+	v := f.schedules[id]
+	if len(v) == 0 {
+		return nil, store.ErrNotFound
+	}
+	c := v[len(v)-1]
+	return &c, nil
+}
+
+// PreviewSchedule hashes the selection, as the service hashes the
+// definition it compiles; "Refused" in the name stands for a selection the
+// service cannot draft now.
+func (f *fake) PreviewSchedule(_ context.Context, x workflow.ScheduleSelection) (*workflow.SchedulePreview, error) {
+	if x.Name == "Refused" {
+		return nil, store.ErrState
+	}
+	return &workflow.SchedulePreview{Hash: digest(x)}, nil
+}
+
+func (f *fake) DraftSchedule(_ context.Context, key string, r workflow.ScheduleDraftRequest) (*workflow.Result, error) {
+	f.calls = append(f.calls, "schedule "+r.ID+" "+key)
+	v := f.schedules[r.ID]
+	if len(v) == 0 || len(v) != r.ExpectedVersion || r.Hash != digest(r.Selection) {
+		return nil, store.ErrRevision
+	}
+	c := store.ScheduleSummary{ID: r.ID, Version: len(v) + 1, Name: r.Selection.Name, Hash: r.Hash, State: "draft", Revision: 1}
+	f.schedules[r.ID] = append(v, c)
+	raw, _ := json.Marshal(workflow.ScheduleResource{Kind: "schedule", Schedule: c})
 	return &workflow.Result{Resource: raw}, nil
 }
 
@@ -575,5 +610,74 @@ func TestWorkflowDefinitionsArePlannedAsDraftsOfNewVersions(t *testing.T) {
 	}
 	if _, err = MakePlan(ctx, f, unknown); !errors.Is(err, ErrConfig) || !strings.Contains(err.Error(), "workflow-draft") {
 		t.Fatal("an unknown workflow", err)
+	}
+}
+
+// Schedule selections take the same path: previewed as drafting would,
+// planned as a draft when the hash differs from the newest version's,
+// applied as exactly that draft with the previewed hash, then unchanged. A
+// selection the service cannot draft now and an unknown schedule are
+// refused before anything is applied.
+func TestScheduleSelectionsArePlannedAsDraftsOfNewVersions(t *testing.T) {
+	ctx := context.Background()
+	const id = "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d"
+	f := newFake()
+	start := time.Date(2026, 12, 21, 2, 0, 0, 0, time.UTC)
+	selection := func(name string, catchUp int) workflow.ScheduleSelection {
+		return workflow.ScheduleSelection{Name: name, Workflow: workflow.Reference{ID: "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b", Version: 1, Hash: strings.Repeat("a", 64)},
+			Source:   workflow.ScheduleSourceSelection{Directory: "/payroll", Pattern: "*.csv"},
+			Calendar: calendar.Selection{Zone: "UTC", Start: start, End: start.AddDate(1, 0, 0), Times: []string{"02:00:00"}, Weekdays: []int{1, 2, 3, 4, 5}, Holidays: []string{}, Gap: "skip", Fold: "both"},
+			Missed:   "all", CatchUp: catchUp, MaxActive: 2, MaxFiles: 10, Deadline: 600, Grace: 60, ExpectedAuthority: 1}
+	}
+	file := func(id string, x any) []byte {
+		raw, err := json.Marshal(map[string]any{"schema": Schema, "schedules": []map[string]any{{"id": id, "selection": x}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	old, err := Decode(file(id, selection("Nightly settlement", 4)))
+	if err != nil {
+		t.Fatal("decode", err)
+	}
+	first, _ := scheduleSelection(old.Schedules[0])
+	f.schedules = map[string][]store.ScheduleSummary{id: {{ID: id, Version: 1, Hash: digest(first), State: "active", Revision: 2}}}
+	if p, err := MakePlan(ctx, f, old); err != nil || p.Pending != 0 || p.Changes[0].Action != "unchanged" {
+		t.Fatal("the same selection", err, p)
+	}
+	c, err := Decode(file(id, selection("Nightly settlement", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := MakePlan(ctx, f, c)
+	if err != nil || p.Pending != 1 || p.Changes[0].Resource != "schedule" || p.Changes[0].Action != "draft" || p.Changes[0].ExpectedRevision != 1 {
+		t.Fatal("plan", err, p)
+	}
+	r, err := Apply(ctx, f, f, c, p.PlanSHA256)
+	if err != nil || len(r.Outcomes) != 1 || r.Outcomes[0].Revision != 2 {
+		t.Fatal("apply", err, r)
+	}
+	if v := f.schedules[id]; len(v) != 2 || v[1].State != "draft" || v[0].State != "active" {
+		t.Fatalf("after apply: %+v", v)
+	}
+	if done, err := MakePlan(ctx, f, c); err != nil || done.Pending != 0 {
+		t.Fatal("a second plan", err, done)
+	}
+	refused, err := Decode(file(id, selection("Refused", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = MakePlan(ctx, f, refused); !errors.Is(err, ErrConfig) || !strings.Contains(err.Error(), "cannot be drafted now") {
+		t.Fatal("a selection that cannot be drafted", err)
+	}
+	unknown, err := Decode(file("0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", selection("Nightly settlement", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = MakePlan(ctx, f, unknown); !errors.Is(err, ErrConfig) || !strings.Contains(err.Error(), "workflow-schedule-draft") {
+		t.Fatal("an unknown schedule", err)
+	}
+	if _, err = Decode(file(id, map[string]any{"name": "Nightly settlement"})); !errors.Is(err, ErrConfig) {
+		t.Fatal("an incomplete selection", err)
 	}
 }
