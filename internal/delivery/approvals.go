@@ -3,6 +3,7 @@ package delivery
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"path"
 	"regexp"
 	"time"
@@ -258,6 +259,99 @@ func dispatchReviewable(ctx context.Context, t *store.Transaction, d *store.Deli
 	err := t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_ciphertexts WHERE tenant_id=$1 AND partner_id=$2 AND actor_id=$3 AND delivery_id=$4)`, t.Scope.Tenant, t.Scope.Partner, t.Actor, d.ID).Scan(&cipher)
 	return !cipher, err
 }
+
+// DeliveryListItem is one row of the caller's own direct deliveries: where
+// it stands, when it last changed, which exact file it sends and what
+// sending does (the same effect a reviewer sees), never its stored
+// definition, which names the server's key files.
+type DeliveryListItem struct {
+	ID        string                       `json:"id"`
+	Hash      string                       `json:"definition_hash"`
+	State     string                       `json:"state"`
+	Revision  int64                        `json:"revision"`
+	Attempts  int                          `json:"attempts"`
+	ChangedAt time.Time                    `json:"changed_at"`
+	Source    store.File                   `json:"source"`
+	Effect    store.OutboundDispatchEffect `json:"effect"`
+}
+
+// DeliveryPage is one page of DeliveryListItem in ID order. Next, when set,
+// is the after value for the following page. BlockedByAccessChange says an
+// unfinished delivery is left out because it was made under an earlier
+// grant or its source file is no longer readable: under the current
+// authority it can be neither read nor worked.
+type DeliveryPage struct {
+	Deliveries            []DeliveryListItem `json:"deliveries"`
+	Next                  string             `json:"next,omitempty"`
+	BlockedByAccessChange bool               `json:"blocked_by_access_change"`
+}
+
+// Deliveries lists the caller's own direct deliveries, like the receipts in
+// one's own wallet: only those it may read now, each checked as
+// delivery-status checks one (same authority revision and root, a source
+// file it can still read, a definition matching its hash).
+func (s *Service) Deliveries(ctx context.Context, scope store.Scope, after string, limit int) (*DeliveryPage, error) {
+	if (after != "" && !store.ValidID(after)) || limit < 1 || limit > 100 {
+		return nil, ErrInput
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.Custody.DB.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = require(t, false); err != nil {
+		return nil, err
+	}
+	rows, blocked, err := t.OwnedDeliveries(ctx, after, limit+1)
+	if err != nil {
+		return nil, err
+	}
+	page := &DeliveryPage{Deliveries: make([]DeliveryListItem, 0, min(limit, len(rows))), BlockedByAccessChange: blocked}
+	if len(rows) > limit {
+		page.Next = rows[limit-1].ID
+		rows = rows[:limit]
+	}
+	for i := range rows {
+		d := &rows[i].Delivery
+		spec, err := dispatchDefinition(d)
+		if err != nil {
+			return nil, err
+		}
+		if spec.Authority != t.AuthorityRevision || spec.Root != t.Root {
+			return nil, store.ErrIsolation
+		}
+		// A source the caller can no longer read leaves the delivery out,
+		// as delivery-status would refuse it.
+		if err = t.FileAccessible(ctx, d.FileID); errors.Is(err, store.ErrNotFound) {
+			if d.State != "succeeded" && d.State != "cancelled" {
+				page.BlockedByAccessChange = true
+			}
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		f, err := t.File(ctx, d.FileID)
+		if err != nil {
+			return nil, err
+		}
+		if *f != spec.Source {
+			return nil, store.ErrState
+		}
+		effect, err := dispatchEffect(ctx, t, d, spec)
+		if err != nil {
+			return nil, err
+		}
+		page.Deliveries = append(page.Deliveries, DeliveryListItem{ID: d.ID, Hash: d.DefinitionHash, State: d.State, Revision: d.Revision, Attempts: d.Attempts,
+			ChangedAt: rows[i].ChangedAt.UTC(), Source: spec.Source, Effect: *effect})
+	}
+	if err = t.Reauthorize(ctx); err != nil {
+		return nil, err
+	}
+	return page, t.Tx.Commit(ctx)
+}
+
 func (s *Service) DispatchDelivery(ctx context.Context, scope store.Scope, id string) (*DispatchDeliveryView, error) {
 	if !store.ValidID(id) {
 		return nil, ErrInput

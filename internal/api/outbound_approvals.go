@@ -18,6 +18,7 @@ import (
 var outboundDispatchRoutes = []struct{ pattern, action string }{
 	{"GET /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy", "policy"},
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy", "policy-change"},
+	{"GET /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries", "deliveries"},
 	{"GET /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}", "delivery"},
 	{"GET /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/acknowledgements", "acknowledgements"},
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/approve", "delivery-approve"},
@@ -64,6 +65,18 @@ func (s *Server) outboundApproval(action string) http.HandlerFunc {
 			var x delivery.DispatchPolicyChange
 			if err = workflowInput(w, r, &x); err == nil {
 				out, err = service.ChangeDispatchPolicy(r.Context(), identity, r.Header.Get("Idempotency-Key"), x)
+			}
+		case "deliveries":
+			// The caller's own direct deliveries, a page at a time, as
+			// delivery-list prints them.
+			limit := 50
+			if text := r.URL.Query().Get("limit"); text != "" {
+				limit, err = strconv.Atoi(text)
+			}
+			if err == nil {
+				out, err = service.Deliveries(r.Context(), identity, r.URL.Query().Get("after"), limit)
+			} else {
+				err = delivery.ErrInput
 			}
 		case "delivery":
 			out, err = service.DispatchDelivery(r.Context(), identity, r.PathValue("delivery"))

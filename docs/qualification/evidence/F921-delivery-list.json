@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F921",
+  "observed_at": "2026-12-20",
+  "base_candidate": "ec2a3dc",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J03 (observe deliveries) and J12 (receipts need an enumerable delivery set): the caller's own direct deliveries can be listed over the CLI and HTTPS.",
+  "first_failures": [
+    "There was no way to list direct deliveries: delivery-status, the HTTPS delivery read and the browser's Approvals view all needed the delivery's UUID from delivery-create's output, and a whole-estate receipt export had nothing to enumerate."
+  ],
+  "contract": "delivery-list (--delivery-after, --delivery-limit 1..100) and GET outbound-deliveries?after=&limit= answer one DeliveryPage in delivery ID order: each row's id, definition_hash, state, revision, attempts, changed_at (the time of the event that made its current revision, read in the same statement), exact source file and dispatch effect, never the stored definition or the server's key files. It needs read and deliver at the root, as reading one delivery does. Only deliveries made under the caller's current authority revision and root are rows, each rechecked as delivery-status does (definition hash, source still readable and unchanged); one whose source is no longer readable is left out. blocked_by_access_change is true when an unfinished delivery is left out by a grant change or an unreadable source. Contract schema DeliveryPage is generated from the Go type; the route index includes the route.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL schema 177 with row-level security; HTTPS test server; no peer contacted (nothing listens at the deliveries' address). No inference.",
+    "journey": "TestOutboundDeliveriesListOverHTTPS: an operator's three draft SFTP deliveries page in ID order with limit 2 and after; rows carry state, revision, hash, source, effect (sftp, /inbox/<id>-<name>) and a current changed_at, and the body names neither the key file path nor a definition; queuing one shows queued at revision+1 with a later changed_at; another sender lists none; an account without deliver gets 403 permission_denied; limits 0, 101, x and a malformed after get 400; after an administrator changes the operator's grant, the list is empty and blocked_by_access_change is true.",
+    "cli": "TestDeliveryListCLIPrintsTheCallersOwnDeliveries: delivery-list prints, page by page, exactly the service page for the same account and refuses limits 0 and 101.",
+    "regression": "TestOutboundDeliveryCancelOverHTTPS, the dispatch contract and route index tests, API, delivery, store and architecture unit tests pass; 51 contracts validate (760 operations).",
+    "red": [
+      "With the grant filter removed from the query, rows made under the old grant reach the service's recheck, which refuses them (503 isolation), so the journey fails rather than showing them.",
+      "With the query's own actor filter removed, the journey still passes: the delivery_intents identity_scope row-level security policy keeps every other actor's deliveries out, so the database, not the query, is the boundary."
+    ],
+    "log": {
+      "sha256": "8a240e2bef138eb0a1663aae700955f753ac89da5dba90d7df3e3413de2f2583",
+      "bytes": 1182
+    }
+  },
+  "limits": "The browser does not list deliveries yet; workflow-run deliveries are reached through their runs; deliveries made under an earlier grant stay readable only by re-granting; receipts are still exported one delivery at a time."
+}

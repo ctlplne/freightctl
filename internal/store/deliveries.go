@@ -126,6 +126,49 @@ func (t *Transaction) Delivery(ctx context.Context, id string, lock bool) (*Deli
 	return d, err
 }
 
+// OwnedDelivery is one of the caller's own direct deliveries with the time
+// of its latest change, read by the same statement so the two agree.
+type OwnedDelivery struct {
+	Delivery
+	ChangedAt time.Time
+}
+
+// OwnedDeliveries lists, by ID after the given one, the caller's own direct
+// deliveries made under its current authority revision and namespace root:
+// the ones it may still read and act on. It also says whether an access
+// change has left any unfinished delivery out, like a parcel booked under
+// an old badge that the new badge cannot collect.
+func (t *Transaction) OwnedDeliveries(ctx context.Context, after string, limit int) ([]OwnedDelivery, bool, error) {
+	if (after != "" && !ValidID(after)) || limit < 1 || limit > 101 {
+		return nil, false, ErrNotFound
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT i.delivery_id::text,i.file_id::text,i.definition,i.definition_hash,i.state,i.revision,i.fence,i.attempts,coalesce(i.lease_owner::text,''),i.lease_until,i.next_at,i.observation,e.happened_at
+		FROM delivery_intents i JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(i.tenant_id,i.partner_id,i.changed_event_id)
+		WHERE i.actor_id=$1 AND i.definition->>'authority_revision'=$2::bigint::text AND i.definition->>'namespace_root'=$3 AND ($4::uuid IS NULL OR i.delivery_id>$4::uuid)
+		ORDER BY i.delivery_id LIMIT $5`, t.Actor, t.AuthorityRevision, t.Root, nullableID(after), limit)
+	if err != nil {
+		return nil, false, err
+	}
+	out := make([]OwnedDelivery, 0, limit)
+	for rows.Next() {
+		var o OwnedDelivery
+		d := &o.Delivery
+		if err = rows.Scan(&d.ID, &d.FileID, &d.Definition, &d.DefinitionHash, &d.State, &d.Revision, &d.Fence, &d.Attempts, &d.LeaseOwner, &d.LeaseUntil, &d.NextAt, &d.Observation, &o.ChangedAt); err != nil {
+			rows.Close()
+			return nil, false, err
+		}
+		out = append(out, o)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return nil, false, err
+	}
+	var blocked bool
+	err = t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_intents WHERE actor_id=$1 AND state NOT IN ('succeeded','cancelled')
+		AND (definition->>'authority_revision' IS DISTINCT FROM $2::bigint::text OR definition->>'namespace_root' IS DISTINCT FROM $3))`, t.Actor, t.AuthorityRevision, t.Root).Scan(&blocked)
+	return out, blocked, err
+}
+
 func (t *Transaction) CompletedDeliveryEvent(ctx context.Context, d *Delivery) (string, error) {
 	var event string
 	err := t.Tx.QueryRow(ctx, `SELECT e.event_id::text FROM delivery_intents i

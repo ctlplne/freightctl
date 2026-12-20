@@ -97,7 +97,8 @@
         "docs/qualification/evidence/F916-https-delivery-cancel.json",
         "docs/qualification/evidence/F917-browser-delivery-cancel.json",
         "docs/qualification/evidence/F918-cancel-uncertain-delivery.json",
-        "docs/qualification/evidence/F919-queue-delivery.json"
+        "docs/qualification/evidence/F919-queue-delivery.json",
+        "docs/qualification/evidence/F921-delivery-list.json"
       ],
       "failures": [],
       "limits": [
@@ -113,7 +114,8 @@
         "F916: a direct delivery can be cancelled over HTTPS (POST outbound-deliveries/{delivery}/cancel), as with delivery-cancel; the browser control is still owed. Processing runs already had a browser cancel (F902's note was wrong).",
         "F917: an administrator cancels a direct delivery from the browser's Approvals view (draft, queued, retrying or staging), proven in a native browser walk; approve and retry stay CLI-only.",
         "F918 (D206): a direct delivery whose outcome is uncertain can be cancelled over HTTPS and in the browser too, after a review that says the receiver may already hold the file; a publishing one is refused.",
-        "F919: a draft direct delivery is queued over HTTPS and from the browser (delivery-approve's faces); creating one stays CLI-only because its request names server-side key files."
+        "F919: a draft direct delivery is queued over HTTPS and from the browser (delivery-approve's faces); creating one stays CLI-only because its request names server-side key files.",
+        "F921: delivery-list and GET outbound-deliveries list the caller's own direct deliveries with state, latest change, source and effect, never the definition, and flag unfinished deliveries hidden by a grant change. The browser does not list them yet."
       ]
     },
     {

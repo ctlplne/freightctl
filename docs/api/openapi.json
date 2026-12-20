@@ -11400,6 +11400,49 @@
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/onward/work"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/outbound-deliveries": {
+      "get": {
+        "operationId": "getOutboundDeliveries",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "outbound-deliveries"
+        ],
+        "x-freightctl-contract": [
+          "outbound-dispatch.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}": {
       "get": {
         "operationId": "getOutboundDeliveriesDelivery",
@@ -17899,6 +17942,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 381,
-  "x-freightctl-schema-routes": 381
+  "x-freightctl-route-count": 382,
+  "x-freightctl-schema-routes": 382
 }
