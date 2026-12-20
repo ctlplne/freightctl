@@ -208,6 +208,7 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
         <label>Instructions for the person filling it in<textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={3} maxLength={2000} /></label>
         <fieldset>
           <legend>Questions (at most {maxFormFields})</legend>
+          <p className="help">To request files only, leave every question empty: people can then send several files at once, and each file becomes its own submission with its own receipt and review.</p>
           {drafts.map((d, n) => (
             <div key={n} className="form-question">
               <label>Question {n + 1}<input value={d.label} onChange={(e) => change(n, { label: e.target.value })} placeholder="Company name" autoComplete="off" maxLength={120} /></label>
@@ -350,16 +351,19 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
   const api = useRef(new Api()).current;
   const [form, setForm] = useState<PublicForm | null>(null),
     [values, setValues] = useState<Record<string, string | boolean>>({}),
-    [file, setFile] = useState<File | null>(null),
+    [files, setFiles] = useState<File[]>([]),
     [problems, setProblems] = useState<string[]>([]),
     [phase, setPhase] = useState<"" | "hashing" | "sending" | "uploading">(""),
     [hashed, setHashed] = useState(0),
-    [done, setDone] = useState<FormSubmissionResult | null>(null),
+    [current, setCurrent] = useState(0),
+    [arrived, setArrived] = useState<FormSubmissionResult[]>([]),
+    [done, setDone] = useState<FormSubmissionResult[] | null>(null),
     [passcode, setPasscode] = useState(""),
     [error, setError] = useState("");
   // One key per exact set of answers and file, so a retry after a lost reply
-  // returns the same receipt instead of a second submission.
-  const intent = useRef<{ meaning: string; key: string } | null>(null);
+  // (or after a later file failed) returns the same receipt instead of a
+  // second submission.
+  const intents = useRef(new Map<string, string>());
   const active = useRef<AbortController | null>(null);
   useEffect(() => {
     history.replaceState(null, "", "/");
@@ -373,8 +377,11 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
   function explain(e: unknown) {
     setError(e instanceof ApiError ? formMessages[e.code] ?? "That did not work. Try again." : "That did not work. Try again.");
   }
+  // A form with no questions is a file request: several files may go at
+  // once, each as its own submission with its own receipt and review.
+  const several = form !== null && form.fields.length === 0;
   async function send() {
-    if (!form || !file || phase !== "") return;
+    if (!form || files.length === 0 || phase !== "") return;
     setError("");
     const collected = collectAnswers(form.fields, values);
     if ("problems" in collected) {
@@ -383,8 +390,9 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
       return;
     }
     setProblems([]);
-    if (!validFormFileName(file.name, form.extensions) || file.size > form.max_bytes || file.size > maxBrowserFormBytes) {
-      setError(formMessages.form_file_invalid ?? "");
+    const unfit = files.find((f) => !validFormFileName(f.name, form.extensions) || f.size > form.max_bytes || f.size > maxBrowserFormBytes);
+    if (unfit) {
+      setError((files.length > 1 ? `${unfit.name}: ` : "") + (formMessages.form_file_invalid ?? ""));
       return;
     }
     if (form.passcode_required && passcode.trim() === "") {
@@ -393,17 +401,28 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
     }
     const c = new AbortController();
     active.current = c;
+    const sent: FormSubmissionResult[] = [];
+    setArrived([]);
     try {
-      setPhase("hashing");
-      setHashed(0);
-      const digest = await digestFile(file, setHashed, c.signal);
-      const declared = { file_name: file.name, file_size: file.size, file_sha256: digest };
-      const meaning = JSON.stringify([collected.answers, declared]);
-      if (intent.current?.meaning !== meaning) intent.current = { meaning, key: operationKey() };
-      setPhase("sending");
-      const receipt: SubmissionReceipt = await api.submitForm(fragment, intent.current.key, collected.answers, declared, form.extensions, form.passcode_required ? passcode.trim() : undefined);
-      setPhase("uploading");
-      setDone(await api.uploadFormFile(fragment, receipt, file, c.signal));
+      for (const [n, file] of files.entries()) {
+        setCurrent(n);
+        setPhase("hashing");
+        setHashed(0);
+        const digest = await digestFile(file, setHashed, c.signal);
+        const declared = { file_name: file.name, file_size: file.size, file_sha256: digest };
+        const meaning = JSON.stringify([collected.answers, declared]);
+        let key = intents.current.get(meaning);
+        if (key === undefined) {
+          key = operationKey();
+          intents.current.set(meaning, key);
+        }
+        setPhase("sending");
+        const receipt: SubmissionReceipt = await api.submitForm(fragment, key, collected.answers, declared, form.extensions, form.passcode_required ? passcode.trim() : undefined);
+        setPhase("uploading");
+        sent.push(await api.uploadFormFile(fragment, receipt, file, c.signal));
+        setArrived([...sent]);
+      }
+      setDone(sent);
     } catch (e) {
       if (!c.signal.aborted) explain(e);
     } finally {
@@ -411,15 +430,41 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
     }
   }
   const set = (id: string, v: string | boolean) => setValues((old) => ({ ...old, [id]: v }));
-  if (done)
+  if (done && done.length === 1) {
+    const one = done[0]!;
     return (
       <main id="main" className="share-recipient">
         <PartnerBrand tenant={fragment.tenant} partner={fragment.partner} />
         <h1>Sent</h1>
         <section aria-label="Your submission receipt">
-          <p role="status">Your answers and file arrived. Submission number {done.ordinal}.</p>
-          <p>File <strong>{done.file_name}</strong>, {bytes(done.file_size)}, SHA-256 fingerprint <code aria-label="File fingerprint">{done.file_sha256}</code>. Keep this page or note the fingerprint if you want proof of exactly what you sent.</p>
-          <p>{done.state === "started" ? "Its review has started." : "It is stored; its review will start shortly."}</p>
+          <p role="status">Your answers and file arrived. Submission number {one.ordinal}.</p>
+          <p>File <strong>{one.file_name}</strong>, {bytes(one.file_size)}, SHA-256 fingerprint <code aria-label="File fingerprint">{one.file_sha256}</code>. Keep this page or note the fingerprint if you want proof of exactly what you sent.</p>
+          <p>{one.state === "started" ? "Its review has started." : "It is stored; its review will start shortly."}</p>
+        </section>
+      </main>
+    );
+  }
+  if (done)
+    return (
+      <main id="main" className="share-recipient">
+        <PartnerBrand tenant={fragment.tenant} partner={fragment.partner} />
+        <h1>Sent</h1>
+        <section aria-label="Your submission receipts">
+          <p role="status">All {done.length} files arrived, each as its own submission. Keep this page or note the fingerprints if you want proof of exactly what you sent.</p>
+          <table aria-label="Files you sent">
+            <thead><tr><th>File</th><th>Size</th><th>SHA-256 fingerprint</th><th>Submission</th><th>Review</th></tr></thead>
+            <tbody>
+              {done.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.file_name}</td>
+                  <td>{bytes(r.file_size)}</td>
+                  <td><code>{r.file_sha256}</code></td>
+                  <td>{r.ordinal}</td>
+                  <td>{r.state === "started" ? "Started" : "Starting shortly"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </section>
       </main>
     );
@@ -467,18 +512,27 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
                 </div>
               );
             })}
-            <label>File ({form.extensions.join(", ")}, at most {bytes(Math.min(form.max_bytes, maxBrowserFormBytes))})
-              <input type="file" accept={form.extensions.join(",")} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-            </label>
+            {several ? (
+              <label>Files ({form.extensions.join(", ")}, at most {bytes(Math.min(form.max_bytes, maxBrowserFormBytes))} each; choose one or more)
+                <input type="file" multiple accept={form.extensions.join(",")} onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
+              </label>
+            ) : (
+              <label>File ({form.extensions.join(", ")}, at most {bytes(Math.min(form.max_bytes, maxBrowserFormBytes))})
+                <input type="file" accept={form.extensions.join(",")} onChange={(e) => setFiles(e.target.files?.[0] ? [e.target.files[0]] : [])} />
+              </label>
+            )}
             {form.passcode_required && (
               <label>Passcode (sent to you separately from the link)
                 <input value={passcode} onChange={(e) => setPasscode(e.target.value)} autoComplete="off" spellCheck={false} placeholder="XXXXX-XXXXX" aria-required="true" />
               </label>
             )}
-            {phase === "hashing" && file && <p role="status">Checking your file: {bytes(hashed)} of {bytes(file.size)}.</p>}
-            {phase === "sending" && <p role="status">Sending your answers.</p>}
-            {phase === "uploading" && <p role="status">Sending your file.</p>}
-            <button type="submit" className="primary" disabled={phase !== "" || !file}>Send</button>
+            {phase === "hashing" && files[current] && <p role="status">{files.length > 1 ? `File ${current + 1} of ${files.length}, ${files[current]!.name}: checking` : "Checking your file"}: {bytes(hashed)} of {bytes(files[current]!.size)}.</p>}
+            {phase === "sending" && <p role="status">{files.length > 1 ? `File ${current + 1} of ${files.length}: sending its details.` : "Sending your answers."}</p>}
+            {phase === "uploading" && <p role="status">{files.length > 1 ? `File ${current + 1} of ${files.length}: sending it.` : "Sending your file."}</p>}
+            {phase === "" && error && arrived.length > 0 && arrived.length < files.length && (
+              <p role="status">{arrived.length} of {files.length} files arrived: {arrived.map((r) => r.file_name).join(", ")}. Send again with the same files: those already sent are recognized and not stored twice.</p>
+            )}
+            <button type="submit" className="primary" disabled={phase !== "" || files.length === 0}>Send</button>
           </form>
         </>
       )}

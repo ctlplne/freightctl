@@ -307,7 +307,7 @@
     },
     {
       "path": "web/src/forms.tsx",
-      "sha256": "b1952dfcb9a840e36327750b6119fc8f7a82c59ebf48328466a8bfc99599a867"
+      "sha256": "5b17c96bd562db6e42cc33117760afa87b93e5a958bae867309cdd2c2a874250"
     },
     {
       "path": "web/src/ftps-metadata.ts",
@@ -650,8 +650,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "98a629d8ef509dcb67873b8ff7efc47661d9d60cdbc6762d76d89b67e6e09e4a",
-      "size": 1434959
+      "sha256": "d7e915b15e92731ae4ed96477d865b3068eabe168038e6f0024f449f5ed3ed09",
+      "size": 1437262
     },
     {
       "name": "app.js.LEGAL.txt",

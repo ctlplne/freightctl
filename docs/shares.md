@@ -7,6 +7,10 @@ address with a key (the link) and a short combination (the passcode). The
 locker opens only a set number of times and only until a set date. The sender
 can change the lock at any time. Five wrong combinations jam it.
 
+A share link only hands files out. To collect files from someone without an
+account, send a [file request](forms.md#file-requests-a-form-with-no-questions)
+instead: a secure form with no questions.
+
 freightctl keeps only fingerprints (SHA-256 digests) of the key and the
 combination, never the values. PostgreSQL checks every step. That includes
 a download already in progress: if the sender recalls the link or their own
@@ -271,7 +275,6 @@ Not yet done:
 - resuming in a browser's own download manager: the page drops the secret
   cookie once the download starts, so only clients that send the secret
   header (such as `curl -C -`) can resume;
-- links that collect files from outsiders (upload requests);
 - recipient identity checks beyond the passcode (guest accounts, SSO);
 - runs on native Linux and Windows browsers, owed by CI;
 - a side-by-side comparison with a licensed GoAnywhere installation.

@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "F993",
+  "observed_at": "2026-12-20",
+  "base_candidate": "dc5b456f",
+  "qualification_claim": false,
+  "scope": "GOAL §9 (file requests, batch upload, accessible error messages) and parity row H-FORMS: docs/shares.md listed links that collect files from outsiders as not done, and a form's page took exactly one file per send.",
+  "first_failures": [
+    "Recorded by docs/shares.md: no link collected files from outsiders; a secure form with no questions already accepted files, but its page took one file per send."
+  ],
+  "contract": "A secure form with no questions is a file request. Its page lets the submitter choose several files at once and sends them one after another, each as its own submission with the form's checks, its exact SHA-256, its own workflow run and its own operation key; every file's type and size is checked before anything is sent, and a passcode form asks once for the batch. If a later file is refused, the page names the files that arrived, and sending the same files again returns their original receipts without storing anything twice. A form with questions keeps its one-file page. No server change.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL (schema 187); the real HTTPS API; Brave Browser 159.1.101.67 under Playwright on Node v26.0.0. No inference.",
+    "browser": "TestFormFileRequestNativeBrowser: the owner publishes a form with no questions and room for three from the browser (the panel explains file requests); the submitter's page shows a multi-file chooser and no questions; a choice including notes.txt is refused, naming it, before anything is sent; of four CSV files three arrive and the page names a.csv, b.csv and c.csv while the fourth meets form_full; sending the same three again shows 'All 3 files arrived' with submission numbers 1, 2 and 3; the owner sees 3 of 3; PostgreSQL holds exactly three submissions whose SHA-256 values are those of a, b and c; two axe checks; no request leaves the origin.",
+    "regression": "TestFormNativeBrowserPublishesSubmitsStartsExportsAndCloses, TestFormMailNativeBrowser and TestSecureFormsOverHTTPSWithStockCurl pass; 437 web tests.",
+    "red": "Two reds, each restored and compared byte for byte, with the built assets rebuilt and verified: with the page held to one file the journey finds no multi-file chooser; with a new operation key for every attempt the resend creates new submissions, which the full form refuses, and 'All 3 files arrived' never appears.",
+    "log": {
+      "sha256": "9ea630f7cf907dfbfc4859842e8fc462a8ede51623831e9f9a6fd16402f67014",
+      "bytes": 878
+    },
+    "red_logs": {
+      "single_file": {
+        "sha256": "9d632ddcb964b7ec171319af94b87f2f0f6d7089cb6a9f28739db7d3176c70eb",
+        "bytes": 329
+      },
+      "new_keys": {
+        "sha256": "61308f5a8da381980237dcd0295ea38288302df1d8bf40ec23f89dfe58f3c662",
+        "bytes": 329
+      }
+    }
+  },
+  "limits": "Each file is its own submission: there is no several-file submission and no resumable upload from the page; the browser page takes files up to 1 GiB. Native Linux and Windows browser runs are owed by CI. No licensed product comparison."
+}

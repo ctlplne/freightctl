@@ -936,7 +936,8 @@
         "docs/qualification/evidence/F989-package-mail-database-refusal.json",
         "docs/qualification/evidence/F990-browser-recovery-by-email.json",
         "docs/qualification/evidence/F991-recover-only-active-guests.json",
-        "docs/qualification/evidence/F992-emailed-sign-up-passcodes.json"
+        "docs/qualification/evidence/F992-emailed-sign-up-passcodes.json",
+        "docs/qualification/evidence/F993-file-requests.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -1082,7 +1083,8 @@
         "F989: PostgreSQL's refusal to retrieve a package whose email is unconfirmed now has its own direct test (a valid retrieval row refused while sending, accepted once sent), closing F984's limit.",
         "F990: the browser's Recover panel can email a guest's new invitation, proven end to end with the old credential refused afterwards.",
         "F991: the Guests table offers Recover only for active guests, matching the server; re-inviting a guest who never accepted, in place, is not done.",
-        "F992: an approved sign-up's passcode can be emailed to the address the person gave (only the passcode; the person holds the link), gated like an emailed invitation; a failed email revokes the new guest."
+        "F992: an approved sign-up's passcode can be emailed to the address the person gave (only the passcode; the person holds the link), gated like an emailed invitation; a failed email revokes the new guest.",
+        "F993: file requests, a secure form with no questions whose page sends several chosen files, each as its own submission, with safe resend after a partial failure."
       ]
     },
     {

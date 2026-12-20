@@ -127,6 +127,36 @@ open it later.
 A retry at any step converges on one file and one run. The receipt shows the
 file's fingerprint, so the submitter can prove exactly what they sent.
 
+## File requests: a form with no questions
+
+To collect files from someone without an account, publish a form and leave
+every question empty. That is a file request: the person opens the link
+and chooses one or more files at once.
+
+**ELI5:** a drop box with a slot. Each file goes through the slot on its
+own and gets its own stamped ticket. If the box fills up halfway, the
+tickets already stamped stay valid, and pushing the same files again only
+shows the same tickets.
+
+- **One file, one submission.** The page sends the chosen files one after
+  another. Each becomes its own submission, with the same checks as any
+  form: allowed types, the size limit, the exact SHA-256 and its own run of
+  the approved workflow. Each counts against **Most submissions**, so for a
+  file request that is the most files.
+- **Checked before anything is sent.** If any chosen file has a type or
+  size the form does not take, the page names it and sends nothing. A
+  passcode form asks for its passcode once for the whole batch.
+- **Stopping halfway is safe.** If a later file is refused (for example
+  `form_full`), the page says which files already arrived. Sending the same
+  files again is safe: each file keeps its own operation key, so files
+  already sent return their original receipts and nothing is stored twice.
+- **Receipts.** When every file has arrived, the page lists each file's
+  name, size, SHA-256, submission number and review state. Keep the page
+  as proof of exactly what was sent.
+
+A form with questions still takes exactly one file per submission, with
+its answers.
+
 ## Where to do it
 
 **Browser.** The **Forms** tab has a form builder, your forms with their
@@ -252,6 +282,18 @@ under the owner's own credential.
 
 ## Evidence and limits
 
+- File requests: `TestFormFileRequestNativeBrowser` (`sharebrowser`) runs
+  in real browsers:
+  - The owner publishes a form with no questions and room for three.
+  - A submitter's choice that includes a `.txt` file is refused before
+    anything is sent.
+  - Of four CSV files, three arrive and the page names them; the fourth
+    meets `form_full`.
+  - Sending the same three again shows the same three receipts and
+    submission numbers.
+  - PostgreSQL holds exactly three submissions, each the exact bytes
+    chosen.
+
 - `TestSecureFormsValidateAcceptStartAndDatabaseRefusals` runs on real
   PostgreSQL. It covers invalid publishing, a stale workflow hash, a missing
   inbox, a reader without permissions, replay and conflict, every answer type
@@ -316,6 +358,7 @@ Not yet done:
 
 - a sign-in on top of the link (a guest account or SSO);
 - files over 1 GiB from the browser page (the HTTPS route takes up to 10 GiB);
-- more than one file per submission, or resumable uploads;
+- more than one file in a single submission (a file request sends each file
+  as its own submission), or resumable uploads;
 - runs on native Linux and Windows browsers, owed by CI;
 - a side-by-side comparison with a licensed MOVEit Transfer installation.
