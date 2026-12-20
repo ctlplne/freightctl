@@ -142,20 +142,23 @@ func TestWorkflowRunsNativeBrowser(t *testing.T) {
 		Listed   bool   `json:"listed"`
 		Filtered bool   `json:"filtered"`
 		Timeline bool   `json:"timeline"`
+		Canceled bool   `json:"cancelled"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Filtered || !observed.Timeline || observed.Axe != 3 || observed.External != 0 {
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Filtered || !observed.Timeline || !observed.Canceled || observed.Axe != 4 || observed.External != 0 {
 		t.Fatalf("native workflow runs proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
-	// Nothing was sent: both runs are still waiting for a worker.
-	for _, id := range runs {
+	// Nothing was sent: the first run was cancelled from its row and the
+	// second is still waiting for a worker.
+	for i, id := range runs {
+		want := map[int]string{0: "cancelled", 1: "queued"}[i]
 		view, err := flows.Status(ctx, scope, id)
-		if err != nil || view.Run.State != "queued" {
-			t.Fatal("a run moved while it was only listed and read", err, view)
+		if err != nil || view.Run.State != want {
+			t.Fatal("run", i, "should be", want, err, view)
 		}
 	}
-	t.Logf("sandboxed %s, Node %s: the account found both of its runs listed as waiting and opened one run's timeline from its row; %d axe checks",
+	t.Logf("sandboxed %s, Node %s: the account found both of its runs listed as waiting, opened one run's timeline from its row and cancelled the other from its row after a review; %d axe checks",
 		observed.Browser, observed.Node, observed.Axe)
 }

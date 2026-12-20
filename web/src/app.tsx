@@ -1603,7 +1603,12 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
               />
             )}
             {tab === "runs" && (
-              <WorkflowRuns api={api} refresh={refresh} onError={reportError} />
+              <WorkflowRuns
+                api={api}
+                refresh={refresh}
+                canCancel={allowed("workflow_execute") && allowed("read")}
+                onError={reportError}
+              />
             )}
             {tab === "approvals" &&
               (allowed("workflow_manage") ||

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "F958",
+  "observed_at": "2026-12-20",
+  "base_candidate": "81df867b",
+  "qualification_claim": false,
+  "scope": "GOAL §16 cancellation on every surface, J03 (F926's 'work and cancel stay in the view that started the run'): a run is cancelled from the browser's Runs list.",
+  "first_failures": [
+    "Recorded by F926: the Runs tab listed an account's runs and opened their timelines, but cancelling one meant finding the view that started it."
+  ],
+  "contract": "For accounts with workflow_execute and read, each waiting, running or attention row in Runs offers Review cancelling; the review says what a cancel does and does not do, and Cancel this run sends the ordinary POST workflow-runs/ID/cancel with the row's workflow hash and revision under one operation key (a retry replays). revision_conflict, operation_state_conflict and permission_denied are worded; the list reloads after a cancel.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; embedded browser served by the real HTTPS API; sandboxed Brave 159. No inference.",
+    "journey": "TestWorkflowRunsNativeBrowser: after listing, filtering and opening a timeline, the account reviews cancelling its first run from the row, confirms, sees it cancelled in the list with no cancel button left, and the second run stays waiting; the database shows the first cancelled and the second queued; 4 axe checks including the review.",
+    "regression": "The browser typecheck, build, built-asset check and 421 browser tests pass.",
+    "red": "With the cancel sending another definition hash, the server refuses it and the walk fails at the cancel step.",
+    "log": {
+      "sha256": "40d9b1b2c7fd81eea1064e01d22b4710c2ba79d480c147bf1113f78ebd9920e1",
+      "bytes": 389
+    },
+    "first_log": {
+      "sha256": "e34727e4c737394678341d30fecc20a9c4641b1a2fe53fc5d0826fb139c0cd35",
+      "bytes": 389
+    },
+    "red_log": {
+      "sha256": "93e8f5ffce8c4efe6cd951cc87b36d8f381ef5b45ca8ebfa97421aff006b2174",
+      "bytes": 308
+    }
+  },
+  "limits": "Work (sending the next step) still happens in the view that started the run; native Linux/Windows browser runs remain owed."
+}

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Api } from "./api";
+import { operationKey } from "./crypto";
+import { approvalPost } from "./onboarding-approvals";
 import { RunTimelinePanel } from "./run-timeline";
+import { ApiError } from "./types";
 import {
   asRunPage,
   runStates,
@@ -9,24 +12,69 @@ import {
   type RunPage,
 } from "./runs-types";
 
+// Runs that may still be cancelled: nothing more of them is sent.
+const cancellable = ["queued", "running", "attention"];
+
+// The words for refusals a cancel from the list can meet.
+const cancelRefusals: Record<string, string> = {
+  revision_conflict: "This run changed since the list was read. Refresh the runs and review it again.",
+  operation_state_conflict: "This run can no longer be cancelled: a step is being published, or its outcome is uncertain and must be observed first, or the run already ended.",
+  permission_denied: "Your account may not cancel this run.",
+};
+
 // The account's own workflow runs, like the job tickets in one's own tray:
 // each run's workflow, input file, recorded state and latest change, twenty
 // at a time, and its timeline on request. It lists what was recorded;
-// a run's own view gives the live observation.
+// a run's own view gives the live observation. An account that may
+// execute workflows can cancel an unfinished run from its row, after a
+// review, with the same cancel as everywhere else.
 export function WorkflowRuns({
   api,
   refresh,
+  canCancel = false,
   onError,
 }: {
   api: Api;
   refresh: number;
+  canCancel?: boolean;
   onError: (e: unknown) => void;
 }) {
   const [page, setPage] = useState<RunPage | null>(null),
     [after, setAfter] = useState(""),
     [state, setState] = useState(""),
     [shown, setShown] = useState<RunListItem | null>(null),
-    [reload, setReload] = useState(0);
+    [reload, setReload] = useState(0),
+    // The run under review keeps one operation key, so a retry after a
+    // lost answer replays the same cancel instead of making another.
+    [reviewing, setReviewing] = useState<{ run: RunListItem; key: string } | null>(null),
+    [busy, setBusy] = useState(false),
+    [notice, setNotice] = useState("");
+  async function cancel(p: { run: RunListItem; key: string }) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await approvalPost(
+        api,
+        `${api.prefix}/workflow-runs/${p.run.id}/cancel`,
+        { definition_hash: p.run.workflow.hash, expected_revision: p.run.revision },
+        p.key,
+        (v) => {
+          const o = v as { replayed?: unknown };
+          if (typeof o !== "object" || o === null || typeof o.replayed !== "boolean") throw new ApiError("invalid_server_response", 502);
+          return o;
+        },
+      );
+      setReviewing(null);
+      setNotice(`Run ${p.run.id} is cancelled. Steps not yet started will not start; anything already delivered stays delivered.`);
+      setReload((n) => n + 1);
+    } catch (e) {
+      const words = e instanceof ApiError ? cancelRefusals[e.code] : undefined;
+      if (words) setNotice(`Run ${p.run.id} was not cancelled. ${words}`);
+      else onError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
   const timelineHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const c = new AbortController(),
@@ -120,11 +168,45 @@ export function WorkflowRuns({
                   >
                     Show timeline
                   </button>
+                  {canCancel && cancellable.includes(r.state) && (
+                    <button
+                      className="secondary"
+                      aria-label={`Review cancelling run ${r.id}`}
+                      disabled={busy}
+                      onClick={() => {
+                        setNotice("");
+                        setReviewing({ run: r, key: "browser-run-cancel-" + operationKey() });
+                      }}
+                    >
+                      Review cancelling
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+      )}
+      {notice && <p role="status">{notice}</p>}
+      {reviewing && (
+        <section aria-label="Review cancelling a run" className="review">
+          <h3>Cancel run {reviewing.run.id}?</h3>
+          <p>
+            Nothing more is sent for this run: steps not yet started will not
+            start, and a step that is staging stops before it delivers. A step
+            whose file is being published, or whose outcome is uncertain, must
+            be observed first, so the cancel is then refused. Anything already
+            delivered stays delivered; nothing at a receiver is recalled.
+          </p>
+          <div className="actions">
+            <button disabled={busy} onClick={() => void cancel(reviewing)}>
+              Cancel this run
+            </button>
+            <button className="secondary" disabled={busy} onClick={() => setReviewing(null)}>
+              Keep it
+            </button>
+          </div>
+        </section>
       )}
       {page?.blocked_by_access_change && (
         <p>

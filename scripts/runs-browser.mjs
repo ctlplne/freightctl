@@ -25,7 +25,7 @@ for (const id of config.runs) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, listed: false, filtered: false, timeline: false, accessibility: 0, external_requests: 0 };
+const summary = { cancelled: false, phase: "launch", browser: "", node: process.version, listed: false, filtered: false, timeline: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -96,6 +96,20 @@ try {
   assert.ok((await timeline.getByRole("row").count()) >= 2);
   summary.timeline = true;
   await accessible(page, "a run's timeline opened from the list");
+
+  summary.phase = "cancel";
+  // The first run is cancelled from its own row, after a review; the
+  // second is left waiting.
+  await list.getByRole("button", { name: `Review cancelling run ${config.runs[0]}` }).click();
+  const review = region.getByRole("region", { name: "Review cancelling a run" });
+  await review.getByText("Anything already delivered stays delivered").waitFor();
+  await accessible(page, "the review before cancelling a run");
+  await review.getByRole("button", { name: "Cancel this run" }).click();
+  await region.getByRole("status").filter({ hasText: `Run ${config.runs[0]} is cancelled.` }).waitFor();
+  await row(config.runs[0]).getByRole("cell", { name: /^cancelled/ }).waitFor();
+  assert.equal(await row(config.runs[0]).getByRole("button", { name: `Review cancelling run ${config.runs[0]}` }).count(), 0);
+  assert.match((await row(config.runs[1]).getByRole("cell").nth(2).innerText()).trim(), /^waiting \(/);
+  summary.cancelled = true;
 
   assert.equal(summary.external_requests, 0);
   summary.phase = "complete";

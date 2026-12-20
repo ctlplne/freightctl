@@ -104,7 +104,8 @@
         "docs/qualification/evidence/F926-browser-runs.json",
         "docs/qualification/evidence/F938-agent-delivery-run-lists.json",
         "docs/qualification/evidence/F943-delivery-state-filter.json",
-        "docs/qualification/evidence/F944-run-state-filter.json"
+        "docs/qualification/evidence/F944-run-state-filter.json",
+        "docs/qualification/evidence/F958-cancel-from-runs.json"
       ],
       "failures": [],
       "limits": [
@@ -127,7 +128,8 @@
         "F926: the browser's Runs tab lists the account's own runs as recorded and opens each run's timeline from its row; work and cancel stay in the view that started the run.",
         "F938: agents list their own outbound deliveries and workflow runs over MCP (list_outbound_deliveries, list_workflow_runs), the same pages as HTTPS; no agent tool approves, releases or cancels a delivery.",
         "F943: one's own deliveries can be listed by state on the CLI, HTTPS, MCP and in the browser (for example blocked, to find those a restore held).",
-        "F944: one's own workflow runs can be listed by state on the CLI, HTTPS, MCP and in the browser."
+        "F944: one's own workflow runs can be listed by state on the CLI, HTTPS, MCP and in the browser.",
+        "F958: a run can be cancelled from the browser's Runs list after a review, with the ordinary cancel; work still happens in the run's own view."
       ]
     },
     {
