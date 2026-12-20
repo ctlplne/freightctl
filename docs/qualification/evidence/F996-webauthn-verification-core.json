@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "F996",
+  "observed_at": "2026-12-20",
+  "base_candidate": "013e1ccb",
+  "qualification_claim": false,
+  "scope": "GOAL §11 (multi-factor authentication) and parity row I-LOCAL-MFA: docs/mfa.md lists WebAuthn and passkeys as not done. This is the first slice: the relying-party verification core inside internal/crypto, not yet wired to enrollment, sign-in, PostgreSQL or the browser.",
+  "first_failures": [
+    "Recorded by docs/mfa.md: no WebAuthn or passkey support.",
+    "A first unit expectation counted nine bytes for a CBOR map that encodes to ten; the test's count was corrected, not the decoder."
+  ],
+  "contract": "VerifyWebAuthnRegistration accepts only attestation 'none' with an empty statement and returns the credential ID, the COSE public key exactly as registered, its algorithm, counter, AAGUID and the user-verified and backup-eligible flags. VerifyWebAuthnAssertion checks client data (one JSON object without duplicate keys, the expected type, the exact challenge in constant time, the exact origin, no cross-origin use or top origin), authenticator data (the SHA-256 of the relying party ID, user presence, user verification when required, a backup state only with backup eligibility, no attested credential in a sign-in, optional extensions as one CBOR map and nothing left over) and the signature over authenticator data and the client data hash with an ES256, RS256 (at least 2048 bits) or Ed25519 key; a counter that does not advance once either side has counted is refused as a possible clone. The CBOR reader is a strict subset: definite lengths, integer or text map keys without repeats, no tags, floats, undefined or null map values, at most 8 levels and 512 items.",
+  "focused_green": {
+    "environment": "Development Mac; Go 1.27.5 unit tests inside internal/crypto. No inference.",
+    "unit": "TestWebAuthnRegistersAndVerifiesEachKeyType registers and signs in with Go-generated ES256, RS256 and Ed25519 keys (counter zero accepted, seven accepted, seven again refused, a changed signature byte refused); TestWebAuthnRefusesEachDefect refuses 22 registrations with one defect each (challenge, origin, type, cross-origin, top origin, repeated client data key, relying party, user presence, user verification, attested data, backup state, trailing bytes, packed attestation, a statement under none, a 1024-byte credential ID, ES384, an off-curve point, a 1024-bit RSA key, indefinite length, a tag, a repeated CBOR key, bytes after the object) and three sign-ins (attested credential, gained backup eligibility, another authenticator's signature); TestCBORDecoderBounds refuses depth, floats, undefined, short strings, array map keys, huge lengths, too many items, invalid UTF-8, null map values and overflowing negatives. The rest of internal/crypto and the architecture test pass.",
+    "red": "Three reds, each restored and compared byte for byte: without the counter rule the repeated counter is accepted; without the origin check another origin is accepted; without the relying-party hash check another relying party is accepted.",
+    "log": {
+      "sha256": "f85d534a95206b5b1b4159c77ddeddd755068ca1212ef46acd2fd52b5035e70a",
+      "bytes": 1021
+    },
+    "red_logs": {
+      "no_counter": {
+        "sha256": "4c6cc28539f916e4fbb07a3b4c98724bab70818d681b880230efe37348c700e3",
+        "bytes": 187
+      },
+      "no_origin": {
+        "sha256": "e5e9fa6eef5c3615242320f275153f10a5bf0e5c2098fa3187ae05281eff92e8",
+        "bytes": 175
+      },
+      "no_rpid": {
+        "sha256": "ca255d17f1de658e17f39df129b75a2855b46d45e709912840eca9ab8e1aae08",
+        "bytes": 182
+      }
+    }
+  },
+  "limits": "Unit-level only: no real authenticator or browser has produced these responses yet, and nothing enrolls, stores or signs in with a passkey. Attestation formats other than none are refused, so freightctl makes no claim about an authenticator's make. Owed next: PostgreSQL credentials and single-use challenges, enrollment and sign-in routes under the existing two-step sign-in rules, the browser steps, and a proof with Chromium's virtual authenticator."
+}

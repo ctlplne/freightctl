@@ -321,6 +321,8 @@ Browser sign-in choices: `GET /v1/sign-in/methods` (public, `no-store`, four boo
 
 [Folder sync](sync.md) keeps a local folder and a freightctl folder in step with `freightctl sync`, a client of the ordinary HTTPS namespace API. A state file holds the last version both sides agreed on. One-sided changes are copied create-only or guarded by the exact remote revision. A two-sided change becomes a conflict copy beside the untouched local file and waits for `--keep-local` or matching bytes. Deletions are reported, never propagated. `TestSyncKeepsAFolderInStepWithoutOverwritingOrDeleting` runs it against a real HTTPS server on PostgreSQL.
 
+`internal/crypto/webauthn.go` is the WebAuthn (passkeys and security keys) verification core, not yet wired to enrollment or sign-in: `VerifyWebAuthnRegistration` (attestation `none`) and `VerifyWebAuthnAssertion` on a strict, bounded CBOR subset and ES256, RS256 (2048 bits or more) or Ed25519 COSE keys; `go test ./internal/crypto -run 'TestWebAuthn|TestCBOR'` builds real authenticator responses from Go-generated keys.
+
 ## Full regression and CI
 
 The [CI contract](qualification/ci.md) documents the actual checked-in workflow and its limits. Local `scripts/qualify-foundation.py` runs the implemented core gates serially with one Go thread and a bounded Node heap. A failure remains a failure and stops the aggregate. The optional [native macOS GnuPG profile](openpgp.md#explicit-native-macos-qualification-peer) restores fresh independent crypto fixtures when a new Docker peer cannot start; it is selected explicitly, measures its child memory separately, and changes no application signature-age policy. Neither a local pass nor workflow syntax lint proves GitHub ran or qualifies a native Linux deployment.

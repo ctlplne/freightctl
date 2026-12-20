@@ -190,7 +190,12 @@ the RADIUS server's own code step ([RADIUS sign-in](radius-sign-in.md)).
 
 Not yet done:
 
-- WebAuthn and passkeys;
+- WebAuthn and passkeys. The verification core is in place
+  (`internal/crypto/webauthn.go`): attestation `none` registration;
+  assertions checked for challenge, origin, relying party, user presence and
+  verification, a rising signature counter and an ES256, RS256 or Ed25519
+  signature. Enrollment, sign-in with it, its PostgreSQL record and the
+  browser steps are not built yet;
 - MFA for SFTP, FTPS and API credentials;
 - rotating the MFA key across every partner of a deployment in one command
   (`mfa-rekey` runs per partner, as a root account manager of each);

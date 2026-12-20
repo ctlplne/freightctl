@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F996](docs/qualification/evidence/F996-webauthn-verification-core.json)
+adds the WebAuthn verification core for passkeys, not yet wired to sign-in.
+
 [F995](docs/qualification/evidence/F995-saml-step-up.json)
 lets SAML sign-in require the identity provider's extra step.
 
