@@ -74,7 +74,7 @@ func TestDeliveryListCLIPrintsTheCallersOwnDeliveries(t *testing.T) {
 	page := func(after string) []byte {
 		t.Helper()
 		var out bytes.Buffer
-		if err := runDeliveryList(ctx, runtimeRef, token, scope.Tenant, scope.Partner, after, 1, &out); err != nil {
+		if err := runDeliveryList(ctx, runtimeRef, token, scope.Tenant, scope.Partner, after, "", 1, &out); err != nil {
 			t.Fatal("delivery-list", err)
 		}
 		want, err := engine.Deliveries(ctx, scope, after, 1)
@@ -99,8 +99,26 @@ func TestDeliveryListCLIPrintsTheCallersOwnDeliveries(t *testing.T) {
 		t.Fatalf("second page %+v %v", second, err)
 	}
 	for _, limit := range []int{0, 101} {
-		if err = runDeliveryList(ctx, runtimeRef, token, scope.Tenant, scope.Partner, "", limit, &bytes.Buffer{}); err == nil {
+		if err = runDeliveryList(ctx, runtimeRef, token, scope.Tenant, scope.Partner, "", "", limit, &bytes.Buffer{}); err == nil {
 			t.Fatalf("delivery-list accepted limit %d", limit)
 		}
+	}
+	// --delivery-state lists only deliveries in that state: both are drafts,
+	// none is queued, and an unknown state is refused.
+	for state, want := range map[string]int{"draft": 2, "queued": 0} {
+		var out bytes.Buffer
+		var filtered delivery.DeliveryPage
+		if err = runDeliveryList(ctx, runtimeRef, token, scope.Tenant, scope.Partner, "", state, 50, &out); err != nil || json.Unmarshal(out.Bytes(), &filtered) != nil ||
+			len(filtered.Deliveries) != want || filtered.Next != "" {
+			t.Fatalf("delivery-list --delivery-state %s: %v %s", state, err, out.Bytes())
+		}
+		for _, d := range filtered.Deliveries {
+			if d.State != state {
+				t.Fatalf("delivery-list --delivery-state %s listed a %s delivery", state, d.State)
+			}
+		}
+	}
+	if err = runDeliveryList(ctx, runtimeRef, token, scope.Tenant, scope.Partner, "", "held", 50, &bytes.Buffer{}); err == nil {
+		t.Fatal("delivery-list accepted an unknown state")
 	}
 }

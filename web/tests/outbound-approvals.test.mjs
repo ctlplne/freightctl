@@ -1930,6 +1930,13 @@ test("the delivery list decodes the caller's own rows in ID order and refuses an
     ["a next that repeats the page", page([], { next: row(2).id }), row(2).id],
     ["no access flag", { deliveries: [row(1)] }, ""],
   ]) assert.throws(() => asDeliveryPage(v, after, 2), undefined, name);
+  // Filtered by state: every row must be in that state, so a page the
+  // server did not filter is refused rather than shown as filtered; an
+  // unknown state is refused before any row is read.
+  assert.equal(asDeliveryPage(page([row(1, { state: "blocked" })]), "", 2, "blocked").deliveries[0].state, "blocked");
+  assert.equal(asDeliveryPage(page([]), "", 2, "ambiguous").deliveries.length, 0);
+  assert.throws(() => asDeliveryPage(page([row(1, { state: "blocked" }), row(2)]), "", 2, "blocked"), undefined, "a draft in a blocked page");
+  assert.throws(() => asDeliveryPage(page([]), "", 2, "held"), undefined, "an unknown state");
 });
 
 test("only a delivery held after a restore is released, and it can be cancelled too", () => {

@@ -75,7 +75,7 @@ func (s *Server) outboundApproval(action string) http.HandlerFunc {
 				limit, err = strconv.Atoi(text)
 			}
 			if err == nil {
-				out, err = service.Deliveries(r.Context(), identity, r.URL.Query().Get("after"), limit)
+				out, err = service.DeliveriesInState(r.Context(), identity, r.URL.Query().Get("after"), r.URL.Query().Get("state"), limit)
 			} else {
 				err = delivery.ErrInput
 			}

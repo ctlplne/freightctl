@@ -132,6 +132,7 @@ func TestDeliveryCancelNativeBrowser(t *testing.T) {
 		Browser   string `json:"browser"`
 		Node      string `json:"node"`
 		Listed    bool   `json:"listed"`
+		Filtered  bool   `json:"filtered"`
 		Inspected bool   `json:"inspected"`
 		Queued    bool   `json:"queued"`
 		Cancelled bool   `json:"cancelled"`
@@ -142,8 +143,8 @@ func TestDeliveryCancelNativeBrowser(t *testing.T) {
 		External  int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Inspected || !observed.Queued || !observed.Cancelled || !observed.Gone ||
-		!observed.Uncertain || !observed.Released || observed.Axe != 7 || observed.External != 0 {
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Filtered || !observed.Inspected || !observed.Queued || !observed.Cancelled || !observed.Gone ||
+		!observed.Uncertain || !observed.Released || observed.Axe != 8 || observed.External != 0 {
 		t.Fatalf("native delivery cancellation proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	status, err := engine.Status(ctx, scope, created.Delivery.ID)

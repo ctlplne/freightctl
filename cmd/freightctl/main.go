@@ -229,6 +229,7 @@ func run(args []string) error {
 	deliveryID := f.String("delivery-id", "", "durable outbound delivery UUID")
 	deliveryAfter := f.String("delivery-after", "", "last delivery UUID from the previous delivery-list page")
 	deliveryLimit := f.Int("delivery-limit", 50, "own deliveries per delivery-list page, at most 100")
+	deliveryState := f.String("delivery-state", "", "delivery-list: only deliveries in this state (draft, queued, staging, publishing, retry, succeeded, ambiguous, blocked or cancelled)")
 	receiptsLimit := f.Int("receipts-limit", 1000, "members (delivery receipts and AS2 MDNs) per estate-receipts-export archive, at most 5000")
 	historiesLimit := f.Int("histories-limit", 1000, "run history pages per estate-run-histories-export archive, at most 5000")
 	evidenceAfter := f.String("evidence-after", "", "last exchange UUID from the previous estate-exchange-evidence-export archive")
@@ -522,7 +523,7 @@ func run(args []string) error {
 	case "onward-preview", "onward-start", "onward-receipt", "onward-reconcile", "connection-register", "connection-provision", "connection-status", "connection-revoke", "workflow-validate", "workflow-draft", "workflow-status", "workflow-approve", "workflow-revoke", "workflow-run-preview", "workflow-run", "workflow-run-status", "workflow-run-timeline", "workflow-run-history-export", "workflow-work", "workflow-refresh", "workflow-diff", "workflow-cancel":
 		return runWorkflow(ctx, args[0], *dsn, *token, *tenant, *partner, *storage, *requestFile, *idempotencyKey, *workflowID, *connectionID, *runID, *deliveryHash, *output, *resourceVersion, *againstVersion, *deliveryRevision, *maxFile, *maxStored)
 	case "delivery-list":
-		return runDeliveryList(ctx, *dsn, *token, *tenant, *partner, *deliveryAfter, *deliveryLimit, os.Stdout)
+		return runDeliveryList(ctx, *dsn, *token, *tenant, *partner, *deliveryAfter, *deliveryState, *deliveryLimit, os.Stdout)
 	case "workflow-run-list":
 		return runWorkflowRunList(ctx, *dsn, *token, *tenant, *partner, *runAfter, *runLimit, os.Stdout)
 	case "restore-hold":

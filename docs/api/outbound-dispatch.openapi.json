@@ -70,6 +70,26 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "type": "string"
         }
+      },
+      "deliveryState": {
+        "description": "Only deliveries in this state, such as blocked for those a restore held; every state when absent",
+        "in": "query",
+        "name": "state",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "queued",
+            "staging",
+            "publishing",
+            "retry",
+            "succeeded",
+            "ambiguous",
+            "blocked",
+            "cancelled"
+          ]
+        }
       }
     },
     "responses": {
@@ -6339,6 +6359,9 @@
           },
           {
             "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/deliveryState"
           }
         ],
         "responses": {

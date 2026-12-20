@@ -32,6 +32,7 @@ type mcpToolArguments struct {
 	Endpoint           string                       `json:"endpoint_id"`
 	Exchange           string                       `json:"exchange_id"`
 	After              string                       `json:"after"`
+	State              string                       `json:"state"`
 	Limit              int                          `json:"limit"`
 	Request            json.RawMessage              `json:"request"`
 	Command            json.RawMessage              `json:"command"`
@@ -209,7 +210,7 @@ func (s *Server) callMCPTool(ctx context.Context, scope store.Scope, name string
 			limit = 50
 		}
 		if name == "freightctl.list_outbound_deliveries" {
-			return (&delivery.Service{Custody: s.Service}).Deliveries(ctx, scope, args.After, limit)
+			return (&delivery.Service{Custody: s.Service}).DeliveriesInState(ctx, scope, args.After, args.State, limit)
 		}
 		return (&workflow.Service{Custody: s.Service, Processor: s.Checks}).Runs(ctx, scope, args.After, limit)
 	case "freightctl.notification_subscriptions":

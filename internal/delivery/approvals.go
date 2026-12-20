@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path"
 	"regexp"
+	"slices"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -294,7 +295,16 @@ type DeliveryPage struct {
 // delivery-status checks one (same authority revision and root, a source
 // file it can still read, a definition matching its hash).
 func (s *Service) Deliveries(ctx context.Context, scope store.Scope, after string, limit int) (*DeliveryPage, error) {
-	if (after != "" && !store.ValidID(after)) || limit < 1 || limit > 100 {
+	return s.DeliveriesInState(ctx, scope, after, "", limit)
+}
+
+// DeliveriesInState is Deliveries limited to one state (store.DeliveryStates),
+// or every state when state is empty: like sorting one's own receipts by
+// whether the parcel arrived, is waiting or needs a decision, such as the
+// blocked deliveries a restore held. Pages and next work the same way, over
+// the deliveries in that state.
+func (s *Service) DeliveriesInState(ctx context.Context, scope store.Scope, after, state string, limit int) (*DeliveryPage, error) {
+	if (after != "" && !store.ValidID(after)) || limit < 1 || limit > 100 || (state != "" && !slices.Contains(store.DeliveryStates, state)) {
 		return nil, ErrInput
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -307,7 +317,7 @@ func (s *Service) Deliveries(ctx context.Context, scope store.Scope, after strin
 	if err = require(t, false); err != nil {
 		return nil, err
 	}
-	rows, blocked, err := t.OwnedDeliveries(ctx, after, limit+1)
+	rows, blocked, err := t.OwnedDeliveriesInState(ctx, after, state, limit+1)
 	if err != nil {
 		return nil, err
 	}

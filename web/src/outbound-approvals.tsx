@@ -9,6 +9,7 @@ import {
   asDeliveryChanged,
   asDeliveryPage,
   asDispatchView,
+  deliveryStates,
   cancellableDelivery,
   queueableDelivery,
   releasableDelivery,
@@ -720,6 +721,7 @@ export function OutboundDispatchApprovals({
     // The caller's own deliveries, a page at a time from deliveryAfter.
     [deliveries, setDeliveries] = useState<DeliveryPage | null>(null),
     [deliveryAfter, setDeliveryAfter] = useState(""),
+    [deliveryState, setDeliveryState] = useState(""),
     [view, setView] = useState<DispatchView | null>(null),
     [acks, setAcks] = useState<PeSITAcknowledgement[] | null>(null),
     [reviewer, setReviewer] = useState(""),
@@ -803,9 +805,9 @@ export function OutboundDispatchApprovals({
       limit = 20;
     api
       .request(
-        `${api.prefix}/outbound-deliveries?limit=${limit}&after=${deliveryAfter}`,
+        `${api.prefix}/outbound-deliveries?limit=${limit}&after=${deliveryAfter}${deliveryState ? `&state=${deliveryState}` : ""}`,
         { signal: c.signal },
-        (v) => asDeliveryPage(v, deliveryAfter, limit),
+        (v) => asDeliveryPage(v, deliveryAfter, limit, deliveryState),
       )
       .then((p) => {
         if (!c.signal.aborted) setDeliveries(p);
@@ -814,7 +816,7 @@ export function OutboundDispatchApprovals({
         if (!c.signal.aborted) onError(e);
       });
     return () => c.abort();
-  }, [api, canSend, refresh, reload, deliveryAfter]);
+  }, [api, canSend, refresh, reload, deliveryAfter, deliveryState]);
   async function loadDelivery(id = deliveryID) {
     if (!uuid(id)) return;
     setBusy(true);
@@ -1073,6 +1075,24 @@ export function OutboundDispatchApprovals({
             result or workflow step. Inspect its saved file, destination, policy
             and attempt state before sharing metadata.
           </p>
+          <label>
+            Show deliveries{" "}
+            <select
+              value={deliveryState}
+              onChange={(e) => {
+                // A new filter starts again from the first page.
+                setDeliveryAfter("");
+                setDeliveryState(e.target.value);
+              }}
+            >
+              <option value="">in every state</option>
+              {deliveryStates.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
           {deliveries === null ? (
             <p>Loading your deliveries…</p>
           ) : (
@@ -1093,7 +1113,9 @@ export function OutboundDispatchApprovals({
                     <td colSpan={5}>
                       {deliveryAfter
                         ? "No more deliveries."
-                        : "You have no deliveries your current permissions can read."}
+                        : deliveryState
+                          ? `You have no ${deliveryState} deliveries your current permissions can read.`
+                          : "You have no deliveries your current permissions can read."}
                     </td>
                   </tr>
                 )}

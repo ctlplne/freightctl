@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F943",
+  "observed_at": "2026-12-20",
+  "base_candidate": "d69cfd4a",
+  "qualification_claim": false,
+  "scope": "GOAL §16 search and pagination across surfaces, §18 searchable transfer history: find one's own deliveries by state, such as the blocked ones a restore held.",
+  "first_failures": [
+    "The delivery list (F921, F922, F938) paged by ID only: after a restore held many deliveries, or to find the ambiguous ones, an operator or agent had to page through every delivery and read each state."
+  ],
+  "contract": "A state filter, one of the nine delivery states, on every surface of the same service call (delivery.Service.DeliveriesInState, the store query adding the state to its WHERE clause under the same actor, grant and root): delivery-list --delivery-state, GET outbound-deliveries?state= (documented in the outbound dispatch contract as an enum query parameter), the MCP tool list_outbound_deliveries (state in its schema, exchange-tools-v27 unchanged in count), and the browser's Show deliveries select, which restarts paging and whose decoder refuses any row in another state. Pages, next and blocked_by_access_change work over the filtered deliveries; an unknown state is refused (HTTPS 400 invalid_outbound_dispatch_approval, MCP schema refusal, CLI error).",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; stock MCP Go SDK client; Brave 159.0.8154.113 with axe; no inference.",
+    "journey": "TestOutboundDeliveriesListOverHTTPS: with one queued and two draft deliveries, ?state=queued lists the queued one, ?state=draft pages the two drafts one at a time, ?state=held is refused, and the agent's list_outbound_deliveries with state queued returns the served page while state held is refused by the schema. TestDeliveryListCLIPrintsTheCallersOwnDeliveries: --delivery-state draft lists both drafts, queued none, an unknown state is refused. TestDeliveryCancelNativeBrowser: in a real browser, Show deliveries set to blocked leaves only the delivery a restore held, axe passes on that view (8 checks in all), and every state brings all three back.",
+    "regression": "The browser unit suite (419 tests, including filtered pages and refusals of a page the server did not filter), the 51 API contracts (766 operations) with the stock validator, and the API and MCP unit tests pass.",
+    "red": "With the store ignoring the state, the HTTPS queued page and the CLI's filtered list hold other deliveries and both tests fail.",
+    "log": {
+      "sha256": "4d6e8e6f1487d89e199c82f88a61e05b13569707187d25f75f37780d7dedae49",
+      "bytes": 2738
+    },
+    "red_log": {
+      "sha256": "3afee99032982cb56fc87420b5886821c5030fbe05bcedbc7bce2df542b0673f",
+      "bytes": 5334
+    }
+  },
+  "limits": "One state at a time; no filter by protocol, receiver or file name yet. Run lists (workflow-run-list) have no state filter."
+}

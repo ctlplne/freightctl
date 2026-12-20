@@ -28,7 +28,7 @@ for (const id of [config.delivery, config.ambiguous_delivery, config.held_delive
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, listed: false, inspected: false, queued: false, cancelled: false, control_gone: false, ambiguous_cancelled: false, held_released: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, listed: false, filtered: false, inspected: false, queued: false, cancelled: false, control_gone: false, ambiguous_cancelled: false, held_released: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -83,6 +83,19 @@ try {
   assert.equal(await list.getByRole("row").count(), 4);
   summary.listed = true;
   await accessible(page, "the list of the administrator's deliveries");
+
+  summary.phase = "filter";
+  // Only the blocked ones, such as those a restore held, then all again.
+  const filter = approvals.getByRole("combobox", { name: /Show deliveries/ });
+  await filter.selectOption("blocked");
+  await list.getByRole("row").filter({ hasText: config.delivery }).waitFor({ state: "detached" });
+  assert.equal(await list.getByRole("row").count(), 2);
+  assert.equal(await stateOf(config.held_delivery), "blocked");
+  await accessible(page, "the list filtered to blocked deliveries");
+  await filter.selectOption("");
+  await row(config.delivery).waitFor();
+  assert.equal(await list.getByRole("row").count(), 4);
+  summary.filtered = true;
 
   summary.phase = "inspect";
   await list.getByRole("button", { name: `Inspect delivery ${config.delivery}` }).click();

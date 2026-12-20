@@ -136,6 +136,18 @@ func TestOutboundDeliveriesListOverHTTPS(t *testing.T) {
 		after.Deliveries[0].ChangedAt.Before(first.Deliveries[0].ChangedAt) {
 		t.Fatalf("after queuing %+v", after)
 	}
+	// Filtered by state: only the queued one, then only the drafts; an
+	// unknown state is refused.
+	if _, queuedOnly := list(operator, "?state=queued", 200); len(queuedOnly.Deliveries) != 1 || queuedOnly.Deliveries[0].ID != ids[0] || queuedOnly.Next != "" {
+		t.Fatalf("queued deliveries %+v", queuedOnly)
+	}
+	if _, drafts := list(operator, "?state=draft&limit=1", 200); len(drafts.Deliveries) != 1 || drafts.Deliveries[0].ID != ids[1] || drafts.Next != ids[1] {
+		t.Fatalf("first draft page %+v", drafts)
+	} else if _, rest := list(operator, "?state=draft&limit=1&after="+drafts.Next, 200); len(rest.Deliveries) != 1 || rest.Deliveries[0].ID != ids[2] || rest.Next != "" {
+		t.Fatalf("second draft page %+v", rest)
+	}
+	raw, _ = list(operator, "?state=held", 400)
+	refused(raw, "invalid_outbound_dispatch_approval")
 	// Agents get the same pages over MCP, under their own credential.
 	agentList := func(token []byte, args map[string]any) *mcp.CallToolResult {
 		t.Helper()
@@ -167,13 +179,15 @@ func TestOutboundDeliveriesListOverHTTPS(t *testing.T) {
 	same(agentList(operator, map[string]any{"limit": 2}), servedFirst)
 	servedSecond, _ := list(operator, "?limit=2&after="+pageOne.Next, 200)
 	same(agentList(operator, map[string]any{"limit": 2, "after": pageOne.Next}), servedSecond)
+	servedQueued, _ := list(operator, "?state=queued", 200)
+	same(agentList(operator, map[string]any{"state": "queued"}), servedQueued)
 	servedOther, _ := list(sender, "", 200)
 	same(agentList(sender, map[string]any{}), servedOther)
 	if r := agentList(reader, map[string]any{}); !r.IsError || r.Content[0].(*mcp.TextContent).Text != "permission_denied" {
 		t.Fatalf("an account without delivery permission listed over MCP: %+v", r.Content)
 	}
 	_, malformed := errorStatus(store.ErrExchangeInput)
-	for _, args := range []map[string]any{{"limit": 0}, {"limit": 101}, {"limit": "x"}, {"after": "not-a-uuid"}, {"cursor": ids[0]}} {
+	for _, args := range []map[string]any{{"limit": 0}, {"limit": 101}, {"limit": "x"}, {"after": "not-a-uuid"}, {"cursor": ids[0]}, {"state": "held"}} {
 		if r := agentList(operator, args); !r.IsError || r.Content[0].(*mcp.TextContent).Text != malformed {
 			t.Fatalf("a malformed page %v over MCP: %+v", args, r.Content)
 		}

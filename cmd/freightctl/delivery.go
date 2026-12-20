@@ -112,7 +112,7 @@ func runDelivery(ctx context.Context, command, dsn, token, tenant, partner, stor
 // runDeliveryList prints one page of the caller's own direct deliveries,
 // the same page GET outbound-deliveries answers: each delivery's state,
 // revision, latest change, source file and effect, never its definition.
-func runDeliveryList(ctx context.Context, dsn, token, tenant, partner, after string, limit int, stdout io.Writer) error {
+func runDeliveryList(ctx context.Context, dsn, token, tenant, partner, after, state string, limit int, stdout io.Writer) error {
 	secret, err := secure.ReadSecret(token, 64)
 	if err != nil {
 		return err
@@ -124,7 +124,7 @@ func runDeliveryList(ctx context.Context, dsn, token, tenant, partner, after str
 		return err
 	}
 	defer db.Pool.Close()
-	page, err := (&delivery.Service{Custody: &custody.Service{DB: db}}).Deliveries(ctx, scope, after, limit)
+	page, err := (&delivery.Service{Custody: &custody.Service{DB: db}}).DeliveriesInState(ctx, scope, after, state, limit)
 	if err != nil {
 		return err
 	}

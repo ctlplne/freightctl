@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -140,13 +141,23 @@ type OwnedDelivery struct {
 // change has left any unfinished delivery out, like a parcel booked under
 // an old badge that the new badge cannot collect.
 func (t *Transaction) OwnedDeliveries(ctx context.Context, after string, limit int) ([]OwnedDelivery, bool, error) {
-	if (after != "" && !ValidID(after)) || limit < 1 || limit > 101 {
+	return t.OwnedDeliveriesInState(ctx, after, "", limit)
+}
+
+// DeliveryStates are the states a delivery can be in (migration 7).
+var DeliveryStates = []string{"draft", "queued", "staging", "publishing", "retry", "succeeded", "ambiguous", "blocked", "cancelled"}
+
+// OwnedDeliveriesInState is OwnedDeliveries limited to one state, or every
+// state when state is empty.
+func (t *Transaction) OwnedDeliveriesInState(ctx context.Context, after, state string, limit int) ([]OwnedDelivery, bool, error) {
+	if (after != "" && !ValidID(after)) || limit < 1 || limit > 101 || (state != "" && !slices.Contains(DeliveryStates, state)) {
 		return nil, false, ErrNotFound
 	}
 	rows, err := t.Tx.Query(ctx, `SELECT i.delivery_id::text,i.file_id::text,i.definition,i.definition_hash,i.state,i.revision,i.fence,i.attempts,coalesce(i.lease_owner::text,''),i.lease_until,i.next_at,i.observation,e.happened_at
 		FROM delivery_intents i JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(i.tenant_id,i.partner_id,i.changed_event_id)
 		WHERE i.actor_id=$1 AND i.definition->>'authority_revision'=$2::bigint::text AND i.definition->>'namespace_root'=$3 AND ($4::uuid IS NULL OR i.delivery_id>$4::uuid)
-		ORDER BY i.delivery_id LIMIT $5`, t.Actor, t.AuthorityRevision, t.Root, nullableID(after), limit)
+		AND ($6='' OR i.state=$6)
+		ORDER BY i.delivery_id LIMIT $5`, t.Actor, t.AuthorityRevision, t.Root, nullableID(after), limit, state)
 	if err != nil {
 		return nil, false, err
 	}

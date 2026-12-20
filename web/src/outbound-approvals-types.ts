@@ -2759,7 +2759,7 @@ export function asDispatchReview(
     bad();
   return { ...r, definition: d };
 }
-const deliveryStates = [
+export const deliveryStates = [
   "draft",
   "queued",
   "staging",
@@ -2779,7 +2779,11 @@ export function asDeliveryPage(
   v: unknown,
   after: string,
   limit: number,
+  state = "",
 ): DeliveryPage {
+  // A filter the server did not apply is refused, not shown as if it had.
+  if (state !== "" && !deliveryStates.includes(state)) bad();
+  const filter = state;
   const o = object(v);
   if (
     !Array.isArray(o.deliveries) ||
@@ -2802,6 +2806,7 @@ export function asDeliveryPage(
       changed = text(d, "changed_at", 64);
     if (
       !deliveryStates.includes(state) ||
+      (filter !== "" && state !== filter) ||
       attempts > 8 ||
       !Number.isFinite(Date.parse(changed))
     )
