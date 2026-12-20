@@ -245,6 +245,15 @@ func TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload(t 
 	t.Run("recipient exports pinned availability evidence", func(t *testing.T) {
 		qualifyPortableExchangeTrace(t, actorB.Actor, b, other, trace, command, requestFile)
 	})
+	t.Run("recipient's live incoming evidence moves with the estate", func(t *testing.T) {
+		restore := func(archive, bindings string) ([]byte, error) {
+			var out bytes.Buffer
+			err := runEstateRestore([]string{"-tenant", scope.Tenant, "-partner", scope.Partner, "-token-file", b, "-dsn-file", refs[1], "-storage", storage,
+				"-input", archive, "-bindings-file", bindings}, &out)
+			return out.Bytes(), err
+		}
+		qualifyEstateIncomingEvidence(t, b, other, endpoint.Endpoint.ID, offered.Exchange, command, requestFile, restore)
+	})
 	outputDirectory := t.TempDir()
 	if err = os.Chmod(outputDirectory, 0700); err != nil {
 		t.Fatal(err)

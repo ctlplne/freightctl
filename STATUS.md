@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F941](docs/qualification/evidence/F941-estate-incoming-evidence.json)
+moves a recipient's live incoming exchange evidence with the estate.
+
 [F940](docs/qualification/evidence/F940-restore-alert.json)
 pages when a restored database is waiting for restore-hold.
 

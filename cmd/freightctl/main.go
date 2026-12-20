@@ -233,6 +233,7 @@ func run(args []string) error {
 	historiesLimit := f.Int("histories-limit", 1000, "run history pages per estate-run-histories-export archive, at most 5000")
 	evidenceAfter := f.String("evidence-after", "", "last exchange UUID from the previous estate-exchange-evidence-export archive")
 	evidenceLimit := f.Int("evidence-limit", 1000, "exchanges per estate-exchange-evidence-export archive, at most 5000")
+	evidenceDirection := f.String("evidence-direction", "outgoing", "estate-exchange-evidence-export: outgoing (exchanges you offered) or incoming (live views of one receiving endpoint, named by --exchange-endpoint-id)")
 	preparedID := f.String("prepared-id", "", "exact prepared AS2 message UUID")
 	deliveryHash := f.String("definition-hash", "", "exact reviewed delivery definition digest")
 	deliveryRevision := f.Int64("expected-revision", 0, "exact reviewed delivery state revision")
@@ -470,7 +471,7 @@ func run(args []string) error {
 	case "estate-run-histories-export":
 		return runEstateRunHistoriesExport(ctx, *dsn, *token, *tenant, *partner, *storage, *output, *runAfter, *historiesLimit, os.Stdout)
 	case "estate-exchange-evidence-export":
-		return runEstateExchangeEvidenceExport(ctx, *dsn, *token, *tenant, *partner, *output, *evidenceAfter, *evidenceLimit, *maxFile, exchangeSettings, os.Stdout)
+		return runEstateExchangeEvidenceExport(ctx, *dsn, *token, *tenant, *partner, *output, *evidenceDirection, *exchangeEndpoint, *evidenceAfter, *evidenceLimit, *maxFile, exchangeSettings, os.Stdout)
 	case "partner-export":
 		return portableConfigurationExport(ctx, *dsn, *token, *tenant, *partner, *output, "partner", workflow.Reference{ID: *targetPartner}, portablePartnerExporter(*partnerRegistrationEvent), os.Stdout)
 	case "setup-plan":

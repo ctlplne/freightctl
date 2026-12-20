@@ -773,9 +773,19 @@ offer, any closure, lineage and the recipient's integrity report when one
 was recorded. Two exports differ only in `checked_at`, the time the current
 metadata was read. It takes the same exchange settings as the other
 exchange commands and needs the sender's own permissions: an account that
-may only read and list is refused. A recipient's incoming evidence lasts
-only while its view is live; export it with `exchange-trace-export`. As
-with receipts, `estate-verify`, stock `tar` and SHA-256 check the
+may only read and list is refused.
+
+A recipient's evidence is the delivery note of a parcel still waiting at
+its door: it lasts only while the view is live. `--evidence-direction
+incoming --exchange-endpoint-id <endpoint>` files it for each live view of
+that receiving endpoint, each member exactly what `exchange-trace-export`
+writes for the incoming view with the `authorized-exchange-evidence-v3`
+profile (the offer, custody acceptance and the integrity report when one
+was recorded). A view whose bytes are withheld is opaque, so the manifest
+names it as skipped with reason `held`; one that closes during the export
+is named `closed`. Run it once per receiving endpoint, while the views
+are open; another account's export of that endpoint answers `not_found`.
+As with receipts, `estate-verify`, stock `tar` and SHA-256 check the
 archives, and `estate-restore` reports each member `kept`.
 
 ## Restore an estate in another workspace

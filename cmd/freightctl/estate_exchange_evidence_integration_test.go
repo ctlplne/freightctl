@@ -108,3 +108,77 @@ func qualifyEstateExchangeEvidence(t *testing.T, sender, recipient string, excha
 	}
 	t.Logf("sender exchange evidence archive %s, %d exchanges", receipt.SHA256, receipt.Members)
 }
+
+// qualifyEstateIncomingEvidence files the recipient's evidence of its live
+// incoming views into an estate archive while the exchange is offered:
+// estate-exchange-evidence-export --evidence-direction incoming for its
+// receiving endpoint holds exactly what exchange-trace-export writes for
+// the incoming view with the v3 profile; stock tar reads it and
+// estate-verify passes. The direction needs the endpoint, another account
+// cannot export that endpoint's views, and estate-restore keeps the
+// evidence without making anything.
+func qualifyEstateIncomingEvidence(t *testing.T, recipient, stranger, endpoint string, exchange store.ArtifactExchange, command func(string, string, ...string) ([]byte, error),
+	requestFile func(any) string, restore func(archive, bindings string) ([]byte, error)) {
+	t.Helper()
+	dir := privateCLIDirectory(t)
+	archive := filepath.Join(dir, "incoming.tar")
+	raw, err := command(recipient, "estate-exchange-evidence-export", "--evidence-direction", "incoming", "--exchange-endpoint-id", endpoint, "--output", archive)
+	var receipt estateReceiptsReceipt
+	if err != nil || json.Unmarshal(raw, &receipt) != nil || receipt.Members != 1 || receipt.Kinds["exchange_evidence"] != 1 || receipt.Next != "" || receipt.Skipped != 0 {
+		t.Fatalf("estate-exchange-evidence-export --evidence-direction incoming: %v %s", err, raw)
+	}
+	member := "exchange-evidence/" + exchange.ID + ".json"
+	body, err := exec.Command("tar", "-xOf", archive, member).Output()
+	if err != nil {
+		t.Fatal("stock tar", err)
+	}
+	single := filepath.Join(dir, "single-incoming.json")
+	selection := store.ExchangeTraceExportSelection{ExchangeTraceRequest: store.ExchangeTraceRequest{ID: exchange.ID, Direction: "incoming", Profile: store.ExchangeEvidenceV3},
+		RequestHash: exchange.RequestHash}
+	if _, err = command(recipient, "exchange-trace-export", "--request-file", requestFile(selection), "--output", single); err != nil {
+		t.Fatal("exchange-trace-export", err)
+	}
+	alone, err := os.ReadFile(single)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var archived, exported custody.PortableExchangeTrace
+	if json.Unmarshal(body, &archived) != nil || json.Unmarshal(alone, &exported) != nil || archived.Evidence == nil || exported.Evidence == nil {
+		t.Fatal("incoming evidence documents")
+	}
+	archived.Evidence.CheckedAt = exported.Evidence.CheckedAt
+	if !reflect.DeepEqual(archived, exported) || archived.Source != selection || archived.Evidence.Direction != "incoming" || archived.Evidence.State != "offered" ||
+		archived.Evidence.Details != "authorized-records" {
+		t.Fatalf("the archived incoming evidence differs from the view's own export: %s", body)
+	}
+	if err = runEstateVerify([]string{"-input", archive}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal("estate-verify", err)
+	}
+	// The incoming direction needs the endpoint; another account cannot
+	// export that endpoint's views. Nothing is written either way.
+	refused := filepath.Join(dir, "refused.tar")
+	if raw, err := command(recipient, "estate-exchange-evidence-export", "--evidence-direction", "incoming", "--output", refused); err == nil || len(raw) != 0 ||
+		!strings.Contains(err.Error(), "--exchange-endpoint-id") {
+		t.Fatalf("an incoming export without its endpoint: %v %s", err, raw)
+	}
+	if raw, err := command(stranger, "estate-exchange-evidence-export", "--evidence-direction", "incoming", "--exchange-endpoint-id", endpoint, "--output", refused); !errors.Is(err, store.ErrNotFound) || len(raw) != 0 {
+		t.Fatalf("another account exported the endpoint's incoming views: %v %s", err, raw)
+	}
+	if _, err := os.Lstat(refused); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a refused export published a file", err)
+	}
+	data, err := json.Marshal(estateBindings{Schema: 1, Estate: receipt.SHA256, Members: map[string]map[string]json.RawMessage{}, References: map[string]workflow.Reference{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bindings := filepath.Join(dir, "incoming-bindings.json")
+	if err = os.WriteFile(bindings, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = restore(archive, bindings)
+	var report estateRestoreReport
+	if err != nil || json.Unmarshal(raw, &report) != nil || report.Counts["kept"] != 1 || len(report.Counts) != 1 {
+		t.Fatalf("estate-restore of incoming evidence: %v %s", err, raw)
+	}
+	t.Logf("recipient incoming evidence archive %s", receipt.SHA256)
+}

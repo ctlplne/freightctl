@@ -320,3 +320,33 @@ func TestEstateAS2MDNsSitBesideTheirReceipts(t *testing.T) {
 		}
 	}
 }
+
+// A recipient's live view left out of an incoming evidence archive is
+// named once by its exchange, as held (its bytes are withheld, so the view
+// is opaque) or closed (it closed during the export), and only as exchange
+// evidence.
+func TestEstateIncomingEvidenceNamesHeldAndClosedViews(t *testing.T) {
+	m, bodies := estateFixture(t)
+	const one, two = "99999999-9999-4999-8999-999999999999", "99999999-9999-4999-8999-99999999999a"
+	write := func(skipped []EstateSkip) error {
+		x := m
+		x.Skipped = skipped
+		_, err := WriteEstate(&bytes.Buffer{}, x, bodies)
+		return err
+	}
+	if err := write([]EstateSkip{{Kind: "exchange_evidence", ID: one, Reason: "held"}, {Kind: "exchange_evidence", ID: two, Reason: "closed"}}); err != nil {
+		t.Fatal("held and closed views", err)
+	}
+	for name, skipped := range map[string][]EstateSkip{
+		"no ID":            {{Kind: "exchange_evidence", Reason: "held"}},
+		"not evidence":     {{Kind: "delivery_receipt", ID: one, Reason: "held"}},
+		"an MDN reason":    {{Kind: "exchange_evidence", ID: one, Reason: "no_storage"}},
+		"named twice":      {{Kind: "exchange_evidence", ID: one, Reason: "held"}, {Kind: "exchange_evidence", ID: one, Reason: "closed"}},
+		"not a UUID":       {{Kind: "exchange_evidence", ID: "x", Reason: "closed"}},
+		"closed as an MDN": {{Kind: "as2_mdn", ID: one, Reason: "closed"}},
+	} {
+		if err := write(skipped); !errors.Is(err, ErrEstate) {
+			t.Fatalf("a skip with %s was written", name)
+		}
+	}
+}

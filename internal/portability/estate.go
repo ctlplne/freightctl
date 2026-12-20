@@ -128,6 +128,14 @@ func estateManifestBytes(m EstateManifest) ([]byte, error) {
 				return nil, ErrEstate
 			}
 			unregistered[skip.ID] = true
+		case "held", "closed":
+			// A recipient's live view left out, named by its exchange once:
+			// its bytes are withheld, so the view is opaque, or it closed
+			// during the export.
+			if skip.Kind != "exchange_evidence" || !uuidShape.MatchString(skip.ID) || unfiled[skip.ID] {
+				return nil, ErrEstate
+			}
+			unfiled[skip.ID] = true
 		case "no_storage", "too_large":
 			// An AS2 MDN left out, named by its delivery once: the export
 			// was not given the custody storage that holds it, or it is

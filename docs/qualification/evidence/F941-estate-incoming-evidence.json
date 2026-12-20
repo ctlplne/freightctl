@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F941",
+  "observed_at": "2026-12-20",
+  "base_candidate": "ab2d2fdc",
+  "qualification_claim": false,
+  "scope": "GOAL §7 cutover and exit, J12: a recipient's evidence of its live incoming artifact exchanges moves with the estate.",
+  "first_failures": [
+    "F931 filed a sender's evidence of every exchange it offered, but a recipient could export its incoming evidence only one exchange at a time with exchange-trace-export, and only while each view was live; F931 and F939 named it as still moving one at a time."
+  ],
+  "contract": "estate-exchange-evidence-export --evidence-direction incoming --exchange-endpoint-id <endpoint> pages that receiving endpoint's live views (IncomingExchanges, under the recipient's own authority) and files each offered view's evidence as exchange-evidence/<exchange>.json, exactly what exchange-trace-export writes for the incoming view with the authorized-exchange-evidence-v3 profile. A held view (bytes withheld, opaque) is named in skipped as held and a view that closes during the export as closed, each once by its exchange ID; members and skips count against --evidence-limit. Outgoing stays the default and unchanged. estate-restore keeps incoming evidence as it keeps outgoing.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; stock tar. No inference.",
+    "journey": "TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload: while the exchange is offered, the recipient's incoming export of its endpoint holds one member equal to its own exchange-trace-export of the incoming v3 view (apart from checked_at), with the exact selection as source and state offered; stock tar reads it and estate-verify passes; without the endpoint the export is refused naming --exchange-endpoint-id, another account's export of that endpoint answers not_found, nothing is written either way, and estate-restore keeps the member. The sender's outgoing estate check in the same journey still passes after the exchange is canceled.",
+    "regression": "The SFTP receipts and whole exit journeys, and CLI, portability, custody and architecture unit tests (including the format test for held and closed skips) pass.",
+    "red": "With incoming views filed under the v4 profile, the archived evidence differs from the view's own export and the journey fails.",
+    "log": {
+      "sha256": "50f3e0a5190a3c4764fb45d98d6fc471aa9584a5a29c2aaa76b943bafd5ec53c",
+      "bytes": 7869
+    },
+    "red_log": {
+      "sha256": "d446e752f979538daad7e51840bfc8af254cc4a370a87bf5ef94efa38de53e1a",
+      "bytes": 3984
+    }
+  },
+  "limits": "No live held view is exercised end to end: the held and closed branches are covered by the estate format test and the code path, not by a journey with withheld bytes. Incoming evidence exists only while a view is live, so it must be exported before the offers expire or close. Namespace receipts still move one at a time by design (each is bound to its exact original command)."
+}

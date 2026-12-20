@@ -2837,7 +2837,8 @@
         "docs/qualification/evidence/F850-provider-agent-process-kills.json",
         "docs/qualification/evidence/F869-agent-contracts.json",
         "docs/qualification/evidence/F931-estate-exchange-evidence.json",
-        "docs/qualification/evidence/F938-agent-delivery-run-lists.json"
+        "docs/qualification/evidence/F938-agent-delivery-run-lists.json",
+        "docs/qualification/evidence/F941-estate-incoming-evidence.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -3068,7 +3069,8 @@
         "F850: process kills for provider-signed-in agents: a real freightctl serve with the agent sign-in file is killed after an agent's offer commits and after the recipient is notified; the retry under the same key replays the original exchange, the recipient's pre-kill credential retrieves the exact bytes, and a fresh sign-in renews under the same authority, against stock Keycloak. Owed: the owner's approved production provider.",
         "F869: body contracts for remote agents, agent jobs, job schedules and the one-time enrollment claim (21 operations); the lease answer and renewal body are now named types with unchanged JSON. 43 contracts pass the stock validator.",
         "F931: a sender's artifact exchange evidence moves with the estate (v4 profile), kept as evidence on restore.",
-        "F938: agents list their own outbound deliveries and workflow runs over MCP with the same authority and pages as HTTPS; delivery decisions (approve, release, cancel) have no agent tool yet."
+        "F938: agents list their own outbound deliveries and workflow runs over MCP with the same authority and pages as HTTPS; delivery decisions (approve, release, cancel) have no agent tool yet.",
+        "F941: a recipient's evidence of its live incoming exchanges moves with the estate (estate-exchange-evidence-export --evidence-direction incoming)."
       ],
       "current_item": {
         "id": "F425",
