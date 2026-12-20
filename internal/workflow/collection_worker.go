@@ -355,6 +355,21 @@ func (s *Service) completeCollectionWork(ctx context.Context, scope store.Scope,
 	}
 	return collectionResult(ctx, t, key, meaning, j)
 }
+
+// sourceOpenReason names why a collection source could not be read. A
+// server that shows a host key other than the pinned one has changed its
+// identity, like a familiar shop under a new sign: the partner must confirm
+// the new key and a new reviewed connection version pin it. So it is named,
+// not reported as a network fault to wait out. It is still retried, as a
+// delivery is, in case the partner puts the old key back; the handshake
+// stops before any credential is offered.
+func sourceOpenReason(e error, otherwise string) string {
+	if errors.Is(e, secure.ErrPeerHostKeyChanged) {
+		return "source_host_key_changed"
+	}
+	return otherwise
+}
+
 func (s *Service) failedCollectionWork(scope store.Scope, id, owner string, fence int64, key, meaning, reason string, attention bool) (*Result, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -511,7 +526,7 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 			// lineage. Remote scheduled sources retain their existing lazy contact.
 			if d.Source.Kind == "local.collect" {
 				if e = open(); e != nil {
-					return fail("source_connection_unavailable", false)
+					return fail(sourceOpenReason(e, "source_connection_unavailable"), false)
 				}
 			}
 			manifest, hash, e = s.scheduledCollectionManifest(ctx, scope, d)
@@ -520,7 +535,7 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 			}
 		} else {
 			if e = open(); e != nil {
-				return fail("source_connection_unavailable", false)
+				return fail(sourceOpenReason(e, "source_connection_unavailable"), false)
 			}
 			data, readErr := peer.ReadManifest(ctx, d.Source.Manifest, check)
 			if readErr != nil {
@@ -600,7 +615,7 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 			}
 			releaseGeneration()
 			if e != nil {
-				return fail("source_file_verification_or_capacity_failed", false)
+				return fail(sourceOpenReason(e, "source_file_verification_or_capacity_failed"), false)
 			}
 		}
 		if e = check(); e != nil {

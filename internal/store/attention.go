@@ -126,11 +126,14 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 	// Expected partner files that have not arrived. An open collection past
 	// its cutoff can never be claimed again, so without this it would sit
 	// silently as "queued": the missing-file alarm. Same authority as the
-	// collection list.
+	// collection list. Once an attempt failed, the detail ends with the
+	// job's closed reason code, such as source_host_key_changed, so the
+	// list says why the file is not here, not only that.
 	if err = read("collection_missing", t.Has("workflow_manage") || t.Has("workflow_approve") || t.Has("workflow_execute"),
 		`SELECT id::text,'',deadline_at,
 		  CASE WHEN state IN ('queued','retry','reading') AND deadline_at<=$2::timestamptz THEN 'missed_deadline'
-		       WHEN state IN ('queued','retry','reading') THEN 'deadline_soon' ELSE state END||' after '||attempts||' attempt(s)'
+		       WHEN state IN ('queued','retry','reading') THEN 'deadline_soon' ELSE state END||' after '||attempts||' attempt(s)'||
+		  CASE WHEN attempts>0 AND state IN ('retry','attention','expired') AND reason~'^[a-z_]{1,64}$' THEN ': '||reason ELSE '' END
 		 FROM workflow_collection_jobs WHERE actor_id=$1 AND (
 		  (state IN ('queued','retry','reading') AND deadline_at<=$2::timestamptz+$3::bigint*interval '1 second')
 		  OR state='attention'
@@ -145,7 +148,8 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 	// still unobserved. missed_deadline: the arrival cutoff passed but no
 	// worker has recorded it yet (a stopped worker looks exactly like this).
 	// missing: the cutoff was recorded with no eligible ready manifest.
-	// attention: a probe failed and needs an explicit retry. expired: the file
+	// attention: a probe failed and needs an explicit retry; its detail ends
+	// with the probe's reason code, such as source_host_key_changed. expired: the file
 	// was ready but the run was never admitted before the execution cutoff.
 	// Same authority as arrival status; only the caller's own arrivals. A
 	// schedule name may hold 256 bytes and control characters; the label is
@@ -153,18 +157,19 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 	// cut to 31 characters and an ellipsis (at most 127 bytes).
 	if err = read("arrival_missing", t.Has("workflow_manage") || t.Has("workflow_approve") || t.Has("workflow_execute"),
 		`WITH a AS (
-		  SELECT a.occurrence_id,regexp_replace(coalesce(s.definition->>'name',''),'[\x01-\x1f\x7f-\x9f]',' ','g') AS name,a.state,a.probes,
+		  SELECT a.occurrence_id,regexp_replace(coalesce(s.definition->>'name',''),'[\x01-\x1f\x7f-\x9f]',' ','g') AS name,a.state,a.probes,a.reason,
 		   (a.definition->>'late_after_at')::timestamptz AS late_at,(a.definition->>'arrival_deadline_at')::timestamptz AS cutoff,(a.definition->>'deadline_at')::timestamptz AS run_cutoff
 		  FROM workflow_schedule_arrivals a JOIN workflow_schedules s ON (s.tenant_id,s.partner_id,s.actor_id,s.schedule_id,s.version)=(a.tenant_id,a.partner_id,a.actor_id,a.schedule_id,a.schedule_version)
 		  WHERE a.actor_id=$1 AND a.state IN ('waiting','probing','attention','missing','expired')),
 		 w AS (
 		  SELECT occurrence_id,name,probes,
+		   CASE WHEN state='attention' AND reason~'^[a-z_]{1,64}$' THEN ': '||reason ELSE '' END AS why,
 		   CASE WHEN state IN ('waiting','probing','attention') AND cutoff<=$2::timestamptz THEN 'missed_deadline' WHEN state IN ('waiting','probing') THEN 'late' ELSE state END AS word,
 		   CASE WHEN state IN ('waiting','probing') AND cutoff>$2::timestamptz THEN late_at WHEN state='expired' THEN run_cutoff ELSE cutoff END AS at
 		  FROM a WHERE (state IN ('waiting','probing') AND late_at<=$2::timestamptz) OR state='attention'
 		   OR (state='missing' AND cutoff>$2::timestamptz-$3::bigint*interval '1 second')
 		   OR (state='expired' AND run_cutoff>$2::timestamptz-$3::bigint*interval '1 second'))
-		 SELECT occurrence_id::text,CASE WHEN octet_length(name)<=128 THEN name ELSE left(name,31)||'…' END,at,word||' after '||probes||' probe(s)' FROM w
+		 SELECT occurrence_id::text,CASE WHEN octet_length(name)<=128 THEN name ELSE left(name,31)||'…' END,at,word||' after '||probes||' probe(s)'||why FROM w
 		 ORDER BY CASE word WHEN 'missed_deadline' THEN 0 WHEN 'missing' THEN 1 WHEN 'expired' THEN 2 WHEN 'attention' THEN 3 ELSE 4 END,at,occurrence_id LIMIT $4`,
 		t.Actor, now, int64(horizon/time.Second)); err != nil {
 		return nil, err

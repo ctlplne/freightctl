@@ -25,6 +25,28 @@ clock or a restored network lets the next attempt through. A delivery never
 switches to another authority or name by itself: that change needs a new,
 reviewed destination version.
 
+## When a server you collect from shows another key
+
+Collections and scheduled arrival probes read from a partner's SFTP server
+with the same pinned host key check, and a server that shows another key
+gets nothing: the handshake stops before any credential is offered. The
+collection or probe records `source_host_key_changed` rather than
+`source_connection_unavailable`, which reads like a network fault to wait
+out. The browser's **Collections** tab explains it, and Attention ends the
+entry with it, for example
+`deadline_soon after 1 attempt(s): source_host_key_changed`. A collection
+keeps retrying until its cutoff, as a delivery does, in case the partner
+puts the old key back; an arrival probe waits in `attention` for an
+explicit retry. The collection does not record the key the server showed.
+To see it, read it with stock tools from the freightctl host:
+
+```sh
+ssh-keyscan -p <port> <host> | ssh-keygen -lf -
+```
+
+Compare that fingerprint with the one the partner gives you by another
+route before registering a new connection version that pins the new key.
+
 ## Warning before a certificate expires
 
 - **Partners over FTPS, AS1, AS3, WebDAV, AS2, AS4, OFTP2, PeSIT, JetStream,
@@ -148,6 +170,13 @@ from the partner's side reaches the record.
   same cases at the protocol level, and that neither a non-SSH listener nor
   the pinned key is reported as a changed key. `scripts/qualify-deliveries.py` expects the same code
   against its stock OpenSSH daemon.
+- **SFTP sources, end to end.** `TestStockSFTPSourceNamesAChangedHostKey`
+  (tag `integration`) collects from stock OpenSSH through a connection
+  pinned to another key. The collection records `source_host_key_changed`
+  and retries, the scheduled arrival probe records it in `attention`,
+  Attention ends both entries with it, and the server's log shows that no
+  session signed in. Without the named reason, both record
+  `source_connection_unavailable`.
 - **AS1.** In `TestAS1DeliveryIndependentApprovalLostReplyAndSignedReceiptReconcile`
   (tags `integration as1peer`), the waiting delivery and then the partner's
   signed receipt carry the end date of the stock mail server's certificate,

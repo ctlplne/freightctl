@@ -21,17 +21,25 @@ import (
 func scheduledCollectionFixture(t *testing.T) (*fixture, ScheduleSelection, time.Time) {
 	t.Helper()
 	f := setup(t)
+	x, due := scheduledCollectionFor(t, f, f.connection)
+	return f, x, due
+}
+
+// scheduledCollectionFor is the same expected settlement, read from the
+// given SFTP connection.
+func scheduledCollectionFor(t *testing.T, f *fixture, connection ConnectionView) (ScheduleSelection, time.Time) {
+	t.Helper()
 	source := collectionTestSource()
 	source.Contract = ScheduledCollectionContract
 	source.Manifest = "settlement-{due_utc}.ready.json"
 	source.Directory = "/"
-	source.Connection = Reference{ID: f.connection.ID, Version: f.connection.Version, Hash: f.connection.Hash}
+	source.Connection = Reference{ID: connection.ID, Version: connection.Version, Hash: connection.Hash}
 	d := f.definition()
 	d.Source = &source
 	d.Steps = d.Steps[:1]
 	w := f.approved(t, d)
 	due := time.Now().UTC().Truncate(time.Second).Add(2 * time.Second)
-	return f, ScheduleSelection{Name: "Expected remote settlement", Workflow: Reference{ID: w.ID, Version: w.Version, Hash: w.Hash}, Source: ScheduleSourceSelection{Directory: source.Directory, Pattern: source.Manifest, Kind: "sftp.collect"}, Calendar: calendar.Selection{Zone: "UTC", Start: due, End: due.Add(time.Minute), Times: []string{due.Format("15:04:05")}, Weekdays: []int{0, 1, 2, 3, 4, 5, 6}, Holidays: []string{}, Gap: "skip", Fold: "both"}, Missed: "all", CatchUp: 4, MaxActive: 2, MaxFiles: source.MaxFiles, Deadline: 60, Grace: 1, ExpectedAuthority: 1, Arrival: &ScheduleArrivalSelection{LateAfter: 1, Deadline: 10, Poll: 1}}, due
+	return ScheduleSelection{Name: "Expected remote settlement", Workflow: Reference{ID: w.ID, Version: w.Version, Hash: w.Hash}, Source: ScheduleSourceSelection{Directory: source.Directory, Pattern: source.Manifest, Kind: "sftp.collect"}, Calendar: calendar.Selection{Zone: "UTC", Start: due, End: due.Add(time.Minute), Times: []string{due.Format("15:04:05")}, Weekdays: []int{0, 1, 2, 3, 4, 5, 6}, Holidays: []string{}, Gap: "skip", Fold: "both"}, Missed: "all", CatchUp: 4, MaxActive: 2, MaxFiles: source.MaxFiles, Deadline: 60, Grace: 1, ExpectedAuthority: 1, Arrival: &ScheduleArrivalSelection{LateAfter: 1, Deadline: 10, Poll: 1}}, due
 }
 
 func TestScheduledArrivalFrozenReadyAndCollectionHandoffKeepOriginalCutoffsAndReceipts(t *testing.T) {

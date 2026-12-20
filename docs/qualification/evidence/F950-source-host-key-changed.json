@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "F950",
+  "observed_at": "2026-12-20",
+  "base_candidate": "55b94e50",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J06 diagnose and recover real operational failures (F789's owed 'SFTP collection sources, remote SFTP storage reads'): a partner SFTP server you collect from that shows another host key is named, not mistaken for a network fault.",
+  "first_failures": [
+    "Recorded by F789: deliveries name receiver_host_key_changed, but an SFTP collection or scheduled arrival probe whose source showed another host key recorded source_connection_unavailable (or, on a scheduled collection's lazy first contact, source_file_verification_or_capacity_failed), so the operator waited out a 'network fault' that only the partner could resolve."
+  ],
+  "contract": "The collection worker (at the first open and at the lazy open before a file read) and the arrival probe record source_host_key_changed when the SSH client refuses the pinned host key (ErrPeerHostKeyChanged, including a server that no longer offers the pinned key's type); every other failure keeps its earlier code. A collection still retries until its cutoff, as a delivery does; a probe waits in attention. Attention's collection_missing entries end with the job's reason once an attempt failed (retry, attention or expired), and arrival_missing entries for a failed probe (attention) end with the probe's reason, as delivery entries already end with their code. The browser's Collections tab explains source_host_key_changed. No migration: the reason fits the existing closed-code check.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; stock OpenSSH sshd (macOS /usr/sbin/sshd) as the partner source on loopback. No inference.",
+    "proof": "TestStockSFTPSourceNamesAChangedHostKey: a connection pinned to another Ed25519 key; the collection records source_host_key_changed after 1 attempt and stays in retry, the scheduled arrival probe records it in attention after 1 probe, Attention ends both entries with it, and stock sshd's log shows no session signed in.",
+    "regression": "Every workflow and store test matching Attention, Collection, Arrival or Scheduled passes, including the existing exact Attention details (0-attempt collections and unprobed arrivals unchanged), except TestFTPSCollectionRoutesStockSFTPAndEncryptedFTPSWithSeparateConsent, which stops at its fixture check before any collection: it needs the Docker-image PGP peer (an image digest in its manifest) that this Mac's native GnuPG fixture does not have, as before this change. The browser typecheck, build, built-asset check and 419 browser tests pass.",
+    "red": "With sourceOpenReason never naming the key, both the collection and the probe record source_connection_unavailable and the test fails; with Attention's reason suffix removed, both Attention entries lack the reason and the test fails.",
+    "log": {
+      "sha256": "b965e28b8920b4abb0e5d4a87f99a594e50d4d292e493d80783ed5213e4df3a9",
+      "bytes": 435
+    },
+    "regression_log": {
+      "sha256": "76ca998deb169ca147573435742569d5bcd3ace0e417c2c3ad26016fec9b25fa",
+      "bytes": 659
+    },
+    "red_logs": {
+      "unnamed": {
+        "sha256": "d086fd7f8e66a91736aa8f009659f4e20a47230ade5e18f48d77e735d156c918",
+        "bytes": 898
+      },
+      "attention": {
+        "sha256": "a2a4b19a1b9e8d6112089041ecb694714546fbc6884cecaecb9d7fd9ee96faf2",
+        "bytes": 1005
+      }
+    }
+  },
+  "limits": "The collection does not record the key the server showed (deliveries do, in their observation); the guide shows reading it with stock ssh-keyscan and ssh-keygen -l. The SFTPGo migration copy reports the changed key in its CLI error only. Linux CI replay is owed with the rest of the deferred CI work."
+}

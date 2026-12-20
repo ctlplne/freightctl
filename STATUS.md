@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F950](docs/qualification/evidence/F950-source-host-key-changed.json)
+names a changed host key on a partner server you collect from.
+
 [F949](docs/qualification/evidence/F949-estate-legal-holds.json)
 moves legal holds with the files they hold.
 

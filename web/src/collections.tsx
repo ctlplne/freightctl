@@ -332,6 +332,8 @@ const reasons: Record<string, string> = {
     "Every source file has a durable local receipt. Intake checks and downstream sending approvals still apply.",
   source_connection_unavailable:
     "The source connection, pinned identity or credentials could not be confirmed.",
+  source_host_key_changed:
+    "The partner’s server showed a host key other than the one pinned for it, so nothing was signed in or read. Confirm the new key with the partner, then pin it in a new reviewed connection version.",
   source_manifest_unavailable:
     "The ready manifest was not readable. The original source rule and cutoff remain in place.",
   producer_manifest_invalid:
