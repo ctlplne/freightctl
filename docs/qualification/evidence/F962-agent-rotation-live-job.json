@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "F962",
+  "observed_at": "2026-12-20",
+  "base_candidate": "2feb96f2",
+  "qualification_claim": false,
+  "scope": "GOAL §7 'Qualify gateway and agent identity rotation during live workloads' (agent half; F961 covered the gateway): an agent is rotated while it uploads.",
+  "first_failures": [
+    "Found in review against GOAL §7: agents were rotated while running and idle (TestRemoteAgentEnrollsChecksInRotatesAndStopsOnRevocation), but never while a job was moving bytes, so nothing showed a live workload surviving a rotation."
+  ],
+  "contract": "No product change: the agent's job calls already promote the proposed next credential when the current one is refused and send once more. This record proves it under a live workload.",
+  "focused_green": {
+    "environment": "Development Mac; real processes: freightctl serve over HTTPS on real PostgreSQL, the manager CLI, and a long-running freightctl agent on a separate agent-host directory. No inference.",
+    "journey": "TestRemoteAgentCollectsAndDeliversWithLeasesAndFencing (extended): agent-rotate runs 150 ms after a 160 MiB collect starts; the job is still leased when the rotation returns; it finishes succeeded on fence 1 with the file stored and its SHA-256 exact, custody holds the exact bytes, the agent's credential file changed, the old credential is refused (401) and the new one accepted.",
+    "regression": "The rest of the jobs test (collect, conflict, deliver, unknown folder, the crash and fence-2 recovery, revocation) passes in the same run.",
+    "red": "With the agent never promoting its next credential, the job under rotation never finishes and the test fails there.",
+    "log": {
+      "sha256": "6e6219e5f37280a792505605e8b0c141eb842fba9b13b14ba9154a3076cfc3d9",
+      "bytes": 482
+    },
+    "first_log": {
+      "sha256": "fc8efbdf01304fa2f3b33ac85a1fead3b2a08a5c624e3ebeaad782ff34a24b99",
+      "bytes": 482
+    },
+    "red_log": {
+      "sha256": "890c43ee9c00fb87e5a06fb2650d24f68b3018db400b63cab522436316fdc56e",
+      "bytes": 2411
+    }
+  },
+  "limits": "One machine; agent hosts on separate machines and Windows/launchd service runs remain owed."
+}

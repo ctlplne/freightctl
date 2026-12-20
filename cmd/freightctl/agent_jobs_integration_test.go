@@ -29,7 +29,9 @@ import (
 // folder (written, identical, conflict), refuses a folder its operator did
 // not allow, is killed in the middle of a large upload and, after the lease
 // lapses, finishes the job with a higher fence and one stored copy, while a
-// report for the old fence is refused; revocation releases its queue.
+// report for the old fence is refused; it is rotated to its proposed
+// credential in the middle of another large upload, which still finishes;
+// revocation releases its queue.
 func TestRemoteAgentCollectsAndDeliversWithLeasesAndFencing(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
@@ -326,6 +328,55 @@ func TestRemoteAgentCollectsAndDeliversWithLeasesAndFencing(t *testing.T) {
 		t.Fatalf("stale fence report: %d %s", status, body)
 	}
 	t.Logf("recovered with fence %d, outcome %s", recovered.Fence, files(recovered)["archive.bin"].Outcome)
+
+	// 4b. Rotation during a live upload (GOAL section 7): the manager
+	// rotates the agent to the credential it proposed while a 160 MiB
+	// collect is under way. When the old credential is refused the agent
+	// promotes its next one, and the job finishes with the exact bytes and
+	// one custody copy; afterwards the old credential is refused and the
+	// new one accepted.
+	before := agentToken()
+	if err := os.WriteFile(filepath.Join(outbox, "rotation.bin"), big, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rotateID := job("collect-during-rotation", `{"agent_id":"AGENT","kind":"collect","folder":"outbox","remote_path":"/in","lease_seconds":30,"max_attempts":3}`)
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		log, _ := os.ReadFile(agentLog.Name())
+		if bytes.Contains(log, []byte(rotateID)) && bytes.Contains(log, []byte("job started")) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the job to rotate under did not start: %s", log)
+		}
+	}
+	time.Sleep(150 * time.Millisecond)
+	if _, err := fx.cli("agent-rotate", "--agent-id", file.AgentID, "--idempotency-key", "rotate-during-upload"); err != nil {
+		t.Fatal("rotate during the upload", err)
+	}
+	if j := status(rotateID); j.State != "leased" {
+		t.Fatalf("rotated after the job had finished: %+v (rerun; the window is the 160 MiB upload)", j)
+	}
+	rotated := await(rotateID, finished)
+	if rotated.State != "succeeded" {
+		t.Fatalf("the job under rotation: %+v %s", rotated, rotated.Result)
+	}
+	if f := files(rotated)["rotation.bin"]; (f.Outcome != "stored" && f.Outcome != "replayed") || f.SHA256 != secure.Digest(big) {
+		t.Fatalf("the file uploaded under rotation: %+v", f)
+	}
+	if status, body := get("/branch7/in/rotation.bin"); status != 200 || !bytes.Equal(body, big) {
+		t.Fatal("custody copy of the file uploaded under rotation differs", status)
+	}
+	after := agentToken()
+	if bytes.Equal(after, before) {
+		t.Fatal("the agent still holds its old credential after the rotation")
+	}
+	if status, _ := call("GET", "/identity", before, nil, nil); status != http.StatusUnauthorized {
+		t.Fatal("the rotated-away credential still works", status)
+	}
+	if status, _ := call("GET", "/identity", after, nil, nil); status != http.StatusOK {
+		t.Fatal("the agent's new credential is refused", status)
+	}
+	t.Logf("rotated during the upload; the job finished with fence %d", rotated.Fence)
 
 	// 5. Revocation releases the queue; the agent stops.
 	if err := agent.Process.Signal(syscall.SIGSTOP); err != nil {

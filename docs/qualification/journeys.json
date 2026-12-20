@@ -510,7 +510,8 @@
         "docs/qualification/evidence/F935-restore-acknowledgement.json",
         "docs/qualification/evidence/F940-restore-alert.json",
         "docs/qualification/evidence/F947-held-deliveries-together.json",
-        "docs/qualification/evidence/F961-gateway-live-rotation.json"
+        "docs/qualification/evidence/F961-gateway-live-rotation.json",
+        "docs/qualification/evidence/F962-agent-rotation-live-job.json"
       ],
       "failures": [],
       "limits": [
@@ -535,7 +536,8 @@
         "F935 (migration 179): a database restored with stock pg_restore into a new database refuses every new delivery attempt until restore-hold acknowledges it, even after init; detection uses the database OID, so physical restores, promoted replicas and a restore into the same database are not detected and still need restore-hold run by the operator.",
         "F940: an unacknowledged restore is exported as freightctl_restore_acknowledged 0 and pages through the shipped FreightctlRestoreNotAcknowledged alert until restore-hold runs.",
         "F947: in the browser, several deliveries held after a restore can be reviewed and released or cancelled together, each by its own ordinary decision.",
-        "F961: gateway edge and link identities rotate with SIGHUP while a stock-curl download runs (one machine); multi-host rotation and redundant edges remain owed."
+        "F961: gateway edge and link identities rotate with SIGHUP while a stock-curl download runs (one machine); multi-host rotation and redundant edges remain owed.",
+        "F962: an agent rotated in the middle of a 160 MiB upload finishes the job on its first lease (one machine)."
       ]
     },
     {

@@ -332,7 +332,12 @@ identical, and a different local file of the same name is left alone; an
 unknown folder fails; the agent is killed in the middle of uploading a
 160 MiB file, and after the lease lapses the restarted agent finishes the
 job with fence 2 and custody holds the exact bytes once, while a report for
-fence 1 is refused; revocation cancels the waiting job and the agent exits.
+fence 1 is refused; the manager then rotates the agent to its proposed
+credential in the middle of another 160 MiB upload (the job is still leased
+when `agent-rotate` returns), and the job finishes on its first lease with
+the exact bytes once, because the agent promotes its next credential when
+the old one is refused; the old credential is then refused and the new one
+accepted; revocation cancels the waiting job and the agent exits.
 
 `TestRemoteAgentInstallsSignedReleasesAndRefusesTampering` builds two
 releases of the agent, signs them with a release key the agent host pinned,
